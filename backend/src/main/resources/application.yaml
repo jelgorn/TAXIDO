@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: taxido-backend
+  datasource:
+    url: ${TAXIDO_DB_URL}
+    username: taxido_app
+    password: ${TAXIDO_DB_APP_PASSWORD}
+    hikari:
+      schema: taxido
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  mail:
+    host: ${TAXIDO_SMTP_HOST:127.0.0.1}
+    port: ${TAXIDO_SMTP_PORT:11025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+server:
+  address: 127.0.0.1
+  port: ${TAXIDO_HTTP_PORT:8081}
+  forward-headers-strategy: none
+
+management:
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      show-components: never
+      probes:
+        enabled: false
+
+taxido:
+  dispatch:
+    offers:
+      enabled: ${TAXIDO_DISPATCH_OFFERS_ENABLED:false}
+      ttl: ${TAXIDO_DISPATCH_OFFER_TTL:}
+      worker-enabled: ${TAXIDO_DISPATCH_WORKER_ENABLED:false}
+      batch-size: ${TAXIDO_DISPATCH_BATCH_SIZE:100}
+      poll-delay: ${TAXIDO_DISPATCH_POLL_DELAY:PT30S}
+  bookings:
+    search:
+      enabled: ${TAXIDO_BOOKING_SEARCH_ENABLED:false}
+      timeout: ${TAXIDO_BOOKING_SEARCH_TIMEOUT:}
+      worker-enabled: ${TAXIDO_BOOKING_EXPIRATION_WORKER_ENABLED:false}
+      batch-size: ${TAXIDO_BOOKING_EXPIRATION_BATCH_SIZE:100}
+      poll-delay: ${TAXIDO_BOOKING_EXPIRATION_POLL_DELAY:PT30S}
+  pricing:
+    quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
+    osrm:
+      enabled: ${TAXIDO_OSRM_ENABLED:false}
+      base-url: ${TAXIDO_OSRM_BASE_URL:}
+      allowed-addresses: ${TAXIDO_OSRM_ALLOWED_ADDRESSES:}
+      allow-loopback: ${TAXIDO_OSRM_ALLOW_LOOPBACK:false}
+      coverage-file: ${TAXIDO_OSRM_COVERAGE_FILE:}
+      connect-timeout: ${TAXIDO_OSRM_CONNECT_TIMEOUT:PT1S}
+      response-timeout: ${TAXIDO_OSRM_RESPONSE_TIMEOUT:PT3S}
+      retries: ${TAXIDO_OSRM_RETRIES:1}
+      max-response-bytes: ${TAXIDO_OSRM_MAX_RESPONSE_BYTES:262144}
+      max-concurrent: ${TAXIDO_OSRM_MAX_CONCURRENT:4}
+      requests-per-minute: ${TAXIDO_OSRM_REQUESTS_PER_MINUTE:60}
+      max-snap-meters: ${TAXIDO_OSRM_MAX_SNAP_METERS:100}
+  identity:
+    delivery-enabled: false
+    password-reset:
+      token-ttl: PT15M
+    refresh:
+      token-ttl: P7D
+      absolute-ttl: P30D
+    web:
+      development-http: false

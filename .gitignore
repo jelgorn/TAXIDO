@@ -1,0 +1,73 @@
+# Local credentials (reviewed examples remain versioned)
+.env
+.env.*
+!.env.example
+!*.env.example
+.admin-bootstrap.env
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.log
+
+# Java/Maven and Android/Gradle output
+**/target/
+**/build/
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/.externalNativeBuild/
+**/captures/
+local.properties
+key.properties
+*.class
+*.jar
+*.war
+*.apk
+*.aab
+*.dex
+*.hprof
+!**/.mvn/wrapper/maven-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# React/Node output and local caches; lockfiles are deliberately versioned
+**/node_modules/
+**/.next/
+**/out/
+**/dist/
+**/coverage/
+**/.turbo/
+**/.cache/
+**/.parcel-cache/
+**/.npm/
+**/.yarn/cache/
+*.tsbuildinfo
+.eslintcache
+.pnp.*
+
+# Local databases, dumps and backups; SQL migrations/preflight scripts stay versioned
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+**/dumps/
+**/backups/
+
+# Machine-specific IDE state
+.idea/
+*.iml
+.vscode/
+*.suo
+*.user
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

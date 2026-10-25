@@ -1,0 +1,18 @@
+-- Executed only in the new local/test PostgreSQL database by its bootstrap owner.
+\getenv app_password TAXIDO_DB_APP_PASSWORD
+\getenv migration_password TAXIDO_DB_MIGRATION_PASSWORD
+
+CREATE ROLE taxido_migration LOGIN PASSWORD :'migration_password'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE taxido_app LOGIN PASSWORD :'app_password'
+    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE taxido_role_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE taxido_admin_provisioner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT taxido_role_writer TO taxido_migration WITH INHERIT FALSE;
+
+REVOKE ALL ON DATABASE :"db_name" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"db_name" TO taxido_migration, taxido_app, taxido_admin_provisioner;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+
+CREATE SCHEMA taxido AUTHORIZATION taxido_migration;
+GRANT USAGE ON SCHEMA taxido TO taxido_app;

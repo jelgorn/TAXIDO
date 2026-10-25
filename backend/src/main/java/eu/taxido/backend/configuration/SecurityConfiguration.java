@@ -1,0 +1,97 @@
+package eu.taxido.backend.configuration;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import java.time.Clock;
+
+import eu.taxido.backend.identity.api.IdentityErrorWriter;
+import eu.taxido.backend.identity.infrastructure.OpaqueTokenAuthenticationFilter;
+import eu.taxido.backend.identity.infrastructure.TokenSecrets;
+import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.identity.repository.IdentityRepository;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
+
+@Configuration(proxyBeanMethods = false)
+class SecurityConfiguration {
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain webSecurity(HttpSecurity http, IdentityRepository identities,
+            TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies,
+            CookieCsrfTokenRepository csrfTokens) throws Exception {
+        http.securityMatcher(WebCookiePolicy::cookieTransport);
+        return common(http, identities, tokens, clock, errors, cookies, true)
+                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
+                .build();
+    }
+
+    @Bean
+    @Order(2)
+    SecurityFilterChain bearerSecurity(HttpSecurity http, IdentityRepository identities,
+            TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies) throws Exception {
+        return common(http, identities, tokens, clock, errors, cookies, false)
+                .csrf(csrf -> csrf
+                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email",
+                                "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
+                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm")
+                        .ignoringRequestMatchers(request -> Boolean.TRUE.equals(
+                                request.getAttribute(OpaqueTokenAuthenticationFilter.VERIFIED_BEARER))))
+                .build();
+    }
+
+    private HttpSecurity common(HttpSecurity http, IdentityRepository identities,
+            TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies,
+            boolean cookieTransport) throws Exception {
+        return http
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
+                                "/api/v1/auth/verify-email", "/api/v1/auth/login",
+                                "/api/v1/web/auth/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
+                                "/api/v1/web/auth/logout", "/api/v1/auth/logout",
+                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
+                                "/api/v1/web/auth/password-reset/request", "/api/v1/web/auth/password-reset/confirm").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/web/auth/logout").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/customers/me").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/customers/me").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/customers/me").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/quotes").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/quotes/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/offers", "/api/v1/drivers/me/offers/*").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/offers/*/decline", "/api/v1/drivers/me/offers/*/accept").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/arrive", "/api/v1/drivers/me/bookings/*/start", "/api/v1/drivers/me/bookings/*/complete").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me", "/api/v1/drivers/me/vehicles",
+                                "/api/v1/drivers/me/active-vehicle").hasRole("DRIVER")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/fleets", "/api/v1/fleets/**").authenticated()
+                        .requestMatchers("/api/v1/driver/**").hasRole("DRIVER")
+                        .anyRequest().denyAll())
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, exception) -> errors.write(
+                                response, 401, "UNAUTHENTICATED", "A valid session is required."))
+                        .accessDeniedHandler((request, response, exception) -> errors.write(
+                                response, 403, exception instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN",
+                                "Access is denied.")))
+                .addFilterBefore(new OpaqueTokenAuthenticationFilter(identities, tokens, clock, errors,
+                                cookies, cookieTransport), CsrfFilter.class)
+                .sessionManagement(sessions -> sessions
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable);
+    }
+}

@@ -1,0 +1,73 @@
+package eu.taxido.backend.pricing.repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import eu.taxido.backend.pricing.domain.PriceQuote;
+import eu.taxido.backend.pricing.domain.TariffVersion;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.ObjectMapper;
+
+@Repository
+public class PricingRepository {
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    public PricingRepository(JdbcTemplate jdbc,ObjectMapper mapper) {this.jdbc=jdbc;this.mapper=mapper;}
+    public void lockTariffs() {jdbc.query("SELECT pg_advisory_xact_lock(?)",(rs,row)->0,912774382015L);}
+    public Optional<TariffVersion> tariff(UUID id) {
+        return jdbc.query("SELECT * FROM taxido.pricing_tariff_version WHERE id=?",this::mapTariff,id).stream().findFirst();
+    }
+    public Optional<TariffVersion> activeTariff(String region,String category,Instant now) {
+        return jdbc.query("""
+                SELECT * FROM taxido.pricing_tariff_version WHERE status='ACTIVE' AND service_type='TAXI' AND currency='EUR'
+                    AND vehicle_category=? AND (region_code=? OR region_code IS NULL) AND valid_from<=? AND valid_until>?
+                ORDER BY CASE WHEN region_code IS NULL THEN 1 ELSE 0 END LIMIT 1 FOR SHARE
+                """,this::mapTariff,category,region,ts(now),ts(now)).stream().findFirst();
+    }
+    public void insertTariff(TariffVersion t,UUID actor,Instant now) {
+        jdbc.update("""
+                INSERT INTO taxido.pricing_tariff_version(id,version_number,region_code,service_type,vehicle_category,currency,
+                    algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,
+                    valid_from,valid_until,status,created_by,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,t.id(),t.versionNumber(),t.regionCode(),t.serviceType(),t.vehicleCategory(),t.currency(),t.algorithm(),t.entryFeeNet(),
+                t.fixedFeeNet(),t.perMinuteNet(),t.perKmNet(),t.outsidePerKmNet(),t.minimumNet(),t.vatPercent(),ts(t.validFrom()),ts(t.validUntil()),
+                t.status(),actor,ts(now));
+    }
+    public void activate(UUID id,UUID actor,Instant now) {
+        jdbc.update("UPDATE taxido.pricing_tariff_version SET status='ACTIVE',activated_by=?,activated_at=? WHERE id=?",actor,ts(now),id);
+    }
+    public void retire(UUID id,UUID actor,Instant now) {
+        jdbc.update("UPDATE taxido.pricing_tariff_version SET status='RETIRED',retired_by=?,retired_at=? WHERE id=?",actor,ts(now),id);
+    }
+    public void insertQuote(PriceQuote q) {
+        jdbc.update("""
+                INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
+                    net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb))
+                """,q.quoteId(),q.ownerAccountId(),q.tariff().id(),ts(q.createdAt()),ts(q.expiresAt()),q.currency(),q.breakdown().netTotal(),
+                q.breakdown().vatTotal(),q.breakdown().grossTotal(),mapper.writeValueAsString(q));
+    }
+    public Optional<PriceQuote> ownQuote(UUID id,UUID account) {
+        return jdbc.query("SELECT snapshot::text FROM taxido.pricing_quote WHERE id=? AND owner_account_id=?",
+                (rs,row)->mapper.readValue(rs.getString(1),PriceQuote.class),id,account).stream().findFirst();
+    }
+    public void lockQuote(UUID id) {
+        jdbc.query("SELECT pg_advisory_xact_lock(?)",(rs,row)->0,id.getMostSignificantBits()^id.getLeastSignificantBits());
+    }
+    public Optional<String> ownQuoteJson(UUID id,UUID account) {
+        return jdbc.query("SELECT snapshot::text FROM taxido.pricing_quote WHERE id=? AND owner_account_id=?",
+                (rs,row)->rs.getString(1),id,account).stream().findFirst();
+    }
+    private TariffVersion mapTariff(ResultSet rs,int row) throws SQLException {
+        return new TariffVersion(rs.getObject("id",UUID.class),rs.getLong("version_number"),rs.getString("region_code"),
+                rs.getString("service_type"),rs.getString("vehicle_category"),rs.getString("currency"),rs.getString("algorithm"),
+                rs.getBigDecimal("entry_fee_net"),rs.getBigDecimal("fixed_fee_net"),rs.getBigDecimal("per_minute_net"),rs.getBigDecimal("per_km_net"),
+                rs.getBigDecimal("outside_per_km_net"),rs.getBigDecimal("minimum_net"),rs.getBigDecimal("vat_percent"),
+                rs.getTimestamp("valid_from").toInstant(),rs.getTimestamp("valid_until").toInstant(),rs.getString("status"));
+    }
+    private Timestamp ts(Instant instant) {return Timestamp.from(instant);}
+}

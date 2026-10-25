@@ -1,0 +1,65 @@
+package eu.taxido.backend.pricing.application;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.pricing.domain.TariffVersion;
+import eu.taxido.backend.pricing.repository.PricingRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Controlled in-process administration only; no tariff editor HTTP endpoint or tariff seed. */
+@Service
+public class TariffService {
+    private final PricingRepository repository;
+    private final IdentityAccountAccess accounts;
+    private final Clock clock;
+    public TariffService(PricingRepository repository,IdentityAccountAccess accounts,Clock clock) {
+        this.repository=repository;this.accounts=accounts;this.clock=clock;
+    }
+    @Transactional public TariffVersion createDraft(Draft d) {
+        UUID actor=accounts.requireAdministrator();
+        if(d==null || d.versionNumber()<1 || (d.regionCode()!=null && !d.regionCode().matches("[A-Z0-9_-]{1,32}"))
+                || !"TAXI".equals(d.serviceType()) || !category(d.vehicleCategory()) || !"EUR".equals(d.currency())
+                || d.validFrom()==null || d.validUntil()==null || !d.validUntil().isAfter(d.validFrom())
+                || !amount(d.entryFeeNet()) || !amount(d.fixedFeeNet()) || !amount(d.perMinuteNet())
+                || !amount(d.perKmNet()) || !amount(d.outsidePerKmNet()) || !amount(d.minimumNet()) || !amount(d.vatPercent())
+                || d.entryFeeNet().signum()!=0 || d.fixedFeeNet().signum()!=0 || d.perMinuteNet().signum()!=0
+                || d.vatPercent().compareTo(new BigDecimal("100"))>0
+                || (d.perKmNet().signum()==0 && d.minimumNet().signum()==0)
+                || (d.outsidePerKmNet().signum()==0 && d.minimumNet().signum()==0)) throw invalid();
+        var tariff=new TariffVersion(UUID.randomUUID(),d.versionNumber(),d.regionCode(),d.serviceType(),d.vehicleCategory(),d.currency(),
+                TariffVersion.ALGORITHM,d.entryFeeNet(),d.fixedFeeNet(),d.perMinuteNet(),d.perKmNet(),d.outsidePerKmNet(),d.minimumNet(),
+                d.vatPercent(),d.validFrom().truncatedTo(ChronoUnit.MICROS),d.validUntil().truncatedTo(ChronoUnit.MICROS),"DRAFT");
+        repository.insertTariff(tariff,actor,now());return repository.tariff(tariff.id()).orElseThrow();
+    }
+    @Transactional public TariffVersion activate(UUID id) {
+        accounts.requireAdministrator();repository.lockTariffs();UUID actor=accounts.requireAdministrator();var t=find(id);
+        if(t.status().equals("ACTIVE")) return t;
+        if(!t.status().equals("DRAFT") || !t.validUntil().isAfter(now())) throw conflict();
+        repository.activate(id,actor,now());return find(id);
+    }
+    @Transactional public TariffVersion retire(UUID id) {
+        accounts.requireAdministrator();repository.lockTariffs();UUID actor=accounts.requireAdministrator();var t=find(id);
+        if(t.status().equals("RETIRED")) return t;
+        if(!t.status().equals("ACTIVE")) throw conflict();
+        repository.retire(id,actor,now());return find(id);
+    }
+    private TariffVersion find(UUID id) {
+        return repository.tariff(id).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"TARIFF_NOT_FOUND","Tariff was not found."));
+    }
+    public static boolean category(String category) {return category!=null && category.matches("ECONOMY|BUSINESS|FIRST_CLASS|XX7");}
+    private boolean amount(BigDecimal value) {
+        return value!=null && value.signum()>=0 && value.compareTo(new BigDecimal("100000000"))<0 && value.stripTrailingZeros().scale()<=4;
+    }
+    private Instant now() {return clock.instant().truncatedTo(ChronoUnit.MICROS);}
+    private PricingException invalid() {return new PricingException(HttpStatus.BAD_REQUEST,"INVALID_TARIFF","Tariff parameters are invalid or unsupported.");}
+    private PricingException conflict() {return new PricingException(HttpStatus.CONFLICT,"TARIFF_STATE_CONFLICT","Tariff lifecycle transition is not allowed.");}
+    public record Draft(long versionNumber,String regionCode,String serviceType,String vehicleCategory,String currency,
+                        BigDecimal entryFeeNet,BigDecimal fixedFeeNet,BigDecimal perMinuteNet,BigDecimal perKmNet,BigDecimal outsidePerKmNet,
+                        BigDecimal minimumNet,BigDecimal vatPercent,Instant validFrom,Instant validUntil) { }
+}

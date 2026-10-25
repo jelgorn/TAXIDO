@@ -1,0 +1,127 @@
+package eu.taxido.backend.identity.application;
+
+import java.util.UUID;
+import java.time.Clock;
+
+import eu.taxido.backend.identity.domain.Account;
+import eu.taxido.backend.identity.domain.AccountRole;
+import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
+import eu.taxido.backend.identity.repository.IdentityRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Public account eligibility boundary for domain modules; never exposes credentials or persistence. */
+@Service
+public class IdentityAccountAccess {
+
+    private final IdentityRepository identities;
+    private final Clock clock;
+
+    public IdentityAccountAccess(IdentityRepository identities, Clock clock) {
+        this.identities = identities;
+        this.clock = clock;
+    }
+
+    public boolean isActiveCustomer(UUID accountId) {
+        return identities.isActiveCustomer(accountId);
+    }
+
+    public void requireActiveCustomer(UUID accountId) {
+        if (!isActiveCustomer(accountId)) throw forbidden();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActiveCustomer(UUID accountId) {
+        var account = identities.lockAccount(accountId);
+        if (account.isEmpty() || account.get().state() != Account.State.ACTIVE
+                || !identities.roles(accountId).contains(AccountRole.CUSTOMER)) throw forbidden();
+    }
+
+    /** Quote creation serializes Identity writers while allowing tariff actor FK KEY SHARE checks. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActiveCustomerForQuote(UUID accountId) {
+        var account = identities.lockAccountWithoutKeyUpdate(accountId);
+        if (account.isEmpty() || account.get().state() != Account.State.ACTIVE
+                || !identities.roles(accountId).contains(AccountRole.CUSTOMER)) throw forbidden();
+    }
+
+    private IdentityException forbidden() {
+        return new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An active customer account is required.");
+    }
+
+    public boolean isActiveDriver(UUID accountId) { return identities.isActiveDriver(accountId); }
+
+    /** Live server-side identity boundary for scoped domain permissions, without a new global role. */
+    public UUID requireAuthenticatedAccount() {
+        var authentication=SecurityContextHolder.getContext().getAuthentication();
+        if (authentication==null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof AuthenticatedIdentity actor)
+                || !identities.hasActiveSession(actor.accountId(),actor.sessionId(),clock.instant())) {
+            throw new IdentityException(HttpStatus.FORBIDDEN,"FORBIDDEN","An active account session is required.");
+        }
+        return actor.accountId();
+    }
+    public boolean isAdministrator() {
+        UUID id=requireAuthenticatedAccount();
+        var authentication=SecurityContextHolder.getContext().getAuthentication();
+        return authentication.getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_ADMIN"))
+                && identities.roles(id).contains(AccountRole.ADMIN);
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void lockVerifiedAccount(UUID id) {
+        var target=identities.lockAccount(id);
+        if (target.isEmpty() || target.get().state()!=Account.State.ACTIVE) {
+            throw new IdentityException(HttpStatus.BAD_REQUEST,"ACCOUNT_NOT_ELIGIBLE","An existing verified active account is required.");
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void provisionDriverRole(UUID accountId) {
+        UUID actor = requireAdministrator();
+        var target = identities.lockAccount(accountId);
+        if (target.isEmpty() || target.get().state() != Account.State.ACTIVE) {
+            throw new IdentityException(HttpStatus.BAD_REQUEST, "ACCOUNT_NOT_ELIGIBLE", "An existing verified active account is required.");
+        }
+        identities.grantDriverRole(accountId, actor, clock.instant());
+    }
+
+    public void requireActiveDriver(UUID accountId) {
+        if (!isActiveDriver(accountId)) {
+            throw new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An active driver account is required.");
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockDriverAccount(UUID accountId) {
+        lockExistingAccount(accountId);
+        requireActiveDriver(accountId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockExistingAccount(UUID accountId) {
+        if (identities.lockAccount(accountId).isEmpty()) {
+            throw new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An existing account is required.");
+        }
+    }
+    /** Serializes eligibility writers without blocking FK KEY SHARE checks in administrative audits. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void lockExistingAccountForDispatch(UUID accountId) {
+        if(identities.lockAccountWithoutKeyUpdate(accountId).isEmpty()) throw new IdentityException(HttpStatus.FORBIDDEN,"FORBIDDEN","An existing account is required.");
+    }
+
+    /** Privileged internal use cases require a real, live ADMIN principal, not a caller-supplied actor ID. */
+    public UUID requireAdministrator() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof AuthenticatedIdentity actor)
+                || authentication.getAuthorities().stream().noneMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"))
+                || !identities.hasActiveSession(actor.accountId(), actor.sessionId(), clock.instant())
+                || !identities.roles(actor.accountId()).contains(AccountRole.ADMIN)) {
+            throw new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An active administrator session is required.");
+        }
+        return actor.accountId();
+    }
+}

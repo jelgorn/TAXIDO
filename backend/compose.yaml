@@ -1,0 +1,40 @@
+name: taxido10-local
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_DB: ${TAXIDO_DB_NAME:-taxido_local}
+      POSTGRES_USER: taxido_bootstrap
+      POSTGRES_PASSWORD: ${TAXIDO_DB_ADMIN_PASSWORD:?Set TAXIDO_DB_ADMIN_PASSWORD in .env}
+      TAXIDO_DB_APP_PASSWORD: ${TAXIDO_DB_APP_PASSWORD:?Set TAXIDO_DB_APP_PASSWORD in .env}
+      TAXIDO_DB_MIGRATION_PASSWORD: ${TAXIDO_DB_MIGRATION_PASSWORD:?Set TAXIDO_DB_MIGRATION_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${TAXIDO_DB_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/00-bootstrap.sh:/docker-entrypoint-initdb.d/00-bootstrap.sh:ro
+      - ./docker/postgres/bootstrap.sql:/opt/taxido/bootstrap.sql:ro
+      - ./docker/postgres/prepare-v20-roles.sql:/opt/taxido/prepare-v20-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taxido_bootstrap -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    ports:
+      - "127.0.0.1:${TAXIDO_SMTP_PORT:-11025}:1025"
+      - "127.0.0.1:${TAXIDO_MAILPIT_HTTP_PORT:-18025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # No SMTP relay/forwarding configured: all recipients remain in this local sink.
+
+volumes:
+  postgres-data:
+    name: taxido10-local-postgres-data

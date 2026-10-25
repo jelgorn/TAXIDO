@@ -1,0 +1,13 @@
+package eu.taxido.backend.pricing.application;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+
+/** Detached immutable boundary; consumers need no Pricing domain or persistence dependency. */
+public record BookingQuoteSnapshot(UUID quoteId,UUID ownerAccountId,UUID tariffVersionId,String serviceType,String vehicleCategory,
+        String currency,BigDecimal netTotal,BigDecimal vatTotal,BigDecimal grossTotal,List<Point> points,String quoteJson) {
+    public BookingQuoteSnapshot {points=List.copyOf(points);}
+    public record Point(BigDecimal latitude,BigDecimal longitude) { }
+    @Override public String toString() {return "BookingQuoteSnapshot[quoteId="+quoteId+"]";}
+}

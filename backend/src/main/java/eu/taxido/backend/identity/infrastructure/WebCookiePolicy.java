@@ -1,0 +1,85 @@
+package eu.taxido.backend.identity.infrastructure;
+
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.env.Environment;
+import org.springframework.http.ResponseCookie;
+
+public record WebCookiePolicy(boolean secure) {
+
+    private static final Set<String> SESSION_NAMES = Set.of("__Host-TAXIDO_SESSION", "TAXIDO_DEV_SESSION");
+    private static final Set<String> REFRESH_NAMES = Set.of("__Host-TAXIDO_REFRESH", "TAXIDO_DEV_REFRESH");
+
+    public static WebCookiePolicy from(Environment environment) {
+        boolean development = environment.getProperty("taxido.identity.web.development-http", Boolean.class, false);
+        if (development) {
+            var profiles = Set.copyOf(Arrays.asList(environment.getActiveProfiles()));
+            String address = environment.getProperty("server.address", "");
+            if (!profiles.contains("local") || !Set.of("local", "test").containsAll(profiles)
+                    || !Set.of("127.0.0.1", "::1").contains(address)) {
+                throw new IllegalStateException("HTTP development cookies require only local/test profiles and a loopback bind");
+            }
+        }
+        return new WebCookiePolicy(!development);
+    }
+
+    public String sessionCookieName() {
+        return secure ? "__Host-TAXIDO_SESSION" : "TAXIDO_DEV_SESSION";
+    }
+
+    public String csrfCookieName() {
+        return secure ? "__Host-XSRF-TOKEN" : "TAXIDO_DEV_XSRF_TOKEN";
+    }
+
+    public String refreshCookieName() {
+        return secure ? "__Host-TAXIDO_REFRESH" : "TAXIDO_DEV_REFRESH";
+    }
+
+    public ResponseCookie refreshCookie(String token, Duration maxAge) {
+        return ResponseCookie.from(refreshCookieName(), token).httpOnly(true).secure(secure)
+                .sameSite("Lax").path("/").maxAge(maxAge).build();
+    }
+
+    public static List<Cookie> refreshCookies(HttpServletRequest request) {
+        return request.getCookies() == null ? List.of() : Arrays.stream(request.getCookies())
+                .filter(cookie -> REFRESH_NAMES.contains(cookie.getName())).toList();
+    }
+
+    public static boolean authenticationCookies(HttpServletRequest request) {
+        return !sessionCookies(request).isEmpty() || !refreshCookies(request).isEmpty();
+    }
+
+    public ResponseCookie sessionCookie(String token, Duration maxAge) {
+        return ResponseCookie.from(sessionCookieName(), token).httpOnly(true).secure(secure)
+                .sameSite("Lax").path("/").maxAge(maxAge).build();
+    }
+
+    public static List<Cookie> sessionCookies(HttpServletRequest request) {
+        return request.getCookies() == null ? List.of() : Arrays.stream(request.getCookies())
+                .filter(cookie -> SESSION_NAMES.contains(cookie.getName())).toList();
+    }
+
+    public static boolean mobileAuthPath(HttpServletRequest request) {
+        String path = request.getServletPath();
+        return path.equals("/api/v1/auth") || path.startsWith("/api/v1/auth/");
+    }
+
+    public static boolean webAuthPath(HttpServletRequest request) {
+        String path = request.getServletPath();
+        return path.equals("/api/v1/web/auth") || path.startsWith("/api/v1/web/auth/");
+    }
+
+    public static boolean publicHealth(HttpServletRequest request) {
+        return request.getMethod().equals("GET") && request.getServletPath().equals("/actuator/health");
+    }
+
+    public static boolean cookieTransport(HttpServletRequest request) {
+        return webAuthPath(request) || (!mobileAuthPath(request) && !publicHealth(request)
+                && authenticationCookies(request));
+    }
+}

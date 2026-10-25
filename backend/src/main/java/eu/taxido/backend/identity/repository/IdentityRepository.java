@@ -1,0 +1,228 @@
+package eu.taxido.backend.identity.repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import eu.taxido.backend.identity.domain.Account;
+import eu.taxido.backend.identity.domain.AccountRole;
+import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
+import eu.taxido.backend.identity.domain.EmailVerificationChallenge;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class IdentityRepository {
+
+    private final JdbcTemplate jdbc;
+
+    public IdentityRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public boolean insertAccount(UUID id, String email, String passwordHash, Instant now) {
+        int inserted = jdbc.update("""
+                INSERT INTO taxido.identity_account(id, email_normalized, state, created_at)
+                VALUES (?, ?, 'PENDING_VERIFICATION', ?) ON CONFLICT (email_normalized) DO NOTHING
+                """, id, email, ts(now));
+        if (inserted == 0) {
+            return false;
+        }
+        jdbc.update("INSERT INTO taxido.identity_credentials VALUES (?, ?)", id, passwordHash);
+        // Role is deliberately a server constant, never a request parameter.
+        jdbc.query("SELECT taxido.grant_customer_role(?)", (rs, row) -> 0, id);
+        return true;
+    }
+
+    public Optional<Account> lockAccount(String email) {
+        var id = jdbc.query("SELECT id FROM taxido.identity_account WHERE email_normalized = ? FOR UPDATE",
+                (rs, row) -> rs.getObject(1, UUID.class), email).stream().findFirst();
+        return id.flatMap(this::readLockedAccount);
+    }
+
+    public boolean isActiveCustomer(UUID accountId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM taxido.identity_account a
+                JOIN taxido.identity_account_role r ON r.account_id=a.id
+                WHERE a.id=? AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL AND r.role='CUSTOMER')
+                """, Boolean.class, accountId));
+    }
+
+    public boolean isActiveDriver(UUID accountId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM taxido.identity_account a
+                JOIN taxido.identity_account_role r ON r.account_id=a.id
+                WHERE a.id=? AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL AND r.role='DRIVER')
+                """, Boolean.class, accountId));
+    }
+
+    public void grantDriverRole(UUID accountId, UUID actor, Instant now) {
+        jdbc.query("SELECT taxido.grant_driver_role(?,?,?)", (rs, row) -> 0, accountId, actor, ts(now));
+    }
+
+    public boolean hasActiveSession(UUID accountId, UUID sessionId, Instant now) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM taxido.identity_session s JOIN taxido.identity_account a ON a.id=s.account_id
+                WHERE s.id=? AND s.account_id=? AND s.revoked_at IS NULL AND s.expires_at>?
+                    AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL)
+                """, Boolean.class, sessionId, accountId, ts(now)));
+    }
+
+    public Optional<Account> lockAccount(UUID id) {
+        return jdbc.query("SELECT id FROM taxido.identity_account WHERE id = ? FOR UPDATE",
+                (rs, row) -> rs.getObject(1, UUID.class), id).stream().findFirst().flatMap(this::readLockedAccount);
+    }
+
+    public Optional<Account> lockAccountWithoutKeyUpdate(UUID id) {
+        return jdbc.query("SELECT id FROM taxido.identity_account WHERE id = ? FOR NO KEY UPDATE",
+                (rs,row)->rs.getObject(1,UUID.class),id).stream().findFirst().flatMap(this::readLockedAccount);
+    }
+
+    private Optional<Account> readLockedAccount(UUID id) {
+        // A separate READ COMMITTED statement sees a password changed while waiting for the account lock.
+        return jdbc.query("""
+                SELECT a.id, a.email_normalized, a.state, c.password_hash FROM taxido.identity_account a
+                JOIN taxido.identity_credentials c ON c.account_id = a.id WHERE a.id = ?
+                """, (rs, row) -> new Account(rs.getObject("id", UUID.class), rs.getString("email_normalized"),
+                Account.State.valueOf(rs.getString("state")), rs.getString("password_hash")), id).stream().findFirst();
+    }
+
+    public Optional<EmailVerificationChallenge> lockChallenge(UUID accountId) {
+        return jdbc.query("""
+                SELECT * FROM taxido.identity_email_verification WHERE account_id = ? FOR UPDATE
+                """, (rs, row) -> new EmailVerificationChallenge(rs.getObject("id", UUID.class),
+                rs.getBytes("token_hash"), instant(rs, "expires_at"), instant(rs, "consumed_at"),
+                rs.getInt("failed_attempts"), rs.getInt("send_attempts"),
+                instant(rs, "next_attempt_at"), instant(rs, "last_sent_at")), accountId)
+                .stream().findFirst();
+    }
+
+    public void replaceChallenge(UUID accountId, byte[] hash, Instant now, Instant expiresAt) {
+        jdbc.update("""
+                INSERT INTO taxido.identity_email_verification
+                    (id, account_id, token_hash, created_at, expires_at, next_attempt_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (account_id) DO UPDATE SET token_hash = EXCLUDED.token_hash,
+                    created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at,
+                    consumed_at = NULL, failed_attempts = 0, send_attempts = 0,
+                    next_attempt_at = EXCLUDED.next_attempt_at, last_sent_at = NULL
+                """, UUID.randomUUID(), accountId, hash, ts(now), ts(expiresAt), ts(now));
+    }
+
+    public void queueChallenge(UUID challengeId, Instant now) {
+        jdbc.update("UPDATE taxido.identity_email_verification SET next_attempt_at = ? WHERE id = ?",
+                ts(now), challengeId);
+    }
+
+    public void recordVerificationFailure(UUID challengeId) {
+        jdbc.update("""
+                UPDATE taxido.identity_email_verification SET failed_attempts = failed_attempts + 1
+                WHERE id = ? AND failed_attempts < 5
+                """, challengeId);
+    }
+
+    public void verifyAccount(UUID accountId, UUID challengeId, Instant now) {
+        jdbc.update("""
+                UPDATE taxido.identity_email_verification SET consumed_at = ?, next_attempt_at = NULL
+                WHERE id = ?
+                """, ts(now), challengeId);
+        jdbc.update("""
+                UPDATE taxido.identity_account SET state = 'ACTIVE', email_verified_at = ? WHERE id = ?
+                """, ts(now), accountId);
+    }
+
+    public void insertSession(UUID id, UUID accountId, UUID familyId, byte[] tokenHash, Instant now, Instant expiry) {
+        jdbc.update("""
+                INSERT INTO taxido.identity_session(id, account_id, family_id, token_hash, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, id, accountId, familyId, tokenHash, ts(now), ts(expiry));
+    }
+
+    public Optional<AuthenticatedIdentity> authenticate(byte[] tokenHash, Instant now) {
+        var result = jdbc.query("""
+                SELECT s.id, a.id AS account_id, a.email_normalized
+                FROM taxido.identity_session s JOIN taxido.identity_account a ON a.id = s.account_id
+                WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+                    AND a.state = 'ACTIVE' AND a.email_verified_at IS NOT NULL
+                """, (rs, row) -> new AuthenticatedIdentity(rs.getObject("account_id", UUID.class),
+                rs.getObject("id", UUID.class), rs.getString("email_normalized"), Set.of()),
+                tokenHash, ts(now)).stream().findFirst();
+        return result.map(identity -> new AuthenticatedIdentity(identity.accountId(), identity.sessionId(),
+                identity.email(), roles(identity.accountId())));
+    }
+
+    public Set<AccountRole> roles(UUID accountId) {
+        return jdbc.query("SELECT role FROM taxido.identity_account_role WHERE account_id = ?",
+                (rs, row) -> AccountRole.valueOf(rs.getString(1)), accountId)
+                .stream().collect(Collectors.toUnmodifiableSet());
+    }
+
+    public void revokeSession(AuthenticatedIdentity identity, Instant now) {
+        jdbc.update("""
+                UPDATE taxido.identity_session SET revoked_at = ?
+                WHERE id = ? AND account_id = ? AND revoked_at IS NULL
+                """, ts(now), identity.sessionId(), identity.accountId());
+    }
+
+    public int consumeLimit(String scope, byte[] subject, Instant now, Instant expiresAt) {
+        return jdbc.queryForObject("""
+                INSERT INTO taxido.identity_rate_limit AS r(scope, subject_hash, attempts, expires_at)
+                VALUES (?, ?, 1, ?)
+                ON CONFLICT (scope, subject_hash) DO UPDATE SET
+                    attempts = CASE WHEN r.expires_at <= ? THEN 1 ELSE LEAST(r.attempts + 1, 10000) END,
+                    expires_at = CASE WHEN r.expires_at <= ? THEN EXCLUDED.expires_at ELSE r.expires_at END
+                RETURNING attempts
+                """, Integer.class, scope, subject, ts(expiresAt), ts(now), ts(now));
+    }
+
+    public Optional<EmailDelivery> claimDelivery(byte[] tokenHash, Instant now) {
+        var delivery = jdbc.query("""
+                SELECT c.id, a.email_normalized FROM taxido.identity_email_verification c
+                JOIN taxido.identity_account a ON a.id = c.account_id
+                WHERE c.consumed_at IS NULL AND c.expires_at > ? AND c.failed_attempts < 5
+                    AND c.send_attempts < 3 AND c.next_attempt_at <= ? AND a.state = 'PENDING_VERIFICATION'
+                ORDER BY c.next_attempt_at, c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
+                """, (rs, row) -> new EmailDelivery(rs.getObject("id", UUID.class),
+                rs.getString("email_normalized")), ts(now), ts(now)).stream().findFirst();
+        delivery.ifPresent(value -> jdbc.update("""
+                UPDATE taxido.identity_email_verification SET token_hash = ?,
+                    send_attempts = send_attempts + 1, next_attempt_at = ? WHERE id = ?
+                """, tokenHash, ts(now.plusSeconds(60)), value.challengeId()));
+        return delivery;
+    }
+
+    public void confirmDelivery(UUID id, byte[] hash, Instant now) {
+        jdbc.update("""
+                UPDATE taxido.identity_email_verification SET last_sent_at = ?, next_attempt_at = NULL
+                WHERE id = ? AND token_hash = ? AND consumed_at IS NULL
+                """, ts(now), id, hash);
+    }
+
+    public void cleanup(Instant now) {
+        jdbc.update("DELETE FROM taxido.identity_rate_limit WHERE expires_at < ?",
+                ts(now.minusSeconds(86400)));
+        jdbc.update("DELETE FROM taxido.identity_email_verification WHERE expires_at < ?",
+                ts(now.minusSeconds(86400)));
+        jdbc.update("DELETE FROM taxido.identity_refresh_family WHERE expires_at < ?",
+                ts(now.minusSeconds(7 * 86400)));
+        jdbc.update("DELETE FROM taxido.identity_session WHERE expires_at < ?",
+                ts(now.minusSeconds(7 * 86400)));
+    }
+
+    private static Timestamp ts(Instant value) {
+        return Timestamp.from(value);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp value = rs.getTimestamp(column);
+        return value == null ? null : value.toInstant();
+    }
+
+    public record EmailDelivery(UUID challengeId, String email) {
+    }
+}

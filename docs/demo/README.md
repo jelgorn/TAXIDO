@@ -1,0 +1,186 @@
+# Kontrolované lokálne backend demo
+
+Používajte len syntetické dáta. Toto je API demonštrácia existujúcich use cases, nie produkčný
+taxi dispečing. Rozhodnutie a dôkazy sú v [readiness reporte](../migration/backend-demo-readiness.md).
+
+## Odporúčaný reprodukovateľný beh
+
+Predpoklady: Windows PowerShell 7, JDK 21, Docker Desktop v Linux režime, dostupné Maven dependencies
+a images `postgres:17.11-alpine`, `axllent/mailpit:v1.32.0`. Maven poskytuje existujúci wrapper.
+Spustite **nové lokálne PowerShell okno**, bez produkčného Spring nastavenia a privilegovaných credentials:
+
+```powershell
+Set-Location -LiteralPath 'C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0\backend'
+java -version
+docker info --format '{{.ServerVersion}}'
+.\demo\Run-Demo.ps1
+```
+
+Launcher je spustiteľný manuálny vstup do celého automatizovaného scenára. Ekvivalentný prenositeľný
+HTTP scenár je Java test `BackendDemoIntegrationTest`, používajúci JDK HttpClient a reálny TCP server;
+Postman nie je potrebný. `DEMO HTTP method path -> status` ukazuje priebeh bez credentials a telies.
+Heslá aj bearer tokeny vznikajú náhodne v pamäti a neukladajú sa do zdrojov, kolekcie ani logu.
+Launcher nečíta `.env`, neprijíma cieľovú URL a zmeny JAVA_TOOL_OPTIONS obnoví vo finally.
+
+Pri úspechu čakajte `DEMO PASS`, **1 test, 0 failures/errors/skipped, BUILD SUCCESS**.
+Log: `backend/target/demo-run.log`; detail: Surefire XML. Samotný vytlačený medzikrok nie je dôkaz
+úspechu celého testu. Pri chybe sa beh nesmie označiť za GO.
+
+Každý beh vytvorí prázdnu izolovanú DB `taxido_demo_local`, nové credentials a nové účty. Nepoužíva
+trvalý Compose volume. PostgreSQL a SMTP/Mailpit porty sa publikujú len na `127.0.0.1` s náhodnými
+portmi; test kontroluje binding. Tomcat a OSRM mock počúvajú na loopback. Testcontainers/Ryuk spravujú
+kontajnery; Spring kontext, Hikari, HTTP klienti, mock executor a coverage súbor sa zatvárajú.
+Nemažte cudzie kontajnery ani trvalé volumes. Po havárii JVM skontrolujte iba session labely daného behu.
+
+## Architektúra a presné poradie
+
+| Krok | Transport / principal | Výsledok |
+|---|---|---|
+| DB bootstrap | PostgreSQL image init ako test_bootstrap | taxido_migration, taxido_app, taxido_role_writer NOLOGIN a taxido_admin_provisioner NOLOGIN |
+| Flyway | Samostatné migration TCP spojenie | V1–V20, validate, opakovaný migrate bez zmien |
+| Backend | Spring/Tomcat, datasource taxido_app | Hibernate validate, runtime Flyway a SQL init vypnuté |
+| Registrácia piatich účtov | HTTP register / login / verify-email / auth/me | Neoverený login 401; po verify login 200, iba CUSTOMER |
+| Doručenie tokenu | **Interný IdentityEmailDispatcher.deliverNext** → skutočné SMTP → Mailpit HTTP read | Deterministický supported testovací delivery tick; scheduler sa tu netestuje |
+| Prvý ADMIN | **Offline LocalAdminBootstrap**, oddelený taxido_demo_provisioner TCP login | Verified účet + LOCAL_BOOTSTRAP audit; druhý bootstrap odmietnutý; provisioner potom NOLOGIN |
+| Customer profil | HTTP CUSTOMER | Syntetický kontakt, nikdy reálne telefónne číslo alebo osobné dáta |
+| Driver onboarding | HTTP ADMIN | Create z existujúceho účtu → DRIVER rola → approve |
+| Vozidlo | HTTP ADMIN | Create → approve → activity true |
+| Fleet | HTTP ADMIN | Create → activity true → driver affiliation → vehicle affiliation |
+| Assignment | HTTP ADMIN | Platné vehicle-assignments po Fleet väzbách |
+| Online | **Interný DriverService.setOnline**, reálne autentifikovaný aktuálny ADMIN principal | Existujúca autorizácia a audit; bez SQL update alebo nového endpointu |
+| Tarifa | HTTP ADMIN | Vytvorenie a aktivácia regionCode DEMO |
+| Quote a Booking | HTTP CUSTOMER | Nemenná ponuka, SEARCHING, CASH, ownership, retry |
+| Offer | **Interný DispatchService.offer(bookingId, driverId)** | Reálne eligibility/Fleet/assignment/state kontroly, transakcia a audit |
+| Prijatie a lifecycle | HTTP DRIVER | ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED |
+| Druhá jazda | HTTP CUSTOMER + interný offer + HTTP DRIVER | Rovnaký Driver/Vehicle znovu rezervované po COMPLETE commite |
+| Recovery | HTTP ADMIN suspend; HTTP DRIVER complete odmietnuté; HTTP ADMIN abort | ABORTED + RIDE_ABORTED release; vodič zostáva SUSPENDED |
+| Security a teardown | HTTP / runtime ACL SELECT a očakávaný zakázaný INSERT | Vlastníctvo, CSRF, session logout, runtime nevie vytvoriť ADMIN; cleanup |
+
+Všetky business fixtures vznikajú cez existujúce use cases. Bootstrap DDL pripravuje iba dedikovaný
+DB login; SQL čítania overujú výsledky a runtime zakázaný role INSERT musí zlyhať. Žiadny Booking,
+Reservation, účet, session či cena sa nesíduje priamym SQL.
+
+Interný offer nie je matcher a **nerobí capacity reservation**. Kapacitu rezervuje až atomický HTTP
+accept s opätovným eligibility/assignment/state/occupancy overením. Opakovaný offer pre rovnakú dvojicu
+vracia pôvodnú ponuku. Harness nemení pravidlá týchto služieb.
+
+## HTTP kontrakty a syntetické requesty
+
+Premenné `$base`, `$customerHeaders`, `$driverHeaders`, `$adminHeaders` reprezentujú loopback adresu
+a sessions získané skutočným loginom. Pre kontrolu jednotlivých requestov proti samostatnému lokálnemu
+backendu možno použiť nasledovný PowerShell ekvivalent. Tieto ukážky nenahrádzajú interné kroky.
+
+```powershell
+# V novom lokálnom procese; URL si nastavte podľa .env, nikdy externý host.
+$base = 'http://127.0.0.1:8081'
+$demoPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+$demoEmail = "demo-$([guid]::NewGuid().ToString('N'))@example.test"
+$credentials = @{ email=$demoEmail; password=$demoPassword } | ConvertTo-Json
+Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/register" -ContentType application/json -Body $credentials
+# Mailpit je lokálny sink, štandardne http://127.0.0.1:18025; token nevypisujte do logu.
+$verificationToken = Read-Host 'Token z lokálneho Mailpit'
+Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/verify-email" -ContentType application/json `
+    -Body (@{email=$demoEmail;token=$verificationToken} | ConvertTo-Json)
+$session = Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/login" -ContentType application/json -Body $credentials
+$customerHeaders = @{Authorization="Bearer $($session.accessToken)"}
+Invoke-RestMethod -Uri "$base/api/v1/auth/me" -Headers $customerHeaders
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/customers/me" -Headers $customerHeaders -ContentType application/json `
+    -Body (@{firstName='Synthetic';lastName='Demo';phoneNumber='+999123456789'} | ConvertTo-Json)
+```
+
+Po príprave ADMIN, vodiča, vozidla, Fleet a tarify v poradí vyššie:
+
+| Metóda / cesta | JSON / hlavička | Očakávanie |
+|---|---|---|
+| POST /api/v1/admin/drivers | accountId | 201; driverId |
+| POST /api/v1/admin/drivers/{id}/approve | Bez tela | 200 |
+| POST /api/v1/admin/vehicles | registrationNumber DEMO001, brand Synthetic, model Demo, passengerCapacity 4, category ECONOMY | 201; vehicleId |
+| POST /api/v1/admin/vehicles/{id}/approve | Bez tela | 200 |
+| POST /api/v1/admin/vehicles/{id}/activity | active true | 200 |
+| POST /api/v1/admin/fleets | name SYNTHETIC DEMO ONLY | 201; fleetId |
+| POST /api/v1/admin/fleets/{id}/activity | active true | 200 |
+| POST /api/v1/admin/fleets/{id}/drivers | driverId | 201 |
+| POST /api/v1/admin/fleets/{id}/vehicles | vehicleId | 201 |
+| POST /api/v1/admin/drivers/{id}/vehicle-assignments | vehicleId | 201 |
+| POST /api/v1/admin/pricing/tariffs | Pozri nižšie | 201; id |
+| POST /api/v1/admin/pricing/tariffs/{id}/activate | Bez tela | 200 |
+| POST /api/v1/quotes | pickup, dropoff, stops, serviceType TAXI, vehicleCategory ECONOMY | 201; quoteId |
+| POST /api/v1/bookings | quoteId, paymentMethod CASH; nový Idempotency-Key | 201; bookingId, SEARCHING; identický retry 201 s rovnakým snapshotom |
+| GET /api/v1/bookings/{id} | CUSTOMER session | 200 vlastník; iný CUSTOMER 404 |
+| GET /api/v1/drivers/me/offers | DRIVER session | 200; adresné ponuky |
+| POST /api/v1/drivers/me/offers/{offerId}/accept | prázdny JSON | 200 ASSIGNED; retry bez druhej rezervácie |
+| GET /api/v1/drivers/me/active-booking | DRIVER session | 200 počas aktívnej jazdy, 404 po COMPLETE |
+| POST /api/v1/drivers/me/bookings/{id}/arrive | prázdny JSON | 200 ARRIVED, arrivedAt, ACTIVE kapacita |
+| POST /api/v1/drivers/me/bookings/{id}/start | prázdny JSON | 200 IN_PROGRESS, startedAt, ACTIVE kapacita |
+| POST /api/v1/drivers/me/bookings/{id}/complete | prázdny JSON | 200 COMPLETED, completedAt, RELEASED/RIDE_COMPLETED |
+| POST /api/v1/admin/drivers/{id}/suspend | reason Synthetic demo recovery | 200 SUSPENDED/offline |
+| POST /api/v1/admin/bookings/{id}/abort | reasonCode DRIVER_UNAVAILABLE, note SYNTHETIC DEMO ONLY; Idempotency-Key | 200 ABORTED; RELEASED/RIDE_ABORTED; retry bez duplicity |
+
+Syntetická tarifa: versionNumber 1, regionCode DEMO, serviceType TAXI, vehicleCategory ECONOMY,
+currency EUR, perKmNet 1, outsidePerKmNet 1, minimumNet 0, vatPercent 23, validFrom aktuálny UTC čas
+mínus minúta, validUntil plus hodina. Žiadne fixné historické dátumy. Quote TTL je 5 minút,
+Booking search timeout 10 minút a offer TTL 2 minúty; vykonajte requesty v ich platnosti.
+
+```powershell
+$quoteBody = @{pickup=@{latitude=48.1;longitude=17.1};dropoff=@{latitude=48.3;longitude=17.3};
+    stops=@(@{latitude=48.2;longitude=17.2});serviceType='TAXI';vehicleCategory='ECONOMY'} | ConvertTo-Json -Depth 5
+$quote = Invoke-RestMethod -Method Post -Uri "$base/api/v1/quotes" -Headers $customerHeaders -ContentType application/json -Body $quoteBody
+$createHeaders = @{Authorization=$customerHeaders.Authorization;'Idempotency-Key'=[guid]::NewGuid().ToString()}
+$bookingBody = @{quoteId=$quote.quoteId;paymentMethod='CASH'} | ConvertTo-Json
+$booking = Invoke-RestMethod -Method Post -Uri "$base/api/v1/bookings" -Headers $createHeaders -ContentType application/json -Body $bookingBody
+```
+
+**Demo trasa je vymyslená:** OsrmMock vráti 1 000 m / 60 s na každý leg, spolu 2 000 m / 120 s pre
+pickup → via → dropoff. Konzervatívna syntetická bunka má otvorený rozsah latitude (48,49), longitude
+(17,18), region DEMO a municipality DEMO_CITY. Cena 2,46 EUR je iba výsledok testovacej aritmetiky,
+nepredstavuje skutočnú trasu, coverage ani cenu taxislužby.
+
+Po Complete aj ABORT sa kontroluje release audit, čas a pôvodné receipts. Cena, quote a kontaktný
+snapshot sa nemenia. CASH nie je PAID: neexistuje platobné spracovanie ani automatické vyúčtovanie.
+
+## Samostatný Compose / Spring Boot JAR
+
+Táto cesta slúži na lokálny bootstrap a kontrolu existujúceho HTTP API. Úplný manuálny workflow proti
+samostatnému JAR ostáva **NO-GO bez dôveryhodného interného online/offer operátorského nástroja a
+lokálneho routing mock procesu**. Neexistujúce endpointy nenahrádzajte SQL update. Odporúčaný plný
+demo beh vyššie tieto kroky vykonáva v izolovanom harness prostredí.
+
+Presný existujúci postup je v [backend README](../../backend/README.md), sekcie lokálna konfigurácia,
+bootstrap rolí, samostatné Flyway migrácie, onboarding/ADMIN a runtime štart. Poradie:
+
+1. Vytvoriť ignorované `.env` z `.env.example`, vyplniť tri odlišné náhodné heslá; nezobrazovať súbor.
+2. `docker compose --env-file .env config --quiet`, potom `docker compose --env-file .env up -d --wait`.
+   Nové prázdne volume spustí `00-bootstrap.sh` a `bootstrap.sql`; porty sú loopback. Nevykonávať
+   `down -v` na existujúcom volume iba kvôli ukážke. Čistý začiatok bez jeho zmazania poskytuje harness.
+3. Pri V19 upgrade pred V20 spustiť ako bootstrap owner `prepare-v20-roles.sql` podľa README; nové
+   volume už správne NOLOGIN roly má. Migration nemá CREATEROLE. Neopravovať to rozšírením runtime práv.
+4. V oddelenom migration shelli načítať iba DB meno/port a migration password; spustiť
+   `.\mvnw.cmd -B -ntp -Pmigration flyway:migrate flyway:validate`, potom odstrániť migration heslo z env.
+5. Zostaviť JAR cez verify. V novom runtime shelli nastaviť len app heslo, DB meno/port, HTTP/SMTP port;
+   `java -jar target/taxido-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local`.
+   Datasource je taxido_app, Flyway false a ddl-auto validate. Žiadny provisioning/migration password.
+6. Register → Mailpit token → verify pre budúceho ADMIN. V samostatnom psql ako bootstrap owner
+   vytvoriť dedikovaný neprivilegovaný login člena taxido_admin_provisioner, nastaviť heslo cez
+   maskované `\password`. Presný SQL a offline PropertiesLauncher príkaz sú v README onboarding sekcii.
+7. LocalAdminBootstrap vyžaduje `TAXIDO_LOCAL_ADMIN_BOOTSTRAP=confirm-local-initial-admin`, *_local DB,
+   loopback port, verified email a dedikované provisioning username/password; TAXIDO_DB_URL musí chýbať.
+   Po jedinom úspešnom grante odstrániť provisioning env; ako bootstrap owner zakázať dedikovanému
+   loginu LOGIN. Backend sa nikdy nespúšťa s týmto principalom.
+8. Login pre ADMIN a syntetické účty, HTTP onboarding/Fleet/tarifa podľa tabuľky. Tu treba interný
+   online a offer nástroj; tento task ho zámerne nepridáva do produkčného JAR. Použite celý harness.
+
+Defaultne OSRM, search a dispatch nie sú zapnuté. Samotný profil local nevytvára tarifu ani mock.
+Nevymýšľajte coverage/reálne tarify na účely pilotu. Testové dynamické property nastavenia sú iba
+v test zdrojoch, neexistuje produkčný demo profil ani endpoint aktivovateľný env prepínačom.
+
+## Bezpečnostné hranice a chýbajúce funkcie
+
+Spring Security ostáva aktívne. Bearer vyžaduje skutočný login; cookie transport stále vyžaduje CSRF,
+bearer + session cookie je odmietnutý. Iný zákazník nečíta Booking, iný vodič neprijme ponuku ani
+nedokončí jazdu. Runtime nemá ADMIN provisioning EXECUTE ani priame role INSERT. ADMIN abort
+vyžaduje živé oprávnenie aj pri retry. Kompletné varianty concurrency, revoked ADMIN role/session,
+Fleet scope a DB guardov poskytujú existujúce integračné sady, nie iba tento jeden happy path.
+
+Lokálny harness nepotrebuje GPS, matcher, platby, externé email/SMS, HTTPS ani React/Android.
+Pilot potrebuje samostatné produktové a prevádzkové rozhodnutia; podrobné A–D rozdelenie je v reporte.
+Žiadny benchmark sa z doby trvania testov neodvodzuje.
