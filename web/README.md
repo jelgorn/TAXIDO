@@ -169,8 +169,12 @@ Unit testy pokrývajú prefix/credential/CSRF hranice, error mapping, malformed 
 
 Screenshoty, merania, finálne výsledky a obmedzenia: [evidence index](../docs/product/web-foundation-evidence/README.md). Chromium/Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify nebol opakovaný, backend sa nemení.
 
-## Git odovzdanie
+## Historické Git odovzdanie etapy 4B
 
 Implementácia vznikla výlučne v `C:/Users/Sebastián Šatan/source/repos/TAXIDO-WEB` na `feature/web-foundation`, zo začiatkom fetchovaného `origin/main` **1cd67942f2db63e982d9a53d49ffc4909a72a873**. PR #3 bol vtedy OPEN, neskôr sa počas práce zmenil na MERGED. CI commity neboli cherry-picknuté. Pred budúcim PR treba osobitne aktualizovať feature vetvu na finálny main; podľa zadania sa to teraz automaticky nevykonalo.
 
 Päť pôvodných product dokumentov bolo skopírovaných nezmenene a overených SHA-256. Ich historické stop/gate tvrdenia zostávajú zachované; výslovné novšie zadanie povoľuje izolovanú implementáciu pred merge. Finálny stav, hashe a kontrola rozsahu sú v evidence indexe. Bez stagingu, commitu, pushu, PR alebo Issues. Etapa končí foundation; I02 sa automaticky nezačína.
+
+## Integrácia do main
+
+Novšie zadanie už povoľuje commit, aktualizáciu vetvy a frontend PR so samostatným Node 24 CI. Aktuálny integračný postup, záloha dokumentov, opakované kontroly a stop bod pred merge sú v [integračnom zázname](../docs/product/web-foundation-integration.md). Historický odsek vyššie opisuje ukončenie etapy 4B, nie aktuálny stav integrácie. I02 sa ani pri integrácii neimplementuje.

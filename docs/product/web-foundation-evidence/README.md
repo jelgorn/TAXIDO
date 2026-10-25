@@ -1,5 +1,7 @@
 # TAXIDO · etapa 4B: výsledok a dôkazy
 
+Historický záznam ukončenej etapy 4B. Novšie uloženie do Gitu a prípravu PR opisuje [integračný záznam](../web-foundation-integration.md); päť pôvodných vstupných dokumentov zostáva nezmenených.
+
 Overené **25. 10. 2026, Europe/Bratislava**, na Windows, Node **24.19.0**, npm **10.9.0**, Microsoft Edge **156.0.4314.42** cez Playwright **1.64.1**. Screenshoty a browser testy pochádzajú zo skutočného **produkčného Vite buildu**, servovaného lokálne na 127.0.0.1:4173. Nie sú to mockupy.
 
 ## Výsledok etapy
