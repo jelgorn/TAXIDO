@@ -133,8 +133,11 @@ public class OpaqueTokenAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean publicWebEntry(HttpServletRequest request) {
-        return (request.getMethod().equals("GET") && request.getServletPath().equals("/api/v1/web/auth/csrf"))
+        return (request.getMethod().equals("GET") && (request.getServletPath().equals("/api/v1/web/auth/csrf")
+                    || request.getServletPath().equals("/api/v1/web/auth/google/authorize")
+                    || request.getServletPath().equals("/api/v1/web/auth/google/callback")))
                 || (request.getMethod().equals("POST") && (request.getServletPath().equals("/api/v1/web/auth/login")
+                    || request.getServletPath().equals("/api/v1/web/auth/google/login")
                     || request.getServletPath().equals("/api/v1/web/auth/logout")
                     || request.getServletPath().equals("/api/v1/web/auth/password-reset/request")
                     || request.getServletPath().equals("/api/v1/web/auth/password-reset/confirm")));

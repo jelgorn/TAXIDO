@@ -117,9 +117,10 @@ web/
 | `/jazda` | Neaktívny fieldset pickup/via/dropoff/kategória, textové vysvetlenie a mapový placeholder |
 | `/pre-vodicov` | Informácie o pripravovanej vodičskej zóne, bez náborového formulára |
 | `/ako-to-funguje` | Plánovaná trasa → cena → výslovné potvrdenie |
-| `/prihlasenie` | Login formulár; po serverovom overení účet, role odkazy a logout |
+| `/prihlasenie` | Heslový login a nakonfigurovaný Google OIDC; po serverovom overení účet, role odkazy a logout |
 | `/registracia` | I03 shell bez registračného formulára |
-| `/moje-jazdy`, `/jazdy/:bookingId`, `/ucet` | CUSTOMER guard, pripravovaný obsah bez doménových dát |
+| `/moje-jazdy`, `/jazdy/:bookingId` | CUSTOMER guard, pripravovaný obsah bez doménových dát |
+| `/ucet` | Každý autentifikovaný účet; serverové prihlasovacie metódy, explicitné Google link/unlink s heslom |
 | `/vodic`, `/vodic/ponuky`, `/vodic/aktivna-jazda` | DRIVER guard, pripravovaný obsah bez lifecycle ovládania |
 | `/admin`, `/admin/dispecing` | ADMIN guard, pripravovaný obsah bez metrík a pracovných dát |
 | `*` | 404 s existujúcim návratovým odkazom |
@@ -158,6 +159,8 @@ Vite dev `/api` proxy smeruje na backend default `http://127.0.0.1:8081`; nemen�
 
 I02 implementuje `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/me`, koordinovaný refresh, logout a guards podľa serverových rolí. I03 ani business funkcie nie sú implementované. Podrobnosti a pravidlá pre budúce account-scoped feature dáta sú v [integračnom zázname](../docs/product/web-authentication.md).
 
+I02.1 pridáva serverový Google OIDC a správu metód bez automatického spájania podľa e-mailu. [Google dokumentácia](../docs/product/google-authentication.md) obsahuje konfiguráciu, bezpečnostné pravidlá aj Console nastavenia. Voliteľné `TAXIDO_DEV_HTTPS_CERT` a `TAXIDO_DEV_HTTPS_KEY` sú cesty k lokálnemu certifikátu/private key pre HTTPS dev server na 127.0.0.1:5173 s rovnakou API proxy. Hodnoty Google client secret patria iba backendu. Bez backendovej konfigurácie Google tlačidlo nevznikne.
+
 ## Overenie
 
 ```powershell
@@ -173,7 +176,7 @@ Bežná browser sada používa Microsoft Edge (`msedge`) headless, produkčný p
 
 Unit testy pokrývajú HTTP hranice aj session flow, refresh koordináciu, invalidáciu starých odpovedí a zákaz replay mutácií. Komponentové testy pokrývajú routy, menu, history a title/focus. Browser sada overuje všetkých 15 stránok pri piatich šírkach v oboch témach, 44 px ciele, nulový overflow, 60 axe auditov, menu/keyboard/history a 90 kombinácií 200 % textu/reduced motion; navyše login, chybové stavy a role guards. Brand testy overujú SVG, fonty, kontrast, ikony a manifest.
 
-Aktuálne screenshoty, výsledky vrátane reálneho E2E a obmedzenia: [auth evidence index](../docs/product/web-auth-evidence/README.md). Historická [brand](../docs/product/web-brand-evidence/README.md) a [foundation](../docs/product/web-foundation-evidence/README.md) evidencia zostáva zachovaná. Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify sa nespúšťal, backendový kód sa nemení.
+Aktuálne I02.1 screenshoty, testy a obmedzenia: [Google auth evidence](../docs/product/web-google-auth-evidence/README.md). [I02 auth evidence](../docs/product/web-auth-evidence/README.md) zachováva vtedy overený reálny heslový E2E. Historická [brand](../docs/product/web-brand-evidence/README.md) a [foundation](../docs/product/web-foundation-evidence/README.md) evidencia zostáva zachovaná. Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Aktuálne browser testy sú mockované; backend OIDC integračné testy používajú lokálny podpísaný simulátor, nie Google credentials.
 
 ## Historické Git odovzdanie etapy 4B
 

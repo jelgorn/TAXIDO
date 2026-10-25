@@ -114,22 +114,48 @@ public class IdentityService {
             var account = repository.lockAccount(normalizedEmail);
             boolean matches = passwords.matches(password,
                     account.map(Account::passwordHash).orElse(dummyPasswordHash));
-            if (!matches || account.isEmpty() || account.get().state() != Account.State.ACTIVE) {
+            if (!matches || account.isEmpty() || !account.get().hasPassword() || account.get().state() != Account.State.ACTIVE) {
                 return null;
             }
-            var now = clock.instant();
-            String token = tokens.generate();
-            var expiresAt = now.plus(TOKEN_TTL);
-            UUID session = UUID.randomUUID();
-            var credential = refresh.start(account.get().id(), transport, now);
-            repository.insertSession(session, account.get().id(), credential.familyId(), tokens.hash(token), now, expiresAt);
-            return new LoginResult(token, expiresAt, credential.token(), credential.expiresAt());
+            return issueSession(account.get().id(), transport);
         });
         if (result == null) {
             throw new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
                     "Unable to sign in with these credentials.");
         }
         return result;
+    }
+
+    /** Trusted identity proof from the validated OIDC flow only; never exposed as an HTTP command. */
+    public LoginResult loginVerifiedAccount(UUID accountId) {
+        return transactions.execute(status -> {
+            var account = repository.lockAccount(accountId);
+            if (account.isEmpty() || account.get().state() != Account.State.ACTIVE) {
+                throw new IdentityException(HttpStatus.UNAUTHORIZED, "ACCOUNT_NOT_ELIGIBLE", "Account is not available.");
+            }
+            return issueSession(accountId, SessionTransport.WEB);
+        });
+    }
+
+    private LoginResult issueSession(UUID account, SessionTransport transport) {
+        var now = clock.instant();
+        String token = tokens.generate();
+        var expiresAt = now.plus(TOKEN_TTL);
+        var credential = refresh.start(account, transport, now);
+        repository.insertSession(UUID.randomUUID(), account, credential.familyId(), tokens.hash(token), now, expiresAt);
+        return new LoginResult(token, expiresAt, credential.token(), credential.expiresAt());
+    }
+
+    public void reauthenticate(AuthenticatedIdentity actor, String password, String address) {
+        limiter.check("REAUTH", actor.email(), address);
+        boolean valid = Boolean.TRUE.equals(transactions.execute(status -> {
+            var account = repository.lockAccount(actor.accountId());
+            boolean matches = passwords.matches(password, account.map(Account::passwordHash).orElse(dummyPasswordHash));
+            return matches && account.isPresent() && account.get().hasPassword()
+                    && account.get().state() == Account.State.ACTIVE
+                    && repository.hasActiveSession(actor.accountId(), actor.sessionId(), clock.instant());
+        }));
+        if (!valid) throw new IdentityException(HttpStatus.UNAUTHORIZED, "REAUTH_REQUIRED", "Confirm your current sign-in method.");
     }
 
     public void logout(AuthenticatedIdentity identity) {

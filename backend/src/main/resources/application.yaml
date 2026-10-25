@@ -81,6 +81,11 @@ taxido:
       requests-per-minute: ${TAXIDO_OSRM_REQUESTS_PER_MINUTE:60}
       max-snap-meters: ${TAXIDO_OSRM_MAX_SNAP_METERS:100}
   identity:
+    google:
+      enabled: ${TAXIDO_GOOGLE_ENABLED:false}
+      client-id: ${TAXIDO_GOOGLE_CLIENT_ID:}
+      client-secret: ${TAXIDO_GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${TAXIDO_GOOGLE_REDIRECT_URI:}
     delivery-enabled: false
     password-reset:
       token-ttl: PT15M

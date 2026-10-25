@@ -45,6 +45,17 @@ public class IdentityRepository {
         return id.flatMap(this::readLockedAccount);
     }
 
+    public boolean insertExternalAccount(UUID id, String email, Instant now) {
+        int inserted = jdbc.update("""
+                INSERT INTO taxido.identity_account(id,email_normalized,state,created_at)
+                VALUES (?,?,'PENDING_VERIFICATION',?) ON CONFLICT (email_normalized) DO NOTHING
+                """, id, email, ts(now));
+        if (inserted == 0) return false;
+        jdbc.update("UPDATE taxido.identity_account SET state='ACTIVE',email_verified_at=? WHERE id=?", ts(now), id);
+        jdbc.query("SELECT taxido.grant_customer_role(?)", (rs, row) -> 0, id);
+        return true;
+    }
+
     public boolean isActiveCustomer(UUID accountId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM taxido.identity_account a
@@ -87,7 +98,7 @@ public class IdentityRepository {
         // A separate READ COMMITTED statement sees a password changed while waiting for the account lock.
         return jdbc.query("""
                 SELECT a.id, a.email_normalized, a.state, c.password_hash FROM taxido.identity_account a
-                JOIN taxido.identity_credentials c ON c.account_id = a.id WHERE a.id = ?
+                LEFT JOIN taxido.identity_credentials c ON c.account_id = a.id WHERE a.id = ?
                 """, (rs, row) -> new Account(rs.getObject("id", UUID.class), rs.getString("email_normalized"),
                 Account.State.valueOf(rs.getString("state")), rs.getString("password_hash")), id).stream().findFirst();
     }

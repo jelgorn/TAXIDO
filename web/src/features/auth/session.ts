@@ -75,6 +75,7 @@ export class AuthSession {
   }
 
   getSnapshot = () => this.state;
+  notifyIdentityChanged = () => { this.channel?.postMessage('changed'); };
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
 
   private publish(patch: Partial<SessionState>) {
@@ -176,6 +177,34 @@ export class AuthSession {
     });
   };
 
+  startGoogle = (intent: 'login' | 'link', password?: string, returnTo = '/prihlasenie'): Promise<void> => {
+    const generation = this.state.generation;
+    return this.enqueue(async () => {
+      this.assertCurrent(generation);
+      const result = await apiRequest(`/web/auth/google/${intent}`, { method: 'POST', csrf: await csrf(),
+        body: intent === 'link' ? { password } : { returnTo } });
+      this.assertCurrent(generation);
+      if (typeof result !== 'object' || result === null || !('authorizationUrl' in result)
+        || typeof result.authorizationUrl !== 'string' || !/^\/api\/v1\/web\/auth\/google\/authorize\?ticket=[A-Za-z0-9_-]{43}$/.test(result.authorizationUrl)) {
+        throw new TransportError('protocol', 'Autorizačná cesta nie je platná.');
+      }
+      this.invalidate('loading');
+      this.channel?.postMessage('changing');
+      window.location.assign(result.authorizationUrl);
+    });
+  };
+
+  unlinkGoogle = (password: string): Promise<void> => {
+    const generation = this.state.generation;
+    return this.enqueue(async () => {
+      this.assertCurrent(generation);
+      await apiRequest('/web/auth/google/unlink', { method: 'POST', csrf: await csrf(), body: { password }, expectedStatus: 204 });
+      this.assertCurrent(generation);
+      this.invalidate('loading');
+      this.channel?.postMessage('changing');
+    }).then(async () => { await this.bootstrap(); this.notifyIdentityChanged(); });
+  };
+
   private refresh(generation: number, version: number): Promise<void> {
     this.assertCurrent(generation);
     if (version !== this.version) return Promise.resolve();
@@ -208,7 +237,7 @@ export class AuthSession {
   // Authenticated feature requests use this wrapper; raw auth endpoints never recurse through refresh.
   // Only GET/HEAD may be replayed, once, and only for the same server-confirmed account.
   request = async <T = unknown>(path: string, options: Omit<RequestOptions, 'csrf'> = {}): Promise<T | undefined> => {
-    if (path.startsWith('/web/auth')) throw new TransportError('request', 'Autentifikáciu spravuje session.');
+    if (path.startsWith('/web/auth') && path !== '/web/auth/methods') throw new TransportError('request', 'Autentifikáciu spravuje session.');
     const account = this.state.identity;
     if (this.state.status !== 'authenticated' || !account) throw new ApiError(401, 'UNAUTHENTICATED', 'Prihláste sa.');
     const generation = this.state.generation;

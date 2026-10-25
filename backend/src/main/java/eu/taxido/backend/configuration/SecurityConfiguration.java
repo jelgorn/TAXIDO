@@ -8,6 +8,7 @@ import eu.taxido.backend.identity.api.IdentityErrorWriter;
 import eu.taxido.backend.identity.infrastructure.OpaqueTokenAuthenticationFilter;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.identity.infrastructure.GoogleOidcSecurity;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
@@ -18,6 +19,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -26,8 +28,9 @@ class SecurityConfiguration {
     @Order(1)
     SecurityFilterChain webSecurity(HttpSecurity http, IdentityRepository identities,
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies,
-            CookieCsrfTokenRepository csrfTokens) throws Exception {
+            CookieCsrfTokenRepository csrfTokens, GoogleOidcSecurity google) throws Exception {
         http.securityMatcher(WebCookiePolicy::cookieTransport);
+        google.configure(http);
         return common(http, identities, tokens, clock, errors, cookies, true)
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
                 .build();
@@ -52,14 +55,16 @@ class SecurityConfiguration {
             boolean cookieTransport) throws Exception {
         return http
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf", "/api/v1/web/auth/google",
+                                "/api/v1/web/auth/google/authorize", "/api/v1/web/auth/google/callback").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
                                 "/api/v1/auth/verify-email", "/api/v1/auth/login",
-                                "/api/v1/web/auth/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
+                                "/api/v1/web/auth/login", "/api/v1/web/auth/google/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
                                 "/api/v1/web/auth/logout", "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
                                 "/api/v1/web/auth/password-reset/request", "/api/v1/web/auth/password-reset/confirm").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me", "/api/v1/web/auth/methods").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/web/auth/google/link", "/api/v1/web/auth/google/unlink").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/web/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/customers/me").hasRole("CUSTOMER")
@@ -89,6 +94,7 @@ class SecurityConfiguration {
                                 cookies, cookieTransport), CsrfFilter.class)
                 .sessionManagement(sessions -> sessions
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

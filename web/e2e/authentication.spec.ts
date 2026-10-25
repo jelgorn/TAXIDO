@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { authFixture, customer, driver } from './helpers/auth';
 
-const evidence = fileURLToPath(new URL('../../docs/product/web-auth-evidence/', import.meta.url));
+const evidence = fileURLToPath(new URL('../../docs/product/web-google-auth-evidence/', import.meta.url));
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
 
 async function submit(page: Page) {
@@ -69,7 +69,7 @@ for (const role of ['CUSTOMER', 'DRIVER', 'ADMIN']) {
     for (const [path, required] of [['/ucet', 'CUSTOMER'], ['/moje-jazdy', 'CUSTOMER'], ['/jazdy/synthetic-id', 'CUSTOMER'], ['/vodic', 'DRIVER'], ['/vodic/ponuky', 'DRIVER'], ['/vodic/aktivna-jazda', 'DRIVER'], ['/admin', 'ADMIN'], ['/admin/dispecing', 'ADMIN']]) {
       await page.goto(path);
       await expect(page.locator('.desktop-navigation')).toContainText('Účet');
-      if (role === required) await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Prístup nie je povolený.');
+      if (path === '/ucet' || role === required) await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Prístup nie je povolený.');
       else await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prístup nie je povolený.');
     }
   });
@@ -105,7 +105,7 @@ test('mock: logout failure hides old account; retry revokes and account switch d
   server.nextAccount = driver; await submit(page);
   await expect(page.locator('.auth-identity')).toHaveText(driver.email);
   await expect(page.getByRole('navigation', { name: 'Časti vášho účtu' })).not.toContainText('Zákaznícka časť');
-  await page.goto('/ucet');
+  await page.goto('/moje-jazdy');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prístup nie je povolený.');
 });
 

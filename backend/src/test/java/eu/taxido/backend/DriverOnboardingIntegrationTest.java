@@ -25,6 +25,7 @@ import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.vehicles.repository.VehicleAuditRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,8 +79,9 @@ class DriverOnboardingIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),
                     "/opt/taxido/bootstrap.sql");
     private static Flyway flyway;
+    private static LoopbackTestDatabase bootstrapDatabase;
     @DynamicPropertySource
-    static void configure(DynamicPropertyRegistry registry) {
+    static void configure(DynamicPropertyRegistry registry) throws java.io.IOException {
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement()) {
             statement.execute("CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION_PASSWORD+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
         } catch(java.sql.SQLException failure){throw new IllegalStateException("Test provisioning principal setup failed",failure);}
@@ -88,9 +90,13 @@ class DriverOnboardingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("6").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(14);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(15);
+        bootstrapDatabase=new LoopbackTestDatabase(POSTGRES.getHost(),POSTGRES.getMappedPort(5432));
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password",()->APP_PASSWORD);
+    }
+    @AfterAll static void closeBootstrapDatabase() throws java.io.IOException {
+        if(bootstrapDatabase!=null) bootstrapDatabase.close();
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -388,7 +394,7 @@ class DriverOnboardingIntegrationTest {
         onboard(customer); createVehicle("BA123AB");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");
         for(String table:List.of("identity_role_grant_audit","driver_administration_audit","vehicle_administration_audit")) {
             assertThat(count(table)).isEqualTo(1);
             for(String sql:List.of("UPDATE taxido."+table+" SET id=id","DELETE FROM taxido."+table,
@@ -470,7 +476,7 @@ class DriverOnboardingIntegrationTest {
     private void removeInitialAdmin() { migration.update("DELETE FROM taxido.identity_account_role WHERE role='ADMIN'"); }
     private Map<String,String> bootstrapEnvironment(Actor account) {
         return new HashMap<>(Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin",
-                "TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",POSTGRES.getMappedPort(5432).toString(),
+                "TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(bootstrapDatabase.port()),
                 "TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_test_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION_PASSWORD,"TAXIDO_LOCAL_ADMIN_EMAIL",account.email()));
     }
     private String bootstrapOutcome(Actor account) throws Exception {

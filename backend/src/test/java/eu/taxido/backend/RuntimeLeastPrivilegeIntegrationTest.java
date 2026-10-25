@@ -68,7 +68,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         assertThat(migration("19").info().current().getVersion().toString()).isEqualTo("19");
         try(var c=runtime()){assertThat(catalog(c)).isEqualTo(before);}
         assertThat(POSTGRES.execInContainer("psql","-X","-v","ON_ERROR_STOP=1","-U",POSTGRES.getUsername(),"-d",POSTGRES.getDatabaseName(),"--set=db_name="+POSTGRES.getDatabaseName(),"-f","/tmp/prepare-v20.sql").getExitCode()).isZero();
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);legacyAfter=legacy.data();
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);legacyAfter=legacy.data();
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())) {
             sql(c,"CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
         }
@@ -156,7 +156,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
             assertThat(j.queryForObject("SELECT has_table_privilege('taxido_role_writer','taxido.identity_credentials','SELECT') OR has_table_privilege('taxido_role_writer','taxido.identity_session','SELECT') OR has_table_privilege('taxido_role_writer','taxido.identity_account','UPDATE') OR has_column_privilege('taxido_role_writer','taxido.identity_account','email_normalized','UPDATE')",Boolean.class)).isFalse();
             assertThat(j.queryForObject("SELECT has_column_privilege('taxido_role_writer','taxido.identity_account','state','UPDATE') AND has_table_privilege('taxido_role_writer','taxido.identity_account_role','INSERT') AND has_table_privilege('taxido_role_writer','taxido.identity_role_grant_audit','INSERT')",Boolean.class)).isTrue();
         }
-        assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @Test void customerRoleFunctionCannotBeRedirectedToAdminBySessionVariables()throws Exception {
         UUID pending=account(null,"PENDING_VERIFICATION");try(var c=runtime()){c.setAutoCommit(false);sql(c,"SET LOCAL search_path=pg_temp,public");sql(c,"SET LOCAL taxido.requested_role='ADMIN'");sql(c,"SELECT taxido.grant_customer_role(?)",pending);c.commit();}
@@ -207,12 +207,14 @@ class RuntimeLeastPrivilegeIntegrationTest {
         for(String t:List.of("identity_session","identity_refresh_family","identity_refresh_credential","identity_email_verification","identity_rate_limit","identity_password_reset","identity_password_reset_notice"))assertThat(owner.queryForObject("SELECT count(*) FROM taxido."+t,Integer.class)).isZero();
         assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_account",Integer.class)).isEqualTo(2);
     }
-    private Map<String,String> provisioningEnvironment(){return Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL",target+"@example.test","TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",POSTGRES.getMappedPort(5432).toString(),"TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_test_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION);}
+    private Map<String,String> provisioningEnvironment(int port){return Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL",target+"@example.test","TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(port),"TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_test_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION);}
     @Test void isolatedLocalBootstrapGrantsOnlyFirstAdminWithAudit()throws Exception {
         owner.execute("DELETE FROM taxido.identity_account_role WHERE role='ADMIN'");
-        assertThat(LocalAdminBootstrap.bootstrap(provisioningEnvironment())).isEqualTo(target);
-        assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_role_grant_audit WHERE role='ADMIN' AND source='LOCAL_BOOTSTRAP' AND actor_account_id IS NULL",Integer.class)).isEqualTo(1);
-        assertThatThrownBy(()->LocalAdminBootstrap.bootstrap(provisioningEnvironment())).isInstanceOf(IllegalStateException.class);
+        try (var loopback = new LoopbackTestDatabase(POSTGRES.getHost(), POSTGRES.getMappedPort(5432))) {
+            assertThat(LocalAdminBootstrap.bootstrap(provisioningEnvironment(loopback.port()))).isEqualTo(target);
+            assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_role_grant_audit WHERE role='ADMIN' AND source='LOCAL_BOOTSTRAP' AND actor_account_id IS NULL",Integer.class)).isEqualTo(1);
+            assertThatThrownBy(()->LocalAdminBootstrap.bootstrap(provisioningEnvironment(loopback.port()))).isInstanceOf(IllegalStateException.class);
+        }
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_test_provisioner",PROVISION)){
             assertThatThrownBy(()->sql(c,"INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",admin)).isInstanceOf(SQLException.class).extracting(e->((SQLException)e).getSQLState()).isEqualTo("42501");
             assertThatThrownBy(()->sql(c,"SET ROLE taxido_role_writer")).isInstanceOf(SQLException.class).extracting(e->((SQLException)e).getSQLState()).isEqualTo("42501");

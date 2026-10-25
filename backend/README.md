@@ -3,6 +3,10 @@
 Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.1.2**.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
+I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
+Aktuálna schéma je V21; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+Architektúra, V21 runtime grants, externé env premenné, Google Console a výsledky testov:
+[google-authentication.md](../docs/product/google-authentication.md). Bez konfigurácie Google ostáva vypnutý a heslový login funguje ďalej.
 Customers modul pridáva vlastný profil, kontaktné údaje a jazykovú preferenciu.
 Drivers/Vehicles pridávajú vodičské stavy, vozidlá a historické administratívne priradenia.
 Fleet pridáva organizácie, scoped manager oprávnenia a históriu prevádzkovej príslušnosti.

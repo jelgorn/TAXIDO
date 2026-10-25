@@ -11,6 +11,8 @@ function HistoryControls() {
 
 function renderRoute(path = '/', authenticated = false) {
   const fetchSpy = vi.fn(async (url: string) => {
+    if (url.endsWith('/google')) return new Response(JSON.stringify({ enabled: false }));
+    if (authenticated && url.endsWith('/methods')) return new Response(JSON.stringify({ password: true, google: false }));
     if (url.endsWith('/csrf')) {
       document.cookie = 'TEST_CSRF=synthetic; path=/';
       return new Response(JSON.stringify({ headerName: 'X-Test-CSRF', cookieName: 'TEST_CSRF' }));

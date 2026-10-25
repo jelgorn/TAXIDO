@@ -54,7 +54,7 @@ public class PasswordResetService {
         passwords.matches(tokens.generate(), dummyHash);
         transactions.executeWithoutResult(status -> {
             var account = identities.lockAccount(normalized);
-            if (account.isPresent() && account.get().state() == Account.State.ACTIVE) {
+            if (account.isPresent() && account.get().state() == Account.State.ACTIVE && account.get().hasPassword()) {
                 var now = clock.instant();
                 resets.createIfAvailable(account.get().id(), tokens.hash(tokens.generate()), now, now.plus(ttl));
             }
@@ -70,7 +70,7 @@ public class PasswordResetService {
             var candidate = resets.findByHash(hash);
             if (candidate.isEmpty()) return false;
             var account = identities.lockAccount(candidate.get().accountId());
-            if (account.isEmpty() || account.get().state() != Account.State.ACTIVE) return false;
+            if (account.isEmpty() || account.get().state() != Account.State.ACTIVE || !account.get().hasPassword()) return false;
             var locked = resets.lockByHash(hash);
             var now = clock.instant();
             if (locked.isEmpty() || locked.get().consumed() || locked.get().failures() >= 5

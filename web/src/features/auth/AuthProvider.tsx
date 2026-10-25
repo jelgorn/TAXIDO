@@ -6,7 +6,7 @@ const AuthContext = createContext<AuthSession | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session] = useState(() => new AuthSession());
   useEffect(() => {
-    void session.bootstrap();
+    void session.bootstrap().then(session.notifyIdentityChanged);
     const disconnect = session.connect();
     return disconnect;
   }, [session]);

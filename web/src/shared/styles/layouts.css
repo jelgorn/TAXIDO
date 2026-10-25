@@ -96,6 +96,15 @@ nav a[aria-current="page"] { font-weight: var(--weight-strong); text-decoration:
 .auth-feedback { padding: var(--space-4); margin-bottom: var(--space-5); border-left: 3px solid var(--color-accent); background: var(--color-surface-subtle); }
 .auth-note { color: var(--color-text-muted); font-size: var(--text-small); margin-block: var(--space-5) var(--space-3); }
 .auth-identity { font-weight: var(--weight-strong); }
+.google-login .action { width: 100%; justify-content: center; margin-bottom: var(--space-3); }
+.google-login .auth-note { margin-top: var(--space-5); }
+.methods-heading { font-size: var(--text-lead); margin-top: var(--space-6); letter-spacing: normal; }
+.login-methods { margin-block: var(--space-4) var(--space-5); }
+.login-methods > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-block: var(--space-3); }
+.login-methods dt { font-weight: var(--weight-strong); }
+.login-methods dd { margin: 0; color: var(--color-text-muted); }
+.method-confirmation { padding-block: var(--space-5); border-bottom: 1px solid var(--color-divider); margin-bottom: var(--space-4); }
+.auth-panel > .text-link { display: flex; width: fit-content; margin-top: var(--space-4); }
 .account-links { display: grid; margin-top: var(--space-5); }
 .auth-aside { align-self: center; }
 .auth-aside > p { margin-block: var(--space-5); color: var(--color-text-muted); }

@@ -1,6 +1,5 @@
 package eu.taxido.backend.identity.api;
 
-import java.time.Clock;
 import java.time.Duration;
 
 import eu.taxido.backend.identity.application.IdentityService;
@@ -10,6 +9,8 @@ import eu.taxido.backend.identity.application.IdentityException;
 import eu.taxido.backend.identity.domain.SessionTransport;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.identity.infrastructure.WebSessionWriter;
+import eu.taxido.backend.identity.infrastructure.GoogleOidcFlow;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -19,7 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfLogoutHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,18 +33,18 @@ class WebIdentityController {
 
     private final IdentityService identity;
     private final WebCookiePolicy cookies;
-    private final Clock clock;
-    private final CsrfAuthenticationStrategy csrfLogin;
+    private final WebSessionWriter sessions;
+    private final GoogleOidcFlow google;
     private final CsrfLogoutHandler csrfLogout;
     private final RefreshSessionService refresh;
     private final IdentityRateLimiter limiter;
 
-    WebIdentityController(IdentityService identity, WebCookiePolicy cookies, Clock clock,
-                          CookieCsrfTokenRepository csrfTokens, RefreshSessionService refresh, IdentityRateLimiter limiter) {
+    WebIdentityController(IdentityService identity, WebCookiePolicy cookies, WebSessionWriter sessions,
+                          CookieCsrfTokenRepository csrfTokens, RefreshSessionService refresh, IdentityRateLimiter limiter, GoogleOidcFlow google) {
         this.identity = identity;
         this.cookies = cookies;
-        this.clock = clock;
-        this.csrfLogin = new CsrfAuthenticationStrategy(csrfTokens);
+        this.sessions = sessions;
+        this.google = google;
         this.csrfLogout = new CsrfLogoutHandler(csrfTokens);
         this.refresh = refresh;
         this.limiter = limiter;
@@ -60,13 +60,8 @@ class WebIdentityController {
     ResponseEntity<Void> login(@Valid @RequestBody IdentityController.LoginRequest request,
                                HttpServletRequest http, HttpServletResponse response) {
         var result = identity.login(request.email(), request.password(), http.getRemoteAddr(), SessionTransport.WEB);
-        long seconds = Math.max(0, Duration.between(clock.instant(), result.expiresAt()).getSeconds());
-        response.addHeader(HttpHeaders.SET_COOKIE,
-                cookies.sessionCookie(result.token(), Duration.ofSeconds(seconds)).toString());
-        response.addHeader(HttpHeaders.SET_COOKIE, cookies.refreshCookie(result.refreshToken(),
-                remaining(result.refreshExpiresAt())).toString());
-        // Native strategy accepts null for custom authentication; it clears the old CSRF cookie.
-        csrfLogin.onAuthentication(null, http, response);
+        google.cancel(http, response);
+        sessions.write(result, http, response);
         return ResponseEntity.noContent().build();
     }
 
@@ -78,20 +73,14 @@ class WebIdentityController {
             throw new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH", "Unable to refresh this session.");
         }
         var result = refresh.rotate(supplied.getFirst().getValue(), SessionTransport.WEB);
-        response.addHeader(HttpHeaders.SET_COOKIE, cookies.sessionCookie(result.token(), remaining(result.expiresAt())).toString());
-        response.addHeader(HttpHeaders.SET_COOKIE, cookies.refreshCookie(result.refreshToken(),
-                remaining(result.refreshExpiresAt())).toString());
-        csrfLogin.onAuthentication(null, http, response);
+        sessions.write(result, http, response);
         return ResponseEntity.noContent().build();
-    }
-
-    private Duration remaining(java.time.Instant expiry) {
-        return Duration.ofSeconds(Math.max(0, Duration.between(clock.instant(), expiry).getSeconds()));
     }
 
     @PostMapping("/logout")
     ResponseEntity<Void> logout(@AuthenticationPrincipal AuthenticatedIdentity principal,
                                 HttpServletRequest http, HttpServletResponse response) {
+        google.cancel(http, response);
         if (principal != null) {
             identity.logout(principal);
         } else {

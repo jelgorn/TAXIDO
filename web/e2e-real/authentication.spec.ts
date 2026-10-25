@@ -57,7 +57,7 @@ test('real backend: cookie/CSRF lifecycle, reload, refresh, revocation and accou
   await page.getByRole('button', { name: 'Prihlásiť sa', exact: true }).click();
   await expect(page.locator('.auth-identity')).toHaveText(fixtures.driver.email);
   await expect(page.locator('main')).not.toContainText(fixtures.customer.email);
-  await page.goto('/ucet'); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prístup nie je povolený.');
+  await page.goto('/moje-jazdy'); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prístup nie je povolený.');
   await page.goto('/vodic'); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Vodičskú zónu pripravujeme.');
   await page.goto('/prihlasenie'); await page.getByRole('button', { name: 'Odhlásiť sa', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Prihlásiť sa', exact: true })).toBeEnabled();

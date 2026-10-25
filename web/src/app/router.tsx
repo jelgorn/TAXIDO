@@ -12,6 +12,8 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { RouteAnnouncer } from './RouteAnnouncer';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { LoginPage } from '../pages/LoginPage';
+import { AccountPage } from '../pages/AccountPage';
+import { RequireRole } from '../features/auth/RequireRole';
 
 export function AppRoutes() {
   return <AuthProvider><Routes>
@@ -25,8 +27,8 @@ export function AppRoutes() {
       <Route element={<CustomerLayout />}>
         <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
         <Route path="jazdy/:bookingId" element={<UnavailablePage title="Detail jazdy" description="Detail objednávky bude dostupný jej oprávnenému používateľovi." />} />
-        <Route path="ucet" element={<UnavailablePage title="Váš účet" description="Miesto pre váš profil a nastavenia účtu pripravujeme." />} />
       </Route>
+      <Route element={<RequireRole />}><Route path="ucet" element={<AccountPage />} /></Route>
       <Route path="vodic" element={<DriverLayout />}>
         <Route index element={<UnavailablePage title="Vodičskú zónu pripravujeme." description="Samostatný priestor pre prácu vodiča ešte nie je spustený." />} />
         <Route path="ponuky" element={<UnavailablePage title="Ponuky jázd" description="Vlastné ponuky vodiča tu sprístupníme po dokončení prihlásenia a overenia oprávnení." />} />

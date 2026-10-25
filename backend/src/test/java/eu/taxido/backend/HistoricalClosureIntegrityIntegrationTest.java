@@ -45,7 +45,7 @@ class HistoricalClosureIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
+        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -208,7 +208,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         rejected(false,c->sql(c,"UPDATE taxido.dispatch_offer SET last_checked_at=created_at-interval '1 second' WHERE id=?",ride.offer()));
         try(var c=runtime()){assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.dispatch_offer DISABLE TRIGGER dispatch_offer_history_guard")).isInstanceOf(SQLException.class);}
         assertThat(owner.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND proname IN ('guard_historical_interval_closure','guard_dispatch_offer_history') AND prosecdef",Integer.class)).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"})
     void rejectedAcceptedRewriteKeepsV18ReceiptsAndSnapshotsValid(String phase)throws Exception {
@@ -251,8 +251,8 @@ class HistoricalClosureIntegrityIntegrationTest {
         for(String table:INTERVALS)end(table,interval(table));
         withV18Copy(state,(url,old)->{
             migration(url,"19").migrate();String before=history(old);
-            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(1);
-            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("20");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
+            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("21");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
             assertThat(history(old)).isEqualTo(before);assertThat(upgrade.migrate().migrationsExecuted).isZero();
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)){
                 assertThatThrownBy(()->sql(c,"INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",customer)).isInstanceOf(SQLException.class);

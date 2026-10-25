@@ -40,6 +40,13 @@ public record WebCookiePolicy(boolean secure) {
         return secure ? "__Host-TAXIDO_REFRESH" : "TAXIDO_DEV_REFRESH";
     }
 
+    public String oidcCookieName() { return secure ? "__Host-TAXIDO_OIDC" : "TAXIDO_DEV_OIDC"; }
+
+    public ResponseCookie oidcCookie(String binding, Duration maxAge) {
+        return ResponseCookie.from(oidcCookieName(), binding).httpOnly(true).secure(secure)
+                .sameSite("Lax").path("/").maxAge(maxAge).build();
+    }
+
     public ResponseCookie refreshCookie(String token, Duration maxAge) {
         return ResponseCookie.from(refreshCookieName(), token).httpOnly(true).secure(secure)
                 .sameSite("Lax").path("/").maxAge(maxAge).build();

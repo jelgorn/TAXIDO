@@ -78,9 +78,9 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""
@@ -245,11 +245,13 @@ class BackendDemoIntegrationTest {
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement()) {
             statement.execute("CREATE ROLE taxido_demo_provisioner LOGIN PASSWORD '"+PROVISION_PASSWORD+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
         }
-        var environment=Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL","demo-admin@example.test",
-                "TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",POSTGRES.getMappedPort(5432).toString(),
-                "TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_demo_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION_PASSWORD);
-        assertThat(LocalAdminBootstrap.bootstrap(environment)).isEqualTo(admin.id());
-        assertThatThrownBy(()->LocalAdminBootstrap.bootstrap(environment)).isInstanceOf(IllegalStateException.class);
+        try (var loopback = new LoopbackTestDatabase(POSTGRES.getHost(), POSTGRES.getMappedPort(5432))) {
+            var environment=Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL","demo-admin@example.test",
+                    "TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(loopback.port()),
+                    "TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_demo_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION_PASSWORD);
+            assertThat(LocalAdminBootstrap.bootstrap(environment)).isEqualTo(admin.id());
+            assertThatThrownBy(()->LocalAdminBootstrap.bootstrap(environment)).isInstanceOf(IllegalStateException.class);
+        }
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement()) {
             statement.execute("ALTER ROLE taxido_demo_provisioner NOLOGIN");
         }
