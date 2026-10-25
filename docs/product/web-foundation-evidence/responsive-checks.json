@@ -1,0 +1,1460 @@
+{
+  "date": "2026-10-25",
+  "timezone": "Europe/Bratislava",
+  "browser": "Microsoft Edge 156.0.4314.42",
+  "build": "Vite production preview",
+  "measurements": [
+    {
+      "route": "/",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/",
+      "width": 320,
+      "colorScheme": "light",
+      "menuOpen": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/jazda",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/registracia",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/ucet",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/vodic",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/admin",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/neexistuje",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/",
+      "width": 375,
+      "colorScheme": "light",
+      "menuOpen": true,
+      "viewport": 375,
+      "content": 375
+    },
+    {
+      "route": "/jazda",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/registracia",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ucet",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/neexistuje",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "colorScheme": "light",
+      "menuOpen": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/jazda",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/registracia",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/ucet",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/vodic",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/admin",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/neexistuje",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/jazda",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/registracia",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/ucet",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/vodic",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/admin",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/neexistuje",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/jazda",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/registracia",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ucet",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/neexistuje",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "light",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/",
+      "width": 320,
+      "colorScheme": "dark",
+      "menuOpen": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/jazda",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/registracia",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/ucet",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/vodic",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/admin",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/neexistuje",
+      "width": 320,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/",
+      "width": 375,
+      "colorScheme": "dark",
+      "menuOpen": true,
+      "viewport": 375,
+      "content": 375
+    },
+    {
+      "route": "/jazda",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/registracia",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ucet",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/neexistuje",
+      "width": 375,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 375,
+      "content": 375,
+      "axeViolations": 0
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "colorScheme": "dark",
+      "menuOpen": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/jazda",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/registracia",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/ucet",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/vodic",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/admin",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/neexistuje",
+      "width": 768,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/jazda",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/registracia",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/ucet",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/vodic",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/admin",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/neexistuje",
+      "width": 1024,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1024,
+      "content": 1024
+    },
+    {
+      "route": "/",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/jazda",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ako-to-funguje",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/registracia",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/moje-jazdy",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/jazdy/synthetic-id",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/ucet",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/ponuky",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/vodic/aktivna-jazda",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/neexistuje",
+      "width": 1440,
+      "height": 960,
+      "colorScheme": "dark",
+      "viewport": 1440,
+      "content": 1440,
+      "axeViolations": 0
+    },
+    {
+      "route": "/",
+      "width": 320,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/jazda",
+      "width": 320,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 320,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 320,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/neexistuje",
+      "width": 320,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 320,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 320,
+      "content": 320
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/jazda",
+      "width": 768,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 768,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 768,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/neexistuje",
+      "width": 768,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 768,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 768,
+      "content": 768
+    },
+    {
+      "route": "/",
+      "width": 1440,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 1440,
+      "content": 1440
+    },
+    {
+      "route": "/jazda",
+      "width": 1440,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 1440,
+      "content": 1440
+    },
+    {
+      "route": "/prihlasenie",
+      "width": 1440,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 1440,
+      "content": 1440
+    },
+    {
+      "route": "/admin/dispecing",
+      "width": 1440,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 1440,
+      "content": 1440
+    },
+    {
+      "route": "/neexistuje",
+      "width": 1440,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 1440,
+      "content": 1440
+    },
+    {
+      "route": "/pre-vodicov",
+      "width": 1440,
+      "textZoom": "200%",
+      "reducedMotion": true,
+      "viewport": 1440,
+      "content": 1440
+    }
+  ]
+}
