@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { authFixture } from './helpers/auth';
 
 test.beforeEach(async ({ page }) => { await authFixture(page); });

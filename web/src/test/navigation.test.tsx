@@ -41,18 +41,18 @@ describe('foundation navigation', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(document.title).toBe(`${title} · TAXIDO`);
-    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/'))).toBe(true);
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || (path === '/jazda' && url === '/map-config.json'))).toBe(true);
   });
 
-  it('CTA navigates to an inactive ride editor without API traffic', async () => {
+  it('CTA navigates to the route editor while quotes remain unavailable', async () => {
     const fetchSpy = renderRoute();
     await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Objednať jazdu' }));
-    expect(screen.getByLabelText('Odkiaľ')).toBeDisabled();
-    expect(screen.getByLabelText('Medzizastávky')).toBeDisabled();
-    expect(screen.getByLabelText('Kam')).toBeDisabled();
-    expect(screen.getByLabelText('Kategória vozidla')).toBeDisabled();
+    expect(await screen.findByLabelText('Vyzdvihnutie: zemepisná šírka')).toBeEnabled();
+    expect(screen.getByLabelText('Cieľ: zemepisná dĺžka')).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Pridať zastávku/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Economy' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Zistiť cenu' })).toBeDisabled();
-    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/'))).toBe(true);
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || url === '/map-config.json')).toBe(true);
   });
 
   it('opens menu, closes on Escape, restores trigger focus and closes on navigation', async () => {

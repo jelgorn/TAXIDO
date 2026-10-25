@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       page.on('pageerror', error => errors.push(error.message));
       for (const route of routes) {
         await page.goto(route);
+        if (route === '/jazda') await expect(page.locator('[data-map-state]')).toHaveAttribute('data-map-state', 'ready');
         await expect(page.locator('.desktop-navigation')).toContainText('Účet');
         await page.evaluate(() => document.fonts.ready);
         await expect(page.locator('main h1')).toBeVisible();

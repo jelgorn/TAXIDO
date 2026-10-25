@@ -153,7 +153,8 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I01.
 - **Acceptance criteria:** Nemožno potvrdiť chýbajúci dropoff alebo susedné rovnaké body; zmena draftu invaliduje quote; UI nepočíta cenu a nevymýšľa route geometry/ETA. Nezadávať predvyplnené reálne trasy.
 - **Testy:** Form/editor interakcie, reorder/remove stops, max limit, keyboard focus, denied geolocation; 320 px šírka bez overflow.
-- **Branch:** `codex/web-route-draft`.
+- **Vetva realizácie:** `dev`, bez nového worktree podľa novšieho zadania.
+- **Stav I05:** Implementovaný interaktívny MapLibre editor, manuálne súradnice, najviac 8 stops, kategórie a lokálny draft. Produkčný mapový provider zostáva samostatnou konfiguráciou; quotes/bookings sa neodosielajú. [Implementácia, testy a screenshoty](web-route-editor.md).
 
 ### I06 — Serverový quote a potvrdenie ceny
 
@@ -371,7 +372,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - I02 — Web cookie session: login, refresh a logout (`codex/web-cookie-session`).
 - I03 — Registrácia a šesťmiestny e-mailový kód (implementované na `dev`, pozri [výsledky](web-registration.md)).
 - I04 — Customer profil cez /me (`codex/web-customer-profile`).
-- I05 — Editor pickup, stops a dropoff z mapových bodov (`codex/web-route-draft`).
+- I05 — Editor pickup, stops a dropoff z mapových bodov (implementované na `dev`, pozri [výsledky](web-route-editor.md)).
 - I06 — Serverový quote a potvrdenie ceny (`codex/web-price-quote`).
 - I07 — Booking create, detail, polling a zrušenie SEARCHING (`codex/web-booking-lifecycle`).
 - I08 — Owner-scoped paginovaný booking zoznam pre recovery (`codex/customer-booking-recovery-api`).
