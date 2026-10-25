@@ -49,7 +49,7 @@ describe('HTTP boundary', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each(['/auth/register', '/auth/verify-email'] as const)('omits cookies for %s', async path => {
+  it.each(['/auth/register', '/auth/verify-email', '/auth/verification/resend'] as const)('omits cookies for %s', async path => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     await publicAuthRequest(path, { body: { synthetic: true } });
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'omit', method: 'POST' });

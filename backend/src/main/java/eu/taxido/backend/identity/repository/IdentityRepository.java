@@ -13,6 +13,8 @@ import eu.taxido.backend.identity.domain.Account;
 import eu.taxido.backend.identity.domain.AccountRole;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import eu.taxido.backend.identity.domain.EmailVerificationChallenge;
+import eu.taxido.backend.identity.infrastructure.VerificationCodes;
+import java.security.MessageDigest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -109,25 +111,29 @@ public class IdentityRepository {
                 """, (rs, row) -> new EmailVerificationChallenge(rs.getObject("id", UUID.class),
                 rs.getBytes("token_hash"), instant(rs, "expires_at"), instant(rs, "consumed_at"),
                 rs.getInt("failed_attempts"), rs.getInt("send_attempts"),
-                instant(rs, "next_attempt_at"), instant(rs, "last_sent_at")), accountId)
+                instant(rs, "next_attempt_at"), instant(rs, "last_sent_at"), instant(rs, "issued_at"),
+                instant(rs, "last_requested_at"), instant(rs, "window_expires_at")), accountId)
                 .stream().findFirst();
     }
 
     public void replaceChallenge(UUID accountId, byte[] hash, Instant now, Instant expiresAt) {
         jdbc.update("""
                 INSERT INTO taxido.identity_email_verification
-                    (id, account_id, token_hash, created_at, expires_at, next_attempt_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (id, account_id, token_hash, created_at, expires_at, next_attempt_at,last_requested_at,window_expires_at)
+                VALUES (?, ?, ?, ?, ?, ?,?,?)
                 ON CONFLICT (account_id) DO UPDATE SET token_hash = EXCLUDED.token_hash,
                     created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at,
                     consumed_at = NULL, failed_attempts = 0, send_attempts = 0,
-                    next_attempt_at = EXCLUDED.next_attempt_at, last_sent_at = NULL
-                """, UUID.randomUUID(), accountId, hash, ts(now), ts(expiresAt), ts(now));
+                    next_attempt_at = EXCLUDED.next_attempt_at, last_sent_at = NULL,issued_at=NULL,
+                    last_requested_at=EXCLUDED.last_requested_at,window_expires_at=EXCLUDED.window_expires_at,
+                    issued_hashes=CASE WHEN cardinality(taxido.identity_email_verification.issued_hashes)>0
+                        THEN ARRAY[taxido.identity_email_verification.issued_hashes[cardinality(taxido.identity_email_verification.issued_hashes)]] ELSE '{}'::bytea[] END
+                """, UUID.randomUUID(), accountId, hash, ts(now), ts(expiresAt), ts(now),ts(now),ts(now.plusSeconds(3600)));
     }
 
     public void queueChallenge(UUID challengeId, Instant now) {
-        jdbc.update("UPDATE taxido.identity_email_verification SET next_attempt_at = ? WHERE id = ?",
-                ts(now), challengeId);
+        jdbc.update("UPDATE taxido.identity_email_verification SET next_attempt_at=?,last_requested_at=?,issued_at=NULL WHERE id=?",
+                ts(now),ts(now),challengeId);
     }
 
     public void recordVerificationFailure(UUID challengeId) {
@@ -191,33 +197,42 @@ public class IdentityRepository {
                 """, Integer.class, scope, subject, ts(expiresAt), ts(now), ts(now));
     }
 
-    public Optional<EmailDelivery> claimDelivery(byte[] tokenHash, Instant now) {
+    public Optional<EmailDelivery> claimDelivery(VerificationCodes codes, Instant now) {
         var delivery = jdbc.query("""
-                SELECT c.id, a.email_normalized FROM taxido.identity_email_verification c
+                SELECT c.id,c.account_id,c.issued_hashes, a.email_normalized FROM taxido.identity_email_verification c
                 JOIN taxido.identity_account a ON a.id = c.account_id
-                WHERE c.consumed_at IS NULL AND c.expires_at > ? AND c.failed_attempts < 5
+                WHERE c.consumed_at IS NULL AND c.window_expires_at > ? AND c.failed_attempts < 5
                     AND c.send_attempts < 3 AND c.next_attempt_at <= ? AND a.state = 'PENDING_VERIFICATION'
                 ORDER BY c.next_attempt_at, c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
-                """, (rs, row) -> new EmailDelivery(rs.getObject("id", UUID.class),
-                rs.getString("email_normalized")), ts(now), ts(now)).stream().findFirst();
+                """, (rs, row) -> {
+                    UUID id=rs.getObject("id", UUID.class), account=rs.getObject("account_id", UUID.class);
+                    Object[] previous=(Object[])rs.getArray("issued_hashes").getArray();
+                    String code; byte[] hash; boolean repeated;
+                    do {
+                        code=codes.generate(); hash=codes.hash(account,id,code); repeated=false;
+                        for(Object old:previous) if(MessageDigest.isEqual((byte[])old,hash)) repeated=true;
+                    } while(repeated);
+                    return new EmailDelivery(id,rs.getString("email_normalized"),code,hash);
+                }, ts(now), ts(now)).stream().findFirst();
         delivery.ifPresent(value -> jdbc.update("""
-                UPDATE taxido.identity_email_verification SET token_hash = ?,
-                    send_attempts = send_attempts + 1, next_attempt_at = ? WHERE id = ?
-                """, tokenHash, ts(now.plusSeconds(60)), value.challengeId()));
+                UPDATE taxido.identity_email_verification SET token_hash=?,issued_at=?,expires_at=?,
+                    issued_hashes=issued_hashes || ARRAY[?::bytea],
+                    send_attempts=send_attempts+1,next_attempt_at=CASE WHEN send_attempts<2 THEN ?::timestamptz ELSE NULL END WHERE id=?
+                """, value.hash(),ts(now),ts(now.plusSeconds(600)),value.hash(),ts(now.plusSeconds(60)),value.challengeId()));
         return delivery;
     }
 
     public void confirmDelivery(UUID id, byte[] hash, Instant now) {
         jdbc.update("""
                 UPDATE taxido.identity_email_verification SET last_sent_at = ?, next_attempt_at = NULL
-                WHERE id = ? AND token_hash = ? AND consumed_at IS NULL
-                """, ts(now), id, hash);
+                WHERE id = ? AND token_hash = ? AND consumed_at IS NULL AND issued_at IS NOT NULL AND expires_at>?
+                """, ts(now), id, hash,ts(now));
     }
 
     public void cleanup(Instant now) {
         jdbc.update("DELETE FROM taxido.identity_rate_limit WHERE expires_at < ?",
                 ts(now.minusSeconds(86400)));
-        jdbc.update("DELETE FROM taxido.identity_email_verification WHERE expires_at < ?",
+        jdbc.update("DELETE FROM taxido.identity_email_verification WHERE window_expires_at < ?",
                 ts(now.minusSeconds(86400)));
         jdbc.update("DELETE FROM taxido.identity_refresh_family WHERE expires_at < ?",
                 ts(now.minusSeconds(7 * 86400)));
@@ -234,6 +249,7 @@ public class IdentityRepository {
         return value == null ? null : value.toInstant();
     }
 
-    public record EmailDelivery(UUID challengeId, String email) {
+    public record EmailDelivery(UUID challengeId, String email, String code, byte[] hash) {
+        @Override public String toString() { return "EmailDelivery[redacted]"; }
     }
 }

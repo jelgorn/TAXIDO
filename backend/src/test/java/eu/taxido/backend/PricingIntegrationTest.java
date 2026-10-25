@@ -112,7 +112,7 @@ class PricingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("8").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(13);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(14);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
     }
     @Autowired private JdbcTemplate runtime;
@@ -544,7 +544,7 @@ class PricingIntegrationTest {
 
     @Test void v9IsRepeatableAndRuntimeCannotMutateSnapshotsTariffRulesOrDdl() throws Exception {
         created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("22");
         for(String table:List.of("pricing_quote","pricing_tariff_version")) {
             for(String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer","DROP TABLE taxido."+table,"DELETE FROM taxido."+table,"TRUNCATE taxido."+table)) {
                 assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);

@@ -29,7 +29,7 @@ describe('foundation navigation', () => {
   it.each([
     ['/', 'Vaša cesta sa začína tu.'], ['/jazda', 'Objednať jazdu'],
     ['/pre-vodicov', 'Vaše miesto za volantom.'], ['/ako-to-funguje', 'Od trasy k objednávke.'],
-    ['/prihlasenie', 'Ste prihlásený.'], ['/registracia', 'Registráciu pripravujeme.'],
+    ['/prihlasenie', 'Ste prihlásený.'], ['/registracia', 'Vytvorte si účet.'], ['/overenie-emailu', 'Overte svoj e-mail'],
     ['/moje-jazdy', 'Moje jazdy'], ['/jazdy/synthetic-id', 'Detail jazdy'], ['/ucet', 'Váš účet'],
     ['/vodic', 'Vodičskú zónu pripravujeme.'], ['/vodic/ponuky', 'Ponuky jázd'], ['/vodic/aktivna-jazda', 'Aktívna jazda'],
     ['/admin', 'Administráciu pripravujeme.'], ['/admin/dispecing', 'Dispečing pripravujeme.'],
@@ -86,7 +86,7 @@ describe('foundation navigation', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Objednať jazdu');
   });
 
-  it.each(['/registracia', '/admin', '/vodic', '/moje-jazdy'])('%s exposes no business controls for an authorized fixture', async path => {
+  it.each(['/admin', '/vodic', '/moje-jazdy'])('%s exposes no business controls for an authorized fixture', async path => {
     renderRoute(path, true);
     await screen.findAllByRole('link', { name: 'Účet', hidden: true });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();

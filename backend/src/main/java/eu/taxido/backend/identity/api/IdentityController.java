@@ -52,8 +52,15 @@ class IdentityController {
 
     @PostMapping(value = "/verify-email", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> verify(@Valid @RequestBody VerificationRequest request, HttpServletRequest http) {
-        identity.verifyEmail(request.email(), request.token(), http.getRemoteAddr());
+        identity.verifyEmail(request.email(), request.code(), http.getRemoteAddr());
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/verification/resend", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<RegistrationResponse> resend(@Valid @RequestBody ResendRequest request, HttpServletRequest http) {
+        identity.resendVerification(request.email(),http.getRemoteAddr());
+        return ResponseEntity.accepted().body(new RegistrationResponse(
+                "If registration is available, a verification email will be sent."));
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -96,6 +103,7 @@ class IdentityController {
         RegistrationRequest {
             email = Account.normalizeEmail(email);
         }
+        @Override public String toString() { return "RegistrationRequest[redacted]"; }
     }
 
     record LoginRequest(
@@ -108,10 +116,16 @@ class IdentityController {
 
     record VerificationRequest(
             @NotBlank @Email @Size(max = 254) @Pattern(regexp = "[\\x21-\\x7E]+") String email,
-            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String token) {
+            @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {
         VerificationRequest {
             email = Account.normalizeEmail(email);
         }
+        @Override public String toString() { return "VerificationRequest[redacted]"; }
+    }
+
+    record ResendRequest(@NotBlank @Email @Size(max=254) @Pattern(regexp="[\\x21-\\x7E]+") String email) {
+        ResendRequest { email=Account.normalizeEmail(email); }
+        @Override public String toString() { return "ResendRequest[redacted]"; }
     }
 
     record RegistrationResponse(String message) {

@@ -2,6 +2,8 @@
 
 Dátum: 25. 10. 2026. Auditovaný nový HEAD: `c76e55e3a1b39ecafd44760aac2b6f29bbe3cc62`. Zdrojom pravdy sú aktuálne Java controllery/DTO/služby, nie komentáre o „budúcej etape“. [Legacy inventár](legacy-feature-inventory.md) vysvetľuje dôkazové hranice a počet funkcií; [roadmapa](frontend-mvp-roadmap.md) určuje poradie práce.
 
+Aktualizácia I03 nad `1e6e01c`: registrácia/overenie/resend majú nižšie uvedený nový serverový kódový kontrakt a V22. Historické počty auditu na konci nie sú výsledkom aktuálnych testov; tie uvádza [web-registration.md](web-registration.md). Google OIDC zostáva podľa [I02.1](google-authentication.md).
+
 ## Rozhodnutie
 
 **Customer web sa dá začať dnes:** identity, základný profil, quote, booking, detail/polling známeho ID a zrušenie SEARCHING majú použiteľné HTTP kontrakty. Pred úplným samostatným pilotom treba doplniť obnovu customer objednávok medzi zariadeniami a prevádzkové routing/email nastavenie.
@@ -15,7 +17,8 @@ Všetky cesty sú presné existujúce mapovania. `/api/v1/auth/*` je mobilný/pu
 | ID | Metóda a cesta | Request / response a podmienky | Dôkaz | Zmena backendu pre M1 |
 |---|---|---|---|---|
 | A01 | POST /api/v1/auth/register | email, password (12–128 znakov); 202 s neutrálnou správou, bez tokenu/role | [IdentityController][N01] | Nie |
-| A02 | POST /api/v1/auth/verify-email | email, token `[A-Za-z0-9_-]{43}`; 204; token doručuje server emailom | [controller][N01], [mail][N30] | Nie; email template dnes posiela token, nie hotový frontend deep link |
+| A02 | POST /api/v1/auth/verify-email | `{email,code}`; code `[0-9]{6}` zachová úvodné nuly; 204 bez session; 10 minút od serverového vydania, jednorazový | [controller][N01], [mail][N30] | I03 implementované; staré `{email,token}` sa odmieta 400 |
+| A02R | POST /api/v1/auth/verification/resend | `{email}` → neutrálne 202; cooldown 60 s, spoločný register/resend rozpočet, bez výmeny hesla | [controller][N01], [politika I03](web-registration.md) | I03 implementované vo V22 |
 | A03 | POST /api/v1/auth/login | email/password → accessToken, tokenType=Bearer, expiresAt, refreshToken, refreshExpiresAt | [IdentityController][N01] | Nie; pre mobil, web použije A07 |
 | A04 | POST /api/v1/auth/refresh | iba refreshToken v JSON, bez Authorization/cookies; rotácia | [IdentityController][N01], [filter][N04] | Nie |
 | A05 | POST /api/v1/auth/logout | platný bearer alebo iba refreshToken v tele; obe credentials naraz sú odmietnuté | [IdentityController][N01] | Nie |
@@ -40,7 +43,7 @@ Všetky cesty sú presné existujúce mapovania. `/api/v1/auth/*` je mobilný/pu
 2. POST web login poslať cez same-origin fetch s cookies a hlavičkou X-XSRF-TOKEN z tejto cookie. Web login nevracia accessToken v JSON; session a refresh cookie sú HttpOnly, Secure, SameSite=Lax, host-only, Path=/.
 3. Login a refresh starú CSRF cookie vymažú. Pred ďalšou mutáciou znovu GET csrf a načítať novú hodnotu; nepoužiť maskovaný request attribute ani starý header. GET web me potom potvrdí identitu a roly.
 4. Všetky cookie-auth mutácie na spoločných doménových cestách (/customers/me, /quotes, /bookings, driver/admin/fleet) musia poslať CSRF header. Ochrana nie je obmedzená na `/web/auth`.
-5. **Register a verify-email nemajú web alias.** Web ich volá na A01/A02 s `credentials: 'omit'` a bez bearer hlavičky. Filter na mobilných auth cestách odmieta session/refresh cookies, aj keď je operácia permitAll. Nevytvárať duplicitný /web/register endpoint len kvôli tomu.
+5. **Register, verify-email a verification/resend nemajú web alias.** Web ich volá na A01/A02/A02R s `credentials: 'omit'` a bez bearer hlavičky. Filter na mobilných auth cestách odmieta session/refresh cookies, aj keď je operácia permitAll. Nevytvárať duplicitný /web/register endpoint len kvôli tomu.
 6. Pri 401 koordinovať jednu refresh operáciu. Web refresh vyžaduje čerstvý CSRF bootstrap a refresh cookie; potom znovu csrf/me. Bez úspechu vyčistiť cache a zobraziť login. Cookie+Authorization kombinácia dá 400 AMBIGUOUS_CREDENTIALS.
 7. Logout serverovo revoke-ne session a zmaže cookies; vyčistiť customer/driver cache a drafty naviazané na účet. Po zmene účtu sa staré booking dáta nesmú zobraziť.
 8. Lokálny HTTP cookie režim je existujúca explicitná výnimka len pre loopback + local/test profiles. Vite /api proxy má zachovať rovnaký host a bezpečnostný transport; production má rovnaký origin cez HTTPS. V aktuálnom SecurityConfiguration nie je pridaný CORS tok pre ľubovoľný oddelený frontend origin.
@@ -127,7 +130,7 @@ Nasledujúce položky sú **návrhy budúcej práce**, nie existujúce endpointy
 | G09 GPS tracking | Iba route body, bez ingest/stream | Autorizovaný ingest a owner read, freshness/accuracy/TTL/retention a permission UX; verejné share tokeny len osobitne | M4; prevádzkový blocker iba ak schválený pilot vyžaduje live GPS |
 | G10 Push/ride notifikácie | Identity email queue; žiadny ride notification transport | Push/device registration alebo events až po rozhodnutí; email infra nie je ride event kontrakt | Odložiteľné pri foreground pollingu; M3 musí priznať foreground-only offer režim |
 | G11 Expiry a recovery prevádzka | Search/offer policy a workers existujú, default vypnuté | Nastaviť validné TTL/timeouts/workers, overiť expiry/backlog/recovery a incident vlastníka; worker nie je automatický matching | P0 pre samostatný pilot; klient nesmie sám zapísať EXPIRED |
-| G12 Identity email/recovery | SMTP dispatcher a token formulár kontrakty | Spoľahlivé provider nastavenie a delivery; voliteľné resend/deep links až po návrhu. Nevolať test deliverNext z webu | P0 pre reálnu registráciu; nový auth endpoint netreba |
+| G12 Identity email/recovery | I03 register/6-miestny HMAC kód/resend a SMTP dispatcher; password reset ponecháva vlastný opaque token | Pre produkciu nastaviť dedikovaný HMAC key, SMTP/TLS/sender/domain a prevádzkové doručovanie. Nevolať test deliverNext z webu | I03 implementované; produkčné SMTP je samostatná prevádzková konfigurácia |
 | G13 Payments/settlement/invoice | CASH metóda a lifecycle facts | Cash prevádzkový postup + dokladové rozhodnutie pred pilotom; elektronické platby/fakturačné API až samostatne | Payment gateway neblokuje cash MVP; bez prevádzkového rozhodnutia nie pilot |
 | G14 Admin katalógy/tariff browsing | Známe-ID detail/command response, Fleet paginácia | Globálne list/search iba ak potrebné operátorovi; active tariff/history browse pre plný editor | UI rozšírenie, nie dôvod duplikovať existujúce create/approve/activate |
 | G15 Route labels/geometry | Lat/lon stops, server distance/duration | Čitateľné labels cez geocoding; geometry iba ak produkt sľubuje priebeh cesty | Label UX podľa G05; geometry P2, neblokuje body/quote |

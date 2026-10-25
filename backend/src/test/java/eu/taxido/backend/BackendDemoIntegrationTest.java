@@ -78,9 +78,9 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(22);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("22");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""
@@ -230,9 +230,9 @@ class BackendDemoIntegrationTest {
         post("/api/v1/auth/login",Map.of("email",email,"password",password),null,null,401);
         assertThat(delivery.deliverNext()).as("real SMTP delivery tick").isTrue();
         var mail=mailLatest();
-        var match=Pattern.compile("(?m)^([A-Za-z0-9_-]{43})\\r?$").matcher(mail.get("Text").asString());
-        assertThat(match.find()).as("Mailpit contains a verification token").isTrue();
-        post("/api/v1/auth/verify-email",Map.of("email",email,"token",match.group(1)),null,null,204);
+        var match=Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(mail.get("Text").asString());
+        assertThat(match.find()).as("Mailpit contains a verification code").isTrue();
+        post("/api/v1/auth/verify-email",Map.of("email",email,"code",match.group(1)),null,null,204);
         var login=post("/api/v1/auth/login",Map.of("email",email,"password",password),null,null,200);
         var temporary=new Actor(null,login.get("accessToken").asString());
         var principal=get("/api/v1/auth/me",temporary,200);

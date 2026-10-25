@@ -22,7 +22,13 @@ spring:
   mail:
     host: ${TAXIDO_SMTP_HOST:127.0.0.1}
     port: ${TAXIDO_SMTP_PORT:11025}
+    username: ${TAXIDO_SMTP_USERNAME:}
+    password: ${TAXIDO_SMTP_PASSWORD:}
     properties:
+      mail.smtp.auth: ${TAXIDO_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${TAXIDO_SMTP_STARTTLS_ENABLED:false}
+      mail.smtp.starttls.required: ${TAXIDO_SMTP_STARTTLS_REQUIRED:false}
+      mail.smtp.ssl.enable: ${TAXIDO_SMTP_SSL_ENABLED:false}
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
@@ -86,7 +92,10 @@ taxido:
       client-id: ${TAXIDO_GOOGLE_CLIENT_ID:}
       client-secret: ${TAXIDO_GOOGLE_CLIENT_SECRET:}
       redirect-uri: ${TAXIDO_GOOGLE_REDIRECT_URI:}
-    delivery-enabled: false
+    delivery-enabled: ${TAXIDO_IDENTITY_DELIVERY_ENABLED:false}
+    mail-from: ${TAXIDO_IDENTITY_MAIL_FROM:no-reply@taxido.local}
+    verification:
+      hmac-secret: ${TAXIDO_VERIFICATION_HMAC_SECRET:}
     password-reset:
       token-ttl: PT15M
     refresh:

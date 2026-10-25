@@ -77,7 +77,7 @@ export function LoginPage() {
         <GoogleLoginButton disabled={busy} />
         {status === 'error' && <button type="button" className="text-button" onClick={() => { void session.bootstrap(); }}>Znovu overiť prihlásenie</button>}
         <p className="auth-note">Online objednávanie zatiaľ nie je spustené.</p>
-        <Link className="text-link" to="/registracia">Registrácia · pripravujeme <span aria-hidden="true">→</span></Link>
+        <Link className="text-link" to="/registracia">Vytvoriť účet <span aria-hidden="true">→</span></Link>
       </>}
     </section>
     <aside className="auth-aside"><h2>Viac než len jazda.</h2><p>Prihlásenie je prvým krokom. Ďalšie funkcie TAXIDO pripravujeme postupne.</p><Link className="text-link" to="/">Späť na úvod <span aria-hidden="true">→</span></Link></aside>

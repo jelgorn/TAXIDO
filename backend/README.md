@@ -4,7 +4,10 @@ Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
-Aktuálna schéma je V21; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+Aktuálna schéma je V22; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+I03 nahrádza verify token šesťmiestnym HMAC kódom, pridáva resend a reálne webové formuláre.
+Pred registráciou nastavte externý `TAXIDO_VERIFICATION_HMAC_SECRET` a lokálne SMTP delivery podľa
+[web-registration.md](../docs/product/web-registration.md); bez kľúča verejné registračné operácie vracajú bezpečné 503.
 Architektúra, V21 runtime grants, externé env premenné, Google Console a výsledky testov:
 [google-authentication.md](../docs/product/google-authentication.md). Bez konfigurácie Google ostáva vypnutý a heslový login funguje ďalej.
 Customers modul pridáva vlastný profil, kontaktné údaje a jazykovú preferenciu.
@@ -229,7 +232,7 @@ Health vracia iba `{"status":"UP"}`. Neexistujúce doménové API aj interné ma
 vracajú anonymnému GET **401**, bez login redirectu. Management vystavuje len health.
 Form login, HTTP Basic a vstavaný Spring logout sú vypnuté, predvolený používateľ je vypnutý.
 Security filter nepoužíva HttpSession; vlastné serverové sessions sú v PostgreSQL.
-CSRF výnimku majú explicitné mobilné register/verify-email/login/logout/refresh a password-reset/request/confirm cesty
+CSRF výnimku majú explicitné mobilné register/verify-email/verification/resend/login/logout/refresh a password-reset/request/confirm cesty
 a požiadavky s úspešne overeným Bearer tokenom.
 Cookie transport má samostatný security chain bez týchto výnimiek. Samotná Authorization hlavička
 CSRF nevypína; kombinácia session cookie a Authorization sa odmieta pred vykonaním operácie.
@@ -239,7 +242,8 @@ CSRF nevypína; kombinácia session cookie a Authorization sa odmieta pred vykon
 | Endpoint | Prístup / výsledok |
 |---|---|
 | POST `/api/v1/auth/register` | Verejný JSON email/password; vždy rovnaké 202 pri prípustnej novej/duplicitnej registrácii |
-| POST `/api/v1/auth/verify-email` | Verejný JSON email/token; 204 alebo všeobecné 400 |
+| POST `/api/v1/auth/verify-email` | Verejný JSON email/code, code je string `[0-9]{6}`; 204 bez session alebo všeobecné 400 |
+| POST `/api/v1/auth/verification/resend` | Verejný JSON email; neutrálne 202, spoločný register/resend budget a cooldown |
 | POST `/api/v1/auth/login` | Verejný JSON email/password; 200 s access aj refresh credential alebo všeobecné 401 |
 | POST `/api/v1/auth/logout` | Platný Authorization Bearer alebo samostatný JSON refreshToken; 204, revokuje príslušnú family |
 | GET `/api/v1/auth/me` | Platný Authorization Bearer; vlastné accountId/email/roles |
@@ -261,12 +265,12 @@ Invoke-RestMethod -Method Post -Uri "$taxidoBase/api/v1/auth/register" -ContentT
 ```
 
 Otvorte [lokálny Mailpit](http://127.0.0.1:18025). Scheduler si prevezme trvalý delivery job z DB
-a odošle overovací token do tohto sinku. Nepoužíva sa produkčné SMTP ani externé doručenie.
-Token skopírujte z textu správy; registrácia ho nikdy nevracia v API odpovedi ani v logu:
+a odošle šesťmiestny kód do tohto sinku, ak je nakonfigurovaný HMAC key a zapnuté delivery. Nepoužíva sa produkčné SMTP ani externé doručenie.
+Kód skopírujte z textu správy; registrácia ho nikdy nevracia v API odpovedi ani v logu:
 
 ```powershell
-$taxidoVerificationToken = Read-Host 'Overovací token z Mailpit'
-$taxidoVerification = @{ email = $taxidoEmail; token = $taxidoVerificationToken } | ConvertTo-Json
+$taxidoVerificationCode = Read-Host 'Šesťmiestny kód z Mailpit' -MaskInput
+$taxidoVerification = @{ email = $taxidoEmail; code = $taxidoVerificationCode } | ConvertTo-Json
 $taxidoVerified = Invoke-WebRequest -Method Post -Uri "$taxidoBase/api/v1/auth/verify-email" -ContentType 'application/json' -Body $taxidoVerification
 $taxidoVerified.StatusCode # 204
 $taxidoSession = Invoke-RestMethod -Method Post -Uri "$taxidoBase/api/v1/auth/login" -ContentType 'application/json' -Body $taxidoRegistration
@@ -274,7 +278,7 @@ $taxidoHeaders = @{ Authorization = "Bearer $($taxidoSession.accessToken)" }
 Invoke-RestMethod -Uri "$taxidoBase/api/v1/auth/me" -Headers $taxidoHeaders
 $taxidoLogout = Invoke-WebRequest -Method Post -Uri "$taxidoBase/api/v1/auth/logout" -Headers $taxidoHeaders
 $taxidoLogout.StatusCode # 204; ďalšie použitie tejto session vráti 401
-Remove-Variable taxidoSession, taxidoHeaders, taxidoVerificationToken, taxidoVerification, taxidoRegistration, taxidoAccountPassword
+Remove-Variable taxidoSession, taxidoHeaders, taxidoVerificationCode, taxidoVerification, taxidoRegistration, taxidoAccountPassword
 ```
 
 Neoverený alebo deaktivovaný účet sa neprihlási. Sessions sú náhodné 256-bitové opaque tokeny,
@@ -283,11 +287,11 @@ Platnosť access session sa neposúva; obnovu rieši samostatný refresh credent
 Logout zneplatní konkrétnu family, deaktivácia účtu zneplatní použitie všetkých jeho sessions.
 Roly a stav účtu sa kontrolujú pri každej požiadavke, neprijímajú sa od klienta.
 
-Overovací token má najviac 15 minút, jedno použitie a najviac 5 nesprávnych pokusov.
-Opakovanie registrácie pending účtu nikdy nezmení jeho heslo; môže po 60 sekundách požiadať o nový mail,
-bez resetovania pokusov/expirácie. Najviac 3 doručenia na challenge vrátane SMTP retry; nové doručenie
-rotuje token, platí najnovšia správa. Registrácia má 3 pokusy/e-mail/hodinu a 20/IP/15 minút;
-login 5/e-mail a 30/IP/15 minút; verify 10/e-mail a 60/IP/15 minút. Počítajú sa aj úspešné pokusy.
+Overovací kód má presne 10 minút od serverového vydania, jedno použitie a najviac 5 chybných pokusov v hodinovom okne.
+Register/resend nikdy nemení heslo pending účtu a nevynuluje failed/send pokusy v tomto okne. Cooldown je 60 s;
+najviac 3 SMTP pokusy vrátane retry za okno. Nový claim rotuje kód, ACK nepredlžuje TTL a starý ACK nezruší novú queue.
+Register aj resend zdieľajú 3 požiadavky/e-mail/hodinu a 20/IP/15 minút. Verify má 5/e-mail/hodinu a 60/IP/15 minút;
+login zostáva 5/e-mail a 30/IP/15 minút. Počítajú sa aj úspešné pokusy. Staré email/token DTO už nie je podporované.
 Limity sú v PostgreSQL a nezmiznú reštartom. 429 obsahuje konzervatívne `Retry-After: 3600`.
 Klientske X-Forwarded-For sa ignoruje; trusted proxy a produkčné limity ešte vyžadujú návrh a meranie.
 

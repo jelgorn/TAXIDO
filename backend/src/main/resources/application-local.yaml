@@ -4,6 +4,6 @@ spring:
 
 taxido:
   identity:
-    delivery-enabled: true
+    delivery-enabled: ${TAXIDO_IDENTITY_DELIVERY_ENABLED:true}
     web:
       development-http: true

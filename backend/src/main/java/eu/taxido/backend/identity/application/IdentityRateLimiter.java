@@ -43,9 +43,10 @@ public class IdentityRateLimiter {
                 case "REGISTER" -> 3;
                 case "LOGIN", "REAUTH" -> 5;
                 case "RESET_REQUEST" -> 3;
+                case "VERIFY" -> 5;
                 default -> 10;
             };
-            var window = operation.equals("REGISTER") || operation.equals("RESET_REQUEST")
+            var window = operation.equals("REGISTER") || operation.equals("RESET_REQUEST") || operation.equals("VERIFY")
                     ? Duration.ofHours(1) : Duration.ofMinutes(15);
             return repository.consumeLimit(operation + "_EMAIL", tokens.hash(email), now,
                     now.plus(window)) <= emailLimit;

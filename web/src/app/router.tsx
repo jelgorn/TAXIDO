@@ -14,6 +14,8 @@ import { AuthProvider } from '../features/auth/AuthProvider';
 import { LoginPage } from '../pages/LoginPage';
 import { AccountPage } from '../pages/AccountPage';
 import { RequireRole } from '../features/auth/RequireRole';
+import { RegistrationPage } from '../pages/RegistrationPage';
+import { VerificationPage } from '../pages/VerificationPage';
 
 export function AppRoutes() {
   return <AuthProvider><Routes>
@@ -23,7 +25,8 @@ export function AppRoutes() {
       <Route path="pre-vodicov" element={<ForDriversPage />} />
       <Route path="ako-to-funguje" element={<HowItWorksPage />} />
       <Route path="prihlasenie" element={<LoginPage />} />
-      <Route path="registracia" element={<UnavailablePage title="Registráciu pripravujeme." description="Nové konto si budete môcť vytvoriť po sprístupnení registrácie." auth="register" />} />
+      <Route path="registracia" element={<RegistrationPage />} />
+      <Route path="overenie-emailu" element={<VerificationPage />} />
       <Route element={<CustomerLayout />}>
         <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
         <Route path="jazdy/:bookingId" element={<UnavailablePage title="Detail jazdy" description="Detail objednávky bude dostupný jej oprávnenému používateľovi." />} />

@@ -10,7 +10,7 @@ Oproti predbežnému poradiu posúvame **aktiváciu reálneho routingu/coverage 
 
 | Fáza | Rozsah a používateľský výsledok | Podmienka ukončenia / čo ešte nie je produkt |
 |---|---|---|
-| M1a Customer web jadro | Register → overenie email tokenom → cookie login → profil → pickup/via/dropoff + kategória → server quote → CASH booking → status → cancel SEARCHING | Skutočné HTTP/auth/CSRF; známe ID možno obnoviť cez URL; ceny/stavy sa nesimulujú. Samotné SEARCHING nie je dokončená jazda |
+| M1a Customer web jadro | Register → overenie email kódom → cookie login → profil → pickup/via/dropoff + kategória → server quote → CASH booking → status → cancel SEARCHING | Skutočné HTTP/auth/CSRF; známe ID možno obnoviť cez URL; ceny/stavy sa nesimulujú. Samotné SEARCHING nie je dokončená jazda |
 | M1b Samostatný customer pilotný klient | Owner booking discovery/zoznam; reálne address selection, schválený routing/coverage/tarifa a identity delivery | Relogin/iné zariadenie obnoví všetky aktívne objednávky; provider failure/coverage je zrozumiteľná. Reálnu dopravu neotvoriť bez M2 |
 | M2 Dispatch/Driver integration | Driver online/offline; ADMIN queue + kandidáti + bezpečný offer command; tenký operátor a driver web; accept/decline → arrive → start → complete; minimálne pickup údaje | Nový HTTP-only E2E bez interného setOnline/offer bridge, ownership/capacity/race/retry testy, reálna prevádzková/dokladová a cash dohoda. Ručný dispatch je plnohodnotná prvá stratégia |
 | M3 Android Driver | Bearer login/refresh/logout → driver profil/current vehicle → online/offline → foreground offer polling → active ride/lifecycle a process-death recovery | Rovnaký backend; mobile auth/secure storage overené. Bez background offer kontraktu nesľubovať trvalý príjem na pozadí |
@@ -124,15 +124,16 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Testy:** Browser cez skutočný cookie transport, 401 refresh success/failure, CSRF rotation, dve súbežné 401 a zmena účtu.
 - **Branch:** `codex/web-cookie-session`.
 
-### I03 — Web register a email verification formulár
+### I03 — Registrácia a šesťmiestny e-mailový kód
 
 - **Priorita / fáza:** P0 / M1.
-- **Cieľ a scope:** Email/password register → neutrálne 202 → email + 43-znakový token formulár → 204/login. Volania A01/A02 credentials:omit; žiadny šesťmiestny klientský OTP ani vymyslený resend endpoint.
-- **Dotknuté časti:** web/features/auth, existujúce IdentityController/Mailpit.
+- **Cieľ a scope:** `/registracia` → neutrálne 202 → `/overenie-emailu` s email + serverovým 6-miestnym code → 204 a manuálny login. A01/A02/A02R používajú credentials:omit. Novšie zadanie I03 výslovne nahrádza historický 43-znakový verify token jedným novým kontraktom; pridáva samostatný resend a append-only V22.
+- **Dotknuté časti:** web/features/auth, IdentityController/Service/Repository/EmailDispatcher, HMAC konfigurácia, Mailpit a V22.
 - **Závislosti:** I01; I02 pre následný login.
-- **Acceptance criteria:** Funguje aj v browseri s uloženými starými session cookies; token z emailu funguje raz, chybné/expirujúce overenie má zrozumiteľný stav; register neodhaľuje existenciu účtu.
-- **Testy:** UI validácia, isolated Mailpit flow, wrong/expired/reused token, credentials omit assertions; secrets nepatria do trace.
-- **Branch:** `codex/web-registration-verification`.
+- **Acceptance criteria:** Funguje aj so starými session cookies; serverový SecureRandom kód platí 10 minút od vydania a funguje raz. Samostatný HMAC secret a kontext výzvy; 5 chybných pokusov/okno bez resetu resend, cooldown 60 s, spoločné email/IP limity. Registrácia/resend sú neutrálne, heslo pending ani Google-only účtu sa neprepisuje. Žiadna automatická session po overení.
+- **Testy:** UI validácia/paste/keyboard/storage, skutočný izolovaný Spring/PostgreSQL/Mailpit E2E; wrong/expired/reused/leading-zero kód, resend/SMTP races, concurrency, V22 a DB grants; bez credentials v trace.
+- **Vetva realizácie:** `dev`, bez nového worktree podľa novšieho zadania. [Implementácia a výsledky](web-registration.md).
+- **Stav I03:** Implementované a lokálne overené; 1 387 backend testov, 103 web unit, 71 mock browser a 1 skutočný Mailpit browser E2E. Produkčné SMTP/doručiteľnosť je samostatná prevádzková konfigurácia.
 
 ### I04 — Customer profil cez /me
 
@@ -368,7 +369,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 - I01 — Web základ: React/TypeScript/Vite a HTTP hranica (`codex/web-foundation`).
 - I02 — Web cookie session: login, refresh a logout (`codex/web-cookie-session`).
-- I03 — Web register a email verification formulár (`codex/web-registration-verification`).
+- I03 — Registrácia a šesťmiestny e-mailový kód (implementované na `dev`, pozri [výsledky](web-registration.md)).
 - I04 — Customer profil cez /me (`codex/web-customer-profile`).
 - I05 — Editor pickup, stops a dropoff z mapových bodov (`codex/web-route-draft`).
 - I06 — Serverový quote a potvrdenie ceny (`codex/web-price-quote`).

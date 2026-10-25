@@ -45,7 +45,7 @@ async function request<T>(path: string, options: RequestOptions, publicAuth: boo
   const method = options.method ?? 'GET';
   const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   if (publicAuth) {
-    if (!['/auth/register', '/auth/verify-email'].includes(path) || method !== 'POST' || options.csrf) {
+    if (!['/auth/register', '/auth/verify-email', '/auth/verification/resend'].includes(path) || method !== 'POST' || options.csrf) {
       throw new TransportError('request', 'Verejný transport povoľuje iba registráciu a overenie emailu.');
     }
   } else if (pathname === '/auth' || pathname.startsWith('/auth/')) {
@@ -109,7 +109,7 @@ export function apiRequest<T = unknown>(path: string, options: RequestOptions = 
 }
 
 export function publicAuthRequest<T = unknown>(
-  path: '/auth/register' | '/auth/verify-email',
+  path: '/auth/register' | '/auth/verify-email' | '/auth/verification/resend',
   options: Omit<RequestOptions, 'method' | 'csrf'> = {},
 ): Promise<T | undefined> {
   return request<T>(path, { ...options, method: 'POST' }, true);

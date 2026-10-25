@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { authFixture, customer, driver } from './helpers/auth';
 
-const evidence = fileURLToPath(new URL('../../docs/product/web-google-auth-evidence/', import.meta.url));
+const evidence = fileURLToPath(new URL('../../docs/product/web-registration-evidence/', import.meta.url));
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
 
 async function submit(page: Page) {

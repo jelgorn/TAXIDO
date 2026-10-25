@@ -77,10 +77,11 @@ $demoPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGen
 $demoEmail = "demo-$([guid]::NewGuid().ToString('N'))@example.test"
 $credentials = @{ email=$demoEmail; password=$demoPassword } | ConvertTo-Json
 Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/register" -ContentType application/json -Body $credentials
-# Mailpit je lokálny sink, štandardne http://127.0.0.1:18025; token nevypisujte do logu.
-$verificationToken = Read-Host 'Token z lokálneho Mailpit'
+# Mailpit je lokálny sink, štandardne http://127.0.0.1:18025; kód nevypisujte do logu.
+# I03 vyžaduje externý HMAC key a zapnuté delivery podľa docs/product/web-registration.md.
+$verificationCode = Read-Host 'Šesťmiestny kód z lokálneho Mailpit' -MaskInput
 Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/verify-email" -ContentType application/json `
-    -Body (@{email=$demoEmail;token=$verificationToken} | ConvertTo-Json)
+    -Body (@{email=$demoEmail;code=$verificationCode} | ConvertTo-Json)
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/login" -ContentType application/json -Body $credentials
 $customerHeaders = @{Authorization="Bearer $($session.accessToken)"}
 Invoke-RestMethod -Uri "$base/api/v1/auth/me" -Headers $customerHeaders

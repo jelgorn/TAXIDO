@@ -4,8 +4,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { authFixture, customer } from './helpers/auth';
 
-const evidence = fileURLToPath(new URL('../../docs/product/web-google-auth-evidence/', import.meta.url));
-const routes = ['/', '/jazda', '/pre-vodicov', '/ako-to-funguje', '/prihlasenie', '/registracia', '/moje-jazdy', '/jazdy/synthetic-id', '/ucet', '/vodic', '/vodic/ponuky', '/vodic/aktivna-jazda', '/admin', '/admin/dispecing', '/neexistuje'];
+const evidence = fileURLToPath(new URL('../../docs/product/web-registration-evidence/', import.meta.url));
+const routes = ['/', '/jazda', '/pre-vodicov', '/ako-to-funguje', '/prihlasenie', '/registracia', '/overenie-emailu', '/moje-jazdy', '/jazdy/synthetic-id', '/ucet', '/vodic', '/vodic/ponuky', '/vodic/aktivna-jazda', '/admin', '/admin/dispecing', '/neexistuje'];
 const measurements: unknown[] = [];
 
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
