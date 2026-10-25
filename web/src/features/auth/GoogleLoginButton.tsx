@@ -20,7 +20,7 @@ export function GoogleLoginButton({ disabled }: { disabled: boolean }) {
   async function start() {
     setBusy(true); setError('');
     const from: unknown = location.state?.from;
-    const returnTo = typeof from === 'string' && /^\/(?:ucet|moje-jazdy|jazdy\/[A-Za-z0-9_-]+|vodic(?:\/(?:ponuky|aktivna-jazda))?|admin(?:\/dispecing)?)$/.test(from) ? from : '/prihlasenie';
+    const returnTo = typeof from === 'string' && /^\/(?:ucet|profil|moje-jazdy|jazdy\/[A-Za-z0-9_-]+|vodic(?:\/(?:ponuky|aktivna-jazda))?|admin(?:\/dispecing)?)$/.test(from) ? from : '/prihlasenie';
     try { await session.startGoogle('login', undefined, returnTo); }
     catch (failure) { setError(methodError(failure) || authMessage(failure)); setBusy(false); }
   }

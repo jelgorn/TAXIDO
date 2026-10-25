@@ -16,6 +16,7 @@ import { AccountPage } from '../pages/AccountPage';
 import { RequireRole } from '../features/auth/RequireRole';
 import { RegistrationPage } from '../pages/RegistrationPage';
 import { VerificationPage } from '../pages/VerificationPage';
+import { ProfilePage } from '../features/profile/ProfilePage';
 
 export function AppRoutes() {
   return <AuthProvider><Routes>
@@ -28,6 +29,7 @@ export function AppRoutes() {
       <Route path="registracia" element={<RegistrationPage />} />
       <Route path="overenie-emailu" element={<VerificationPage />} />
       <Route element={<CustomerLayout />}>
+        <Route path="profil" element={<ProfilePage />} />
         <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
         <Route path="jazdy/:bookingId" element={<UnavailablePage title="Detail jazdy" description="Detail objednávky bude dostupný jej oprávnenému používateľovi." />} />
       </Route>

@@ -44,6 +44,7 @@ export function AccountPage() {
   return <div className="container auth-page"><section className="auth-panel">
     <p className="eyebrow">TAXIDO / Správa prihlásenia</p><h1 id="page-heading" tabIndex={-1}>Váš účet</h1>
     <p className="auth-identity">{identity?.email}</p>
+    {identity?.roles.includes('CUSTOMER') && <Link className="text-link" to="/profil">Váš zákaznícky profil <span aria-hidden="true">→</span></Link>}
     {notice && <p className="auth-feedback" role="status">{notice}</p>}
     {error && <p className="auth-feedback" role="alert">{error}</p>}
     {!methods ? <><p className="auth-note" role="status">Načítavame metódy prihlásenia.</p>{error && <button className="action action-secondary" onClick={() => setReload(reload + 1)}>Skúsiť znovu</button>}</> : <>

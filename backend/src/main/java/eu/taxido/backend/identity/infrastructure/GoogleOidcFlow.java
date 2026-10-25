@@ -78,7 +78,7 @@ public class GoogleOidcFlow implements AuthorizationRequestRepository<OAuth2Auth
 
     public static String safeReturn(String path) {
         if (path == null) return "/prihlasenie";
-        if (!path.matches("/(?:prihlasenie|ucet|moje-jazdy|jazdy/[A-Za-z0-9_-]+|vodic(?:/(?:ponuky|aktivna-jazda))?|admin(?:/dispecing)?)?")) {
+        if (!path.matches("/(?:prihlasenie|ucet|profil|moje-jazdy|jazdy/[A-Za-z0-9_-]+|vodic(?:/(?:ponuky|aktivna-jazda))?|admin(?:/dispecing)?)?")) {
             throw new IdentityException(HttpStatus.BAD_REQUEST, "INVALID_RETURN_PATH", "Use an internal return path.");
         }
         return path;

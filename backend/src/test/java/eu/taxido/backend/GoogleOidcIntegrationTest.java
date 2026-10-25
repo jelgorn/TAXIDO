@@ -276,7 +276,7 @@ class GoogleOidcIntegrationTest {
     @Test void ticketIsSingleUsePkceIsS256CancellationIsSafeAndReturnPathCannotEscape() throws Exception {
         csrf(); var invalid = send("POST", "/api/v1/web/auth/google/login", Map.of("returnTo", "//foreign.example/path"), jar.get(policy.csrfCookieName()), jar);
         assertThat(invalid.statusCode()).isEqualTo(400);
-        var begin = send("POST", "/api/v1/web/auth/google/login", Map.of("returnTo", "/ucet"), jar.get(policy.csrfCookieName()), jar);
+        var begin = send("POST", "/api/v1/web/auth/google/login", Map.of("returnTo", "/profil"), jar.get(policy.csrfCookieName()), jar);
         String url = mapper.readTree(begin.body()).get("authorizationUrl").asString();
         var authorization = send("GET", url, null, null, jar);
         var parameters = query(URI.create(authorization.headers().firstValue("location").orElseThrow()).getRawQuery());
@@ -286,6 +286,16 @@ class GoogleOidcIntegrationTest {
         var cancelled = send("GET", "/api/v1/web/auth/google/callback?error=access_denied&state=" + encode(parameters.get("state")), null, null, jar);
         assertThat(cancelled.headers().firstValue("location")).contains("/prihlasenie?google=cancelled");
         assertThat(PROVIDER.requests).isZero();
+    }
+
+    @Test void customerProfileReturnPathSurvivesVerifiedLocalProviderCallback() throws Exception {
+        csrf();
+        var begin = send("POST", "/api/v1/web/auth/google/login", Map.of("returnTo", "/profil"), jar.get(policy.csrfCookieName()), jar);
+        assertThat(begin.statusCode()).isEqualTo(200);
+        var authorization = send("GET", mapper.readTree(begin.body()).get("authorizationUrl").asString(), null, null, jar);
+        var parameters = query(URI.create(authorization.headers().firstValue("location").orElseThrow()).getRawQuery());
+        assertThat(callback(parameters, "profile-sub", "profile@example.test", Variant.VALID).headers().firstValue("location"))
+                .contains("/profil?google=success");
     }
 
     @Test void disabledAccountAndAuthenticatedLoginCannotBypassIdentityPolicy() throws Exception {
