@@ -2,6 +2,8 @@
 
 React foundation pre pripravovanú službu. Stránky sú navigovateľné, objednávanie a účty zostávajú výslovne neprístupné. Produktový kód pri renderovaní nevykonáva žiadne API, mapové, geolokačné ani externé fontové volanie.
 
+Aktuálna integrácia schváleného brand kitu v3 na `dev`: [integračný záznam](../docs/branding/INTEGRATION.md), [nové screenshoty a výsledky kontrol](../docs/product/web-brand-evidence/README.md).
+
 ## Spustenie a požiadavky
 
 Použite **Node 24 LTS, minimálne 24.15.0, a npm 10 alebo 11**. Overené na Windows s Node **24.19.0**, npm **10.9.0**; `.nvmrc` zaznamenáva overený Node. `.npmrc` odmietne nepodporovaný engine. Systémový Node 22.11.0 tejto pracovnej stanice nevyhovuje. Globálna inštalácia ani nastavenia Node neboli menené.
@@ -123,17 +125,18 @@ Header má desktop navigáciu a menu v toku dokumentu, `aria-expanded`, Escape s
 
 ## Komponenty a dizajn
 
-`Wordmark` je iba text TAXIDO, bez finálneho loga alebo assetov. `ActionLink` zdieľa primárne/sekundárne navigačné akcie, `AvailabilityNotice` statické oznámenie. Header, mobilná navigácia a footer majú sémantické orientačné body. Ride feature vlastní iba dve prezentačné časti budúceho editora.
+`Wordmark` používa oficiálne SVG bez sloganu a `<picture>` s reverzným variantom pre tmavú OS tému. `ActionLink` zdieľa primárne/sekundárne navigačné akcie, `AvailabilityNotice` statické oznámenie. Header, mobilná navigácia a footer majú sémantické orientačné body. Ride feature vlastní iba dve prezentačné časti budúceho editora.
 
-Pracovný dizajnový smer podľa schválených dokumentov: variabilita **4/10**, pohyb **2/10**, hustota **4/10**; natívne CSS a neutrálny systémový font. Schválený typografický hero a pravdivý informačný panel majú prednosť pred generickými odporúčaniami na fotografie. Žiadne legacy ani konkurenčné assety.
+Pracovný dizajnový smer podľa schválených dokumentov: variabilita **4/10**, pohyb **2/10**, hustota **4/10**; natívne CSS, self-hosted Inter a Inter Display pod SIL OFL 1.1 so systémovým fallbackom. Schválený typografický hero a pravdivý informačný panel majú prednosť pred generickými odporúčaniami na fotografie. Žiadne legacy ani konkurenčné assety.
 
 Všetky vizuálne hodnoty závislé od brandu sú v `shared/styles/tokens.css`:
 
 - Sémantické farby oboch OS tém: background, surface, surface-subtle, text, text-muted, border, divider, accent, on-accent, error, success, focus. Success sa nepoužíva na predstieraný výsledok.
-- Font-body/display, stupnica small/body/lead/h2/h1/display/wordmark, line-height, váhy, tracking a čitateľná šírka.
+- Päť brand primitív a mapovanie sémantických farieb na petrol/coral/ivory identitu; kontrastné neutrálne surfaces a text pre obe témy.
+- Font-body/display, stupnica small/body/lead/h2/h1/display, line-height, váhy, tracking a čitateľná šírka. Logo má vlastný nemenný SVG pomer strán.
 - Spacing 1–9: 4, 8, 12, 16, 24, 32, 48, 64, 96 px pri základnom texte.
-- Radius control 8 px / panel 16 px, jeden panel shadow pre každú tému.
-- Container 1200 px, responzívne gutters, form-max, touch-target 44 px, header minimum 72 px.
+- Radius control 14 px / panel 16 px, jeden panel shadow pre každú tému.
+- Container 1200 px, responzívne gutters, form-max, touch-target 44 px, header minimum 80 px.
 - Breakpoint referencie 640/768/1024/1280 px, vrstvy, motion duration/easing, reduced-motion s nulovým trvaním.
 
 Media queries v `layouts.css` opakujú explicitné breakpoint čísla s komentárom, pretože natívne CSS premenné v podmienkach nefungujú. Globálny reset, focus/error stavy a ovládanie sú v `global.css`. Text pri zväčšení môže zalomiť aj dlhé slovo; overflow sa nemaskuje globálnym skrytím.
@@ -165,9 +168,9 @@ npm run test:browser
 
 Browser sada používa nainštalovaný Microsoft Edge (`msedge`) cez Playwright headless; automaticky spustí production preview na loopback 4173 a po dokončení ho zastaví. Vyžaduje voľný port a predchádzajúci build. Nepoužíva backend. Na inom stroji treba dostupný Edge alebo úmyselne zmeniť Playwright channel; nevznikla globálna inštalácia prehliadača.
 
-Unit testy pokrývajú prefix/credential/CSRF hranice, error mapping, malformed JSON, abort/network a jediný request mutácie. Komponentové testy pokrývajú všetky routy, menu, history, title/focus a absenciu API volaní. Browser sada overuje všetkých 15 stránok pri piatich šírkach v oboch témach, 44 px ciele, nulový overflow, 60 axe auditov, menu/keyboard/history a 18 kombinácií 200 % textu/reduced motion.
+Unit testy pokrývajú prefix/credential/CSRF hranice, error mapping, malformed JSON, abort/network a jediný request mutácie. Komponentové testy pokrývajú všetky routy, menu, history, title/focus a absenciu API volaní. Browser sada overuje všetkých 15 stránok pri piatich šírkach v oboch témach, 44 px ciele, nulový overflow, 60 axe auditov, menu/keyboard/history a 90 kombinácií 200 % textu/reduced motion. Brand testy navyše overujú SVG, fonty, kontrast, ikony a manifest.
 
-Screenshoty, merania, finálne výsledky a obmedzenia: [evidence index](../docs/product/web-foundation-evidence/README.md). Chromium/Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify nebol opakovaný, backend sa nemení.
+Aktuálne screenshoty, merania, výsledky a obmedzenia: [brand evidence index](../docs/product/web-brand-evidence/README.md). Historická foundation evidencia zostáva v [pôvodnom indexe](../docs/product/web-foundation-evidence/README.md). Chromium/Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify nebol opakovaný, backend sa nemení.
 
 ## Historické Git odovzdanie etapy 4B
 

@@ -1,0 +1,22 @@
+{
+  "date": "2026-10-25",
+  "lighthouse": "13.5.0",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36",
+  "url": "http://127.0.0.1:4173/",
+  "mode": "desktop, local production preview, simulated throttling",
+  "scores": {
+    "performance": 100,
+    "accessibility": 100,
+    "best-practices": 100,
+    "seo": 92.0
+  },
+  "metrics": {
+    "lcp_ms": 767.5284,
+    "cls": 0,
+    "tbt_ms": 0
+  },
+  "limitations": [
+    "Local laboratory run, not field Core Web Vitals. INP was not measured.",
+    "SEO 92: existing SPA preview fallback returns HTML for missing robots.txt. Production robots policy remains a deployment decision."
+  ]
+}

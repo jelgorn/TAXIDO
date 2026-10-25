@@ -1,31 +1,37 @@
 :root {
   color-scheme: light dark;
-  --color-background: #f7f8fa;
-  --color-surface: #fdfdfd;
-  --color-text: #202328;
-  --color-text-muted: #575d65;
-  --color-border: #737a84;
-  --color-divider: #dce0e5;
-  --color-surface-subtle: #edf0f3;
-  --color-accent: #303942;
-  --color-on-accent: #fdfdfd;
+  --brand-petrol: #15262d;
+  --brand-coral: #f97848;
+  --brand-ivory: #f7f6f2;
+  --brand-sage: #a7b0a7;
+  --brand-white: #ffffff;
+  --color-background: var(--brand-ivory);
+  --color-surface: var(--brand-white);
+  --color-text: var(--brand-petrol);
+  --color-text-muted: #52605f;
+  --color-border: #77847f;
+  --color-divider: #d7dcd5;
+  --color-surface-subtle: #eeefe9;
+  --color-accent: var(--brand-coral);
+  --color-accent-subtle: #fce8df;
+  --color-on-accent: var(--brand-petrol);
   --color-error: #a52a2a;
   --color-success: #216043;
-  --color-focus: #28536b;
-  --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: var(--font-body);
+  --color-focus: var(--brand-petrol);
+  --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Inter Display", var(--font-body);
   --text-small: .875rem;
   --text-body: 1rem;
   --text-lead: 1.125rem;
   --text-h2: clamp(1.75rem, 3vw, 2.5rem);
   --text-h1: clamp(2.25rem, 4.8vw, 4.5rem);
   --text-display: clamp(4rem, 12vw, 10rem);
-  --text-wordmark: 1.625rem;
   --line-body: 1.6;
   --line-heading: 1.1;
   --weight-body: 400;
   --weight-strong: 650;
-  --tracking-heading: -.045em;
+  --weight-heading: 600;
+  --tracking-heading: -.035em;
   --tracking-label: .1em;
   --measure-body: 62ch;
   --measure-heading: 15ch;
@@ -38,14 +44,14 @@
   --space-7: 3rem;
   --space-8: 4rem;
   --space-9: 6rem;
-  --radius-control: .5rem;
+  --radius-control: .875rem;
   --radius-panel: 1rem;
-  --shadow-panel: 0 .5rem 1.5rem rgb(32 35 40 / .06);
+  --shadow-panel: 0 .75rem 2.5rem rgb(21 38 45 / .05);
   --container-max: 75rem;
   --container-gutter: clamp(1rem, 3vw, 2.5rem);
   --form-max: 30rem;
   --touch-target: 2.75rem;
-  --header-min: 4.5rem;
+  --header-min: 5rem;
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
@@ -60,18 +66,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-background: #171a1e;
-    --color-surface: #202429;
-    --color-text: #f3f4f6;
-    --color-text-muted: #b5bcc5;
-    --color-border: #858e99;
-    --color-divider: #3b424a;
-    --color-surface-subtle: #272d34;
-    --color-accent: #e1e5ea;
-    --color-on-accent: #202429;
+    --color-background: var(--brand-petrol);
+    --color-surface: #20343b;
+    --color-text: var(--brand-ivory);
+    --color-text-muted: #bdc8c2;
+    --color-border: #879b94;
+    --color-divider: #3b5055;
+    --color-surface-subtle: #1b2e35;
+    --color-accent-subtle: #443a34;
     --color-error: #ffabab;
     --color-success: #9ad6b5;
-    --color-focus: #a7d6f0;
+    --color-focus: var(--brand-coral);
     --shadow-panel: 0 .5rem 1.5rem rgb(0 0 0 / .18);
   }
 }

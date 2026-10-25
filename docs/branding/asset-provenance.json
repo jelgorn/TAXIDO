@@ -1,0 +1,61 @@
+{
+  "archive": "TAXIDO_BRAND_KIT_OPRAVENE_PROPORCIE.zip",
+  "sha256": "12d3c63db70f953658c12a13b81cf887c4c4e9292011fd8d1908aa2deacebf94",
+  "files": [
+    {
+      "source": "TAXIDO_CORRECTED/01_MASTER_LOGO/taxido-primary-no-tagline.svg",
+      "destination": "web/public/branding/taxido-primary-no-tagline.svg",
+      "sha256": "c3e97ef28232d43c6c6bc566cb7542df68b2d5d7eb9e250ea5b6fc09f16e9d9b"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/01_MASTER_LOGO/taxido-reverse-no-tagline.svg",
+      "destination": "web/public/branding/taxido-reverse-no-tagline.svg",
+      "sha256": "4396678834ec57bf5c5611cbef43570109157265c228c51e3d67f353f4bd9bf8"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/04_FAVICON_PWA/apple-touch-icon-180.png",
+      "destination": "web/public/icons/apple-touch-icon-180.png",
+      "sha256": "affd665cb6e87e48ed9891103cdf68822b5a9c75158d4cf0399d43d38691ab61"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/04_FAVICON_PWA/favicon-dark.svg",
+      "destination": "web/public/icons/favicon-dark.svg",
+      "sha256": "ae97b5289d3321e889e14af0647acff8193548b31536bd482377297f4e69eadd"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/04_FAVICON_PWA/favicon-light.svg",
+      "destination": "web/public/icons/favicon-light.svg",
+      "sha256": "47b401e54572ed6885ee33b6ed6521ed86a556521e5fbd340d51f22ee1ac3743"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/04_FAVICON_PWA/favicon.ico",
+      "destination": "web/public/icons/favicon.ico",
+      "sha256": "b0575469c730273423a79a4d8ea914d021c15b5753e2610b2b9229243cc56c54"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/04_FAVICON_PWA/pwa-192.png",
+      "destination": "web/public/icons/pwa-192.png",
+      "sha256": "e8c237ff42dc41ae61a6db6b13767cfc598a8732739b5c2b7ceffc0b7c529c12"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/04_FAVICON_PWA/pwa-512.png",
+      "destination": "web/public/icons/pwa-512.png",
+      "sha256": "c8a7571841236958901a1fa291fb32047d7765bff364d4376cca50c739856da1"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/05_WEB_BANNERS/og-share-1200x630.png",
+      "destination": "web/public/banners/og-share-1200x630.png",
+      "sha256": "6bfb7a4f4b995f4752399f1e8383e8dc9f30aa54e7da175e7cfeebc84b0341b0"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/07_BRAND_RULES/BRAND_RULES.md",
+      "destination": "docs/branding/BRAND_RULES.md",
+      "sha256": "a5bbf6ec9ff6d408a46a491a2747181dc8f6140614ec20bff5d77377cc8209b8"
+    },
+    {
+      "source": "TAXIDO_CORRECTED/07_BRAND_RULES/brand-tokens.json",
+      "destination": "docs/branding/brand-tokens-reference.json",
+      "sha256": "1edadb391b8d8c33abd0a817326881c3249e42d6caffd03145c8d556e9962987"
+    }
+  ]
+}

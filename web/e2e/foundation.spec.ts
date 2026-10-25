@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const evidence = fileURLToPath(new URL('../../docs/product/web-foundation-evidence/', import.meta.url));
+const evidence = fileURLToPath(new URL('../../docs/product/web-brand-evidence/', import.meta.url));
 const routes = ['/', '/jazda', '/pre-vodicov', '/ako-to-funguje', '/prihlasenie', '/registracia', '/moje-jazdy', '/jazdy/synthetic-id', '/ucet', '/vodic', '/vodic/ponuky', '/vodic/aktivna-jazda', '/admin', '/admin/dispecing', '/neexistuje'];
 const measurements: unknown[] = [];
 
@@ -30,6 +30,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       page.on('pageerror', error => errors.push(error.message));
       for (const route of routes) {
         await page.goto(route);
+        await page.evaluate(() => document.fonts.ready);
         await expect(page.locator('main h1')).toBeVisible();
         await expect(page.locator('main h1')).toBeFocused();
         await expect(page.getByRole('main')).toHaveCount(1);
@@ -123,17 +124,20 @@ test('keyboard skip link, focus indicator, CTA and browser history', async ({ pa
   await expect(page.locator('main h1')).toHaveText('Objednať jazdu');
 });
 
-for (const width of [320, 768, 1440]) {
-  test(`200% text at ${width}px and reduced motion`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 960 });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const route of ['/', '/jazda', '/prihlasenie', '/admin/dispecing', '/neexistuje', '/pre-vodicov']) {
-      await page.goto(route);
-      await page.addStyleTag({ content: 'html { font-size: 200%; }' });
-      const size = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
-      expect(size.content, `${route}: 200% text at ${width}px`).toBeLessThanOrEqual(size.viewport);
-      expect(await page.locator(':root').evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--motion-base')))).toBe(0);
-      measurements.push({ route, width, textZoom: '200%', reducedMotion: true, ...size });
-    }
-  });
+for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [320, 768, 1440]) {
+    test(`${colorScheme}: 200% text at ${width}px and reduced motion`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 960 });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      for (const route of routes) {
+        await page.goto(route);
+        await page.evaluate(() => document.fonts.ready);
+        await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+        const size = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
+        expect(size.content, `${route}: 200% text at ${width}px`).toBeLessThanOrEqual(size.viewport);
+        expect(await page.locator(':root').evaluate(element => parseFloat(getComputedStyle(element).getPropertyValue('--motion-base')))).toBe(0);
+        measurements.push({ route, width, colorScheme, textZoom: '200%', reducedMotion: true, ...size });
+      }
+    });
+  }
 }
