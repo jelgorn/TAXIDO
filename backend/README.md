@@ -1090,6 +1090,101 @@ nevzniká konečné vyúčtovanie, platba, čakací poplatok ani meter.
 Kontrakt a riadené súbehy: [Start Ride](../docs/migration/ride-start-implementation.md).
 Pred runtime použitím samostatne aplikujte migrate/validate V1–V15. Produkcia a trvalý Compose volume sa nemenili.
 
+## GitHub Actions Backend CI (3S.4)
+
+Workflow [Backend CI](../.github/workflows/backend-ci.yml) sa spúšťa pri každom pull requeste do
+`main` a pri pushi do `main`, aj pri zmene dokumentácie. Samotný push do feature vetvy bez otvoreného
+PR ho nespúšťa. Stabilný názov jobu je `Backend verify (Java 21)`. Novší beh rovnakého PR alebo refu
+zruší predchádzajúci rozbehnutý beh; odlišné PR sa navzájom nerušia.
+
+Jeden GitHub-hosted `ubuntu-24.04` job má limit 30 minút. Po checkout bez uložených Git credentials
+nastaví Temurin JDK 21 a Maven dependency cache podľa `backend/pom.xml`. Overí dostupnosť Docker
+servera aj jeho Linux režim, otestuje sanitizáciu reportov a z adresára `backend/` vykoná:
+
+```bash
+./mvnw --batch-mode --no-transfer-progress verify
+```
+
+Wrapper určuje Maven 3.9.12. Nepoužívajú sa test filtre, skip flags, vylúčenie concurrency/security
+sád, automatické opakovanie ani `continue-on-error`. Nenulový návrat Maven verify nechá job červený;
+neskoršie uloženie reportov ho nezmení na zelený. Existujúci baseline je 1 354 Java testov a žiadny
+z nich sa nemení. Tri malé Python testy CI report sanitizéra sú samostatná kontrola príslušenstva,
+nie náhrada Java integračných testov. Python 3 poskytuje Ubuntu runner, bez ďalších Python dependencies.
+
+Testcontainers si vytvorí skutočný PostgreSQL 17.11, pripraví DB roly a migrácie V1–V20 a spustí
+existujúce HTTP, concurrency, security a demo scenáre. `taxido_migration` ostáva oddelený od
+runtime `taxido_app`; ADMIN provisioning testy používajú vlastný izolovaný principal. Testy sa pri
+nedostupnom Docker engine nepreskakujú. CI nespúšťa Compose ani nečíta lokálny `.env`, nevyžaduje
+GitHub DB/SMTP secrets a e-mailové testy smerujú iba do dočasného Mailpit. Routing je lokálny mock.
+Ryuk a Spring kontexty vykonávajú cleanup; job beží na jednorazovom hosted runneri.
+
+Použité oficiálne actions sú pripnuté na celé commit SHA, nie pohyblivé tagy. Verzie a SHA boli
+overené cez GitHub API oficiálnych repozitárov 25. 10. 2026:
+
+| Action | Overená verzia | Commit SHA |
+|---|---|---|
+| [actions/checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| [actions/setup-java](https://github.com/actions/setup-java/releases/tag/v6.1.0) | v6.1.0 | `b843ebf9b913146b38da2eaa7aeddf76074ae1ad` |
+| [actions/upload-artifact](https://github.com/actions/upload-artifact/releases/tag/v7.0.2) | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+
+Všetky tri deklarujú runtime Node 24; používame aktuálny GitHub-hosted runner. Jediné explicitné
+`GITHUB_TOKEN` oprávnenie je `contents: read`; ostatné nie sú udelené. Workflow nežiada repo secrets,
+write/checks/deploy/OIDC oprávnenia, nepoužíva `pull_request_target` ani produkčné prostredie.
+Upload artefaktov používa runtime mechanizmus action bez pridania `actions: write`.
+Pri aktualizácii action overte nový release a jeho SHA; samotné pinovanie nenahrádza review zmien.
+
+### Reporty pri zlyhaní
+
+Úplné lokálne výsledky Maven sú v `backend/target/surefire-reports/`. Surové XML obsahujú JVM
+properties, stdout/stderr a pri chybách môžu obsahovať citlivé hodnoty z diagnostiky. CI ich preto
+nekopíruje priamo do artefaktov. [.github/scripts/sanitize_surefire.py](../.github/scripts/sanitize_surefire.py)
+vytvorí nové XML iba z povolených polí: názov sady/triedy, metóda a poradové číslo prípadu, počty,
+čas a stav failure/error/skipped. Vynechá parametre, properties, message/type atribúty výnimiek,
+stack traces, stdout/stderr aj ľubovoľné ďalšie XML polia. Chybné XML odmietne bez uploadu raw súboru.
+
+Pri zlyhaní Maven kroku sa do sekcie **Actions → run → Artifacts** uloží len
+`backend/target/ci-reports/` pod názvom `backend-surefire-<run_id>-<run_attempt>`, s retenciou 7 dní.
+Ak Maven zlyhal pred testami, artefakt obsahuje len vysvetlenie, že Surefire XML nevznikli. Predčasná
+chyba checkout/JDK/Docker nemá Surefire reporty. Pri zrušení alebo tvrdom job timeoute sa dokončenie
+uploadu negarantuje. Neuploaduje sa celý `target/`, `.env`, DB dáta, Maven log, raw XML/TXT, dumpy,
+JAR ani cache. Sanitizácia obmedzuje únik z reportov; Maven/GitHub job log je samostatný kanál a pri
+nových testoch treba ďalej dodržiavať zákaz logovania tajomstiev.
+
+### Lokálna reprodukcia a hranice overenia
+
+V čistom checkout s JDK 21 a bežiacim Linux Docker enginom spustite z `backend/` rovnaký wrapper
+príkaz vyššie. Na Windows použite `.\mvnw.cmd -B -ntp verify` a podľa potreby existujúci JDK
+socket-directory workaround nižšie. Nepridávajte produkčné credentials ani nenahrádzajte runtime
+datasource migration účtom. Pri červenom CI skontrolujte prvý zlyhaný krok a sanitizovanú sadu/metódu,
+potom lokálne čítajte úplný report v `target/surefire-reports/`. Celý verify zostáva rozhodujúci;
+cielený recheck nie je náhradou celého CI behu.
+
+Kontrolu sanitizéra možno z `backend/` zopakovať bez DB:
+
+```bash
+python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
+python3 -B ../.github/scripts/sanitize_surefire.py target/surefire-reports target/ci-reports
+```
+
+Stav pri príprave 3S.4: workflow prešiel lokálnym **actionlint 1.7.12** (bez externého ShellCheck/Pyflakes),
+tri sanitizačné testy prešli a sanitizér zachoval počty aj všetkých 1 354 prípadov z 32 existujúcich
+Surefire sád. Simulovaný wrapper s návratom 42 pod Bash `-e -o pipefail` potvrdil zastavenie kroku;
+nejde o nový Maven testovací beh. Skorší úplný lokálny verify z 25. 10.
+2026 prešiel 1 354/1 354; pri tejto CI konfiguračnej zmene sa celý Maven verify neopakoval.
+Toto je lokálne overenie pred publikovaním workflow; výsledok prvého skutočného GitHub Actions behu
+sa zaznamená v PR súvisiacom s [Issue #2](https://github.com/jelgorn/TAXIDO/issues/2).
+Lokálny Windows test s Linux Docker enginom nenahrádza Linux GitHub-hosted beh. V PR z
+`ci/backend-validation` do `main` treba vyhodnotiť skutočný Actions výsledok vrátane 1 354 testov,
+runtime ACL a cleanupu. Až po úspešnom vzdialenom behu možno tento job označiť za overený alebo
+nastaviť ako required check.
+
+CI zatiaľ neoveruje React/Android klientov, reálny routing/coverage/tarify, platby, externé SMTP/SMS,
+produkčný TLS/proxy, produkčné credentials/DB, zálohy/restore, záťaž/soak alebo deployment. JAR sa
+zostaví cez verify, ale samostatný packaged-JAR smoke sa v tomto workflow nespúšťa. Dostupnosť runnerov,
+Actions povolenia/minúty súkromného repozitára, cold dependency/image downloads a dostatočnosť
+30-minútového timeoutu treba potvrdiť prvým vzdialeným behom. Nepribúda automatický deployment,
+Kubernetes, aplikačná infraštruktúra ani všeobecný bezpečnostný/SAST/dependency audit.
+
 ## Automatizované testy a build
 
 ```powershell
