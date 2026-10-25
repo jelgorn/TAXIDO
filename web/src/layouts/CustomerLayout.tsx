@@ -1,4 +1,3 @@
-import { Outlet } from 'react-router';
+import { RequireRole } from '../features/auth/RequireRole';
 
-// Layout boundary only; I02 must authorize /me before any customer data loads.
-export function CustomerLayout() { return <div data-area="customer"><Outlet /></div>; }
+export function CustomerLayout() { return <div data-area="customer"><RequireRole role="CUSTOMER" /></div>; }

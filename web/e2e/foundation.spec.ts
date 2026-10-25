@@ -2,12 +2,14 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { authFixture, customer } from './helpers/auth';
 
-const evidence = fileURLToPath(new URL('../../docs/product/web-brand-evidence/', import.meta.url));
+const evidence = fileURLToPath(new URL('../../docs/product/web-auth-evidence/', import.meta.url));
 const routes = ['/', '/jazda', '/pre-vodicov', '/ako-to-funguje', '/prihlasenie', '/registracia', '/moje-jazdy', '/jazdy/synthetic-id', '/ucet', '/vodic', '/vodic/ponuky', '/vodic/aktivna-jazda', '/admin', '/admin/dispecing', '/neexistuje'];
 const measurements: unknown[] = [];
 
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
+test.beforeEach(async ({ page }) => { await authFixture(page, { ...customer, roles: ['CUSTOMER', 'DRIVER', 'ADMIN'] }); });
 test.afterAll(async ({ browser }) => {
   await writeFile(`${evidence}/responsive-checks.json`, JSON.stringify({
     date: '2026-10-25', timezone: 'Europe/Bratislava', browser: `Microsoft Edge ${browser.version()}`,
@@ -17,19 +19,20 @@ test.afterAll(async ({ browser }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 375, 768, 1024, 1440]) {
-    test(`${colorScheme} ${width}px: all routes, overflow, targets, no API`, async ({ page }) => {
+    test(`${colorScheme} ${width}px: all routes, overflow, targets, no business API`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       const apiRequests: string[] = [];
       const externalRequests: string[] = [];
       const errors: string[] = [];
       page.on('request', request => {
-        if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
+        if (new URL(request.url()).pathname.startsWith('/api/') && !new URL(request.url()).pathname.startsWith('/api/v1/web/auth/')) apiRequests.push(request.url());
         if (new URL(request.url()).origin !== 'http://127.0.0.1:4173') externalRequests.push(request.url());
       });
       page.on('pageerror', error => errors.push(error.message));
       for (const route of routes) {
         await page.goto(route);
+        await expect(page.locator('.desktop-navigation')).toContainText('Účet');
         await page.evaluate(() => document.fonts.ready);
         await expect(page.locator('main h1')).toBeVisible();
         await expect(page.locator('main h1')).toBeFocused();
@@ -131,6 +134,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       for (const route of routes) {
         await page.goto(route);
+        await expect(page.locator('.desktop-navigation')).toContainText('Účet');
         await page.evaluate(() => document.fonts.ready);
         await page.addStyleTag({ content: 'html { font-size: 200%; }' });
         const size = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));

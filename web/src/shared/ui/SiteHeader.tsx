@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { Wordmark } from './Wordmark';
 import { MobileNavigation } from './MobileNavigation';
+import { useAuth } from '../../features/auth/AuthProvider';
 
 export function SiteHeader() {
+  const { status } = useAuth();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
@@ -33,7 +35,7 @@ export function SiteHeader() {
       <nav className="desktop-navigation" aria-label="Hlavná navigácia">
         <NavLink to="/ako-to-funguje">Ako to funguje</NavLink>
         <NavLink to="/pre-vodicov">Pre vodičov</NavLink>
-        <NavLink to="/prihlasenie">Prihlásenie</NavLink>
+        <NavLink to="/prihlasenie">{status === 'authenticated' ? 'Účet' : 'Prihlásenie'}</NavLink>
       </nav>
       <button ref={trigger} className="menu-trigger" aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen(!open)}>
         {open ? 'Zavrieť' : 'Menu'}<span aria-hidden="true">{open ? '−' : '+'}</span>

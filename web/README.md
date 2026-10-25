@@ -1,8 +1,10 @@
-# TAXIDO web · etapa 4B
+# TAXIDO web
 
-React foundation pre pripravovanú službu. Stránky sú navigovateľné, objednávanie a účty zostávajú výslovne neprístupné. Produktový kód pri renderovaní nevykonáva žiadne API, mapové, geolokačné ani externé fontové volanie.
+React web pre pripravovanú službu. I02 implementuje skutočné cookie prihlasovanie, obnovu a logout; customer/driver/admin obsah zostáva pripravovaný za serverovou role guard hranicou. Objednávanie, mapy a geolokácia zostávajú neaktívne. Fonty sú lokálne.
 
 Aktuálna integrácia schváleného brand kitu v3 na `dev`: [integračný záznam](../docs/branding/INTEGRATION.md), [nové screenshoty a výsledky kontrol](../docs/product/web-brand-evidence/README.md).
+
+I02: [autentifikácia a bezpečnostné hranice](../docs/product/web-authentication.md), [testy a screenshoty loginu](../docs/product/web-auth-evidence/README.md).
 
 ## Spustenie a požiadavky
 
@@ -105,7 +107,7 @@ web/
       navigation.test.tsx
 ```
 
-`Container` je jedna CSS trieda, netreba samostatný wrapper komponent. `UnavailablePage` zdieľa iba skutočne rovnaký stavový obsah. Oddelené customer/driver/admin outlet hranice sú pripravené pre I02; dnes neposkytujú session alebo role guard.
+`Container` je jedna CSS trieda, netreba samostatný wrapper komponent. `UnavailablePage` zdieľa pripravovaný obsah. Oddelené customer/driver/admin outlet hranice používajú `RequireRole` až po serverovom `/me`; počas overovania sa chránený obsah nemountuje. `features/auth/` obsahuje session, provider a role guard; `LoginPage.tsx` vlastní formulár.
 
 ## Routy
 
@@ -115,10 +117,11 @@ web/
 | `/jazda` | Neaktívny fieldset pickup/via/dropoff/kategória, textové vysvetlenie a mapový placeholder |
 | `/pre-vodicov` | Informácie o pripravovanej vodičskej zóne, bez náborového formulára |
 | `/ako-to-funguje` | Plánovaná trasa → cena → výslovné potvrdenie |
-| `/prihlasenie`, `/registracia` | Pravdivé shells bez polí, hesiel a zberu údajov |
-| `/moje-jazdy`, `/jazdy/:bookingId`, `/ucet` | Neprístupné customer shells bez doménových dát |
-| `/vodic`, `/vodic/ponuky`, `/vodic/aktivna-jazda` | Neprístupné driver shells bez zoznamov a ovládania lifecycle |
-| `/admin`, `/admin/dispecing` | Neprístupné admin shells bez metrík a pracovných dát |
+| `/prihlasenie` | Login formulár; po serverovom overení účet, role odkazy a logout |
+| `/registracia` | I03 shell bez registračného formulára |
+| `/moje-jazdy`, `/jazdy/:bookingId`, `/ucet` | CUSTOMER guard, pripravovaný obsah bez doménových dát |
+| `/vodic`, `/vodic/ponuky`, `/vodic/aktivna-jazda` | DRIVER guard, pripravovaný obsah bez lifecycle ovládania |
+| `/admin`, `/admin/dispecing` | ADMIN guard, pripravovaný obsah bez metrík a pracovných dát |
 | `*` | 404 s existujúcim návratovým odkazom |
 
 Header má desktop navigáciu a menu v toku dokumentu, `aria-expanded`, Escape s návratom focusu, zatvorenie po navigácii vrátane aktívneho odkazu a reset pri desktop šírke. Route announcer aktualizuje title, fokusuje H1 a oznamuje názov stránky. PUSH začína hore, POP obnovuje uloženú scroll pozíciu danej history položky v aktuálnej aplikácii.
@@ -141,19 +144,19 @@ Všetky vizuálne hodnoty závislé od brandu sú v `shared/styles/tokens.css`:
 
 Media queries v `layouts.css` opakujú explicitné breakpoint čísla s komentárom, pretože natívne CSS premenné v podmienkach nefungujú. Globálny reset, focus/error stavy a ovládanie sú v `global.css`. Text pri zväčšení môže zalomiť aj dlhé slovo; overflow sa nemaskuje globálnym skrytím.
 
-## HTTP adaptér a I02 hranica
+## HTTP adaptér a session
 
 `apiRequest<T>(path, options)` používa `/api/v1`, cookies `same-origin`, Accept JSON, AbortSignal, no-store a odmieta redirect. Prijíma iba relatívne literal path segments; absolútne URL, lomky k inému originu, dot-segmenty, percent-encoded segmenty a fragmenty odmietne. Hlavičky Authorization/Cookie sa neposielajú z klientského kódu. Pri JSON tele pridá Content-Type, prázdna mutácia ho nepotrebuje.
 
-Cookie unsafe metódy vyžadujú explicitné `{ csrf: { headerName, token } }`; chýbajúci token skončí pred fetch. I02 musí dodať aktuálnu hodnotu pomenovanej JS-readable cookie a overené metadata z existujúceho CSRF bootstrapu. Adaptér cookies sám nečíta a token neukladá.
+Cookie unsafe metódy vyžadujú explicitné `{ csrf: { headerName, token } }`; chýbajúci token skončí pred fetch. `AuthSession` dodáva aktuálnu hodnotu pomenovanej JS-readable cookie a overené metadata z backendového CSRF bootstrapu. Adaptér cookies sám nečíta a token neukladá. `expectedStatus` umožňuje auth operáciám vynucovať 204.
 
 `publicAuthRequest` povoľuje iba POST `/auth/register` a `/auth/verify-email` s `credentials: omit`. Cookie helper blokuje mobilné `/auth/*`. Bearer login fallback neexistuje. `ApiError` zachová overený `{status, code, message}` kontrakt s autoritatívnym HTTP statusom; neplatné error telo má neutrálny fallback. `TransportError.kind` odlišuje request/CSRF/network/aborted/protocol. 204 neparsuje JSON; úspešné chybné JSON odmietne. Generický TS typ nie je runtime DTO validácia.
 
-Žiadny automatický refresh, retry/replay mutácií, redirect na login, localStorage bearer token, payload logging alebo klientský secret. Adaptér zatiaľ nemá produktového konzumenta.
+Nad transportom `AuthSession.request` koordinuje obnovu pri 401, raz opakuje iba bezpečné GET/HEAD pre rovnaký overený účet a nikdy neopakuje business mutácie. Žiadny localStorage bearer token, payload logging alebo klientský secret. Auth endpointy používajú priamo transport, aby nevznikla refresh slučka.
 
-Vite `/api` proxy smeruje na overený backend default `http://127.0.0.1:8081`; nemení path ani cookie Domain. Používajte `127.0.0.1` konzistentne. Lokálny HTTP cookie režim zostáva zodpovednosťou existujúceho backend local/test profilu. Reálny cookie transport sa v 4B neaktivoval ani netestoval. Produkcia vyžaduje rovnaký HTTPS origin: `/api/**` na backend a SPA fallback iba pre frontend routy. Vite preview nie je produkčný server.
+Vite dev `/api` proxy smeruje na backend default `http://127.0.0.1:8081`; nemení path ani cookie Domain. Používajte `127.0.0.1` konzistentne. Lokálny HTTP cookie režim zostáva zodpovednosťou existujúceho backend local/test profilu. Reálny cookie transport v I02 bol overený cez izolovaný HTTPS preview/proxy a Secure cookies. Produkcia vyžaduje rovnaký HTTPS origin: `/api/**` na backend a SPA fallback iba pre frontend routy. Vite preview nie je produkčný server a bežný preview nepripája backend API proxy.
 
-I02 môže nadviazať cez `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/me`, koordinovaný refresh, logout a skutočné guards podľa serverových rolí. Tieto funkcie ani I03 neboli implementované.
+I02 implementuje `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/me`, koordinovaný refresh, logout a guards podľa serverových rolí. I03 ani business funkcie nie sú implementované. Podrobnosti a pravidlá pre budúce account-scoped feature dáta sú v [integračnom zázname](../docs/product/web-authentication.md).
 
 ## Overenie
 
@@ -166,11 +169,11 @@ npm run build
 npm run test:browser
 ```
 
-Browser sada používa nainštalovaný Microsoft Edge (`msedge`) cez Playwright headless; automaticky spustí production preview na loopback 4173 a po dokončení ho zastaví. Vyžaduje voľný port a predchádzajúci build. Nepoužíva backend. Na inom stroji treba dostupný Edge alebo úmyselne zmeniť Playwright channel; nevznikla globálna inštalácia prehliadača.
+Bežná browser sada používa Microsoft Edge (`msedge`) headless, produkčný preview na loopback 4173 a explicitné API mocky. Vyžaduje voľný port a predchádzajúci build. Samostatný opt-in `playwright.real.config.ts` overuje skutočný backend; postup a požadované izolované fixtures sú v I02 zázname. Na inom stroji treba dostupný Edge alebo úmyselne zmeniť Playwright channel.
 
-Unit testy pokrývajú prefix/credential/CSRF hranice, error mapping, malformed JSON, abort/network a jediný request mutácie. Komponentové testy pokrývajú všetky routy, menu, history, title/focus a absenciu API volaní. Browser sada overuje všetkých 15 stránok pri piatich šírkach v oboch témach, 44 px ciele, nulový overflow, 60 axe auditov, menu/keyboard/history a 90 kombinácií 200 % textu/reduced motion. Brand testy navyše overujú SVG, fonty, kontrast, ikony a manifest.
+Unit testy pokrývajú HTTP hranice aj session flow, refresh koordináciu, invalidáciu starých odpovedí a zákaz replay mutácií. Komponentové testy pokrývajú routy, menu, history a title/focus. Browser sada overuje všetkých 15 stránok pri piatich šírkach v oboch témach, 44 px ciele, nulový overflow, 60 axe auditov, menu/keyboard/history a 90 kombinácií 200 % textu/reduced motion; navyše login, chybové stavy a role guards. Brand testy overujú SVG, fonty, kontrast, ikony a manifest.
 
-Aktuálne screenshoty, merania, výsledky a obmedzenia: [brand evidence index](../docs/product/web-brand-evidence/README.md). Historická foundation evidencia zostáva v [pôvodnom indexe](../docs/product/web-foundation-evidence/README.md). Chromium/Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify nebol opakovaný, backend sa nemení.
+Aktuálne screenshoty, výsledky vrátane reálneho E2E a obmedzenia: [auth evidence index](../docs/product/web-auth-evidence/README.md). Historická [brand](../docs/product/web-brand-evidence/README.md) a [foundation](../docs/product/web-foundation-evidence/README.md) evidencia zostáva zachovaná. Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify sa nespúšťal, backendový kód sa nemení.
 
 ## Historické Git odovzdanie etapy 4B
 

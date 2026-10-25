@@ -10,15 +10,17 @@ import { HowItWorksPage } from '../pages/HowItWorksPage';
 import { UnavailablePage } from '../pages/UnavailablePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RouteAnnouncer } from './RouteAnnouncer';
+import { AuthProvider } from '../features/auth/AuthProvider';
+import { LoginPage } from '../pages/LoginPage';
 
 export function AppRoutes() {
-  return <><Routes>
+  return <AuthProvider><Routes>
     <Route element={<PublicLayout />}>
       <Route index element={<HomePage />} />
       <Route path="jazda" element={<RideShellPage />} />
       <Route path="pre-vodicov" element={<ForDriversPage />} />
       <Route path="ako-to-funguje" element={<HowItWorksPage />} />
-      <Route path="prihlasenie" element={<UnavailablePage title="Prihlásenie pripravujeme." description="Vaše konto bude vstupom k objednávkam a osobným údajom." auth="login" />} />
+      <Route path="prihlasenie" element={<LoginPage />} />
       <Route path="registracia" element={<UnavailablePage title="Registráciu pripravujeme." description="Nové konto si budete môcť vytvoriť po sprístupnení registrácie." auth="register" />} />
       <Route element={<CustomerLayout />}>
         <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
@@ -36,5 +38,5 @@ export function AppRoutes() {
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Route>
-  </Routes><RouteAnnouncer /></>;
+  </Routes><RouteAnnouncer /></AuthProvider>;
 }

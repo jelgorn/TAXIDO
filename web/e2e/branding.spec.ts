@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { authFixture } from './helpers/auth';
+
+test.beforeEach(async ({ page }) => { await authFixture(page); });
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`${colorScheme}: official responsive logos, fonts and semantic contrast`, async ({ page }) => {

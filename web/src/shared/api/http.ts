@@ -1,12 +1,13 @@
 const API_PREFIX = '/api/v1';
 type Method = 'GET' | 'HEAD' | 'OPTIONS' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type CsrfHeader = { headerName: string; token: string };
-type RequestOptions = {
+export type CsrfHeader = { headerName: string; token: string };
+export type RequestOptions = {
   method?: Method;
   body?: unknown;
   headers?: HeadersInit;
   signal?: AbortSignal;
   csrf?: CsrfHeader;
+  expectedStatus?: number;
 };
 
 export class ApiError extends Error {
@@ -77,6 +78,9 @@ async function request<T>(path: string, options: RequestOptions, publicAuth: boo
       redirect: 'error',
       cache: 'no-store',
     });
+    if (response.ok && options.expectedStatus !== undefined && response.status !== options.expectedStatus) {
+      throw new TransportError('protocol', 'API vrátilo neočakávaný stav odpovede.');
+    }
     if (response.ok && (response.status === 204 || method === 'HEAD')) return undefined;
     const text = await response.text();
     let value: unknown;

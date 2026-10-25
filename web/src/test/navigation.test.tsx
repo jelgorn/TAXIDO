@@ -9,8 +9,15 @@ function HistoryControls() {
   return <><button onClick={() => navigate(-1)}>Test back</button><button onClick={() => navigate(1)}>Test forward</button></>;
 }
 
-function renderRoute(path = '/') {
-  const fetchSpy = vi.fn();
+function renderRoute(path = '/', authenticated = false) {
+  const fetchSpy = vi.fn(async (url: string) => {
+    if (url.endsWith('/csrf')) {
+      document.cookie = 'TEST_CSRF=synthetic; path=/';
+      return new Response(JSON.stringify({ headerName: 'X-Test-CSRF', cookieName: 'TEST_CSRF' }));
+    }
+    if (authenticated && url.endsWith('/me')) return new Response(JSON.stringify({ accountId: '10000000-0000-4000-8000-000000000001', email: 'synthetic@example.test', roles: ['CUSTOMER', 'DRIVER', 'ADMIN'] }));
+    return new Response(JSON.stringify({ status: 401, code: 'UNAUTHENTICATED', message: 'Synthetic test' }), { status: 401 });
+  });
   vi.stubGlobal('fetch', fetchSpy);
   render(<MemoryRouter initialEntries={[path]}><AppRoutes /><HistoryControls /></MemoryRouter>);
   return fetchSpy;
@@ -20,18 +27,19 @@ describe('foundation navigation', () => {
   it.each([
     ['/', 'Vaša cesta sa začína tu.'], ['/jazda', 'Objednať jazdu'],
     ['/pre-vodicov', 'Vaše miesto za volantom.'], ['/ako-to-funguje', 'Od trasy k objednávke.'],
-    ['/prihlasenie', 'Prihlásenie pripravujeme.'], ['/registracia', 'Registráciu pripravujeme.'],
+    ['/prihlasenie', 'Ste prihlásený.'], ['/registracia', 'Registráciu pripravujeme.'],
     ['/moje-jazdy', 'Moje jazdy'], ['/jazdy/synthetic-id', 'Detail jazdy'], ['/ucet', 'Váš účet'],
     ['/vodic', 'Vodičskú zónu pripravujeme.'], ['/vodic/ponuky', 'Ponuky jázd'], ['/vodic/aktivna-jazda', 'Aktívna jazda'],
     ['/admin', 'Administráciu pripravujeme.'], ['/admin/dispecing', 'Dispečing pripravujeme.'],
     ['/neexistuje', 'Stránku sme nenašli.'], ['/vodic/neexistuje', 'Stránku sme nenašli.'],
-  ])('%s has one focused heading, title and no API traffic', (path, title) => {
-    const fetchSpy = renderRoute(path);
+  ])('%s has one focused heading, title and only auth bootstrap traffic', async (path, title) => {
+    const fetchSpy = renderRoute(path, true);
+    await screen.findByRole('heading', { level: 1, name: title });
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(document.title).toBe(`${title} · TAXIDO`);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/'))).toBe(true);
   });
 
   it('CTA navigates to an inactive ride editor without API traffic', async () => {
@@ -42,7 +50,7 @@ describe('foundation navigation', () => {
     expect(screen.getByLabelText('Kam')).toBeDisabled();
     expect(screen.getByLabelText('Kategória vozidla')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Zistiť cenu' })).toBeDisabled();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/'))).toBe(true);
   });
 
   it('opens menu, closes on Escape, restores trigger focus and closes on navigation', async () => {
@@ -76,8 +84,9 @@ describe('foundation navigation', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Objednať jazdu');
   });
 
-  it.each(['/prihlasenie', '/registracia', '/admin', '/vodic', '/moje-jazdy'])('%s exposes no credential form or business controls', path => {
-    renderRoute(path);
+  it.each(['/registracia', '/admin', '/vodic', '/moje-jazdy'])('%s exposes no business controls for an authorized fixture', async path => {
+    renderRoute(path, true);
+    await screen.findAllByRole('link', { name: 'Účet', hidden: true });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByRole('button')).not.toBeInTheDocument();
