@@ -1,0 +1,180 @@
+# TAXIDO web · etapa 4B
+
+React foundation pre pripravovanú službu. Stránky sú navigovateľné, objednávanie a účty zostávajú výslovne neprístupné. Produktový kód pri renderovaní nevykonáva žiadne API, mapové, geolokačné ani externé fontové volanie.
+
+## Spustenie a požiadavky
+
+Použite **Node 24 LTS, minimálne 24.15.0, a npm 10 alebo 11**. Overené na Windows s Node **24.19.0**, npm **10.9.0**; `.nvmrc` zaznamenáva overený Node. `.npmrc` odmietne nepodporovaný engine. Systémový Node 22.11.0 tejto pracovnej stanice nevyhovuje. Globálna inštalácia ani nastavenia Node neboli menené.
+
+Z priečinka `web/`, s vybraným podporovaným Node/npm:
+
+```powershell
+node --version
+npm --version
+npm ci
+npm run dev
+```
+
+Lokálna adresa je `http://127.0.0.1:5173/`. Pred ďalším `npm ci` zastavte dev/preview server cez Ctrl+C: Windows môže držať natívny Rolldown modul otvorený. Neinštalujte s `--force` ani `--legacy-peer-deps` a nemažte lockfile. `npm install --save-exact` používajte iba pri úmyselnej zmene závislostí.
+
+Na tejto pracovnej stanici bolo npm spustené explicitne bundled Node executable, pretože systémový `npm.ps1` používa vlastný susedný Node aj po zmene PATH:
+
+```powershell
+$taxidoNode = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe'
+$taxidoNpm = 'C:/Program Files/nodejs/node_modules/npm/bin/npm-cli.js'
+$env:PATH = (Split-Path $taxidoNode) + ';' + $env:PATH
+& $taxidoNode $taxidoNpm ci
+& $taxidoNode $taxidoNpm run dev
+```
+
+Toto je lokálny príklad dostupného runtime; pri bežnom Node 24 použite priamo npm. Nevyžaduje zmenu globálneho prostredia.
+
+## Závislosti
+
+Presné verzie sú v `package.json` a reprodukovateľnom npm lockfile v3. Overené 25. 10. 2026 pomocou npm registry `version`, `engines`, `peerDependencies` a `peerDependenciesMeta`; `npm ls` nemá invalid peers. Aktuálny TypeScript 7 nie je v peer rozsahu TypeScript ESLint, preto je použitý kompatibilný **6.0.3**.
+
+| Oblasť | Pripnuté verzie | Relevantný prienik požiadaviek |
+|---|---|---|
+| React / React DOM | 19.3.1 / 19.3.1 | DOM vyžaduje zhodný React ^19.3.1 |
+| React Router | 8.5.0 | Node >=22.22; React >=19.2.7 |
+| Vite / React plugin | 8.3.5 / 6.1.2 | Plugin peer Vite ^8; Node >=22.12 v línii 22+ |
+| TypeScript / TS ESLint | 6.0.3 / 8.72.0 | TS >=4.8.4 <6.1; ESLint 8/9/10 |
+| ESLint / React Hooks plugin | 10.13.0 / 7.1.1 | Node 24 podporovaný; hooks plugin podporuje ESLint 10 |
+| Vitest / jsdom | 5.0.5 / 30.1.3 | Vitest podporuje Vite 8; jsdom vyžaduje Node >=24.15 v línii 24 |
+| Testing Library React / DOM | 16.3.3 / 10.4.2 | React 19 a DOM ^10 |
+| Playwright / axe | 1.64.1 / 4.14.0 | Node 24 podporovaný; axe peer playwright-core >=1 |
+
+Oficiálne zdroje: [Node LTS](https://nodejs.org/en/about/previous-releases), [Vite](https://vite.dev/guide/), [React Router declarative](https://reactrouter.com/start/declarative/installation), [Vitest](https://vitest.dev/guide/). npm metadata pripnutých verzií majú prednosť pred neskôr zmenenou dokumentáciou `latest`. Nie sú pridané Redux, TanStack Query, UI framework, mapový ani animačný runtime.
+
+## Presná štruktúra
+
+```text
+web/
+  .gitignore
+  .npmrc
+  .nvmrc
+  index.html
+  package.json
+  package-lock.json
+  tsconfig.json
+  vite.config.ts
+  eslint.config.js
+  playwright.config.ts
+  README.md
+  public/.gitkeep
+  e2e/foundation.spec.ts
+  src/
+    app/
+      main.tsx
+      router.tsx
+      RouteAnnouncer.tsx
+    layouts/
+      PublicLayout.tsx
+      CustomerLayout.tsx
+      DriverLayout.tsx
+      AdminLayout.tsx
+    pages/
+      HomePage.tsx
+      RideShellPage.tsx
+      ForDriversPage.tsx
+      HowItWorksPage.tsx
+      UnavailablePage.tsx
+      NotFoundPage.tsx
+    features/ride/
+      RideRoutePlaceholder.tsx
+      MapPlaceholder.tsx
+    shared/
+      api/
+        http.ts
+        http.test.ts
+      ui/
+        Wordmark.tsx
+        ActionLink.tsx
+        AvailabilityNotice.tsx
+        SiteHeader.tsx
+        MobileNavigation.tsx
+        SiteFooter.tsx
+      styles/
+        tokens.css
+        global.css
+        layouts.css
+    test/
+      setup.ts
+      navigation.test.tsx
+```
+
+`Container` je jedna CSS trieda, netreba samostatný wrapper komponent. `UnavailablePage` zdieľa iba skutočne rovnaký stavový obsah. Oddelené customer/driver/admin outlet hranice sú pripravené pre I02; dnes neposkytujú session alebo role guard.
+
+## Routy
+
+| Cesty | Implementovaný obsah |
+|---|---|
+| `/` | Dvojkolónový hero, plánovaný postup, informácie o objednávaní, vodičská sekcia |
+| `/jazda` | Neaktívny fieldset pickup/via/dropoff/kategória, textové vysvetlenie a mapový placeholder |
+| `/pre-vodicov` | Informácie o pripravovanej vodičskej zóne, bez náborového formulára |
+| `/ako-to-funguje` | Plánovaná trasa → cena → výslovné potvrdenie |
+| `/prihlasenie`, `/registracia` | Pravdivé shells bez polí, hesiel a zberu údajov |
+| `/moje-jazdy`, `/jazdy/:bookingId`, `/ucet` | Neprístupné customer shells bez doménových dát |
+| `/vodic`, `/vodic/ponuky`, `/vodic/aktivna-jazda` | Neprístupné driver shells bez zoznamov a ovládania lifecycle |
+| `/admin`, `/admin/dispecing` | Neprístupné admin shells bez metrík a pracovných dát |
+| `*` | 404 s existujúcim návratovým odkazom |
+
+Header má desktop navigáciu a menu v toku dokumentu, `aria-expanded`, Escape s návratom focusu, zatvorenie po navigácii vrátane aktívneho odkazu a reset pri desktop šírke. Route announcer aktualizuje title, fokusuje H1 a oznamuje názov stránky. PUSH začína hore, POP obnovuje uloženú scroll pozíciu danej history položky v aktuálnej aplikácii.
+
+## Komponenty a dizajn
+
+`Wordmark` je iba text TAXIDO, bez finálneho loga alebo assetov. `ActionLink` zdieľa primárne/sekundárne navigačné akcie, `AvailabilityNotice` statické oznámenie. Header, mobilná navigácia a footer majú sémantické orientačné body. Ride feature vlastní iba dve prezentačné časti budúceho editora.
+
+Pracovný dizajnový smer podľa schválených dokumentov: variabilita **4/10**, pohyb **2/10**, hustota **4/10**; natívne CSS a neutrálny systémový font. Schválený typografický hero a pravdivý informačný panel majú prednosť pred generickými odporúčaniami na fotografie. Žiadne legacy ani konkurenčné assety.
+
+Všetky vizuálne hodnoty závislé od brandu sú v `shared/styles/tokens.css`:
+
+- Sémantické farby oboch OS tém: background, surface, surface-subtle, text, text-muted, border, divider, accent, on-accent, error, success, focus. Success sa nepoužíva na predstieraný výsledok.
+- Font-body/display, stupnica small/body/lead/h2/h1/display/wordmark, line-height, váhy, tracking a čitateľná šírka.
+- Spacing 1–9: 4, 8, 12, 16, 24, 32, 48, 64, 96 px pri základnom texte.
+- Radius control 8 px / panel 16 px, jeden panel shadow pre každú tému.
+- Container 1200 px, responzívne gutters, form-max, touch-target 44 px, header minimum 72 px.
+- Breakpoint referencie 640/768/1024/1280 px, vrstvy, motion duration/easing, reduced-motion s nulovým trvaním.
+
+Media queries v `layouts.css` opakujú explicitné breakpoint čísla s komentárom, pretože natívne CSS premenné v podmienkach nefungujú. Globálny reset, focus/error stavy a ovládanie sú v `global.css`. Text pri zväčšení môže zalomiť aj dlhé slovo; overflow sa nemaskuje globálnym skrytím.
+
+## HTTP adaptér a I02 hranica
+
+`apiRequest<T>(path, options)` používa `/api/v1`, cookies `same-origin`, Accept JSON, AbortSignal, no-store a odmieta redirect. Prijíma iba relatívne literal path segments; absolútne URL, lomky k inému originu, dot-segmenty, percent-encoded segmenty a fragmenty odmietne. Hlavičky Authorization/Cookie sa neposielajú z klientského kódu. Pri JSON tele pridá Content-Type, prázdna mutácia ho nepotrebuje.
+
+Cookie unsafe metódy vyžadujú explicitné `{ csrf: { headerName, token } }`; chýbajúci token skončí pred fetch. I02 musí dodať aktuálnu hodnotu pomenovanej JS-readable cookie a overené metadata z existujúceho CSRF bootstrapu. Adaptér cookies sám nečíta a token neukladá.
+
+`publicAuthRequest` povoľuje iba POST `/auth/register` a `/auth/verify-email` s `credentials: omit`. Cookie helper blokuje mobilné `/auth/*`. Bearer login fallback neexistuje. `ApiError` zachová overený `{status, code, message}` kontrakt s autoritatívnym HTTP statusom; neplatné error telo má neutrálny fallback. `TransportError.kind` odlišuje request/CSRF/network/aborted/protocol. 204 neparsuje JSON; úspešné chybné JSON odmietne. Generický TS typ nie je runtime DTO validácia.
+
+Žiadny automatický refresh, retry/replay mutácií, redirect na login, localStorage bearer token, payload logging alebo klientský secret. Adaptér zatiaľ nemá produktového konzumenta.
+
+Vite `/api` proxy smeruje na overený backend default `http://127.0.0.1:8081`; nemení path ani cookie Domain. Používajte `127.0.0.1` konzistentne. Lokálny HTTP cookie režim zostáva zodpovednosťou existujúceho backend local/test profilu. Reálny cookie transport sa v 4B neaktivoval ani netestoval. Produkcia vyžaduje rovnaký HTTPS origin: `/api/**` na backend a SPA fallback iba pre frontend routy. Vite preview nie je produkčný server.
+
+I02 môže nadviazať cez `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/me`, koordinovaný refresh, logout a skutočné guards podľa serverových rolí. Tieto funkcie ani I03 neboli implementované.
+
+## Overenie
+
+```powershell
+npm ci
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+npm run test:browser
+```
+
+Browser sada používa nainštalovaný Microsoft Edge (`msedge`) cez Playwright headless; automaticky spustí production preview na loopback 4173 a po dokončení ho zastaví. Vyžaduje voľný port a predchádzajúci build. Nepoužíva backend. Na inom stroji treba dostupný Edge alebo úmyselne zmeniť Playwright channel; nevznikla globálna inštalácia prehliadača.
+
+Unit testy pokrývajú prefix/credential/CSRF hranice, error mapping, malformed JSON, abort/network a jediný request mutácie. Komponentové testy pokrývajú všetky routy, menu, history, title/focus a absenciu API volaní. Browser sada overuje všetkých 15 stránok pri piatich šírkach v oboch témach, 44 px ciele, nulový overflow, 60 axe auditov, menu/keyboard/history a 18 kombinácií 200 % textu/reduced motion.
+
+Screenshoty, merania, finálne výsledky a obmedzenia: [evidence index](../docs/product/web-foundation-evidence/README.md). Chromium/Edge desktop automatizácia nenahrádza reálne iOS/Android zariadenie ani manuálny screen reader audit. Maven verify nebol opakovaný, backend sa nemení.
+
+## Historické Git odovzdanie etapy 4B
+
+Implementácia vznikla výlučne v `C:/Users/Sebastián Šatan/source/repos/TAXIDO-WEB` na `feature/web-foundation`, zo začiatkom fetchovaného `origin/main` **1cd67942f2db63e982d9a53d49ffc4909a72a873**. PR #3 bol vtedy OPEN, neskôr sa počas práce zmenil na MERGED. CI commity neboli cherry-picknuté. Pred budúcim PR treba osobitne aktualizovať feature vetvu na finálny main; podľa zadania sa to teraz automaticky nevykonalo.
+
+Päť pôvodných product dokumentov bolo skopírovaných nezmenene a overených SHA-256. Ich historické stop/gate tvrdenia zostávajú zachované; výslovné novšie zadanie povoľuje izolovanú implementáciu pred merge. Finálny stav, hashe a kontrola rozsahu sú v evidence indexe. Bez stagingu, commitu, pushu, PR alebo Issues. Etapa končí foundation; I02 sa automaticky nezačína.
+
+## Integrácia do main
+
+Novšie zadanie už povoľuje commit, aktualizáciu vetvy a frontend PR so samostatným Node 24 CI. Aktuálny integračný postup, záloha dokumentov, opakované kontroly a stop bod pred merge sú v [integračnom zázname](../docs/product/web-foundation-integration.md). Historický odsek vyššie opisuje ukončenie etapy 4B, nie aktuálny stav integrácie. I02 sa ani pri integrácii neimplementuje.

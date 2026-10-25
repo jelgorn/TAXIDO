@@ -1,0 +1,107 @@
+{
+  "date": "2026-10-25",
+  "timezone": "Europe/Bratislava",
+  "branch": "feature/web-foundation",
+  "head": "1cd67942f2db63e982d9a53d49ffc4909a72a873",
+  "primaryBranch": "ci/backend-validation",
+  "primaryHead": "b0d2332953c8aa572439fffbfa494c834fb36e5b",
+  "primaryStatus": [
+    "?? docs/product/"
+  ],
+  "changedTracked": [
+    "web/.gitkeep"
+  ],
+  "untrackedFiles": [
+    "docs/product/frontend-api-gap-analysis.md",
+    "docs/product/frontend-mvp-roadmap.md",
+    "docs/product/legacy-feature-inventory.md",
+    "docs/product/web-design-foundation.md",
+    "docs/product/web-foundation-evidence/README.md",
+    "docs/product/web-foundation-evidence/home-1440-dark.png",
+    "docs/product/web-foundation-evidence/home-1440-light.png",
+    "docs/product/web-foundation-evidence/home-375-dark.png",
+    "docs/product/web-foundation-evidence/home-375-light.png",
+    "docs/product/web-foundation-evidence/menu-375-light.png",
+    "docs/product/web-foundation-evidence/responsive-checks.json",
+    "docs/product/web-foundation-evidence/ride-1440-dark.png",
+    "docs/product/web-foundation-evidence/ride-1440-light.png",
+    "docs/product/web-foundation-evidence/ride-375-dark.png",
+    "docs/product/web-foundation-evidence/ride-375-light.png",
+    "docs/product/web-information-architecture.md",
+    "web/.gitignore",
+    "web/.npmrc",
+    "web/.nvmrc",
+    "web/README.md",
+    "web/e2e/foundation.spec.ts",
+    "web/eslint.config.js",
+    "web/index.html",
+    "web/package-lock.json",
+    "web/package.json",
+    "web/playwright.config.ts",
+    "web/public/.gitkeep",
+    "web/src/app/RouteAnnouncer.tsx",
+    "web/src/app/main.tsx",
+    "web/src/app/router.tsx",
+    "web/src/features/ride/MapPlaceholder.tsx",
+    "web/src/features/ride/RideRoutePlaceholder.tsx",
+    "web/src/layouts/AdminLayout.tsx",
+    "web/src/layouts/CustomerLayout.tsx",
+    "web/src/layouts/DriverLayout.tsx",
+    "web/src/layouts/PublicLayout.tsx",
+    "web/src/pages/ForDriversPage.tsx",
+    "web/src/pages/HomePage.tsx",
+    "web/src/pages/HowItWorksPage.tsx",
+    "web/src/pages/NotFoundPage.tsx",
+    "web/src/pages/RideShellPage.tsx",
+    "web/src/pages/UnavailablePage.tsx",
+    "web/src/shared/api/http.test.ts",
+    "web/src/shared/api/http.ts",
+    "web/src/shared/styles/global.css",
+    "web/src/shared/styles/layouts.css",
+    "web/src/shared/styles/tokens.css",
+    "web/src/shared/ui/ActionLink.tsx",
+    "web/src/shared/ui/AvailabilityNotice.tsx",
+    "web/src/shared/ui/MobileNavigation.tsx",
+    "web/src/shared/ui/SiteFooter.tsx",
+    "web/src/shared/ui/SiteHeader.tsx",
+    "web/src/shared/ui/Wordmark.tsx",
+    "web/src/test/navigation.test.tsx",
+    "web/src/test/setup.ts",
+    "web/tsconfig.json",
+    "web/vite.config.ts"
+  ],
+  "outsideScope": [],
+  "diffCheck": "PASS",
+  "reports": [
+    {
+      "name": "frontend-api-gap-analysis.md",
+      "sha256": "112711f44bae34b68e51b66850c43569fc8831e66433de578c7047dafb684927",
+      "originalUnchanged": true,
+      "copyMatches": true
+    },
+    {
+      "name": "frontend-mvp-roadmap.md",
+      "sha256": "c53dc2fb8956c5751ccbac2d33e437711086984f16ea4fc4e0aee9c7e1b28a1c",
+      "originalUnchanged": true,
+      "copyMatches": true
+    },
+    {
+      "name": "legacy-feature-inventory.md",
+      "sha256": "f408c86163df208afa521c6a553ff412f60a733f8cd2d552d8e9027bdcea1975",
+      "originalUnchanged": true,
+      "copyMatches": true
+    },
+    {
+      "name": "web-design-foundation.md",
+      "sha256": "a13a227451a35cec3fd14014c7cf47b50e86cca461bbfdd570fb98e6cb7e84d2",
+      "originalUnchanged": true,
+      "copyMatches": true
+    },
+    {
+      "name": "web-information-architecture.md",
+      "sha256": "7b51d207ece88ab4db2c3144a326c8eec7acdae14d5114bd56b4cd18cfd6cbf4",
+      "originalUnchanged": true,
+      "copyMatches": true
+    }
+  ]
+}

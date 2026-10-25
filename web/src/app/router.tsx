@@ -1,0 +1,40 @@
+import { Route, Routes } from 'react-router';
+import { PublicLayout } from '../layouts/PublicLayout';
+import { CustomerLayout } from '../layouts/CustomerLayout';
+import { DriverLayout } from '../layouts/DriverLayout';
+import { AdminLayout } from '../layouts/AdminLayout';
+import { HomePage } from '../pages/HomePage';
+import { RideShellPage } from '../pages/RideShellPage';
+import { ForDriversPage } from '../pages/ForDriversPage';
+import { HowItWorksPage } from '../pages/HowItWorksPage';
+import { UnavailablePage } from '../pages/UnavailablePage';
+import { NotFoundPage } from '../pages/NotFoundPage';
+import { RouteAnnouncer } from './RouteAnnouncer';
+
+export function AppRoutes() {
+  return <><Routes>
+    <Route element={<PublicLayout />}>
+      <Route index element={<HomePage />} />
+      <Route path="jazda" element={<RideShellPage />} />
+      <Route path="pre-vodicov" element={<ForDriversPage />} />
+      <Route path="ako-to-funguje" element={<HowItWorksPage />} />
+      <Route path="prihlasenie" element={<UnavailablePage title="Prihlásenie pripravujeme." description="Vaše konto bude vstupom k objednávkam a osobným údajom." auth="login" />} />
+      <Route path="registracia" element={<UnavailablePage title="Registráciu pripravujeme." description="Nové konto si budete môcť vytvoriť po sprístupnení registrácie." auth="register" />} />
+      <Route element={<CustomerLayout />}>
+        <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
+        <Route path="jazdy/:bookingId" element={<UnavailablePage title="Detail jazdy" description="Detail objednávky bude dostupný jej oprávnenému používateľovi." />} />
+        <Route path="ucet" element={<UnavailablePage title="Váš účet" description="Miesto pre váš profil a nastavenia účtu pripravujeme." />} />
+      </Route>
+      <Route path="vodic" element={<DriverLayout />}>
+        <Route index element={<UnavailablePage title="Vodičskú zónu pripravujeme." description="Samostatný priestor pre prácu vodiča ešte nie je spustený." />} />
+        <Route path="ponuky" element={<UnavailablePage title="Ponuky jázd" description="Vlastné ponuky vodiča tu sprístupníme po dokončení prihlásenia a overenia oprávnení." />} />
+        <Route path="aktivna-jazda" element={<UnavailablePage title="Aktívna jazda" description="Priebeh a ovládanie aktívnej jazdy budú súčasťou vodičskej zóny." />} />
+      </Route>
+      <Route path="admin" element={<AdminLayout />}>
+        <Route index element={<UnavailablePage title="Administráciu pripravujeme." description="Pracovná zóna bude dostupná iba oprávneným používateľom." />} />
+        <Route path="dispecing" element={<UnavailablePage title="Dispečing pripravujeme." description="Prevádzkový priestor pre dispečing zatiaľ nie je sprístupnený." />} />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Route>
+  </Routes><RouteAnnouncer /></>;
+}
