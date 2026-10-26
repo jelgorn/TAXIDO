@@ -1,0 +1,158 @@
+package eu.taxido.backend;
+
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import org.flywaydb.core.Flyway;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** I19 only: a fresh infrastructure instance per gate; no business SQL fixtures. */
+final class FullRideTestEnvironment implements AutoCloseable {
+    final String suffix=UUID.randomUUID().toString().substring(0,8);
+    final String password=UUID.randomUUID()+"-I19";
+    final String adminEmail="i19-admin-"+suffix+"@example.test";
+    final UUID adminId=UUID.randomUUID();
+    final PostgreSQLContainer postgres;
+    final GenericContainer<?> mailpit=new GenericContainer<>("axllent/mailpit:v1.32.0").withExposedPorts(1025,8025);
+    final GoogleRoutesMock routing=new GoogleRoutesMock();
+    final ObjectMapper mapper=new ObjectMapper();
+    final HttpClient http=HttpClient.newHttpClient();
+    final Path coverage;
+    ConfigurableApplicationContext app;
+    JdbcTemplate sql;
+    String origin;
+
+    FullRideTestEnvironment() {
+        String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
+        postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_i19_"+suffix)
+                .withCreateContainerCmdModifier(command->command.withName("taxido-i19-postgres-"+suffix))
+                .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
+                .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
+        coverage=Path.of("target/i19-coverage-"+suffix+".json");
+        try {
+            postgres.start();mailpit.start();
+            Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();
+            Files.writeString(coverage,"""
+                    {"approvalReference":"ISOLATED_BROWSER_STUB_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
+                    "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
+                    """);
+            app=new SpringApplicationBuilder(TaxidoApplication.class).profiles("local","test").run(
+                    "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
+                    "--server.address=127.0.0.1","--server.port=0","--taxido.identity.web.development-http=true",
+                    "--taxido.identity.delivery-enabled=true","--spring.mail.host="+mailpit.getHost(),"--spring.mail.port="+mailpit.getMappedPort(1025),
+                    "--spring.mail.username=","--spring.mail.password=","--spring.mail.properties.mail.smtp.auth=false",
+                    "--spring.mail.properties.mail.smtp.starttls.enable=false","--spring.mail.properties.mail.smtp.starttls.required=false",
+                    "--spring.mail.properties.mail.smtp.ssl.enable=false","--taxido.identity.google.enabled=false",
+                    "--taxido.dispatch.offers.enabled=true","--taxido.dispatch.offers.ttl=PT10M",
+                    "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
+                    "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-no-access",
+                    "--taxido.pricing.google-routes.endpoint="+routing.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",
+                    "--taxido.pricing.google-routes.coverage-file="+coverage.toAbsolutePath());
+            origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
+            sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
+            // The sole offline privileged exception: first ADMIN identity and password, no session or business records.
+            sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",adminId,adminEmail);
+            sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",adminId,app.getBean(PasswordEncoder.class).encode(password));
+            sql.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",adminId);
+            var admin=client();admin.login(adminEmail);
+            var now=Instant.now();
+            var tariff=admin.call("POST","/admin/pricing/tariffs",Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),
+                    Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1.5),
+                    Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",now.minusSeconds(60)),Map.entry("validUntil",now.plusSeconds(7200))),201);
+            admin.call("POST","/admin/pricing/tariffs/"+tariff.get("id").asString()+"/activate",null,200);
+            admin.call("POST","/web/auth/logout",null,204);
+        } catch(Exception failure) {close();throw new IllegalStateException("I19 isolated infrastructure failed",failure);}
+    }
+
+    Client client() {return new Client();}
+    String code(String email) throws Exception {
+        long deadline=System.nanoTime()+java.time.Duration.ofSeconds(20).toNanos();
+        while(System.nanoTime()<deadline) {
+            var messages=mailGet("/api/v1/messages").get("messages");
+            for(var message:messages) for(var recipient:message.get("To")) if(recipient.get("Address").asString().equals(email)) {
+                var text=mailGet("/api/v1/message/"+message.get("ID").asString()).get("Text").asString();
+                var match=java.util.regex.Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(text);
+                if(match.find()) return match.group(1);
+            }
+            Thread.sleep(100); // Bounded mailbox polling, never a lifecycle timing assumption.
+        }
+        throw new AssertionError("I19 SMTP delivery deadline exceeded (proof redacted)");
+    }
+    private JsonNode mailGet(String path) throws Exception {
+        var response=http.send(HttpRequest.newBuilder(URI.create("http://"+mailpit.getHost()+":"+mailpit.getMappedPort(8025)+path)).GET().build(),HttpResponse.BodyHandlers.ofString());
+        if(response.statusCode()!=200) throw new AssertionError("I19 Mailpit API unavailable");
+        return mapper.readTree(response.body());
+    }
+    final class Client {
+        final Map<String,String> cookies=new LinkedHashMap<>();
+        void login(String email) throws Exception {call("POST","/web/auth/login",Map.of("email",email,"password",password),204);}
+        JsonNode call(String method,String path,Object body,int expected) throws Exception {return call(method,path,body,expected,null);}
+        JsonNode call(String method,String path,Object body,int expected,String key) throws Exception {
+            var response=send(method,path,body,key,false);
+            if(response.statusCode()!=expected) throw new AssertionError(method+" "+path+": expected "+expected+", got "+response.statusCode());
+            return response.body().isEmpty()?null:mapper.readTree(response.body());
+        }
+        HttpResponse<String> send(String method,String path,Object body,String key,boolean wrongCsrf) throws Exception {
+            if(!method.equals("GET") && !path.startsWith("/auth/")) send("GET","/web/auth/csrf",null,null,false);
+            var builder=HttpRequest.newBuilder(URI.create(origin+"/api/v1"+path)).timeout(java.time.Duration.ofSeconds(20));
+            if(!cookies.isEmpty()) builder.header("Cookie",cookies.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).collect(java.util.stream.Collectors.joining("; ")));
+            if(!method.equals("GET") && !path.startsWith("/auth/")) builder.header("X-XSRF-TOKEN",wrongCsrf?"invalid":cookies.get(app.getBean(WebCookiePolicy.class).csrfCookieName()));
+            if(key!=null) builder.header("Idempotency-Key",key);
+            if(body!=null) builder.header("Content-Type","application/json");
+            var response=http.send(builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
+            response.headers().allValues("set-cookie").forEach(header->HttpCookie.parse(header).forEach(cookie->{if(cookie.getMaxAge()==0) cookies.remove(cookie.getName());else cookies.put(cookie.getName(),cookie.getValue());}));
+            return response;
+        }
+        UUID register(String email) throws Exception {
+            call("POST","/auth/register",Map.of("email",email,"password",password),202);
+            call("POST","/auth/verify-email",Map.of("email",email,"code",code(email)),204);
+            login(email);return UUID.fromString(call("GET","/web/auth/me",null,200).get("accountId").asString());
+        }
+    }
+    @Override public void close() {
+        if(app!=null) app.close();http.close();routing.close();mailpit.close();postgres.close();
+        try {Files.deleteIfExists(coverage);} catch(java.io.IOException failure) {throw new IllegalStateException(failure);}
+    }
+
+    /** Same test-only TCP hop pattern as I16–I18; Docker publishes it on host loopback only. */
+    static final class Hop implements AutoCloseable {
+        final ServerSocket listener;
+        final java.util.concurrent.ExecutorService workers=Executors.newVirtualThreadPerTaskExecutor();
+        final java.util.Set<Socket> sockets=ConcurrentHashMap.newKeySet();
+        Hop(int port,String host,int target) throws java.io.IOException {
+            listener=new ServerSocket(port);
+            workers.submit(()->{while(!listener.isClosed()) try {
+                Socket inbound=listener.accept();sockets.add(inbound);Socket outbound=new Socket(host,target);sockets.add(outbound);
+                workers.submit(()->copy(inbound,outbound));workers.submit(()->copy(outbound,inbound));
+            } catch(java.io.IOException closed) {if(listener.isClosed()) return;}});
+        }
+        void copy(Socket from,Socket to) {try {from.getInputStream().transferTo(to.getOutputStream());} catch(java.io.IOException closed) { /* Test peer closed. */ } finally {close(from);close(to);}}
+        void close(Socket socket) {sockets.remove(socket);try {socket.close();} catch(java.io.IOException closed) { /* Test peer closed. */ }}
+        public void close() throws java.io.IOException {listener.close();for(var socket:sockets) close(socket);workers.shutdownNow();}
+    }
+}

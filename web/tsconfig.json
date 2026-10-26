@@ -14,5 +14,5 @@
     "noUnusedParameters": true,
     "types": ["vite/client", "node", "google.maps", "@testing-library/jest-dom"]
   },
-  "include": ["src", "e2e", "e2e-real", "vite.config.ts", "playwright.config.ts", "playwright.real.config.ts", "playwright.quotes-real.config.ts", "playwright.bookings-real.config.ts", "playwright.rides-real.config.ts", "playwright.dispatch-real.config.ts", "playwright.driver-real.config.ts"]
+  "include": ["src", "e2e", "e2e-real", "vite.config.ts", "playwright.config.ts", "playwright.real.config.ts", "playwright.quotes-real.config.ts", "playwright.bookings-real.config.ts", "playwright.rides-real.config.ts", "playwright.dispatch-real.config.ts", "playwright.driver-real.config.ts", "playwright.full-ride-real.config.ts"]
 }

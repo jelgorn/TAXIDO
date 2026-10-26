@@ -2,4 +2,5 @@ test-results/
 test-results-real/
 test-results-driver-real/
 test-results-active-ride-real/
+test-results-full-ride-real/
 playwright-report/

@@ -254,7 +254,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I14 — Bezpečný ADMIN command vytvorenia DispatchOffer
 
-- **Implementované:** [I14 ADMIN create](admin-dispatch-offer-command.md), živá authorization, V23 actor audit, 201/200 pair idempotencia, revalidácia eligibility/kapacity pod lockmi a skutočný HTTP create/accept E2E. [I16 konzola](web-dispatch-console.md) používa command; I17 UI a plný I19 gate zostávajú otvorené.
+- **Implementované:** [I14 ADMIN create](admin-dispatch-offer-command.md), živá authorization, V23 actor audit, 201/200 pair idempotencia, revalidácia eligibility/kapacity pod lockmi a skutočný HTTP create/accept E2E. [I16 konzola](web-dispatch-console.md) používa command; I17 webové ponuky aj I19 úplný integračný gate sú implementované a overené.
 
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Tenký autorizovaný command s principal/actor auditom nad existujúcou službou. Žiadny matching, autoaccept, SQL seeding, forceAssign ani voliteľný skipEligibility.
@@ -312,7 +312,9 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I19 — HTTP-only customer → dispatch → driver integračný gate
 
-- **Priebežný dôkaz I14:** serverový HTTP-only queue → candidate → ADMIN create/retry → DRIVER accept je overený v izolovanej DB. Kompletný klientsky register-to-completion gate zostáva I19.
+- **Stav I19:** Dokončené 26. 10. 2026. Nezávislý Gate A: 2 HTTP testy; Gate B: 3 skutočné Spring/PostgreSQL/Mailpit/React browser scenáre vrátane celého register-to-history toku. Celý backend verify: 1 716 PASS, web unit: 541 PASS, mock browser regresia: 314 PASS; všetky povinné gates bez FAIL/SKIP. [Dôkazy a limity](full-ride-evidence/README.md).
+
+- **Historický priebežný dôkaz I14:** serverový HTTP-only queue → candidate → ADMIN create/retry → DRIVER accept bol overený v izolovanej DB. I19 teraz spája celý register-to-completion/history tok cez HTTP aj React UI; automatický matching/distribúcia ostávajú samostatnou budúcou backendovou etapou.
 
 - **Priorita / fáza:** P0 / koniec M2.
 - **Cieľ a scope:** Samostatný integračný scenár bez interného drivers.setOnline/dispatch.offer. Všetko produktové prejde HTTP; oddelený offline prvý ADMIN bootstrap zostane dôveryhodný infra krok.
@@ -320,7 +322,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I07–I09, I12–I18; izolované SMTP/routing fixtures.
 - **Acceptance criteria:** Register/verify/profile/quote/book → discover queue → online → create offer → accept → arrive/start/complete funguje; owner zákaz, retry a kapacita potvrdené. Existujúci harness ostáva referenciou, nie API bypassom.
 - **Testy:** Úzky nový HTTP suite + relevantné existujúce auth/dispatch/lifecycle testy, potom úplný verify pri integrácii; oddelené browser cookie testy; legacy/external provideri sa nepoužijú.
-- **Branch:** `codex/frontend-http-lifecycle-e2e`.
+- **Vetva realizácie:** existujúca `dev`, bez novej vetvy, worktree alebo PR. [I19 implementácia](full-ride-integration.md), [gate a reprodukcia](full-ride-evidence/README.md).
 
 ### I20 — Android základ a bezpečná bearer session
 
