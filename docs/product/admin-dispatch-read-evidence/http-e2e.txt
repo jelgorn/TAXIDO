@@ -1,0 +1,1 @@
+PASS: disposable PostgreSQL 17; synthetic ADMIN/identities/sessions; actual customer profile, tariff, quote, CASH booking, ADMIN driver/vehicle approval/assignment HTTP; I12 online/offline HTTP; ADMIN queue/candidates HTTP; offline excluded; stale trusted offer rejected; zero offers/reservations; identical business snapshots across GETs. Local OSRM stub only.

@@ -5,6 +5,10 @@ Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-ma
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
 Aktuálna schéma je V22; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+I13 pridáva [ADMIN dispatch read model](../docs/product/admin-dispatch-read-model.md):
+`GET /api/v1/admin/dispatch/queue` a `GET /api/v1/admin/dispatch/queue/{bookingId}/candidates`,
+minimálne DTO, keyset limit 1–50, živý ADMIN, no-store a read-only eligibility/capacity snapshot.
+Bez migrácie, nových grantov alebo rezervácie; create-offer command zostáva I14, web operátor I16.
 I12 pridáva [Driver self-service presence API](../docs/product/driver-presence-api.md):
 `PATCH /api/v1/drivers/me/presence` s povinným JSON boolean `online`, vlastnou živou DRIVER
 session, cookie CSRF/Bearer pravidlami, auditom a no-op idempotenciou. OFFLINE zachováva

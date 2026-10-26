@@ -31,6 +31,30 @@ public class BookingRepository {
     public boolean quoteUsed(UUID quote) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.booking WHERE quote_id=?)",Boolean.class,quote));
     }
+    public List<eu.taxido.backend.bookings.application.DispatchBookingSnapshot> dispatchQueue(Instant afterAt,UUID after,int limit) {
+        String sql=dispatchReadSql()+" WHERE b.status='SEARCHING'";
+        var args=new java.util.ArrayList<Object>();
+        if(after!=null) {sql+=" AND (b.created_at,b.id)>(?,?)";args.add(Timestamp.from(afterAt));args.add(after);}
+        args.add(limit+1);
+        return jdbc.query(sql+" ORDER BY b.created_at ASC,b.id ASC LIMIT ?",this::mapDispatchRead,args.toArray());
+    }
+    public Optional<eu.taxido.backend.bookings.application.DispatchBookingSnapshot> dispatchRead(UUID id) {
+        return jdbc.query(dispatchReadSql()+" WHERE b.id=?",this::mapDispatchRead,id).stream().findFirst();
+    }
+    public static String dispatchReadSql() {
+        return """
+                SELECT b.id,b.status,b.created_at,b.search_deadline,b.vehicle_category,b.payment_method,
+                  EXISTS (SELECT 1 FROM taxido.identity_account a JOIN taxido.identity_account_role r ON r.account_id=a.id
+                    WHERE a.id=b.owner_account_id AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL AND r.role='CUSTOMER'
+                    AND EXISTS (SELECT 1 FROM taxido.customer_profile c WHERE c.account_id=a.id)) AS active_customer
+                FROM taxido.booking b
+                """;
+    }
+    private eu.taxido.backend.bookings.application.DispatchBookingSnapshot mapDispatchRead(ResultSet rs,int row) throws SQLException {
+        return new eu.taxido.backend.bookings.application.DispatchBookingSnapshot(rs.getObject("id",UUID.class),rs.getString("status"),
+                rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("search_deadline")==null?null:rs.getTimestamp("search_deadline").toInstant(),
+                rs.getString("vehicle_category"),rs.getString("payment_method"),rs.getBoolean("active_customer"));
+    }
     public List<BookingListItem> listOwn(UUID owner,BookingListQuery query) {
         String states=switch(query.scope()) {
             case ACTIVE->"'SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS'";

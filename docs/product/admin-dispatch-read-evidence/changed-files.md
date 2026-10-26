@@ -1,0 +1,24 @@
+# I13 — zmenené súbory
+
+- `backend/README.md`
+- `backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java`
+- `backend/src/main/java/eu/taxido/backend/bookings/application/DispatchBookingSnapshot.java`
+- `backend/src/main/java/eu/taxido/backend/bookings/repository/BookingRepository.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/api/AdminDispatchController.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/api/DispatchExceptionHandler.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/application/AdminDispatchReads.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchReadQuery.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/repository/DispatchDiscoveryRepository.java`
+- `backend/src/main/java/eu/taxido/backend/drivers/application/DispatchCandidateSnapshot.java`
+- `backend/src/main/java/eu/taxido/backend/drivers/application/DriverDispatchDiscovery.java`
+- `backend/src/main/java/eu/taxido/backend/drivers/repository/DispatchCandidateReadRepository.java`
+- `backend/src/test/java/eu/taxido/backend/AdminDispatchReadIntegrationTest.java`
+- `backend/src/test/java/eu/taxido/backend/DispatchReadQueryTest.java`
+- `docs/product/admin-dispatch-read-evidence/README.md`
+- `docs/product/admin-dispatch-read-evidence/changed-files.md`
+- `docs/product/admin-dispatch-read-evidence/http-e2e.txt`
+- `docs/product/admin-dispatch-read-evidence/query-plans.txt`
+- `docs/product/admin-dispatch-read-evidence/verification.txt`
+- `docs/product/admin-dispatch-read-model.md`
+- `docs/product/frontend-api-gap-analysis.md`
+- `docs/product/frontend-mvp-roadmap.md`

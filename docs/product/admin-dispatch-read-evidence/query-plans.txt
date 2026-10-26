@@ -1,0 +1,215 @@
+PostgreSQL 17.11; 409 bookings, 3009 drivers/vehicles/assignments, 8 genuine ACTIVE reservations. Runtime-role EXPLAIN (ANALYZE,BUFFERS); normal planner, no enable_seqscan override.
+QUEUE FIRST
+Limit  (cost=0.27..527.02 rows=21 width=55) (actual time=0.161..0.168 rows=21 loops=1)
+  Buffers: shared hit=32
+  ->  Index Scan using booking_searching_idx on booking b  (cost=0.27..10058.57 rows=401 width=55) (actual time=0.161..0.167 rows=21 loops=1)
+        Buffers: shared hit=32
+        SubPlan 2
+          ->  Nested Loop  (cost=57.95..71.30 rows=1 width=16) (actual time=0.144..0.148 rows=2 loops=1)
+                Join Filter: (a.id = r.account_id)
+                Buffers: shared hit=27
+                ->  Hash Join  (cost=57.67..69.44 rows=1 width=32) (actual time=0.135..0.136 rows=2 loops=1)
+                      Hash Cond: (c.account_id = r.account_id)
+                      Buffers: shared hit=21
+                      ->  Seq Scan on customer_profile c  (cost=0.00..11.40 rows=140 width=16) (actual time=0.004..0.004 rows=2 loops=1)
+                            Buffers: shared hit=1
+                      ->  Hash  (cost=57.65..57.65 rows=2 width=16) (actual time=0.126..0.126 rows=2 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                            Buffers: shared hit=20
+                            ->  Seq Scan on identity_account_role r  (cost=0.00..57.65 rows=2 width=16) (actual time=0.003..0.123 rows=2 loops=1)
+                                  Filter: ((role)::text = 'CUSTOMER'::text)
+                                  Rows Removed by Filter: 3010
+                                  Buffers: shared hit=20
+                ->  Index Scan using identity_account_pkey on identity_account a  (cost=0.28..1.84 rows=1 width=16) (actual time=0.005..0.005 rows=1 loops=2)
+                      Index Cond: (id = c.account_id)
+                      Filter: ((email_verified_at IS NOT NULL) AND ((state)::text = 'ACTIVE'::text))
+                      Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=161
+Planning Time: 0.738 ms
+Execution Time: 0.210 ms
+CANDIDATES FIRST
+Limit  (cost=345.16..345.17 rows=5 width=56) (actual time=7.330..7.336 rows=21 loops=1)
+  Buffers: shared hit=16660
+  ->  Sort  (cost=345.16..345.17 rows=5 width=56) (actual time=7.329..7.334 rows=21 loops=1)
+        Sort Key: d.id
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: shared hit=16660
+        ->  Nested Loop Anti Join  (cost=221.51..345.10 rows=5 width=56) (actual time=1.611..7.056 rows=2058 loops=1)
+              Buffers: shared hit=16660
+              ->  Nested Loop Anti Join  (cost=221.37..344.30 rows=5 width=56) (actual time=1.605..6.319 rows=2058 loops=1)
+                    Buffers: shared hit=14602
+                    ->  Nested Loop  (cost=221.24..343.51 rows=5 width=56) (actual time=1.589..5.574 rows=2066 loops=1)
+                          Buffers: shared hit=12528
+                          ->  Nested Loop  (cost=220.96..341.74 rows=5 width=88) (actual time=1.578..3.983 rows=2066 loops=1)
+                                Buffers: shared hit=6330
+                                ->  Hash Left Join  (cost=220.68..339.79 rows=5 width=72) (actual time=1.566..2.430 rows=2066 loops=1)
+                                      Hash Cond: (v.id = vf.vehicle_id)
+                                      Filter: (NOT (df.fleet_id IS DISTINCT FROM vf.fleet_id))
+                                      Buffers: shared hit=132
+                                      ->  Hash Join  (cost=220.67..335.87 rows=1038 width=72) (actual time=1.557..2.195 rows=2066 loops=1)
+                                            Hash Cond: (v.id = x.vehicle_id)
+                                            Buffers: shared hit=132
+                                            ->  Seq Scan on vehicle v  (cost=0.00..95.13 rows=2581 width=24) (actual time=0.009..0.314 rows=2581 loops=1)
+                                                  Filter: (active AND ((approval_status)::text = 'APPROVED'::text) AND ((category)::text = 'ECONOMY'::text))
+                                                  Rows Removed by Filter: 428
+                                                  Buffers: shared hit=50
+                                            ->  Hash  (cost=205.53..205.53 rows=1211 width=64) (actual time=1.537..1.540 rows=2409 loops=1)
+                                                  Buckets: 4096 (originally 2048)  Batches: 1 (originally 1)  Memory Usage: 221kB
+                                                  Buffers: shared hit=82
+                                                  ->  Hash Join  (cost=114.05..205.53 rows=1211 width=64) (actual time=0.710..1.236 rows=2409 loops=1)
+                                                        Hash Cond: (x.driver_id = d.id)
+                                                        Buffers: shared hit=82
+                                                        ->  Seq Scan on driver_vehicle_assignment x  (cost=0.00..68.09 rows=3009 width=32) (actual time=0.003..0.216 rows=3009 loops=1)
+                                                              Filter: (ended_at IS NULL)
+                                                              Buffers: shared hit=38
+                                                        ->  Hash  (cost=98.91..98.91 rows=1211 width=48) (actual time=0.688..0.690 rows=2409 loops=1)
+                                                              Buckets: 4096 (originally 2048)  Batches: 1 (originally 1)  Memory Usage: 183kB
+                                                              Buffers: shared hit=44
+                                                              ->  Hash Left Join  (cost=8.25..98.91 rows=1211 width=48) (actual time=0.015..0.427 rows=2409 loops=1)
+                                                                    Hash Cond: (d.id = df.driver_id)
+                                                                    Filter: ((df.fleet_id IS NULL) OR f.active)
+                                                                    Buffers: shared hit=44
+                                                                    ->  Seq Scan on driver_profile d  (cost=0.00..81.61 rows=2409 width=32) (actual time=0.003..0.215 rows=2409 loops=1)
+                                                                          Filter: (online AND ((approval_status)::text = 'APPROVED'::text))
+                                                                          Rows Removed by Filter: 600
+                                                                          Buffers: shared hit=44
+                                                                    ->  Hash  (cost=8.24..8.24 rows=1 width=33) (actual time=0.003..0.004 rows=0 loops=1)
+                                                                          Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                                          ->  Nested Loop Left Join  (cost=0.14..8.24 rows=1 width=33) (actual time=0.003..0.003 rows=0 loops=1)
+                                                                                ->  Seq Scan on fleet_driver_affiliation df  (cost=0.00..0.00 rows=1 width=32) (actual time=0.003..0.003 rows=0 loops=1)
+                                                                                      Filter: (ended_at IS NULL)
+                                                                                ->  Index Scan using fleet_pkey on fleet f  (cost=0.14..8.16 rows=1 width=17) (never executed)
+                                                                                      Index Cond: (id = df.fleet_id)
+                                      ->  Hash  (cost=0.00..0.00 rows=1 width=32) (actual time=0.003..0.003 rows=0 loops=1)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                            ->  Seq Scan on fleet_vehicle_affiliation vf  (cost=0.00..0.00 rows=1 width=32) (actual time=0.003..0.003 rows=0 loops=1)
+                                                  Filter: (ended_at IS NULL)
+                                ->  Index Scan using identity_account_pkey on identity_account a  (cost=0.28..0.39 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=2066)
+                                      Index Cond: (id = d.account_id)
+                                      Filter: ((email_verified_at IS NOT NULL) AND ((state)::text = 'ACTIVE'::text))
+                                      Buffers: shared hit=6198
+                          ->  Index Only Scan using identity_account_role_pkey on identity_account_role r_2  (cost=0.28..0.35 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=2066)
+                                Index Cond: ((account_id = a.id) AND (role = 'DRIVER'::text))
+                                Heap Fetches: 2066
+                                Buffers: shared hit=6198
+                    ->  Index Only Scan using dispatch_capacity_active_driver_idx on dispatch_capacity_reservation r  (cost=0.13..0.15 rows=1 width=16) (actual time=0.000..0.000 rows=0 loops=2066)
+                          Index Cond: (driver_id = d.id)
+                          Heap Fetches: 8
+                          Buffers: shared hit=2074
+              ->  Index Only Scan using dispatch_capacity_active_vehicle_idx on dispatch_capacity_reservation r_1  (cost=0.13..0.15 rows=1 width=16) (actual time=0.000..0.000 rows=0 loops=2058)
+                    Index Cond: (vehicle_id = v.id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=2058
+Planning:
+  Buffers: shared hit=377
+Planning Time: 9.240 ms
+Execution Time: 7.497 ms
+QUEUE CURSOR
+Limit  (cost=0.27..531.64 rows=21 width=55) (actual time=0.155..0.167 rows=21 loops=1)
+  Buffers: shared hit=33
+  ->  Index Scan using booking_searching_idx on booking b  (cost=0.27..5162.18 rows=204 width=55) (actual time=0.154..0.166 rows=21 loops=1)
+        Index Cond: (ROW(created_at, id) > ROW('2026-10-26 16:05:54.969976+00'::timestamp with time zone, '0d4b6722-7857-4a91-a688-b95c1b1a96cc'::uuid))
+        Buffers: shared hit=33
+        SubPlan 2
+          ->  Nested Loop  (cost=57.95..71.30 rows=1 width=16) (actual time=0.137..0.139 rows=2 loops=1)
+                Join Filter: (a.id = r.account_id)
+                Buffers: shared hit=27
+                ->  Hash Join  (cost=57.67..69.44 rows=1 width=32) (actual time=0.130..0.131 rows=2 loops=1)
+                      Hash Cond: (c.account_id = r.account_id)
+                      Buffers: shared hit=21
+                      ->  Seq Scan on customer_profile c  (cost=0.00..11.40 rows=140 width=16) (actual time=0.002..0.003 rows=2 loops=1)
+                            Buffers: shared hit=1
+                      ->  Hash  (cost=57.65..57.65 rows=2 width=16) (actual time=0.123..0.123 rows=2 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                            Buffers: shared hit=20
+                            ->  Seq Scan on identity_account_role r  (cost=0.00..57.65 rows=2 width=16) (actual time=0.003..0.119 rows=2 loops=1)
+                                  Filter: ((role)::text = 'CUSTOMER'::text)
+                                  Rows Removed by Filter: 3010
+                                  Buffers: shared hit=20
+                ->  Index Scan using identity_account_pkey on identity_account a  (cost=0.28..1.84 rows=1 width=16) (actual time=0.003..0.003 rows=1 loops=2)
+                      Index Cond: (id = c.account_id)
+                      Filter: ((email_verified_at IS NOT NULL) AND ((state)::text = 'ACTIVE'::text))
+                      Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.282 ms
+Execution Time: 0.204 ms
+CANDIDATES CURSOR
+Limit  (cost=329.11..329.12 rows=4 width=56) (actual time=5.155..5.161 rows=21 loops=1)
+  Buffers: shared hit=11108
+  ->  Sort  (cost=329.11..329.12 rows=4 width=56) (actual time=5.154..5.158 rows=21 loops=1)
+        Sort Key: d.id
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: shared hit=11108
+        ->  Nested Loop Anti Join  (cost=211.28..329.07 rows=4 width=56) (actual time=1.184..4.968 rows=1365 loops=1)
+              Buffers: shared hit=11108
+              ->  Nested Loop Anti Join  (cost=211.15..328.43 rows=4 width=56) (actual time=1.180..4.479 rows=1365 loops=1)
+                    Buffers: shared hit=9743
+                    ->  Nested Loop  (cost=211.02..327.78 rows=4 width=56) (actual time=1.147..3.983 rows=1372 loops=1)
+                          Join Filter: (d.account_id = a.id)
+                          Buffers: shared hit=8364
+                          ->  Nested Loop  (cost=210.74..326.24 rows=4 width=88) (actual time=1.137..2.947 rows=1372 loops=1)
+                                Buffers: shared hit=4248
+                                ->  Hash Left Join  (cost=210.46..324.63 rows=4 width=72) (actual time=1.125..1.847 rows=1372 loops=1)
+                                      Hash Cond: (v.id = vf.vehicle_id)
+                                      Filter: (NOT (df.fleet_id IS DISTINCT FROM vf.fleet_id))
+                                      Buffers: shared hit=132
+                                      ->  Hash Join  (cost=210.45..322.06 rows=680 width=72) (actual time=1.118..1.687 rows=1372 loops=1)
+                                            Hash Cond: (v.id = x.vehicle_id)
+                                            Buffers: shared hit=132
+                                            ->  Seq Scan on vehicle v  (cost=0.00..95.13 rows=2581 width=24) (actual time=0.009..0.293 rows=2581 loops=1)
+                                                  Filter: (active AND ((approval_status)::text = 'APPROVED'::text) AND ((category)::text = 'ECONOMY'::text))
+                                                  Rows Removed by Filter: 428
+                                                  Buffers: shared hit=50
+                                            ->  Hash  (cost=200.53..200.53 rows=793 width=64) (actual time=1.102..1.104 rows=1577 loops=1)
+                                                  Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 140kB
+                                                  Buffers: shared hit=82
+                                                  ->  Hash Join  (cost=113.23..200.53 rows=793 width=64) (actual time=0.512..0.942 rows=1577 loops=1)
+                                                        Hash Cond: (x.driver_id = d.id)
+                                                        Buffers: shared hit=82
+                                                        ->  Seq Scan on driver_vehicle_assignment x  (cost=0.00..68.09 rows=3009 width=32) (actual time=0.003..0.169 rows=3009 loops=1)
+                                                              Filter: (ended_at IS NULL)
+                                                              Buffers: shared hit=38
+                                                        ->  Hash  (cost=103.32..103.32 rows=793 width=48) (actual time=0.503..0.505 rows=1577 loops=1)
+                                                              Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 115kB
+                                                              Buffers: shared hit=44
+                                                              ->  Hash Left Join  (cost=8.25..103.32 rows=793 width=48) (actual time=0.009..0.358 rows=1577 loops=1)
+                                                                    Hash Cond: (d.id = df.driver_id)
+                                                                    Filter: ((df.fleet_id IS NULL) OR f.active)
+                                                                    Buffers: shared hit=44
+                                                                    ->  Seq Scan on driver_profile d  (cost=0.00..89.13 rows=1578 width=32) (actual time=0.003..0.222 rows=1577 loops=1)
+                                                                          Filter: (online AND (id > '57223fc1-cd23-40bc-92c2-6775ff4f96ec'::uuid) AND ((approval_status)::text = 'APPROVED'::text))
+                                                                          Rows Removed by Filter: 1432
+                                                                          Buffers: shared hit=44
+                                                                    ->  Hash  (cost=8.24..8.24 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                                                                          Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                                          ->  Nested Loop Left Join  (cost=0.14..8.24 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                                                                                ->  Seq Scan on fleet_driver_affiliation df  (cost=0.00..0.00 rows=1 width=32) (actual time=0.002..0.002 rows=0 loops=1)
+                                                                                      Filter: (ended_at IS NULL)
+                                                                                ->  Index Scan using fleet_pkey on fleet f  (cost=0.14..8.16 rows=1 width=17) (never executed)
+                                                                                      Index Cond: (id = df.fleet_id)
+                                      ->  Hash  (cost=0.00..0.00 rows=1 width=32) (actual time=0.002..0.002 rows=0 loops=1)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                            ->  Seq Scan on fleet_vehicle_affiliation vf  (cost=0.00..0.00 rows=1 width=32) (actual time=0.002..0.002 rows=0 loops=1)
+                                                  Filter: (ended_at IS NULL)
+                                ->  Index Only Scan using identity_account_role_pkey on identity_account_role r_2  (cost=0.28..0.40 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1372)
+                                      Index Cond: ((account_id = d.account_id) AND (role = 'DRIVER'::text))
+                                      Heap Fetches: 1372
+                                      Buffers: shared hit=4116
+                          ->  Index Scan using identity_account_pkey on identity_account a  (cost=0.28..0.37 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=1372)
+                                Index Cond: (id = r_2.account_id)
+                                Filter: ((email_verified_at IS NOT NULL) AND ((state)::text = 'ACTIVE'::text))
+                                Buffers: shared hit=4116
+                    ->  Index Only Scan using dispatch_capacity_active_driver_idx on dispatch_capacity_reservation r  (cost=0.13..0.16 rows=1 width=16) (actual time=0.000..0.000 rows=0 loops=1372)
+                          Index Cond: (driver_id = d.id)
+                          Heap Fetches: 7
+                          Buffers: shared hit=1379
+              ->  Index Only Scan using dispatch_capacity_active_vehicle_idx on dispatch_capacity_reservation r_1  (cost=0.13..0.15 rows=1 width=16) (actual time=0.000..0.000 rows=0 loops=1365)
+                    Index Cond: (vehicle_id = v.id)
+                    Heap Fetches: 0
+                    Buffers: shared hit=1365
+Planning:
+  Buffers: shared hit=77
+Planning Time: 7.826 ms
+Execution Time: 5.317 ms

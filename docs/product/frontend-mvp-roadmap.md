@@ -240,13 +240,15 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I13 — ADMIN dispatch queue a eligible candidate reads
 
+- **Implementované:** [I13 read API](admin-dispatch-read-model.md): ADMIN-only SEARCHING queue a candidate discovery, bounded keyset, minimálne DTO, bez mutácií. I14 command a I16 UI zostávajú otvorené. Realizácia na `dev` bez nového worktree/PR.
+
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Paginované SEARCHING queue a minimálny kandidátsky read model; najprv presná scope/PII/ordering dohoda. Reuse existujúcich Fleet listov, kde poskytujú potrebné údaje; nepridávať generický CRUD všetkých účtov.
 - **Dotknuté časti:** backend/dispatch read API + vlastniace application rozhrania.
 - **Závislosti:** Existujúce Booking/Drivers/Vehicles/Fleet guardy.
 - **Acceptance criteria:** Operátor objaví booking/kandidáta bez DB/UUID ručného seedovania; neaktívni/mismatched/busy kandidáti nie sú prezentovaní ako použiteľní; read nikdy nerezervuje kapacitu a je len snapshot.
 - **Testy:** ADMIN/customer/driver permission tests, bounded pagination, fleet/independent kombinácie, busy/suspended/expiry; súbeh je znovu vynútený v command testoch.
-- **Branch:** `codex/dispatch-operator-read-model`.
+- **Realizácia I13:** `dev`, bez nového worktree/PR podľa zadania.
 
 ### I14 — Bezpečný ADMIN command vytvorenia DispatchOffer
 

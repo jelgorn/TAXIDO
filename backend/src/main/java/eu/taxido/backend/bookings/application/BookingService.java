@@ -246,10 +246,11 @@ public class BookingService {
     public record DriverBookingContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,List<BookingView.Stop> stops) {
         public DriverBookingContext {stops=List.copyOf(stops);}
     }
+    public List<DispatchBookingSnapshot> dispatchQueue(java.time.Instant afterAt,UUID after,int limit) {return repository.dispatchQueue(afterAt,after,limit);}
+    public Optional<DispatchBookingSnapshot> dispatchRead(UUID id) {return repository.dispatchRead(id);}
     private DispatchContext dispatchContext(Booking b) {
         return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stopViews(b),b.searchDeadline(),
-                b.status()==BookingStatus.SEARCHING && b.paymentMethod().equals("CASH")
-                        && (b.searchDeadline()==null || clock.instant().isBefore(b.searchDeadline())) && customers.isActive(b.ownerAccountId()));
+                DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant())==null);
     }
     private void validateContact(BookingCustomerDetails c,UUID owner) {
         if(c==null || c.customerId()==null || !owner.equals(c.accountId()) || !name(c.firstName()) || !name(c.lastName()) || c.phoneNumber()==null || !c.phoneNumber().matches("\\+[1-9][0-9]{6,14}")) {
