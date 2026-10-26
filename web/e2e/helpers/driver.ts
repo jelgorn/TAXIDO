@@ -19,6 +19,7 @@ export async function driverFixture(page: Page, identity: typeof driver | null =
     if (path === '/drivers/me/active-vehicle') return state.noVehicle ? error(404, 'ACTIVE_VEHICLE_NOT_FOUND') : json(state.vehicle);
     if (path === '/drivers/me/vehicles') return json(state.noVehicle ? [] : [{ assignmentId: vehicle.vehicleId, vehicle: state.vehicle, assignedAt: at, endedAt: null }]);
     if (path === '/drivers/me/active-booking') return state.active && !state.holdReconciliation ? json(state.active) : error(404, 'ACTIVE_BOOKING_NOT_FOUND');
+    if (path === '/drivers/me/active-booking/customer-contact') return error(404, 'FULFILLMENT_NOT_FOUND');
     if (path === '/drivers/me/offers') return json({ items: url.searchParams.get('page') === '0' ? state.offers : state.nextOffers, page: Number(url.searchParams.get('page')), size: 20, hasNext: url.searchParams.get('page') === '0' && state.hasNext });
     if (request.method() === 'PATCH' || request.method() === 'POST') {
       if (request.headers()['x-test-csrf'] !== `synthetic_${auth.csrf}`) return error(403, 'CSRF_INVALID');

@@ -27,7 +27,7 @@ export function useDriverRead<T>(read: (signal: AbortSignal) => Promise<T>, onDe
         } catch (e) {
           if (!alive || c.signal.aborted) return;
           failures++; blocked = e instanceof ApiError && [401, 403, 404].includes(e.status);
-          setState({ value: null, fresh: false, busy: false, error: driverMessage(e), source: read });
+          setState(before => ({ value: blocked || before.source !== read ? null : before.value, fresh: false, busy: false, error: driverMessage(e), source: read }));
           if (e instanceof ApiError && [401, 403].includes(e.status)) onDenied(driverMessage(e));
         }
       })().finally(() => { flight = null; if (alive) schedule(); });

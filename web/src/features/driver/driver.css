@@ -15,4 +15,5 @@
 .driver-list { padding: 0; margin-block: var(--space-4); list-style: none; display: grid; gap: var(--space-4); }
 .driver-list > li { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
 .driver-confirm { padding: var(--space-4); margin-block: var(--space-4); background: var(--color-surface-subtle); border: 2px solid var(--color-border); border-radius: var(--radius-control); }
+.driver-phone { display: inline-flex; align-items: center; min-height: var(--touch-target); }
 @media (min-width: 1024px) { .driver-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }

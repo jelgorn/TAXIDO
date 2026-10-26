@@ -41,7 +41,6 @@ export function ActiveBookingPanel() {
     {active.fresh && !active.value && <p>{commands.pending?.kind === 'accept' ? 'Služba nevrátila aktívnu jazdu. Výsledok pôvodného prijatia zostáva nepotvrdený.' : 'Služba nevrátila žiadnu aktívnu jazdu.'}</p>}
     {active.value && <div className="driver-active-status"><p>Stav zo služby: <strong>{active.value.status}</strong></p><p>Booking ID <code>{active.value.bookingId}</code></p><p>Driver ID <code>{active.value.driverId}</code></p><p>Vehicle ID <code>{active.value.vehicleId}</code></p>{!active.fresh && <p>Údaje sú z predchádzajúceho čítania.</p>}</div>}
     <button className="action action-secondary" disabled={active.busy || commands.busy} onClick={active.refresh}>Overiť aktívnu jazdu</button>
-    <p>Ovládanie príchodu, začiatku a dokončenia jazdy bude súčasťou I18.</p><Link className="text-link" to="/vodic/aktivna-jazda">Prejsť do priestoru aktívnej jazdy →</Link>
+    <Link className="text-link" to="/vodic/aktivna-jazda">Prejsť do priestoru aktívnej jazdy →</Link>
   </section>;
 }
-export function DriverActivePage() { return <><div className="page-intro"><p className="eyebrow">TAXIDO / DRIVER</p><h1 id="page-heading" tabIndex={-1}>Aktívna jazda</h1><p className="lead">Potvrdenie aktuálnej rezervácie. Riadenie priebehu jazdy pripravuje I18.</p></div><ActiveBookingPanel /></>; }

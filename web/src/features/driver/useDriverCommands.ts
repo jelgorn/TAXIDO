@@ -3,8 +3,9 @@ import { ApiError } from '../../shared/api/http';
 import { useAuth } from '../auth/AuthProvider';
 import { decideOffer, driverMessage, invalid, readActive, readDriver, readOffer, setPresence, type AcceptanceView, type ActiveBooking, type DriverView, type OfferView } from './api';
 import { clearPending, loadPending, savePending, type DriverIntent } from './pending';
+import { fulfillRide, readRide, type Completion, type Ride } from './fulfillment';
 
-export type CommandResult = { message: string; acceptance?: AcceptanceView; active?: ActiveBooking; offer?: OfferView; profile?: DriverView };
+export type CommandResult = { message: string; acceptance?: AcceptanceView; active?: ActiveBooking; offer?: OfferView; profile?: DriverView; completion?: Completion };
 export function useDriverCommands(onDenied: (message: string) => void, onChanged: () => void) {
   const { session, identity } = useAuth(), accountId = identity!.accountId;
   const [initial] = useState(() => { try { return { pending: loadPending(accountId), error: '' }; } catch (e) { return { pending: null, error: driverMessage(e) }; } });
@@ -19,6 +20,14 @@ export function useDriverCommands(onDenied: (message: string) => void, onChanged
         const profile = await readDriver(session, accountId, signal);
         if (signal.aborted) return;
         if (profile?.driverId === intent.driverId && profile.online === intent.online) { finish({ message: `Dostupnosť overená čítaním: ${profile.online ? 'ONLINE' : 'OFFLINE'}.`, profile }); return; }
+      } else if (intent.kind === 'lifecycle') {
+        const active = await readRide(session, signal);
+        if (signal.aborted) return;
+        if (intent.operation !== 'COMPLETE' && active?.bookingId === intent.bookingId && active.driverId === intent.driverId && active.vehicleId === intent.vehicleId
+          && (intent.operation === 'ARRIVE' ? ['ARRIVED', 'IN_PROGRESS'].includes(active.status) : active.status === 'IN_PROGRESS')) {
+          finish({ message: `Server potvrdil aktuálny stav ${active.status}. Nejde o receipt stratenej HTTP odpovede.`, active }); return;
+        }
+        // Neither an empty active read nor a different ride proves completion of this intent.
       } else {
         const [offer, active] = await Promise.all([readOffer(session, intent.offerId, signal), readActive(session, signal)]);
         if (signal.aborted) return;
@@ -48,6 +57,7 @@ export function useDriverCommands(onDenied: (message: string) => void, onChanged
   async function execute(intent: DriverIntent, retry = false) {
     if (flight.current || initial.error || intent.accountId !== accountId || document.hidden || !lifetime.current || (intentRef.current && !retry)) return;
     if (retry && intent !== intentRef.current) return;
+    if (!retry) intent = Object.freeze({ ...intent });
     try { savePending(intent); } catch (e) { setError(driverMessage(e)); return; }
     const signal = lifetime.current.signal;
     flight.current = true; intentRef.current = intent; setPending(intent); setBusy(true); setResult(null); setError('');
@@ -55,6 +65,11 @@ export function useDriverCommands(onDenied: (message: string) => void, onChanged
       if (intent.kind === 'presence') {
         const profile = await setPresence(session, accountId, intent.driverId, intent.online, signal);
         if (!signal.aborted) finish({ message: `Dostupnosť potvrdená: ${profile.online ? 'ONLINE' : 'OFFLINE'}.`, profile });
+      } else if (intent.kind === 'lifecycle') {
+        const response = await fulfillRide(session, intent, signal);
+        if (signal.aborted) return;
+        finish(intent.operation === 'COMPLETE' ? { message: 'Dokončenie potvrdené serverom: COMPLETED.', completion: response as Completion }
+          : { message: `Server potvrdil ${intent.operation === 'ARRIVE' ? 'príchod: ARRIVED' : 'začiatok jazdy: IN_PROGRESS'}.`, active: response as Ride });
       } else {
         const response = await decideOffer(session, intent, signal);
         if (signal.aborted) return;

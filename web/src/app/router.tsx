@@ -22,7 +22,8 @@ import { BookingDetailPage } from '../features/booking/BookingDetailPage';
 import { BookingListPage } from '../features/booking/BookingListPage';
 import { DispatchConsolePage } from '../features/dispatch/DispatchConsolePage';
 import { DriverWorkspace } from '../features/driver/DriverWorkspace';
-import { DriverDashboardPage, DriverActivePage } from '../features/driver/DriverDashboardPage';
+import { DriverDashboardPage } from '../features/driver/DriverDashboardPage';
+import { DriverActivePage } from '../features/driver/DriverActivePage';
 import { DriverOffersPage } from '../features/driver/DriverOffersPage';
 
 export function AppRoutes() {

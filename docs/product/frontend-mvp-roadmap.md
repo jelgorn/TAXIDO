@@ -306,7 +306,9 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I17; I15 pre reálne vyzdvihnutie.
 - **Acceptance criteria:** Každý krok čaká na server; odpoveď/stale request neprepíše novšiu jazdu; retry complete starej jazdy nezasiahne ďalšiu rezerváciu; po complete sa 404 active zobrazuje ako prázdny stav.
 - **Testy:** UI conflict/retry/response-loss, suspend a ADMIN recovery, process/reload restore; backend capacity/lifecycle integration regressions.
-- **Branch:** `codex/web-driver-active-ride`.
+- **Vetva realizácie:** `dev`, bez novej vetvy alebo worktree. [I18 implementácia](web-driver-active-ride.md), [evidencia a reprodukcia](web-driver-active-ride-evidence/README.md).
+- **Implementované:** presné serverové zastávky, I15 kontakt viazaný na active snapshot, explicitný arrive/start/complete, serverový receipt a spoločný I17/I18 pending lock. Lost COMPLETE sa nepotvrdí cez active 404; replay zostáva viazaný na pôvodnú jazdu aj počas novej rezervácie. Aktuálny gate je v samostatnej I18 evidencii; historické výsledky I17 vyššie zostávajú zachované.
+- **Overené:** 541 Vitest/RTL, 314 mock browser, 4 reálne Spring/PostgreSQL/browser a 1714 backend testov; finálny gate bez failov a skipov. Reálne SQL potvrdzuje jediný ARRIVE/START/COMPLETE/release audit, konzistentné časy, replay po strate odpovede a zachovanie novej jazdy B.
 
 ### I19 — HTTP-only customer → dispatch → driver integračný gate
 
