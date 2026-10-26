@@ -276,7 +276,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Testy:** Negatívne cross-account/driver tests, pred/po accept, druhá jazda a staré receipts, terminal/revoked access, PII payload minimization.
 - **Realizácia I15:** `dev`, bez nového worktree/PR podľa zadania.
 
-### I16 — Minimálny web operátor: queue, kandidát a odoslanie ponuky
+### I16 — Interná Web Dispatch Console: diagnostika a bezpečný fallback
 
 - **Dokončené a overené:** [Web Dispatch Console](web-dispatch-console.md), [samostatná evidencia](web-dispatch-evidence/README.md). ADMIN route/navigácia, queue/candidates, explicitný create/replay a response-loss reconciliation, recovery detail a potvrdený abort so stabilným kľúčom. Gate: 388 Vitest/RTL, 283 mock browser, 4 reálne Spring/PostgreSQL/browser a 1714 backend testov; bez failov/skipov.
 - **Priorita / fáza:** P0 / M2.
@@ -295,7 +295,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I02, I12, I14; pripravený driver/vehicle cez existujúce API.
 - **Acceptance criteria:** Pri expired alebo !actionable sa nič automaticky neprijme; 409 obnoví zoznam; accept otvorí active booking; session roles sa nevymýšľajú; current vehicle absent má zrozumiteľný stav.
 - **Testy:** Browser dva vodiči jedna ponuka, súbeh ponúk na rovnakú kapacitu, poll/reconnect, 401/403/409/503; reálne pripravené ponuky bez SQL.
-- **Branch:** `codex/web-driver-offers`.
+- **Realizácia I17:** existujúca vetva `dev`, bez nového worktree/branch/PR/Actions podľa aktuálneho pracovného postupu.
 
 ### I18 — Web driver active ride: arrive/start/complete
 
