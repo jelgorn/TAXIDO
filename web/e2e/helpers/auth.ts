@@ -63,6 +63,7 @@ export async function authFixture(page: Page, initial: FixtureIdentity | null = 
       state.account = null; state.refreshAccount = null;
       return route.fulfill({ status: 204 });
     }
+    if (path === '/admin/dispatch/queue') return state.account?.roles.includes('ADMIN') ? json({ items: [], nextCursor: null }) : error(403, 'FORBIDDEN');
     throw new Error(`Unexpected business request in auth fixture: ${path}`);
   });
   return state;

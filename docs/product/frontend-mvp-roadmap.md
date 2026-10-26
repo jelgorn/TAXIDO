@@ -6,7 +6,9 @@ Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feat
 
 Aktualizácia 26. 10. 2026: I05.1 nahrádza MapLibre platformou Google Maps + Places UI Kit. Nasledujúce I06 zahŕňa Google Routes adaptér a serverový Pricing/quote. Historické I05 zostáva zachované; aktuálna architektúra a konfigurácia sú v [Google integrácii](google-maps-integration.md).
 
-**Začať malým customer webom nad hotovým API. Najmenší úplný jazdný produkt vznikne až spojením M1 + M2: customer web → ručný oprávnený dispatch → driver integračný web → serverový complete.** Android driver potom používa rovnaké už overené kontrakty. Legacy Android je zákaznícky a jeho DB/auth vrstva sa nesmie preniesť; legacy driver web je lepší zdroj poradia vodičských úkonov, nie bezpečný kód na port.
+**Začať malým customer webom nad hotovým API. Najmenší úplný jazdný tok vznikne spojením M1 + M2: customer web → oprávnené vytvorenie ponuky → driver integračný web → serverový complete.** Android driver potom používa rovnaké už overené kontrakty. Legacy Android je zákaznícky a jeho DB/auth vrstva sa nesmie preniesť; legacy driver web je lepší zdroj poradia vodičských úkonov, nie bezpečný kód na port.
+
+**Produktové rozhodnutie 26. 10. 2026:** Manuálne ADMIN dispatch operácie sú interná fallback a testovacia schopnosť. Cieľový produkčný systém používa automatický matching a distribúciu ponúk, ktoré budú samostatnou backendovou etapou. I16 je diagnostická/núdzová konzola a nezavádza požiadavku ručného pridelenia každej produkčnej jazdy.
 
 Oproti predbežnému poradiu posúvame **aktiváciu reálneho routingu/coverage a použiteľný adresný výber pred otvorenie customer pilotu**. OSRM adaptér už je implementovaný [N26][N26]; odložiť celú tému do M4 by znamenalo quote len so syntetickým providerom. M4 môže niesť GPS, route geometry a rozšírenú coverage. M1 sa dá medzitým vyvíjať s ručným/mapovým výberom bodov proti izolovanému backendu.
 
@@ -14,7 +16,7 @@ Oproti predbežnému poradiu posúvame **aktiváciu reálneho routingu/coverage 
 |---|---|---|
 | M1a Customer web jadro | Register → overenie email kódom → cookie login → profil → pickup/via/dropoff + kategória → server quote → CASH booking → status → cancel SEARCHING | Skutočné HTTP/auth/CSRF; známe ID možno obnoviť cez URL; ceny/stavy sa nesimulujú. Samotné SEARCHING nie je dokončená jazda |
 | M1b Samostatný customer pilotný klient | Owner booking discovery/zoznam; reálne address selection, schválený routing/coverage/tarifa a identity delivery | Relogin/iné zariadenie obnoví všetky aktívne objednávky; provider failure/coverage je zrozumiteľná. Reálnu dopravu neotvoriť bez M2 |
-| M2 Dispatch/Driver integration | Driver online/offline; ADMIN queue + kandidáti + bezpečný offer command; tenký operátor a driver web; accept/decline → arrive → start → complete; minimálne pickup údaje | Nový HTTP-only E2E bez interného setOnline/offer bridge, ownership/capacity/race/retry testy, reálna prevádzková/dokladová a cash dohoda. Ručný dispatch je plnohodnotná prvá stratégia |
+| M2 Dispatch/Driver integration | Driver online/offline; ADMIN queue + kandidáti + bezpečný offer command; interný fallback operátor a driver web; accept/decline → arrive → start → complete; minimálne pickup údaje | Nový HTTP-only E2E bez interného setOnline/offer bridge, ownership/capacity/race/retry testy, reálna prevádzková/dokladová a cash dohoda. Produkčný automatický matching/distribúcia ponúk sú samostatná backendová etapa |
 | M3 Android Driver | Bearer login/refresh/logout → driver profil/current vehicle → online/offline → foreground offer polling → active ride/lifecycle a process-death recovery | Rovnaký backend; mobile auth/secure storage overené. Bez background offer kontraktu nesľubovať trvalý príjem na pozadí |
 | M4 Customer Android a rozšírenia | Customer auth/profil, route/quote, booking/recovery/cancel; GPS/tracking až po schválení návrhu; ďalšie UX podľa potrieb | Žiadny prenos JDBC/OTP/state writerov; tracking/notifications/plánovanie/platby sú samostatné rozhodnutia, nie povinné skryté súčasti prvého rezu |
 
@@ -240,7 +242,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I13 — ADMIN dispatch queue a eligible candidate reads
 
-- **Implementované:** [I13 read API](admin-dispatch-read-model.md): ADMIN-only SEARCHING queue a candidate discovery, bounded keyset, minimálne DTO, bez mutácií. I14 command je implementovaný; I16 UI zostáva otvorené. Realizácia na `dev` bez nového worktree/PR.
+- **Implementované:** [I13 read API](admin-dispatch-read-model.md): ADMIN-only SEARCHING queue a candidate discovery, bounded keyset, minimálne DTO, bez mutácií. I14 command a [I16 interná konzola](web-dispatch-console.md) používajú tieto hranice. Realizácia na `dev` bez nového worktree/PR.
 
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Paginované SEARCHING queue a minimálny kandidátsky read model; najprv presná scope/PII/ordering dohoda. Reuse existujúcich Fleet listov, kde poskytujú potrebné údaje; nepridávať generický CRUD všetkých účtov.
@@ -252,7 +254,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I14 — Bezpečný ADMIN command vytvorenia DispatchOffer
 
-- **Implementované:** [I14 ADMIN create](admin-dispatch-offer-command.md), živá authorization, V23 actor audit, 201/200 pair idempotencia, revalidácia eligibility/kapacity pod lockmi a skutočný HTTP create/accept E2E. I16/I17 UI a plný I19 gate zostávajú otvorené.
+- **Implementované:** [I14 ADMIN create](admin-dispatch-offer-command.md), živá authorization, V23 actor audit, 201/200 pair idempotencia, revalidácia eligibility/kapacity pod lockmi a skutočný HTTP create/accept E2E. [I16 konzola](web-dispatch-console.md) používa command; I17 UI a plný I19 gate zostávajú otvorené.
 
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Tenký autorizovaný command s principal/actor auditom nad existujúcou službou. Žiadny matching, autoaccept, SQL seeding, forceAssign ani voliteľný skipEligibility.
@@ -276,13 +278,14 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I16 — Minimálny web operátor: queue, kandidát a odoslanie ponuky
 
+- **Dokončené a overené:** [Web Dispatch Console](web-dispatch-console.md), [samostatná evidencia](web-dispatch-evidence/README.md). ADMIN route/navigácia, queue/candidates, explicitný create/replay a response-loss reconciliation, recovery detail a potvrdený abort so stabilným kľúčom. Gate: 388 Vitest/RTL, 283 mock browser, 4 reálne Spring/PostgreSQL/browser a 1714 backend testov; bez failov/skipov.
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** ADMIN-only route s queue/detailom, výberom overeného kandidáta a create-offer výsledkom. Recovery detail a existujúci abort len s osobitným potvrdením; žiadny univerzálny status editor.
 - **Dotknuté časti:** web/features/dispatch; API I13/I14 a A30/A31.
 - **Závislosti:** I02, I13, I14.
 - **Acceptance criteria:** Žiadne tvrdé ID; po stale candidate/409 obnoví queue a detail; role sa číta z /me; command chyba sa nezamieňa s priradením; abort používa vlastný stabilný kľúč.
 - **Testy:** Browser ADMIN/customer rozdiel, expired/stale queue, ponuka vs priradenie, double submit; abort auth/Idempotency-Key integration.
-- **Branch:** `codex/web-dispatch-console`.
+- **Realizácia I16:** existujúca `dev`, bez nového worktree/branch/PR/Actions. I16 je interná fallback/testovacia schopnosť podľa rozhodnutia z 26. 10. 2026; automatický matching a distribúcia ponúk zostávajú samostatnou backendovou etapou.
 
 ### I17 — Web driver ponuky a accept/decline ako integračný klient
 

@@ -7,6 +7,7 @@ export function MobileNavigation({ open, onNavigate }: { open: boolean; onNaviga
     <NavLink to="/ako-to-funguje" onClick={onNavigate}>Ako to funguje</NavLink>
     <NavLink to="/pre-vodicov" onClick={onNavigate}>Pre vodičov</NavLink>
     {status === 'authenticated' && identity?.roles.includes('CUSTOMER') && <NavLink to="/moje-jazdy" onClick={onNavigate}>Moje jazdy</NavLink>}
+    {status === 'authenticated' && identity?.roles.includes('ADMIN') && <NavLink to="/admin/dispecing" onClick={onNavigate}>Dispečing</NavLink>}
     <NavLink to="/prihlasenie" onClick={onNavigate}>{status === 'authenticated' ? 'Účet' : 'Prihlásenie'}</NavLink>
   </nav>;
 }

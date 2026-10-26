@@ -26,7 +26,7 @@ test.afterAll(async ({ browser }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 375, 768, 1024, 1440]) {
-    test(`${colorScheme} ${width}px: all routes, overflow, targets, only the authorized my-rides read`, async ({ page }) => {
+    test(`${colorScheme} ${width}px: all routes, overflow, targets, only authorized list reads`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       const apiRequests: string[] = [];
@@ -77,7 +77,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await page.screenshot({ path: `${evidence}/${route === '/' ? 'home' : 'ride'}-${width}-${colorScheme}.png`, fullPage: true });
         }
       }
-      expect(apiRequests).toEqual(['http://127.0.0.1:4173/api/v1/bookings?scope=ACTIVE&limit=20']);
+      expect(apiRequests).toEqual(['http://127.0.0.1:4173/api/v1/bookings?scope=ACTIVE&limit=20', 'http://127.0.0.1:4173/api/v1/admin/dispatch/queue?limit=20']);
       expect(externalRequests).toEqual([]);
       expect(errors).toEqual([]);
     });

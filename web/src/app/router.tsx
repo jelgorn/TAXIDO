@@ -20,6 +20,7 @@ import { ProfilePage } from '../features/profile/ProfilePage';
 import { BookingProvider } from '../features/booking/BookingProvider';
 import { BookingDetailPage } from '../features/booking/BookingDetailPage';
 import { BookingListPage } from '../features/booking/BookingListPage';
+import { DispatchConsolePage } from '../features/dispatch/DispatchConsolePage';
 
 export function AppRoutes() {
   return <AuthProvider><BookingProvider><Routes>
@@ -44,7 +45,7 @@ export function AppRoutes() {
       </Route>
       <Route path="admin" element={<AdminLayout />}>
         <Route index element={<UnavailablePage title="Administráciu pripravujeme." description="Pracovná zóna bude dostupná iba oprávneným používateľom." />} />
-        <Route path="dispecing" element={<UnavailablePage title="Dispečing pripravujeme." description="Prevádzkový priestor pre dispečing zatiaľ nie je sprístupnený." />} />
+        <Route path="dispecing" element={<DispatchConsolePage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Route>

@@ -8,6 +8,13 @@ beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
 const respond = (value: unknown, status = 200) => fetchMock.mockResolvedValue(new Response(JSON.stringify(value), { status }));
 
 describe('HTTP boundary', () => {
+  it('exposes the successful wire status without changing the returned DTO', async () => {
+    respond({ created: true }, 201); const onStatus = vi.fn();
+    expect(await apiRequest('/admin/dispatch/offers', { method: 'POST', csrf, onStatus })).toEqual({ created: true });
+    expect(onStatus).toHaveBeenCalledExactlyOnceWith(201);
+    respond({ status: 403, code: 'FORBIDDEN', message: 'Forbidden' }, 403); onStatus.mockClear();
+    await expect(apiRequest('/admin/dispatch/queue', { onStatus })).rejects.toBeInstanceOf(ApiError); expect(onStatus).not.toHaveBeenCalled();
+  });
   it('prefixes reads, includes same-origin cookies, passes signal and omits empty content type', async () => {
     respond({ synthetic: true });
     const signal = new AbortController().signal;

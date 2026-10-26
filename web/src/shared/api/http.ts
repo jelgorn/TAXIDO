@@ -8,6 +8,7 @@ export type RequestOptions = {
   signal?: AbortSignal;
   csrf?: CsrfHeader;
   expectedStatus?: number;
+  onStatus?: (status: number) => void;
 };
 
 export class ApiError extends Error {
@@ -81,6 +82,7 @@ async function request<T>(path: string, options: RequestOptions, publicAuth: boo
     if (response.ok && options.expectedStatus !== undefined && response.status !== options.expectedStatus) {
       throw new TransportError('protocol', 'API vrátilo neočakávaný stav odpovede.');
     }
+    if (response.ok) options.onStatus?.(response.status);
     if (response.ok && (response.status === 204 || method === 'HEAD')) return undefined;
     const text = await response.text();
     let value: unknown;

@@ -12,6 +12,7 @@ function HistoryControls() {
 function renderRoute(path = '/', authenticated = false) {
   const fetchSpy = vi.fn(async (url: string) => {
     if (authenticated && url === '/api/v1/bookings?scope=ACTIVE&limit=20') return new Response(JSON.stringify({ items: [], nextCursor: null }));
+    if (authenticated && url === '/api/v1/admin/dispatch/queue?limit=20') return new Response(JSON.stringify({ items: [], nextCursor: null }));
     if (url.endsWith('/google')) return new Response(JSON.stringify({ enabled: false }));
     if (authenticated && url.endsWith('/methods')) return new Response(JSON.stringify({ password: true, google: false }));
     if (url.endsWith('/csrf')) {
@@ -33,7 +34,7 @@ describe('foundation navigation', () => {
     ['/prihlasenie', 'Ste prihlásený.'], ['/registracia', 'Vytvorte si účet.'], ['/overenie-emailu', 'Overte svoj e-mail'],
     ['/moje-jazdy', 'Moje jazdy'], ['/jazdy/synthetic-id', 'Detail jazdy'], ['/ucet', 'Váš účet'],
     ['/vodic', 'Vodičskú zónu pripravujeme.'], ['/vodic/ponuky', 'Ponuky jázd'], ['/vodic/aktivna-jazda', 'Aktívna jazda'],
-    ['/admin', 'Administráciu pripravujeme.'], ['/admin/dispecing', 'Dispečing pripravujeme.'],
+    ['/admin', 'Administráciu pripravujeme.'], ['/admin/dispecing', 'Dispečing'],
     ['/neexistuje', 'Stránku sme nenašli.'], ['/vodic/neexistuje', 'Stránku sme nenašli.'],
   ])('%s has one focused heading, title and only its documented read traffic', async (path, title) => {
     const fetchSpy = renderRoute(path, true);
@@ -42,7 +43,7 @@ describe('foundation navigation', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(document.title).toBe(`${title} · TAXIDO`);
-    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || (path === '/jazda' && url === '/map-config.json') || (path === '/moje-jazdy' && url === '/api/v1/bookings?scope=ACTIVE&limit=20'))).toBe(true);
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || (path === '/jazda' && url === '/map-config.json') || (path === '/moje-jazdy' && url === '/api/v1/bookings?scope=ACTIVE&limit=20') || (path === '/admin/dispecing' && url === '/api/v1/admin/dispatch/queue?limit=20'))).toBe(true);
   });
 
   it('CTA navigates to the route editor while quotes remain unavailable', async () => {
