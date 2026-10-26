@@ -185,7 +185,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I02, I04, I06.
 - **Acceptance criteria:** Dvojklik/timeout nevytvorí druhý booking; retry receipt je nasledovaný GET; 409 pri accept-vs-cancel obnoví stav; customer nemá start/complete ani rušenie ASSIGNED.
 - **Testy:** Browser contract flow, timeout po commite + rovnaký kľúč, reload URL, terminal polling stop, 404 own/foreign, cancel race; žiadne odhadnuté status prechody.
-- **Branch:** `codex/web-booking-lifecycle`.
+- **Stav I07:** Implementované na `dev`: explicitné CASH potvrdenie, account-bound pending recovery s rovnakým kľúčom, aktuálny GET detail, foreground polling a potvrdené zrušenie SEARCHING s reconciliáciou. [Kontrakty, testy a evidencia](web-booking-lifecycle.md). Backendová production logika a migrácie zostávajú nezmenené; zoznam jázd patrí do I08.
 
 ### I08 — Owner-scoped paginovaný booking zoznam pre recovery
 
@@ -386,7 +386,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - I05 — Editor pickup, stops a dropoff z mapových bodov (implementované na `dev`, pozri [výsledky](web-route-editor.md)).
 - I05.1 — Google Maps + Places na `dev` ([integrácia](google-maps-integration.md)).
 - I06 — Google Routes + Pricing a web quotes na `dev` ([integrácia](google-routes-pricing.md)).
-- I07 — Booking create, detail, polling a zrušenie SEARCHING (`codex/web-booking-lifecycle`).
+- I07 — Booking create, detail, polling a zrušenie SEARCHING na `dev` ([implementácia](web-booking-lifecycle.md)).
 - I08 — Owner-scoped paginovaný booking zoznam pre recovery (`codex/customer-booking-recovery-api`).
 - I09 — Web obnovenie objednávok po relogine/inom zariadení (`codex/web-booking-recovery`).
 - I10 — Pripraviť reálny routing, coverage a identity delivery pre pilot (`codex/pilot-api-configuration`).

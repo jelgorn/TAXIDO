@@ -160,7 +160,7 @@ Nad transportom `AuthSession.request` koordinuje obnovu pri 401, raz opakuje iba
 
 Vite dev `/api` proxy smeruje na backend default `http://127.0.0.1:8081`; nemení path ani cookie Domain. Používajte `127.0.0.1` konzistentne. Lokálny HTTP cookie režim zostáva zodpovednosťou existujúceho backend local/test profilu. Reálny cookie transport v I02 bol overený cez izolovaný HTTPS preview/proxy a Secure cookies. Produkcia vyžaduje rovnaký HTTPS origin: `/api/**` na backend a SPA fallback iba pre frontend routy. Vite preview nie je produkčný server a bežný preview nepripája backend API proxy.
 
-I02 implementuje `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/me`, koordinovaný refresh, logout a guards podľa serverových rolí. I03 dopĺňa registráciu a šesťmiestny serverový kód s resend; [kontrakt a lokálny Mailpit postup](../docs/product/web-registration.md). Business funkcie nie sú implementované. Pravidlá pre budúce account-scoped dáta sú v [I02 zázname](../docs/product/web-authentication.md).
+I02 implementuje `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/me`, koordinovaný refresh, logout a guards podľa serverových rolí. I03 dopĺňa registráciu a šesťmiestny serverový kód s resend; [kontrakt a lokálny Mailpit postup](../docs/product/web-registration.md). Pravidlá pre account-scoped dáta sú v [I02 zázname](../docs/product/web-authentication.md).
 
 I02.1 pridáva serverový Google OIDC a správu metód bez automatického spájania podľa e-mailu. [Google dokumentácia](../docs/product/google-authentication.md) obsahuje konfiguráciu, bezpečnostné pravidlá aj Console nastavenia. Voliteľné `TAXIDO_DEV_HTTPS_CERT` a `TAXIDO_DEV_HTTPS_KEY` sú cesty k lokálnemu certifikátu/private key pre HTTPS dev server na 127.0.0.1:5173 s rovnakou API proxy. Hodnoty Google client secret patria iba backendu. Bez backendovej konfigurácie Google tlačidlo nevznikne.
 
@@ -168,7 +168,11 @@ I02.1 pridáva serverový Google OIDC a správu metód bez automatického spája
 
 Google browser testy používajú výlučne [lokálny API stub](e2e/fixtures/README.md), bez platených požiadaviek. Výsledky nepredstavujú živý Google Maps E2E. Prevádzkový smoke s reálnym kľúčom a Map ID je samostatný krok podľa I05.1 dokumentácie.
 
-I06 štandardná browser sada používa aj syntetický quote DTO stub. Samostatný opt-in `playwright.quotes-real.config.ts` overuje reálny Spring HTTP + PostgreSQL + backend Google Routes HTTP adaptér voči lokálnemu stubu a izolovanej tarife. Vyžaduje explicitný test-only `GoogleRoutesBrowserFixture`; spustenie/cleanup sú v I06 dokumentácii. Ani tento E2E nie je živý Google smoke. Pri oboch sadách sa odmietajú Booking aj reálne Google požiadavky.
+I06 štandardná browser sada používa aj syntetický quote DTO stub. Samostatný opt-in `playwright.quotes-real.config.ts` overuje reálny Spring HTTP + PostgreSQL + backend Google Routes HTTP adaptér voči lokálnemu stubu a izolovanej tarife. Vyžaduje explicitný test-only `GoogleRoutesBrowserFixture`; spustenie/cleanup sú v I06 dokumentácii. Ani tento E2E nie je živý Google smoke. Samotné I06 scenáre odmietajú Booking aj reálne Google požiadavky.
+
+I07 prepája quote s vedomým CASH potvrdením, POST `/bookings`, vlastníckym detailom `/jazdy/:bookingId`, foreground GET pollingom a potvrdeným cancel iba zo SEARCHING. Create má stabilný UUID Idempotency-Key, synchrónny guard a minimálny account-bound sessionStorage pending záznam pre reload tej istej karty. Nejasný výsledok vyžaduje explicitné overenie pôvodným kľúčom; POST sa automaticky neopakuje. Historický receipt vždy nasleduje aktuálny GET. Pri logout/zmenenej identite sa recovery aj citlivý detail zneplatnia. `/moje-jazdy` zostáva placeholder pre I08.
+
+[I07 dokumentácia](../docs/product/web-booking-lifecycle.md) a [evidencia](../docs/product/web-booking-evidence/README.md) vysvetľujú kontrakt, polling/backoff, cancel race a hranice. Nová browser sada používa syntetický Booking kontrakt. `TAXIDO_REAL_BOOKINGS_E2E=yes npx playwright test --config playwright.bookings-real.config.ts` (v PowerShell nastavte env samostatne) rozširuje disposable I06 stack o skutočný profil, create/replay, DB dôkaz a cancel. Vyžaduje novú testovú DB a nepoužíva pracovné účty, produkčné ceny, platené Google ani Driver API.
 
 ```powershell
 npm ci

@@ -17,9 +17,11 @@ import { RequireRole } from '../features/auth/RequireRole';
 import { RegistrationPage } from '../pages/RegistrationPage';
 import { VerificationPage } from '../pages/VerificationPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
+import { BookingProvider } from '../features/booking/BookingProvider';
+import { BookingDetailPage } from '../features/booking/BookingDetailPage';
 
 export function AppRoutes() {
-  return <AuthProvider><Routes>
+  return <AuthProvider><BookingProvider><Routes>
     <Route element={<PublicLayout />}>
       <Route index element={<HomePage />} />
       <Route path="jazda" element={<RideShellPage />} />
@@ -31,7 +33,7 @@ export function AppRoutes() {
       <Route element={<CustomerLayout />}>
         <Route path="profil" element={<ProfilePage />} />
         <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
-        <Route path="jazdy/:bookingId" element={<UnavailablePage title="Detail jazdy" description="Detail objednávky bude dostupný jej oprávnenému používateľovi." />} />
+        <Route path="jazdy/:bookingId" element={<BookingDetailPage />} />
       </Route>
       <Route element={<RequireRole />}><Route path="ucet" element={<AccountPage />} /></Route>
       <Route path="vodic" element={<DriverLayout />}>
@@ -45,5 +47,5 @@ export function AppRoutes() {
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Route>
-  </Routes><RouteAnnouncer /></AuthProvider>;
+  </Routes><RouteAnnouncer /></BookingProvider></AuthProvider>;
 }

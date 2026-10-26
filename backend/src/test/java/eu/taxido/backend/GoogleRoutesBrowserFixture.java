@@ -70,7 +70,8 @@ public final class GoogleRoutesBrowserFixture {
                     var activate=HttpRequest.newBuilder(URI.create("http://127.0.0.1:18086/api/v1/admin/pricing/tariffs/"+id+"/activate")).header("Authorization","Bearer "+token).POST(HttpRequest.BodyPublishers.noBody()).build();
                     if(client.send(activate,HttpResponse.BodyHandlers.discarding()).statusCode()!=200) throw new IllegalStateException("Fixture tariff activation failed.");
                 }
-                Files.writeString(ready,mapper.writeValueAsString(Map.of("email",email,"password",password,"accountId",customer,"backend","http://127.0.0.1:18086")));
+                Files.writeString(ready,mapper.writeValueAsString(Map.of("email",email,"password",password,"accountId",customer,"backend","http://127.0.0.1:18086",
+                        "postgresContainerId",postgres.getContainerId(),"database",postgres.getDatabaseName())));
                 var stop=new CountDownLatch(1);Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
                 System.out.println("ISOLATED_I06_BROWSER_FIXTURE_READY");stop.await(Duration.ofMinutes(20).toMillis(),TimeUnit.MILLISECONDS);
                 Files.deleteIfExists(ready);Files.deleteIfExists(coverage);

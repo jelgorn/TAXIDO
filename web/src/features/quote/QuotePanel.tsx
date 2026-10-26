@@ -5,6 +5,7 @@ import { getProfile } from '../profile/api';
 import { toQuoteRequest, vehicleCategories, type RouteDraft } from '../route/draft';
 import { kilometres, money, quoteMessage, requestQuote, travelMinutes, validityTime, type QuoteView } from './api';
 import './quote.css';
+import { CashConfirmation } from '../booking/CashConfirmation';
 
 export function QuotePanel({ draft, revision, onQuote }: { draft: RouteDraft; revision: RefObject<number>; onQuote: (id: string | null) => void }) {
   const { session, status, identity } = useAuth();
@@ -64,9 +65,10 @@ export function QuotePanel({ draft, revision, onQuote }: { draft: RouteDraft; re
         <button type="button" className="text-button" disabled={busy} onClick={() => { void obtain(quote.quoteId); }}>Overiť ponuku</button>
       </>}
       <p className="field-hint">Trvanie je odhad cestovania, nie čas príjazdu vodiča. Ponuka nepotvrdzuje dostupnosť auta.</p>
-      {profile === 'missing' && <p className="field-hint">Cenová ponuka nevyžaduje zákaznícky profil. Pred budúcou objednávkou <Link className="text-link" to="/profil">doplňte zákaznícky profil</Link>.</p>}
-      {profile === 'unavailable' && <p className="field-hint">Stav profilu sa nepodarilo overiť. Pred budúcou objednávkou <Link className="text-link" to="/profil">skontrolujte profil</Link>.</p>}
+      {profile === 'missing' && <p className="field-hint">Cenová ponuka nevyžaduje zákaznícky profil. Pred objednávkou <Link className="text-link" to="/profil">doplňte zákaznícky profil</Link>.</p>}
+      {profile === 'unavailable' && <p className="field-hint">Stav profilu sa nepodarilo overiť. Pred objednávkou <Link className="text-link" to="/profil">skontrolujte profil</Link>.</p>}
     </div>}
-    <p className="field-hint">Objednávanie jazdy zatiaľ nie je spustené. Zmena trasy alebo kategórie zruší cenovú ponuku.</p>
+    {quote && !expired && profile === 'ready' && customer && <CashConfirmation quote={quote} draft={draft} revision={revision} />}
+    <p className="field-hint">Zmena trasy alebo kategórie zruší cenovú ponuku.</p>
   </section>;
 }
