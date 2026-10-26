@@ -4,6 +4,8 @@ Dátum: 25. 10. 2026. Auditovaný nový HEAD: `c76e55e3a1b39ecafd44760aac2b6f29b
 
 Aktualizácia I03 nad `1e6e01c`: registrácia/overenie/resend majú nižšie uvedený nový serverový kódový kontrakt a V22. Historické počty auditu na konci nie sú výsledkom aktuálnych testov; tie uvádza [web-registration.md](web-registration.md). Google OIDC zostáva podľa [I02.1](google-authentication.md).
 
+Aktualizácia I08 nad `27f8248`: owner-scoped Discovery API už existuje. [Kontrakt a overenie](customer-booking-list-api.md) dopĺňajú ACTIVE/HISTORY keyset list; klientská obnova a `/moje-jazdy` zostávajú pre I09. Historické počty pôvodného auditu sa nemenia.
+
 ## Rozhodnutie
 
 **Customer web sa dá začať dnes:** identity, základný profil, quote, booking, detail/polling známeho ID a zrušenie SEARCHING majú použiteľné HTTP kontrakty. Pred úplným samostatným pilotom treba doplniť obnovu customer objednávok medzi zariadeniami a prevádzkové routing/email nastavenie.
@@ -36,6 +38,7 @@ Všetky cesty sú presné existujúce mapovania. `/api/v1/auth/*` je mobilný/pu
 | A17 | POST /api/v1/bookings | quoteId, paymentMethod=CASH; práve jeden Idempotency-Key; 201 aj pri zhodnom retry receipte | [controller][N09], [služba][N31] | Nie |
 | A18 | GET /api/v1/bookings/{id} | iba vlastná objednávka, vrátane terminálnej; neznáme/cudzie ID → 404 | [controller][N09], [DTO][N10] | Nie pre známe ID |
 | A19 | POST /api/v1/bookings/{id}/cancel | prázdne telo alebo {}; SEARCHING → CANCELLED; opakované vlastné CANCELLED je stabilné; iný stav → 409 | [controller][N09], [state machine][N11] | Nie pre rozsah SEARCHING |
+| A39 | GET /api/v1/bookings | I08: scope ACTIVE (default)/HISTORY, limit 1–50 (default 20), voliteľný opaque cursor; `{items,nextCursor}`, vlastný aktuálny kompaktný BookingListItem, bez kontaktov/GPS | [I08 kontrakt](customer-booking-list-api.md), [controller][N09] | Server implementovaný; I09 frontend nadväzuje |
 
 ### Cookie/CSRF sekvencia, ktorá musí byť implementovaná presne
 
@@ -115,7 +118,7 @@ Driver a vehicle potrebujú zhodnú aktívnu fleet **alebo môžu byť obaja nez
 
 ## Medzery: blocker alebo odložiteľná funkcia
 
-Nasledujúce položky sú **návrhy budúcej práce**, nie existujúce endpointy. Nové URI/DTO sa majú schváliť v príslušnom malom Issue; tam, kde ekvivalent existuje, sa má znovu použiť.
+Nasledujúce položky rozlišujú **návrhy budúcej práce** a výslovne označené vyriešené medzery. Nové URI/DTO sa majú schváliť v príslušnom malom Issue; tam, kde ekvivalent existuje, sa má znovu použiť.
 
 | Gap | Čo existuje | Čo presne chýba / minimálny zásah | Dopad |
 |---|---|---|---|
@@ -124,7 +127,7 @@ Nasledujúce položky sú **návrhy budúcej práce**, nie existujúce endpointy
 | G03 Operátorská queue/kandidáti | ADMIN booking detail, fleet scoped vodiči/autá, známe ID | Bounded/filterovaný read model SEARCHING bookings a aktuálne eligible kandidáti; scope/PII minimalizácia; finálne eligibility vždy znova vo command transakcii | P0 pre použiteľný manuálny dispatch; samotné pole UUID nie je produktový dispečing |
 | G04 Reálny routing a coverage | Hotový OsrmRoutingProvider, PilotCoverage a quote endpoint | Schválený provider, address allowlist, reálna coverage konfigurácia, tarifa a outage postup; neprepisovať routing adaptér ani nevytvárať druhý quote endpoint | P0 pre reálnu cenu/jazdu; konfiguračná/prevádzková brána |
 | G05 Address search/reverse | Súradnice v QuoteRequest | Provider rozhodnutie + bezpečný kontrakt/proxy pre vyhľadávanie a reverse, kvóty a atribúcia. M1 interný rez môže začať mapovým výberom bodov | P0 pre všeobecný adresný customer UX; nie blocker začatia implementácie |
-| G06 Customer discovery/history | Owner-scoped GET booking/{id} | Jeden paginovaný owner list s filtrom aktívnych/terminálnych, stabilným triedením; môže pokryť recovery aj históriu, netreba dva duplicitné discovery endpointy | P0 pre M1 samostatný pilot/relogin/iné zariadenie; plné historické filtre P2 |
+| G06 Customer discovery/history | I08: GET /bookings so scope ACTIVE/HISTORY, bounded keyset, owner z identity; zachovaný GET booking/{id} | Backend medzera vyriešená [I08](customer-booking-list-api.md); I09 pripojí zoznam, cursor a obnovenie prvej stránky po zmene, bez lokálnej autority vlastníctva | I09 frontend zostáva P0 pre M1 relogin/iné zariadenie; plné historické filtre P2 |
 | G07 Údaje potrebné pri vyzdvihnutí | Customer DTO bez assigned driver/car; driver DTO iba body | Minimálny owner-scoped assigned driver/vehicle read model po pridelení a minimálny customer contact po prijatí; žiadna presná poloha pred oprávnením | P0 pred nesprevádzaným vyzdvihnutím; interný dohliadaný tok môže operátor overiť mimo UI |
 | G08 Foreground stav | GET booking, offers, active-booking | Žiadny chýbajúci backend kontrakt: klient môže periodicky čítať s backoffom, ručným refresh a revalidáciou po reconnect/resume | M1/M2 frontend práca; SSE/WebSocket nie je blocker |
 | G09 GPS tracking | Iba route body, bez ingest/stream | Autorizovaný ingest a owner read, freshness/accuracy/TTL/retention a permission UX; verejné share tokeny len osobitne | M4; prevádzkový blocker iba ak schválený pilot vyžaduje live GPS |

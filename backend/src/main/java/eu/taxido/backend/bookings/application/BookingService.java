@@ -69,6 +69,14 @@ public class BookingService {
         UUID owner=customers.currentAccountId();
         return repository.own(id,owner).map(this::view).orElseThrow(()->new BookingException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Booking was not found."));
     }
+    public BookingListPage list(BookingListQuery query) {
+        UUID owner=customers.currentAccountId();
+        var rows=repository.listOwn(owner,query);
+        boolean more=rows.size()>query.limit();
+        var items=rows.subList(0,Math.min(rows.size(),query.limit()));
+        var last=items.isEmpty()?null:items.getLast();
+        return new BookingListPage(items,more?new BookingListQuery.Cursor(last.createdAt(),last.bookingId()).encode():null);
+    }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView cancel(UUID id) {
         UUID owner=customers.lockCurrentAccountForBooking();

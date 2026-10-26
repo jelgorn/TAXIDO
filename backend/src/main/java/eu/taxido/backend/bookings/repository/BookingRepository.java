@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingView;
+import eu.taxido.backend.bookings.application.BookingListItem;
+import eu.taxido.backend.bookings.application.BookingListQuery;
 import eu.taxido.backend.bookings.domain.Booking;
 import eu.taxido.backend.bookings.domain.BookingPriceSnapshot;
 import eu.taxido.backend.bookings.domain.BookingStatus;
@@ -28,6 +30,21 @@ public class BookingRepository {
     }
     public boolean quoteUsed(UUID quote) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.booking WHERE quote_id=?)",Boolean.class,quote));
+    }
+    public List<BookingListItem> listOwn(UUID owner,BookingListQuery query) {
+        String states=switch(query.scope()) {
+            case ACTIVE->"'SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS'";
+            case HISTORY->"'COMPLETED','CANCELLED','EXPIRED','ABORTED'";
+        };
+        String sql="SELECT id,quote_id,status,created_at,payment_method,vehicle_category,currency,gross_total FROM taxido.booking "
+                +"WHERE owner_account_id=? AND status IN ("+states+")";
+        var args=new java.util.ArrayList<Object>();args.add(owner);
+        if(query.cursor()!=null) {
+            sql+=" AND (created_at,id)<(?,?)";args.add(Timestamp.from(query.cursor().createdAt()));args.add(query.cursor().bookingId());
+        }
+        sql+=" ORDER BY created_at DESC,id DESC LIMIT ?";args.add(query.limit()+1);
+        return jdbc.query(sql,(rs,row)->new BookingListItem(rs.getObject("id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
+                rs.getTimestamp("created_at").toInstant(),rs.getString("payment_method"),rs.getString("vehicle_category"),rs.getString("currency"),rs.getBigDecimal("gross_total")),args.toArray());
     }
     public void insert(Booking b) {
         var price=b.price();

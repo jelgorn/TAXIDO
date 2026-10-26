@@ -1444,6 +1444,16 @@ procesov alebo dočasných PostgreSQL/Ryuk kontajnerov. Nové testové owner spo
 Log: `target/ride-recovery-verify.log`; dôkazy: `target/ride-recovery-verification.json`,
 `target/ride-recovery-process-check.json`. Bez Git commitu, produkčnej migrácie alebo zmien legacy/React/Android.
 
+## I08 — Customer Booking Discovery API
+
+`GET /api/v1/bookings?scope=ACTIVE&limit=20&cursor=<nextCursor>` poskytuje jediný CUSTOMER owner-scoped list. `scope` je ACTIVE (default: SEARCHING/ASSIGNED/ARRIVED/IN_PROGRESS) alebo HISTORY (COMPLETED/CANCELLED/EXPIRED/ABORTED). WAITING_PAYMENT je vylúčený. Limit default 20, rozsah 1–50; cursor je voliteľný na prvej stránke, striktne validovaný opaque URL-safe token. Neznáme/duplicitné parametre sú 400 INVALID_REQUEST.
+
+Envelope `{items,nextCursor}` obsahuje iba bookingId, quoteId, status, createdAt, paymentMethod, vehicleCategory, currency, grossTotal; posledná stránka má explicitný nextCursor null. Bez kontaktov, GPS, quote JSON, audit/billing a driver údajov. SQL vždy filtruje aktuálny overený ownerAccountId a číta iba limit + 1 riadkov podľa created_at DESC/id DESC. Používa existujúci booking_owner_created_idx, bez novej migrácie. Read-only browsing nemení stav ani nevyvoláva expiráciu.
+
+Cookie aj Bearer používajú existujúce živé identity pravidlá; DRIVER/ADMIN bez CUSTOMER prístup nemajú. GET nepridáva CSRF výnimku a všetky odpovede majú no-store. [Presný kontrakt, konzistencia stránok, indexový plán a testy](../docs/product/customer-booking-list-api.md). I09 UI sa v tejto etape nepridáva.
+
+Nové `BookingListQueryTest` a `BookingListIntegrationTest` používajú PostgreSQL Testcontainers a skutočný Spring HTTP vrátane A/B cookie loginov/Bearer. Syntetické historické fixtures prejdú migráciami bez vypínania invariantov. Routing je DISABLED, pracovná DB a platené Google sa nepoužívajú. Cielená sada: `sh mvnw -B -ntp -Dtest=BookingListQueryTest,BookingListIntegrationTest test`; úplná validačná sada: `sh mvnw -B -ntp verify` bez skip flagov.
+
 ## Windows: chyba Java NIO loopback socketu
 
 Ak Tomcat alebo JDK HttpClient pri štarte hlási `Unable to establish loopback connection` /

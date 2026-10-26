@@ -361,9 +361,18 @@ class IdentityIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/v1/admin/accounts", "/api/v1/driver/me", "/api/v1/bookings", "/actuator/env"})
-    void customerCannotUsePrivilegedOrUnimplementedApi(String path) throws Exception {
+    void customerApiAccessMatchesRoleAndImplementedEndpoints(String path) throws Exception {
         verifiedAccount("rbac@example.test");
-        assertThat(request("GET", path, null, accessToken("rbac@example.test")).statusCode()).isEqualTo(403);
+        var response = request("GET", path, null, accessToken("rbac@example.test"));
+        if (path.equals("/api/v1/bookings")) {
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("cache-control")).contains("no-store");
+            assertThat(tree(response).get("items").isArray()).isTrue();
+            assertThat(tree(response).get("items").size()).isZero();
+            assertThat(tree(response).get("nextCursor").isNull()).isTrue();
+        } else {
+            assertThat(response.statusCode()).isEqualTo(403);
+        }
     }
 
     @Test

@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-26",
+  "baseCommit": "27f8248",
+  "targetedNewTests": 52,
+  "targetedWithIdentity": 96,
+  "mavenVerify": {
+    "tests": 1520,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "suites": 39
+  },
+  "verifyDuration": "11:54",
+  "result": "BUILD SUCCESS",
+  "httpE2E": {
+    "test": "isolatedRealHttpLoginsCookieAndBearerDiscoverOnlyTheirOwnCurrentBookings",
+    "result": "PASS",
+    "durationSeconds": "0.503",
+    "database": "disposable PostgreSQL 17.11",
+    "routing": "DISABLED"
+  },
+  "migrationAdded": false,
+  "existingIndex": "booking_owner_created_idx",
+  "jarSha256": "7cb138781fcffe72e4b9cafa996d93c0799b537c547086fb69e90e2133ffa9f9"
+}

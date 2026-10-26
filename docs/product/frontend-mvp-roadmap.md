@@ -191,11 +191,11 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 - **Priorita / fáza:** P0 / M1 pilot.
 - **Cieľ a scope:** Doplniť jeden bounded list s aktívnym/terminálnym filtrom a stabilným triedením; exact URI/DTO odsúhlasiť v tomto Issue. Pokryť viac súčasných aktívnych bookingov aj históriu bez faktúrového JOIN.
-- **Dotknuté časti:** backend/bookings API/application/repository; prípadná nová migrácia až od V21, iba ak nutná.
+- **Dotknuté časti:** backend/bookings API/application/repository; prípadná nová migrácia až od V23, iba ak nutná.
 - **Závislosti:** Existujúce BookingService/ownership pravidlá.
 - **Acceptance criteria:** Žiadne customerId zo vstupu neurčuje ownera; cudzie/cancelled/expired/completed výsledky sú korektne filtrované; limit a konzistentné poradie pre rovnaký timestamp. Nevytvoriť druhý duplicitný active endpoint.
 - **Testy:** HTTP ownership/session revoke, page bounds, stable pagination, viac aktívnych/žiadne aktívne, terminálne bez faktúry; existujúce lifecycle sady.
-- **Branch:** `codex/customer-booking-recovery-api`.
+- **Stav I08:** Implementované na `dev`: GET `/api/v1/bookings`, scope ACTIVE/HISTORY, limit default 20/max 50, opaque keyset cursor, aktuálny owner-scoped kompaktný read model. Existujúci index postačuje, bez migrácie. [Kontrakt, indexové rozhodnutie a testy](customer-booking-list-api.md). I09 React UI zostáva ďalšou etapou.
 
 ### I09 — Web obnovenie objednávok po relogine/inom zariadení
 
@@ -387,7 +387,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - I05.1 — Google Maps + Places na `dev` ([integrácia](google-maps-integration.md)).
 - I06 — Google Routes + Pricing a web quotes na `dev` ([integrácia](google-routes-pricing.md)).
 - I07 — Booking create, detail, polling a zrušenie SEARCHING na `dev` ([implementácia](web-booking-lifecycle.md)).
-- I08 — Owner-scoped paginovaný booking zoznam pre recovery (`codex/customer-booking-recovery-api`).
+- I08 — Owner-scoped paginovaný booking zoznam pre recovery na `dev` ([API](customer-booking-list-api.md)).
 - I09 — Web obnovenie objednávok po relogine/inom zariadení (`codex/web-booking-recovery`).
 - I10 — Pripraviť reálny routing, coverage a identity delivery pre pilot (`codex/pilot-api-configuration`).
 
