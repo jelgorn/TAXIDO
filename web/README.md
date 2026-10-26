@@ -1,6 +1,8 @@
 # TAXIDO web
 
-React web pre pripravovanú službu. Cookie autentifikáciu, registráciu a profil dopĺňa na `/jazda` funkčný RouteDraft editor, jednorazová geolokácia a konfigurovateľné Google Maps + Places. Cena a objednávanie zostávajú neaktívne. Fonty sú lokálne.
+React web pre pripravovanú službu. Cookie autentifikáciu, registráciu a profil dopĺňa na `/jazda` RouteDraft editor, jednorazová geolokácia a konfigurovateľné Google Maps + Places. Prihlásený CUSTOMER si môže explicitne vyžiadať serverový quote; bežný backend bez schváleného routingu/pokrytia/tarify cenu nevytvorí. Objednávanie zostáva neaktívne. Fonty sú lokálne.
+
+I06: [Google Routes + Pricing + web quotes](../docs/product/google-routes-pricing.md), [testy, desktop/mobile screenshoty a stav reálneho Spring/browser E2E](../docs/product/google-routes-evidence/README.md). Web nikdy neobsahuje serverový Routes API key ani cenový výpočet. `AuthSession.request` zabezpečuje CSRF/session; POST quote sa automaticky neopakuje.
 
 I05.1: [Google Maps + Places, EHP hranice a Google Cloud nastavenia](../docs/product/google-maps-integration.md), [desktop/mobile light/dark screenshoty s lokálnym API stubom](../docs/product/google-maps-evidence/README.md). MapLibre, jeho worker, CSS aj OSM fallback boli odstránené. `public/map-config.json` je predvolene vypnutý; bez platnej konfigurácie sa Google skripty nenačítajú a súradnicový editor zostáva použiteľný.
 
@@ -114,7 +116,7 @@ web/
 | Cesty | Implementovaný obsah |
 |---|---|
 | `/` | Dvojkolónový hero, plánovaný postup, informácie o objednávaní, vodičská sekcia |
-| `/jazda` | RouteDraft, pickup/dropoff/najviac 8 stops, kategória, súradnice/GPS, konfigurovateľné Google Maps a Places; cena/booking neaktívne |
+| `/jazda` | RouteDraft, pickup/dropoff/najviac 8 stops, kategória, súradnice/GPS, Google Maps/Places; CUSTOMER serverový quote, explicitné GET overenie a expiresAt; booking neaktívny |
 | `/pre-vodicov` | Informácie o pripravovanej vodičskej zóne, bez náborového formulára |
 | `/ako-to-funguje` | Plánovaná trasa → cena → výslovné potvrdenie |
 | `/prihlasenie` | Heslový login a nakonfigurovaný Google OIDC; po serverovom overení účet, role odkazy a logout |
@@ -165,6 +167,8 @@ I02.1 pridáva serverový Google OIDC a správu metód bez automatického spája
 ## Overenie
 
 Google browser testy používajú výlučne [lokálny API stub](e2e/fixtures/README.md), bez platených požiadaviek. Výsledky nepredstavujú živý Google Maps E2E. Prevádzkový smoke s reálnym kľúčom a Map ID je samostatný krok podľa I05.1 dokumentácie.
+
+I06 štandardná browser sada používa aj syntetický quote DTO stub. Samostatný opt-in `playwright.quotes-real.config.ts` overuje reálny Spring HTTP + PostgreSQL + backend Google Routes HTTP adaptér voči lokálnemu stubu a izolovanej tarife. Vyžaduje explicitný test-only `GoogleRoutesBrowserFixture`; spustenie/cleanup sú v I06 dokumentácii. Ani tento E2E nie je živý Google smoke. Pri oboch sadách sa odmietajú Booking aj reálne Google požiadavky.
 
 ```powershell
 npm ci

@@ -3,6 +3,7 @@ import { newDraft, pointInput, routeEntries, toQuoteRequest, updateDraft, valida
 import { RouteMap } from './RouteMap';
 import { PlaceSearch } from './PlaceSearch';
 import { useGoogleMaps } from './useGoogleMaps';
+import { QuotePanel } from '../quote/QuotePanel';
 import './route.css';
 
 export function RouteEditor() {
@@ -14,11 +15,13 @@ export function RouteEditor() {
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoMessage, setGeoMessage] = useState('');
   const geoRequest = useRef(0);
+  const draftRevision = useRef(0);
   const form = useRef<HTMLFormElement>(null);
   const entries = routeEntries(draft), errors = validateDraft(draft), quoteRequest = toQuoteRequest(draft);
   useEffect(() => () => { geoRequest.current++; }, []);
 
   function change(action: DraftAction) {
+    draftRevision.current++;
     geoRequest.current++; setGeoBusy(false); setGeoMessage(''); setSearching(null); dispatch(action);
   }
   function choose(id: PointId) { geoRequest.current++; setGeoBusy(false); setGeoMessage(''); setSearching(null); setActive(id); }
@@ -95,8 +98,7 @@ export function RouteEditor() {
         <fieldset className="vehicle-categories"><legend>Kategória vozidla</legend><div className="category-options">{Object.entries(vehicleCategories).map(([value, label]) => <label key={value} className="category-option"><input type="radio" name="vehicleCategory" value={value} checked={draft.vehicleCategory === value} onChange={() => change({ type: 'category', value: value as keyof typeof vehicleCategories })} /><span>{label}</span></label>)}</div></fieldset>
         <div className="route-review-actions"><button type="submit" className="action action-secondary">Skontrolovať trasu</button><button className="text-button" type="button" onClick={() => { change({ type: 'reset' }); setActive('pickup'); setChecked(false); }}>Vymazať trasu</button></div>
         {checked && <div className="route-summary" role="status">{quoteRequest ? <><strong>Návrh trasy je pripravený.</strong><p>{draft.stops.length} zastávok · {vehicleCategories[draft.vehicleCategory]}</p><p>Body a kategóriu môžete ďalej meniť. Jazda ešte nie je objednaná.</p></> : <p>Skontrolujte označené body trasy.</p>}</div>}
-        <button type="button" className="action price-button" disabled aria-describedby="price-help">Zistiť cenu <span aria-hidden="true">→</span></button>
-        <p className="field-note field-hint" id="price-help">Cenové ponuky pripravujeme v ďalšom kroku. Online objednávanie zatiaľ nie je spustené.</p>
+        <QuotePanel key={draftRevision.current} draft={draft} revision={draftRevision} onQuote={id => dispatch({ type: 'quote', id })} />
       </form>
     </section>
     <RouteMap draft={draft} active={active} onActive={choose} onPoint={place} runtime={runtime} retry={retry} />

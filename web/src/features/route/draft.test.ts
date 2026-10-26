@@ -83,6 +83,8 @@ it.each(Object.keys(vehicleCategories))('maps the exact backend category %s and 
 
 it('invalidates the quote on route changes and resets all positions/category/reference', () => {
   const original = { ...complete(), quoteId: 'previous-reference' };
+  expect(updateDraft(complete(), { type: 'quote', id: 'server-reference' }).quoteId).toBe('server-reference');
+  expect(updateDraft(newDraft(), { type: 'quote', id: 'server-reference' }).quoteId).toBeNull();
   const cleared = updateDraft(original, { type: 'clear', id: 'pickup' });
   expect(cleared.pickup).toEqual({ latitude: '', longitude: '' }); expect(cleared.quoteId).toBeNull(); expect(toQuoteRequest(cleared)).toBeNull();
   expect(updateDraft(original, { type: 'coordinate', id: 'pickup', axis: 'latitude', value: '48.2' }).quoteId).toBeNull();

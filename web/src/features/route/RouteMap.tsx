@@ -92,6 +92,6 @@ export function RouteMap({ draft, active, onActive, onPoint, runtime, retry }: P
     {status === 'loading' && <p className="map-note" role="status">Načítavame Google mapu a adresné vyhľadávanie…</p>}
     {status === 'missing' && <p className="map-note" role="status">Google mapa a adresné vyhľadávanie nie sú nakonfigurované. Trasu môžete zostaviť zadaním súradníc.</p>}
     {status === 'error' && <div className="map-failure"><p role="alert">Google mapa nie je dostupná. Overte pripojenie, oprávnenia a kvóty. Pokračujte ručným zadaním súradníc.</p><button type="button" className="text-button" onClick={() => { setMapState('loading'); retry(); }}>Znovu načítať mapu</button></div>}
-    <p className="map-note">Zobrazené značky sú body vášho návrhu. Cestná trasa, cena ani dostupnosť vozidiel zatiaľ nie sú vypočítané.</p>
+    <p className="map-note">Mapa zobrazuje body návrhu, nie priebeh cestnej trasy. Cenu a cestné metriky poskytuje samostatná serverová ponuka; dostupnosť auta nepotvrdzuje.</p>
   </section>;
 }

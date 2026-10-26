@@ -174,7 +174,8 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I02, I04, I05.1; I10 pre coverage a reálne prevádzkové nastavenia.
 - **Acceptance criteria:** UI zobrazuje iba response; stará pomalá odpoveď neprepíše novší route draft; QUOTE_EXPIRED/TARIFF_UNAVAILABLE/coverage/provider chyba má samostatný použiteľný stav.
 - **Testy:** Request DTO/response mapping, out-of-order replies, expiry, 422/429/503 a neplatná tarifa; izolovaný backend/Google Routes stub, regresia existujúceho OSRM adaptéra.
-- **Branch:** `codex/web-price-quote`.
+- **Vetva realizácie:** `dev`, bez nového worktree podľa novšieho zadania.
+- **Stav I06:** Google Routes adaptér, explicitný výber providerov, zachovaný serverový PriceCalculator/PilotCoverage a webový POST/GET quote lifecycle. Default routing je DISABLED; bez schválených údajov nevzniká cena. [Implementácia, konfigurácia, výsledky a E2E hranice](google-routes-pricing.md). Booking/Payments zostávajú mimo tejto etapy.
 
 ### I07 — Booking create, detail, polling a zrušenie SEARCHING
 
@@ -384,7 +385,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - I04 — Customer profil cez /me (`codex/web-customer-profile`).
 - I05 — Editor pickup, stops a dropoff z mapových bodov (implementované na `dev`, pozri [výsledky](web-route-editor.md)).
 - I05.1 — Google Maps + Places na `dev` ([integrácia](google-maps-integration.md)).
-- I06 — Google Routes + Pricing a potvrdenie ceny (`codex/web-price-quote`).
+- I06 — Google Routes + Pricing a web quotes na `dev` ([integrácia](google-routes-pricing.md)).
 - I07 — Booking create, detail, polling a zrušenie SEARCHING (`codex/web-booking-lifecycle`).
 - I08 — Owner-scoped paginovaný booking zoznam pre recovery (`codex/customer-booking-recovery-api`).
 - I09 — Web obnovenie objednávok po relogine/inom zariadení (`codex/web-booking-recovery`).

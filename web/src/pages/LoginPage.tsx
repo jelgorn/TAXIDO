@@ -40,7 +40,7 @@ export function LoginPage() {
 
   if (status === 'authenticated' && identity) {
     const from: unknown = location.state?.from;
-    if (typeof from === 'string' && /^\/(?:ucet|profil|moje-jazdy|jazdy\/[A-Za-z0-9_-]+|vodic(?:\/(?:ponuky|aktivna-jazda))?|admin(?:\/dispecing)?)$/.test(from)) {
+    if (typeof from === 'string' && /^\/(?:jazda|ucet|profil|moje-jazdy|jazdy\/[A-Za-z0-9_-]+|vodic(?:\/(?:ponuky|aktivna-jazda))?|admin(?:\/dispecing)?)$/.test(from)) {
       return <Navigate to={from} replace />;
     }
     return <div className="container auth-page"><section className="auth-panel">

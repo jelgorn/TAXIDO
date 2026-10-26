@@ -100,6 +100,7 @@ class BackendDemoIntegrationTest {
         registry.add("taxido.dispatch.offers.ttl",()->"PT2M");
         registry.add("taxido.bookings.search.enabled",()->true);
         registry.add("taxido.bookings.search.timeout",()->"PT10M");
+        registry.add("taxido.pricing.routing.provider",()->"OSRM");
         registry.add("taxido.pricing.osrm.enabled",()->true);
         registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
         registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");

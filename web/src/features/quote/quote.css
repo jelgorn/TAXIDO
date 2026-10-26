@@ -1,0 +1,14 @@
+.quote-panel { margin-top: var(--space-5); border-top: 1px solid var(--color-divider); padding-top: var(--space-4); }
+.quote-panel h2 { margin-bottom: var(--space-3); }
+.quote-panel .price-button { margin-top: var(--space-3); }
+.quote-panel > .text-link { display: inline-flex; align-items: center; min-height: var(--touch-target); margin-block: var(--space-2); }
+.quote-panel > .field-hint { margin-top: var(--space-3); }
+.quote-result { margin-top: var(--space-5); padding: var(--space-4); border-left: 3px solid var(--brand-coral); background: var(--color-surface-subtle); }
+.quote-total { font-size: var(--text-h2); font-weight: var(--weight-heading); line-height: 1.25; }
+.quote-total span { font-size: var(--text-small); font-weight: var(--weight-body); }
+.quote-details { margin-block: var(--space-4); }
+.quote-details > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-3); padding-block: var(--space-2); border-bottom: 1px solid var(--color-divider); }
+.quote-details dt { font-size: var(--text-small); color: var(--color-text-muted); }
+.quote-details dd { margin: 0; font-size: var(--text-small); font-weight: var(--weight-strong); }
+.quote-result .field-hint { margin-top: var(--space-3); }
+.quote-result .text-link { display: inline; }

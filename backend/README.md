@@ -802,10 +802,11 @@ Outside km sadzba sa aplikuje na celú trasu pri odlišných serverom overených
 Tarifná priorita: schválená platná regionálna verzia pre presnú kategóriu, potom explicitný globálny default
 rovnakej kategórie. Žiadny fallback na inú kategóriu, cudzí driver/fleet cenník alebo vymyslenú sadzbu.
 
-**Nie je vytvorená žiadna pilotná/produkčná tarifa a reálny OSRM endpoint nie je aktivovaný.** HTTP adaptér
-je implementovaný v 3A.1, ale pri bežnom štarte je vypnutý: 503 ROUTING_UNAVAILABLE bez falošnej ceny.
-Testy používajú izolované tarify, deterministický routing alebo lokálny OSRM HTTP mock.
-Pred reálnym používaním treba schváliť sadzby/pokrytie a nakonfigurovať vlastnú dôveryhodnú OSRM inštanciu.
+**Nie je vytvorená žiadna pilotná/produkčná tarifa a reálny Google Routes endpoint nie je aktivovaný.**
+I06 pridáva Google Routes + webové quotes; default `TAXIDO_ROUTING_PROVIDER=DISABLED` vracia
+503 ROUTING_UNAVAILABLE bez falošnej ceny. Google ani explicitný OSRM nemajú automatický fallback.
+Testy používajú izolované tarify a lokálne HTTP stuby. Pred reálnym používaním treba schváliť
+sadzby/pokrytie a nakonfigurovať samostatný obmedzený serverový Google Routes key.
 
 | Endpoint | Kontrakt |
 |---|---|
@@ -854,7 +855,41 @@ Booking úzke QuoteService.lockForBookingCreation rozhranie, v rovnakej transakc
 a vynucuje FK + UNIQUE booking.quote_id. Quote nemá used príznak ani UPDATE oprávnenie.
 Rozdiely web/API legacy a staticky odvodené regresie sú v [Pricing reporte](../docs/migration/pricing-implementation.md).
 
-## OSRM a príprava pilotných taríf (etapa 3A.1)
+## Google Routes a explicitný výber routingu (I06)
+
+Aktuálny postup, validácia odpovede, bezpečnostné/EHP hranice, web a testy:
+[google-routes-pricing.md](../docs/product/google-routes-pricing.md).
+
+`TAXIDO_ROUTING_PROVIDER` povoľuje iba **DISABLED** (default), **GOOGLE** alebo **OSRM**.
+V bežnej konfigurácii vzniká jediný RoutingProvider. OSRM je iba explicitný kompatibilný režim;
+chyba Google nikdy neaktivuje OSRM, Haversine ani syntetickú cenu. PriceCalculator, schválené
+tarifné verzie, krátka quote transakcia a historické immutable snapshoty zostávajú zachované.
+
+Ak Docker Desktop na Windows zlyhá pri repackage `.jar.original` na bind mounte, použite
+[zdokumentovaný verify s dočasným Linux target volume](../docs/product/google-routes-pricing.md).
+Rovnaký checkout a všetky testy zostávajú; výstupný adresár sa izoluje bez zmeny POM alebo skip flagov.
+
+| Premenná | Default / pravidlo |
+|---|---|
+| TAXIDO_GOOGLE_ROUTES_API_KEY | Prázdny; povinný pri GOOGLE. Samostatný serverový key s Routes API a IP/egress restrictions; nikdy nie browser/OAuth key |
+| TAXIDO_GOOGLE_ROUTES_ENDPOINT | `https://routes.googleapis.com/directions/v2:computeRoutes`; produkčne povolená iba táto presná HTTPS URL |
+| TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE | Schválený serverový PilotCoverage JSON; prázdna template neumožní aktiváciu |
+| TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST | false; true iba s explicitným `test` alebo `routes-stub` Spring profilom a presným loopback stub endpointom |
+| TAXIDO_GOOGLE_ROUTES_CONNECT_TIMEOUT | PT1S; 50 ms–5 s |
+| TAXIDO_GOOGLE_ROUTES_RESPONSE_TIMEOUT | PT3S; aspoň connect timeout, najviac 10 s, celé telo |
+| TAXIDO_GOOGLE_ROUTES_RETRIES | 1; rozsah 0–1, iba transport/timeout alebo 502/503/504, 50 ms pauza; nikdy 429/4xx/invalid response |
+| TAXIDO_GOOGLE_ROUTES_MAX_RESPONSE_BYTES | 262144; rozsah 1024–1048576, kontrolovaný aj pri streamovaní |
+| TAXIDO_GOOGLE_ROUTES_MAX_CONCURRENT | 4; rozsah 1–16, bez čakacej fronty |
+| TAXIDO_GOOGLE_ROUTES_REQUESTS_PER_MINUTE | 60; rozsah 1–600 pokusov vrátane retry, jeden proces |
+| TAXIDO_GOOGLE_ROUTES_MAX_SNAP_METERS | 100; rozsah 1–1000, navyše existujúca 2 m tolerancia numerickej snap kontroly |
+
+V Google Cloud povoľte **Routes API**, billing a serverový key obmedzený na toto API a schválené
+verejné egress IP servera. Nastavte kvóty/budget alerts; alert nie je tvrdý výdavkový limit.
+Skutočný key ani coverage/tarify necommitujte a nepridávajte ich do `web/public/map-config.json`.
+Redirect/proxy fallback a vypnutie TLS overenia nie sú povolené. Stub režim povoľuje iba
+`http://127.0.0.1:<port>/directions/v2:computeRoutes`, bez query/userinfo/fragment.
+
+## OSRM a príprava pilotných taríf (kompatibilita etapy 3A.1)
 
 OsrmRoutingProvider používa skutočný HTTP klient, pevný profil driving, lon/lat poradie, cestné metre
 a sekundy bez prevodu na zaokrúhlené minúty. Zachová všetky stops v poradí. Overuje code/routes/legs,
@@ -863,7 +898,7 @@ nepoužíva; verejný demo server ani DNS hostname nie sú povolené. Bez geomet
 
 | Premenná | Default / pravidlo |
 |---|---|
-| TAXIDO_OSRM_ENABLED | false; explicitné zapnutie |
+| TAXIDO_OSRM_ENABLED | Historické nastavenie zachované pre kompatibilitu; samo už routing nezapína. Použite `TAXIDO_ROUTING_PROVIDER=OSRM` |
 | TAXIDO_OSRM_BASE_URL | Prázdna; origin `http[s]://<schválená interná IPv4>:<port>`, bez path/query/userinfo/fragment |
 | TAXIDO_OSRM_ALLOWED_ADDRESSES | Prázdny allowlist IPv4, oddelený čiarkami; musí obsahovať endpoint IP |
 | TAXIDO_OSRM_ALLOW_LOOPBACK | false; true iba pre explicitný lokálny mock/dev OSRM na 127.0.0.1 |

@@ -73,6 +73,20 @@ taxido:
       poll-delay: ${TAXIDO_BOOKING_EXPIRATION_POLL_DELAY:PT30S}
   pricing:
     quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
+    routing:
+      provider: ${TAXIDO_ROUTING_PROVIDER:DISABLED}
+    google-routes:
+      api-key: ${TAXIDO_GOOGLE_ROUTES_API_KEY:}
+      endpoint: ${TAXIDO_GOOGLE_ROUTES_ENDPOINT:https://routes.googleapis.com/directions/v2:computeRoutes}
+      isolated-test: ${TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST:false}
+      coverage-file: ${TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE:}
+      connect-timeout: ${TAXIDO_GOOGLE_ROUTES_CONNECT_TIMEOUT:PT1S}
+      response-timeout: ${TAXIDO_GOOGLE_ROUTES_RESPONSE_TIMEOUT:PT3S}
+      retries: ${TAXIDO_GOOGLE_ROUTES_RETRIES:1}
+      max-response-bytes: ${TAXIDO_GOOGLE_ROUTES_MAX_RESPONSE_BYTES:262144}
+      max-concurrent: ${TAXIDO_GOOGLE_ROUTES_MAX_CONCURRENT:4}
+      requests-per-minute: ${TAXIDO_GOOGLE_ROUTES_REQUESTS_PER_MINUTE:60}
+      max-snap-meters: ${TAXIDO_GOOGLE_ROUTES_MAX_SNAP_METERS:100}
     osrm:
       enabled: ${TAXIDO_OSRM_ENABLED:false}
       base-url: ${TAXIDO_OSRM_BASE_URL:}

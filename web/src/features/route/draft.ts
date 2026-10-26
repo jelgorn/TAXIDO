@@ -9,6 +9,7 @@ export type QuoteRequest = { serviceType: 'TAXI'; vehicleCategory: VehicleCatego
 export type PointErrors = Partial<Record<keyof PointInput | 'point', string>>;
 export type DraftErrors = Partial<Record<PointId, PointErrors>>;
 export type DraftAction =
+  | { type: 'quote'; id: string | null }
   | { type: 'clear'; id: PointId }
   | { type: 'coordinate'; id: PointId; axis: keyof PointInput; value: string }
   | { type: 'point'; id: PointId; point: RoutePoint }
@@ -65,6 +66,7 @@ export function toQuoteRequest(draft: RouteDraft): QuoteRequest | null {
 }
 
 export function updateDraft(draft: RouteDraft, action: DraftAction): RouteDraft {
+  if (action.type === 'quote') return { ...draft, quoteId: toQuoteRequest(draft) ? action.id : null };
   if (action.type === 'reset') return newDraft();
   if (action.type === 'category') return { ...draft, vehicleCategory: action.value, quoteId: null };
   if (action.type === 'add') {
