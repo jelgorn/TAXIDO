@@ -67,10 +67,10 @@ test.describe.serial('I18 real Spring/PostgreSQL/browser', () => {
     fixture = JSON.parse(await readFile(fileURLToPath(new URL('../../backend/target/i18-browser-fixture.json', import.meta.url)), 'utf8'));
     expect(fixture.database).toMatch(/^taxido_i18_browser_[0-9a-f]{8}$/); expect(fixture.postgresContainerId).toMatch(/^[0-9a-f]{64}$/); expect(fixture.backend).toBe('http://127.0.0.1:18116');
     expect(execFileSync('docker', ['inspect', '--format', '{{.Name}}', fixture.postgresContainerId], { encoding: 'utf8' }).trim()).toMatch(/^\/taxido-i18-postgres-[0-9a-f]{8}$/);
-    expect(sql('SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success')).toBe('23');
+    expect(sql('SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success')).toBe('24');
     admin = await login(fixture.adminEmail); customer = await login(fixture.email); second = await login(fixture.secondDriverEmail); driver = await login(fixture.driverEmail);
     await mutate(customer, '/customers/me', { firstName: 'Synthetic', lastName: 'I18', phoneNumber: '+421900000000' }, 201); driverId = await onboard(fixture.driverAccountId, 'I18ONE'); await onboard(fixture.secondDriverAccountId, 'I18TWO');
-    await mkdir(evidence, { recursive: true }); results.infrastructure = { postgres: 17, flyway: 'V1–V23', runtime: 'taxido_app', routing: 'isolated local Google Routes HTTP stub', origin };
+    await mkdir(evidence, { recursive: true }); results.infrastructure = { postgres: 17, flyway: 'V1–V24', runtime: 'taxido_app', routing: 'isolated local Google Routes HTTP stub', origin };
   });
   test.beforeEach(async ({ context }) => { await context.route('**/*', route => { expect(new URL(route.request().url()).origin).toBe(origin); return route.continue(); }); });
   test.afterAll(async () => { await admin?.dispose(); await customer?.dispose(); await second?.dispose(); await driver?.dispose(); await writeFile(`${evidence}/real-results.json`, JSON.stringify(results, null, 2) + '\n'); });

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { readVehicle, readVehicles, time } from './api';
 import { useDriver } from './DriverWorkspace';
 import { useDriverRead } from './useDriverRead';
+import { DriverLocationPanel } from './DriverLocationPanel';
 
 export function DriverDashboardPage() {
   const { profile, commands, accountId, session, revision, onDenied } = useDriver();
@@ -31,7 +32,7 @@ export function DriverDashboardPage() {
       <h3>Priradenia vozidiel</h3>{assignments.error && <p role="alert">{assignments.error}</p>}{assignments.busy && <p role="status">Načítavame priradenia…</p>}
       {assignments.fresh && assignments.value?.length === 0 && <p>Nemáte evidované priradenia.</p>}
       <ul className="driver-list">{assignments.value?.map(item => <li key={item.assignmentId}><p>{item.vehicle.registrationNumber} · {item.endedAt === null ? 'Aktuálne priradenie' : 'Ukončené priradenie'}</p><p>Assignment ID <code>{item.assignmentId}</code></p><p>Od {time(item.assignedAt)}{item.endedAt && ` do ${time(item.endedAt)}`}</p></li>)}</ul>
-    </section></div><ActiveBookingPanel /><Link className="action" to="/vodic/ponuky">Prejsť na ponuky jázd</Link>
+    </section></div>{driver && <DriverLocationPanel driverId={driver.driverId} eligible={driver.approvalStatus === 'APPROVED' && driver.online && vehicle.value?.approvalStatus === 'APPROVED' && vehicle.value.active} ready={profile.fresh && vehicle.fresh && !commands.busy} />}<ActiveBookingPanel /><Link className="action" to="/vodic/ponuky">Prejsť na ponuky jázd</Link>
   </>;
 }
 export function ActiveBookingPanel() {

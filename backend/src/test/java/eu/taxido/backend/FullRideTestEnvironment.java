@@ -29,11 +29,11 @@ import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** I19 only: a fresh infrastructure instance per gate; no business SQL fixtures. */
+/** Shared isolated I19/AD01 infrastructure; a fresh instance per gate, no business SQL fixtures. */
 final class FullRideTestEnvironment implements AutoCloseable {
     final String suffix=UUID.randomUUID().toString().substring(0,8);
     final String password=UUID.randomUUID()+"-I19";
-    final String adminEmail="i19-admin-"+suffix+"@example.test";
+    final String adminEmail;
     final UUID adminId=UUID.randomUUID();
     final PostgreSQLContainer postgres;
     final GenericContainer<?> mailpit=new GenericContainer<>("axllent/mailpit:v1.32.0").withExposedPorts(1025,8025);
@@ -45,15 +45,18 @@ final class FullRideTestEnvironment implements AutoCloseable {
     JdbcTemplate sql;
     String origin;
 
-    FullRideTestEnvironment() {
+    FullRideTestEnvironment() {this("i19");}
+    FullRideTestEnvironment(String stage) {
+        if(!java.util.Set.of("i19","ad01").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
+        adminEmail=stage+"-admin-"+suffix+"@example.test";
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
-        postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_i19_"+suffix)
-                .withCreateContainerCmdModifier(command->command.withName("taxido-i19-postgres-"+suffix))
+        postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_"+stage+"_"+suffix)
+                .withCreateContainerCmdModifier(command->command.withName("taxido-"+stage+"-postgres-"+suffix))
                 .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
                 .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
-        coverage=Path.of("target/i19-coverage-"+suffix+".json");
+        coverage=Path.of("target/"+stage+"-coverage-"+suffix+".json");
         try {
             postgres.start();mailpit.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();

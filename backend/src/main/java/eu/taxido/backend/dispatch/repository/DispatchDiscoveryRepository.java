@@ -17,9 +17,13 @@ public class DispatchDiscoveryRepository {
                 after==null?new Object[]{category,limit+1}:new Object[]{category,after,limit+1});
     }
     public static String sql(boolean cursor) {
-        return "SELECT c.driver_id,c.vehicle_id,c.category,c.fleet_id FROM ("+DriverDispatchDiscovery.eligibleRelationSql()+") c WHERE "
+        return "SELECT c.driver_id,c.vehicle_id,c.category,c.fleet_id FROM ("+availableRelationSql()+") c "
+                +(cursor?"WHERE c.driver_id>? ":"")+"ORDER BY c.driver_id ASC LIMIT ?";
+    }
+    /** Shared operational + capacity relation, never a ranking or command authorization. Category is the bind. */
+    public static String availableRelationSql() {
+        return "SELECT c.* FROM ("+DriverDispatchDiscovery.eligibleRelationSql()+") c WHERE "
                 +"NOT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation r WHERE r.driver_id=c.driver_id AND r.status='ACTIVE') "
-                +"AND NOT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation r WHERE r.vehicle_id=c.vehicle_id AND r.status='ACTIVE') "
-                +(cursor?"AND c.driver_id>? ":"")+"ORDER BY c.driver_id ASC LIMIT ?";
+                +"AND NOT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation r WHERE r.vehicle_id=c.vehicle_id AND r.status='ACTIVE') ";
     }
 }

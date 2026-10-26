@@ -435,3 +435,27 @@ Po vytvorení a overení týchto dokumentov práca končí. Ďalšia implementá
 [N26]: <C:/Users/Sebastián Šatan/source/repos/TAXIDO1.0/backend/src/main/java/eu/taxido/backend/pricing/infrastructure/OsrmRoutingProvider.java:54>
 [N33]: <C:/Users/Sebastián Šatan/source/repos/TAXIDO1.0/backend/src/test/java/eu/taxido/backend/BackendDemoIntegrationTest.java:154>
 
+
+## Automatický dispatch — samostatné etapy AD01–AD03
+
+Produktové rozhodnutie: produkčné jazdy majú byť prideľované automaticky podľa čerstvej GPS polohy a reálneho cestného ETA. I16 je výhradne diagnostický/núdzový fallback. Existujúce I20–I22 sa neprečíslujú.
+
+### AD01 — Driver Location Foundation
+
+**Stav:** Dokončené a overené 26. 10. 2026: 40 focused backend, 1 756 celý verify, 553 unit/RTL, 314 mock browser, 2 reálne AD01 E2E a 3 reálne I19 regression scenáre; finálne gates bez FAIL/ERROR/SKIP. Fyzický GPS smoke zostáva samostatný pilotný gate.
+
+- DRIVER-only vlastný GPS upload, strict typy/accuracy/time/freshness, current-record V24, rate/order/concurrency a retencia; interná matchable projekcia nad existujúcou eligibility/Fleet/kapacitou.
+- Existujúci web `/vodic`: výslovný súhlas a foreground watch, hidden/offline/account cleanup, bez GPS storage/history. Fyzický GPS smoke je samostatný pilotný gate.
+- [Implementácia a hranice](driver-location-foundation.md), [gate a reprodukcia](driver-location-evidence/README.md). Realizácia na existujúcom `dev`, bez branch/worktree/PR. Stav plného gate je v evidencii.
+
+### AD02 — Pickup ETA a hardened SYSTEM offer-create
+
+- Globálny geografický prefilter top K až nad celou oprávnenou GPS relation, skutočný cestný ETA, provider deadline/budget a deterministické tie-break pravidlá.
+- Nový bezpečný SYSTEM command s revalidáciou GPS/eligibility/kapacity pod existujúcim lock ordering, SYSTEM auditom a permanent pair idempotenciou; OFFERED bez rezervácie a bez autoacceptu.
+- Nevolať historický trusted `DispatchService.offer` ako hardened automatic command. [Presný ADR](automatic-dispatch-architecture.md). Stav: budúca etapa.
+
+### AD03 — Sekvenčná distribúcia a prevádzkový pilot
+
+- Pokračovanie po decline/expiry/strate eligibility, bounded roundy do search deadline, concurrency workerov, fairness a privacy-safe monitoring/outage postup.
+- Explicitný DRIVER accept/decline ostáva autoritou. Background notifikácie/GPS, schválené provider kvóty a fyzický mobile GPS smoke sa nepredstierajú foreground browser testom.
+- Stav: budúca etapa, závisí od AD01/AD02. Automatický produkčný matching zatiaľ nie je zapnutý.

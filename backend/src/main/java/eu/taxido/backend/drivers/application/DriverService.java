@@ -111,6 +111,18 @@ public class DriverService {
         driver.setOnline(online, clock.instant()); drivers.flush();
         record(driver,"ONLINE_CHANGED",driver.approval().name(),before,actor,null,null,null); return view(driver);
     }
+    /** Location writes share the existing Account -> Driver order and recheck live permissions after waiting. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID lockOwnLocationDriver() {
+        UUID actor=accounts.requireAuthenticatedAccount();accounts.lockExistingAccountForDispatch(actor);
+        accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
+        var own=drivers.findByAccountId(actor).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver profile has not been created."));
+        var driver=drivers.lockById(own.id()).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver profile has not been created."));
+        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
+        accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
+        if(driver.approval()!=Driver.Approval.APPROVED || !driver.online()) throw conflict("DRIVER_NOT_ELIGIBLE","An approved online driver is required for location updates.");
+        return driver.id();
+    }
     @Transactional
     public AssignedVehicleView assignVehicle(UUID driverId, UUID vehicleId) {
         UUID actor=accounts.requireAdministrator(); fleetPolicy.lockContext(); var driver=lock(driverId);

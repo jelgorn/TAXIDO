@@ -1,0 +1,60 @@
+{
+  "baseCommit": "95e9299ea38506025ce7c313a07046916fa0242a",
+  "date": "2026-10-26",
+  "timezone": "Europe/Bratislava",
+  "schema": "V1–V24",
+  "node": "24.19.0",
+  "npm": "10.9.0",
+  "frontend": {
+    "typecheck": {
+      "fail": 0,
+      "skip": 0,
+      "pass": 1
+    },
+    "lint": {
+      "fail": 0,
+      "skip": 0,
+      "pass": 1
+    },
+    "unit": {
+      "fail": 0,
+      "skip": 0,
+      "pass": 553
+    },
+    "build": {
+      "fail": 0,
+      "skip": 0,
+      "pass": 1
+    },
+    "mockBrowser": {
+      "fail": 0,
+      "skip": 0,
+      "pass": 314
+    }
+  },
+  "focused": {
+    "tests": 40,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "verify": {
+    "tests": 1756,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "realBrowser": {
+    "executedAt": "2026-10-26T22:07:15.241Z",
+    "fail": 0,
+    "skip": 0,
+    "pass": 2
+  },
+  "i19Regression": {
+    "executedAt": "2026-10-26T22:07:17.122Z",
+    "fail": 0,
+    "skip": 0,
+    "pass": 3
+  },
+  "physicalGpsSmoke": "NOT PERFORMED — separate pilot gate"
+}

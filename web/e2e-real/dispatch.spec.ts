@@ -53,7 +53,7 @@ test.describe.serial('I16 real Spring/PostgreSQL/browser', () => {
     fixture = JSON.parse(await readFile(fileURLToPath(new URL('../../backend/target/i16-browser-fixture.json', import.meta.url)), 'utf8'));
     expect(fixture.database).toMatch(/^taxido_i16_browser_[0-9a-f]{8}$/); expect(fixture.postgresContainerId).toMatch(/^[0-9a-f]{64}$/); expect(fixture.backend).toBe('http://127.0.0.1:18096'); expect(fixture.adminEmail).toBe('i16-admin@example.test'); expect(fixture.driverAccountId).toMatch(uuid);
     expect(execFileSync('docker', ['inspect', '--format', '{{.Name}}', fixture.postgresContainerId], { encoding: 'utf8' }).trim()).toMatch(/^\/taxido-i16-postgres-[0-9a-f]{8}$/);
-    expect(sql('SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success')).toBe('23');
+    expect(sql('SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success')).toBe('24');
     admin = await login(fixture.adminEmail); customer = await login(fixture.email); driver = await login(fixture.driverEmail);
     await mutate(customer, '/customers/me', { firstName: 'Synthetic', lastName: 'I16', phoneNumber: '+421905123456' }, 201);
     const profile = await mutate(admin, '/admin/drivers', { accountId: fixture.driverAccountId }, 201); driverId = profile.driverId; expect(driverId).toMatch(uuid);
@@ -64,7 +64,7 @@ test.describe.serial('I16 real Spring/PostgreSQL/browser', () => {
     expect((await customer.get('/api/v1/admin/dispatch/queue')).status()).toBe(403); expect((await driver.get('/api/v1/admin/dispatch/queue')).status()).toBe(403);
     const deniedCsrf = await admin.post('/api/v1/admin/dispatch/offers', { data: { bookingId: crypto.randomUUID(), driverId }, headers: { 'X-XSRF-TOKEN': 'invalid' } }); expect(deniedCsrf.status()).toBe(403);
     expect(Number(sql("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'"))).toBeGreaterThan(0);
-    await mkdir(evidence, { recursive: true }); results.infrastructure = { postgres: 17, flyway: 'V1–V23', runtime: 'taxido_app (verified active datasource connections)', customerDenied: 403, driverDenied: 403, csrfDenied: 403, routing: 'explicit isolated local Google Routes HTTP stub', origin };
+    await mkdir(evidence, { recursive: true }); results.infrastructure = { postgres: 17, flyway: 'V1–V24', runtime: 'taxido_app (verified active datasource connections)', customerDenied: 403, driverDenied: 403, csrfDenied: 403, routing: 'explicit isolated local Google Routes HTTP stub', origin };
   });
   test.beforeEach(async ({ context }) => {
     await context.route('**/*', route => { expect(new URL(route.request().url()).origin).toBe(origin); return route.continue(); });

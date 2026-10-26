@@ -4,7 +4,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'test-results/**', 'test-results-real/**', 'test-results-driver-real/**', 'test-results-active-ride-real/**', 'test-results-full-ride-real/**', 'playwright-report/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'test-results/**', 'test-results-real/**', 'test-results-driver-real/**', 'test-results-active-ride-real/**', 'test-results-full-ride-real/**', 'test-results-driver-location-real/**', 'playwright-report/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

@@ -87,7 +87,7 @@ class CustomerIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("4").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }
@@ -420,7 +420,7 @@ class CustomerIntegrationTest {
     void v5UpgradeRepeatValidateAndRuntimePrivileges() throws Exception {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("23");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("24");
         call("POST", profile(), bearer(EMAIL));
         for (String sql : List.of("CREATE TABLE taxido.bad_customer(id integer)",
                 "ALTER TABLE taxido.customer_profile ADD bad integer", "DROP TABLE taxido.customer_profile",

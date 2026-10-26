@@ -146,7 +146,7 @@ test.describe.serial('I19 Gate B — real customer → dispatch → driver', () 
     expect(fixture.database).toMatch(/^taxido_i19_[0-9a-f]{8}$/); expect(fixture.postgresContainerId).toMatch(/^[0-9a-f]{64}$/);
     expect(fixture.backend).toBe('http://127.0.0.1:18126'); expect(fixture.mailpit).toBe('http://127.0.0.1:18128');
     expect(execFileSync('docker', ['inspect', '--format', '{{.Name}}', fixture.postgresContainerId], { encoding: 'utf8' }).trim()).toMatch(/^\/taxido-i19-postgres-[0-9a-f]{8}$/);
-    expect(sql('SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success')).toBe('23');
+    expect(sql('SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success')).toBe('24');
     expect(Number(sql("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'"))).toBeGreaterThan(0);
     const isolated = async () => {
       const context = await browser.newContext({ baseURL: origin }); contexts.push(context);
@@ -160,7 +160,7 @@ test.describe.serial('I19 Gate B — real customer → dispatch → driver', () 
     const first = await isolated(), second = await isolated();
     one = await onboard(first, await first.newPage(), 1); two = await onboard(second, await second.newPage(), 2);
     await mkdir(evidence, { recursive: true });
-    results.infrastructure = { flyway: 'V1–V23', runtime: 'taxido_app verified', routing: 'local isolated Google Routes HTTP stub', smtp: 'fresh Mailpit and scheduled production delivery worker', offlineBootstrap: 'first ADMIN identity/password only', separateBrowserContexts: 5 };
+    results.infrastructure = { flyway: 'V1–V24', runtime: 'taxido_app verified', routing: 'local isolated Google Routes HTTP stub', smtp: 'fresh Mailpit and scheduled production delivery worker', offlineBootstrap: 'first ADMIN identity/password only', separateBrowserContexts: 5 };
   });
   test.afterEach(async ({ browser }, info) => { void browser; results[info.title] = { status: info.status, expectedStatus: info.expectedStatus }; });
   test.afterAll(async () => {

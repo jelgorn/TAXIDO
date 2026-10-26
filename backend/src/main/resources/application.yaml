@@ -57,6 +57,15 @@ management:
         enabled: false
 
 taxido:
+  drivers:
+    location:
+      freshness: ${TAXIDO_DRIVER_LOCATION_FRESHNESS:PT30S}
+      future-skew: ${TAXIDO_DRIVER_LOCATION_FUTURE_SKEW:PT2S}
+      max-accuracy-meters: ${TAXIDO_DRIVER_LOCATION_MAX_ACCURACY_METERS:100}
+      min-interval: ${TAXIDO_DRIVER_LOCATION_MIN_INTERVAL:PT2S}
+      retention: ${TAXIDO_DRIVER_LOCATION_RETENTION:PT5M}
+      cleanup-enabled: ${TAXIDO_DRIVER_LOCATION_CLEANUP_ENABLED:true}
+      cleanup-delay: ${TAXIDO_DRIVER_LOCATION_CLEANUP_DELAY:PT1M}
   dispatch:
     offers:
       enabled: ${TAXIDO_DISPATCH_OFFERS_ENABLED:false}
