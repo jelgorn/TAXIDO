@@ -108,6 +108,7 @@ class DriverArrivalIntegrationTest {
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.vehicles.repository.VehicleAuditRepository vehicleAudits;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
+    @MockitoSpyBean private eu.taxido.backend.drivers.repository.DriverAuditRepository driverAudits;
     @Autowired private eu.taxido.backend.dispatch.application.DispatchService dispatch;
     @Autowired private eu.taxido.backend.drivers.application.DriverService drivers;
     @Autowired private eu.taxido.backend.identity.repository.IdentityRepository identities;
@@ -133,6 +134,53 @@ class DriverArrivalIntegrationTest {
         acceptedOffer=offer().offerId();assertThat(accept(acceptedOffer,driver).statusCode()).isEqualTo(200);
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+
+    @Test void selfServiceOfflineDuringRideRetainsCapacityThroughArrivalStartAndOnlyCompletionReleasesIt() throws Exception {
+        String reserved=capacity();
+        for(String action:List.of("arrive","start","complete")) {
+            assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),driver.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);
+            assertThat(capacity()).isEqualTo(reserved);
+            assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/"+action,Map.of(),driver,null).statusCode()).isEqualTo(200);
+            if(!action.equals("complete")) {
+                assertThat(capacity()).isEqualTo(reserved);
+                assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",true),driver.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);
+            }
+        }
+        assertThat(bookingState()).isEqualTo("COMPLETED");
+        assertThat(runtime.queryForObject("SELECT status FROM taxido.dispatch_capacity_reservation",String.class)).isEqualTo("RELEASED");
+        assertThat(runtime.queryForObject("SELECT release_reason FROM taxido.dispatch_capacity_reservation",String.class)).isEqualTo("RIDE_COMPLETED");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_release_audit",Integer.class)).isEqualTo(1);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE new_state='ACCEPTED'",Integer.class)).isEqualTo(1);
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+    }
+
+    @ParameterizedTest @ValueSource(strings={"offline","complete"})
+    void offlineAndCompletionSerializeAndOnlyCompletionReleasesCapacity(String first) throws Exception {
+        assertThat(arrive(driver).statusCode()).isEqualTo(200);
+        assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/start",Map.of(),driver,null).statusCode()).isEqualTo(200);
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1); var pid=new java.util.concurrent.atomic.AtomicInteger();
+        Runnable hold=()->{
+            pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class)); entered.countDown();
+            try {assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();}catch(InterruptedException failure){Thread.currentThread().interrupt();throw new IllegalStateException(failure);}
+        };
+        if(first.equals("offline")) {
+            doAnswer(i->{i.callRealMethod();hold.run();return null;}).when(driverAudits).append(any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyBoolean(),any(),any(),any(),any(),any());
+        } else {
+            doAnswer(i->{var result=i.callRealMethod();hold.run();return result;}).when(offers).release(any(),any());
+        }
+        Callable<HttpResponse<String>> offline=()->request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),driver.token(),null,null,new LinkedHashMap<>()),
+                complete=()->post("/api/v1/drivers/me/bookings/"+bookingId+"/complete",Map.of(),driver,null);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var one=pool.submit(first.equals("offline")?offline:complete); assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+            var two=pool.submit(first.equals("offline")?complete:offline);
+            try {awaitBlockedBy(pid.get());}finally {release.countDown();}
+            assertThat(one.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200); assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        }finally {release.countDown();}
+        assertThat(bookingState()).isEqualTo("COMPLETED");
+        assertThat(runtime.queryForObject("SELECT release_reason FROM taxido.dispatch_capacity_reservation",String.class)).isEqualTo("RIDE_COMPLETED");
+        assertThat(count("dispatch_capacity_release_audit")).isEqualTo(1);
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+    }
 
     @Test void arrivalStoresOneServerTimeAndAuditWithoutChangingCapacityAssignmentOrSnapshots() throws Exception {
         String snapshot=snapshot(),capacity=capacity(),assignment=assignment();var response=arrive(driver);assertThat(response.statusCode()).isEqualTo(200);

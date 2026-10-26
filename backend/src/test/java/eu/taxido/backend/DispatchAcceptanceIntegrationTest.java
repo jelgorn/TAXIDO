@@ -108,6 +108,7 @@ class DispatchAcceptanceIntegrationTest {
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.vehicles.repository.VehicleAuditRepository vehicleAudits;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
+    @MockitoSpyBean private eu.taxido.backend.drivers.repository.DriverAuditRepository driverAudits;
     @Autowired private eu.taxido.backend.dispatch.application.DispatchService dispatch;
     @Autowired private eu.taxido.backend.drivers.application.DriverService drivers;
     @Autowired private eu.taxido.backend.identity.repository.IdentityRepository identities;
@@ -132,6 +133,94 @@ class DispatchAcceptanceIntegrationTest {
         bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();driverId=readyDriver(driver,"BA123AB");vehicleId=drivers.dispatchCandidate(driverId).vehicleId();
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+
+    @Test void isolatedPresenceHttpLifecycleUsesOwnLoginAndTrustedDispatchBoundary() throws Exception {
+        var candidate=seed("presence@example.test","CUSTOMER",passwords.encode(PASSWORD));
+        var created=post("/api/v1/admin/drivers",Map.of("accountId",candidate.id()),admin,null);
+        assertThat(created.statusCode()).isEqualTo(201); String id=tree(created).get("driverId").asString();
+        assertThat(post("/api/v1/admin/drivers/"+id+"/approve",null,admin,null).statusCode()).isEqualTo(200);
+        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);
+        assertThat(post("/api/v1/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);
+        csrf(); assertThat(request("POST","/api/v1/web/auth/login",Map.of("email",candidate.email(),"password",PASSWORD),null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(204); csrf();
+        assertThat(tree(request("GET","/api/v1/drivers/me",null,null,null,null,jar)).get("online").asBoolean()).isFalse();
+        var online=request("PATCH","/api/v1/drivers/me/presence",Map.of("online",true),null,null,jar.get(cookies.csrfCookieName()),jar);
+        assertThat(online.statusCode()).isEqualTo(200); assertThat(online.headers().firstValue("cache-control")).contains("no-store");
+        assertThat(tree(request("GET","/api/v1/drivers/me",null,null,null,null,jar)).get("online").asBoolean()).isTrue();
+        assertThat(runtime.queryForObject("SELECT actor_account_id FROM taxido.driver_administration_audit WHERE driver_id=? AND operation='ONLINE_CHANGED'",UUID.class,UUID.fromString(id))).isEqualTo(candidate.id());
+        // Offer creation has no public HTTP API; use only the established trusted application boundary.
+        var offered=dispatch.offer(UUID.fromString(bookingId),UUID.fromString(id));
+        assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);
+        assertThat(tree(request("GET","/api/v1/drivers/me",null,null,null,null,jar)).get("online").asBoolean()).isFalse();
+        assertThat(runtime.queryForList("SELECT actor_account_id FROM taxido.driver_administration_audit WHERE driver_id=? AND operation='ONLINE_CHANGED'",UUID.class,UUID.fromString(id)))
+                .containsExactly(candidate.id(),candidate.id());
+        assertThat(accept(offered.offerId(),candidate).statusCode()).isEqualTo(409);
+        assertThatThrownBy(()->dispatch.offer(UUID.fromString(bookingId),UUID.fromString(id)))
+                .isInstanceOf(eu.taxido.backend.drivers.application.DriverException.class)
+                .hasMessage("Driver and vehicle are not eligible for this offer.");
+        assertUnassigned();
+    }
+    @ParameterizedTest @ValueSource(strings={"offline","accept"})
+    void presenceVersusAcceptancePreservesEligibilityAndCapacityInBothCommitOrders(String first) throws Exception {
+        var o=offer(); var entered=new CountDownLatch(1); var release=new CountDownLatch(1); var pid=new java.util.concurrent.atomic.AtomicInteger();
+        Runnable hold=()->{
+            pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class)); entered.countDown();
+            try {assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();}catch(InterruptedException failure){Thread.currentThread().interrupt();throw new IllegalStateException(failure);}
+        };
+        if(first.equals("offline")) {
+            doAnswer(i->{i.callRealMethod();hold.run();return null;}).when(driverAudits).append(any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyBoolean(),any(),any(),any(),any(),any());
+        } else {
+            doAnswer(i->{i.callRealMethod();hold.run();return null;}).when(offers).reserve(any(),any(),any());
+        }
+        Callable<HttpResponse<String>> offline=()->presence(false),acceptance=()->accept(o.offerId(),driver);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var one=pool.submit(first.equals("offline")?offline:acceptance); assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+            var two=pool.submit(first.equals("offline")?acceptance:offline);
+            try {awaitBlockedBy(pid.get());}finally {release.countDown();}
+            assertThat(one.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+            assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(first.equals("offline")?409:200);
+        }finally {release.countDown();}
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+        if(first.equals("offline")) assertUnassigned(); else {assertAssigned(o.offerId());assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);}
+        assertThat(count("dispatch_capacity_release_audit")).isZero();
+    }
+    @Test void offlineAfterConfirmedAcceptanceRetainsReservationAndCannotFreeBusyDriver() throws Exception {
+        var o=offer(); assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);
+        var reservation=runtime.queryForObject("SELECT to_jsonb(r)::text FROM taxido.dispatch_capacity_reservation r",String.class);
+        assertThat(presence(false).statusCode()).isEqualTo(200); assertAssigned(o.offerId());
+        assertThat(runtime.queryForObject("SELECT to_jsonb(r)::text FROM taxido.dispatch_capacity_reservation r",String.class)).isEqualTo(reservation);
+        assertThat(presence(true).statusCode()).isEqualTo(200);
+        var next=dispatch.offer(UUID.fromString(anotherBooking()),driverId);
+        assertThat(accept(next.offerId(),driver).statusCode()).isEqualTo(409);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE status='ACTIVE'",Integer.class)).isEqualTo(1);
+        assertThat(count("dispatch_capacity_release_audit")).isZero();
+    }
+    private HttpResponse<String> presence(boolean online) throws Exception {
+        return request("PATCH","/api/v1/drivers/me/presence",Map.of("online",online),driver.token(),null,null,new LinkedHashMap<>());
+    }
+    @ParameterizedTest @ValueSource(strings={"offline","offer"})
+    void presenceAndOfferCreationSerializeWithoutDeadlock(String first) throws Exception {
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1); var pid=new java.util.concurrent.atomic.AtomicInteger();
+        Runnable hold=()->{
+            pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class)); entered.countDown();
+            try {assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();}catch(InterruptedException failure){Thread.currentThread().interrupt();throw new IllegalStateException(failure);}
+        };
+        if(first.equals("offline")) {
+            doAnswer(i->{i.callRealMethod();hold.run();return null;}).when(driverAudits).append(any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyBoolean(),any(),any(),any(),any(),any());
+        } else {
+            doAnswer(i->{i.callRealMethod();hold.run();return null;}).when(offers).insert(any());
+        }
+        Callable<Integer> offline=()->presence(false).statusCode(),createOffer=()->{
+            try {offer();return 200;}catch(eu.taxido.backend.drivers.application.DriverException failure){return failure.status().value();}
+        };
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var one=pool.submit(first.equals("offline")?offline:createOffer); assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+            var two=pool.submit(first.equals("offline")?createOffer:offline);
+            try {awaitBlockedBy(pid.get());}finally {release.countDown();}
+            assertThat(one.get(10,TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(two.get(10,TimeUnit.SECONDS)).isEqualTo(first.equals("offline")?409:200);
+        }finally {release.countDown();}
+        assertThat(count("dispatch_offer")).isEqualTo(first.equals("offline")?0:1); assertUnassigned();
+    }
 
     @Test void acceptsOwnOfferAtomicallyWithServerIdentifiersAndBothAudits() throws Exception {
         var o=offer();String snapshot=runtime.queryForObject("SELECT (to_jsonb(b)-'status')::text FROM taxido.booking b",String.class);

@@ -5,6 +5,11 @@ Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-ma
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
 Aktuálna schéma je V22; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+I12 pridáva [Driver self-service presence API](../docs/product/driver-presence-api.md):
+`PATCH /api/v1/drivers/me/presence` s povinným JSON boolean `online`, vlastnou živou DRIVER
+session, cookie CSRF/Bearer pravidlami, auditom a no-op idempotenciou. OFFLINE zachováva
+prijatú jazdu aj rezervovanú kapacitu; online nevyžaduje vozidlo, Dispatch eligibility ho naďalej vyžaduje.
+ADMIN `setOnline` zostáva privilegovaný. Bez novej migrácie a bez driver UI (I17).
 I03 nahrádza verify token šesťmiestnym HMAC kódom, pridáva resend a reálne webové formuláre.
 Pred registráciou nastavte externý `TAXIDO_VERIFICATION_HMAC_SECRET` a lokálne SMTP delivery podľa
 [web-registration.md](../docs/product/web-registration.md); bez kľúča verejné registračné operácie vracajú bezpečné 503.

@@ -72,6 +72,7 @@ Dôkazy: [QuoteController][N07], [RoutingProvider DTO][N39], [OSRM][N26], [Booki
 | ID | Metóda a cesta | Použitie a skutočný limit | Dôkaz |
 |---|---|---|---|
 | A20 | GET /api/v1/drivers/me | DriverView: driverId/accountId/approvalStatus/online/approvedAt/createdAt/updatedAt; session musí mať DRIVER | [DriverController][N12] |
+| A20a | PATCH /api/v1/drivers/me/presence | I12: povinný JSON boolean online; vlastná živá DRIVER identita, approval pre online, audit/no-op, offline bez release accepted kapacity | [kontrakt I12](driver-presence-api.md) |
 | A21 | GET /api/v1/drivers/me/vehicles; /active-vehicle | Zoznam vlastných priradení a aktuálne vozidlo; chýbajúce vozidlo nie je auth chyba | [DriverController][N12] |
 | A22 | GET /api/v1/drivers/me/offers?page=0&size=20 | OfferPage items/page/size/hasNext; validácia page 0–10000, size 1–100 | [controller][N13], [služba][N25] |
 | A23 | GET /api/v1/drivers/me/offers/{offerId} | iba vlastná ponuka, OfferView s effectiveStatus/actionable/expiresAt/unavailabilityReason, category a hrubým routePreview | [controller][N13], [DTO][N14] |
@@ -122,7 +123,7 @@ Nasledujúce položky rozlišujú **návrhy budúcej práce** a výslovne označ
 
 | Gap | Čo existuje | Čo presne chýba / minimálny zásah | Dopad |
 |---|---|---|---|
-| G01 Driver online/offline | GET driver online a ADMIN-only DriverService.setOnline | Authenticated driver self-service use case odvodený z principal; zachovať audit a eligibility, definovať offline pri aktívnej jazde bez release kapacity | P0 pre M2/M3; neblokuje auth/profil/M1 UI |
+| G01 Driver online/offline | I12: GET driver a PATCH /drivers/me/presence; ADMIN-only setOnline zachovaný | Backend medzera vyriešená: vlastná živá identita, audit, no-op a eligibility/kapacitné súbehy; [kontrakt a testy](driver-presence-api.md) | I17 React driver UI zostáva P0 pre M2/M3 |
 | G02 Bezpečné vytvorenie ponuky | DispatchService.offer(bookingId, driverId), transakčné guardy | ADMIN command s živou authorization, actor auditom, validovaným kandidátom a serverovým TTL/retry; služba dnes označuje vstup trusted, HTTP ju nesprístupňuje | P0 pre produktový HTTP lifecycle |
 | G03 Operátorská queue/kandidáti | ADMIN booking detail, fleet scoped vodiči/autá, známe ID | Bounded/filterovaný read model SEARCHING bookings a aktuálne eligible kandidáti; scope/PII minimalizácia; finálne eligibility vždy znova vo command transakcii | P0 pre použiteľný manuálny dispatch; samotné pole UUID nie je produktový dispečing |
 | G04 Reálny routing a coverage | Hotový OsrmRoutingProvider, PilotCoverage a quote endpoint | Schválený provider, address allowlist, reálna coverage konfigurácia, tarifa a outage postup; neprepisovať routing adaptér ani nevytvárať druhý quote endpoint | P0 pre reálnu cenu/jazdu; konfiguračná/prevádzková brána |
@@ -143,7 +144,7 @@ Nasledujúce položky rozlišujú **návrhy budúcej práce** a výslovne označ
 
 Profil /me, assigned vehicle, offer polling, accept/decline, driver active-booking, arrive/start/complete, ADMIN onboarding/approval/assignment, Fleet grants/affiliations aj tariff draft/activate/retire už majú kontrakt. UI test potrebuje pripravené dáta cez tieto API a oprávnenie, nie nový debug/forceAssign endpoint.
 
-Rovnako nemá vzniknúť univerzálne PATCH status/price/reservation API, customer complete, verejné offer-create ani HTTP grant ADMIN. Nové G01/G02 musia použiť vlastniace moduly a zachovať lock poradie/live role checks/kapacitné guardy. Úloha 4A ich neimplementuje a nemení Flyway V1–V20.
+Rovnako nemá vzniknúť univerzálne PATCH status/price/reservation API, customer complete, verejné offer-create ani HTTP grant ADMIN. I12 rieši G01 vo vlastniacom Drivers module so zachovaním lock poradia/live role checks/kapacitných guardov; G02 zostáva otvorené. Pôvodný audit 4A nemenil Flyway V1–V20; I12 nepotrebuje novú migráciu.
 
 ## Chyby a klientské retry hranice
 

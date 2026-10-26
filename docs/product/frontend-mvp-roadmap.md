@@ -229,13 +229,14 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I12 — Driver self-service online/offline
 
+- **Implementované:** [Driver presence API](driver-presence-api.md), `PATCH /api/v1/drivers/me/presence` s povinným JSON boolean `online`, živou vlastnou identitou, auditom a no-op idempotenciou. OFFLINE zachová accepted rezerváciu a lifecycle; Dispatch znovu overuje eligibility pod lockmi. React UI zostáva I17.
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Pridať nový vlastný driver command odvodený z principal a audit aktéra; existujúci ADMIN setOnline nepreznačiť na driver. Definovať offline počas active ride tak, aby sa neuvoľnila rezervácia.
 - **Dotknuté časti:** backend/drivers, identity authorization; tests.
 - **Závislosti:** Aktuálna driver identity/approval; samostatné od I01–I11.
 - **Acceptance criteria:** Cudzí driverId nemožno poslať ako owner; suspended/inactive driver sa nezapne; duplicitný toggle je stabilný; offline neprejde na customer cancel ani release; nový offer/accept rešpektuje server eligibility.
 - **Testy:** Cookie+CSRF aj bearer, cudzie ID, role revoke/suspend, active reservation, assignment zmena a súbeh offline-vs-accept; bez zásahu V1–V20.
-- **Branch:** `codex/driver-presence-api`.
+- **Realizácia I12:** existujúca vetva `dev`, podľa zadania bez nového worktree/PR.
 
 ### I13 — ADMIN dispatch queue a eligible candidate reads
 

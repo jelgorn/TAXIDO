@@ -86,6 +86,22 @@ public class DriverService {
     @Transactional
     public DriverView setOnline(UUID id, boolean online) {
         UUID actor=accounts.requireAdministrator(); var driver=lock(id);
+        return changeOnline(driver,online,actor);
+    }
+    /** Self-service locks Account before Driver, like Dispatch and administrative eligibility writers. */
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public DriverView setOwnOnline(boolean online) {
+        UUID actor=accounts.requireAuthenticatedAccount();
+        // NO KEY UPDATE serializes Identity writers without blocking audit actor FK checks.
+        accounts.lockExistingAccountForDispatch(actor);
+        accounts.requireAuthenticatedAccount(); accounts.requireActiveDriver(actor);
+        var own=drivers.findByAccountId(actor).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver profile has not been created."));
+        var driver=drivers.lockById(own.id()).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver profile has not been created."));
+        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
+        accounts.requireAuthenticatedAccount(); accounts.requireActiveDriver(actor);
+        return changeOnline(driver,online,actor);
+    }
+    private DriverView changeOnline(Driver driver,boolean online,UUID actor) {
         if (online) {
             accounts.requireActiveDriver(driver.accountId());
             if (driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_APPROVED", "Driver is not approved.");
