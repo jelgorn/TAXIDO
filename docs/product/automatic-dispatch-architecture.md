@@ -1,4 +1,4 @@
-# Automatický dispatch — AD01 a ADR pre AD02/AD03
+# Automatický dispatch — AD01, AD02 a hranica AD03
 
 Rozhodnutie 26. 10. 2026, základ `95e9299ea38506025ce7c313a07046916fa0242a`, existujúca vetva `dev`.
 
@@ -9,7 +9,7 @@ Rozhodnutie 26. 10. 2026, základ `95e9299ea38506025ce7c313a07046916fa0242a`, ex
 | Etapa | Výsledok | Hranica |
 |---|---|---|
 | AD01 | Vlastný DRIVER GPS upload, aktuálny záznam, validácia, čerstvosť, retencia, interná matchable projekcia a foreground web opt-in | Implementované zdroje, nie matching alebo background mobile SLA; presný gate v [evidencii](driver-location-evidence/README.md) |
-| AD02 | Geografický prefilter, reálny pickup ETA a hardened SYSTEM offer-create | Tento ADR je implementačný návrh, nie hotový provider alebo zapnutý worker |
+| AD02 | Geografický prefilter, Google Route Matrix pickup ETA a hardened SYSTEM offer-create | Dokončené a overené 27. 10. 2026; 1862 backend / 0 FAIL/ERROR/SKIP. Explicitná interná operácia default DISABLED; [gate](automatic-dispatch-ad02-evidence/README.md). Bez schedulera |
 | AD03 | Sekvenčná distribúcia, pokračovanie po decline/expiry/stratenej eligibility, prevádzkové limity a pilot | Samostatná budúca etapa; I17 foreground offer polling nie je garantované doručovanie na pozadí |
 
 Identity vlastní účty, živé role/session a revokáciu. Drivers vlastní GPS, approval, ONLINE a administratívne priradenie. Vehicles vlastní kategóriu/approval/active. Fleet vlastní spoločný operačný kontext. Bookings vlastní SEARCHING, pickup, search deadline a lifecycle. Dispatch vlastní prijaté rezervácie kapacity, ponuky, pair idempotenciu a orchestrace. Pricing vlastní tarifu a cenu; jeho customer quote nie je pickup ETA use case.
@@ -30,9 +30,20 @@ PostgreSQL/Testcontainers runtime používa `postgres:17.11-alpine`; PostGIS nie
 
 Výsledok je snapshot, nikdy authorization budúceho offer. AD02 musí geograficky prefiltrovať **celý oprávnený vzťah pred top K**, nie zobrať prvých K UUID a až potom merať vzdialenosť. Budúci command musí opäť pod lockmi dokázať GPS, identitu, Fleet, assignment, kapacitu, booking a search deadline.
 
-## ADR: DriverPickupEtaProvider
+## AD02 realizácia a spresnenia pôvodného ADR
 
-Nasledujúce mená sú návrh AD02, v AD01 sa nepredstierajú ako existujúci Java/provider kontrakt:
+Aktualizácia 27. 10. 2026: [pickup ETA](automatic-dispatch-eta.md), [hardened SYSTEM create](automatic-dispatch-system-offer.md), [izolovaný dôkaz/runbook](automatic-dispatch-ad02-evidence/README.md). Historický návrh nižšie ostáva ako kontext rozhodnutí; aktuálny kód a tieto dokumenty sú autoritou realizácie.
+
+- `AutomaticDispatchEvaluation.evaluate(bookingId)` je jediná explicitná application operácia, bez HTTP triggera a background matching workerov. Bookings poskytuje minimálny immutable `DispatchPickup`.
+- `GeographicDriverDiscovery` volá geo SQL z Dispatch repository nad celou zdieľanou eligible/capacity/GPS relation pred top K. Zahrnie accuracy envelope a znovu overí freshness po SQL. Žiadna UUID stránka pred geografickým filtrovaním; bez PostGIS/novej migrácie po syntetickom benchmarku.
+- `DriverPickupEtaProvider` má samostatný Google Route Matrix REST adapter s TRAFFIC_AWARE defaultom, explicitnými partial/error výsledkami, bounded parserom/timeoutmi/retry a circuit breakerom. Žiadne Pricing quote ani Haversine/OSRM fallback.
+- `createAutomaticOffer` reuse existujúce jadro, odmieta obsadenú kapacitu a pod kompatibilnými lockmi stabilizuje presnú GPS/assignment/pickup identitu. SYSTEM audit, permanent-pair replay a OFFERED bez rezervácie ostávajú existujúcimi kontraktmi.
+- Rozpočty sú poctivo **per-process**, nie distribuované globálne kvóty. Shared `GoogleCallBudget` cez Pricing application boundary chráni HTTP calls a rezervu Pricingu; Matrix má navyše vlastný element budget. Persistentná koordinácia viacerých workerov/reštartov patrí AD03. ETA cache sa po audite nepridáva.
+- AD01 je hotový GPS základ; AD02 finálny stav overenia určuje evidencia. AD03 sekvenčná distribúcia, claimy a prevádzkový pilot zostávajú nedokončené. Automatické prideľovanie jázd nie je produkčne zapnuté ani hotové po AD02.
+
+## Pôvodný ADR: DriverPickupEtaProvider
+
+Nasledujúci podpis bol návrh v AD01; presný implementovaný kontrakt je v `DriverPickupEtaProvider` a dokumentácii AD02:
 
 ```java
 interface DriverPickupEtaProvider {

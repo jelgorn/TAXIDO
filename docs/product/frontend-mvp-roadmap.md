@@ -450,9 +450,12 @@ Produktové rozhodnutie: produkčné jazdy majú byť prideľované automaticky 
 
 ### AD02 — Pickup ETA a hardened SYSTEM offer-create
 
+**Stav:** Dokončené a overené 27. 10. 2026: celý Maven verify 1862/1862, focused 130/130, samostatný AD02 fixture 11/11 scenárov, web 553 unit/314 mock browser, reálny AD01 2/2 a I19 3/3; finálne gates bez FAIL/ERROR/SKIP. Automatické vyhodnotenie ostáva default DISABLED a bez background workerov.
+
 - Globálny geografický prefilter top K až nad celou oprávnenou GPS relation, skutočný cestný ETA, provider deadline/budget a deterministické tie-break pravidlá.
 - Nový bezpečný SYSTEM command s revalidáciou GPS/eligibility/kapacity pod existujúcim lock ordering, SYSTEM auditom a permanent pair idempotenciou; OFFERED bez rezervácie a bez autoacceptu.
-- Nevolať historický trusted `DispatchService.offer` ako hardened automatic command. [Presný ADR](automatic-dispatch-architecture.md). Stav: budúca etapa.
+- Implementované cez interné `AutomaticDispatchEvaluation.evaluate` a `createAutomaticOffer`, Google Route Matrix TRAFFIC_AWARE, default DISABLED. Bez HTTP triggera/schedulera; I16 zostáva fallback. [ETA](automatic-dispatch-eta.md), [SYSTEM command](automatic-dispatch-system-offer.md), [finálny stav gate a reprodukcia](automatic-dispatch-ad02-evidence/README.md).
+- Historický trusted `DispatchService.offer` nie je hardened automatic command. AD02 samo neznamená produkčne hotové automatické prideľovanie; sekvenčná distribúcia a workers zostávajú AD03.
 
 ### AD03 — Sekvenčná distribúcia a prevádzkový pilot
 

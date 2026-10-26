@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import eu.taxido.backend.pricing.application.PricingException;
+import eu.taxido.backend.pricing.application.GoogleCallBudget;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import org.springframework.http.HttpStatus;
@@ -41,7 +42,12 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     private final Semaphore permits;
     private long windowStart=System.nanoTime();
     private int attempts;
+    private final GoogleCallBudget sharedBudget;
     public GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,PilotCoverage coverage,ObjectMapper mapper) {
+        this(settings,coverage,mapper,new GoogleCallBudget(120,20));
+    }
+    public GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,PilotCoverage coverage,ObjectMapper mapper,GoogleCallBudget sharedBudget) {
+        this.sharedBudget=sharedBudget;
         this.settings=settings;this.coverage=coverage;
         this.mapper=mapper.rebuild().enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
         endpoint=validateEndpoint(settings);
@@ -159,7 +165,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     }
     private synchronized void budget() {
         long now=System.nanoTime();if(now-windowStart>=TimeUnit.MINUTES.toNanos(1)) {windowStart=now;attempts=0;}
-        if(attempts>=settings.requestsPerMinute()) throw limited("ROUTING_RATE_LIMITED");attempts++;
+        if(attempts>=settings.requestsPerMinute() || !sharedBudget.acquire(true)) throw limited("ROUTING_RATE_LIMITED");attempts++;
     }
     private void pause() {
         try {Thread.sleep(50);} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw unavailable("ROUTING_UNAVAILABLE");}

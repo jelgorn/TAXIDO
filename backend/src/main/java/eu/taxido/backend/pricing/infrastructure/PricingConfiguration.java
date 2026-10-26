@@ -1,6 +1,7 @@
 package eu.taxido.backend.pricing.infrastructure;
 
 import eu.taxido.backend.pricing.application.PricingException;
+import eu.taxido.backend.pricing.application.GoogleCallBudget;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -14,9 +15,10 @@ import org.springframework.core.env.Profiles;
 
 @Configuration(proxyBeanMethods=false)
 @EnableConfigurationProperties({OsrmSettings.class,GoogleRoutesSettings.class,RoutingSettings.class})
+@org.springframework.context.annotation.Import(GoogleCallBudget.class)
 public class PricingConfiguration {
     @Bean @ConditionalOnMissingBean(RoutingProvider.class)
-    RoutingProvider unavailableRouting(RoutingSettings routing,OsrmSettings osrm,GoogleRoutesSettings google,Environment environment) {
+    RoutingProvider unavailableRouting(RoutingSettings routing,OsrmSettings osrm,GoogleRoutesSettings google,Environment environment,GoogleCallBudget sharedBudget) {
         var mapper=new ObjectMapper();
         return switch(routing.provider()) {
             case DISABLED -> request->{throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is not configured.");};
@@ -25,7 +27,7 @@ public class PricingConfiguration {
                 if(google.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test","routes-stub"))) {
                     throw new IllegalArgumentException("Isolated Google Routes endpoints require an explicit test profile.");
                 }
-                yield new GoogleRoutesRoutingProvider(google,new PilotCoverage(Path.of(google.coverageFile()),mapper),mapper);
+                yield new GoogleRoutesRoutingProvider(google,new PilotCoverage(Path.of(google.coverageFile()),mapper),mapper,sharedBudget);
             }
         };
     }

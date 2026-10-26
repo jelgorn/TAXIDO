@@ -31,9 +31,15 @@ public class DispatchService {
     private final IdentityAccountAccess accounts;
     private final DispatchPolicy policy;
     private final Clock clock;
+    private final eu.taxido.backend.drivers.application.DriverLocationService locations;
+    private final eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy;
+    private final AutomaticDispatchSettings automatic;
+    private final io.micrometer.core.instrument.MeterRegistry metrics;
     public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,FleetPolicy fleets,
-            IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock) {
+            IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
+            eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics) {
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.fleets=fleets;this.accounts=accounts;this.policy=policy;this.clock=clock;
+        this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
     }
     /** Trusted backend candidate input; SYSTEM audit semantics and eligibility-first retries are retained. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -53,7 +59,32 @@ public class DispatchService {
                 current.actionable(),offer.createdAt(),offer.expiresAt(),current.unavailabilityReason(),result.created());
     }
     private OfferCreation createOffer(UUID bookingId,UUID driverId,UUID administrator) {
+        return createOffer(bookingId,driverId,administrator,null);
+    }
+    /** AD02 trusted application capability, deliberately without an HTTP entry point. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public AutomaticOfferReceipt createAutomaticOffer(AutomaticOfferDecision decision) {
+        if(decision==null || !automatic.enabled()) throw conflict("DISPATCH_DISABLED","Automatic evaluation is disabled.");
+        var eta=decision.eta();repository.commandLockTimeout();
+        try {
+            var result=createOffer(eta.pickup().bookingId(),eta.origin().driverId(),null,decision);var offer=result.offer();
+            metrics.counter("taxido.dispatch.system.offers","outcome",result.created()?"CREATED":"REPLAY").increment();
+            return new AutomaticOfferReceipt(offer.id(),offer.bookingId(),offer.driverId(),offer.vehicleId(),offer.createdAt(),offer.expiresAt(),result.created());
+        } catch(DispatchException failure) {metrics.counter("taxido.dispatch.system.offers","outcome",failure.code().equals("STALE_SNAPSHOT")?"STALE":"CONFLICT").increment();throw failure;}
+    }
+    public record AutomaticOfferReceipt(UUID offerId,UUID bookingId,UUID driverId,UUID vehicleId,Instant createdAt,Instant expiresAt,boolean created) { }
+    private OfferCreation createOffer(UUID bookingId,UUID driverId,UUID administrator,AutomaticOfferDecision decision) {
         var context=lockContext(bookingId,driverId,administrator);
+        if(decision!=null) {
+            var eta=decision.eta();
+            if(!bookings.pickupSnapshot(bookingId).filter(eta.pickup()::equals).isPresent()) throw stale();
+            var prior=repository.pair(bookingId,driverId);
+            if(prior.isPresent()) {
+                var offer=prior.get();
+                if(!offer.vehicleId().equals(eta.origin().vehicleId()) || !offer.assignmentId().equals(eta.origin().assignmentId())) throw stale();
+                return new OfferCreation(offer,false);
+            }
+        }
         if(administrator!=null) {
             accounts.requireAdministrator();
             var existing=repository.pair(bookingId,driverId);
@@ -69,13 +100,14 @@ public class DispatchService {
         if(!policy.enabled()) throw conflict("DISPATCH_DISABLED","Dispatch offers are not enabled.");
         if(!context.ready()) throw conflict("BOOKING_NOT_READY","Booking is not ready for Dispatch.");
         var candidate=drivers.lockForDispatch(driverId,context.vehicleCategory());
+        if(decision!=null) validateAutomatic(decision,candidate);
         if(administrator!=null) accounts.requireAdministrator();
         // Waiting on Driver/Vehicle locks must not allow the Booking deadline to be bypassed.
         if(!bookings.dispatchContext(bookingId).orElseThrow().ready()) throw conflict("BOOKING_NOT_READY","Booking is not ready for Dispatch.");
         var existing=repository.pair(bookingId,driverId);
         if(existing.isPresent()) return new OfferCreation(existing.get(),false);
         // Trusted internal callers retain their existing non-actionable-offer behavior; HTTP never creates for busy capacity.
-        if(administrator!=null && repository.occupied(driverId,candidate.vehicleId())) throw conflict("CAPACITY_UNAVAILABLE","Driver or vehicle is already reserved.");
+        if((administrator!=null || decision!=null) && repository.occupied(driverId,candidate.vehicleId())) throw conflict("CAPACITY_UNAVAILABLE","Driver or vehicle is already reserved.");
         Instant now=now();
         if(context.searchDeadline()!=null && !now.isBefore(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Booking search deadline elapsed.");
         var preview=context.stops().stream().map(s->new DispatchOffer.AreaPoint(s.position(),s.kind(),s.latitude().setScale(2,RoundingMode.HALF_UP),s.longitude().setScale(2,RoundingMode.HALF_UP))).toList();
@@ -84,8 +116,21 @@ public class DispatchService {
         repository.insert(offer);
         if(administrator==null) repository.audit(offer,"OFFERED","OFFER_CREATED",now);
         else repository.adminCreationAudit(offer,administrator,now);
+        if(decision!=null && (!decision.eta().current(now()) || !bookings.dispatchContext(bookingId).orElseThrow().ready())) throw stale();
         return new OfferCreation(offer,true);
     }
+    private void validateAutomatic(AutomaticOfferDecision decision,DriverService.DispatchCandidate candidate) {
+        var eta=decision.eta();var origin=eta.origin();
+        if(!candidate.vehicleId().equals(origin.vehicleId()) || !candidate.assignmentId().equals(origin.assignmentId())) throw stale();
+        var sample=locations.lockForDispatch(origin.driverId()).orElseThrow(this::stale);
+        Instant now=now();
+        if(!eta.current(now) || !sample.observedAt().equals(origin.observedAt()) || !sample.receivedAt().equals(origin.receivedAt())
+                || Double.compare(sample.latitude(),origin.latitude())!=0 || Double.compare(sample.longitude(),origin.longitude())!=0
+                || Double.compare(sample.accuracyMeters(),origin.accuracyMeters())!=0 || sample.accuracyMeters()>locationPolicy.maxAccuracyMeters()
+                || !locationPolicy.expiresAt(sample.observedAt(),sample.receivedAt()).equals(origin.expiresAt())
+                || !now.isBefore(origin.expiresAt()) || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(locationPolicy.futureSkew()))) throw stale();
+    }
+    private DispatchException stale() {return conflict("STALE_SNAPSHOT","Automatic dispatch snapshot is no longer current.");}
     private BookingService.DispatchContext lockContext(UUID bookingId,UUID driverId) {
         return lockContext(bookingId,driverId,null);
     }

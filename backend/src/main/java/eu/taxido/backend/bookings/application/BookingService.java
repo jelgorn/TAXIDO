@@ -107,6 +107,16 @@ public class BookingService {
     public Optional<DispatchContext> dispatchContext(UUID id) {
         return repository.forDispatch(id).map(this::dispatchContext);
     }
+    /** Trusted minimal matching read. Pickup comes exclusively from the persisted booking stops. */
+    public Optional<DispatchPickup> pickupForDispatch(UUID id) {
+        return dispatchContext(id).filter(DispatchContext::ready).flatMap(c->pickupSnapshot(id));
+    }
+    /** Historical immutable identity, also usable for permanent-pair receipts after terminal states. */
+    public Optional<DispatchPickup> pickupSnapshot(UUID id) {
+        return dispatchContext(id).flatMap(c->c.stops().stream()
+                .filter(s->s.kind().equals("PICKUP")).min(java.util.Comparator.comparingInt(BookingView.Stop::position))
+                .map(s->new DispatchPickup(id,c.vehicleCategory(),s.position(),s.latitude(),s.longitude(),c.searchDeadline())));
+    }
     /** Caller holds all earlier context/Account locks required by its use case before this Booking lock. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public Optional<DispatchContext> lockForDispatch(UUID id) {

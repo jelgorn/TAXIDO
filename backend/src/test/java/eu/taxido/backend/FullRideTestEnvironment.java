@@ -46,8 +46,12 @@ final class FullRideTestEnvironment implements AutoCloseable {
     String origin;
 
     FullRideTestEnvironment() {this("i19");}
-    FullRideTestEnvironment(String stage) {
-        if(!java.util.Set.of("i19","ad01").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
+    FullRideTestEnvironment(String stage) {this(stage,new String[0]);}
+    FullRideTestEnvironment(String stage,String... extra) {
+        this(stage,TaxidoApplication.class,extra);
+    }
+    FullRideTestEnvironment(String stage,Class<?> testConfiguration,String... extra) {
+        if(!java.util.Set.of("i19","ad01","ad02").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
         adminEmail=stage+"-admin-"+suffix+"@example.test";
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
         postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_"+stage+"_"+suffix)
@@ -64,7 +68,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
                     {"approvalReference":"ISOLATED_BROWSER_STUB_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
                     "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                     """);
-            app=new SpringApplicationBuilder(TaxidoApplication.class).profiles("local","test").run(
+            app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration).profiles("local","test").run(java.util.stream.Stream.concat(java.util.stream.Stream.of(
                     "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                     "--server.address=127.0.0.1","--server.port=0","--taxido.identity.web.development-http=true",
                     "--taxido.identity.delivery-enabled=true","--spring.mail.host="+mailpit.getHost(),"--spring.mail.port="+mailpit.getMappedPort(1025),
@@ -75,7 +79,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
                     "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-no-access",
                     "--taxido.pricing.google-routes.endpoint="+routing.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",
-                    "--taxido.pricing.google-routes.coverage-file="+coverage.toAbsolutePath());
+                    "--taxido.pricing.google-routes.coverage-file="+coverage.toAbsolutePath()),java.util.Arrays.stream(extra)).toArray(String[]::new));
             origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
             sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             // The sole offline privileged exception: first ADMIN identity and password, no session or business records.

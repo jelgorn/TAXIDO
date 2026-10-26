@@ -3,6 +3,7 @@ package eu.taxido.backend.dispatch.repository;
 import java.util.List;
 import java.util.UUID;
 import eu.taxido.backend.drivers.application.DriverDispatchDiscovery;
+import eu.taxido.backend.drivers.application.DriverLocationDiscovery;
 import eu.taxido.backend.drivers.application.DispatchCandidateSnapshot;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -19,6 +20,16 @@ public class DispatchDiscoveryRepository {
     public static String sql(boolean cursor) {
         return "SELECT c.driver_id,c.vehicle_id,c.category,c.fleet_id FROM ("+availableRelationSql()+") c "
                 +(cursor?"WHERE c.driver_id>? ":"")+"ORDER BY c.driver_id ASC LIMIT ?";
+    }
+    /** Geography over the complete eligible relation BEFORE LIMIT; longitude delta is periodic across the dateline. */
+    public static String geographicSql(int excluded) {
+        return "WITH pickup AS (SELECT radians(?::double precision) lat,radians(?::double precision) lng), ranked AS ("
+                +"SELECT c.*,l.latitude,l.longitude,l.accuracy_meters,l.observed_at,l.received_at,6371000*2*asin(sqrt(least(1.0,greatest(0.0,power(sin((radians(l.latitude)-p.lat)/2),2)"
+                +"+cos(p.lat)*cos(radians(l.latitude))*power(sin((radians(l.longitude)-p.lng)/2),2))))) AS aerial_meters FROM ("
+                +availableRelationSql()+") c JOIN ("+DriverLocationDiscovery.freshRelationSql()+") l ON l.driver_id=c.driver_id CROSS JOIN pickup p "
+                +"WHERE NOT EXISTS (SELECT 1 FROM taxido.dispatch_offer o WHERE o.booking_id=? AND o.driver_id=c.driver_id) AND l.latitude BETWEEN ? AND ? "
+                +(excluded==0?"":"AND c.driver_id NOT IN ("+String.join(",",java.util.Collections.nCopies(excluded,"?"))+") ")
+                +") SELECT * FROM ranked WHERE aerial_meters<=?+accuracy_meters ORDER BY aerial_meters,driver_id LIMIT ?";
     }
     /** Shared operational + capacity relation, never a ranking or command authorization. Category is the bind. */
     public static String availableRelationSql() {

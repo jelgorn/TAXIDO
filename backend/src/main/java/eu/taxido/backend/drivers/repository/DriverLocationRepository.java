@@ -15,7 +15,11 @@ public class DriverLocationRepository {
         @Override public String toString() {return "DriverLocation[redacted]";}
     }
     public Optional<Sample> current(UUID id) {
-        return jdbc.query("SELECT * FROM taxido.driver_current_location WHERE driver_id=?",(rs,row)->new Sample(id,rs.getDouble("latitude"),rs.getDouble("longitude"),
+        return current(id,false);
+    }
+    public Optional<Sample> lockCurrent(UUID id) {return current(id,true);}
+    private Optional<Sample> current(UUID id,boolean lock) {
+        return jdbc.query("SELECT * FROM taxido.driver_current_location WHERE driver_id=?"+(lock?" FOR UPDATE":""),(rs,row)->new Sample(id,rs.getDouble("latitude"),rs.getDouble("longitude"),
                 rs.getDouble("accuracy_meters"),rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("received_at").toInstant()),id).stream().findFirst();
     }
     public boolean upsert(Sample sample) {

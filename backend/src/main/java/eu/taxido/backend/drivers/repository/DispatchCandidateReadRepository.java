@@ -6,7 +6,7 @@ public final class DispatchCandidateReadRepository {
     private DispatchCandidateReadRepository() { }
     public static String eligibleRelationSql() {
         return """
-                SELECT d.id AS driver_id,v.id AS vehicle_id,v.category,df.fleet_id
+                SELECT d.id AS driver_id,v.id AS vehicle_id,x.id AS assignment_id,v.category,df.fleet_id
                 FROM taxido.driver_profile d
                 JOIN taxido.identity_account a ON a.id=d.account_id AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL
                 JOIN taxido.driver_vehicle_assignment x ON x.driver_id=d.id AND x.ended_at IS NULL

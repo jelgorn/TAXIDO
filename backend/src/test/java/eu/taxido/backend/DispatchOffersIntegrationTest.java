@@ -138,7 +138,7 @@ class DispatchOffersIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit",Integer.class)).isEqualTo(1);
     }
     @Test void creationIsDisabledWithoutApprovedPolicy() {
-        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,"",2),clock);
+        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,"",2),clock,null,null,null,null);
         assertThatThrownBy(()->disabled.offer(UUID.fromString(bookingId),driverId)).isInstanceOf(eu.taxido.backend.dispatch.application.DispatchException.class).hasMessage("Dispatch offers are not enabled.");assertOffers(0,0);
     }
     @ParameterizedTest @ValueSource(strings={"WAITING_PAYMENT","ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","CANCELLED","EXPIRED","ABORTED"})

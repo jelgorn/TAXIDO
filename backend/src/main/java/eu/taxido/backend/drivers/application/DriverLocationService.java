@@ -38,6 +38,9 @@ public class DriverLocationService {
     }
     @Transactional
     public int removeExpiredBatch() {return locations.removeBefore(clock.instant().minus(policy.retention()));}
+    /** Caller already holds Account -> Driver -> Vehicle; retention only locks Location and uses SKIP LOCKED. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.Optional<DriverLocationRepository.Sample> lockForDispatch(UUID driver) {return locations.lockCurrent(driver);}
     private Receipt receipt(DriverLocationRepository.Sample sample) {return new Receipt(sample.driverId(),sample.observedAt(),sample.receivedAt(),policy.expiresAt(sample.observedAt(),sample.receivedAt()));}
     public record Receipt(UUID driverId,Instant observedAt,Instant receivedAt,Instant expiresAt) { }
 }
