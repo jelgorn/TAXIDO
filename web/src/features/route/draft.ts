@@ -9,6 +9,7 @@ export type QuoteRequest = { serviceType: 'TAXI'; vehicleCategory: VehicleCatego
 export type PointErrors = Partial<Record<keyof PointInput | 'point', string>>;
 export type DraftErrors = Partial<Record<PointId, PointErrors>>;
 export type DraftAction =
+  | { type: 'clear'; id: PointId }
   | { type: 'coordinate'; id: PointId; axis: keyof PointInput; value: string }
   | { type: 'point'; id: PointId; point: RoutePoint }
   | { type: 'add'; id: PointId }
@@ -79,7 +80,7 @@ export function updateDraft(draft: RouteDraft, action: DraftAction): RouteDraft 
   }
   const entry = routeEntries(draft).find(entry => entry.id === action.id);
   if (!entry) return draft;
-  const point = action.type === 'point' ? pointInput(action.point) : { ...entry.point, [action.axis]: action.value };
+  const point = action.type === 'clear' ? blankPoint() : action.type === 'point' ? pointInput(action.point) : { ...entry.point, [action.axis]: action.value };
   if (!point) return draft;
   return { ...draft, ...(action.id === 'pickup' || action.id === 'dropoff' ? { [action.id]: point }
     : { stops: draft.stops.map(stop => stop.id === action.id ? { ...stop, point } : stop) }), quoteId: null };

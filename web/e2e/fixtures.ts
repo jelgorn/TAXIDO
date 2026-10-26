@@ -1,26 +1,20 @@
 import { test as base, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-// Every mock browser test uses local map data. Unexpected external traffic is blocked AND fails.
+// The bootstrap response is a local Google API stub. No request reaches Google.
 export const test = base.extend({
   context: async ({ context, baseURL }, runTest) => {
     const external: string[] = [];
-    const countries = await readFile(new URL('./fixtures/countries.geojson', import.meta.url), 'utf8');
+    const googleStub = await readFile(new URL('./fixtures/google-maps.js', import.meta.url), 'utf8');
     await context.route('**/*', async route => {
       const url = new URL(route.request().url());
+      if (url.origin === 'https://maps.googleapis.com' && url.pathname === '/maps/api/js') return route.fulfill({ contentType: 'text/javascript', body: googleStub });
       if (url.origin !== new URL(baseURL!).origin) { external.push(url.origin); return route.abort('blockedbyclient'); }
-      if (url.pathname === '/map-config.json') return route.fulfill({ json: { styleUrl: '/__map-fixture__/style.json' } });
-      if (url.pathname === '/__map-fixture__/countries.geojson') return route.fulfill({ contentType: 'application/json', body: countries });
-      if (url.pathname === '/__map-fixture__/style.json') return route.fulfill({ json: {
-        version: 8, sources: { countries: { type: 'geojson', data: `${baseURL}/__map-fixture__/countries.geojson`, attribution: 'TEST MAP · Natural Earth 1:110m · public domain' } },
-        layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e5ebe8' } },
-          { id: 'countries', type: 'fill', source: 'countries', paint: { 'fill-color': ['case', ['==', ['get', 'code'], 'SVK'], '#f5d8c9', '#d1dcd3'] } },
-          { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#758a82', 'line-width': 1.5 } }],
-      } });
+      if (url.pathname === '/map-config.json') return route.fulfill({ json: { enabled: true, provider: 'google', browserApiKey: 'test-browser-key-without-access', mapId: '0123456789abcdef', language: 'sk', region: 'SK' } });
       return route.fallback();
     });
     await runTest(context);
-    expect(external, 'No real external requests (including map tiles, styles or glyphs) are allowed').toEqual([]);
+    expect(external, 'Only the locally fulfilled Google bootstrap is allowed; no real external traffic').toEqual([]);
   },
 });
 export { expect, type Page } from '@playwright/test';

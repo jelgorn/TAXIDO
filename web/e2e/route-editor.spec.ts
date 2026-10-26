@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { authFixture, customer, driver } from './helpers/auth';
 
-const evidence = fileURLToPath(new URL('../../docs/product/web-route-editor-evidence/', import.meta.url));
+const evidence = fileURLToPath(new URL('../../docs/product/google-maps-evidence/', import.meta.url));
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
 test.beforeEach(async ({ page }) => {
   await authFixture(page);
@@ -31,9 +31,9 @@ test('route: manual points, exact category, review and reset stay local; reload 
   await expect(page.getByLabel('Vyzdvihnutie: zemepisná šírka')).toHaveValue('');
 });
 
-test('route: actual map click updates form; manual edit updates marker; drag updates the same point', async ({ page }) => {
+test('route: stub map click updates form; manual edit updates marker; drag updates the same point', async ({ page }) => {
   await page.goto('/jazda'); await mapReady(page);
-  const canvas = page.locator('.route-map canvas');
+  const canvas = page.locator('.google-test-surface');
   await canvas.click({ position: { x: 160, y: 180 } });
   const first = await page.getByLabel('Vyzdvihnutie: zemepisná šírka').inputValue(); expect(Number(first)).toBeGreaterThan(40);
   await expect(page.getByRole('button', { name: 'Upraviť bod: Vyzdvihnutie' })).toBeVisible();
@@ -71,7 +71,7 @@ test('route: zoom and pan change the viewport while preserving draft coordinates
   const beforeZoom = await marker.getAttribute('style');
   await page.getByRole('button', { name: 'Priblížiť mapu', exact: true }).click(); await expect(marker).not.toHaveAttribute('style', beforeZoom!);
   const beforePan = await marker.getAttribute('style');
-  const canvas = page.locator('.route-map canvas'); await canvas.scrollIntoViewIfNeeded();
+  const canvas = page.locator('.google-test-surface'); await canvas.scrollIntoViewIfNeeded();
   await canvas.dragTo(canvas, { sourcePosition: { x: 80, y: 80 }, targetPosition: { x: 150, y: 110 } });
   await expect(marker).not.toHaveAttribute('style', beforePan!); await expect(page.getByLabel('Vyzdvihnutie: zemepisná šírka')).toHaveValue('48.7');
 });
@@ -107,8 +107,8 @@ test('route: granted native geolocation fills only the selected point after expl
 
 for (const status of ['missing', 'error'] as const) {
   test(`route: ${status} map still offers the full manual editor`, async ({ page }) => {
-    if (status === 'missing') await page.route('**/map-config.json', route => route.fulfill({ json: { styleUrl: null } }));
-    else await page.route('**/__map-fixture__/style.json', route => route.fulfill({ status: 503, json: {} }));
+    if (status === 'missing') await page.route('**/map-config.json', route => route.fulfill({ json: { enabled: false } }));
+    else await page.route('**/map-config.json', route => route.fulfill({ status: 503, json: {} }));
     await page.goto('/jazda'); await expect(page.locator('[data-map-state]')).toHaveAttribute('data-map-state', status);
     await point(page, 'Vyzdvihnutie', '48.1', '17.1'); await point(page, 'Cieľ', '49.2', '20.2'); await page.getByRole('button', { name: 'Skontrolovať trasu' }).click();
     await expect(page.getByText('Návrh trasy je pripravený.')).toBeVisible();
@@ -142,7 +142,7 @@ test.describe('route on a touch viewport', () => {
     await page.goto('/jazda'); await mapReady(page);
     await page.getByRole('button', { name: 'Vybrať na mape: Cieľ', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Vyberte bod na mape' })).toBeInViewport();
-    const canvas = await page.locator('.route-map canvas').boundingBox();
+    const canvas = await page.locator('.google-test-surface').boundingBox();
     await page.touchscreen.tap(canvas!.x + 100, canvas!.y + 100);
     await expect(page.getByLabel('Cieľ: zemepisná šírka')).not.toHaveValue('');
     await expect(page.getByLabel('Vyzdvihnutie: zemepisná šírka')).toHaveValue('');
@@ -151,13 +151,16 @@ test.describe('route on a touch viewport', () => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 375, 768, 1440]) {
-    test(`route: ${width}px ${colorScheme}, actual map, keyboard, a11y and 200% text`, async ({ page }) => {
+    test(`route: ${width}px ${colorScheme}, Google API stub, keyboard, a11y and 200% text`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 }); await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/jazda'); await mapReady(page); await point(page, 'Vyzdvihnutie', '48.1486', '17.1077'); await point(page, 'Cieľ', '48.7164', '21.2611');
       await page.getByRole('radio', { name: 'Economy', exact: true }).focus(); await page.keyboard.press('ArrowRight'); await expect(page.getByRole('radio', { name: 'Business', exact: true })).toBeChecked();
       await page.getByRole('button', { name: 'Skontrolovať trasu' }).click(); await page.evaluate(() => document.fonts.ready);
       const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); expect(audit.violations).toEqual([]);
-      if ([375, 1440].includes(width)) { await page.getByRole('heading', { level: 1 }).focus(); await page.screenshot({ path: `${evidence}/route-${width}-${colorScheme}.png`, fullPage: true }); }
+      if ([375, 1440].includes(width)) {
+        await page.getByRole('button', { name: 'Zobraziť všetky body', exact: true }).click();
+        await page.getByRole('heading', { level: 1 }).focus(); await page.screenshot({ path: `${evidence}/route-${width}-${colorScheme}.png`, fullPage: true });
+      }
       await page.addStyleTag({ content: 'html { font-size: 200%; }' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     });
   }

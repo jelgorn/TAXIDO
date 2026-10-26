@@ -4,6 +4,8 @@ Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feat
 
 ## Odporúčané poradie a najmenší úplný tok
 
+Aktualizácia 26. 10. 2026: I05.1 nahrádza MapLibre platformou Google Maps + Places UI Kit. Nasledujúce I06 zahŕňa Google Routes adaptér a serverový Pricing/quote. Historické I05 zostáva zachované; aktuálna architektúra a konfigurácia sú v [Google integrácii](google-maps-integration.md).
+
 **Začať malým customer webom nad hotovým API. Najmenší úplný jazdný produkt vznikne až spojením M1 + M2: customer web → ručný oprávnený dispatch → driver integračný web → serverový complete.** Android driver potom používa rovnaké už overené kontrakty. Legacy Android je zákaznícky a jeho DB/auth vrstva sa nesmie preniesť; legacy driver web je lepší zdroj poradia vodičských úkonov, nie bezpečný kód na port.
 
 Oproti predbežnému poradiu posúvame **aktiváciu reálneho routingu/coverage a použiteľný adresný výber pred otvorenie customer pilotu**. OSRM adaptér už je implementovaný [N26][N26]; odložiť celú tému do M4 by znamenalo quote len so syntetickým providerom. M4 môže niesť GPS, route geometry a rozšírenú coverage. M1 sa dá medzitým vyvíjať s ručným/mapovým výberom bodov proti izolovanému backendu.
@@ -148,22 +150,30 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 ### I05 — Editor pickup, stops a dropoff z mapových bodov
 
 - **Priorita / fáza:** P0 / M1 interný rez.
-- **Cieľ a scope:** Mobile-first editor súradníc/mapových bodov, poradie a odstránenie najviac 8 stops, kategória podľa API enumu, route review. Provider tiles/atribúciu zvoliť v malom konfiguračnom rozhodnutí; adresné suggestions samostatne I11.
+- **Cieľ a scope:** Mobile-first editor súradníc/mapových bodov, poradie a odstránenie najviac 8 stops, kategória podľa API enumu, route review. Google mapa a adresné suggestions nadväzujú v I05.1.
 - **Dotknuté časti:** web/features/route, mapové prezentačné UI.
 - **Závislosti:** I01.
 - **Acceptance criteria:** Nemožno potvrdiť chýbajúci dropoff alebo susedné rovnaké body; zmena draftu invaliduje quote; UI nepočíta cenu a nevymýšľa route geometry/ETA. Nezadávať predvyplnené reálne trasy.
 - **Testy:** Form/editor interakcie, reorder/remove stops, max limit, keyboard focus, denied geolocation; 320 px šírka bez overflow.
 - **Vetva realizácie:** `dev`, bez nového worktree podľa novšieho zadania.
-- **Stav I05:** Implementovaný interaktívny MapLibre editor, manuálne súradnice, najviac 8 stops, kategórie a lokálny draft. Produkčný mapový provider zostáva samostatnou konfiguráciou; quotes/bookings sa neodosielajú. [Implementácia, testy a screenshoty](web-route-editor.md).
+- **Stav I05:** Historická implementácia MapLibre editora: [pôvodný záznam, testy a screenshoty](web-route-editor.md). Renderer bol v I05.1 odstránený; RouteDraft, validácia a manuálny editor pokračujú.
 
-### I06 — Serverový quote a potvrdenie ceny
+### I05.1 — Google Maps + Places
 
 - **Priorita / fáza:** P0 / M1.
-- **Cieľ a scope:** POST/GET quote, zobrazenie serverových metrík/ceny/meny/DPH/expiry, opätovné potvrdenie po zmene trasy. Bez lokálnej cenotvorby a bez predstieranej dostupnosti auta.
-- **Dotknuté časti:** web/features/quote; existujúce QuoteController.
-- **Závislosti:** I02, I04, I05; I10 pre reálny provider.
+- **Cieľ a scope:** Google Maps JavaScript API, AdvancedMarkerElement, Basic Places UI Kit pre pickup/dropoff a každú zastávku; EHP pravidlá, runtime browser key a Map ID, bez starého renderera alebo OSM fallbacku.
+- **Architektúra:** Jediný RouteDraft; Places ID → fetchFields iba location → overené súradnice. Opätovné vyhľadávanie vymaže starý bod; zmena draftu/session zruší použitie oneskorenej odpovede.
+- **Validácia:** Lokálne Google API stuby, ručný editor bez konfigurácie, nedostupnosť/kvóty/oprávnenia, keyboard/mobile/light/dark/200 % text. Skutočné Google načítanie vyžaduje prevádzkovú konfiguráciu a samostatný smoke.
+- **Vetva realizácie:** `dev`, bez nového worktree; [technický záznam](google-maps-integration.md).
+
+### I06 — Google Routes + Pricing a potvrdenie ceny
+
+- **Priorita / fáza:** P0 / M1.
+- **Cieľ a scope:** Serverový Google Routes adaptér cez existujúci RoutingProvider, POST/GET quote a Pricing, zobrazenie serverových metrík/ceny/meny/DPH/expiry, opätovné potvrdenie po zmene trasy. Bez lokálnej cenotvorby a bez predstieranej dostupnosti auta. Serverový Routes key nikdy nepatrí do webu.
+- **Dotknuté časti:** web/features/quote; existujúci QuoteController, backend RoutingProvider adaptér. Táto práca nezačína v I05.1.
+- **Závislosti:** I02, I04, I05.1; I10 pre coverage a reálne prevádzkové nastavenia.
 - **Acceptance criteria:** UI zobrazuje iba response; stará pomalá odpoveď neprepíše novší route draft; QUOTE_EXPIRED/TARIFF_UNAVAILABLE/coverage/provider chyba má samostatný použiteľný stav.
-- **Testy:** Request DTO/response mapping, out-of-order replies, expiry, 422/429/503 a neplatná tarifa; izolovaný reálny backend/OSRM mock test.
+- **Testy:** Request DTO/response mapping, out-of-order replies, expiry, 422/429/503 a neplatná tarifa; izolovaný backend/Google Routes stub, regresia existujúceho OSRM adaptéra.
 - **Branch:** `codex/web-price-quote`.
 
 ### I07 — Booking create, detail, polling a zrušenie SEARCHING
@@ -206,12 +216,12 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Testy:** Konfiguračná validácia a izolovaný smoke s chybovými odpoveďami; skutočný provider smoke iba v explicitne autorizovanom prostredí. Neopakovať legacy requesty.
 - **Branch:** `codex/pilot-api-configuration`.
 
-### I11 — Adresné search/reverse kontrakty a web integrácia
+### I11 — Následné adresné/reverse potreby
 
 - **Priorita / fáza:** P0 / verejný M1 UX.
-- **Cieľ a scope:** Jeden provider adapter/bezpečná proxy a jednoduché address suggestions/reverse nad body editorom. Rozsah udržať na address selection; neimplementovať routing/cenu znova.
-- **Dotknuté časti:** backend malá address hranica, web/features/route.
-- **Závislosti:** I05; schválený provider podľa I10.
+- **Cieľ a scope:** Základný adresný výber preberá I05.1 cez Google Places UI Kit. I11 zostáva pre neskôr potvrdené reverse/label potreby s EHP obmedzeniami; nevytvára druhé vyhľadávanie, proxy ani routing bez nového zadania.
+- **Dotknuté časti:** web/features/route; backend iba ak vznikne overená potreba nového kontraktu.
+- **Závislosti:** I05.1; prevádzkové nastavenia podľa I10.
 - **Acceptance criteria:** Provider ID/výsledok dá lat/lon, výber potvrdí používateľ; editovaný text bez novej voľby nezachová staré súradnice; debounce/cancel, kvóty, coverage a atribúcia sú jasné; server stále sám routuje quote.
 - **Testy:** Provider stub contract, empty/429/timeout, out-of-order search, neplatné súradnice, deny geolocation; keyboard/screen-reader suggestions.
 - **Branch:** `codex/address-selection`.
@@ -366,14 +376,15 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Testy:** Review scenáre cudzieho účtu/vodiča, ukončenej jazdy, odvolaného oprávnenia, replay/stale/false polohy; testovací plán pred kódom.
 - **Branch:** `codex/tracking-contract-design`.
 
-## Prvých desať odporúčaných Issues
+## Prvé odporúčané Issues
 
 - I01 — Web základ: React/TypeScript/Vite a HTTP hranica (`codex/web-foundation`).
 - I02 — Web cookie session: login, refresh a logout (`codex/web-cookie-session`).
 - I03 — Registrácia a šesťmiestny e-mailový kód (implementované na `dev`, pozri [výsledky](web-registration.md)).
 - I04 — Customer profil cez /me (`codex/web-customer-profile`).
 - I05 — Editor pickup, stops a dropoff z mapových bodov (implementované na `dev`, pozri [výsledky](web-route-editor.md)).
-- I06 — Serverový quote a potvrdenie ceny (`codex/web-price-quote`).
+- I05.1 — Google Maps + Places na `dev` ([integrácia](google-maps-integration.md)).
+- I06 — Google Routes + Pricing a potvrdenie ceny (`codex/web-price-quote`).
 - I07 — Booking create, detail, polling a zrušenie SEARCHING (`codex/web-booking-lifecycle`).
 - I08 — Owner-scoped paginovaný booking zoznam pre recovery (`codex/customer-booking-recovery-api`).
 - I09 — Web obnovenie objednávok po relogine/inom zariadení (`codex/web-booking-recovery`).

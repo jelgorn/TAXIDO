@@ -27,7 +27,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const errors: string[] = [];
       page.on('request', request => {
         if (new URL(request.url()).pathname.startsWith('/api/') && !new URL(request.url()).pathname.startsWith('/api/v1/web/auth/')) apiRequests.push(request.url());
-        if (new URL(request.url()).origin !== 'http://127.0.0.1:4173') externalRequests.push(request.url());
+        const url = new URL(request.url());
+        if (url.origin !== 'http://127.0.0.1:4173' && !(url.origin === 'https://maps.googleapis.com' && url.pathname === '/maps/api/js')) externalRequests.push(request.url());
       });
       page.on('pageerror', error => errors.push(error.message));
       for (const route of routes) {
@@ -79,6 +80,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('mobile keyboard menu, Escape, navigation, current link and desktop reset', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.goto('/');
+  // Session bootstrap moves focus to the heading; wait before exercising keyboard input.
+  await expect(page.locator('.desktop-navigation')).toContainText('Účet');
+  await expect(page.locator('main h1')).toBeFocused();
   const trigger = page.locator('button[aria-controls="mobile-navigation"]');
   await trigger.focus();
   await page.keyboard.press('Enter');

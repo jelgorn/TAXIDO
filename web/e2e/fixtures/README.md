@@ -1,5 +1,7 @@
-# Offline map fixture
+# Lokálny Google API stub
 
-`countries.geojson` is a subset of Natural Earth 1:110m Admin 0 Countries, downloaded on 2026-10-26 from the [maintainer's GeoJSON](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_admin_0_countries.geojson). It retains the original geometry for SVK/CZE/AUT/HUN/POL/UKR/DEU/ROU/SVN/HRV and only name/code properties. [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/) place these geographic data in the public domain.
+`google-maps.js` je testovací kontraktový stub pre MapsLibrary, AdvancedMarkerElement a BasicPlaceAutocompleteElement. Fixture zachytí bootstrap URL oficiálneho loadera a vráti lokálny JavaScript. Žiadne spojenie s Google, platené požiadavky ani geografické dáta nevznikajú. Každá iná externá požiadavka je blokovaná a zlyhá test.
 
-Used only by Playwright HTTP fixtures, never shipped in `public/` or the production application. A local MapLibre style draws simplified country boundaries, with an always-visible TEST MAP attribution. It contains no roads, routing, prices, vehicles or address claims. No remote tiles, glyphs or styles are used. The shared browser fixture blocks and fails unexpected external requests.
+Grid označený `GOOGLE API STUB · bez geografického podkladu` ukazuje iba interakcie a odvodené značky. Nie je to Google renderer ani živý Google Maps E2E. Adresy v stub inpute sú explicitné testovacie príkazy/ID (`slow`, `invalid`, `missing`, `denied`, `quota`), nie reálne Places výsledky. Stub zámerne vymaže pole po výbere a neposiela nedokumentované udalosti zmeny textu.
+
+Pôvodný MapLibre/Natural Earth fixture bol odstránený. Historická I05 evidencia zostáva nezmenená.

@@ -1,11 +1,15 @@
 import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
 import { newDraft, pointInput, routeEntries, toQuoteRequest, updateDraft, validateDraft, vehicleCategories, type DraftAction, type PointId, type RoutePoint } from './draft';
 import { RouteMap } from './RouteMap';
+import { PlaceSearch } from './PlaceSearch';
+import { useGoogleMaps } from './useGoogleMaps';
 import './route.css';
 
 export function RouteEditor() {
   const [draft, dispatch] = useReducer(updateDraft, undefined, newDraft);
   const [active, setActive] = useState<PointId>('pickup');
+  const [searching, setSearching] = useState<PointId | null>(null);
+  const { runtime, retry } = useGoogleMaps();
   const [checked, setChecked] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoMessage, setGeoMessage] = useState('');
@@ -15,9 +19,9 @@ export function RouteEditor() {
   useEffect(() => () => { geoRequest.current++; }, []);
 
   function change(action: DraftAction) {
-    geoRequest.current++; setGeoBusy(false); setGeoMessage(''); dispatch(action);
+    geoRequest.current++; setGeoBusy(false); setGeoMessage(''); setSearching(null); dispatch(action);
   }
-  function choose(id: PointId) { geoRequest.current++; setGeoBusy(false); setGeoMessage(''); setActive(id); }
+  function choose(id: PointId) { geoRequest.current++; setGeoBusy(false); setGeoMessage(''); setSearching(null); setActive(id); }
   function chooseOnMap(id: PointId) {
     choose(id);
     const heading = document.getElementById('map-heading');
@@ -32,7 +36,8 @@ export function RouteEditor() {
   }
   function removeStop(id: PointId) { change({ type: 'remove', id }); if (active === id) setActive('pickup'); }
   function review(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setChecked(true);
+    event.preventDefault(); if (searching) return;
+    setChecked(true);
     const invalid = entries.find(entry => errors[entry.id]);
     if (invalid) {
       setActive(invalid.id);
@@ -40,6 +45,7 @@ export function RouteEditor() {
     }
   }
   function locate() {
+    setSearching(null);
     if (!navigator.geolocation) { setGeoMessage('Tento prehliadač neposkytuje polohu. Použite mapu alebo súradnice.'); return; }
     const request = ++geoRequest.current, target = active;
     setGeoBusy(true); setGeoMessage('');
@@ -59,11 +65,15 @@ export function RouteEditor() {
   return <div className="ride-grid route-editor">
     <section className="route-panel" aria-labelledby="route-heading">
       <div className="panel-topline"><h2 id="route-heading">Vaša trasa</h2><span className="small-label">Návrh jazdy</span></div>
-      <p id="route-help">Vyberte vyzdvihnutie, cieľ a prípadné zastávky. Kliknite na výber bodu a potom na mapu, alebo zadajte súradnice.</p>
+      <p id="route-help">Vyberte vyzdvihnutie, cieľ a prípadné zastávky. Vyhľadajte adresu, vyberte bod na mape alebo zadajte súradnice.</p>
+      {runtime.placesError && <p className="field-hint" role="status">Google adresné vyhľadávanie nie je dostupné. Použite súradnice alebo dostupnú mapu.</p>}
       <form ref={form} onSubmit={review} noValidate aria-describedby="route-help">
         <div className="route-fields">
           {entries.map(entry => <fieldset className="route-point" key={entry.id} aria-describedby={checked && errors[entry.id]?.point ? `${entry.id}-error` : undefined}>
             <legend><span className={`point-symbol point-symbol-${entry.id === 'pickup' ? 'pickup' : entry.id === 'dropoff' ? 'dropoff' : 'stop'}`} aria-hidden="true">{entry.symbol}</span>{entry.label}</legend>
+            {searching === entry.id && runtime.places && runtime.config
+              ? <PlaceSearch id={entry.id} label={entry.label} library={runtime.places} config={runtime.config} revision={geoRequest} onPoint={place} onCancel={() => choose(entry.id)} />
+              : <button type="button" className="point-select address-select" disabled={!runtime.places} onClick={() => { change({ type: 'clear', id: entry.id }); setActive(entry.id); setSearching(entry.id); }}>Vyhľadať / zmeniť adresu: {entry.label}</button>}
             <button type="button" className="point-select" aria-pressed={active === entry.id} onClick={() => chooseOnMap(entry.id)}>Vybrať na mape: {entry.label}<span aria-hidden="true">{active === entry.id ? '●' : '↗'}</span></button>
             <div className="coordinate-fields">{(['latitude', 'longitude'] as const).map(axis => <div key={axis}>
               <label htmlFor={`${entry.id}-${axis}`}>{axis === 'latitude' ? 'Zemepisná šírka' : 'Zemepisná dĺžka'}</label>
@@ -89,6 +99,6 @@ export function RouteEditor() {
         <p className="field-note field-hint" id="price-help">Cenové ponuky pripravujeme v ďalšom kroku. Online objednávanie zatiaľ nie je spustené.</p>
       </form>
     </section>
-    <RouteMap draft={draft} active={active} onActive={choose} onPoint={place} />
+    <RouteMap draft={draft} active={active} onActive={choose} onPoint={place} runtime={runtime} retry={retry} />
   </div>;
 }

@@ -1,25 +1,19 @@
-import type { StyleSpecification } from 'maplibre-gl';
+export type MapConfig = { enabled: true; provider: 'google'; browserApiKey: string; mapId: string; language: 'sk'; region: 'SK' };
 
-export function configuredStyle(value: unknown, development: boolean): string | StyleSpecification | null {
-  if (typeof value !== 'object' || value === null || !('styleUrl' in value)) throw new Error('Invalid map configuration');
-  if (value.styleUrl === null) {
-    if (!development) return null;
-    return { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256, maxzoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' } },
-    layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+export function configuredMap(value: unknown): MapConfig | null {
+  if (typeof value !== 'object' || value === null || !('enabled' in value)) throw new Error('Invalid map configuration');
+  if (value.enabled === false) return null;
+  if (value.enabled !== true || !('provider' in value) || value.provider !== 'google'
+    || !('browserApiKey' in value) || typeof value.browserApiKey !== 'string' || !/^[A-Za-z0-9_-]{20,200}$/.test(value.browserApiKey)
+    || !('mapId' in value) || typeof value.mapId !== 'string' || !/^[a-f0-9]{16,32}$/i.test(value.mapId)
+    || !('language' in value) || value.language !== 'sk' || !('region' in value) || value.region !== 'SK') {
+    throw new Error('Invalid Google Maps configuration');
   }
-  if (typeof value.styleUrl !== 'string') throw new Error('Invalid map style URL');
-  const path = value.styleUrl;
-  const url = new URL(path, window.location.origin);
-  if (url.username || url.password || url.hash || (!path.startsWith('/') && url.protocol !== 'https:')
-    || path.startsWith('//') || path.includes('\\') || /(?:^|\.)openstreetmap\.org$|(?:^|\.)maplibre\.org$|(?:^|\.)maplibre\.com$/i.test(url.hostname)) {
-    throw new Error('Use a configured production map provider');
-  }
-  return url.href;
+  return { enabled: true, provider: 'google', browserApiKey: value.browserApiKey, mapId: value.mapId, language: 'sk', region: 'SK' };
 }
 
-export async function loadMapStyle(signal: AbortSignal) {
+export async function loadMapConfig(signal: AbortSignal) {
   const response = await fetch('/map-config.json', { signal, credentials: 'omit', cache: 'no-store' });
   if (!response.ok) throw new Error('Map configuration unavailable');
-  return configuredStyle(await response.json(), import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname));
+  return configuredMap(await response.json());
 }

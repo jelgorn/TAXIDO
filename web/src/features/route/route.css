@@ -34,13 +34,14 @@
 .route-map { height: clamp(22rem, 58vh, 38rem); width: 100%; margin-block: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-subtle); }
 .route-map:empty { height: 12rem; }
 .route-map-panel .map-note { margin-block: var(--space-3); }
-.route-map .maplibregl-ctrl-group button { width: var(--touch-target); height: var(--touch-target); }
-.route-map .maplibregl-ctrl-attrib { max-width: calc(100% - 20px); padding: var(--space-2); color: var(--brand-petrol); background: var(--brand-ivory); }
-.route-map .maplibregl-ctrl-attrib a { display: inline-flex; align-items: center; min-width: var(--touch-target); min-height: var(--touch-target); color: var(--brand-petrol); }
 .route-map .route-marker { display: grid; place-items: center; width: var(--touch-target); height: var(--touch-target); padding: 0; border: 2px solid var(--brand-ivory); outline: 1px solid var(--brand-petrol); background: var(--brand-ivory); color: var(--brand-petrol); font: var(--weight-strong) var(--text-body)/1 var(--font-body); border-radius: 50%; cursor: grab; }
 .route-map .route-marker-pickup { color: var(--brand-ivory); background: var(--brand-petrol); }
 .route-map .route-marker-dropoff { border-radius: .5rem; background: var(--brand-coral); }
-.route-map .route-marker[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--brand-coral); }
+.route-map .route-marker[data-selected="true"] { box-shadow: 0 0 0 4px var(--brand-coral); }
 .route-map .route-marker:focus-visible { outline: 3px solid var(--brand-petrol); outline-offset: 5px; }
 @media (min-width: 1024px) { .route-map-panel { position: sticky; top: var(--space-5); } }
 @media (max-width: 359px) { .coordinate-fields { grid-template-columns: minmax(0, 1fr); } }
+.address-select { margin-bottom: var(--space-3); }
+.place-search { margin-bottom: var(--space-3); min-width: 0; }
+.place-search gmp-basic-place-autocomplete { display: block; width: 100%; min-width: 0; font: inherit; color-scheme: light dark; border-radius: var(--radius-control); }
+.place-search gmp-basic-place-autocomplete::part(input) { min-height: var(--touch-target); font: inherit; }

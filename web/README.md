@@ -1,6 +1,8 @@
 # TAXIDO web
 
-React web pre pripravovanú službu. I02 implementuje skutočné cookie prihlasovanie, obnovu a logout; customer/driver/admin obsah zostáva pripravovaný za serverovou role guard hranicou. Objednávanie, mapy a geolokácia zostávajú neaktívne. Fonty sú lokálne.
+React web pre pripravovanú službu. Cookie autentifikáciu, registráciu a profil dopĺňa na `/jazda` funkčný RouteDraft editor, jednorazová geolokácia a konfigurovateľné Google Maps + Places. Cena a objednávanie zostávajú neaktívne. Fonty sú lokálne.
+
+I05.1: [Google Maps + Places, EHP hranice a Google Cloud nastavenia](../docs/product/google-maps-integration.md), [desktop/mobile light/dark screenshoty s lokálnym API stubom](../docs/product/google-maps-evidence/README.md). MapLibre, jeho worker, CSS aj OSM fallback boli odstránené. `public/map-config.json` je predvolene vypnutý; bez platnej konfigurácie sa Google skripty nenačítajú a súradnicový editor zostáva použiteľný.
 
 Aktuálna integrácia schváleného brand kitu v3 na `dev`: [integračný záznam](../docs/branding/INTEGRATION.md), [nové screenshoty a výsledky kontrol](../docs/product/web-brand-evidence/README.md).
 
@@ -48,7 +50,7 @@ Presné verzie sú v `package.json` a reprodukovateľnom npm lockfile v3. Overen
 | Testing Library React / DOM | 16.3.3 / 10.4.2 | React 19 a DOM ^10 |
 | Playwright / axe | 1.64.1 / 4.14.0 | Node 24 podporovaný; axe peer playwright-core >=1 |
 
-Oficiálne zdroje: [Node LTS](https://nodejs.org/en/about/previous-releases), [Vite](https://vite.dev/guide/), [React Router declarative](https://reactrouter.com/start/declarative/installation), [Vitest](https://vitest.dev/guide/). npm metadata pripnutých verzií majú prednosť pred neskôr zmenenou dokumentáciou `latest`. Nie sú pridané Redux, TanStack Query, UI framework, mapový ani animačný runtime.
+Oficiálne zdroje: [Node LTS](https://nodejs.org/en/about/previous-releases), [Vite](https://vite.dev/guide/), [React Router declarative](https://reactrouter.com/start/declarative/installation), [Vitest](https://vitest.dev/guide/). npm metadata pripnutých verzií majú prednosť pred neskôr zmenenou dokumentáciou `latest`. Nie sú pridané Redux, TanStack Query, UI framework ani animačný runtime. I05.1 pridáva oficiálny `@googlemaps/js-api-loader` 2.1.3 a vývojové typy `@types/google.maps` 3.66.7; Google runtime sa načíta dynamicky po overení konfigurácie.
 
 ## Presná štruktúra
 
@@ -84,9 +86,7 @@ web/
       HowItWorksPage.tsx
       UnavailablePage.tsx
       NotFoundPage.tsx
-    features/ride/
-      RideRoutePlaceholder.tsx
-      MapPlaceholder.tsx
+    features/route/        # RouteDraft, RouteEditor, RouteMap, PlaceSearch, runtime konfigurácia
     shared/
       api/
         http.ts
@@ -114,7 +114,7 @@ web/
 | Cesty | Implementovaný obsah |
 |---|---|
 | `/` | Dvojkolónový hero, plánovaný postup, informácie o objednávaní, vodičská sekcia |
-| `/jazda` | Neaktívny fieldset pickup/via/dropoff/kategória, textové vysvetlenie a mapový placeholder |
+| `/jazda` | RouteDraft, pickup/dropoff/najviac 8 stops, kategória, súradnice/GPS, konfigurovateľné Google Maps a Places; cena/booking neaktívne |
 | `/pre-vodicov` | Informácie o pripravovanej vodičskej zóne, bez náborového formulára |
 | `/ako-to-funguje` | Plánovaná trasa → cena → výslovné potvrdenie |
 | `/prihlasenie` | Heslový login a nakonfigurovaný Google OIDC; po serverovom overení účet, role odkazy a logout |
@@ -130,7 +130,7 @@ Header má desktop navigáciu a menu v toku dokumentu, `aria-expanded`, Escape s
 
 ## Komponenty a dizajn
 
-`Wordmark` používa oficiálne SVG bez sloganu a `<picture>` s reverzným variantom pre tmavú OS tému. `ActionLink` zdieľa primárne/sekundárne navigačné akcie, `AvailabilityNotice` statické oznámenie. Header, mobilná navigácia a footer majú sémantické orientačné body. Ride feature vlastní iba dve prezentačné časti budúceho editora.
+`Wordmark` používa oficiálne SVG bez sloganu a `<picture>` s reverzným variantom pre tmavú OS tému. `ActionLink` zdieľa primárne/sekundárne navigačné akcie, `AvailabilityNotice` statické oznámenie. Header, mobilná navigácia a footer majú sémantické orientačné body. `features/route/` vlastní draft, Google prezentačnú vrstvu a adresný výber.
 
 Pracovný dizajnový smer podľa schválených dokumentov: variabilita **4/10**, pohyb **2/10**, hustota **4/10**; natívne CSS, self-hosted Inter a Inter Display pod SIL OFL 1.1 so systémovým fallbackom. Schválený typografický hero a pravdivý informačný panel majú prednosť pred generickými odporúčaniami na fotografie. Žiadne legacy ani konkurenčné assety.
 
@@ -163,6 +163,8 @@ I02 implementuje `/web/auth/csrf`, cookie login 204, nový CSRF po rotácii, `/m
 I02.1 pridáva serverový Google OIDC a správu metód bez automatického spájania podľa e-mailu. [Google dokumentácia](../docs/product/google-authentication.md) obsahuje konfiguráciu, bezpečnostné pravidlá aj Console nastavenia. Voliteľné `TAXIDO_DEV_HTTPS_CERT` a `TAXIDO_DEV_HTTPS_KEY` sú cesty k lokálnemu certifikátu/private key pre HTTPS dev server na 127.0.0.1:5173 s rovnakou API proxy. Hodnoty Google client secret patria iba backendu. Bez backendovej konfigurácie Google tlačidlo nevznikne.
 
 ## Overenie
+
+Google browser testy používajú výlučne [lokálny API stub](e2e/fixtures/README.md), bez platených požiadaviek. Výsledky nepredstavujú živý Google Maps E2E. Prevádzkový smoke s reálnym kľúčom a Map ID je samostatný krok podľa I05.1 dokumentácie.
 
 ```powershell
 npm ci

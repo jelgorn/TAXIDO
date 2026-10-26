@@ -1,94 +1,97 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Map as LibreMap, Marker } from 'maplibre-gl';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import { routeEntries, validPoint, type PointId, type RouteDraft, type RoutePoint } from './draft';
-import { loadMapStyle } from './map-config';
+import type { GoogleRuntime } from './useGoogleMaps';
 
-type Props = { draft: RouteDraft; active: PointId; onActive: (id: PointId) => void; onPoint: (id: PointId, point: RoutePoint) => void };
-export function RouteMap({ draft, active, onActive, onPoint }: Props) {
+type Props = { draft: RouteDraft; active: PointId; onActive: (id: PointId) => void; onPoint: (id: PointId, point: RoutePoint) => void; runtime: GoogleRuntime; retry: () => void };
+type MarkerView = { marker: google.maps.marker.AdvancedMarkerElement; label: HTMLSpanElement; dispose: () => void };
+const slovakia = { west: 16.8, south: 47.6, east: 22.7, north: 49.7 };
+
+export function RouteMap({ draft, active, onActive, onPoint, runtime, retry }: Props) {
   const container = useRef<HTMLDivElement>(null);
-  const map = useRef<LibreMap | null>(null);
-  const library = useRef<typeof import('maplibre-gl') | null>(null);
-  const markers = useRef(new Map<PointId, Marker>());
+  const map = useRef<google.maps.Map | null>(null);
+  const markers = useRef(new Map<PointId, MarkerView>());
   const handlers = useRef({ active, onActive, onPoint });
-  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
-  const [reload, setReload] = useState(0);
+  const [mapState, setMapState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [instance, setInstance] = useState(0);
   const entries = useMemo(() => routeEntries(draft), [draft]);
   const selected = entries.find(entry => entry.id === active)!;
+  const status = runtime.status === 'ready' ? mapState : runtime.status;
   useEffect(() => { handlers.current = { active, onActive, onPoint }; }, [active, onActive, onPoint]);
 
   useEffect(() => {
-    const abort = new AbortController();
-    const currentMarkers = markers.current;
-    let current: LibreMap | undefined;
-    let deadline: ReturnType<typeof setTimeout> | undefined;
+    if (!runtime.maps || !runtime.marker || !runtime.config) return;
+    const element = container.current!, currentMarkers = markers.current;
+    let current: google.maps.Map;
     let failed = false;
-    void (async () => {
-      try {
-        const style = await loadMapStyle(AbortSignal.any([abort.signal, AbortSignal.timeout(8_000)]));
-        if (abort.signal.aborted) return;
-        if (!style) { setStatus('missing'); return; }
-        const module = await import('maplibre-gl');
-        if (abort.signal.aborted) return;
-        library.current = module; module.setWorkerUrl(workerUrl);
-        current = new module.Map({ container: container.current!, style, bounds: [[16.8, 47.6], [22.7, 49.7]],
-          fitBoundsOptions: { padding: 24 }, minZoom: 1, maxZoom: 19, maxPitch: 0, renderWorldCopies: false,
-          dragRotate: false, pitchWithRotate: false, attributionControl: false,
-          locale: { 'NavigationControl.ZoomIn': 'Priblížiť mapu', 'NavigationControl.ZoomOut': 'Oddialiť mapu', 'Map.Title': 'Mapa na výber bodov trasy' } });
-        map.current = current;
-        current.addControl(new module.NavigationControl({ showCompass: false }), 'top-right');
-        current.addControl(new module.AttributionControl({ compact: false }), 'bottom-right');
-        current.getCanvas().setAttribute('aria-label', 'Interaktívna mapa výberu bodov');
-        current.getCanvas().setAttribute('aria-describedby', 'map-help');
-        current.on('click', event => {
-          const point = event.lngLat.wrap();
-          handlers.current.onPoint(handlers.current.active, { latitude: point.lat, longitude: point.lng });
-        });
-        current.once('load', () => { clearTimeout(deadline); if (!failed && !abort.signal.aborted) setStatus('ready'); });
-        current.on('error', () => { failed = true; if (!abort.signal.aborted) setStatus('error'); });
-        deadline = setTimeout(() => { if (!abort.signal.aborted) setStatus('error'); }, 15_000);
-        setInstance(value => value + 1);
-      } catch { if (!abort.signal.aborted) setStatus('error'); }
-    })();
-    return () => { abort.abort(); clearTimeout(deadline); currentMarkers.forEach(marker => marker.remove()); currentMarkers.clear(); current?.remove(); map.current = null; };
-  }, [reload]);
+    try { current = new runtime.maps.Map(element, {
+      center: { lat: 48.7, lng: 19.5 }, zoom: 7, mapId: runtime.config.mapId, colorScheme: 'FOLLOW_SYSTEM',
+      mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
+      clickableIcons: false, keyboardShortcuts: true, gestureHandling: 'cooperative', minZoom: 2,
+    }); } catch { setMapState('error'); element.replaceChildren(); return; }
+    map.current = current;
+    current.fitBounds(slovakia, 24);
+    const click = current.addListener('click', (event: google.maps.MapMouseEvent) => {
+      if (event.latLng) handlers.current.onPoint(handlers.current.active, { latitude: event.latLng.lat(), longitude: event.latLng.lng() });
+    });
+    const ready = current.addListener('idle', () => { clearTimeout(deadline); if (!failed) setMapState('ready'); });
+    const capabilities = current.addListener('mapcapabilities_changed', () => {
+      if (!current.getMapCapabilities().isAdvancedMarkersAvailable) { failed = true; clearTimeout(deadline); setMapState('error'); }
+    });
+    const deadline = setTimeout(() => setMapState('error'), 15_000);
+    setInstance(value => value + 1);
+    return () => {
+      clearTimeout(deadline); click.remove(); ready.remove(); capabilities.remove();
+      currentMarkers.forEach(view => view.dispose()); currentMarkers.clear();
+      google.maps.event.clearInstanceListeners(current);
+      map.current = null; element.replaceChildren();
+    };
+  }, [runtime.maps, runtime.marker, runtime.config]);
 
   useEffect(() => {
-    if (!map.current || !library.current) return;
+    if (!map.current || !runtime.marker) return;
     const ids = new Set<PointId>();
     for (const entry of entries) {
       const point = validPoint(entry.point);
       if (!point) continue;
       ids.add(entry.id);
-      let marker = markers.current.get(entry.id);
-      if (!marker) {
-        const button = document.createElement('button'); button.type = 'button';
-        button.className = `route-marker route-marker-${entry.id === 'pickup' ? 'pickup' : entry.id === 'dropoff' ? 'dropoff' : 'stop'}`;
-        button.addEventListener('click', event => { event.stopPropagation(); handlers.current.onActive(entry.id); });
-        marker = new library.current.Marker({ element: button, draggable: true }).setLngLat([point.longitude, point.latitude]).addTo(map.current);
-        const created = marker;
-        marker.on('dragend', () => { const moved = created.getLngLat().wrap(); handlers.current.onPoint(entry.id, { latitude: moved.lat, longitude: moved.lng }); });
-        markers.current.set(entry.id, marker);
+      let view = markers.current.get(entry.id);
+      if (!view) {
+        const label = document.createElement('span');
+        label.className = `route-marker route-marker-${entry.id === 'pickup' ? 'pickup' : entry.id === 'dropoff' ? 'dropoff' : 'stop'}`;
+        label.setAttribute('aria-hidden', 'true');
+        const marker = new runtime.marker.AdvancedMarkerElement({ map: map.current, position: { lat: point.latitude, lng: point.longitude }, gmpDraggable: true, gmpClickable: true });
+        marker.append(label);
+        const select = () => handlers.current.onActive(entry.id);
+        marker.addEventListener('gmp-click', select);
+        const drag = marker.addListener('dragend', (event: google.maps.MapMouseEvent) => {
+          if (event.latLng) handlers.current.onPoint(entry.id, { latitude: event.latLng.lat(), longitude: event.latLng.lng() });
+        });
+        view = { marker, label, dispose: () => { drag.remove(); marker.removeEventListener('gmp-click', select); marker.map = null; marker.remove(); } };
+        markers.current.set(entry.id, view);
       }
-      marker.setLngLat([point.longitude, point.latitude]);
-      const element = marker.getElement();
-      element.textContent = entry.symbol;
-      element.setAttribute('aria-label', `Upraviť bod: ${entry.label}`);
-      element.setAttribute('aria-pressed', String(entry.id === active));
+      view.marker.position = { lat: point.latitude, lng: point.longitude };
+      view.marker.title = `Upraviť bod: ${entry.label}`;
+      view.label.textContent = entry.symbol;
+      view.label.dataset.selected = String(entry.id === active);
     }
-    markers.current.forEach((marker, id) => { if (!ids.has(id)) { marker.remove(); markers.current.delete(id); } });
-  }, [entries, active, instance]);
+    markers.current.forEach((view, id) => { if (!ids.has(id)) { view.dispose(); markers.current.delete(id); } });
+  }, [entries, active, instance, runtime.marker]);
 
+  function fit() {
+    const points = entries.flatMap(entry => { const point = validPoint(entry.point); return point ? [{ lat: point.latitude, lng: point.longitude }] : []; });
+    if (!points.length) { map.current?.fitBounds(slovakia, 24); return; }
+    const bounds = new google.maps.LatLngBounds(); points.forEach(point => bounds.extend(point));
+    map.current?.fitBounds(bounds, 48);
+  }
   return <section className="route-map-panel" aria-labelledby="map-heading">
     <div className="panel-topline"><h2 id="map-heading" tabIndex={-1}>Vyberte bod na mape</h2><span className="small-label">{entries.filter(entry => validPoint(entry.point)).length} / {entries.length} bodov</span></div>
     <p className="map-selection" role="status">Vyberáte: <strong>{selected.label}</strong> <span aria-hidden="true">({selected.symbol})</span></p>
-    <p id="map-help" className="field-hint">Kliknutím nastavíte vybraný bod. Značku môžete presunúť. Súradnice sa dajú zadať aj vo formulári.</p>
-    <div ref={container} className="route-map" data-map-state={status} />
-    {status === 'loading' && <p className="map-note" role="status">Načítavame mapový podklad…</p>}
-    {status === 'missing' && <p className="map-note" role="status">Mapový podklad ešte nie je nakonfigurovaný. Trasu môžete zostaviť zadaním súradníc.</p>}
-    {status === 'error' && <div className="map-failure"><p role="alert">Mapu sa nepodarilo načítať. Pokračujte ručným zadaním súradníc alebo skúste mapu znovu.</p><button type="button" className="text-button" onClick={() => { setStatus('loading'); setReload(value => value + 1); }}>Znovu načítať mapu</button></div>}
+    <p id="map-help" className="field-hint">Kliknutím nastavíte vybraný bod. Značku môžete presunúť aj klávesnicou podľa pokynov Google. Súradnice sa dajú zadať aj vo formulári.</p>
+    <div ref={container} className="route-map" data-map-state={status} role="region" aria-label="Interaktívna mapa výberu bodov" aria-describedby="map-help" />
+    {status === 'ready' && <button type="button" className="route-tool" onClick={fit}>Zobraziť všetky body</button>}
+    {status === 'loading' && <p className="map-note" role="status">Načítavame Google mapu a adresné vyhľadávanie…</p>}
+    {status === 'missing' && <p className="map-note" role="status">Google mapa a adresné vyhľadávanie nie sú nakonfigurované. Trasu môžete zostaviť zadaním súradníc.</p>}
+    {status === 'error' && <div className="map-failure"><p role="alert">Google mapa nie je dostupná. Overte pripojenie, oprávnenia a kvóty. Pokračujte ručným zadaním súradníc.</p><button type="button" className="text-button" onClick={() => { setMapState('loading'); retry(); }}>Znovu načítať mapu</button></div>}
     <p className="map-note">Zobrazené značky sú body vášho návrhu. Cestná trasa, cena ani dostupnosť vozidiel zatiaľ nie sú vypočítané.</p>
   </section>;
 }
