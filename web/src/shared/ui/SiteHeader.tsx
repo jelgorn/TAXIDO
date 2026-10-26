@@ -37,6 +37,7 @@ export function SiteHeader() {
         <NavLink to="/pre-vodicov">Pre vodičov</NavLink>
         {status === 'authenticated' && identity?.roles.includes('CUSTOMER') && <NavLink to="/moje-jazdy">Moje jazdy</NavLink>}
         {status === 'authenticated' && identity?.roles.includes('ADMIN') && <NavLink to="/admin/dispecing">Dispečing</NavLink>}
+        {status === 'authenticated' && identity?.roles.includes('DRIVER') && <NavLink to="/vodic">Vodič</NavLink>}
         <NavLink to="/prihlasenie">{status === 'authenticated' ? 'Účet' : 'Prihlásenie'}</NavLink>
       </nav>
       <button ref={trigger} className="menu-trigger" aria-expanded={open} aria-controls="mobile-navigation" onClick={() => setOpen(!open)}>

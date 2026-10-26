@@ -11,6 +11,10 @@ function HistoryControls() {
 
 function renderRoute(path = '/', authenticated = false) {
   const fetchSpy = vi.fn(async (url: string) => {
+    if (authenticated && url.startsWith('/api/v1/drivers/me')) {
+      if (url.includes('/offers?')) return new Response(JSON.stringify({ items: [], page: 0, size: 20, hasNext: false }));
+      return new Response(JSON.stringify({ status: 404, code: url.endsWith('/active-booking') ? 'ACTIVE_BOOKING_NOT_FOUND' : 'DRIVER_NOT_FOUND', message: 'Synthetic fixture' }), { status: 404 });
+    }
     if (authenticated && url === '/api/v1/bookings?scope=ACTIVE&limit=20') return new Response(JSON.stringify({ items: [], nextCursor: null }));
     if (authenticated && url === '/api/v1/admin/dispatch/queue?limit=20') return new Response(JSON.stringify({ items: [], nextCursor: null }));
     if (url.endsWith('/google')) return new Response(JSON.stringify({ enabled: false }));
@@ -33,7 +37,7 @@ describe('foundation navigation', () => {
     ['/pre-vodicov', 'Vaše miesto za volantom.'], ['/ako-to-funguje', 'Od trasy k objednávke.'],
     ['/prihlasenie', 'Ste prihlásený.'], ['/registracia', 'Vytvorte si účet.'], ['/overenie-emailu', 'Overte svoj e-mail'],
     ['/moje-jazdy', 'Moje jazdy'], ['/jazdy/synthetic-id', 'Detail jazdy'], ['/ucet', 'Váš účet'],
-    ['/vodic', 'Vodičskú zónu pripravujeme.'], ['/vodic/ponuky', 'Ponuky jázd'], ['/vodic/aktivna-jazda', 'Aktívna jazda'],
+    ['/vodic', 'Vodičská zóna'], ['/vodic/ponuky', 'Ponuky jázd'], ['/vodic/aktivna-jazda', 'Aktívna jazda'],
     ['/admin', 'Administráciu pripravujeme.'], ['/admin/dispecing', 'Dispečing'],
     ['/neexistuje', 'Stránku sme nenašli.'], ['/vodic/neexistuje', 'Stránku sme nenašli.'],
   ])('%s has one focused heading, title and only its documented read traffic', async (path, title) => {
@@ -43,7 +47,8 @@ describe('foundation navigation', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(document.title).toBe(`${title} · TAXIDO`);
-    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || (path === '/jazda' && url === '/map-config.json') || (path === '/moje-jazdy' && url === '/api/v1/bookings?scope=ACTIVE&limit=20') || (path === '/admin/dispecing' && url === '/api/v1/admin/dispatch/queue?limit=20'))).toBe(true);
+    const driverReads = path === '/vodic' ? ['/drivers/me', '/drivers/me/active-booking', '/drivers/me/vehicles', '/drivers/me/active-vehicle'] : path === '/vodic/ponuky' ? ['/drivers/me', '/drivers/me/active-booking', '/drivers/me/offers?page=0&size=20'] : path === '/vodic/aktivna-jazda' ? ['/drivers/me', '/drivers/me/active-booking'] : [];
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || driverReads.some(read => url === `/api/v1${read}`) || (path === '/jazda' && url === '/map-config.json') || (path === '/moje-jazdy' && url === '/api/v1/bookings?scope=ACTIVE&limit=20') || (path === '/admin/dispecing' && url === '/api/v1/admin/dispatch/queue?limit=20'))).toBe(true);
   });
 
   it('CTA navigates to the route editor while quotes remain unavailable', async () => {
@@ -88,7 +93,7 @@ describe('foundation navigation', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Objednať jazdu');
   });
 
-  it.each(['/admin', '/vodic'])('%s exposes no business controls for an authorized fixture', async path => {
+  it.each(['/admin'])('%s exposes no business controls for an authorized fixture', async path => {
     renderRoute(path, true);
     await screen.findAllByRole('link', { name: 'Účet', hidden: true });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();

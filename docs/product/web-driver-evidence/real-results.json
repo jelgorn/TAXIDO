@@ -1,0 +1,33 @@
+{
+  "infrastructure": {
+    "postgres": 17,
+    "flyway": "V1–V23",
+    "runtime": "taxido_app",
+    "routing": "explicit isolated local Google Routes HTTP stub",
+    "origin": "http://127.0.0.1:4187",
+    "customerDenied": 403,
+    "adminOnlyDenied": 403
+  },
+  "accept": {
+    "http": 200,
+    "noRequestBodyOrKey": true,
+    "cookieCsrf": true,
+    "reloadNoDuplicate": true,
+    "secondDriverRejected": 409,
+    "offlinePreservesReservation": true,
+    "counts": "ASSIGNED|1|1"
+  },
+  "decline": {
+    "http": 200,
+    "offerStatus": "DECLINED",
+    "counts": "SEARCHING|0|0"
+  },
+  "responseLoss": {
+    "lostAfterRealCommit": true,
+    "reconciledViaOriginalOfferAndActiveBooking": true,
+    "browserPosts": 1,
+    "reloadNoDuplicate": true,
+    "counts": "ASSIGNED|1|1",
+    "retainedRouteInStorage": false
+  }
+}

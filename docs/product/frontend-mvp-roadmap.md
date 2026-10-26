@@ -289,6 +289,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I17 — Web driver ponuky a accept/decline ako integračný klient
 
+- **Dokončené a overené:** [Driver Web](web-driver-offers.md), [samostatná evidencia](web-driver-evidence/README.md): DRIVER-only profil/vozidlá/presence, page/size ponuky a detail, explicitný accept/decline, foreground polling a response-loss reconciliation. Gate: 479 Vitest/RTL, 303 mock browser, 3 reálne Spring/PostgreSQL/browser a 1714 backend testov, bez failov/skipov. Aktívny booking sa obnovuje read-only; arrive/start/complete a contact UI zostávajú I18. I16 je interný fallback, I17 používateľský web vodiča a automatický matching samostatná budúca backendová etapa.
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Profil/current vehicle, ručný online toggle, foreground offers polling, accept/decline podľa existujúcich DTO. Tento malý web rez overí API pred Androidom.
 - **Dotknuté časti:** web/features/driver.

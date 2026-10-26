@@ -64,6 +64,12 @@ export async function authFixture(page: Page, initial: FixtureIdentity | null = 
       return route.fulfill({ status: 204 });
     }
     if (path === '/admin/dispatch/queue') return state.account?.roles.includes('ADMIN') ? json({ items: [], nextCursor: null }) : error(403, 'FORBIDDEN');
+    if (path.startsWith('/drivers/me')) {
+      if (!state.account?.roles.includes('DRIVER')) return error(403, 'FORBIDDEN');
+      if (path === '/drivers/me/offers') return json({ items: [], page: Number(new URL(route.request().url()).searchParams.get('page') ?? 0), size: 20, hasNext: false });
+      if (path === '/drivers/me/active-booking') return error(404, 'ACTIVE_BOOKING_NOT_FOUND');
+      if (['/drivers/me', '/drivers/me/vehicles', '/drivers/me/active-vehicle'].includes(path)) return error(404, 'DRIVER_NOT_FOUND');
+    }
     throw new Error(`Unexpected business request in auth fixture: ${path}`);
   });
   return state;

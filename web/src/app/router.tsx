@@ -21,6 +21,9 @@ import { BookingProvider } from '../features/booking/BookingProvider';
 import { BookingDetailPage } from '../features/booking/BookingDetailPage';
 import { BookingListPage } from '../features/booking/BookingListPage';
 import { DispatchConsolePage } from '../features/dispatch/DispatchConsolePage';
+import { DriverWorkspace } from '../features/driver/DriverWorkspace';
+import { DriverDashboardPage, DriverActivePage } from '../features/driver/DriverDashboardPage';
+import { DriverOffersPage } from '../features/driver/DriverOffersPage';
 
 export function AppRoutes() {
   return <AuthProvider><BookingProvider><Routes>
@@ -39,9 +42,11 @@ export function AppRoutes() {
       </Route>
       <Route element={<RequireRole />}><Route path="ucet" element={<AccountPage />} /></Route>
       <Route path="vodic" element={<DriverLayout />}>
-        <Route index element={<UnavailablePage title="Vodičskú zónu pripravujeme." description="Samostatný priestor pre prácu vodiča ešte nie je spustený." />} />
-        <Route path="ponuky" element={<UnavailablePage title="Ponuky jázd" description="Vlastné ponuky vodiča tu sprístupníme po dokončení prihlásenia a overenia oprávnení." />} />
-        <Route path="aktivna-jazda" element={<UnavailablePage title="Aktívna jazda" description="Priebeh a ovládanie aktívnej jazdy budú súčasťou vodičskej zóny." />} />
+        <Route element={<DriverWorkspace />}>
+          <Route index element={<DriverDashboardPage />} />
+          <Route path="ponuky" element={<DriverOffersPage />} />
+          <Route path="aktivna-jazda" element={<DriverActivePage />} />
+        </Route>
       </Route>
       <Route path="admin" element={<AdminLayout />}>
         <Route index element={<UnavailablePage title="Administráciu pripravujeme." description="Pracovná zóna bude dostupná iba oprávneným používateľom." />} />

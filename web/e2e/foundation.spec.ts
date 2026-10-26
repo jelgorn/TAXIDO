@@ -26,7 +26,7 @@ test.afterAll(async ({ browser }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 375, 768, 1024, 1440]) {
-    test(`${colorScheme} ${width}px: all routes, overflow, targets, only authorized list reads`, async ({ page }) => {
+    test(`${colorScheme} ${width}px: all routes, overflow, targets, only authorized read models`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       const apiRequests: string[] = [];
@@ -77,7 +77,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await page.screenshot({ path: `${evidence}/${route === '/' ? 'home' : 'ride'}-${width}-${colorScheme}.png`, fullPage: true });
         }
       }
-      expect(apiRequests).toEqual(['http://127.0.0.1:4173/api/v1/bookings?scope=ACTIVE&limit=20', 'http://127.0.0.1:4173/api/v1/admin/dispatch/queue?limit=20']);
+      const expectedReads = ['/bookings?scope=ACTIVE&limit=20', '/admin/dispatch/queue?limit=20', '/drivers/me', '/drivers/me', '/drivers/me', '/drivers/me/active-booking', '/drivers/me/active-booking', '/drivers/me/active-booking', '/drivers/me/active-vehicle', '/drivers/me/vehicles', '/drivers/me/offers?page=0&size=20'];
+      expect(apiRequests.sort()).toEqual(expectedReads.map(path => `http://127.0.0.1:4173/api/v1${path}`).sort());
       expect(externalRequests).toEqual([]);
       expect(errors).toEqual([]);
     });
@@ -121,8 +122,11 @@ test('mobile keyboard menu, Escape, navigation, current link and desktop reset',
 test('keyboard skip link, focus indicator, CTA and browser history', async ({ page }) => {
   await page.goto('/');
   const skip = page.getByRole('link', { name: 'Preskočiť na obsah' });
+  await expect(page.locator('.desktop-navigation')).toContainText('Účet');
+  await expect(page.locator('main h1')).toBeFocused();
+  const headerTargets = await page.locator('header a:visible, header button:visible').count();
   // Route navigation focuses H1; Shift+Tab traverses the header back to the skip link.
-  for (let step = 0; step < 8 && !(await skip.evaluate(element => element === document.activeElement)); step++) {
+  for (let step = 0; step < headerTargets + 1 && !(await skip.evaluate(element => element === document.activeElement)); step++) {
     await page.keyboard.press('Shift+Tab');
   }
   await expect(skip).toBeFocused();
