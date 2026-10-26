@@ -248,6 +248,17 @@ public class BookingService {
     }
     public List<DispatchBookingSnapshot> dispatchQueue(java.time.Instant afterAt,UUID after,int limit) {return repository.dispatchQueue(afterAt,after,limit);}
     public Optional<DispatchBookingSnapshot> dispatchRead(UUID id) {return repository.dispatchRead(id);}
+    /** Live CUSTOMER ownership and active-state boundary; never loads the contact for a customer assignment read. */
+    public Optional<String> ownFulfillmentStatus(UUID id) {return repository.ownActiveStatus(id,customers.currentAccountId());}
+    /** Existing immutable ASSIGN receipt; caller must separately prove the ACTIVE accepted reservation in Dispatch. */
+    public boolean confirmedAssignment(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
+        return repository.assignmentTime(id,driver,reservation).filter(acceptedAt::equals).isPresent();
+    }
+    /** Trusted Dispatch boundary, after live DRIVER ownership and ACTIVE accepted-capacity verification. */
+    public Optional<BookingView.Contact> fulfillmentContact(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
+        if(!confirmedAssignment(id,driver,reservation,acceptedAt)) return Optional.empty();
+        return repository.activeContact(id);
+    }
     private DispatchContext dispatchContext(Booking b) {
         return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stopViews(b),b.searchDeadline(),
                 DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant())==null);

@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes={DriverOfferController.class,DriverBookingController.class,AdminBookingController.class,AdminDispatchController.class,AdminOfferController.class})
+@RestControllerAdvice(assignableTypes={DriverOfferController.class,DriverBookingController.class,AdminBookingController.class,AdminDispatchController.class,AdminOfferController.class,BookingFulfillmentController.class})
 class DispatchExceptionHandler {
     @ExceptionHandler(DispatchException.class) ResponseEntity<Error> dispatch(DispatchException e) {return error(e.status().value(),e.code(),e.getMessage());}
     @ExceptionHandler(BookingException.class) ResponseEntity<Error> booking(BookingException e) {return error(e.status().value(),e.code(),e.getMessage());}

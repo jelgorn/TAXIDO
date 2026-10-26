@@ -177,6 +177,11 @@ public class DriverService {
         accounts.requireActiveDriver(accountId);
         return drivers.findByAccountId(accountId).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver profile has not been created."));
     }
+    /** Accepted-ride contact reads require today's live DRIVER role and approval, independent of online/assignment. */
+    public java.util.Optional<UUID> currentApprovedDriver() {
+        UUID actor=accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
+        return drivers.findByAccountId(actor).filter(d->d.approval()==Driver.Approval.APPROVED).map(Driver::id);
+    }
     /** Trusted detached context. Online/eligible never means unoccupied ride capacity. */
     public DispatchCandidate dispatchCandidate(UUID id) {
         var found=drivers.findById(id);

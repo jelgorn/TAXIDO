@@ -54,6 +54,9 @@ public class DispatchRepository {
     public Optional<Reservation> bookingReservation(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",this::reservation,booking).stream().findFirst();
     }
+    public Optional<Reservation> activeBookingReservation(UUID booking) {
+        return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",this::reservation,booking).stream().findFirst();
+    }
     public Optional<Reservation> lockBookingReservation(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? FOR UPDATE",this::reservation,booking).stream().findFirst();
     }

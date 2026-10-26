@@ -5,6 +5,11 @@ Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-ma
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
 Aktuálna schéma je V23; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+I15 pridáva [bezpečné fulfillment detaily](../docs/product/booking-fulfillment-details.md):
+`GET /api/v1/bookings/{bookingId}/assignment` pre vlastníka CUSTOMER a
+`GET /api/v1/drivers/me/active-booking/customer-contact` pre priradeného schváleného DRIVER.
+Len aktívne prijaté jazdy s ACTIVE rezerváciou a potvrdenými receipts; pôvodné vozidlo a immutable
+Booking kontakt, no-store/read-only snapshot, bez migrácie. Po complete/abort fulfillment prístup končí.
 I14 pridáva [bezpečný ADMIN offer command](../docs/product/admin-dispatch-offer-command.md):
 `POST /api/v1/admin/dispatch/offers` s iba bookingId/driverId, živou ADMIN authorization,
 revalidáciou pod lockmi, 201 create/200 pair replay a minimálnym receiptom bez customer PII.

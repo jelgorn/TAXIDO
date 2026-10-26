@@ -97,6 +97,14 @@ public class BookingRepository {
     public Optional<Booking> own(UUID id,UUID owner) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? AND owner_account_id=?",this::map,id,owner).stream().findFirst().map(this::withStops);
     }
+    public Optional<String> ownActiveStatus(UUID id,UUID owner) {
+        return jdbc.query("SELECT status FROM taxido.booking WHERE id=? AND owner_account_id=? AND status IN ('ASSIGNED','ARRIVED','IN_PROGRESS')",
+                (rs,row)->rs.getString(1),id,owner).stream().findFirst();
+    }
+    public Optional<BookingView.Contact> activeContact(UUID id) {
+        return jdbc.query("SELECT contact_name,contact_phone FROM taxido.booking WHERE id=? AND status IN ('ASSIGNED','ARRIVED','IN_PROGRESS')",
+                (rs,row)->new BookingView.Contact(rs.getString("contact_name"),rs.getString("contact_phone")),id).stream().findFirst();
+    }
     public Optional<Booking> forDispatch(UUID id) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=?",this::map,id).stream().findFirst().map(this::withStops);
     }

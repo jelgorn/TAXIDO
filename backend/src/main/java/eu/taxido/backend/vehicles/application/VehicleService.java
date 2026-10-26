@@ -80,6 +80,10 @@ public class VehicleService {
         record(vehicle,"ACTIVITY_CHANGED",vehicle.approval().name(),before,actor,null); return view(vehicle);
     }
     public VehicleView get(UUID id) { return view(vehicles.findById(id).orElseThrow(this::missing)); }
+    /** Trusted fulfillment read; the caller supplies the vehicle from an accepted ACTIVE reservation. */
+    public java.util.Optional<VehicleIdentification> fulfillmentIdentification(UUID id) {
+        return vehicles.findById(id).map(v->new VehicleIdentification(v.id(),v.registrationNumber(),v.brand(),v.model(),v.category().name()));
+    }
     public VehicleView administration(UUID id) { accounts.requireAdministrator(); return get(id); }
     public List<VehicleAuditView> administrationHistory(UUID id) { administration(id); return audit.history(id); }
     public VehicleEligibility eligibility(UUID id) {

@@ -264,13 +264,15 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I15 — Minimálny read model pre bezpečné vyzdvihnutie
 
+- **Implementované:** [I15 fulfillment API](booking-fulfillment-details.md), owner-only identifikácia prijatého vozidla a kontakt zo snapshotu iba pre vlastného schváleného vodiča s ACTIVE accepted rezerváciou. Terminálne stavy sú neprístupné; bez migrácie a UI.
+
 - **Priorita / fáza:** P0 / nesprevádzaný pilot.
 - **Cieľ a scope:** Doplniť iba schválené priradené driver/vehicle identifikačné údaje pre customer a customer contact pre prijímajúceho vodiča. Presnú response hranicu určiť v Issue; bez GPS a bez ďalšieho state writeru.
 - **Dotknuté časti:** backend/bookings/dispatch read DTO a application hranice.
 - **Závislosti:** Existujúce accepted booking/reservation/ownership; G07 z API analýzy.
 - **Acceptance criteria:** Pred accept sa neodhalí presný pickup/contact; po accept ich číta len vlastník/priradený vodič; po revoke/suspend/terminal je dostupnosť podľa výslovnej politiky. Žiadne plošné customer/driver katalogy.
 - **Testy:** Negatívne cross-account/driver tests, pred/po accept, druhá jazda a staré receipts, terminal/revoked access, PII payload minimization.
-- **Branch:** `codex/booking-fulfillment-details`.
+- **Realizácia I15:** `dev`, bez nového worktree/PR podľa zadania.
 
 ### I16 — Minimálny web operátor: queue, kandidát a odoslanie ponuky
 
