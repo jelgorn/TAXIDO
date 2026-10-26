@@ -240,7 +240,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I13 — ADMIN dispatch queue a eligible candidate reads
 
-- **Implementované:** [I13 read API](admin-dispatch-read-model.md): ADMIN-only SEARCHING queue a candidate discovery, bounded keyset, minimálne DTO, bez mutácií. I14 command a I16 UI zostávajú otvorené. Realizácia na `dev` bez nového worktree/PR.
+- **Implementované:** [I13 read API](admin-dispatch-read-model.md): ADMIN-only SEARCHING queue a candidate discovery, bounded keyset, minimálne DTO, bez mutácií. I14 command je implementovaný; I16 UI zostáva otvorené. Realizácia na `dev` bez nového worktree/PR.
 
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Paginované SEARCHING queue a minimálny kandidátsky read model; najprv presná scope/PII/ordering dohoda. Reuse existujúcich Fleet listov, kde poskytujú potrebné údaje; nepridávať generický CRUD všetkých účtov.
@@ -252,13 +252,15 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I14 — Bezpečný ADMIN command vytvorenia DispatchOffer
 
+- **Implementované:** [I14 ADMIN create](admin-dispatch-offer-command.md), živá authorization, V23 actor audit, 201/200 pair idempotencia, revalidácia eligibility/kapacity pod lockmi a skutočný HTTP create/accept E2E. I16/I17 UI a plný I19 gate zostávajú otvorené.
+
 - **Priorita / fáza:** P0 / M2.
 - **Cieľ a scope:** Tenký autorizovaný command s principal/actor auditom nad existujúcou službou. Žiadny matching, autoaccept, SQL seeding, forceAssign ani voliteľný skipEligibility.
 - **Dotknuté časti:** backend/dispatch API/application/audit podľa potreby.
 - **Závislosti:** I13 pre použiteľný UI tok; interné DispatchService.offer už existuje.
 - **Acceptance criteria:** Len živý ADMIN vytvorí ponuku; category/online/approval/Fleet/deadline guardy zostávajú; identický retry nevytvorí duplicitu; rezervácia vzniká až acceptom. Idempotency/retry kontrakt je explicitne určený.
 - **Testy:** Owner/role revocation, invalid/expired booking, suspended/offline/busy kandidat, duplicate request, concurrency accept-vs-offer; HTTP test bez interného test bridge.
-- **Branch:** `codex/admin-dispatch-offer-command`.
+- **Realizácia I14:** `dev`, bez nového worktree/PR podľa zadania.
 
 ### I15 — Minimálny read model pre bezpečné vyzdvihnutie
 
@@ -301,6 +303,8 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Branch:** `codex/web-driver-active-ride`.
 
 ### I19 — HTTP-only customer → dispatch → driver integračný gate
+
+- **Priebežný dôkaz I14:** serverový HTTP-only queue → candidate → ADMIN create/retry → DRIVER accept je overený v izolovanej DB. Kompletný klientsky register-to-completion gate zostáva I19.
 
 - **Priorita / fáza:** P0 / koniec M2.
 - **Cieľ a scope:** Samostatný integračný scenár bez interného drivers.setOnline/dispatch.offer. Všetko produktové prejde HTTP; oddelený offline prvý ADMIN bootstrap zostane dôveryhodný infra krok.

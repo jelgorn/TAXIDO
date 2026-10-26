@@ -35,32 +35,69 @@ public class DispatchService {
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock) {
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.fleets=fleets;this.accounts=accounts;this.policy=policy;this.clock=clock;
     }
-    /** Trusted backend candidate input only; no HTTP candidate selection or matching. */
+    /** Trusted backend candidate input; SYSTEM audit semantics and eligibility-first retries are retained. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public OfferView offer(UUID bookingId,UUID driverId) {
         if(bookingId==null || driverId==null) throw invalid();
         if(!policy.enabled()) throw conflict("DISPATCH_DISABLED","Dispatch offers are not enabled.");
-        var context=lockContext(bookingId,driverId);
+        return view(createOffer(bookingId,driverId,null).offer());
+    }
+    /** Privileged HTTP use case. The permanent pair is also the response-loss recovery key. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public AdminOfferReceipt createAdminOffer(UUID bookingId,UUID driverId) {
+        UUID actor=accounts.requireAdministrator();
+        if(bookingId==null || driverId==null) throw invalid();
+        repository.commandLockTimeout();
+        var result=createOffer(bookingId,driverId,actor);var offer=result.offer();var current=view(offer);
+        return new AdminOfferReceipt(offer.id(),bookingId,driverId,offer.vehicleId(),offer.status(),current.effectiveStatus(),
+                current.actionable(),offer.createdAt(),offer.expiresAt(),current.unavailabilityReason(),result.created());
+    }
+    private OfferCreation createOffer(UUID bookingId,UUID driverId,UUID administrator) {
+        var context=lockContext(bookingId,driverId,administrator);
+        if(administrator!=null) {
+            accounts.requireAdministrator();
+            var existing=repository.pair(bookingId,driverId);
+            if(existing.isPresent()) {
+                // Refresh any JPA state read before Account/Booking waits, without demanding today's eligibility.
+                drivers.lockForRecovery(driverId);
+                var current=drivers.dispatchCandidate(driverId);
+                if(current.vehicleId()!=null) vehicles.lockForDispatch(current.vehicleId());
+                accounts.requireAdministrator();
+                return new OfferCreation(repository.pair(bookingId,driverId).orElseThrow(this::missing),false);
+            }
+        }
+        if(!policy.enabled()) throw conflict("DISPATCH_DISABLED","Dispatch offers are not enabled.");
         if(!context.ready()) throw conflict("BOOKING_NOT_READY","Booking is not ready for Dispatch.");
         var candidate=drivers.lockForDispatch(driverId,context.vehicleCategory());
+        if(administrator!=null) accounts.requireAdministrator();
         // Waiting on Driver/Vehicle locks must not allow the Booking deadline to be bypassed.
         if(!bookings.dispatchContext(bookingId).orElseThrow().ready()) throw conflict("BOOKING_NOT_READY","Booking is not ready for Dispatch.");
         var existing=repository.pair(bookingId,driverId);
-        if(existing.isPresent()) return view(existing.get());
+        if(existing.isPresent()) return new OfferCreation(existing.get(),false);
+        // Trusted internal callers retain their existing non-actionable-offer behavior; HTTP never creates for busy capacity.
+        if(administrator!=null && repository.occupied(driverId,candidate.vehicleId())) throw conflict("CAPACITY_UNAVAILABLE","Driver or vehicle is already reserved.");
         Instant now=now();
         if(context.searchDeadline()!=null && !now.isBefore(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Booking search deadline elapsed.");
         var preview=context.stops().stream().map(s->new DispatchOffer.AreaPoint(s.position(),s.kind(),s.latitude().setScale(2,RoundingMode.HALF_UP),s.longitude().setScale(2,RoundingMode.HALF_UP))).toList();
         var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,now.plus(policy.ttl()),null,null,null,context.vehicleCategory(),preview);
-        repository.insert(offer);repository.audit(offer,"OFFERED","OFFER_CREATED",now);return view(offer);
+        if(administrator!=null) accounts.requireAdministrator();
+        repository.insert(offer);
+        if(administrator==null) repository.audit(offer,"OFFERED","OFFER_CREATED",now);
+        else repository.adminCreationAudit(offer,administrator,now);
+        return new OfferCreation(offer,true);
     }
     private BookingService.DispatchContext lockContext(UUID bookingId,UUID driverId) {
+        return lockContext(bookingId,driverId,null);
+    }
+    private BookingService.DispatchContext lockContext(UUID bookingId,UUID driverId,UUID administrator) {
         fleets.lockDispatchContext();
         var context=bookings.dispatchContext(bookingId).orElseThrow(this::missingBooking);
         var candidate=drivers.dispatchCandidate(driverId);
         if(candidate.accountId()==null) throw conflict("CANDIDATE_NOT_ELIGIBLE","Candidate is not eligible.");
-        Stream.of(context.ownerAccountId(),candidate.accountId()).distinct().sorted().forEach(accounts::lockExistingAccountForDispatch);
+        Stream.of(context.ownerAccountId(),candidate.accountId(),administrator).filter(java.util.Objects::nonNull).distinct().sorted().forEach(accounts::lockExistingAccountForDispatch);
         return bookings.lockForDispatch(bookingId).orElseThrow(this::missingBooking);
     }
+    private record OfferCreation(DispatchOffer offer,boolean created) { }
     public OfferPage ownPage(int page,int size) {
         if(page<0 || page>10000 || size<1 || size>100) throw invalid();
         UUID driver=currentDriver();var rows=repository.ownPage(driver,page*size,size+1);

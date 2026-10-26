@@ -1,0 +1,51 @@
+sh mvnw -B -ntp verify
+BUILD SUCCESS
+Tests run: 1682, Failures: 0, Errors: 0, Skipped: 0
+Total time: 14:51 min
+Spring Boot 4.1.2 repackage: SUCCESS; ADMIN controller + V23 packaged, test response gate excluded.
+JAR bytes: 64289275
+JAR SHA-256: f8d88a7575d7aee12c8996d6c3cf9e091c11d5014393d9b7277848834fc3573f
+
+Suite | Tests | Failures | Errors | Skipped
+eu.taxido.backend.AdminDispatchOfferIntegrationTest | 80 | 0 | 0 | 0
+eu.taxido.backend.AdminDispatchReadIntegrationTest | 43 | 0 | 0 | 0
+eu.taxido.backend.BackendDemoIntegrationTest | 1 | 0 | 0 | 0
+eu.taxido.backend.BookingCreationIntegrationTest | 49 | 0 | 0 | 0
+eu.taxido.backend.BookingListIntegrationTest | 28 | 0 | 0 | 0
+eu.taxido.backend.BookingListQueryTest | 24 | 0 | 0 | 0
+eu.taxido.backend.BookingReceiptIntegrityIntegrationTest | 50 | 0 | 0 | 0
+eu.taxido.backend.BookingStateConfigurationTest | 13 | 0 | 0 | 0
+eu.taxido.backend.BookingStateIntegrationTest | 43 | 0 | 0 | 0
+eu.taxido.backend.BootstrapIntegrationTest | 22 | 0 | 0 | 0
+eu.taxido.backend.CustomerIntegrationTest | 51 | 0 | 0 | 0
+eu.taxido.backend.DispatchAcceptanceIntegrationTest | 73 | 0 | 0 | 0
+eu.taxido.backend.DispatchConfigurationTest | 12 | 0 | 0 | 0
+eu.taxido.backend.DispatchOffersIntegrationTest | 70 | 0 | 0 | 0
+eu.taxido.backend.DispatchReadQueryTest | 1 | 0 | 0 | 0
+eu.taxido.backend.DriverArrivalIntegrationTest | 49 | 0 | 0 | 0
+eu.taxido.backend.DriverOnboardingIntegrationTest | 72 | 0 | 0 | 0
+eu.taxido.backend.DriversVehiclesIntegrationTest | 48 | 0 | 0 | 0
+eu.taxido.backend.FleetIntegrationTest | 54 | 0 | 0 | 0
+eu.taxido.backend.GoogleOidcIntegrationTest | 25 | 0 | 0 | 0
+eu.taxido.backend.GoogleRoutesQuoteIntegrationTest | 20 | 0 | 0 | 0
+eu.taxido.backend.GoogleRoutesRoutingTest | 54 | 0 | 0 | 0
+eu.taxido.backend.HistoricalClosureIntegrityIntegrationTest | 101 | 0 | 0 | 0
+eu.taxido.backend.identity.infrastructure.GoogleOidcConfigurationTest | 3 | 0 | 0 | 0
+eu.taxido.backend.identity.infrastructure.PasswordResetConfigurationTest | 3 | 0 | 0 | 0
+eu.taxido.backend.identity.infrastructure.RefreshSessionConfigurationTest | 4 | 0 | 0 | 0
+eu.taxido.backend.identity.infrastructure.VerificationCodesTest | 2 | 0 | 0 | 0
+eu.taxido.backend.identity.infrastructure.WebCookiePolicyTest | 10 | 0 | 0 | 0
+eu.taxido.backend.IdentityIntegrationTest | 44 | 0 | 0 | 0
+eu.taxido.backend.ModuleBoundaryTest | 13 | 0 | 0 | 0
+eu.taxido.backend.OsrmRoutingTest | 36 | 0 | 0 | 0
+eu.taxido.backend.PasswordResetIntegrationTest | 39 | 0 | 0 | 0
+eu.taxido.backend.PriceCalculatorTest | 12 | 0 | 0 | 0
+eu.taxido.backend.PricingConfigurationTest | 11 | 0 | 0 | 0
+eu.taxido.backend.PricingIntegrationTest | 83 | 0 | 0 | 0
+eu.taxido.backend.RefreshSessionIntegrationTest | 31 | 0 | 0 | 0
+eu.taxido.backend.RideCompletionIntegrationTest | 91 | 0 | 0 | 0
+eu.taxido.backend.RideRecoveryIntegrationTest | 129 | 0 | 0 | 0
+eu.taxido.backend.RideStartIntegrationTest | 52 | 0 | 0 | 0
+eu.taxido.backend.RoutingQuoteIntegrationTest | 20 | 0 | 0 | 0
+eu.taxido.backend.RuntimeLeastPrivilegeIntegrationTest | 86 | 0 | 0 | 0
+eu.taxido.backend.WebAuthenticationIntegrationTest | 30 | 0 | 0 | 0

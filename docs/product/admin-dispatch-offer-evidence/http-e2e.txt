@@ -1,0 +1,1 @@
+PASS: disposable PostgreSQL 17; synthetic identities/sessions; HTTP profile/tariff/quote/CASH booking, ADMIN onboarding/approval/assignment, I12 ONLINE, I13 queue/candidates, ADMIN create 201, retry 200, DRIVER own read and accept, ASSIGNED with exactly one ACTIVE reservation, accepted replay 200; one real ADMIN creation actor, no trusted offer bridge; local OSRM stub only.

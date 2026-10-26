@@ -1,0 +1,1 @@
+PASS: test servlet filter buffered only the response after transaction commit; separate connection confirmed offer + ADMIN audit before a real HttpClient timeout; explicit retry returned 200 and original UUID/TTL with one creation audit and no reservation.

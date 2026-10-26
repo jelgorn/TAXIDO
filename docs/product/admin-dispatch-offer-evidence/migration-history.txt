@@ -1,0 +1,3 @@
+PASS: all 22 historical Flyway SQL files unchanged against 6721fc9.
+V23 only: additive nullable ADMIN actor FK and compatible audit CHECK; no backfill, grant or index.
+Targeted tests: clean latest schema and isolated V22 upgrade with OFFERED/DECLINED/EXPIRED/REVOKED historical SYSTEM/DRIVER receipts; Flyway validate and zero-op migrate passed.

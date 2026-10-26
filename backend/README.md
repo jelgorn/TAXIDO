@@ -4,11 +4,16 @@ Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
-Aktuálna schéma je V22; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+Aktuálna schéma je V23; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+I14 pridáva [bezpečný ADMIN offer command](../docs/product/admin-dispatch-offer-command.md):
+`POST /api/v1/admin/dispatch/offers` s iba bookingId/driverId, živou ADMIN authorization,
+revalidáciou pod lockmi, 201 create/200 pair replay a minimálnym receiptom bez customer PII.
+V23 pridáva skutočný ADMIN creation actor; SYSTEM/DRIVER história ostáva zachovaná.
+Create nerezervuje kapacitu; jediný DRIVER accept ju rezervuje a priradí jazdu. UI zostáva I16/I17.
 I13 pridáva [ADMIN dispatch read model](../docs/product/admin-dispatch-read-model.md):
 `GET /api/v1/admin/dispatch/queue` a `GET /api/v1/admin/dispatch/queue/{bookingId}/candidates`,
 minimálne DTO, keyset limit 1–50, živý ADMIN, no-store a read-only eligibility/capacity snapshot.
-Bez migrácie, nových grantov alebo rezervácie; create-offer command zostáva I14, web operátor I16.
+Samotný I13 read model je bez migrácie, nových grantov alebo rezervácie; nadväzuje naň I14 command, web operátor je I16.
 I12 pridáva [Driver self-service presence API](../docs/product/driver-presence-api.md):
 `PATCH /api/v1/drivers/me/presence` s povinným JSON boolean `online`, vlastnou živou DRIVER
 session, cookie CSRF/Bearer pravidlami, auditom a no-op idempotenciou. OFFLINE zachováva

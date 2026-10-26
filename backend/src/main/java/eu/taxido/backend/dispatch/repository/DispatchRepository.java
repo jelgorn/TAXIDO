@@ -17,6 +17,12 @@ public class DispatchRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     public DispatchRepository(JdbcTemplate jdbc,ObjectMapper json) {this.jdbc=jdbc;this.json=json;}
+    /** Transaction-local bound on all ADMIN command lock waits; expiry never becomes an automatic retry. */
+    public void commandLockTimeout() {jdbc.query("SELECT set_config('lock_timeout','5s',true)",(rs,row)->rs.getString(1));}
+    public void adminCreationAudit(DispatchOffer offer,UUID actor,Instant now) {
+        jdbc.update("INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,actor_account_id,occurred_at,reason_code) VALUES (?,?,?,NULL,'OFFERED','ADMIN',?,?,'OFFER_CREATED')",
+                UUID.randomUUID(),offer.id(),offer.driverId(),actor,Timestamp.from(now));
+    }
     public Optional<DispatchOffer> pair(UUID booking,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",this::map,booking,driver).stream().findFirst();}
     public Optional<DispatchOffer> own(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=?",this::map,id,driver).stream().findFirst();}
     public Optional<DispatchOffer> lockOwn(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=? FOR UPDATE",this::map,id,driver).stream().findFirst();}

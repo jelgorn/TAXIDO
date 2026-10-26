@@ -1,0 +1,15 @@
+BUILD SUCCESS
+Tests run: 647, Failures: 0, Errors: 0, Skipped: 0
+
+Suite | Tests | Failures | Errors | Skipped
+eu.taxido.backend.AdminDispatchOfferIntegrationTest | 80 | 0 | 0 | 0
+eu.taxido.backend.AdminDispatchReadIntegrationTest | 43 | 0 | 0 | 0
+eu.taxido.backend.BookingCreationIntegrationTest | 49 | 0 | 0 | 0
+eu.taxido.backend.BookingStateIntegrationTest | 43 | 0 | 0 | 0
+eu.taxido.backend.DispatchAcceptanceIntegrationTest | 73 | 0 | 0 | 0
+eu.taxido.backend.DispatchOffersIntegrationTest | 70 | 0 | 0 | 0
+eu.taxido.backend.DriverArrivalIntegrationTest | 49 | 0 | 0 | 0
+eu.taxido.backend.DriverOnboardingIntegrationTest | 72 | 0 | 0 | 0
+eu.taxido.backend.FleetIntegrationTest | 54 | 0 | 0 | 0
+eu.taxido.backend.HistoricalClosureIntegrityIntegrationTest | 101 | 0 | 0 | 0
+eu.taxido.backend.ModuleBoundaryTest | 13 | 0 | 0 | 0
