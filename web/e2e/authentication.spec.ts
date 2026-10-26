@@ -2,7 +2,12 @@ import { test, expect, type Page } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { authFixture, customer, driver } from './helpers/auth';
+import { authFixture as baseAuthFixture, customer, driver, type FixtureIdentity } from './helpers/auth';
+import { emptyRides } from './helpers/rides';
+
+async function authFixture(page: Page, identity: FixtureIdentity | null = null) {
+  const state = await baseAuthFixture(page, identity); await emptyRides(page); return state;
+}
 
 const evidence = fileURLToPath(new URL('../../docs/product/web-registration-evidence/', import.meta.url));
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });

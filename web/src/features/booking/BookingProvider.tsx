@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Navigate } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { BookingRecovery } from './recovery';
 import './booking.css';
@@ -26,7 +26,7 @@ export function PendingBookingNotice() {
   return <section className="booking-card" aria-labelledby="pending-heading">
     <h2 id="pending-heading">{sending ? 'Odosielame objednávku…' : 'Overenie pôvodnej objednávky'}</h2>
     <p role="status">{sending ? 'Počkajte na potvrdenie služby.' : message}</p>
-    <p>Obnoviť možno iba tento zámer v tejto karte a účte. Cena ani trasa sa pri obnove nemenia. Zoznam všetkých jázd zatiaľ nie je dostupný.</p>
+    <p>Tento zámer možno obnoviť pôvodným kľúčom v tejto karte a účte. Cena ani trasa sa pri obnove nemenia. Serverové objednávky nájdete aj na stránke <Link className="text-link" to="/moje-jazdy">Moje jazdy</Link>; prázdny zoznam výsledok tohto zámeru nepotvrdzuje.</p>
     <button className="action" type="button" disabled={sending} onClick={() => { void recovery.recover(); }}>Overiť výsledok pôvodnej objednávky</button>
   </section>;
 }

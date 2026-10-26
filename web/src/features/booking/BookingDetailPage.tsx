@@ -13,6 +13,7 @@ export function BookingDetailPage() {
   return <div className="container ride-page">
     <div className="page-intro"><p className="eyebrow">Vaša objednávka</p><h1 id="page-heading" tabIndex={-1}>Detail jazdy</h1></div>
     {uuid(bookingId) ? <BookingDetail key={bookingId} id={bookingId} /> : <p role="alert">Odkaz neobsahuje platné ID objednávky.</p>}
+    <Link className="text-link return-link" to="/moje-jazdy">← Moje jazdy</Link>{' '}
     <Link className="text-link return-link" to="/jazda">← Späť na objednanie jazdy</Link>
   </div>;
 }

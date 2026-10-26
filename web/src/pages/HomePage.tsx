@@ -1,8 +1,10 @@
 import { Link } from 'react-router';
 import { ActionLink } from '../shared/ui/ActionLink';
 import { AvailabilityNotice } from '../shared/ui/AvailabilityNotice';
+import { useAuth } from '../features/auth/AuthProvider';
 
 export function HomePage() {
+  const { status, identity } = useAuth();
   return <>
     <section className="container home-hero" aria-labelledby="page-heading">
       <div className="hero-copy">
@@ -10,7 +12,8 @@ export function HomePage() {
         <h1 id="page-heading" tabIndex={-1}>Vaša cesta sa začína tu.</h1>
         <p className="lead">Pripravujeme TAXIDO, taxi platformu pre Slovensko. Od výberu trasy po potvrdenie jazdy, prehľadne na jednom mieste.</p>
         <ActionLink to="/jazda">Objednať jazdu</ActionLink>
-        <AvailabilityNotice>Online objednávanie zatiaľ nie je spustené.</AvailabilityNotice>
+        <AvailabilityNotice>Verejná taxi služba zatiaľ nie je spustená.</AvailabilityNotice>
+        {status === 'authenticated' && identity?.roles.includes('CUSTOMER') && <p className="customer-rides-link"><Link className="text-link" to="/moje-jazdy">Vaše aktívne objednávky →</Link></p>}
         <Link className="text-link" to="/ako-to-funguje">Ako bude TAXIDO fungovať <span aria-hidden="true">→</span></Link>
       </div>
       <aside className="journey-panel" aria-labelledby="journey-heading">
@@ -26,7 +29,7 @@ export function HomePage() {
     </section>
     <section className="how-section" aria-labelledby="home-how-heading"><div className="container how-grid">
       <div><p className="small-label">Premyslené od začiatku</p><h2 id="home-how-heading">Vaša trasa.<br />Váš ďalší krok.</h2></div>
-      <div className="section-copy"><p className="lead">Najprv zadáte cestu. Potom si prejdete cenovú ponuku a až následne potvrdíte objednávku.</p><p>Objednávací priestor už má svoje miesto. Vyhľadávanie adries, ceny a samotné objednávanie doplníme postupne.</p><Link className="text-link" to="/jazda">Pozrieť priestor pre objednávku <span aria-hidden="true">→</span></Link></div>
+      <div className="section-copy"><p className="lead">Najprv zadáte cestu. Potom si prejdete cenovú ponuku a až následne potvrdíte objednávku.</p><p>Prihlásený zákazník môže zostaviť trasu, overiť serverovú cenu a potvrdiť hotovostnú objednávku. Verejnú prevádzku služby ešte pripravujeme.</p><Link className="text-link" to="/jazda">Pozrieť priestor pre objednávku <span aria-hidden="true">→</span></Link></div>
     </div></section>
     <section className="container driver-section" aria-labelledby="home-driver-heading">
       <div><p className="small-label">Za volantom TAXIDO</p><h2 id="home-driver-heading">Jazdíte ako vodič?</h2><p>Pripravujeme samostatnú vodičskú časť pre ponuky a priebeh jazdy. Jej spustenie ešte len príde.</p></div>

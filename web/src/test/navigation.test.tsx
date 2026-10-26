@@ -11,6 +11,7 @@ function HistoryControls() {
 
 function renderRoute(path = '/', authenticated = false) {
   const fetchSpy = vi.fn(async (url: string) => {
+    if (authenticated && url === '/api/v1/bookings?scope=ACTIVE&limit=20') return new Response(JSON.stringify({ items: [], nextCursor: null }));
     if (url.endsWith('/google')) return new Response(JSON.stringify({ enabled: false }));
     if (authenticated && url.endsWith('/methods')) return new Response(JSON.stringify({ password: true, google: false }));
     if (url.endsWith('/csrf')) {
@@ -34,14 +35,14 @@ describe('foundation navigation', () => {
     ['/vodic', 'Vodičskú zónu pripravujeme.'], ['/vodic/ponuky', 'Ponuky jázd'], ['/vodic/aktivna-jazda', 'Aktívna jazda'],
     ['/admin', 'Administráciu pripravujeme.'], ['/admin/dispecing', 'Dispečing pripravujeme.'],
     ['/neexistuje', 'Stránku sme nenašli.'], ['/vodic/neexistuje', 'Stránku sme nenašli.'],
-  ])('%s has one focused heading, title and only auth bootstrap traffic', async (path, title) => {
+  ])('%s has one focused heading, title and only its documented read traffic', async (path, title) => {
     const fetchSpy = renderRoute(path, true);
     await screen.findByRole('heading', { level: 1, name: title });
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(document.title).toBe(`${title} · TAXIDO`);
-    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || (path === '/jazda' && url === '/map-config.json'))).toBe(true);
+    expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || (path === '/jazda' && url === '/map-config.json') || (path === '/moje-jazdy' && url === '/api/v1/bookings?scope=ACTIVE&limit=20'))).toBe(true);
   });
 
   it('CTA navigates to the route editor while quotes remain unavailable', async () => {
@@ -86,11 +87,16 @@ describe('foundation navigation', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Objednať jazdu');
   });
 
-  it.each(['/admin', '/vodic', '/moje-jazdy'])('%s exposes no business controls for an authorized fixture', async path => {
+  it.each(['/admin', '/vodic'])('%s exposes no business controls for an authorized fixture', async path => {
     renderRoute(path, true);
     await screen.findAllByRole('link', { name: 'Účet', hidden: true });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByRole('button')).not.toBeInTheDocument();
+  });
+  it('my rides exposes real read controls and a verified empty server result', async () => {
+    renderRoute('/moje-jazdy', true);
+    expect(await screen.findByRole('button', { name: 'Obnoviť zoznam' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nemáte žiadne aktívne objednávky.' })).toBeInTheDocument();
   });
 });

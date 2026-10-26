@@ -9,7 +9,14 @@ const routes = ['/', '/jazda', '/pre-vodicov', '/ako-to-funguje', '/prihlasenie'
 const measurements: unknown[] = [];
 
 test.beforeAll(async () => { await mkdir(evidence, { recursive: true }); });
-test.beforeEach(async ({ page }) => { await authFixture(page, { ...customer, roles: ['CUSTOMER', 'DRIVER', 'ADMIN'] }); });
+test.beforeEach(async ({ page }) => {
+  await authFixture(page, { ...customer, roles: ['CUSTOMER', 'DRIVER', 'ADMIN'] });
+  await page.route('**/api/v1/bookings?*', route => {
+    expect(route.request().method()).toBe('GET');
+    expect(new URL(route.request().url()).search).toBe('?scope=ACTIVE&limit=20');
+    return route.fulfill({ json: { items: [], nextCursor: null } });
+  });
+});
 test.afterAll(async ({ browser }) => {
   await writeFile(`${evidence}/responsive-checks.json`, JSON.stringify({
     date: '2026-10-25', timezone: 'Europe/Bratislava', browser: `Microsoft Edge ${browser.version()}`,
@@ -19,7 +26,7 @@ test.afterAll(async ({ browser }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   for (const width of [320, 375, 768, 1024, 1440]) {
-    test(`${colorScheme} ${width}px: all routes, overflow, targets, no business API`, async ({ page }) => {
+    test(`${colorScheme} ${width}px: all routes, overflow, targets, only the authorized my-rides read`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       const apiRequests: string[] = [];
@@ -70,7 +77,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await page.screenshot({ path: `${evidence}/${route === '/' ? 'home' : 'ride'}-${width}-${colorScheme}.png`, fullPage: true });
         }
       }
-      expect(apiRequests).toEqual([]);
+      expect(apiRequests).toEqual(['http://127.0.0.1:4173/api/v1/bookings?scope=ACTIVE&limit=20']);
       expect(externalRequests).toEqual([]);
       expect(errors).toEqual([]);
     });

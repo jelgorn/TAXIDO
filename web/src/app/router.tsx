@@ -19,6 +19,7 @@ import { VerificationPage } from '../pages/VerificationPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { BookingProvider } from '../features/booking/BookingProvider';
 import { BookingDetailPage } from '../features/booking/BookingDetailPage';
+import { BookingListPage } from '../features/booking/BookingListPage';
 
 export function AppRoutes() {
   return <AuthProvider><BookingProvider><Routes>
@@ -32,7 +33,7 @@ export function AppRoutes() {
       <Route path="overenie-emailu" element={<VerificationPage />} />
       <Route element={<CustomerLayout />}>
         <Route path="profil" element={<ProfilePage />} />
-        <Route path="moje-jazdy" element={<UnavailablePage title="Moje jazdy" description="Tu bude priestor pre vaše objednávky a históriu jázd." />} />
+        <Route path="moje-jazdy" element={<BookingListPage />} />
         <Route path="jazdy/:bookingId" element={<BookingDetailPage />} />
       </Route>
       <Route element={<RequireRole />}><Route path="ucet" element={<AccountPage />} /></Route>

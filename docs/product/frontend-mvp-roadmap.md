@@ -205,7 +205,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - **Závislosti:** I02, I07, I08.
 - **Acceptance criteria:** Nový browser bez lokálnych ID obnoví serverové aktívne objednávky; žiadne aktívne je empty stav; prepnutie účtu nevytiahne cudzie ID/cache.
 - **Testy:** Dva browser contexts, relogin, account switch, viac bookingov, paginácia a API 404/503.
-- **Branch:** `codex/web-booking-recovery`.
+- **Stav I09:** Implementované na `dev`: skutočné `/moje-jazdy`, ACTIVE/HISTORY, oddelená cursor pagination, explicitný refresh, CUSTOMER navigácia a obnova na inom zariadení bez lokálnych ID. I07 idempotency pending sa zachováva do aktuálneho GET detailu. [Implementácia, testy a cross-device evidencia](web-my-rides.md).
 
 ### I10 — Pripraviť reálny routing, coverage a identity delivery pre pilot
 
@@ -388,7 +388,7 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 - I06 — Google Routes + Pricing a web quotes na `dev` ([integrácia](google-routes-pricing.md)).
 - I07 — Booking create, detail, polling a zrušenie SEARCHING na `dev` ([implementácia](web-booking-lifecycle.md)).
 - I08 — Owner-scoped paginovaný booking zoznam pre recovery na `dev` ([API](customer-booking-list-api.md)).
-- I09 — Web obnovenie objednávok po relogine/inom zariadení (`codex/web-booking-recovery`).
+- I09 — Moje jazdy a serverová obnova na inom zariadení na `dev` ([implementácia](web-my-rides.md)).
 - I10 — Pripraviť reálny routing, coverage a identity delivery pre pilot (`codex/pilot-api-configuration`).
 
 I08 možno riešiť súbežne s webovými rezmi, I10 je prevádzková brána s potrebnými schválenými vstupmi. I12–I14 sú prvé ďalšie backend práce pre jazdu; nie sú dôvodom blokovať I01–I07. Detaily všetkých acceptance criteria a testov sú vyššie. Tento backlog nie je autorizácia na spúšťanie produkčných providerov, odosielanie správ alebo zavádzanie platieb.
