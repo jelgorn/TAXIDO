@@ -53,7 +53,7 @@ test.describe.serial('AD01 real Spring/PostgreSQL/browser with test-only synthet
     }, { timeout: 60_000, message: 'Isolated AD01 fixture readiness (credentials redacted)' }).toBe(true);
     expect(fixture.backend).toBe('http://127.0.0.1:18136'); expect(fixture.database).toMatch(/^taxido_ad01_[0-9a-f]{8}$/); expect(fixture.postgresContainerId).toMatch(/^[0-9a-f]{64}$/); expect(fixture.driverId).toMatch(/^[0-9a-f-]{36}$/);
     expect(execFileSync('docker', ['inspect', '--format', '{{.Name}}', fixture.postgresContainerId], { encoding: 'utf8' }).trim()).toMatch(/^\/taxido-ad01-postgres-[0-9a-f]{8}$/);
-    expect(sql("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success")).toBe('24'); expect(sql("SELECT count(*) FROM pg_extension WHERE extname='postgis'")).toBe('0');
+    expect(sql("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success")).toBe('25'); expect(sql("SELECT count(*) FROM pg_extension WHERE extname='postgis'")).toBe('0');
     admin = await session(fixture.adminEmail); customer = await session(fixture.customerEmail); driver = await session(fixture.driverEmail); await mkdir(evidence, { recursive: true });
   });
   test.beforeEach(async ({ context }) => { await prepare(context); });

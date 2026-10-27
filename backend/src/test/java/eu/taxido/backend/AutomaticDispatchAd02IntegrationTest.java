@@ -35,7 +35,8 @@ class AutomaticDispatchAd02IntegrationTest {
         @Bean static org.springframework.beans.factory.config.BeanPostProcessor mutationSpies() {
             return new org.springframework.beans.factory.config.BeanPostProcessor() {
                 public Object postProcessBeforeInitialization(Object bean,String name) {
-                    return bean instanceof eu.taxido.backend.drivers.application.DriverService || bean instanceof DriverLocationService?org.mockito.Mockito.spy(bean):bean;
+                    return bean instanceof eu.taxido.backend.drivers.application.DriverService || bean instanceof DriverLocationService
+                            || bean instanceof eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository?org.mockito.Mockito.spy(bean):bean;
                 }
             };
         }
@@ -45,10 +46,14 @@ class AutomaticDispatchAd02IntegrationTest {
         public ZoneId getZone() {return ZoneOffset.UTC;}public Clock withZone(ZoneId zone) {return this;}public Instant instant() {return now;}
     }
     @BeforeAll void start() throws Exception {
+        startWith();
+    }
+    void startWith(String... extra) throws Exception {
         matrix=new MatrixHttpStub();env=new FullRideTestEnvironment("ad02",TimeConfiguration.class,
+                java.util.stream.Stream.concat(java.util.stream.Stream.of(
                 "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.api-key=isolated-ad02-no-access-key",
                 "--taxido.dispatch.automatic.endpoint="+matrix.endpoint(),"--taxido.dispatch.automatic.isolated-test=true",
-                "--taxido.drivers.location.cleanup-enabled=false");
+                "--taxido.drivers.location.cleanup-enabled=false"),java.util.Arrays.stream(extra)).toArray(String[]::new));
         clock=env.app.getBean(ClockSource.class);evaluation=env.app.getBean(AutomaticDispatchEvaluation.class);dispatch=env.app.getBean(DispatchService.class);
         bookings=env.app.getBean(BookingService.class);geo=env.app.getBean(GeographicDriverDiscovery.class);
         admin=env.client();admin.login(env.adminEmail);customer=env.client();customer.register("ad02-customer-"+env.suffix+"@example.test");
@@ -79,7 +84,7 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(24);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(25);
         complete(far,booking);
     }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {

@@ -8,11 +8,11 @@ export function DriverLocationPanel({ driverId, eligible, ready }: { driverId: s
   const gps = useDriverLocation(session, { accountId, driverId, generation, eligible, ready }, onDenied);
   const supported = window.isSecureContext && !!navigator.geolocation;
   return <section className="driver-panel" aria-labelledby="driver-gps-heading"><h2 id="driver-gps-heading">GPS pre automatické párovanie</h2>
-    <p>Zdieľanie zapnite vedome. Používa sa iba pri otvorenej viditeľnej stránke dostupnosti vodiča. Pri skrytí karty, odchode zo stránky alebo odhlásení sa sledovanie zastaví.</p>
+    <p>Zdieľanie zapnite vedome. Pokračuje medzi dostupnosťou vodiča a ponukami jázd v otvorenej viditeľnej karte. Pri skrytí karty, odchode z vodičského priestoru alebo odhlásení sa sledovanie zastaví.</p>
     <p role="status" aria-live="polite">{labels[gps.status]}</p>
     {!supported && <p>GPS vyžaduje podporovaný prehliadač a zabezpečený kontext HTTPS alebo localhost.</p>}
     {gps.status !== 'available' && <p>Samotné ONLINE neznamená pripravenosť na automatické párovanie. Potrebná je čerstvá poloha a splnenie serverových podmienok.</p>}
-    <p>Backend rozhoduje o čerstvosti, presnosti, vozidle a kapacite. Automatické vyhľadanie a ponúkanie jazdy ešte nie je spustené.</p>
+    <p>Backend rozhoduje o čerstvosti, presnosti, vozidle a kapacite. Automatické oslovenie závisí od zapnutej serverovej prevádzky; prijatie ponuky vždy potvrdzujete sami.</p>
     <div className="driver-actions">{gps.enabled ? <button className="action action-secondary" onClick={gps.stop}>Zastaviť zdieľanie GPS</button> : <button className="action" disabled={!supported || !eligible || !ready} onClick={gps.start}>Súhlasím a zapnúť zdieľanie GPS</button>}</div>
     <p className="field-hint">Ukladá sa iba posledný bod, bez GPS histórie v prehliadači. Po zastavení môže posledný prijatý bod zostať čerstvý do serverovej expirácie; pre okamžité ukončenie dostupnosti prejdite OFFLINE. GPS nezruší už prijatú jazdu.</p>
   </section>;

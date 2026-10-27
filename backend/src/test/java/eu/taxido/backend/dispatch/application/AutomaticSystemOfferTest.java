@@ -42,7 +42,7 @@ class AutomaticSystemOfferTest {
         command=service(new DispatchPolicy(true,"PT2M",100));
     }
     DispatchService service(DispatchPolicy policy) {return new DispatchService(repository,bookings,drivers,vehicles,fleets,accounts,policy,Clock.fixed(now,ZoneOffset.UTC),locations,
-            new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5)),Ad02Settings.settings(Map.of()),new SimpleMeterRegistry());}
+            new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5)),Ad02Settings.settings(Map.of()),new SimpleMeterRegistry(),mock(eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository.class),mock(AutomaticDispatchCoordination.class),null);}
     @ParameterizedTest @ValueSource(strings={"DRIVER_ROLE_REVOKED","DRIVER_ACCOUNT_INACTIVE","OFFLINE","SUSPENDED","FLEET_INVALID","VEHICLE_INVALID","CATEGORY_INVALID"})
     void owningDriverBoundaryDenialNeverWrites(String reason) {
         when(drivers.lockForDispatch(driver,"ECONOMY")).thenThrow(new DriverException(HttpStatus.CONFLICT,"DRIVER_NOT_ELIGIBLE",reason));

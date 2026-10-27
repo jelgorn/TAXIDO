@@ -1,0 +1,125 @@
+[ {
+  "values" : {
+    "COUNT" : 2.0
+  },
+  "name" : "taxido.dispatch.eta.elements",
+  "outcome" : ""
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.eta.requests",
+  "outcome" : ""
+}, {
+  "values" : {
+    "COUNT" : 10.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "BUDGET_EXHAUSTED"
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "CREATED"
+}, {
+  "values" : {
+    "COUNT" : 7.0
+  },
+  "name" : "taxido.dispatch.eta.results",
+  "outcome" : "BUDGET_EXHAUSTED"
+}, {
+  "values" : {
+    "COUNT" : 1.0,
+    "MAX" : 0.244,
+    "TOTAL_TIME" : 0.244
+  },
+  "name" : "taxido.dispatch.orchestration.first_offer_wait",
+  "outcome" : ""
+}, {
+  "values" : {
+    "COUNT" : 15.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "CLAIM_SKIPPED"
+}, {
+  "values" : {
+    "COUNT" : 59.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "SCANNED"
+}, {
+  "values" : {
+    "COUNT" : 8.0,
+    "MAX" : 0.03383678,
+    "TOTAL_TIME" : 0.063431547
+  },
+  "name" : "taxido.dispatch.eta.duration",
+  "outcome" : ""
+}, {
+  "values" : {
+    "COUNT" : 2.0
+  },
+  "name" : "taxido.dispatch.eta.results",
+  "outcome" : "SUCCESS"
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.system.offers",
+  "outcome" : "CREATED"
+}, {
+  "values" : {
+    "COUNT" : 8.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "EVALUATION_STARTED"
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "BUDGET_RESERVED"
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.evaluations",
+  "outcome" : "CREATED"
+}, {
+  "values" : {
+    "COUNT" : 7.0
+  },
+  "name" : "taxido.dispatch.evaluations",
+  "outcome" : "BUDGET_EXHAUSTED"
+}, {
+  "values" : {
+    "COUNT" : 7.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "RETRY"
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "ATTEMPTS_EXHAUSTED"
+}, {
+  "values" : {
+    "COUNT" : 1.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "BOOKING_TERMINAL"
+}, {
+  "values" : {
+    "VALUE" : 0.0
+  },
+  "name" : "taxido.dispatch.orchestration.backlog",
+  "outcome" : ""
+}, {
+  "values" : {
+    "COUNT" : 44.0
+  },
+  "name" : "taxido.dispatch.orchestration",
+  "outcome" : "CLAIM_ACQUIRED"
+} ]

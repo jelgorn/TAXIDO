@@ -89,6 +89,12 @@ export async function createOffer(session: AuthSession, intent: OfferIntent, sig
   const value = await session.request('/admin/dispatch/offers', { ...options(signal), method: 'POST', body: { bookingId: intent.bookingId, driverId: intent.driverId }, onStatus: value => { status = value; } });
   return parseOffer(value, status, intent);
 }
+export async function manualTakeover(session: AuthSession, bookingId: string, signal: AbortSignal) {
+  if (!uuid(bookingId)) throw invalid();
+  const value = object(await session.request(`/admin/dispatch/queue/${bookingId}/manual-takeover`, { ...options(signal), method: 'POST', expectedStatus: 200 }));
+  if (value.bookingId !== bookingId || value.mode !== 'MANUAL_TAKEOVER' || typeof value.changed !== 'boolean') throw invalid();
+  return value;
+}
 export async function readRecovery(session: AuthSession, id: string, signal: AbortSignal) {
   if (!uuid(id)) throw invalid();
   return parseRecovery(await session.request(`/admin/bookings/${id}`, { ...options(signal), expectedStatus: 200 }), id);
@@ -101,6 +107,8 @@ const unavailable: Record<string, string> = { SEARCH_DEADLINE_ELAPSED: 'Čas hľ
 export const reasonText = (reason: string | null) => reason === null ? 'Bez dôvodu nedostupnosti' : `${unavailable[reason] ?? 'Server označil výsledok ako nedostupný'} (${reason})`;
 export function errorText(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'AUTOMATIC_OFFER_PENDING') return 'Aktívna ponuka sa musí najprv vyriešiť alebo expirovať. Manuálne prevzatie sa nepotvrdilo. (409 AUTOMATIC_OFFER_PENDING)';
+    if (error.code === 'MANUAL_TAKEOVER_REQUIRED') return 'Objednávku spravuje automatický dispečing. Pred novou manuálnou ponukou ju výslovne prevezmite. (409 MANUAL_TAKEOVER_REQUIRED)';
     const messages: Record<string, string> = { INVALID_REQUEST: 'Neplatná požiadavka alebo cursor. Obnovte prvú stránku.', UNAUTHENTICATED: 'Prihlásenie sa nepodarilo overiť.', FORBIDDEN: 'Prístup bol odmietnutý. Overte aktuálne oprávnenia.', CSRF_INVALID: 'Bezpečnostné overenie sa zmenilo. Mutácia sa automaticky neopakuje.', BOOKING_NOT_FOUND: 'Objednávka neexistuje alebo už nie je dostupná pre toto čítanie. Stav ASSIGNED tým nie je potvrdený.', CANDIDATE_NOT_ELIGIBLE: 'Vodič už nespĺňa podmienky. Obnovte kandidátov.', DISPATCH_DISABLED: 'Tvorba ponúk je vypnutá.', OFFER_STATE_CONFLICT: 'Stav ponuky sa zmenil.', BOOKING_STATE_CONFLICT: 'Stav objednávky sa zmenil.', IDEMPOTENCY_CONFLICT: 'Zámer je v konflikte. Vyžaduje manuálne preverenie.', RECOVERY_STATE_INCONSISTENT: 'Recovery údaje nie sú konzistentné. Vyžadujú manuálne preverenie.', DISPATCH_UNAVAILABLE: 'Dispečing je dočasne nedostupný.', IDENTITY_UNAVAILABLE: 'Overenie identity je dočasne nedostupné.' };
     return `${messages[error.code] ?? 'Server odmietol operáciu.'} [${error.status} ${error.code}]`;
   }

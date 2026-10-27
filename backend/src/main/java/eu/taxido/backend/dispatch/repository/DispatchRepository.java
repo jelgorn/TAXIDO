@@ -24,6 +24,8 @@ public class DispatchRepository {
                 UUID.randomUUID(),offer.id(),offer.driverId(),actor,Timestamp.from(now));
     }
     public Optional<DispatchOffer> pair(UUID booking,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",this::map,booking,driver).stream().findFirst();}
+    public int countBookingOffers(UUID booking) {return jdbc.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE booking_id=?",Integer.class,booking);}
+    public int pendingBookingOffers(UUID booking) {return jdbc.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE booking_id=? AND status='OFFERED'",Integer.class,booking);}
     public Optional<DispatchOffer> own(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=?",this::map,id,driver).stream().findFirst();}
     public Optional<DispatchOffer> lockOwn(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=? FOR UPDATE",this::map,id,driver).stream().findFirst();}
     public List<DispatchOffer> ownPage(UUID driver,int offset,int limit) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE driver_id=? ORDER BY created_at DESC,id DESC OFFSET ? LIMIT ?",this::map,driver,offset,limit);}

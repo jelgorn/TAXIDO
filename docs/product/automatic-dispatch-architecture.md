@@ -10,7 +10,7 @@ Rozhodnutie 26. 10. 2026, základ `95e9299ea38506025ce7c313a07046916fa0242a`, ex
 |---|---|---|
 | AD01 | Vlastný DRIVER GPS upload, aktuálny záznam, validácia, čerstvosť, retencia, interná matchable projekcia a foreground web opt-in | Implementované zdroje, nie matching alebo background mobile SLA; presný gate v [evidencii](driver-location-evidence/README.md) |
 | AD02 | Geografický prefilter, Google Route Matrix pickup ETA a hardened SYSTEM offer-create | Dokončené a overené 27. 10. 2026; 1862 backend / 0 FAIL/ERROR/SKIP. Explicitná interná operácia default DISABLED; [gate](automatic-dispatch-ad02-evidence/README.md). Bez schedulera |
-| AD03 | Sekvenčná distribúcia, pokračovanie po decline/expiry/stratenej eligibility, prevádzkové limity a pilot | Samostatná budúca etapa; I17 foreground offer polling nie je garantované doručovanie na pozadí |
+| AD03 | Sekvenčná distribúcia, PostgreSQL claim/lease/fencing, pokračovanie po decline/expiry, persistentné ETA limity a ADMIN takeover | Implementované default-off; [orchestration](automatic-dispatch-orchestration.md), [evidencia](automatic-dispatch-ad03-evidence/README.md). Verejný/mobile pilot má samostatné gates |
 
 Identity vlastní účty, živé role/session a revokáciu. Drivers vlastní GPS, approval, ONLINE a administratívne priradenie. Vehicles vlastní kategóriu/approval/active. Fleet vlastní spoločný operačný kontext. Bookings vlastní SEARCHING, pickup, search deadline a lifecycle. Dispatch vlastní prijaté rezervácie kapacity, ponuky, pair idempotenciu a orchestrace. Pricing vlastní tarifu a cenu; jeho customer quote nie je pickup ETA use case.
 
@@ -38,8 +38,8 @@ Aktualizácia 27. 10. 2026: [pickup ETA](automatic-dispatch-eta.md), [hardened S
 - `GeographicDriverDiscovery` volá geo SQL z Dispatch repository nad celou zdieľanou eligible/capacity/GPS relation pred top K. Zahrnie accuracy envelope a znovu overí freshness po SQL. Žiadna UUID stránka pred geografickým filtrovaním; bez PostGIS/novej migrácie po syntetickom benchmarku.
 - `DriverPickupEtaProvider` má samostatný Google Route Matrix REST adapter s TRAFFIC_AWARE defaultom, explicitnými partial/error výsledkami, bounded parserom/timeoutmi/retry a circuit breakerom. Žiadne Pricing quote ani Haversine/OSRM fallback.
 - `createAutomaticOffer` reuse existujúce jadro, odmieta obsadenú kapacitu a pod kompatibilnými lockmi stabilizuje presnú GPS/assignment/pickup identitu. SYSTEM audit, permanent-pair replay a OFFERED bez rezervácie ostávajú existujúcimi kontraktmi.
-- Rozpočty sú poctivo **per-process**, nie distribuované globálne kvóty. Shared `GoogleCallBudget` cez Pricing application boundary chráni HTTP calls a rezervu Pricingu; Matrix má navyše vlastný element budget. Persistentná koordinácia viacerých workerov/reštartov patrí AD03. ETA cache sa po audite nepridáva.
-- AD01 je hotový GPS základ; AD02 finálny stav overenia určuje evidencia. AD03 sekvenčná distribúcia, claimy a prevádzkový pilot zostávajú nedokončené. Automatické prideľovanie jázd nie je produkčne zapnuté ani hotové po AD02.
+- Pôvodné AD02 rozpočty sú **per-process**. Shared `GoogleCallBudget` cez Pricing application boundary chráni HTTP calls a rezervu Pricingu; Matrix má vlastný element budget. AD03 pridáva persistentné účtovanie spravovaných ETA attempts medzi JVM a reštartmi. Celá Google project quota vrátane Pricingu stále vyžaduje externé caps. ETA cache sa nepridáva.
+- AD01 je GPS základ a AD02 poskytuje hardened ETA/create. AD03 implementuje default-off sekvenčné workflow; presné gates určujú samostatné evidencie. Produkčné zapnutie a mobilný pilot vyžadujú ďalšie schválenia.
 
 ## Pôvodný ADR: DriverPickupEtaProvider
 
@@ -81,6 +81,6 @@ Audit je SYSTEM/OFFER_CREATED, nikdy falošný ADMIN actor. OFFERED nevytvára r
 
 ## AD03 a pilot
 
-AD03 koordinuje jednu sekvenčnú aktívnu ponuku na booking, pokračovanie pri decline/expiry/eligibility loss a bounded retry do search deadline. Potrebuje transakčné claimy/idempotenciu medzi worker procesmi, revalidáciu pri každom command a kontrolu starvation/fairness. I17 ostáva explicitný driver accept/decline; doručovanie na pozadí a notifikácie potrebujú samostatný kontrakt. Žiadna offline mutation queue alebo autoaccept.
+AD03 koordinuje jednu sekvenčnú aktívnu ponuku na booking, pokračovanie pri decline/expiry/eligibility loss a bounded retry do search deadline. Používa PostgreSQL claimy/lease/fencing medzi procesmi, atomický offer/workflow commit, revalidáciu pri každom command a deterministické retry poradie. [Orchestration](automatic-dispatch-orchestration.md) a [operations](automatic-dispatch-operations.md) opisujú presný kontrakt. I17 ostáva explicitný driver accept/decline; doručovanie na pozadí a notifikácie potrebujú samostatný kontrakt. Žiadna offline mutation queue alebo autoaccept.
 
 Pred produkčným pilotom sú samostatné gates: fyzický GPS smoke na zabezpečenom mobile vrátane permission denial/accuracy/clock drift, schválený provider a kvóty, privacy/retention prevádzka, observability bez PII, load/fairness a operátorský outage postup. AD01 nie je dôkazom fyzickej GPS presnosti ani garantovaného príjmu na pozadí.

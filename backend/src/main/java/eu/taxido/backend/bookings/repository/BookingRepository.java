@@ -111,6 +111,10 @@ public class BookingRepository {
     public Optional<Booking> lockForDispatch(UUID id) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? FOR UPDATE",this::map,id).stream().findFirst().map(this::withStops);
     }
+    public Optional<Booking> tryLockForDispatch(UUID id) {
+        return jdbc.query("SELECT * FROM taxido.booking WHERE id=? FOR UPDATE SKIP LOCKED",this::map,id).stream().findFirst().map(this::withStops);
+    }
+    public static String automaticDispatchRelationSql() {return "SELECT id,status,payment_method,created_at,search_deadline FROM taxido.booking";}
     public Optional<Booking> lockOwn(UUID id,UUID owner) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? AND owner_account_id=? FOR UPDATE",this::map,id,owner).stream().findFirst().map(this::withStops);
     }

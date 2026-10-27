@@ -72,7 +72,7 @@ class AdminDispatchOfferIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(13);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(14);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -147,7 +147,7 @@ class AdminDispatchOfferIntegrationTest {
                     }
                 });
                 String before=old.queryForObject("SELECT jsonb_agg(to_jsonb(a) ORDER BY id)::text FROM taxido.dispatch_offer_audit a",String.class);
-                var upgrade=Flyway.configure().dataSource(url,"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(2);assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();assertThat(upgrade.migrate().migrationsExecuted).isZero();
+                var upgrade=Flyway.configure().dataSource(url,"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(3);assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();assertThat(upgrade.migrate().migrationsExecuted).isZero();
                 assertThat(old.queryForObject("SELECT jsonb_agg(to_jsonb(a)-'actor_account_id' ORDER BY id)::text FROM taxido.dispatch_offer_audit a",String.class)).isEqualTo(before);
                 assertThat(old.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE actor_account_id IS NOT NULL",Integer.class)).isZero();
                 assertThat(old.queryForObject("SELECT actor_type FROM taxido.dispatch_offer_audit WHERE previous_state IS NULL",String.class)).isEqualTo("SYSTEM");

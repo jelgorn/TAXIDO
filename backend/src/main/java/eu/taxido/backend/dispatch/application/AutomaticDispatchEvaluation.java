@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** One explicitly invoked evaluation. No scheduler, claims, delivery loop or public trigger. */
+/** One evaluation outside business transactions; an internal orchestrator may supply a fenced claim. No public trigger. */
 @Service
 public class AutomaticDispatchEvaluation {
     public enum Status {CREATED,ALREADY_EXISTS,NO_MATCHABLE_DRIVERS,NO_VALID_ETA,ETA_PROVIDER_UNAVAILABLE,BUDGET_EXHAUSTED,BOOKING_NOT_READY,STALE_SNAPSHOT,CAPACITY_CONFLICT}
@@ -27,12 +27,19 @@ public class AutomaticDispatchEvaluation {
     private final AutomaticDispatchSettings settings;
     private final Clock clock;
     private final MeterRegistry metrics;
+    private final AutomaticDispatchCoordination coordination;
     public AutomaticDispatchEvaluation(BookingService bookings,GeographicDriverDiscovery discovery,DriverPickupEtaProvider provider,DispatchService dispatch,
-            DispatchPolicy offers,AutomaticDispatchSettings settings,Clock clock,MeterRegistry metrics) {
+            DispatchPolicy offers,AutomaticDispatchSettings settings,Clock clock,MeterRegistry metrics,AutomaticDispatchCoordination coordination) {
         this.bookings=bookings;this.discovery=discovery;this.provider=provider;this.dispatch=dispatch;this.offers=offers;this.settings=settings;this.clock=clock;this.metrics=metrics;
+        this.coordination=coordination;
     }
     @Transactional(propagation=Propagation.NEVER)
     public Result evaluate(UUID bookingId) {
+        return evaluate(bookingId,null);
+    }
+    @Transactional(propagation=Propagation.NEVER)
+    public Result evaluate(AutomaticDispatchClaim claim) {return evaluate(claim.bookingId(),claim);}
+    private Result evaluate(UUID bookingId,AutomaticDispatchClaim claim) {
         if(bookingId==null || !settings.enabled() || !offers.enabled()) return result(Status.BOOKING_NOT_READY);
         if(settings.provider().equals("DISABLED")) return result(Status.ETA_PROVIDER_UNAVAILABLE);
         var pickup=bookings.pickupForDispatch(bookingId);if(pickup.isEmpty()) return result(Status.BOOKING_NOT_READY);
@@ -46,7 +53,8 @@ public class AutomaticDispatchEvaluation {
             if(elements+candidates.size()>settings.bookingElements()) return result(Status.BUDGET_EXHAUSTED);
             elements+=candidates.size();candidates.forEach(c->visited.add(c.driverId()));
             var providerDeadline=clock.instant().plusNanos(Math.min(java.time.Duration.between(clock.instant(),deadline).toNanos(),hardEnd-System.nanoTime()));
-            var batch=provider.estimate(pickup.get(),candidates,providerDeadline);
+            var batch=claim==null?provider.estimate(pickup.get(),candidates,providerDeadline):provider.estimate(pickup.get(),candidates,providerDeadline,
+                    (count,round)->coordination.reserveEta(claim,count,round));
             if(batch.outcome()==Outcome.BUDGET_EXHAUSTED) return result(Status.BUDGET_EXHAUSTED);
             if(batch.outcome()==Outcome.PROVIDER_DISABLED || batch.outcome()==Outcome.PROVIDER_FAILURE || batch.outcome()==Outcome.TRANSPORT_FAILURE || batch.outcome()==Outcome.TIMEOUT) return result(Status.ETA_PROVIDER_UNAVAILABLE);
             if(batch.outcome()==Outcome.STALE_SNAPSHOT) return result(Status.STALE_SNAPSHOT);
@@ -62,7 +70,7 @@ public class AutomaticDispatchEvaluation {
                 Instant roundExpiry=clock.instant().plusNanos(Math.max(0,hardEnd-System.nanoTime()));
                 Instant valid=eta.validUntil().isBefore(roundExpiry)?eta.validUntil():roundExpiry;
                 var bounded=new Eta(eta.pickup(),eta.origin(),eta.provider(),eta.outcome(),eta.durationSeconds(),eta.distanceMeters(),eta.computedAt(),valid);
-                try {var receipt=dispatch.createAutomaticOffer(AutomaticOfferDecision.ranked(bounded));
+                try {var receipt=dispatch.createAutomaticOffer(AutomaticOfferDecision.ranked(bounded,claim));
                     Status status=receipt.created()?Status.CREATED:Status.ALREADY_EXISTS;
                     metrics.counter("taxido.dispatch.evaluations","outcome",status.name()).increment();return new Result(status,receipt);
                 } catch(DispatchException conflict) {

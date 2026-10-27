@@ -122,6 +122,8 @@ public class BookingService {
     public Optional<DispatchContext> lockForDispatch(UUID id) {
         return repository.lockForDispatch(id).map(this::dispatchContext);
     }
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Optional<DispatchContext> tryLockForDispatch(UUID id) {return repository.tryLockForDispatch(id).map(this::dispatchContext);}
     /** Dispatch holds context/Accounts/Booking/Driver/Vehicle/Offers and has inserted the reservation.
      * The audit FK proves reservation/Booking/driver identity; the deferred reservation FK requires an ACCEPTED offer at commit. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)

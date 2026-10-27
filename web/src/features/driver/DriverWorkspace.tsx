@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { readDriver, time } from './api';
+import { readDriver, readVehicle, time } from './api';
+import { DriverLocationPanel } from './DriverLocationPanel';
 import { readRide } from './fulfillment';
 import { useDriverRead } from './useDriverRead';
 import { useDriverCommands } from './useDriverCommands';
@@ -14,7 +15,10 @@ function useDriverState(onDenied: (message: string) => void) {
   const profileReader = useCallback((signal: AbortSignal) => { void revision; return readDriver(session, accountId, signal); }, [session, accountId, revision]);
   const activeReader = useCallback((signal: AbortSignal) => { void revision; return readRide(session, signal); }, [session, revision]);
   const profile = useDriverRead(profileReader, onDenied, false, commands.busy), active = useDriverRead(activeReader, onDenied, true, commands.busy);
-  return { session, accountId, revision, commands, profile, active, onDenied };
+  const location = useLocation(), foreground = location.pathname === '/vodic' || location.pathname === '/vodic/ponuky';
+  const vehicleReader = useCallback((signal: AbortSignal) => { void revision; return readVehicle(session, signal); }, [session, revision]);
+  const vehicle = useDriverRead(vehicleReader, onDenied, false, commands.busy || !foreground);
+  return { session, accountId, revision, commands, profile, active, vehicle, foreground, onDenied };
 }
 const Context = createContext<ReturnType<typeof useDriverState> | null>(null);
 export function useDriver() { const state = useContext(Context); if (!state) throw new Error('DriverWorkspace is required.'); return state; }
@@ -28,6 +32,7 @@ function DriverSession({ onDenied, children }: { onDenied: (message: string) => 
   return <Context.Provider value={state}><div className="container driver-page">
     <nav className="driver-navigation" aria-label="Vodičská navigácia"><NavLink to="/vodic" end>Profil a dostupnosť</NavLink><NavLink to="/vodic/ponuky">Ponuky jázd</NavLink><NavLink to="/vodic/aktivna-jazda">Aktívna jazda</NavLink></nav>
     {children}
+    <ForegroundLocation />
     <section className="driver-panel" aria-labelledby="driver-command-heading"><h2 id="driver-command-heading">Výsledok príkazu</h2>
       {commands.error && <p role="alert">{commands.error}</p>}
       {commands.pending && <div className="driver-confirm" role="region" aria-label="Nepotvrdený vodičský príkaz"><p role="status">{commands.busy ? 'Overujeme pôvodný príkaz…' : 'Výsledok pôvodného príkazu sa nepodarilo potvrdiť.'}</p>
@@ -44,4 +49,9 @@ function DriverSession({ onDenied, children }: { onDenied: (message: string) => 
       {!commands.pending && !commands.result && !commands.error && <p>Zatiaľ nebol odoslaný žiadny príkaz.</p>}
     </section>
   </div></Context.Provider>;
+}
+function ForegroundLocation() {
+  const { profile, commands, vehicle, foreground } = useDriver();
+  const driver = profile.value;
+  return driver ? <DriverLocationPanel driverId={driver.driverId} eligible={foreground && driver.approvalStatus === 'APPROVED' && driver.online && vehicle.value?.approvalStatus === 'APPROVED' && vehicle.value.active} ready={profile.fresh && vehicle.fresh && !commands.busy} /> : null;
 }

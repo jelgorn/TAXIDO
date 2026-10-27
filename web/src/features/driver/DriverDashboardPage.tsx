@@ -1,15 +1,13 @@
 import { useCallback } from 'react';
 import { Link } from 'react-router';
-import { readVehicle, readVehicles, time } from './api';
+import { readVehicles, time } from './api';
 import { useDriver } from './DriverWorkspace';
 import { useDriverRead } from './useDriverRead';
-import { DriverLocationPanel } from './DriverLocationPanel';
 
 export function DriverDashboardPage() {
-  const { profile, commands, accountId, session, revision, onDenied } = useDriver();
-  const read = useCallback((signal: AbortSignal) => { void revision; return readVehicle(session, signal); }, [session, revision]);
+  const { profile, commands, accountId, session, revision, onDenied, vehicle } = useDriver();
   const historyRead = useCallback((signal: AbortSignal) => { void revision; return readVehicles(session, signal); }, [session, revision]);
-  const vehicle = useDriverRead(read, onDenied, false, commands.busy), assignments = useDriverRead(historyRead, onDenied, false, commands.busy);
+  const assignments = useDriverRead(historyRead, onDenied, false, commands.busy);
   const blocked = commands.busy || !!commands.pending || commands.blocked || !profile.fresh;
   const driver = profile.value;
   return <><div className="page-intro"><p className="eyebrow">TAXIDO / DRIVER</p><h1 id="page-heading" tabIndex={-1}>Vodičská zóna</h1><p className="lead">Váš profil, dostupnosť a priradené vozidlo. ONLINE samo osebe nepotvrdzuje eligibility ani voľnú kapacitu.</p></div>
@@ -32,7 +30,7 @@ export function DriverDashboardPage() {
       <h3>Priradenia vozidiel</h3>{assignments.error && <p role="alert">{assignments.error}</p>}{assignments.busy && <p role="status">Načítavame priradenia…</p>}
       {assignments.fresh && assignments.value?.length === 0 && <p>Nemáte evidované priradenia.</p>}
       <ul className="driver-list">{assignments.value?.map(item => <li key={item.assignmentId}><p>{item.vehicle.registrationNumber} · {item.endedAt === null ? 'Aktuálne priradenie' : 'Ukončené priradenie'}</p><p>Assignment ID <code>{item.assignmentId}</code></p><p>Od {time(item.assignedAt)}{item.endedAt && ` do ${time(item.endedAt)}`}</p></li>)}</ul>
-    </section></div>{driver && <DriverLocationPanel driverId={driver.driverId} eligible={driver.approvalStatus === 'APPROVED' && driver.online && vehicle.value?.approvalStatus === 'APPROVED' && vehicle.value.active} ready={profile.fresh && vehicle.fresh && !commands.busy} />}<ActiveBookingPanel /><Link className="action" to="/vodic/ponuky">Prejsť na ponuky jázd</Link>
+    </section></div><ActiveBookingPanel /><Link className="action" to="/vodic/ponuky">Prejsť na ponuky jázd</Link>
   </>;
 }
 export function ActiveBookingPanel() {

@@ -37,6 +37,22 @@ class GoogleRouteMatrixEtaTest {
             assertThat(batch.results().getFirst().validUntil()).isBeforeOrEqualTo(batch.results().getFirst().computedAt().plusSeconds(5));
         }
     }
+    @Test void slowPersistentReservationCannotExtendTheHttpRoundDeadline() {
+        try(var stub=new MatrixHttpStub();var provider=provider(stub,Map.of("connect-timeout","PT0.05S","response-timeout","PT0.1S","round-deadline","PT0.2S"),new GoogleCallBudget(120,20))) {
+            var reservations=new java.util.concurrent.atomic.AtomicInteger();
+            var result=provider.estimate(pickup(),List.of(location()),clock.instant().plusSeconds(4),(elements,round)->{
+                reservations.incrementAndGet();try {Thread.sleep(250);} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();}return true;
+            });
+            assertThat(result.outcome()).isEqualTo(Outcome.TIMEOUT);assertThat(reservations.get()).isEqualTo(1);assertThat(stub.calls.get()).isZero();
+        }
+    }
+    @Test void providerRetryCannotBypassThePersistentAttemptReservation() {
+        try(var stub=new MatrixHttpStub();var provider=provider(stub,Map.of(),new GoogleCallBudget(120,20))) {
+            stub.status=503;var rounds=new java.util.ArrayList<Boolean>();
+            var result=provider.estimate(pickup(),List.of(location()),clock.instant().plusSeconds(4),(elements,round)->{assertThat(elements).isEqualTo(1);rounds.add(round);return rounds.size()==1;});
+            assertThat(result.outcome()).isEqualTo(Outcome.BUDGET_EXHAUSTED);assertThat(rounds).containsExactly(true,false);assertThat(stub.calls.get()).isEqualTo(1);
+        }
+    }
     @ParameterizedTest @ValueSource(strings={"{broken","{}","[] true","[{\"originIndex\":0,\"destinationIndex\":1,\"status\":{}}]",
             "[{\"originIndex\":-1,\"destinationIndex\":0,\"status\":{}}]","[{\"originIndex\":2,\"destinationIndex\":0,\"status\":{}}]",
             "[{\"originIndex\":0,\"destinationIndex\":0,\"status\":{}},{\"originIndex\":0,\"destinationIndex\":0,\"status\":{}}]",

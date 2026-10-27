@@ -1,0 +1,36 @@
+{
+  "main": {
+    "actualScheduler": true,
+    "jvms": 2,
+    "adminOffers": 0,
+    "directEvaluateCalls": 0,
+    "systemOffers": 2,
+    "decline": 1,
+    "acceptedReservations": 1,
+    "completed": true,
+    "customerHistory": true
+  },
+  "register → actual scheduler SYSTEM A → UI decline → SYSTEM B → UI accept and complete → customer history; no ADMIN offer or evaluate bridge": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "expiry": {
+    "reconciled": true,
+    "nextDriver": true,
+    "repeatedPair": false
+  },
+  "physical expiry is reconciled before scheduler creates the next driver offer": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "outage": {
+    "searchingThenExpired": true,
+    "fakeAssigned": false,
+    "offers": 0,
+    "reservations": 0
+  },
+  "provider outage remains SEARCHING until owning booking timeout, without assignment": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  }
+}

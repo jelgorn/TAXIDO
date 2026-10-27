@@ -77,7 +77,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await page.screenshot({ path: `${evidence}/${route === '/' ? 'home' : 'ride'}-${width}-${colorScheme}.png`, fullPage: true });
         }
       }
-      const expectedReads = ['/bookings?scope=ACTIVE&limit=20', '/admin/dispatch/queue?limit=20', '/drivers/me', '/drivers/me', '/drivers/me', '/drivers/me/active-booking', '/drivers/me/active-booking', '/drivers/me/active-booking', '/drivers/me/active-vehicle', '/drivers/me/vehicles', '/drivers/me/offers?page=0&size=20'];
+      const expectedReads = ['/bookings?scope=ACTIVE&limit=20', '/admin/dispatch/queue?limit=20', '/drivers/me', '/drivers/me', '/drivers/me', '/drivers/me/active-booking', '/drivers/me/active-booking', '/drivers/me/active-booking', '/drivers/me/active-vehicle', '/drivers/me/active-vehicle', '/drivers/me/vehicles', '/drivers/me/offers?page=0&size=20'];
       expect(apiRequests.sort()).toEqual(expectedReads.map(path => `http://127.0.0.1:4173/api/v1${path}`).sort());
       expect(externalRequests).toEqual([]);
       expect(errors).toEqual([]);

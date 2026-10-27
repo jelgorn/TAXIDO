@@ -47,7 +47,7 @@ describe('foundation navigation', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: title })).toHaveFocus();
     expect(document.title).toBe(`${title} · TAXIDO`);
-    const driverReads = path === '/vodic' ? ['/drivers/me', '/drivers/me/active-booking', '/drivers/me/vehicles', '/drivers/me/active-vehicle'] : path === '/vodic/ponuky' ? ['/drivers/me', '/drivers/me/active-booking', '/drivers/me/offers?page=0&size=20'] : path === '/vodic/aktivna-jazda' ? ['/drivers/me', '/drivers/me/active-booking'] : [];
+    const driverReads = path === '/vodic' ? ['/drivers/me', '/drivers/me/active-booking', '/drivers/me/vehicles', '/drivers/me/active-vehicle'] : path === '/vodic/ponuky' ? ['/drivers/me', '/drivers/me/active-booking', '/drivers/me/active-vehicle', '/drivers/me/offers?page=0&size=20'] : path === '/vodic/aktivna-jazda' ? ['/drivers/me', '/drivers/me/active-booking'] : [];
     expect(fetchSpy.mock.calls.every(([url]) => url.startsWith('/api/v1/web/auth/') || driverReads.some(read => url === `/api/v1${read}`) || (path === '/jazda' && url === '/map-config.json') || (path === '/moje-jazdy' && url === '/api/v1/bookings?scope=ACTIVE&limit=20') || (path === '/admin/dispecing' && url === '/api/v1/admin/dispatch/queue?limit=20'))).toBe(true);
   });
 

@@ -1,0 +1,154 @@
+{
+  "date": "2026-10-27",
+  "timezone": "Europe/Bratislava",
+  "baseline": "6fef97068d3fc0a1e7749cce0256f6b9466a1d14",
+  "status": "PASS",
+  "backend": {
+    "runtime": "maven:3.9.9-eclipse-temurin-21",
+    "postgres": "17.11-alpine",
+    "full": {
+      "status": "PASS",
+      "suites": 56,
+      "tests": 1893,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "sh mvnw -B -ntp verify",
+      "wallTime": "19:18"
+    },
+    "focused": {
+      "status": "PASS",
+      "suites": 7,
+      "tests": 118,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "sh mvnw -B -ntp -Dtest=AutomaticOrchestrationIntegrationTest,AutomaticDispatchMultiJvmIntegrationTest,AutomaticOrchestrationConfigurationTest,AutomaticDispatchAd02IntegrationTest,AutomaticSystemOfferTest,GoogleRouteMatrixEtaTest,ModuleBoundaryTest test"
+    },
+    "provider": {
+      "status": "PASS",
+      "suites": 1,
+      "tests": 42,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "sh mvnw -B -ntp -Dtest=GoogleRouteMatrixEtaTest test"
+    },
+    "countsOverlap": true,
+    "globalSkipFlags": false
+  },
+  "web": {
+    "node": "24.22.1",
+    "npm": "10.9.0",
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "unit": {
+      "passed": 560,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "build": "PASS",
+    "browser": {
+      "passed": 314,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "browserRuntime": "Microsoft Edge / Playwright"
+  },
+  "realE2E": {
+    "ad03": {
+      "skipped": 0,
+      "decline": 1,
+      "adminOfferCreationAudits": 0,
+      "start": 1,
+      "mainFlowPassed": true,
+      "passed": 3,
+      "actualSpringJvms": 2,
+      "directEvaluateCalls": 0,
+      "actualScheduler": true,
+      "complete": 1,
+      "failed": 0,
+      "errors": 0,
+      "systemOffers": 2,
+      "reservationRelease": 1,
+      "acceptedReservations": 1,
+      "outageEtaRequestsObserved": true,
+      "arrive": 1,
+      "customerReloginHistory": true
+    },
+    "ad01": {
+      "passed": 2,
+      "failed": 0,
+      "physicalGps": false,
+      "skipped": 0,
+      "errors": 0
+    },
+    "i19": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "paidGoogleCalls": 0,
+    "productionSmtpCalls": 0
+  },
+  "load": {
+    "onlineOfferWorkload": 10,
+    "details": "benchmark-results.json",
+    "status": "PASS",
+    "httpBookingWorkloads": [
+      10,
+      100,
+      1000
+    ],
+    "approvedDrivers": 2,
+    "deadlocks": 0,
+    "offlineNoDriverWorkloads": [
+      100,
+      1000
+    ],
+    "duplicateActiveSystemOffers": 0,
+    "methodology": "performance.md",
+    "springProcesses": 3,
+    "productionSlaClaim": false,
+    "schedulerJvms": 2
+  },
+  "artifact": {
+    "flywayMigrations": 25,
+    "sha256": "B4FCF4D18C29B85ED65D91A21AC470BFB2C56BC34DB8DFC614CC35DF5493EB31",
+    "previousMigrationsChanged": false,
+    "workerClassPresent": true,
+    "sourceSha256": {
+      "backend/src/main/resources/db/migration/V25__automatic_dispatch_coordination.sql": "5F28CD73F0E710A7EC37AB5D5FD5DB06E358981E15270A18992A0A03D1B4EA20",
+      "backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchService.java": "BEE400C2B21D224D4703D5D1893FE423714E0469D0160B5079A383EC7B0063EA",
+      "backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/GoogleRouteMatrixEtaProvider.java": "2A06CDAC778C307A35E27A1AA950975077A34AA479846A1B5FEB0DE2E3BE19DD",
+      "backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/AutomaticDispatchWorker.java": "768282FC16BC20A3E3F556ABD1306F1BEE49729AA702193951276C072E31A1BE"
+    },
+    "testOnlyClassOrDependencyLeaks": 0
+  },
+  "cleanup": {
+    "unrelatedContainersPreserved": true,
+    "providerModeFileRemaining": false,
+    "credentialManifestsRemaining": 0,
+    "fixtureContainersRemaining": 0,
+    "testListenerPortsRemaining": 0,
+    "peerConfigsInRemovedDisposableVolumes": true
+  },
+  "gitScope": {
+    "worktree": false,
+    "historicEvidenceChanged": false,
+    "branch": "dev",
+    "githubActionsRequestedOrStarted": false,
+    "forcePushOrReset": false,
+    "newBranch": false,
+    "pullRequest": false
+  },
+  "remainingPilotGates": [
+    "live Google / coverage / project quotas and key restrictions",
+    "physical mobile GPS accuracy and permission smoke",
+    "background mobile delivery, notifications and screen-off behavior",
+    "explicit controlled pilot approval"
+  ]
+}

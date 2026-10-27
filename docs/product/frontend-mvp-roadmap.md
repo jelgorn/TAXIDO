@@ -461,4 +461,4 @@ Produktové rozhodnutie: produkčné jazdy majú byť prideľované automaticky 
 
 - Pokračovanie po decline/expiry/strate eligibility, bounded roundy do search deadline, concurrency workerov, fairness a privacy-safe monitoring/outage postup.
 - Explicitný DRIVER accept/decline ostáva autoritou. Background notifikácie/GPS, schválené provider kvóty a fyzický mobile GPS smoke sa nepredstierajú foreground browser testom.
-- Stav: budúca etapa, závisí od AD01/AD02. Automatický produkčný matching zatiaľ nie je zapnutý.
+- Stav: implementované default-off nad AD01/AD02; PostgreSQL claim/lease/fencing, atomický offer/workflow commit, sekvenčné pokračovanie, trvalé ETA budgety a auditovaný ADMIN takeover. I16 má minimálne ovládanie prevzatia; foreground GPS má jedného ownera medzi dashboardom a ponukami. [Overenie AD03](automatic-dispatch-ad03-evidence/README.md), [rollout/rollback](automatic-dispatch-operations.md). Verejný matching a mobile-background doručovanie tým nie sú schválené.

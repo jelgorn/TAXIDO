@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthSession } from '../auth/session';
 import { ApiError } from '../../shared/api/http';
-import { abortBooking, createOffer, errorText, parseAbort, parseCandidates, parseOffer, parseQueue, parseRecovery, readCandidates, readQueue, readRecovery, reasonText } from './api';
+import { abortBooking, createOffer, errorText, manualTakeover, parseAbort, parseCandidates, parseOffer, parseQueue, parseRecovery, readCandidates, readQueue, readRecovery, reasonText } from './api';
 import { clearPending, loadPending, parsePending, savePending, type PendingAbort, type PendingOffer } from './pending';
 
 const bookingId = '10000000-0000-4000-8000-000000000001', driverId = '20000000-0000-4000-8000-000000000002', vehicleId = '30000000-0000-4000-8000-000000000003', at = '2026-10-26T10:00:00.123456Z';
@@ -12,6 +12,17 @@ const recovery = { bookingId, status: 'ASSIGNED', createdAt: at, arrivedAt: null
 const aborted = { bookingId, previousStatus: 'ASSIGNED', status: 'ABORTED', abortedAt: at, capacityReleased: true, decisionId: vehicleId };
 const signal = () => new AbortController().signal;
 beforeEach(() => { sessionStorage.clear(); vi.restoreAllMocks(); });
+
+it.each([true, false])('manual takeover validates a booking-scoped receipt including changed=%s', async changed => {
+  const session = new AuthSession(), request = vi.spyOn(session, 'request').mockResolvedValue({ bookingId, mode: 'MANUAL_TAKEOVER', changed });
+  expect(await manualTakeover(session, bookingId, signal())).toEqual({ bookingId, mode: 'MANUAL_TAKEOVER', changed });
+  expect(request).toHaveBeenCalledWith(`/admin/dispatch/queue/${bookingId}/manual-takeover`, expect.objectContaining({ method: 'POST', expectedStatus: 200 }));
+  expect(request.mock.calls[0][1]?.body).toBeUndefined();
+});
+it.each([{ bookingId: driverId }, { mode: 'AUTO' }, { changed: 'true' }])('rejects an unverified takeover receipt %j', async patch => {
+  const session = new AuthSession(); vi.spyOn(session, 'request').mockResolvedValue({ bookingId, mode: 'MANUAL_TAKEOVER', changed: true, ...patch });
+  await expect(manualTakeover(session, bookingId, signal())).rejects.toThrow();
+});
 
 it('parses queue with null deadline and candidates with nullable fleet without invented fields', () => {
   expect(parseQueue({ items: [item], nextCursor: null }).items).toEqual([item]);

@@ -58,6 +58,9 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 }).build();
     }
     public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
+        return estimate(pickup,candidates,deadline,(elements,round)->true);
+    }
+    public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,AttemptBudget budget) {
         if(pickup==null || deadline==null || candidates==null || candidates.isEmpty() || candidates.size()>settings.candidates()
                 || candidates.stream().map(LocationSnapshot::driverId).distinct().count()!=candidates.size()) throw new IllegalArgumentException("Invalid ETA batch");
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("ETA HTTP must run outside a DB transaction");
@@ -82,6 +85,9 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 long left=Math.min(hardEnd-System.nanoTime(),Duration.between(clock.instant(),end).toNanos());
                 if(left<TimeUnit.MILLISECONDS.toNanos(50)) return failed(Outcome.TIMEOUT);
                 if(!guard.budget(pickup,candidates.size(),attempt==0)) return failed(Outcome.BUDGET_EXHAUSTED);
+                if(!budget.reserve(candidates.size(),attempt==0)) return failed(Outcome.BUDGET_EXHAUSTED);
+                left=Math.min(hardEnd-System.nanoTime(),Duration.between(clock.instant(),end).toNanos());
+                if(left<TimeUnit.MILLISECONDS.toNanos(50)) return failed(Outcome.TIMEOUT);
                 metrics.counter("taxido.dispatch.eta.requests").increment();metrics.counter("taxido.dispatch.eta.elements").increment(candidates.size());
                 Outcome failure;
                 try {

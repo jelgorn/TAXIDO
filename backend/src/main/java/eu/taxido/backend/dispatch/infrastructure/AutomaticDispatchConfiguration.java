@@ -14,7 +14,7 @@ import org.springframework.core.env.Profiles;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods=false)
-@EnableConfigurationProperties(AutomaticDispatchSettings.class)
+@EnableConfigurationProperties({AutomaticDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class})
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
             GoogleCallBudget budget,MeterRegistry metrics) {

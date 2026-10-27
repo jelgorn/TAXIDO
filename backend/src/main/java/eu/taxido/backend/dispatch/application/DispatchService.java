@@ -35,11 +35,16 @@ public class DispatchService {
     private final eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy;
     private final AutomaticDispatchSettings automatic;
     private final io.micrometer.core.instrument.MeterRegistry metrics;
+    private final eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination;
+    private final AutomaticDispatchCoordination claims;
+    private final AutomaticOrchestrationSettings orchestration;
     public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,FleetPolicy fleets,
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
-            eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics) {
+            eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics,
+            eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration) {
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.fleets=fleets;this.accounts=accounts;this.policy=policy;this.clock=clock;
         this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
+        this.coordination=coordination;this.claims=claims;this.orchestration=orchestration;
     }
     /** Trusted backend candidate input; SYSTEM audit semantics and eligibility-first retries are retained. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -75,6 +80,11 @@ public class DispatchService {
     public record AutomaticOfferReceipt(UUID offerId,UUID bookingId,UUID driverId,UUID vehicleId,Instant createdAt,Instant expiresAt,boolean created) { }
     private OfferCreation createOffer(UUID bookingId,UUID driverId,UUID administrator,AutomaticOfferDecision decision) {
         var context=lockContext(bookingId,driverId,administrator);
+        AutomaticDispatchClaim claim=decision==null?null:decision.claim();
+        if(claim!=null) {
+            if(!bookingId.equals(claim.bookingId())) throw stale();
+            claims.requireClaim(claim);
+        }
         if(decision!=null) {
             var eta=decision.eta();
             if(!bookings.pickupSnapshot(bookingId).filter(eta.pickup()::equals).isPresent()) throw stale();
@@ -82,6 +92,7 @@ public class DispatchService {
             if(prior.isPresent()) {
                 var offer=prior.get();
                 if(!offer.vehicleId().equals(eta.origin().vehicleId()) || !offer.assignmentId().equals(eta.origin().assignmentId())) throw stale();
+                if(claim!=null) coordination.committed(bookingId,offer.id(),orchestration.pollDelay(),false);
                 return new OfferCreation(offer,false);
             }
         }
@@ -99,6 +110,14 @@ public class DispatchService {
         }
         if(!policy.enabled()) throw conflict("DISPATCH_DISABLED","Dispatch offers are not enabled.");
         if(!context.ready()) throw conflict("BOOKING_NOT_READY","Booking is not ready for Dispatch.");
+        var workflow=coordination.state(bookingId,true,false);
+        if(claim==null && workflow.isPresent() && !workflow.get().mode().equals("MANUAL_TAKEOVER")) throw conflict("MANUAL_TAKEOVER_REQUIRED","Automatic dispatch requires a valid claim or explicit manual takeover.");
+        if(decision!=null && workflow.isPresent() && !workflow.get().mode().equals("AUTO")) throw conflict("MANUAL_TAKEOVER_REQUIRED","Automatic dispatch is paused for this booking.");
+        if(administrator!=null && workflow.isEmpty()) coordination.initialize(bookingId,true,repository.countBookingOffers(bookingId),administrator);
+        if(claim!=null) {
+            if(repository.pendingBookingOffers(bookingId)>0) throw conflict("AUTOMATIC_OFFER_PENDING","A previous offer must be reconciled first.");
+            if(context.searchDeadline()==null || coordination.now().plus(orchestration.responseWindow()).isAfter(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Insufficient response window.");
+        }
         var candidate=drivers.lockForDispatch(driverId,context.vehicleCategory());
         if(decision!=null) validateAutomatic(decision,candidate);
         if(administrator!=null) accounts.requireAdministrator();
@@ -111,13 +130,67 @@ public class DispatchService {
         Instant now=now();
         if(context.searchDeadline()!=null && !now.isBefore(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Booking search deadline elapsed.");
         var preview=context.stops().stream().map(s->new DispatchOffer.AreaPoint(s.position(),s.kind(),s.latitude().setScale(2,RoundingMode.HALF_UP),s.longitude().setScale(2,RoundingMode.HALF_UP))).toList();
-        var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,now.plus(policy.ttl()),null,null,null,context.vehicleCategory(),preview);
+        var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,now.plus(claim==null?policy.ttl():orchestration.responseWindow()),null,null,null,context.vehicleCategory(),preview);
         if(administrator!=null) accounts.requireAdministrator();
         repository.insert(offer);
         if(administrator==null) repository.audit(offer,"OFFERED","OFFER_CREATED",now);
         else repository.adminCreationAudit(offer,administrator,now);
         if(decision!=null && (!decision.eta().current(now()) || !bookings.dispatchContext(bookingId).orElseThrow().ready())) throw stale();
+        if(claim!=null) {
+            claims.requireClaim(claim);coordination.committed(bookingId,offer.id(),orchestration.pollDelay(),true);
+            if(workflow.orElseThrow().offeredCount()==0) bookings.dispatchRead(bookingId).ifPresent(b->metrics.timer("taxido.dispatch.orchestration.first_offer_wait")
+                    .record(java.time.Duration.ofMillis(Math.max(0,java.time.Duration.between(b.createdAt(),now).toMillis()))));
+        }
         return new OfferCreation(offer,true);
+    }
+    /** Short business transaction; no provider I/O. Physical reconciliation precedes another evaluation. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public boolean prepareAutomatic(AutomaticDispatchClaim claim) {
+        repository.commandLockTimeout();fleets.lockDispatchContext();
+        var initial=bookings.dispatchContext(claim.bookingId()).orElseThrow(this::missingBooking);
+        accounts.lockExistingAccountForDispatch(initial.ownerAccountId());
+        var booking=bookings.lockForDispatch(claim.bookingId()).orElseThrow(this::missingBooking);
+        var state=claims.requireClaim(claim);var all=repository.lockBookingOffers(claim.bookingId());
+        for(var offer:all) if(offer.status().equals("OFFERED")) {
+            String reason=validity(offer);
+            if(reason!=null) {close(offer,reason.equals("OFFER_TTL_ELAPSED")?"EXPIRED":"REVOKED",reason,now());claims.count(reason.equals("OFFER_TTL_ELAPSED")?"OFFER_EXPIRED":"OFFER_REVOKED",1);}
+        }
+        if(!booking.ready() || booking.searchDeadline()==null || !coordination.now().isBefore(booking.searchDeadline())) {
+            if(List.of("ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED").contains(booking.status())) {
+                claims.count("ACCEPTED",1);var reservation=repository.bookingReservation(claim.bookingId());
+                bookings.dispatchRead(claim.bookingId()).ifPresent(b->reservation.ifPresent(r->metrics.timer("taxido.dispatch.orchestration.accepted_wait")
+                        .record(java.time.Duration.ofMillis(Math.max(0,java.time.Duration.between(b.createdAt(),r.createdAt()).toMillis())))));
+            } else if(booking.status().equals("EXPIRED") || booking.searchDeadline()!=null && !coordination.now().isBefore(booking.searchDeadline())) claims.count("SEARCH_TIMEOUT",1);
+            coordination.terminal(claim.bookingId(),"BOOKING_TERMINAL");claims.count("BOOKING_TERMINAL",1);return false;
+        }
+        var pending=repository.lockBookingOffers(claim.bookingId()).stream().filter(o->o.status().equals("OFFERED")).toList();
+        if(!pending.isEmpty()) {coordination.waiting(claim.bookingId(),pending.getFirst().id(),orchestration.pollDelay());return false;}
+        if(state.activeOfferId()!=null) all.stream().filter(o->o.id().equals(state.activeOfferId()) && !o.status().equals("OFFERED"))
+                .findFirst().ifPresent(o->claims.count(o.status().equals("DECLINED")?"DRIVER_DECLINED":o.status().equals("EXPIRED")?"OFFER_EXPIRED":"OFFER_REVOKED",1));
+        if(state.evaluations()>=orchestration.maxBookingAttempts() || !coordination.now().isBefore(state.createdAt().plus(orchestration.maxSearchAge()))
+                || coordination.now().plus(orchestration.responseWindow()).isAfter(booking.searchDeadline())) {
+            coordination.terminal(claim.bookingId(),"ATTEMPTS_EXHAUSTED");claims.count("ATTEMPTS_EXHAUSTED",1);return false;
+        }
+        coordination.started(claim.bookingId());claims.count("EVALUATION_STARTED",1);return true;
+    }
+    public record ManualTakeoverReceipt(UUID bookingId,String mode,boolean changed) { }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public ManualTakeoverReceipt manualTakeover(UUID bookingId) {
+        UUID actor=accounts.requireAdministrator();repository.commandLockTimeout();fleets.lockDispatchContext();
+        var initial=bookings.dispatchContext(bookingId).orElseThrow(this::missingBooking);
+        Stream.of(actor,initial.ownerAccountId()).distinct().sorted().forEach(accounts::lockExistingAccountForDispatch);
+        var booking=bookings.lockForDispatch(bookingId).orElseThrow(this::missingBooking);accounts.requireAdministrator();
+        var state=coordination.state(bookingId,true,false);
+        if(state.isPresent() && state.get().mode().equals("MANUAL_TAKEOVER")) return new ManualTakeoverReceipt(bookingId,"MANUAL_TAKEOVER",false);
+        if(!booking.ready()) throw conflict("BOOKING_NOT_READY","Only a searching booking can be taken over.");
+        for(var offer:repository.lockBookingOffers(bookingId)) if(offer.status().equals("OFFERED")) {
+            String reason=validity(offer);
+            if(reason==null) throw conflict("AUTOMATIC_OFFER_PENDING","Resolve the current offer before manual takeover.");
+            close(offer,reason.equals("OFFER_TTL_ELAPSED")?"EXPIRED":"REVOKED",reason,now());
+        }
+        if(state.isEmpty()) coordination.initialize(bookingId,true,repository.countBookingOffers(bookingId),actor);
+        else coordination.manual(bookingId,actor);
+        accounts.requireAdministrator();return new ManualTakeoverReceipt(bookingId,"MANUAL_TAKEOVER",true);
     }
     private void validateAutomatic(AutomaticOfferDecision decision,DriverService.DispatchCandidate candidate) {
         var eta=decision.eta();var origin=eta.origin();
