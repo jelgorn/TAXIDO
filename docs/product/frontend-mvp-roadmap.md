@@ -371,45 +371,55 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 - **Testy:** ViewModel/Compose tests, procesná obnova, response-loss, revoked session/suspend, capacity reuse cez reálny backend HTTP; accessibility font scale.
 - **Realizácia:** existujúci `dev`, bez novej vetvy/worktree/PR a bez spúšťania GitHub Actions.
 
+## Nové rozhodnutie po I22 — oddelené mobilné produkty (27. 10. 2026)
+
+**Cieľom sú dve oddelené produkty Driver a Customer, každé na Android aj iOS (štyri distribuované aplikácie), nie jeden prepínateľný DRIVER/CUSTOMER APK.** Existujúci `mobile/android/` zostáva stabilnou **Driver Android** implementáciou I20–I22; neprepisujeme ho a bez osobitného review nemeníme applicationId. Samostatný Customer Android pribudne až v I23–I25. Spoločný backend a React customer web zostávajú.
+
+**Technologický cieľ:** inkrementálny **Kotlin Multiplatform** základ na zdieľanie DTO/API/čistého recovery, s podmieneným Compose Multiplatform UI po Mac/Xcode iOS proof-of-concept. Android Keystore/LocationManager/FCM, iOS Keychain/APNs a lifecycle/navigácia zostávajú platformové. KMP nie je hotové ani automatická 100 % zdieľateľnosť UI.
+
+**Záväzné poradie nasledujúcich rezov:** **MD01** registrácia/revokácia zariadenia a bezpečné push upozornenie → **MD02** oprávnená lokalizácia a dostupnosť pri zamknutej obrazovke, OEM/Doze overenie → **MN01** integrovaná navigácia vodiča pickup/VIA/dropoff → **D1** kontrolované Customer web + Driver Android end-to-end demo/pilotné gates → **KMP01** bezpečná extrakcia spoločného jadra → **I23–I25** *samostatná* Customer Android → **IOS01–IOS02** iOS PoC a dva oddelené iOS klienty. **I26** je až Customer-visible tracking/privacy kontrakt, nie AD01 location.
+
+**D1 technický scenár už existuje** v izolovanom I22 E2E; ešte nepreukazuje fyzické GPS, background delivery, Google produkčný routing, komerčné cash/doklady ani podpísanú distribúciu. MD01/MD02/MN01 preto netreba zamieňať s hotovou produkčnou infraštruktúrou. Pilot ostáva default-off a podlieha explicitnému rollout rozhodnutiu. Podrobné deliverables, závislosti, cieľová štruktúra a limity: [mobilná produktová architektúra](mobile-product-architecture.md).
+
 ### I23 — Android customer registrácia, verifikácia a profil
 
 - **Priorita / fáza:** P1 / M4.
-- **Cieľ a scope:** Customer navigačný vstup, register/verify formulár a GET/POST/PATCH profil. Zdieľať transport/session základ; neprenášať MainApp/DatabaseHelper ani dlhý legacy osobný formulár.
-- **Dotknuté časti:** mobile/android/features/customer-auth a profile.
-- **Závislosti:** I20; existujúce customer/identity kontrakty.
-- **Acceptance criteria:** Overený token spracuje server; 404 profilu je onboarding, 401 session recovery; CUSTOMER/DRIVER vstup sa určí z /me; citlivé tokeny sa neobnovujú zo saved UI state.
+- **Cieľ a scope:** **Nová samostatná Customer Android aplikácia s vlastným applicationId**, register/verify formulár a GET/POST/PATCH profil. Zdieľať iba overený KMP transport/DTO základ, ak prejde KMP01; neprenášať MainApp/DatabaseHelper ani DRIVER UI a dlhý legacy osobný formulár.
+- **Dotknuté časti:** budúca samostatná `mobile/customer-android/`, neskoršie `mobile/shared/`; existujúci Driver Android nemení produktovú rolu.
+- **Závislosti:** existujúce customer/identity kontrakty; schválená samostatná Customer app štruktúra; KMP01 alebo zdokumentovaný dočasný native-reuse postup.
+- **Acceptance criteria:** Overený token spracuje server; 404 profilu je onboarding, 401 session recovery; Customer app je CUSTOMER-only navigačný produkt a DRIVER operácie neodhaľuje; /me zostáva serverová autorita; citlivé tokeny sa neobnovujú zo saved UI state.
 - **Testy:** Compose formuláre a HTTP ownership, wrong/expired token, null PATCH omission, zmena účtu a restart.
-- **Branch:** `codex/android-customer-profile`.
+- **Realizácia:** plánované na existujúcom `dev`, bez novej vetvy/worktree; až po MD01/MD02/MN01 pilotných rezoch podľa novej architektúry.
 
 ### I24 — Android customer výber trasy a quote
 
 - **Priorita / fáza:** P1 / M4.
 - **Cieľ a scope:** Route editor/geocoding, stops/kategória a server quote confirmation. Bez booking mutácií; reuse API významov, nie klientského cenového fallbacku.
-- **Dotknuté časti:** mobile/android/features/route a quote.
+- **Dotknuté časti:** samostatná `mobile/customer-android/` a overené KMP moduly, nie Driver Android APK.
 - **Závislosti:** I23, I11, stabilný web M1 kontrakt.
 - **Acceptance criteria:** Rovnaké field/stop limity ako web; server quote je jediná cena; stale address/quote sa nepoužije, geolocation deny má manuálnu alternatívu.
 - **Testy:** DTO/quote tests, geocoding empty/429/timeout, Compose stops/confirmation a out-of-order requests.
-- **Branch:** `codex/android-customer-quote`.
+- **Realizácia:** plánované na existujúcom `dev`, samostatná Customer Android aplikácia.
 
 ### I25 — Android customer booking, stav a zrušenie
 
 - **Priorita / fáza:** P1 / M4.
 - **Cieľ a scope:** Create s jedným kľúčom, recovery list/detail, polling a SEARCHING cancel; prepoužitie serverového kontraktu, žiadne customer start/complete.
-- **Dotknuté časti:** mobile/android/features/customer-booking.
+- **Dotknuté časti:** samostatná `mobile/customer-android/`, prípadný shared core; nie Driver Android APK.
 - **Závislosti:** I24, I08, I15.
 - **Acceptance criteria:** Po strate odpovede/reštarte sa nezdvojí booking; nový device vidí aktívne bookings; po ASSIGNED sa nepovoľuje cancel podľa legacy; terminal result je serverový.
 - **Testy:** HTTP cookie-independent bearer ownership tests, process-death retry, Compose loading/empty/409/503; Android customer ↔ web operator/driver scenár.
-- **Branch:** `codex/android-customer-booking`.
+- **Realizácia:** plánované na existujúcom `dev`, samostatná Customer Android aplikácia.
 
 ### I26 — Autorizovaný GPS/tracking návrh pred implementáciou
 
 - **Priorita / fáza:** P2 / M4.
-- **Cieľ a scope:** Samostatný reviewovateľný návrh ingest/read, aktéri a oprávnenia, presnosť/freshness/retention, device permissions a atribúcia mapy. Zatiaľ žiadny tracking server/client implementation ani public snapshot port.
+- **Cieľ a scope:** Samostatný návrh **Customer-visible live tracking** a zdieľania polohy vodiča: autorizovaný read, aktéri/oprávnenia, accuracy/freshness/retention a map attribution. AD01 už poskytuje internú aktuálnu DRIVER polohu, ale nie Customer tracking API. Bez public snapshot podľa booking ID.
 - **Dotknuté časti:** docs/product a budúce kontrakty backend/mobile/web.
 - **Závislosti:** Schválená potreba/rozsah pilotu, I15.
 - **Acceptance criteria:** Explicitná threat/owner matica, žiadne sledovanie podľa číselného ID; jasný stale GPS UX; rozhodnutie foreground/background. Push riešiť až so schváleným device registration/recovery kontraktom.
 - **Testy:** Review scenáre cudzieho účtu/vodiča, ukončenej jazdy, odvolaného oprávnenia, replay/stale/false polohy; testovací plán pred kódom.
-- **Branch:** `codex/tracking-contract-design`.
+- **Realizácia:** plánované po schválení pilotných tracking/privacy požiadaviek; implementácia nie je automaticky schválená.
 
 ## Prvé odporúčané Issues
 
