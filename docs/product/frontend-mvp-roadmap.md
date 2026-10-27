@@ -465,6 +465,17 @@ Po vytvorení a overení týchto dokumentov práca končí. Ďalšia implementá
 
 ## Automatický dispatch — samostatné etapy AD01–AD03
 
+### MD02 — vedomá služba vodiča a dostupnosť pri zamknutí
+
+Implementovaná Android location FGS so samostatným notification channelom, explicitným START/STOP,
+jedným application/session GPS ownerom a bounded serverovou revalidáciou. ONLINE, bežiaca služba
+a serverový location receipt sú oddelené. Aktívna jazda ukončí dispatch zber; COMPLETE/process death
+GPS neobnovia. Bez nového produkčného endpointu, migrácie alebo background-location permission.
+[Architektúra](android-driver-shift-service.md), [Android/Play audit](android-background-location.md),
+[operácie a battery plán](android-driver-availability-operations.md),
+[skutočné výsledky a otvorené gates](android-background-location-evidence/README.md).
+MN01 navigácia, fyzický/OEM pilot, live Firebase a Play distribúcia zostávajú samostatné schvaľovacie hranice.
+
 ### MD01 — bezpečná Driver push registrácia a delivery
 
 MD01 dopĺňa existujúcu Driver APK a backend Notifications modul: server-derived mobile DRIVER device

@@ -72,7 +72,12 @@ abstract class ActiveRideDeviceSupport {
         val booking = control(c, bookOperation).getString("bookingId"); val offer = control(c, "/offer").getString("offerId")
         click("Ponuky jázd"); waitText("Ponuka $offer", true)
         click("Ponuka $offer\nOFFERED • ECONOMY"); click("Prijať túto ponuku"); click("Potvrdiť ACCEPT", false)
-        waitText("Ponuka: $offer\nJazda: $booking", true); click("Zobraziť aktívnu jazdu"); current(booking, "ASSIGNED")
+        privacy.stage = "accepted_receipt"
+        waitText("Ponuka: $offer\nJazda: $booking", true)
+        privacy.stage = "accepted_open_active"
+        click("Zobraziť aktívnu jazdu")
+        privacy.stage = "accepted_active_snapshot"
+        current(booking, "ASSIGNED")
         return booking
     }
     protected fun action(action: String, confirmation: String, backFirst: Boolean = false) {

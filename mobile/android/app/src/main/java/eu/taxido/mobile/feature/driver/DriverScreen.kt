@@ -28,15 +28,21 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands) {
-    val context = LocalContext.current.applicationContext
+    val activityContext = LocalContext.current
+    val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
+        .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
+    val context = activityContext.applicationContext
     val push = (context as? eu.taxido.mobile.app.TaxidoApplication)?.push
     // This store belongs to key(epoch), not the Activity's unkeyed global ViewModelStore.
     val store = remember { ViewModelStore() }
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = store } }
     val model: DriverViewModel = viewModel(viewModelStoreOwner = owner, factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = DriverViewModel(DriverRepository(auth, identity, epoch),
-            commands, AndroidLocationSource(context), AndroidLocationClock()) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            val repository = DriverRepository(auth, identity, epoch)
+            return DriverViewModel(repository, commands, AndroidLocationSource(context), AndroidLocationClock(),
+                shift = (context as? eu.taxido.mobile.app.TaxidoApplication)?.driverShift(repository)) as T
+        }
     })
     DisposableEffect(store) { onDispose { store.clear() } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -57,7 +63,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
         lifecycle.addObserver(observer)
         update(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        onDispose { lifecycle.removeObserver(observer); update(false); model.location.close() }
+        onDispose { lifecycle.removeObserver(observer); update(false) }
     }
     val state by model.state.collectAsStateWithLifecycle()
     if (push != null) {
@@ -82,11 +88,33 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     }
     val location by model.location.state.collectAsStateWithLifecycle()
+    model.shift?.let { shift ->
+        val service by shift.state.collectAsStateWithLifecycle()
+        if (state.section == DriverSection.LOCATION || state.section == DriverSection.PRESENCE) {
+            DriverShiftControls(service, activity != null && state.fresh && !state.busy && state.pending == null &&
+                state.active == null && state.profile?.online == true && state.profile?.approvalStatus == Approval.APPROVED, {
+                if (!permissions().first) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                else if (activity != null) DriverLocationService.start(activity, shift)
+            }, { shift.stop() })
+        }
+    }
     DriverScreen(state, location, model::section, model::refresh, model::presence, { enabled ->
         model.shareLocation(enabled)
         if (enabled && !permissions().first) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision, model::reconcile, model::retryPending,
         model::prepareRide, model::confirmRide, model::cancelRideDecision)
+}
+
+@Composable
+fun DriverShiftControls(service: ShiftState, canStart: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
+    Text("Služba vodiča: ${service.status}", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    service.reason?.let { Text(it) }
+    Text("Začatím služby súhlasíte so zdieľaním polohy pre nové jazdy aj pri zamknutej obrazovke. Android zobrazí systémovú notifikáciu. Po prijatí jazdy sa služba skončí.")
+    Text("Bez povolených notifikácií môže Android zobrazovať službu iba v zozname aktívnych aplikácií. Ponukové upozornenia majú samostatné nastavenie.")
+    Button(onClick = onStart, enabled = !service.active && canStart) { Text("Začať službu a zdieľať polohu") }
+    Text("Po prvom povolení polohy počkajte na serverové overenie a zvoľte začatie služby znovu.")
+    if (service.active) Button(onClick = onStop) { Text("Ukončiť službu") }
+    Text("Ukončenie služby zastaví lokálny zber. Posledná prijatá poloha môže platiť do serverovej expirácie. Pre ukončenie dostupnosti použite aj Prejsť OFFLINE; výsledok musí potvrdiť server.")
 }
 
 @Composable
@@ -154,11 +182,11 @@ fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSect
             Button(onClick = { onPresence(false) }, enabled = s.fresh && !s.busy && s.pending == null && d?.online == true) { Text("Prejsť OFFLINE") }
         }
         DriverSection.LOCATION -> {
-            Text("Poloha sa zdieľa len počas viditeľného používania aplikácie s vaším súhlasom. Súhlas sa po ukončení procesu neobnoví. GPS história sa v aplikácii neukladá.")
+            Text("Samostatné zdieľanie nižšie funguje počas viditeľného používania aplikácie. Služba vodiča umožňuje pokračovať aj pri zamknutí obrazovky. Súhlas sa po ukončení procesu neobnoví. GPS história sa v aplikácii neukladá.")
             Text(locationLabel(location.status), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (location.approximate) Text("Android povolil iba približnú polohu. Vzorka nad 100 m sa neodošle.")
             location.receipt?.let { Text("Serverový sample: ${it.observedAt}\nPrijatý: ${it.receivedAt}\nPlatný najviac do: ${it.expiresAt}") }
-            Button(onClick = { onShare(!location.consent) }, enabled = location.consent || (s.fresh && s.profile?.approvalStatus == Approval.APPROVED && s.profile.online)) {
+            Button(onClick = { onShare(!location.consent) }, enabled = location.consent || (s.fresh && s.active == null && s.pending == null && s.profile?.approvalStatus == Approval.APPROVED && s.profile.online)) {
                 Text(if (location.consent) "Vypnúť zdieľanie polohy" else "Zdieľať polohu počas používania aplikácie")
             }
             Text("Lokálny fix ani potvrdený upload negarantujú ponuku. Pri zhasnutej obrazovke sa doručovanie negarantuje.")

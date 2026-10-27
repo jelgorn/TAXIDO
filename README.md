@@ -69,12 +69,20 @@ See [MD01 delivery](docs/product/mobile-push-delivery.md), [device registration]
 [I22 implementation](docs/product/android-driver-active-ride.md)
 and [I22 evidence](docs/product/android-driver-active-ride-evidence/README.md).
 
+MD02 adds a user-started location foreground service with an ongoing notification, one shared GPS owner,
+bounded server/session revalidation and explicit stop. It can continue while the screen is locked;
+server GPS expiry remains authoritative. ACCEPT ends dispatch location sharing, and process death or COMPLETE
+never restarts it automatically. No background-location permission, new production endpoint or migration is added.
+See [driver shift](docs/product/android-driver-shift-service.md), [Android/Play policy](docs/product/android-background-location.md),
+[availability operations](docs/product/android-driver-availability-operations.md) and
+[measured gates and remaining limits](docs/product/android-background-location-evidence/README.md).
+
 **Mobile product decision (27 October 2026):** Driver and Customer are separate products, each targeting
 Android and iOS (four distinct distributed applications). The existing `mobile/android/` remains the Driver
 Android codebase; it must not become a permanent combined CUSTOMER/DRIVER APK. Future shared Kotlin
 Multiplatform API/DTO/recovery modules are incremental and require independent Android/iOS parity gates;
 Compose Multiplatform UI on iOS remains subject to a Mac/Xcode proof of concept.
-Next milestones prioritize secure push/device delivery, Android foreground/background location policies,
+Next milestones prioritize the remaining physical/OEM and live provider gates,
 **integrated in-app driver navigation**, and a controlled Customer web + Driver Android demo, before building
 a separate Customer Android app or later iOS products. See [mobile product architecture](docs/product/mobile-product-architecture.md),
 [frontend roadmap](docs/product/frontend-mvp-roadmap.md), and

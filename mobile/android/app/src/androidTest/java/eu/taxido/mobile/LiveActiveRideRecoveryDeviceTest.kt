@@ -26,7 +26,9 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         action("Dokončiť jazdu", "Potvrdiť COMPLETE"); waitText("Dokončená jazda: $next", true)
         waitText("Server nevrátil aktívnu jazdu.", true); absent("Synthetic I22B"); control(c, "/assert-next-completed")
         privacy.stage = "fresh_contact_ownership"; consent()
-        val contactRide = accept(c, "/book-contact"); waitText("Synthetic I22A"); control(c, "/check-ownership")
+        val contactRide = accept(c, "/book-contact")
+        privacy.stage = "fresh_contact_visible"
+        waitText("Synthetic I22A"); control(c, "/check-ownership")
         privacy.stage = "suspended_read_without_contact"; control(c, "/suspend")
         click("Obnoviť údaje"); current(contactRide, "ASSIGNED")
         waitText("Vodičský profil je pozastavený.", true); absent("Synthetic I22A"); absent("+421900000021")

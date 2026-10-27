@@ -52,9 +52,9 @@ class LocationValidation {
     }
 }
 
-/** One owner for the entire DRIVER subtree. No persisted consent, sample history or background job. */
+/** One session-bound upload pipeline shared by UI/FGS. No persisted consent or sample history. */
 class DriverLocationOwner(private val source: ForegroundLocationSource, private val clock: LocationClock,
-    private val repository: DriverRepository, private val scope: CoroutineScope) {
+    private val repository: DriverRepository, private val scope: CoroutineScope, private val canUpload: () -> Boolean = { true }) {
     private val mutable = MutableStateFlow(LocationState())
     val state = mutable.asStateFlow()
     private val validation = LocationValidation() // Throttle survives foreground/configuration transitions.
@@ -63,6 +63,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var readyDriver: UUID? = null
     private var permission = false
     private var confirmedUntil = 0L
+    private var failures = 0
+    private var retryAfter = 0L
     fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {
         val changed = foreground != visible || readyDriver != driver || permission != granted || mutable.value.approximate != approximate
         foreground = visible; readyDriver = driver; permission = granted
@@ -73,6 +75,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         } else if (changed) restart()
     }
     fun consent(enabled: Boolean) {
+        if (mutable.value.consent == enabled) return
         mutable.value = mutable.value.copy(consent = enabled, receipt = null,
             status = if (enabled && !permission) LocationStatus.WAITING_PERMISSION else LocationStatus.OFF)
         restart()
@@ -109,18 +112,28 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                             if (event.value == LocationStatus.DENIED) { permission = false; throw CancellationException() }
                         }
                         is LocationEvent.Sample -> {
+                            if (!canUpload()) {
+                                mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
+                                return@collect
+                            }
                             if (upload?.isActive == true) return@collect
                             val sample = event.value
                             val elapsed = clock.elapsedNanos()
                             val invalid = validation.validate(sample, clock.now(), elapsed)
                             if (invalid != null) { mutable.value = mutable.value.copy(status = invalid, receipt = null); return@collect }
-                            if (!validation.canAttempt(elapsed)) return@collect
+                            if (!validation.canAttempt(elapsed) || elapsed < retryAfter) return@collect
                             validation.attempted(sample, elapsed)
                             mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
                             upload = launch {
                               try {
+                                if (!canUpload()) return@launch
                                 val receipt = repository.location(driver, sample)
                                 ensureActive()
+                                if (!canUpload()) {
+                                    mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
+                                    return@launch
+                                }
+                                failures = 0; retryAfter = 0
                                 // Server timestamps avoid trusting wall-clock skew for confirmed freshness.
                                 val remaining = minOf(Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos(), 30_000_000_000L)
                                 confirmedUntil = elapsed + remaining
@@ -128,8 +141,10 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                                     receipt = receipt.takeIf { clock.elapsedNanos() < confirmedUntil })
                               } catch (error: AuthException) {
                                 ensureActive()
+                                failures++
+                                retryAfter = clock.elapsedNanos() + minOf(60_000L, 5_000L * (1L shl failures.coerceAtMost(4))) * 1_000_000L
                                 mutable.value = mutable.value.copy(status = if (error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE)) LocationStatus.NETWORK else LocationStatus.REJECTED, receipt = null)
-                                if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
+                                if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.CONFLICT)) {
                                     mutable.value = mutable.value.copy(consent = false)
                                     job?.cancel(); job = null
                                 }

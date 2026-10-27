@@ -19,7 +19,8 @@ class AndroidLocationClock : LocationClock {
     override fun elapsedNanos() = SystemClock.elapsedRealtimeNanos()
 }
 
-class AndroidLocationSource(private val context: Context) : ForegroundLocationSource {
+class AndroidLocationSource(private val context: Context, private val intervalMillis: Long = 5000) : ForegroundLocationSource {
+    init { require(intervalMillis in 5000..10000) }
     override fun events() = callbackFlow {
         val manager = context.getSystemService(LocationManager::class.java)
         fun permitted() = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -57,7 +58,7 @@ class AndroidLocationSource(private val context: Context) : ForegroundLocationSo
                 if (providers.isEmpty()) trySend(LocationEvent.Status(if (enabled) LocationStatus.UNAVAILABLE else LocationStatus.DISABLED))
                 else {
                     // Register even when disabled so a provider enabled in Settings can recover in-place.
-                    providers.forEach { manager.requestLocationUpdates(it, 5000L, 0f, listener, Looper.getMainLooper()) }
+                    providers.forEach { manager.requestLocationUpdates(it, intervalMillis, 0f, listener, Looper.getMainLooper()) }
                     if (providers.none { manager.isProviderEnabled(it) }) trySend(LocationEvent.Status(LocationStatus.DISABLED))
                 }
             }

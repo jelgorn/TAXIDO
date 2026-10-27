@@ -5,7 +5,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 /** MD01-only loopback controls. Neither fixture nor synthetic push input is packaged in either APK. */
-final class AndroidPushDeviceFixture extends AndroidActiveRideDeviceFixture {
+class AndroidPushDeviceFixture extends AndroidActiveRideDeviceFixture {
     final FcmHttpStub provider;
     int readsBefore,postsBefore;
     Map<String,String> lastPayload;

@@ -63,7 +63,7 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
             } else false
         } catch (_: Exception) { false }
         auth.revokeDevice = { access, epoch ->
-            notifications.cancelAll(); mutableTap.value = null
+            cancelOffers(); mutableTap.value = null
             try {
                 val installation = registration.installation()
                 val registered = registration.hasRegistration()
@@ -79,13 +79,17 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
                     refresh()
                 }
                 else {
-                    notifications.cancelAll()
+                    cancelOffers()
                     if (session.status !in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING)) awaitingSession = null
                     if (session.status != SessionStatus.REFRESHING) mutableTap.value = null
                     mutable.update { if (it == RegistrationStatus.REVOCATION_UNCONFIRMED) it else if (configured) RegistrationStatus.SIGNED_OUT else RegistrationStatus.NOT_CONFIGURED }
                 }
             }
         }
+    }
+    private fun cancelOffers() {
+        notifications.activeNotifications.filter { it.notification.channelId == CHANNEL }
+            .forEach { notifications.cancel(it.tag, it.id) }
     }
     fun allowed(): Boolean = (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
         notifications.areNotificationsEnabled() && notifications.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE

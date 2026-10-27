@@ -170,6 +170,24 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         }
     }
 
+    /** FGS read-only lease: transient outage is unknown, not a reason to consume a refresh token. */
+    suspend fun verifyIdentity(expectedEpoch: Long) {
+        val original = snapshot()
+        if (original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
+        val identity = try { api.me(original.tokens.access, original.epoch) }
+        catch (error: AuthException) {
+            if (error.failure != Failure.UNAUTHORIZED) throw error
+            recover(original).identity
+        }
+        update(expectedEpoch) {
+            if (identity != original.identity) {
+                epoch++; active = null; api.cancelBefore(epoch)
+                mutable.value = SessionState(SessionStatus.SESSION_EXPIRED, epoch = epoch, failure = Failure.STALE)
+                throw AuthException(Failure.STALE)
+            }
+        }
+    }
+
     /** Used on foreground return and explicitly by Home; roles always come from a fresh /me. */
     suspend fun revalidate() {
         val original = synchronized(guard) { active } ?: return

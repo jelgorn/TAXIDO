@@ -85,6 +85,25 @@ class AuthRepositoryTest {
         assertEquals(1, api.meCalls)
         assertFalse(store.value.toString().contains(api.issued.refresh))
     }
+    @Test fun shiftReadOutagePreservesSessionWithoutRefreshAndCanRecover() = runTest {
+        val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
+        repo.login(identity.email, "synthetic-password"); val epoch = repo.state.value.epoch
+        api.onMe = { throw AuthException(Failure.NETWORK) }
+        failure(Failure.NETWORK) { repo.verifyIdentity(epoch) }
+        assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status); assertEquals(0, api.refreshes)
+        assertEquals(Recovery.READY, store.value!!.recovery)
+        api.onMe = null; repo.verifyIdentity(epoch); assertEquals(identity, repo.state.value.identity)
+    }
+    @Test fun shiftRead401UsesExistingRotationMarkerAndNeverReusesUncertainRefresh() = runTest {
+        val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
+        repo.login(identity.email, "synthetic-password"); val epoch = repo.state.value.epoch
+        api.onMe = { if (api.refreshes == 0) throw AuthException(Failure.UNAUTHORIZED) }
+        api.onRefresh = { assertEquals(Recovery.ROTATING, store.value!!.recovery) }
+        api.refreshFailure = Failure.NETWORK
+        failure(Failure.NETWORK) { repo.verifyIdentity(epoch) }
+        assertEquals(1, api.refreshes); assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status)
+        failure(Failure.UNAUTHORIZED) { repo.verifyIdentity(epoch) }; assertEquals(1, api.refreshes)
+    }
     @Test fun failedLoginDoesNotAuthorize() = runTest {
         for (reason in listOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.RATE_LIMITED, Failure.UNAVAILABLE, Failure.NETWORK)) {
             val api = Api().apply { loginFailure = reason }; val repo = AuthRepository(api, MemoryStore())

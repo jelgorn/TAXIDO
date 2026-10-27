@@ -13,6 +13,10 @@ data class CommandResult(val pending: PendingCommand? = null, val profile: Drive
 /** The single process-wide DRIVER command lock. Bootstrap/recovery only reads server state. */
 class DriverCommands(private val store: PendingCommandStore) {
     private val lock = Mutex()
+    fun hasPending(repository: DriverRepository): Boolean {
+        repository.checkSession()
+        return lock.isLocked || store.load() != null
+    }
     private suspend fun locked(block: suspend () -> CommandResult): CommandResult {
         if (!lock.tryLock()) throw AuthException(Failure.CONFLICT)
         return try { block() } finally { lock.unlock() }

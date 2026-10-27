@@ -1,0 +1,221 @@
+{
+  "stage": "MD02",
+  "verifiedBase": "f2b1cc13351b89a45a2a992000d85039b7091e66",
+  "date": "2026-10-28",
+  "environment": {
+    "java": 21,
+    "minSdk": 26,
+    "targetSdk": 37,
+    "androidApi": 37,
+    "androidRelease": "17",
+    "firebase": "local HTTP contract stub + in-process handler injection",
+    "node": "24.22.1",
+    "physicalDevice": false
+  },
+  "android": {
+    "lint": {
+      "status": "PASS",
+      "existingWarnings": 2,
+      "errors": 0
+    },
+    "unit": {
+      "tests": 123,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    },
+    "manifest": {
+      "backgroundLocation": false,
+      "testFixturesPackaged": false,
+      "serviceExported": false,
+      "status": "PASS",
+      "locationType": "location",
+      "permanentLocationWakeLock": false,
+      "inheritedFirebaseWakeLockPermission": true
+    },
+    "wrapper": {
+      "wrapperJar": "PASS",
+      "sha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+      "distributionZip": "PASS"
+    },
+    "shiftUi": {
+      "status": "PASS",
+      "tests": 1,
+      "errors": 0,
+      "skipped": 0,
+      "failures": 0
+    },
+    "build": "PASS",
+    "releaseSha256": "42e7b1cd7392be52a390572f5add08900abea0a27e7c66bd282a1791fb2fded4",
+    "releaseSigned": false
+  },
+  "backend": {
+    "status": "PASS",
+    "productionChanged": false,
+    "newMigration": false,
+    "lastMigration": 26,
+    "verify": {
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "tests": 1909
+    }
+  },
+  "web": {
+    "status": "PASS",
+    "commands": {
+      "build": 0,
+      "lint": 0,
+      "test": 0,
+      "test:browser": 0,
+      "typecheck": 0
+    },
+    "unitTests": 560,
+    "browserTests": 314
+  },
+  "md02": {
+    "staleStopAction": "PASS",
+    "device": {
+      "status": "PASS",
+      "api": 37,
+      "lockedNewReceipt": true,
+      "backendFresh": true,
+      "lockedAd03": true,
+      "activeRidePrivacy": true,
+      "naturalExpiry": true,
+      "networkRecovery": true,
+      "notificationStop": true,
+      "activityRecreate": true,
+      "backgroundStartRejected": true,
+      "logoutAccountSwitch": true,
+      "liveFirebase": false
+    },
+    "host": {
+      "permissionRevoke": "PASS",
+      "logs": "PASS",
+      "api": 37,
+      "taskManagerStop": "PASS",
+      "status": "PASS",
+      "physicalOEM": "NEOVERENE",
+      "liveFirebase": "NEOVERENE",
+      "reboot": "PASS",
+      "mainTests": 1,
+      "abruptKill": "PASS",
+      "processDeath": "PASS"
+    },
+    "server": {
+      "schedulerOfferAtomicOutboxProviderContract": "PASS",
+      "lockedScreenNewHttpReceiptFreshSingleRecord": "PASS",
+      "lockedSchedulerPushContractExplicitAccept": "PASS",
+      "androidArriveStartCompleteNoAutoRestart": "PASS",
+      "stopNoFurtherPutNaturalExpiryNoSystemOffer": "PASS"
+    },
+    "mainSeconds": 114.858,
+    "expiryWaitSeconds": 31,
+    "dozeDelayedUploadLease": "PASS - JVM",
+    "dozeSeconds": 12,
+    "lockedSeconds": 12,
+    "foregroundExternalRideConsent": "PASS - JVM + I22"
+  },
+  "regressions": {
+    "md01": {
+      "device": {
+        "uiTests": 1,
+        "liveFirebase": "NEOVERENE",
+        "processDeath": "PASS",
+        "mainTests": 1,
+        "status": "PASS",
+        "logs": "PASS",
+        "recoveryTests": 1
+      },
+      "server": {
+        "bearerDeviceRegistration": "PASS",
+        "schedulerOfferAtomicOutboxProviderContract": "PASS",
+        "deniedPermissionSeparateFromRegistration": "PASS",
+        "logoutDeviceRevoked": "PASS",
+        "notificationTapFreshBearerGetExplicitAcceptSingleReservation": "PASS"
+      }
+    },
+    "i22": {
+      "server": {
+        "realStartResponseLossAfterCommit": "PASS",
+        "customerAutomaticOfferAndroidFullLifecycleHistory": "PASS",
+        "explicitCompleteAReplayPreservesActiveB": "PASS",
+        "androidPlatformGpsAndRealUpload": "PASS",
+        "contactOwnershipHttp": "PASS",
+        "newBLifecycleAndHistory": "PASS",
+        "adminAbortRevokesActiveContact": "PASS",
+        "realCompleteResponseLossAfterCommitAndActive404": "PASS",
+        "oldContactResponseReleasedAfterReplacement": "PASS",
+        "suspendedReadWithoutContactOrLifecycle": "PASS"
+      },
+      "prepare": {
+        "status": "PASS",
+        "skipped": 0,
+        "errors": 0,
+        "tests": 7,
+        "failures": 0
+      },
+      "recovery": {
+        "status": "PASS",
+        "skipped": 0,
+        "errors": 0,
+        "tests": 1,
+        "failures": 0
+      },
+      "process": {
+        "pendingCompleteProcessDeath": "PASS",
+        "permissionRevoke": "PASS",
+        "bootstrapMutationReplay": false,
+        "ciphertextPreserved": true
+      },
+      "logs": {
+        "credentialsCustomerAndGpsFreeLogcat": "PASS"
+      }
+    },
+    "i21": {
+      "status": "PASS",
+      "logs": {
+        "secretFreeLogcat": "PASS"
+      },
+      "suite": {
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "tests": 14
+      },
+      "process": {
+        "pendingProcessDeath": "PASS",
+        "bootstrapMutationReplay": false
+      }
+    }
+  },
+  "integrity": {
+    "releaseFixtureExclusion": "PASS",
+    "historicalMigrations": "PASS - unchanged",
+    "docsLinks": "PASS",
+    "credentialSignatures": "PASS",
+    "historicalEvidence": "PASS - unchanged"
+  },
+  "unverified": [
+    "Physical/OEM GPS and battery/thermal",
+    "API 26-36 runtime parity",
+    "Actual Android low-memory killer",
+    "TalkBack speech on installed reader",
+    "Four 15-minute performance/battery intervals",
+    "Live Firebase delivery",
+    "Play Console declaration/video/privacy approval and signed distribution",
+    "Actual FGS promotion/channel/start-timeout failure injection",
+    "Notification permission revoke during an active FGS"
+  ],
+  "earlierDevelopmentAttempts": [
+    "Kotlin smart cast and JUnit void test-helper signatures corrected",
+    "Local properties escaping and npm.cmd Node 22 selection corrected",
+    "Main.immediate transient consent OFF race fixed with regression",
+    "Disabled emulator keyguard/deep Doze explicitly enabled and restored",
+    "Instrumentation termination is process death; host stops now start service through normal Activity",
+    "SystemUI drawer tap fixture unreliable; MD02 uses visible app plus actual notification PendingIntent",
+    "Initial backend verify: 1901 tests, 5 NoClassDefFoundError after concurrent test compilation; final verify: 1909 PASS",
+    "First I22 follow-up UI timeout with accepted server/contact state; fresh final Full passed unchanged assertions"
+  ]
+}

@@ -32,10 +32,11 @@ class OfferPollingPolicy(val intervalMillis: Long = 5000) {
 }
 
 class DriverViewModel(private val repository: DriverRepository, private val commands: DriverCommands,
-    source: ForegroundLocationSource, clock: LocationClock, private val polling: OfferPollingPolicy = OfferPollingPolicy()) : ViewModel() {
+    source: ForegroundLocationSource, clock: LocationClock, private val polling: OfferPollingPolicy = OfferPollingPolicy(),
+    val shift: DriverShift? = null) : ViewModel() {
     private val mutable = MutableStateFlow(DriverState())
     val state = mutable.asStateFlow()
-    val location = DriverLocationOwner(source, clock, repository, viewModelScope)
+    val location = shift?.location ?: DriverLocationOwner(source, clock, repository, viewModelScope)
     private var visible = false
     private var granted = false
     private var approximate = false
@@ -57,9 +58,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun permission(grant: Boolean, approximateOnly: Boolean) {
         granted = grant; approximate = approximateOnly; configureLocation()
     }
-    fun shareLocation(enabled: Boolean) { location.consent(enabled) }
+    fun shareLocation(enabled: Boolean) { if (shift != null) shift.consentUi(enabled) else location.consent(enabled) }
     private fun configureLocation() {
         val s = mutable.value
+        if (shift != null) { shift.configureUi(s, visible, granted, approximate); return }
         val driver = s.profile
         val v = s.vehicle
         val assignment = s.assignments.any { it.endedAt == null && it.vehicle.vehicleId == v?.vehicleId }
@@ -178,7 +180,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun presence(online: Boolean) {
         val s = mutable.value; val profile = s.profile ?: return
         if (!s.fresh || s.pending != null || profile.online == online || (online && profile.approvalStatus != Approval.APPROVED)) return
-        if (!online) location.stopConsent() // Conservative immediate stop, server result remains read/receipt based.
+        if (!online) { shift?.stop(); location.stopConsent() } // Local stop is independent of the server command receipt.
         val intent = PendingCommand(repository.identity.accountId, profile.driverId, DriverOperation.PRESENCE, Instant.now(), online = online)
         command { applyResult(commands.execute(repository, intent)) }
     }
@@ -249,6 +251,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private suspend fun applyResult(result: CommandResult) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
+        if (result.accepted != null || result.active != null || result.ride != null) shift?.stop(ShiftStatus.ACTIVE_RIDE)
         mutable.value = mutable.value.copy(pending = result.pending, accepted = result.accepted ?: mutable.value.accepted,
             declined = result.declined ?: mutable.value.declined, profile = result.profile ?: mutable.value.profile,
             active = result.ride?.summary() ?: result.active ?: mutable.value.active, failure = result.failure, fresh = false, detail = null, decision = null,
@@ -256,5 +259,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             lifecycleReceipt = result.ride?.summary()?.takeIf { result.pending == null } ?: mutable.value.lifecycleReceipt,
             completion = result.completion ?: mutable.value.completion)
     }
-    override fun onCleared() { mutable.value = DriverState(); location.close() }
+    override fun onCleared() {
+        mutable.value = DriverState()
+        if (shift == null) location.close() else shift.configureUi(DriverState(), false, granted, approximate)
+    }
 }
