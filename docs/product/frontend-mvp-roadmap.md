@@ -341,13 +341,18 @@ Keystore AES-GCM, atomic rotation marker, session epoch, bezpečný GET-only rep
 
 ### I21 — Android driver profil, presence a ponuky
 
+**Stav 27. 10. 2026:** Implementované nad I20 a AD01–AD03: serverový DRIVER profil/assignment/vozidlo,
+presence, vedomý foreground GPS súhlas, platformový LocationManager, ponuky, potvrdenia a durable
+command recovery. [Operations/GPS](android-driver-operations.md), [ponuky/recovery](android-driver-offers.md),
+[pravdivé gates a device limity](android-driver-evidence/README.md). Background delivery a I22 lifecycle zostávajú samostatné.
+
 - **Priorita / fáza:** P0 / M3.
 - **Cieľ a scope:** Malé profile/presence/offers ViewModels a Compose screens, assigned vehicle, foreground poll s lifecycle cancel/resume, accept/decline. Použiť tie isté Java DTO významy ako web.
-- **Dotknuté časti:** mobile/android/features/driver-profile, presence, offers.
-- **Závislosti:** I20, I12, I14; kontrakty overené I19.
+- **Dotknuté časti:** mobile/android/app: core/location, feature/driver, feature/offers a existujúca I20 HTTP hranica.
+- **Závislosti:** I20, I12, I14, AD01–AD03; kontrakty overené I19.
 - **Acceptance criteria:** Driver identita/online pochádza zo servera; accept/decline nevyrába nový stav lokálne; návrat do app načíta active aj offers. App jasne prizná, že background ponuky zatiaľ negarantuje.
 - **Testy:** ViewModel fake transport tests, Compose UI pending/empty/conflict, MockWebServer alebo ekvivalentný HTTP server, foreground/background reconnect; dva vodiči integration.
-- **Branch:** `codex/android-driver-offers`.
+- **Realizácia:** existujúci `dev`, bez novej vetvy/worktree/PR a bez GitHub Actions.
 
 ### I22 — Android driver aktívna jazda a recovery
 

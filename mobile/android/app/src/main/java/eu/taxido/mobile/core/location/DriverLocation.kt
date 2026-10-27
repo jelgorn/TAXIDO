@@ -1,0 +1,145 @@
+package eu.taxido.mobile.core.location
+
+import eu.taxido.mobile.core.network.AuthException
+import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.feature.driver.DriverRepository
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+class LocationSample(val latitude: Double, val longitude: Double, val accuracyMeters: Double,
+    val observedAt: Instant, val elapsedRealtimeNanos: Long) {
+    override fun toString() = "LocationSample[redacted]"
+}
+data class LocationReceipt(val driverId: UUID, val observedAt: Instant, val receivedAt: Instant, val expiresAt: Instant)
+enum class LocationStatus { OFF, WAITING_PERMISSION, DENIED, DISABLED, UNAVAILABLE, NOT_READY, SEARCHING, INACCURATE,
+    STALE, INVALID, UPLOADING, CONFIRMED, REJECTED, NETWORK }
+data class LocationState(val consent: Boolean = false, val status: LocationStatus = LocationStatus.OFF,
+    val receipt: LocationReceipt? = null, val approximate: Boolean = false)
+sealed interface LocationEvent {
+    class Sample(val value: LocationSample) : LocationEvent
+    class Status(val value: LocationStatus) : LocationEvent
+}
+interface ForegroundLocationSource {
+    fun events(): Flow<LocationEvent>
+}
+interface LocationClock {
+    fun now(): Instant
+    fun elapsedNanos(): Long
+}
+
+/** AD01 defaults, conservatively reserving 10 seconds of the server's 30-second freshness. */
+class LocationValidation {
+    private var lastObserved: Instant? = null
+    private var lastSampleNanos = Long.MIN_VALUE
+    private var lastAttemptNanos: Long? = null
+    fun validate(sample: LocationSample, now: Instant, elapsed: Long): LocationStatus? {
+        if (!sample.latitude.isFinite() || sample.latitude !in -90.0..90.0 || !sample.longitude.isFinite() || sample.longitude !in -180.0..180.0 ||
+            !sample.accuracyMeters.isFinite() || sample.accuracyMeters <= 0 || sample.elapsedRealtimeNanos <= 0) return LocationStatus.INVALID
+        if (sample.accuracyMeters > 100) return LocationStatus.INACCURATE
+        val age = elapsed - sample.elapsedRealtimeNanos
+        if (age < 0 || age >= 20_000_000_000L) return LocationStatus.STALE
+        val wallAge = Duration.between(sample.observedAt, now)
+        if (kotlin.math.abs(wallAge.toMillis() - age / 1_000_000L) > 2000) return LocationStatus.INVALID
+        if (lastObserved?.let { sample.observedAt <= it } == true || sample.elapsedRealtimeNanos <= lastSampleNanos) return LocationStatus.STALE
+        return null
+    }
+    fun canAttempt(elapsed: Long) = lastAttemptNanos?.let { elapsed - it >= 5_000_000_000L } ?: true
+    fun attempted(sample: LocationSample, elapsed: Long) {
+        lastObserved = sample.observedAt; lastSampleNanos = sample.elapsedRealtimeNanos; lastAttemptNanos = elapsed
+    }
+}
+
+/** One owner for the entire DRIVER subtree. No persisted consent, sample history or background job. */
+class DriverLocationOwner(private val source: ForegroundLocationSource, private val clock: LocationClock,
+    private val repository: DriverRepository, private val scope: CoroutineScope) {
+    private val mutable = MutableStateFlow(LocationState())
+    val state = mutable.asStateFlow()
+    private val validation = LocationValidation() // Throttle survives foreground/configuration transitions.
+    private var job: Job? = null
+    private var foreground = false
+    private var readyDriver: UUID? = null
+    private var permission = false
+    private var confirmedUntil = 0L
+    fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {
+        val changed = foreground != visible || readyDriver != driver || permission != granted || mutable.value.approximate != approximate
+        foreground = visible; readyDriver = driver; permission = granted
+        mutable.value = mutable.value.copy(approximate = approximate)
+        if (!granted && mutable.value.consent) {
+            job?.cancel(); job = null
+            mutable.value = mutable.value.copy(status = LocationStatus.DENIED, receipt = null)
+        } else if (changed) restart()
+    }
+    fun consent(enabled: Boolean) {
+        mutable.value = mutable.value.copy(consent = enabled, receipt = null,
+            status = if (enabled && !permission) LocationStatus.WAITING_PERMISSION else LocationStatus.OFF)
+        restart()
+    }
+    fun stopConsent() { consent(false) }
+    private fun restart() {
+        job?.cancel(); job = null; confirmedUntil = 0
+        val driver = readyDriver
+        val current = mutable.value
+        val status = when {
+            !current.consent -> LocationStatus.OFF
+            !permission -> if (current.status == LocationStatus.WAITING_PERMISSION) LocationStatus.WAITING_PERMISSION else LocationStatus.DENIED
+            !foreground || driver == null -> LocationStatus.NOT_READY
+            else -> LocationStatus.SEARCHING
+        }
+        mutable.value = current.copy(status = status, receipt = null)
+        if (status != LocationStatus.SEARCHING || driver == null) return
+        job = scope.launch {
+            coroutineScope {
+                var upload: Job? = null
+                launch {
+                    while (isActive) {
+                        delay(1000)
+                        if (mutable.value.status == LocationStatus.CONFIRMED && clock.elapsedNanos() >= confirmedUntil)
+                            mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
+                    }
+                }
+                source.events().conflate().collect { event ->
+                    ensureActive()
+                    when (event) {
+                        is LocationEvent.Status -> {
+                            upload?.cancel()
+                            mutable.value = mutable.value.copy(status = event.value, receipt = null)
+                            if (event.value == LocationStatus.DENIED) { permission = false; throw CancellationException() }
+                        }
+                        is LocationEvent.Sample -> {
+                            if (upload?.isActive == true) return@collect
+                            val sample = event.value
+                            val elapsed = clock.elapsedNanos()
+                            val invalid = validation.validate(sample, clock.now(), elapsed)
+                            if (invalid != null) { mutable.value = mutable.value.copy(status = invalid, receipt = null); return@collect }
+                            if (!validation.canAttempt(elapsed)) return@collect
+                            validation.attempted(sample, elapsed)
+                            mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
+                            upload = launch {
+                              try {
+                                val receipt = repository.location(driver, sample)
+                                ensureActive()
+                                // Server timestamps avoid trusting wall-clock skew for confirmed freshness.
+                                val remaining = minOf(Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos(), 30_000_000_000L)
+                                confirmedUntil = elapsed + remaining
+                                mutable.value = mutable.value.copy(status = if (clock.elapsedNanos() < confirmedUntil) LocationStatus.CONFIRMED else LocationStatus.STALE,
+                                    receipt = receipt.takeIf { clock.elapsedNanos() < confirmedUntil })
+                              } catch (error: AuthException) {
+                                ensureActive()
+                                mutable.value = mutable.value.copy(status = if (error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE)) LocationStatus.NETWORK else LocationStatus.REJECTED, receipt = null)
+                                if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
+                                    mutable.value = mutable.value.copy(consent = false)
+                                    job?.cancel(); job = null
+                                }
+                              }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fun close() { job?.cancel(); job = null; mutable.value = LocationState() }
+}

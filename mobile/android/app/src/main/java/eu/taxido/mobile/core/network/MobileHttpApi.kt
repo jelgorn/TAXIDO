@@ -39,19 +39,24 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
     override suspend fun logout(refresh: String, epoch: Long) {
         send("POST", "/api/v1/auth/logout", AuthJson.body("refreshToken" to refresh), null, epoch, 204)
     }
-    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
+    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
         require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
         require(path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/") && !path.startsWith("/api/v1/web/"))
         require(!path.contains("..") && !path.contains('%') && !path.contains('\\') && !path.contains('#') && !path.contains('?'))
-        return send(method, path, body, access, epoch, null)
+        require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
+        query?.validate(method, path)
+        return send(method, path, body, access, epoch, 200, query)
     }
     override fun cancelBefore(epoch: Long) {
         (client.dispatcher.queuedCalls() + client.dispatcher.runningCalls())
             .filter { (it.request().tag(Long::class.javaObjectType) ?: Long.MIN_VALUE) < epoch }.forEach { it.cancel() }
     }
 
-    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?): String {
-        val request = Request.Builder().url(base.newBuilder().encodedPath(path).build())
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?, query: OfferQuery? = null): String {
+        val url = base.newBuilder().encodedPath(path).apply {
+            query?.let { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
+        }.build()
+        val request = Request.Builder().url(url)
             .tag(Long::class.javaObjectType, epoch).header("Accept", "application/json")
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
@@ -88,7 +93,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
     private fun read(response: Response, expected: Int?): String {
         if (!response.isSuccessful) throw AuthException(when (response.code) {
             400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN
-            409 -> Failure.CONFLICT; 429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
+            404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
+            429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
         }) // Never expose untrusted server text or include auth response bodies in exceptions.
         if (expected != null && response.code != expected) throw AuthException(Failure.PROTOCOL)

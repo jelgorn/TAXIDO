@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.home.HomeScreen
+import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.feature.login.LoginScreen
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +70,10 @@ class MainActivity : ComponentActivity() {
                                             else -> "Obnovovanie session…"
                                         })
                                     }
-                                    SessionStatus.AUTHENTICATED -> HomeScreen(requireNotNull(state.identity), model::logout, model::revalidate)
+                                    SessionStatus.AUTHENTICATED -> HomeScreen(requireNotNull(state.identity), model::logout, model::revalidate) {
+                                        DriverWorkspace(requireNotNull(auth), requireNotNull(state.identity), state.epoch,
+                                            (application as TaxidoApplication).driverCommands)
+                                    }
                                     SessionStatus.LOGOUT_UNCONFIRMED -> {
                                         Text("Serverové odhlásenie nebolo potvrdené. Chránený obsah zostáva skrytý.")
                                         Button(onClick = model::logout) { Text("Zopakovať odhlásenie") }

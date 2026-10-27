@@ -5,6 +5,7 @@ import eu.taxido.mobile.core.model.Tokens
 import eu.taxido.mobile.core.network.AuthApi
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.OfferQuery
 import eu.taxido.mobile.core.security.Recovery
 import eu.taxido.mobile.core.security.SessionStore
 import eu.taxido.mobile.core.security.StoredRefresh
@@ -145,10 +146,11 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     }
 
     /** Only safe GET may be replayed, once, after refresh + a stable server identity. */
-    suspend fun request(method: String, path: String, body: String? = null): String {
+    suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null, expectedEpoch: Long? = null): String {
         val original = snapshot()
+        if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
         try {
-            val result = api.request(method, path, body, original.tokens.access, original.epoch)
+            val result = api.request(method, path, body, original.tokens.access, original.epoch, query)
             synchronized(guard) { checkEpoch(original.epoch) }
             return result
         } catch (error: AuthException) {
@@ -156,7 +158,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             val recovered = recover(original)
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error
             try {
-                val result = api.request(method, path, body, recovered.tokens.access, recovered.epoch)
+                val result = api.request(method, path, body, recovered.tokens.access, recovered.epoch, query)
                 synchronized(guard) { checkEpoch(recovered.epoch) }
                 return result
             } catch (second: AuthException) {

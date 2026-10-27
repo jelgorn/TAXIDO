@@ -9,6 +9,7 @@ import eu.taxido.mobile.core.model.Tokens
 import eu.taxido.mobile.core.network.AuthApi
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.OfferQuery
 import eu.taxido.mobile.core.security.Recovery
 import eu.taxido.mobile.core.security.SessionStore
 import eu.taxido.mobile.core.security.StoredRefresh
@@ -40,6 +41,7 @@ class AuthRepositoryTest {
         var refreshes = 0
         var mutations = 0
         var requests = 0
+        val queries = mutableListOf<OfferQuery?>()
         var logoutCalls = 0
         var loginCalls = 0
         var meCalls = 0
@@ -59,7 +61,8 @@ class AuthRepositoryTest {
         }
         override suspend fun me(access: String, epoch: Long): Identity { meCalls++; onMe?.invoke(); return currentIdentity }
         override suspend fun logout(refresh: String, epoch: Long) { logoutCalls++; logoutFailure?.let { throw AuthException(it) } }
-        override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
+        override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
+            queries += query
             requests++; if (method != "GET") mutations++
             onRequest?.invoke()
             requestFailure?.let { throw AuthException(it) }
@@ -106,6 +109,12 @@ class AuthRepositoryTest {
             failure(Failure.UNAUTHORIZED) { repo.request(method, "/api/v1/bookings") }
             assertEquals(1, api.mutations); assertEquals(1, api.refreshes)
         }
+    }
+    @Test fun safeRefreshReplayPreservesTypedOfferQuery() = runTest {
+        val api = Api(); val repo = AuthRepository(api, MemoryStore()); repo.login(identity.email, "password")
+        val query = OfferQuery(3, 20)
+        assertEquals("{}", repo.request("GET", "/api/v1/drivers/me/offers", query = query))
+        assertEquals(listOf(query, query), api.queries); assertEquals(1, api.refreshes)
     }
     @Test fun responseLossLeavesDurableMarkerAndRestartDoesNotReuseToken() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)

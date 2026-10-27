@@ -1,0 +1,65 @@
+package eu.taxido.mobile.feature.driver
+
+import eu.taxido.mobile.core.auth.AuthRepository
+import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.model.Identity
+import eu.taxido.mobile.core.model.Role
+import eu.taxido.mobile.core.network.*
+import eu.taxido.mobile.core.location.LocationReceipt
+import eu.taxido.mobile.core.location.LocationSample
+import eu.taxido.mobile.feature.offers.*
+import java.time.Duration
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+import kotlinx.serialization.json.*
+
+/** Pinned to one verified /me identity and epoch, including before the first HTTP byte. */
+class DriverRepository(val auth: AuthRepository, val identity: Identity, val epoch: Long) {
+    private val root = "/api/v1/drivers/me"
+    fun checkSession() {
+        val s = auth.state.value
+        if (s.status != SessionStatus.AUTHENTICATED || s.epoch != epoch || s.identity != identity || Role.DRIVER !in identity.roles)
+            throw AuthException(Failure.STALE)
+    }
+    private suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null): String {
+        checkSession()
+        val value = auth.request(method, path, body, query, epoch)
+        checkSession()
+        return value
+    }
+    private suspend fun <T> absent(read: suspend () -> T): T? = try { read() }
+        catch (error: AuthException) { if (error.failure == Failure.NOT_FOUND) null else throw error }
+    suspend fun profile(): DriverView? = absent { DriverJson.driver(request("GET", root), identity.accountId) }
+    suspend fun vehicles() = DriverJson.vehicles(request("GET", "$root/vehicles"))
+    suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
+    suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
+    suspend fun offers(page: Int, size: Int = 20) = DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size)
+    suspend fun offer(id: UUID) = DriverJson.offer(request("GET", "$root/offers/$id"), id)
+    suspend fun presence(intent: PendingCommand): DriverView = DriverJson.driver(request("PATCH", "$root/presence",
+        buildJsonObject { put("online", requireNotNull(intent.online)) }.toString()), identity.accountId).also {
+        if (it.driverId != intent.driverId || it.online != intent.online) throw AuthException(Failure.PROTOCOL)
+    }
+    suspend fun accept(intent: PendingCommand) = DriverJson.acceptance(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/accept"), intent)
+    suspend fun decline(intent: PendingCommand): OfferView = DriverJson.offer(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/decline"), intent.offerId).also {
+        if (it.bookingId != intent.bookingId || it.vehicleId != intent.vehicleId || it.status != OfferStatus.DECLINED) throw AuthException(Failure.PROTOCOL)
+    }
+    suspend fun location(driverId: UUID, sample: LocationSample): LocationReceipt {
+        val body = buildJsonObject {
+            put("latitude", sample.latitude); put("longitude", sample.longitude)
+            put("accuracyMeters", sample.accuracyMeters); put("observedAt", sample.observedAt.toString())
+        }.toString()
+        val response = request("PUT", "$root/location", body)
+        return try {
+            val v = Json.parseToJsonElement(response).jsonObject
+            require(v.keys == setOf("driverId", "observedAt", "receivedAt", "expiresAt"))
+            fun text(k: String) = (v.getValue(k) as JsonPrimitive).also { require(it.isString) }.content
+            LocationReceipt(DriverJson.uuid(text("driverId")), DriverJson.instant(text("observedAt")),
+                DriverJson.instant(text("receivedAt")), DriverJson.instant(text("expiresAt"))).also {
+                require(it.driverId == driverId && it.observedAt == sample.observedAt.truncatedTo(ChronoUnit.MICROS))
+                val start = minOf(it.observedAt, it.receivedAt)
+                require(Duration.between(start, it.expiresAt) in Duration.ofSeconds(5)..Duration.ofMinutes(2))
+                require(it.observedAt <= it.receivedAt.plusSeconds(5) && it.observedAt > it.receivedAt.minusSeconds(120))
+            }
+        } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
+    }
+}
