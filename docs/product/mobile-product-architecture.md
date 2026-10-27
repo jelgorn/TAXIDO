@@ -45,9 +45,9 @@ Zvolený cieľ pre maksimalizáciu reuse pri malom tíme:
 **Dnes (implementované):**
 
 ```text
-backend/                 # Java 21 / Spring Boot, PostgreSQL/Flyway V1–V25
+backend/                 # Java 21 / Spring Boot, PostgreSQL/Flyway V1–V26
 web/                     # React CUSTOMER + DRIVER + interný ADMIN
-mobile/android/          # jediná Android APK: I20 auth, I21 operations, I22 ride
+mobile/android/          # jediná Driver Android APK: I20 auth, I21 operations, I22 ride, MD01 push
 docs/product/            # ADR, roadmap a immutable historické evidence
 ```
 
@@ -73,7 +73,7 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 
 | ID | Priorita | Deliverable / podmienka hotovo | Závislosti |
 |---|---|---|---|
-| **MD01** | P0 | Device registration/revocation, FCM/outbox notification pri vytvorení SYSTEM offer, TTL/korelácia, otvorenie detailu iba cez autentifikovaný GET, žiadny autoaccept; syntetické a reálne device gates | AD03 + I21 |
+| **MD01** | P0 | Implementácia: proof-bound device registration/revocation, FID/FCM HTTP v1, V26 transactional outbox, default-off bounded worker, permissions a tap → `/me` + owner GET bez autoaccept. [Evidencia a presný stav gates](mobile-push-evidence/README.md); live Firebase zostáva NEOVERENÉ bez schválenej konfigurácie | AD03 + I21 |
 | **MD02** | P0 | Android DRIVER delivery/lifecycle: explicitný súhlas, oprávnený foreground service iba podľa aktuálnych Android policy, GPS freshness, background/locked-screen/Doze/OEM fault tests; fail-closed bez falošnej ONLINE dostupnosti | MD01 + AD01/I21 |
 | **MN01** | P0 | Výber poskytovateľa a integrovaná navigácia v Driver MVP: pickup → VIA → dropoff, platformový adaptér, cena/licencie/attribution/offline UX, bez nového booking state writer; Android physical smoke | I22 + schválený provider |
 | **D1** | P0 | Customer web + Driver Android, úplný AD03 tok, fyzické testy GPS/doručenia/navigácie, prevádzkový provider/coverage/tarify/SMTP, CASH/doklady, podpísaný pilot build a merania | MD01, MD02, MN01 a prevádzkové gates |
@@ -98,7 +98,7 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 
 ## 7. Rozhodnutia pred ďalšími implementačnými rezmi
 
-1. **MD01:** provider push (Android FCM, budúci APNs), device-token väzba na aktuálnu identity/driver a oprávnená retencia; bez plaintext customer dát v notification.
+1. **MD01:** zvolená aktuálna Android FID/FCM cesta, proof-bound device väzba na živú identity/driver/family a bounded retencia; bez customer dát v notification. [Implementácia a zostávajúci live gate](mobile-push-evidence/README.md). Budúci APNs zostáva samostatné rozhodnutie.
 2. **MD02:** skutočný Android foreground service / background permission a battery policy výskum podľa aktuálnych Android požiadaviek, explicitný životný cyklus ONLINE/APP dostupnosti.
 3. **MN01:** právne/technické pravidlá mapového a navigačného SDK, turn-by-turn support na Android/iOS, attribúcia, dostupnosť navigácie pri výpadku siete, rozdiel voči backend Route Matrix ETA.
 4. **KMP01:** najmenší bezpečný common module, build layout, závislosti, test parity a neskorší iOS PoC.

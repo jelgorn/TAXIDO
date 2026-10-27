@@ -38,13 +38,16 @@ public class DispatchService {
     private final eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination;
     private final AutomaticDispatchCoordination claims;
     private final AutomaticOrchestrationSettings orchestration;
+    private final eu.taxido.backend.notifications.application.PushEvents pushEvents;
     public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,FleetPolicy fleets,
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
             eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics,
-            eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration) {
+            eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration,
+            eu.taxido.backend.notifications.application.PushEvents pushEvents) {
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.fleets=fleets;this.accounts=accounts;this.policy=policy;this.clock=clock;
         this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
         this.coordination=coordination;this.claims=claims;this.orchestration=orchestration;
+        this.pushEvents=pushEvents;
     }
     /** Trusted backend candidate input; SYSTEM audit semantics and eligibility-first retries are retained. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -133,6 +136,7 @@ public class DispatchService {
         var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,now.plus(claim==null?policy.ttl():orchestration.responseWindow()),null,null,null,context.vehicleCategory(),preview);
         if(administrator!=null) accounts.requireAdministrator();
         repository.insert(offer);
+        if(administrator==null) pushEvents.offerCreated(offer.id(),offer.driverId(),offer.expiresAt());
         if(administrator==null) repository.audit(offer,"OFFERED","OFFER_CREATED",now);
         else repository.adminCreationAudit(offer,administrator,now);
         if(decision!=null && (!decision.eta().current(now()) || !bookings.dispatchContext(bookingId).orElseThrow().ready())) throw stale();
@@ -222,6 +226,13 @@ public class DispatchService {
         return new OfferPage(rows.stream().limit(size).map(this::view).toList(),page,size,rows.size()>size);
     }
     public OfferView own(UUID id) {return view(repository.own(id,currentDriver()).orElseThrow(this::missing));}
+    /** Trusted send-time read. No locks, mutation, TTL extension or caller security impersonation. */
+    public boolean pushActionable(UUID offerId,UUID driverId,UUID accountId) {
+        if(!accounts.isActiveDriver(accountId)) return false;
+        var candidate=drivers.dispatchCandidate(driverId);
+        return accountId.equals(candidate.accountId()) && repository.own(offerId,driverId)
+                .filter(o->o.status().equals("OFFERED") && validity(o)==null).isPresent();
+    }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DriverBookingView activeBooking() {
         UUID driver=currentDriver();

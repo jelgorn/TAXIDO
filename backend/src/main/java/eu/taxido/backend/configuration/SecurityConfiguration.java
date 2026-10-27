@@ -84,6 +84,8 @@ class SecurityConfiguration {
                                 "/api/v1/drivers/me/active-vehicle").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/drivers/me/presence").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/location").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/fleets", "/api/v1/fleets/**").authenticated()
                         .requestMatchers("/api/v1/driver/**").hasRole("DRIVER")

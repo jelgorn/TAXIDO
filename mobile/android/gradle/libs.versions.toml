@@ -11,8 +11,10 @@ junit = "4.13.2"
 runner = "1.7.0"
 androidJunit = "1.3.0"
 espresso = "3.7.0"
+firebaseMessaging = "26.0.1"
 
 [libraries]
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }

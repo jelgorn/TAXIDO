@@ -54,6 +54,17 @@ public class IdentityAccountAccess {
 
     public boolean isActiveDriver(UUID accountId) { return identities.isActiveDriver(accountId); }
 
+    /** Device routing follows the refresh family, not the short-lived access token. */
+    public UUID requireMobileFamily() {
+        UUID account=requireAuthenticatedAccount();
+        var actor=(AuthenticatedIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return identities.mobileFamily(account,actor.sessionId(),clock.instant()).orElseThrow(()->
+                new IdentityException(HttpStatus.FORBIDDEN,"MOBILE_SESSION_REQUIRED","A mobile bearer session is required."));
+    }
+    public boolean activeMobileDriver(UUID accountId,UUID familyId) {
+        return familyId!=null && isActiveDriver(accountId) && identities.activeMobileFamily(accountId,familyId,clock.instant());
+    }
+
     /** Live server-side identity boundary for scoped domain permissions, without a new global role. */
     public UUID requireAuthenticatedAccount() {
         var authentication=SecurityContextHolder.getContext().getAuthentication();

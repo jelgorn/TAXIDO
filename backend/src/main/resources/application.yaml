@@ -66,6 +66,14 @@ taxido:
       retention: ${TAXIDO_DRIVER_LOCATION_RETENTION:PT5M}
       cleanup-enabled: ${TAXIDO_DRIVER_LOCATION_CLEANUP_ENABLED:true}
       cleanup-delay: ${TAXIDO_DRIVER_LOCATION_CLEANUP_DELAY:PT1M}
+  notifications:
+    push:
+      enabled: ${TAXIDO_PUSH_ENABLED:false}
+      registration-enabled: ${TAXIDO_PUSH_REGISTRATION_ENABLED:false}
+      project-id: ${TAXIDO_PUSH_PROJECT_ID:}
+      encryption-key: ${TAXIDO_PUSH_ENCRYPTION_KEY:}
+      application-id: ${TAXIDO_PUSH_APPLICATION_ID:eu.taxido.mobile.debug}
+      environment: ${TAXIDO_PUSH_ENVIRONMENT:test}
   dispatch:
     offers:
       enabled: ${TAXIDO_DISPATCH_OFFERS_ENABLED:false}

@@ -11,6 +11,9 @@ final class Ad03TestEnvironment implements AutoCloseable {
     final Driver a,b;
     record Driver(FullRideTestEnvironment.Client client,UUID id,UUID vehicle,String email) { }
     Ad03TestEnvironment(boolean worker,String... overrides) throws Exception {
+        this(worker,TaxidoApplication.class,overrides);
+    }
+    Ad03TestEnvironment(boolean worker,Class<?> configuration,String... overrides) throws Exception {
         var arguments=new ArrayList<>(List.of("--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.api-key=isolated-ad03-test-no-access",
                 "--taxido.dispatch.automatic.endpoint="+matrix.endpoint(),"--taxido.dispatch.automatic.isolated-test=true",
                 "--taxido.dispatch.automatic.worker-enabled="+worker,"--taxido.dispatch.automatic.poll-delay=PT0.1S",
@@ -19,7 +22,7 @@ final class Ad03TestEnvironment implements AutoCloseable {
                 "--taxido.dispatch.automatic.retry-backoff-min=PT0.2S","--taxido.dispatch.automatic.retry-backoff-max=PT2S",
                 "--taxido.bookings.search.worker-enabled=true","--taxido.bookings.search.poll-delay=PT0.1S",
                 "--taxido.dispatch.offers.worker-enabled=true","--taxido.dispatch.offers.poll-delay=PT0.1S"));arguments.addAll(List.of(overrides));
-        env=new FullRideTestEnvironment("ad03",arguments.toArray(String[]::new));admin=env.client();admin.login(env.adminEmail);
+        env=new FullRideTestEnvironment("ad03",configuration,arguments.toArray(String[]::new));admin=env.client();admin.login(env.adminEmail);
         customer=env.client();customer.register("ad03-customer-"+env.suffix+"@example.test");
         customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","AD03","phoneNumber","+421900000001"),201);
         a=driver("A");b=driver("B");gps(a,48.13,17.13);gps(b,48.1235,17.1235);

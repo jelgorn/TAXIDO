@@ -55,14 +55,18 @@ or a production readiness claim; see the [demo readiness report](docs/migration/
 The paragraph above records the original 25 October baseline. Subsequent work added real HTTP driver
 presence/offers/lifecycle, the React client, foreground driver location, pickup ETA and default-off
 automatic dispatch orchestration. These capabilities have separate evidence and operational gates;
-they do not approve a production pilot. CASH does not imply PAID; payment processing and mobile
-background delivery are not implemented.
+they do not approve a production pilot. CASH does not imply PAID; payment processing is not implemented.
+MD01 adds an opt-in mobile push transport; physical background delivery remains an independent pilot gate.
 
 Android I20–I22 now implement secure bearer auth, driver profile/vehicle/presence, opt-in foreground GPS,
 automatic AD03 dispatch offers, explicit accept/decline and ARRIVE/START/COMPLETE with durable
 post-commit response-loss recovery. The dedicated Android emulator/Spring/PostgreSQL gate verifies
 the full automatic ride workflow; physical GPS, background notifications, OEM behavior and production
-provider/signing gates remain unverified. See [I22 implementation](docs/product/android-driver-active-ride.md)
+provider/signing gates remain unverified. MD01 adds default-off FID push delivery, secure device registration,
+transactional outbox V26 and notification-to-owner-GET reconciliation; live Firebase delivery remains a separate gate.
+See [MD01 delivery](docs/product/mobile-push-delivery.md), [device registration](docs/product/mobile-device-registration.md),
+[operations](docs/product/mobile-push-operations.md), [evidence](docs/product/mobile-push-evidence/README.md),
+[I22 implementation](docs/product/android-driver-active-ride.md)
 and [I22 evidence](docs/product/android-driver-active-ride-evidence/README.md).
 
 **Mobile product decision (27 October 2026):** Driver and Customer are separate products, each targeting

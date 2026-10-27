@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands) {
     val context = LocalContext.current.applicationContext
+    val push = (context as? eu.taxido.mobile.app.TaxidoApplication)?.push
     // This store belongs to key(epoch), not the Activity's unkeyed global ViewModelStore.
     val store = remember { ViewModelStore() }
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = store } }
@@ -39,6 +40,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     })
     DisposableEffect(store) { onDispose { store.clear() } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     fun permissions(): Pair<Boolean, Boolean> {
         val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -58,6 +60,27 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         onDispose { lifecycle.removeObserver(observer); update(false); model.location.close() }
     }
     val state by model.state.collectAsStateWithLifecycle()
+    if (push != null) {
+        if (state.section == DriverSection.PROFILE || state.section == DriverSection.PRESENCE)
+            eu.taxido.mobile.feature.notifications.NotificationSettings(push)
+        val tap by push.tap.collectAsStateWithLifecycle()
+        val signal by push.foregroundSignal.collectAsStateWithLifecycle()
+        LaunchedEffect(tap, lifecycleState) {
+            val target = tap
+            if (target != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                auth.revalidate()
+                if (auth.state.value.epoch == epoch && auth.state.value.identity == identity &&
+                    auth.state.value.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED) {
+                    model.section(DriverSection.OFFERS)
+                    model.selectOffer(target.offerId)
+                }
+                push.consumed(target)
+            }
+        }
+        LaunchedEffect(signal) {
+            if (signal != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { auth.revalidate(); model.refresh() }
+        }
+    }
     val location by model.location.state.collectAsStateWithLifecycle()
     DriverScreen(state, location, model::section, model::refresh, model::presence, { enabled ->
         model.shareLocation(enabled)

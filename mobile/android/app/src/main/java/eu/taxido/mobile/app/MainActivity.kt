@@ -1,6 +1,7 @@
 package eu.taxido.mobile.app
 
 import android.os.Bundle
+import android.content.Intent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -32,8 +36,14 @@ import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.feature.login.LoginScreen
 
 class MainActivity : ComponentActivity() {
+    private var pushIntent by mutableStateOf<Intent?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pushIntent = intent
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pushIntent = intent
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val auth = (application as TaxidoApplication).auth
         val model = auth?.let {
@@ -52,9 +62,23 @@ class MainActivity : ComponentActivity() {
                             Text("Pripojenie nie je nakonfigurované. Nastavte lokálnu build konfiguráciu podľa android-foundation.md.")
                         } else {
                             val state by model.state.collectAsStateWithLifecycle()
+                            (application as TaxidoApplication).push?.let { push ->
+                                val pushStatus by push.state.collectAsStateWithLifecycle()
+                                if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
+                                    Text("Revokácia zariadenia nebola potvrdená. Pri ďalšom prihlásení sa registrácia overí znovu.")
+                            }
+                            LaunchedEffect(pushIntent, state.status, state.epoch) {
+                                if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
+                                    auth.revalidate()
+                                    (application as TaxidoApplication).push?.open(pushIntent)
+                                }
+                            }
                             DisposableEffect(model) {
                                 val observer = LifecycleEventObserver { _, event ->
-                                    if (event == Lifecycle.Event.ON_RESUME) model.revalidate()
+                                    if (event == Lifecycle.Event.ON_RESUME) {
+                                        model.revalidate()
+                                        (application as TaxidoApplication).push?.refresh()
+                                    }
                                 }
                                 lifecycle.addObserver(observer)
                                 onDispose { lifecycle.removeObserver(observer) }

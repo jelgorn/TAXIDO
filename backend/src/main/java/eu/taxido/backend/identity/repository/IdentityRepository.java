@@ -86,6 +86,20 @@ public class IdentityRepository {
                 """, Boolean.class, sessionId, accountId, ts(now)));
     }
 
+    public java.util.Optional<UUID> mobileFamily(UUID accountId,UUID sessionId,Instant now) {
+        return jdbc.query("""
+                SELECT f.id FROM taxido.identity_refresh_family f JOIN taxido.identity_session s ON s.family_id=f.id
+                WHERE s.id=? AND s.account_id=? AND s.revoked_at IS NULL AND s.expires_at>?
+                  AND f.transport='MOBILE' AND f.revoked_at IS NULL AND f.expires_at>?
+                """,(rs,row)->rs.getObject(1,UUID.class),sessionId,accountId,ts(now),ts(now)).stream().findFirst();
+    }
+    public boolean activeMobileFamily(UUID accountId,UUID familyId,Instant now) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM taxido.identity_refresh_family WHERE id=? AND account_id=?
+                    AND transport='MOBILE' AND revoked_at IS NULL AND expires_at>?)
+                """,Boolean.class,familyId,accountId,ts(now)));
+    }
+
     public Optional<Account> lockAccount(UUID id) {
         return jdbc.query("SELECT id FROM taxido.identity_account WHERE id = ? FOR UPDATE",
                 (rs, row) -> rs.getObject(1, UUID.class), id).stream().findFirst().flatMap(this::readLockedAccount);

@@ -231,4 +231,13 @@ class AuthRepositoryTest {
         assertEquals(tokens(2).refresh, store.value!!.token)
         assertNull(repo.state.value.identity); assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status)
     }
+    @Test fun deviceRevocationRunsAfterDurableLogoutMarkerAndBeforeRefreshLogout() = runTest {
+        val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "password")
+        var revoked = false
+        repo.revokeDevice = { access, epoch ->
+            assertEquals(Recovery.LOGOUT_PENDING, store.value!!.recovery); assertEquals(0, api.logoutCalls)
+            assertEquals(tokens().access, access); assertEquals(repo.state.value.epoch, epoch); revoked = true
+        }
+        repo.logout(); assertTrue(revoked); assertEquals(1, api.logoutCalls)
+    }
 }

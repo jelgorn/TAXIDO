@@ -8,8 +8,8 @@ plugins {
 val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-fun endpoint(name: String): String {
-    val value = local.getProperty(name, "")
+fun endpoint(name: String, defaultValue: String = ""): String {
+    val value = local.getProperty(name, defaultValue)
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
@@ -30,9 +30,13 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
+                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
+            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
+                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned output; signing material is supplied outside this repository.
             isMinifyEnabled = false
         }
@@ -53,6 +57,7 @@ buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 dependencyLocking { lockAllConfigurations() }
 
 dependencies {
+    implementation(libs.firebase.messaging)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

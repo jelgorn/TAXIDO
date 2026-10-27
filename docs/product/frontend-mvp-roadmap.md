@@ -465,6 +465,16 @@ Po vytvorení a overení týchto dokumentov práca končí. Ďalšia implementá
 
 ## Automatický dispatch — samostatné etapy AD01–AD03
 
+### MD01 — bezpečná Driver push registrácia a delivery
+
+MD01 dopĺňa existujúcu Driver APK a backend Notifications modul: server-derived mobile DRIVER device
+ownership, proof-bound account switch, chránený Firebase FID, aditívna V26 a event v tej istej transakcii
+ako nový SYSTEM OFFERED. Default-off multi-instance worker revaliduje ponuku a doručuje generic signál;
+Android permissions, dedup a tap vyžadujú nový `/me` + own bearer GET. I21/I22 command lock zostáva autoritou.
+Konkrétne výsledky a reprodukcia sú v [MD01 evidencii](mobile-push-evidence/README.md), kontrakty v
+[delivery](mobile-push-delivery.md), [registrácii](mobile-device-registration.md) a [prevádzke](mobile-push-operations.md).
+Live Firebase, fyzický delivery/OEM pilot, background GPS/foreground service (MD02) a navigácia (MN01) sú samostatné gates.
+
 Produktové rozhodnutie: produkčné jazdy majú byť prideľované automaticky podľa čerstvej GPS polohy a reálneho cestného ETA. I16 je výhradne diagnostický/núdzový fallback. Existujúce I20–I22 sa neprečíslujú.
 
 ### AD01 — Driver Location Foundation

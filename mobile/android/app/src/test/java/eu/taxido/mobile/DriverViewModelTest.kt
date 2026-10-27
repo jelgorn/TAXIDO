@@ -65,4 +65,18 @@ class DriverViewModelTest {
             assertNull(m.state.value.profile); assertFalse(m.state.value.fresh); assertFalse(m.location.state.value.consent)
         } finally { Dispatchers.resetMain() }
     }
+    @Test fun notificationSelectionCannotBypassPendingAcceptOrComplete() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.COMPLETE)) {
+                val (repo, api) = f.repository(); val store = DriverFixtures.Store(); store.value = f.intent(operation)
+                val m = model(repo, store); m.foreground(true, false, false); runCurrent()
+                assertEquals(operation, m.state.value.pending!!.operation)
+                m.section(DriverSection.OFFERS); m.selectOffer(java.util.UUID.randomUUID())
+                m.prepare(DriverOperation.ACCEPT); m.confirm(); m.refresh(); runCurrent()
+                assertEquals(operation, store.value!!.operation); assertNull(m.state.value.decision)
+                assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
+            }
+        } finally { Dispatchers.resetMain() }
+    }
 }

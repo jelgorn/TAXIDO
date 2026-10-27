@@ -28,6 +28,8 @@ data class SessionState(
 
 /** One instance per Application. Auth mutations share one mutex, including refresh and logout. */
 class AuthRepository(private val api: AuthApi, private val store: SessionStore) {
+    // Installed by the Application; uses the captured bearer once, without refresh/replay.
+    var revokeDevice: (suspend (String, Long) -> Unit)? = null
     private class Active(val tokens: Tokens, val identity: Identity, val epoch: Long, val revision: Long)
     private val operations = Mutex()
     private val guard = Any()
@@ -187,6 +189,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     }
 
     suspend fun logout() {
+        val original = synchronized(guard) { active }
         val expected = begin(SessionStatus.LOGGING_OUT)
         operations.withLock {
             try {
@@ -204,6 +207,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
                         throw error
                     }
                 }
+                if (original != null) revokeDevice?.invoke(original.tokens.access, expected)
                 api.logout(saved.token, expected)
                 finishLogout(expected, LogoutResult.CONFIRMED)
             } catch (error: Exception) {

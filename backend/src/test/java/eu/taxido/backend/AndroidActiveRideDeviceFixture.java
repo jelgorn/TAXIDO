@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 /** Fresh I22 infrastructure. All business changes use existing HTTP; SQL only asserts invariants. */
-final class AndroidActiveRideDeviceFixture implements AutoCloseable {
+class AndroidActiveRideDeviceFixture implements AutoCloseable {
     final MatrixHttpStub matrix = new MatrixHttpStub();
     final FullRideTestEnvironment env;
     final FullRideTestEnvironment.Client admin, customerA, customerB;
@@ -22,6 +22,7 @@ final class AndroidActiveRideDeviceFixture implements AutoCloseable {
     final CountDownLatch stop = new CountDownLatch(1);
     final AtomicReference<String> drop = new AtomicReference<>("");
     final AtomicInteger mobileMutations = new AtomicInteger(), dropped = new AtomicInteger(), locationUploads = new AtomicInteger();
+    final AtomicInteger offerReads = new AtomicInteger(), offerPosts = new AtomicInteger();
     final Map<String, AtomicInteger> posts = new ConcurrentHashMap<>();
     final Map<String, Object> evidence = new ConcurrentHashMap<>();
     final AtomicBoolean holdContact = new AtomicBoolean();
@@ -31,7 +32,10 @@ final class AndroidActiveRideDeviceFixture implements AutoCloseable {
     record Driver(FullRideTestEnvironment.Client client, UUID id, UUID vehicle, String email) { }
 
     AndroidActiveRideDeviceFixture(int apiPort, int controlPort) throws Exception {
-        env = new FullRideTestEnvironment("ad03",
+        this(apiPort, controlPort, TaxidoApplication.class);
+    }
+    AndroidActiveRideDeviceFixture(int apiPort, int controlPort, Class<?> configuration, String... extra) throws Exception {
+        env = new FullRideTestEnvironment("ad03", configuration, java.util.stream.Stream.concat(java.util.stream.Stream.of(
             "--taxido.dispatch.automatic.enabled=true", "--taxido.dispatch.automatic.api-key=isolated-i22-no-access",
             "--taxido.dispatch.automatic.endpoint=" + matrix.endpoint(), "--taxido.dispatch.automatic.isolated-test=true",
             "--taxido.dispatch.automatic.worker-enabled=true", "--taxido.dispatch.automatic.poll-delay=PT0.2S",
@@ -39,12 +43,12 @@ final class AndroidActiveRideDeviceFixture implements AutoCloseable {
             "--taxido.dispatch.automatic.connect-timeout=PT0.2S", "--taxido.dispatch.automatic.response-timeout=PT1S",
             "--taxido.dispatch.automatic.lease-duration=PT5S", "--taxido.dispatch.automatic.retry-backoff-min=PT0.5S",
             "--taxido.dispatch.automatic.retry-backoff-max=PT2S", "--taxido.bookings.search.worker-enabled=true",
-            "--taxido.bookings.search.poll-delay=PT0.2S", "--taxido.dispatch.offers.worker-enabled=true", "--taxido.dispatch.offers.poll-delay=PT0.2S");
+            "--taxido.bookings.search.poll-delay=PT0.2S", "--taxido.dispatch.offers.worker-enabled=true", "--taxido.dispatch.offers.poll-delay=PT0.2S"), java.util.Arrays.stream(extra)).toArray(String[]::new));
         admin = env.client(); admin.login(env.adminEmail);
         customerA = customer("a", "I22A", "+421900000021"); customerB = customer("b", "I22B", "+421900000022");
         driver = driver("A"); other = driver("B");
         try (var connection = env.app.getBean(javax.sql.DataSource.class).getConnection()) { require(connection.getMetaData().getUserName().equals("taxido_app")); }
-        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 25);
+        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 26);
         gateway = HttpServer.create(new InetSocketAddress("127.0.0.1", apiPort), 0); gateway.setExecutor(workers); gateway.createContext("/api/v1/", this::forward); gateway.start();
         control = HttpServer.create(new InetSocketAddress("127.0.0.1", controlPort), 0); control.setExecutor(workers); control.createContext("/", this::control); control.start();
     }
@@ -68,6 +72,8 @@ final class AndroidActiveRideDeviceFixture implements AutoCloseable {
     private void forward(HttpExchange exchange) {
         try {
             String path = exchange.getRequestURI().getPath(), method = exchange.getRequestMethod();
+            if(path.contains("/offers/") && method.equals("GET")) offerReads.incrementAndGet();
+            if(path.contains("/offers/") && method.equals("POST")) offerPosts.incrementAndGet();
             if (path.startsWith("/api/v1/drivers/") && !method.equals("GET")) mobileMutations.incrementAndGet();
             if (blockReads && method.equals("GET") && path.startsWith("/api/v1/drivers/")) { respond(exchange, 503, Map.of()); return; }
             byte[] body = exchange.getRequestBody().readNBytes(65537); require(body.length <= 65536);
@@ -80,6 +86,9 @@ final class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if (path.endsWith("/location") && response.statusCode() == 200) locationUploads.incrementAndGet();
             if (method.equals("POST") && path.contains("/bookings/")) posts.computeIfAbsent(path, ignored -> new AtomicInteger()).incrementAndGet();
             String loss = drop.get();
+            if (loss.equals("device") && method.equals("DELETE") && path.contains("/devices/") && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
+                dropped.incrementAndGet(); exchange.close(); return;
+            }
             if (!loss.isEmpty() && method.equals("POST") && path.endsWith("/" + loss) && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
                 // The complete real Spring response has been received: its transaction has committed.
                 blockReads = !loss.equals("complete"); dropped.incrementAndGet(); exchange.close(); return;
