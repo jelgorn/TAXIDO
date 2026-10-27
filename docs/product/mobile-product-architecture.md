@@ -83,7 +83,7 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 | **IOS02** | P1 | Samostatné Customer iOS a Driver iOS aplikácie a ich vlastné device/release gates | IOS01, overená funkčná parita |
 | **I26** | P2 | Customer-visible live tracking / zdieľanie polohy: bezpečnostný, privacy, accuracy, authorization a retention kontrakt; AD01 aktuálna driver poloha už existuje, ale **nie customer tracking API** | pilotné potreby a backend ADR |
 
-**Flexibilita:** Vývoj KMP01 môže začať paralelne s prípravou MD01/MD02, ak sa tým neohrozí pilotná spoľahlivosť. Android Customer sa nemusí umelo blokovať na dostupnosť Macu; iOS-support sa však nesmie deklarovať bez iOS PoC. Produktový cieľ prvej použiteľnej verzie je približne 6–12 mesiacov, roadmap nie je harmonogram s garantovanými termínmi.
+**Flexibilita:** Vývoj KMP01 môže začať paralelne s prípravou MD01/MD02, ak sa tým neohrozí pilotná spoľahlivosť. Android Customer sa nemusí umelo blokovať na dostupnosť Macu; iOS-support sa však nesmie deklarovať bez iOS PoC. Roadmap určuje poradie a závislosti, nie odhad termínu vydania; harmonogram sa pripraví až po kapacitnom odhade, SDK/provider audite a pilotných testoch.
 
 ## 6. Dôležité hard boundaries
 
