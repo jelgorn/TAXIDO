@@ -4,7 +4,7 @@ Modular monolith backend for a taxi booking workflow. This repository is the fir
 of an existing implementation; it does not reconstruct the project's earlier development history.
 
 The implemented backend uses Java 21, Spring Boot 4.1.2, Maven and PostgreSQL 17. Flyway migrations
-V1–V20 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
+V1–V25 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
 Pricing, Bookings and Dispatch support a controlled synthetic local API demo through completion
 and administrative abort. This is not approval for production taxi operations.
 
@@ -13,8 +13,8 @@ and administrative abort. This is not approval for production taxi operations.
 | Directory | Current purpose |
 |---|---|
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
-| `web/` | Placeholder for a future web client; no React application is implemented here |
-| `mobile/android/` | Placeholder for a future Android client |
+| `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
+| `mobile/android/` | Kotlin/Compose I20 auth foundation; MOBILE bearer, Keystore refresh and recovery |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -52,9 +52,25 @@ registration, SMTP verification, booking, acceptance, arrival, start, completion
 ADMIN abort. A packaged-JAR smoke check also passed. These are recorded local results, not CI status
 or a production readiness claim; see the [demo readiness report](docs/migration/backend-demo-readiness.md).
 
-Driver online status and DispatchOffer creation remain trusted internal application actions in the
-test harness. There is no automatic production matcher, GPS tracking or payment processing. CASH
-does not imply PAID. React and Android integration are not implemented.
+The paragraph above records the original 25 October baseline. Subsequent work added real HTTP driver
+presence/offers/lifecycle, the React client, foreground driver location, pickup ETA and default-off
+automatic dispatch orchestration. These capabilities have separate evidence and operational gates;
+they do not approve a production pilot. CASH does not imply PAID; payment processing and mobile
+background delivery are not implemented.
+
+I20 adds an Android authentication client with login, server-authoritative `/me`, serialized refresh,
+crash recovery and truthful logout. It does not yet include driver offers, GPS or active rides.
+See the [Android foundation](docs/product/android-foundation.md),
+[authentication contract](docs/product/android-authentication.md) and
+[current verification evidence](docs/product/android-auth-evidence/README.md).
+The [frontend roadmap](docs/product/frontend-mvp-roadmap.md) and
+[automatic dispatch operations](docs/product/automatic-dispatch-operations.md) describe later stages.
+
+For web development use Node 24 and the committed npm lockfile. From `web/`, run `npm ci`,
+`npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` and `npm run test:browser`.
+For Android, open `mobile/android` in Android Studio and follow its explicit local URL/toolchain
+setup; the Gradle wrapper builds debug and unsigned release variants. No API or signing secrets
+belong in the application. Current I20 checks and device limitations are in the evidence above.
 
 - [Executable demo guide](docs/demo/README.md)
 - [Target architecture](docs/migration/target-architecture.md)

@@ -326,13 +326,18 @@ Priebežná integrácia: najprv I01–I04 proti auth/profile, potom route/quote/
 
 ### I20 — Android základ a bezpečná bearer session
 
+**Stav 27. 10. 2026:** Implementované v existujúcom `dev`: jeden Kotlin/Compose modul, MOBILE login/me/refresh/logout,
+Keystore AES-GCM, atomic rotation marker, session epoch, bezpečný GET-only replay a pravdivé nepotvrdené odhlásenie.
+[Architektúra a spustenie](android-foundation.md), [auth kontrakt](android-authentication.md),
+[presné gates a device limity](android-auth-evidence/README.md). Fyzický hardware-backed Keystore nie je potvrdený.
+
 - **Priorita / fáza:** P0 / M3.
 - **Cieľ a scope:** Nový Kotlin Compose projekt v mobile/android, jeden HTTP adapter/DTO, auth navigácia, login/me/refresh/logout. Access token v pamäti, refresh ciphertext v app-private storage s Android Keystore kľúčom, bez hesla/DB secrets.
 - **Dotknuté časti:** mobile/android/app, lokálna build konfigurácia.
 - **Závislosti:** Stabilné A03–A06; M2 contract gate pred pilotom.
 - **Acceptance criteria:** Reštart obnoví session iba úspešným server refresh/me; tokeny nie sú v logoch/backup/BuildConfig; refresh je serializovaný a pri neistej rotácii vedie bezpečne k loginu; žiadne cookie transporty.
 - **Testy:** HTTP adapter contract, refresh rotation/error race, app restart/logout, screenshot/log secret kontrola, build/lint; Keystore device/instrumentation test.
-- **Branch:** `codex/android-auth-foundation`.
+- **Realizácia:** existujúci `dev`, bez novej vetvy/worktree/PR a bez spúšťania GitHub Actions.
 
 ### I21 — Android driver profil, presence a ponuky
 

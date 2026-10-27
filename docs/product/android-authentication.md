@@ -1,0 +1,104 @@
+# I20 — MOBILE bearer authentication
+
+27. 10. 2026. Zdroj pravdy: `IdentityController`, `IdentityService`, `RefreshSessionService`,
+`OpaqueTokenAuthenticationFilter`, `SessionTransport.MOBILE`, aktuálny `configuration/SecurityConfiguration`
+a `IdentityIntegrationTest` / `RefreshSessionIntegrationTest`. Web cookie kontrakt sa neportoval.
+
+## HTTP kontrakt
+
+| Operácia | Request | Success |
+|---|---|---|
+| Login | POST `/api/v1/auth/login`, JSON `email`, `password`; bez Authorization/Cookie/CSRF | **200** `accessToken`, `tokenType: Bearer`, `expiresAt`, `refreshToken`, `refreshExpiresAt` |
+| Refresh | POST `/api/v1/auth/refresh`, iba JSON `refreshToken`; bez Authorization/Cookie | **200**, oba nové tokeny a ich timestamps |
+| Me | GET `/api/v1/auth/me`, iba `Authorization: Bearer <access>` | **200** `accountId` UUID, `email`, `roles` zo servera |
+| Logout v klientovi | POST `/api/v1/auth/logout`, iba JSON `refreshToken`, bez Authorization | **204**, revokácia rodiny |
+| Alternatívny serverový logout | POST `/api/v1/auth/logout`, platný bearer, bez refresh body | **204**; overený backend testom, klient používa predchádzajúci variant |
+
+Opaque access aj refresh majú 43 base64url znakov. Nie sú JWT a roly sa z nich nečítajú.
+Access má serverový TTL 15 minút; refresh má vlastnú aj family absolute expiráciu.
+Refresh revokuje predchádzajúci access. Replay spotrebovaného refreshu vedie k 401 a revokácii rodiny.
+
+Overené negatívne kontrakty: login 401 `INVALID_CREDENTIALS`; refresh 401 `INVALID_REFRESH`;
+chýbajúca/neplatná bearer session 401 `UNAUTHENTICATED`; malformed request 400; bearer + refresh
+body pri logout alebo Authorization pri refresh 400 `AMBIGUOUS_CREDENTIALS`; cookie na MOBILE
+auth 401, bearer + auth cookie 400; neoprávnený business prístup 403 `FORBIDDEN`; rate limit
+429 `RATE_LIMITED`; identity store outage 503 `IDENTITY_UNAVAILABLE`. Adapter rozlišuje aj 409
+pre budúce business requesty; I20 si nevymýšľa auth endpoint s 409.
+
+`MobileHttpApi` je jediný transport: OkHttp, JSON, connect 10 s, read/write 15 s, call 25 s,
+response limit 64 KiB. Redirects a connection retry sú vypnuté; cookie jar je `NO_COOKIES`.
+Všetky request bodies sú `one-shot`: samotné vypnutie connection retry nestačí proti OkHttp
+503 `Retry-After: 0` follow-up. Auth aj business mutácie sú chránené HTTP kontraktovým testom;
+rozhodnutie vychádza aj z [implementácie OkHttp 5.5.1](https://github.com/square/okhttp/blob/parent-5.5.1/okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt).
+Žiadny OkHttp authenticator ani refresh interceptor. Success musí mať správny status, JSON MIME,
+štruktúru, Bearer tokenType, neprázdne známe role, striktne zapísané UUID a platné budúce timestamps.
+Nesprávna success odpoveď je `PROTOCOL`, nie session. Serverové message/body sa nezobrazujú
+a nedostanú sa do exceptions/logov. Chyby sú normalizované do pevného `Failure` enumu.
+
+## Session a generácie
+
+| Stav | UI a povolený ďalší krok |
+|---|---|
+| BOOTSTRAPPING | Bez identity; načítanie secure storage |
+| ANONYMOUS | Login; busy substate počas explicitného loginu |
+| AUTHENTICATED | Len serverom potvrdená identita a Home |
+| REFRESHING | Chránený subtree sa odpojí; rotácia + nové `/me` |
+| SESSION_EXPIRED | Bez identity; nový login, žiadny automatický retry neistého refreshu |
+| LOGGING_OUT | Okamžite skryté chránené UI; serverová revokácia |
+| LOGOUT_UNCONFIRMED | Bez Home; explicitný retry alebo výslovné lokálne zabudnutie |
+
+Access, identity a credential revision sú iba v pamäti. Jediný process-wide mutex serializuje
+login/bootstrap/refresh/logout; krátky monitor chráni epoch a atomické prechody aj pred inými vláknami.
+Login/logout/nový bootstrap posunú epoch a zrušia staré OkHttp calls. Každá odpoveď kontroluje epoch;
+funguje to aj keď testovací transport cancellation ignoruje. `/me` po rotácii je povinné.
+Zmena accountId, rolí alebo e-mailu posunie epoch a odpojí starý feature state.
+
+Pri 401 sa pod mutexom porovná epoch aj credential revision pôvodného requestu. Ak iný request
+už refreshol, použije sa jeho výsledok. Inak sa vykoná jedna rotácia a `/me`. Iba GET s nezmenenou
+identitou môže mať jeden nový pokus; druhá 401 session ukončí. Business POST/PUT/PATCH/DELETE
+sa nikdy automaticky neprehrá, hoci koordinátor môže session obnoviť pre ďalší explicitný krok.
+Oneskorená 401 predchádzajúceho účtu neodhlási novú session. I21/I22 musia všetky feature HTTP
+operácie viesť cez túto hranicu; command idempotency/reconciliation patrí ich serverovým kontraktom.
+
+## Keystore a crash consistency
+
+`SessionStore`, `AtomicBlob` a `SecretKeyProvider` tvoria samostatnú test boundary.
+Produkčne: neexportovateľný AndroidKeyStore AES-256 kľúč, platformové `AES/GCM/NoPadding`,
+providerom náhodne generovaný 96-bit IV a 128-bit authentication tag. AAD viaže ciphertext na
+formát `TAXIDO/mobile-refresh/v1`. Súbor má verziu, IV a ciphertext/tag. Zašifrovaný payload obsahuje
+iba refresh token, refresh expiráciu a recovery stav READY/ROTATING/LOGOUT_PENDING.
+AccountId, e-mail, role, password ani access sa doň neukladajú.
+
+App-private `noBackupFilesDir/refresh.v1`, Android `AtomicFile`, explicitný fd sync a readback po
+finishWrite. Nový credential aj READY recovery stav sa nahradia jedným zápisom. Pred každým refresh
+HTTP musí byť dokončený samostatný durable ROTATING zápis. Chybné ciphertext/tag, chýbajúci alebo
+invalidovaný kľúč znamenajú zmazanie lokálneho credentialu a nový login; nikdy plaintext fallback.
+Poškodený súbor má bounded read. Plain byte buffers sa po použití nulujú, JVM String nezaručuje
+okamžitú fyzickú zeroizáciu. Hardware backing/StrongBox sa nepredpokladá a nevyžaduje bez device dôkazu.
+
+| Zlyhanie / pád | Trvalý výsledok | Recovery |
+|---|---|---|
+| Pred markerom, bez odoslania HTTP | READY | Starý token sa ešte smie použiť pri ďalšom explicitnom bootstrap |
+| Zápis markeru zlyhá | Predchádzajúci READY, HTTP sa neposlal | Session sa lokálne uzavrie; žiadny spotrebovaný token sa nereplayoval |
+| Marker dokončený, proces padne pred/po odoslaní | ROTATING | Nový login; žiadne hádanie serverového commitu |
+| Server commitne, response sa stratí/reset/timeout | ROTATING | SESSION_EXPIRED; žiadny retry starého tokenu |
+| Neplatný refresh success DTO | ROTATING | Rovnaký fail-closed výsledok |
+| Nový token doručený, atomic replacement zlyhá | ROTATING | Nový login po reštarte |
+| Nový token + READY uložené, proces padne pred `/me` | Nový READY | Nová rotácia a skutočné `/me`, nikdy stará identita |
+| Nové `/me` odmietne credential / zmení roly | Bez chráneného starého state | Expired alebo nový overený epoch |
+| ROTATING načítané po reštarte | Marker sa vymaže | Login bez refresh HTTP |
+
+## Pravdivý logout
+
+Logout najprv posunie epoch, zahodí pamäťový access/identity a zruší staré requesty. Pod mutexom uloží
+LOGOUT_PENDING a pošle refresh-only logout. Tento serverový variant funguje aj pri expirovanom access;
+nikdy sa nekombinujú dve credentials. Pri 204 vymaže storage a ukáže potvrdené serverové odhlásenie.
+Pri 401 storage zmaže, ale UI presne hovorí, že server credential už neakceptuje. Network/503/429
+zostávajú nepotvrdené; credential môže slúžiť iba na explicitný logout retry, vrátane po reštarte.
+
+„Vymazať iba lokálne prihlásenie“ zmaže credential bez tvrdenia o serverovej revokácii. Ak zlyhá
+pending-marker zápis, klient sa pokúsi credential odstrániť, aby po reštarte neobnovil READY session;
+pri takej storage chybe nemusí byť retry credential dostupný. Úplná porucha zápisu aj mazania
+filesystemu nie je potvrdená revokácia. UI ostáva skryté a hlási nepotvrdený výsledok.
+Po nepotvrdenom logout nie je dovolený ďalší login, kým používateľ nedokončí retry alebo výslovné
+lokálne zabudnutie. Logout nevytvára žiadny nový auth endpoint či migráciu.

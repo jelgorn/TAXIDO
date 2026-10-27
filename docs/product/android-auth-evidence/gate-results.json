@@ -1,0 +1,95 @@
+{
+  "date": "2026-10-27",
+  "timezone": "Europe/Bratislava",
+  "baseline": "a3104f9e61157c9a8cc8932a52912736ea45ec73",
+  "branch": "dev",
+  "android": {
+    "debugAssemble": "PASS",
+    "unsignedReleaseAssemble": "PASS",
+    "lint": {
+      "status": "PASS",
+      "warnings": 2,
+      "errors": 0
+    },
+    "jvm": [
+      {
+        "failures": 0,
+        "tests": 18,
+        "suite": "eu.taxido.mobile.AuthRepositoryTest",
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "failures": 0,
+        "tests": 5,
+        "suite": "eu.taxido.mobile.EncryptedSessionStoreTest",
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "failures": 0,
+        "tests": 10,
+        "suite": "eu.taxido.mobile.MobileHttpApiTest",
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "device": {
+      "device": "emulator-5554",
+      "normalProcessDeath": "PASS",
+      "pendingLogoutProcessDeath": "PASS",
+      "secretLogScan": "PASS",
+      "logoutRetry": "PASS",
+      "realKeystore": "PASS",
+      "uncertainRotationProcessDeath": "PASS",
+      "instrumentation": "PASS",
+      "hardwareBackedPhysicalDevice": "NEOVERENÉ",
+      "api": 37
+    },
+    "wrapperJarSha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "gradleDistributionSha256": "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14",
+    "releaseManifestAndNetworkPolicy": "PASS",
+    "backupExclusionAudit": "PASS",
+    "unsafeBodiesAreOneShot": "PASS: 503 Retry-After 0 cannot replay refresh or business mutations"
+  },
+  "backend": {
+    "finalRegression": {
+      "command": "sh mvnw -B -ntp verify",
+      "status": "PASS",
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 1894
+    },
+    "baselineRegression": {
+      "status": "PASS",
+      "tests": 1893
+    },
+    "isolatedMobileHttp": {
+      "status": "PASS",
+      "tests": 1
+    }
+  },
+  "web": {
+    "lint": "PASS",
+    "browser": {
+      "status": "PASS",
+      "tests": 314,
+      "kind": "mock HTTP browser contracts"
+    },
+    "build": "PASS",
+    "npm": "10.9.0",
+    "unit": {
+      "status": "PASS",
+      "tests": 560
+    },
+    "typecheck": "PASS",
+    "node": "24.22.1"
+  },
+  "limitations": [
+    "No physical Android device or hardware backing evidence",
+    "No OEM backup/transfer restore or physical TalkBack gate",
+    "Uncertain rotation device recovery uses a test-injected durable marker; response loss is separately tested on JVM",
+    "No production origin, signing, deployment or background delivery approval"
+  ]
+}
