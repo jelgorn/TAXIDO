@@ -14,7 +14,7 @@ and administrative abort. This is not approval for production taxi operations.
 |---|---|
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
 | `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
-| `mobile/android/` | Kotlin/Compose I20 auth foundation; MOBILE bearer, Keystore refresh and recovery |
+| `mobile/android/` | Existing **Driver Android** Kotlin/Compose I20–I22 app: bearer auth, GPS, offers, active ride and lifecycle recovery |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -58,13 +58,23 @@ automatic dispatch orchestration. These capabilities have separate evidence and 
 they do not approve a production pilot. CASH does not imply PAID; payment processing and mobile
 background delivery are not implemented.
 
-I20 adds an Android authentication client with login, server-authoritative `/me`, serialized refresh,
-crash recovery and truthful logout. It does not yet include driver offers, GPS or active rides.
-See the [Android foundation](docs/product/android-foundation.md),
-[authentication contract](docs/product/android-authentication.md) and
-[current verification evidence](docs/product/android-auth-evidence/README.md).
-The [frontend roadmap](docs/product/frontend-mvp-roadmap.md) and
-[automatic dispatch operations](docs/product/automatic-dispatch-operations.md) describe later stages.
+Android I20–I22 now implement secure bearer auth, driver profile/vehicle/presence, opt-in foreground GPS,
+automatic AD03 dispatch offers, explicit accept/decline and ARRIVE/START/COMPLETE with durable
+post-commit response-loss recovery. The dedicated Android emulator/Spring/PostgreSQL gate verifies
+the full automatic ride workflow; physical GPS, background notifications, OEM behavior and production
+provider/signing gates remain unverified. See [I22 implementation](docs/product/android-driver-active-ride.md)
+and [I22 evidence](docs/product/android-driver-active-ride-evidence/README.md).
+
+**Mobile product decision (27 October 2026):** Driver and Customer are separate products, each targeting
+Android and iOS (four distinct distributed applications). The existing `mobile/android/` remains the Driver
+Android codebase; it must not become a permanent combined CUSTOMER/DRIVER APK. Future shared Kotlin
+Multiplatform API/DTO/recovery modules are incremental and require independent Android/iOS parity gates;
+Compose Multiplatform UI on iOS remains subject to a Mac/Xcode proof of concept.
+Next milestones prioritize secure push/device delivery, Android foreground/background location policies,
+**integrated in-app driver navigation**, and a controlled Customer web + Driver Android demo, before building
+a separate Customer Android app or later iOS products. See [mobile product architecture](docs/product/mobile-product-architecture.md),
+[frontend roadmap](docs/product/frontend-mvp-roadmap.md), and
+[automatic dispatch operations](docs/product/automatic-dispatch-operations.md).
 
 For web development use Node 24 and the committed npm lockfile. From `web/`, run `npm ci`,
 `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` and `npm run test:browser`.
