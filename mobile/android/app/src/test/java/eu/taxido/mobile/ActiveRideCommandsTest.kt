@@ -1,0 +1,113 @@
+package eu.taxido.mobile
+
+import eu.taxido.mobile.core.network.*
+import eu.taxido.mobile.feature.driver.DriverRepository
+import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.RideStatus
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+
+class ActiveRideCommandsTest {
+    private val f = DriverFixtures; private val r = RideFixtures
+    private suspend fun repository(status: String = "ASSIGNED"): Pair<DriverRepository, DriverFixtures.Api> = f.repository().also {
+        it.second.hasActive = true; it.second.activeBody = r.ride(status)
+    }
+    @Test fun networkReadRetriesOnceWhileWritesAndChangedSessionsCannotReplay() = runTest {
+        val (repo, api) = repository("IN_PROGRESS"); var reads = 0
+        api.onRequest = { if (it.method == "GET" && ++reads == 1) throw AuthException(Failure.NETWORK) }
+        assertNotNull(repo.ride(f.driver)); assertEquals(2, reads)
+        api.mutateFailure = Failure.NETWORK
+        try { repo.complete(r.intent()); fail() } catch (e: AuthException) { assertEquals(Failure.NETWORK, e.failure) }
+        assertEquals(1, api.calls.count { it.method == "POST" })
+        val (changed, other) = repository()
+        other.onRequest = { changed.auth.logout(); throw AuthException(Failure.NETWORK) }
+        try { changed.ride(f.driver); fail() } catch (e: AuthException) { assertEquals(Failure.STALE, e.failure) }
+        assertEquals(1, other.calls.size)
+    }
+    @Test fun allCommandsPersistOriginalIntentBeforeEmptyPostAndValidateReceipt() = runTest {
+        for ((operation, status) in listOf(DriverOperation.ARRIVE to "ASSIGNED", DriverOperation.START to "ARRIVED", DriverOperation.COMPLETE to "IN_PROGRESS")) {
+            val (repo, api) = repository(status); val store = DriverFixtures.Store(); val intent = r.intent(operation)
+            api.lifecycleBody = when (operation) { DriverOperation.ARRIVE -> r.ride("ARRIVED"); DriverOperation.START -> r.ride("IN_PROGRESS"); else -> r.completion() }
+            api.onMutation = { assertEquals(intent, store.value) }
+            val result = DriverCommands(store).execute(repo, intent)
+            val post = api.calls.single { it.method == "POST" }
+            assertEquals("/api/v1/drivers/me/bookings/${f.booking}/${operation.name.lowercase()}", post.path)
+            assertNull(post.body); assertNull(result.pending); assertNull(store.value)
+            if (operation == DriverOperation.COMPLETE) assertEquals(f.booking, result.completion!!.bookingId)
+            else assertNotNull(result.ride)
+        }
+    }
+    @Test fun arriveAndStartLostResponsesOnlyReadCurrentServerStateWithoutPostReplay() = runTest {
+        for ((operation, before, after) in listOf(Triple(DriverOperation.ARRIVE, "ASSIGNED", "ARRIVED"), Triple(DriverOperation.START, "ARRIVED", "IN_PROGRESS"))) {
+            val (repo, api) = repository(before); val store = DriverFixtures.Store()
+            api.onMutation = { api.activeBody = r.ride(after) }; api.mutateFailure = Failure.NETWORK
+            val result = DriverCommands(store).execute(repo, r.intent(operation))
+            assertEquals(RideStatus.valueOf(after), result.ride!!.status); assertNull(result.completion); assertNull(store.value)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        }
+    }
+    @Test fun arriveAtLaterPhaseIsResolvedByReadWithoutInvalidReplay() = runTest {
+        val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store().apply { value = r.intent(DriverOperation.ARRIVE) }
+        val result = DriverCommands(store).execute(repo, store.value!!, retryOriginal = true)
+        assertNull(result.pending); assertEquals(RideStatus.IN_PROGRESS, result.ride!!.status)
+        assertTrue(api.calls.all { it.method == "GET" })
+    }
+    @Test fun completeLossWith404OrNewBookingNeverConfirmsCompletion() = runTest {
+        for (hasB in listOf(false, true)) {
+            val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store()
+            api.onMutation = { api.hasActive = hasB; api.activeBody = r.ride(booking = r.nextBooking) }; api.mutateFailure = Failure.NETWORK
+            val result = DriverCommands(store).execute(repo, r.intent())
+            assertEquals(r.intent(), result.pending); assertEquals(r.intent(), store.value); assertNull(result.completion)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        }
+    }
+    @Test fun processDeathReadRestoreThenOriginalCompleteAReplayPreservesB() = runTest {
+        val (repo, api) = repository(); api.activeBody = r.ride(booking = r.nextBooking)
+        val store = DriverFixtures.Store().apply { value = r.intent() }; val restarted = DriverCommands(store)
+        val restored = restarted.restore(repo)
+        assertEquals(r.intent(), restored.pending); assertEquals(r.nextBooking, restored.ride!!.bookingId)
+        assertNull(restored.completion); assertTrue(api.calls.all { it.method == "GET" })
+        assertEquals(r.intent(), restarted.execute(repo, f.intent()).pending)
+        api.lifecycleBody = r.completion()
+        val result = restarted.execute(repo, r.intent(), retryOriginal = true)
+        assertEquals(f.booking, result.completion!!.bookingId); assertNull(store.value)
+        assertEquals(r.ride(booking = r.nextBooking), api.activeBody)
+        assertEquals("/api/v1/drivers/me/bookings/${f.booking}/complete", api.calls.single { it.method == "POST" }.path)
+    }
+    @Test fun malformedCompletionCannotClearPendingAndPriorUncertaintySurvives409() = runTest {
+        val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store(); val commands = DriverCommands(store)
+        api.lifecycleBody = r.completion().replace("\"completed\":true", "\"completed\":false")
+        val result = commands.execute(repo, r.intent())
+        assertEquals(r.intent(), result.pending); assertNull(result.completion)
+        api.mutateFailure = Failure.CONFLICT
+        assertEquals(r.intent(), commands.execute(repo, r.intent(), retryOriginal = true).pending)
+        assertEquals(r.intent(), store.value)
+    }
+    @Test fun singleLockRejectsAcceptWhileCompleteIsInFlightAndBlocksReplacementAfterLoss() = runTest {
+        val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store(); val commands = DriverCommands(store)
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+        api.onMutation = { entered.complete(Unit); release.await() }; api.mutateFailure = Failure.NETWORK
+        val task = async { commands.execute(repo, r.intent()) }; entered.await()
+        try { commands.execute(repo, f.intent()); fail() } catch (e: AuthException) { assertEquals(Failure.CONFLICT, e.failure) }
+        release.complete(Unit); task.await()
+        for (op in DriverOperation.entries) assertEquals(r.intent(), commands.execute(repo, if (op.isLifecycle) r.intent(op, r.nextBooking) else f.intent(op)).pending)
+        assertEquals(1, api.calls.count { it.method == "POST" })
+    }
+    @Test fun storageFailurePreventsLifecycleHttpAndCanceledCommandKeepsIntent() = runTest {
+        val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store().apply { fail = true }
+        try { DriverCommands(store).execute(repo, r.intent()); fail() } catch (e: AuthException) { assertEquals(Failure.STORAGE, e.failure) }
+        assertTrue(api.calls.isEmpty()); store.fail = false
+        val entered = CompletableDeferred<Unit>(); api.onMutation = { entered.complete(Unit); awaitCancellation() }
+        val task = launch { DriverCommands(store).execute(repo, r.intent()) }; entered.await(); task.cancelAndJoin()
+        assertEquals(r.intent(), store.value)
+    }
+    @Test fun logoutRejectsEvenAnUncancelableOldSuccessWithoutClearingOriginalIntent() = runTest {
+        val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store()
+        val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+        api.lifecycleBody = r.completion(); api.onMutation = { withContext(NonCancellable) { entered.complete(Unit); release.await() } }
+        val task = async { try { DriverCommands(store).execute(repo, r.intent()); fail() } catch (e: AuthException) { assertEquals(Failure.STALE, e.failure) } }
+        entered.await(); repo.auth.logout(); release.complete(Unit); task.await(); assertEquals(r.intent(), store.value)
+    }
+}

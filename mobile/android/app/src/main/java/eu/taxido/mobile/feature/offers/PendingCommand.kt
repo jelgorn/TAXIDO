@@ -11,12 +11,17 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.json.*
 
-enum class DriverOperation { PRESENCE, ACCEPT, DECLINE }
+enum class DriverOperation { PRESENCE, ACCEPT, DECLINE, ARRIVE, START, COMPLETE;
+    val isLifecycle: Boolean get() = this == ARRIVE || this == START || this == COMPLETE
+}
 data class PendingCommand(val accountId: UUID, val driverId: UUID, val operation: DriverOperation, val createdAt: Instant,
     val offerId: UUID? = null, val bookingId: UUID? = null, val vehicleId: UUID? = null, val online: Boolean? = null) {
     init {
-        require(if (operation == DriverOperation.PRESENCE) online != null && offerId == null && bookingId == null && vehicleId == null
-            else online == null && offerId != null && bookingId != null && vehicleId != null)
+        require(when (operation) {
+            DriverOperation.PRESENCE -> online != null && offerId == null && bookingId == null && vehicleId == null
+            DriverOperation.ACCEPT, DriverOperation.DECLINE -> online == null && offerId != null && bookingId != null && vehicleId != null
+            DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE -> online == null && offerId == null && bookingId != null && vehicleId != null
+        })
     }
 }
 interface PendingCommandStore {

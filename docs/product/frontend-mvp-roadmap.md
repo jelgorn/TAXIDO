@@ -356,13 +356,20 @@ command recovery. [Operations/GPS](android-driver-operations.md), [ponuky/recove
 
 ### I22 — Android driver aktívna jazda a recovery
 
+**Stav 27. 10. 2026:** Implementované nad I21 a existujúcim backend lifecycle: presné stops,
+korelovaný in-memory customer contact, potvrdené ARRIVE/START/COMPLETE, jeden command mutex
+a spätne kompatibilný encrypted v1 pending. Skutočný post-commit response loss, active 404,
+nová B a process death sú pokryté Android/Spring gate. [Implementácia](android-driver-active-ride.md),
+[finálne výsledky a reprodukcia](android-driver-active-ride-evidence/README.md). Fyzický GPS,
+hardware-backed Keystore a background delivery zostávajú samostatné produkčné gates.
+
 - **Priorita / fáza:** P0 / M3.
 - **Cieľ a scope:** Route body + oprávnené pickup info, arrive/start/complete, návrat po process death, completion response. Prezentačné legacy komponenty len po oddelení singletonov/DB.
-- **Dotknuté časti:** mobile/android/features/active-ride.
+- **Dotknuté časti:** mobile/android/app: feature/ride a existujúce feature/driver, feature/offers.
 - **Závislosti:** I21, I15, existujúce A26–A29.
 - **Acceptance criteria:** Po reštarte app vychádza z GET active, nie saved status; zákaz neplatných/cudzích mutácií; retry complete pre rovnaký booking; offline stav nespúšťa queue business príkazov.
 - **Testy:** ViewModel/Compose tests, procesná obnova, response-loss, revoked session/suspend, capacity reuse cez reálny backend HTTP; accessibility font scale.
-- **Branch:** `codex/android-driver-active-ride`.
+- **Realizácia:** existujúci `dev`, bez novej vetvy/worktree/PR a bez spúšťania GitHub Actions.
 
 ### I23 — Android customer registrácia, verifikácia a profil
 

@@ -8,6 +8,7 @@ import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.core.location.LocationReceipt
 import eu.taxido.mobile.core.location.LocationSample
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.*
 import java.time.Duration
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -23,7 +24,12 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     }
     private suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null): String {
         checkSession()
-        val value = auth.request(method, path, body, query, epoch)
+        val value = try { auth.request(method, path, body, query, epoch) }
+        catch (error: AuthException) {
+            if (method != "GET" || error.failure != Failure.NETWORK) throw error
+            checkSession()
+            auth.request(method, path, body, query, epoch)
+        }
         checkSession()
         return value
     }
@@ -33,6 +39,16 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     suspend fun vehicles() = DriverJson.vehicles(request("GET", "$root/vehicles"))
     suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
     suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
+    suspend fun ride(driverId: UUID): ActiveRide? = absent { ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId) }
+    suspend fun contact(snapshot: ActiveRide): CustomerContact = ActiveRideJson.contact(request("GET", "$root/active-booking/customer-contact"), snapshot)
+    suspend fun rideCommand(intent: PendingCommand): ActiveRide {
+        require(intent.operation == DriverOperation.ARRIVE || intent.operation == DriverOperation.START)
+        return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}"), intent.driverId, intent)
+    }
+    suspend fun complete(intent: PendingCommand): CompletionView {
+        require(intent.operation == DriverOperation.COMPLETE)
+        return ActiveRideJson.completion(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/complete"), intent)
+    }
     suspend fun offers(page: Int, size: Int = 20) = DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size)
     suspend fun offer(id: UUID) = DriverJson.offer(request("GET", "$root/offers/$id"), id)
     suspend fun presence(intent: PendingCommand): DriverView = DriverJson.driver(request("PATCH", "$root/presence",

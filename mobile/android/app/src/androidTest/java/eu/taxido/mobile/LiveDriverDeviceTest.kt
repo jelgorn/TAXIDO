@@ -104,7 +104,7 @@ class LiveDriverDeviceTest {
         assertEquals(UUID.fromString(acceptedOffer), pendingStore.load()!!.offerId)
         control(c, "/recover"); click("Overiť pôvodný výsledok čítaním")
         waitText("Server potvrdil ASSIGNED"); assertNull(pendingStore.load()); control(c, "/assert-accepted")
-        click("Prejsť do priestoru I22"); waitText("Server potvrdil aktívnu jazdu", substring = true)
+        click("Zobraziť aktívnu jazdu"); waitText("Aktuálna jazda:", substring = true)
         compose.onNodeWithText("START").assertDoesNotExist()
         click("Dostupnosť"); waitText("Prejsť OFFLINE")
         compose.waitUntil(10000) { compose.onAllNodes(hasText("Prejsť OFFLINE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }

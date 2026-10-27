@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.core.security.*
 import eu.taxido.mobile.feature.offers.*
 import javax.crypto.KeyGenerator
+import javax.crypto.Cipher
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -44,5 +45,17 @@ class EncryptedCommandStoreTest {
         val commandBlob = Blob().apply { fail = true }; val commands = EncryptedCommandStore(commandBlob, Keys())
         try { commands.save(DriverFixtures.intent()); fail() } catch (e: AuthException) { assertEquals(Failure.STORAGE, e.failure) }
         assertArrayEquals(before, refreshBlob.bytes); assertEquals(saved.token, refresh.load()!!.token)
+    }
+    @Test fun legacyI21V1PayloadsDecryptWithoutMigrationOrDataLoss() {
+        val f = DriverFixtures
+        for (operation in listOf(DriverOperation.PRESENCE, DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+            val intent = f.intent(operation); val blob = Blob(); val keys = Keys()
+            // The exact I21 wire shape and envelope, independent of the new store's serializer.
+            val legacy = """{"accountId":"${f.account}","driverId":"${f.driver}","operation":"$operation","createdAt":"${f.time}","offerId":${if (operation == DriverOperation.PRESENCE) "null" else "\"${f.offer}\""},"bookingId":${if (operation == DriverOperation.PRESENCE) "null" else "\"${f.booking}\""},"vehicleId":${if (operation == DriverOperation.PRESENCE) "null" else "\"${f.vehicle}\""},"online":${if (operation == DriverOperation.PRESENCE) "false" else "null"}}"""
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, keys.get())
+            cipher.updateAAD("TAXIDO/driver-command/v1".toByteArray())
+            blob.bytes = byteArrayOf(1) + cipher.iv + cipher.doFinal(legacy.toByteArray()); val before = blob.bytes!!.copyOf()
+            assertEquals(intent, EncryptedCommandStore(blob, keys).load()); assertArrayEquals(before, blob.bytes)
+        }
     }
 }

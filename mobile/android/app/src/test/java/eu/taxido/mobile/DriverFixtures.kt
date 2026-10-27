@@ -26,7 +26,7 @@ object DriverFixtures {
     val acceptance = """{"bookingId":"$booking","acceptedOfferId":"$offer","status":"ASSIGNED","driverId":"$driver","vehicleId":"$vehicle","confirmedAt":"$time"}"""
     val active = """{"bookingId":"$booking","status":"ASSIGNED","arrivedAt":null,"startedAt":null,"driverId":"$driver","vehicleId":"$vehicle","stops":[]}"""
     fun intent(operation: DriverOperation = DriverOperation.ACCEPT) = PendingCommand(account, driver, operation, time,
-        if (operation == DriverOperation.PRESENCE) null else offer, if (operation == DriverOperation.PRESENCE) null else booking,
+        if (operation == DriverOperation.ACCEPT || operation == DriverOperation.DECLINE) offer else null, if (operation == DriverOperation.PRESENCE) null else booking,
         if (operation == DriverOperation.PRESENCE) null else vehicle, if (operation == DriverOperation.PRESENCE) false else null)
     class Store : PendingCommandStore {
         var value: PendingCommand? = null
@@ -49,6 +49,8 @@ object DriverFixtures {
         var status = "OFFERED"
         var hasActive = false
         var activeBody = active
+        var contactBody: String? = null
+        var lifecycleBody = "{}"
         var failure: Failure? = null
         var mutateFailure: Failure? = null
         var onRequest: (suspend (Call) -> Unit)? = null
@@ -76,6 +78,8 @@ object DriverFixtures {
                 path.endsWith("/vehicles") -> assignments
                 path.endsWith("/active-vehicle") -> car
                 path.endsWith("/active-booking") -> if (hasActive) activeBody else throw AuthException(Failure.NOT_FOUND)
+                path.endsWith("/customer-contact") -> contactBody ?: throw AuthException(Failure.NOT_FOUND)
+                path.contains("/bookings/") -> lifecycleBody
                 path.endsWith("/accept") -> acceptance
                 path.endsWith("/decline") -> offer("DECLINED")
                 path.endsWith("/offers") -> page(query!!.page, query.size, status)

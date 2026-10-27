@@ -113,7 +113,7 @@ Pri priamom štandardnom emulátore je možný explicitný debug origin `http://
 Nevystavujte PostgreSQL/Mailpit ani testovací HTTP backend mimo loopbacku. Produkčné credentials
 sa v tejto fixture nikdy nepoužívajú. Fyzické zariadenie a jeho TLS/Keystore zostávajú samostatný gate.
 
-App nemá location ani background permissions, cookies, CSRF, JDBC, analytics alebo crash-report SDK.
+Pôvodný I20 app nemal location ani background permissions, cookies, CSRF, JDBC, analytics alebo crash-report SDK.
 Auth response bodies a Authorization sa nelogujú. Backup je vypnutý; obe backup XML explicitne
 vylučujú cloud/device transfer dáta a refresh súbor navyše býva v `noBackupFilesDir`.
 
@@ -122,3 +122,19 @@ odstráňte iba jej disposable kontajnery a ignorovaný manifest, vymažte dáta
 zrušte `adb reverse`. Manifest, APK, logy, signing material ani `local.properties` necommitujte.
 Pri podozrení na únik zahoďte celú disposable fixture a vytvorte nové účty/secrets. Produkčné secrets
 nepatria do Android buildu; serverová výmena/revokácia prebieha existujúcim backendovým runbookom.
+
+## Aktuálna architektúra po I21/I22
+
+I21 pridalo iba foreground fine/coarse location permission a jediného platformového GPS ownera;
+žiadne background location permission ani foreground service. I22 rozširuje existujúci driver
+ViewModel/repository a Compose ACTIVE sekciu o presné stops, korelovaný in-memory kontakt a
+ARRIVE/START/COMPLETE. Všetky requesty stále používajú I20 AuthRepository/MobileHttpApi.
+Žiadny ďalší app modul, DI framework, auth manager ani command manager nepribudol.
+
+Jediný foreground read cyklus ruší kontakt a starú fulfillment freshness pred novým overením;
+session epoch aj generation guard bránia zverejneniu neskorých response. PAUSE/STOP/odchod z ACTIVE
+a zrušenie ViewModelu odpoja citlivý obsah. Kontakt a presné stops sa nepersistujú.
+Existujúci Keystore/AtomicFile v1 command store je spätne kompatibilne rozšírený o lifecycle intents
+bez PII. Bootstrap a process-death obnova robia iba reads; neistý COMPLETE vyžaduje explicitný
+pôvodný replay a validný CompletionView. [I22 kontrakty](android-driver-active-ride.md) a
+[reprodukovateľný device/Spring gate](android-driver-active-ride-evidence/README.md).

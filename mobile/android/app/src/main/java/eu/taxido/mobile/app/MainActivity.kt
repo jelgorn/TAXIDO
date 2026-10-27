@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
                             val state by model.state.collectAsStateWithLifecycle()
                             DisposableEffect(model) {
                                 val observer = LifecycleEventObserver { _, event ->
-                                    if (event == Lifecycle.Event.ON_START) model.revalidate()
+                                    if (event == Lifecycle.Event.ON_RESUME) model.revalidate()
                                 }
                                 lifecycle.addObserver(observer)
                                 onDispose { lifecycle.removeObserver(observer) }
