@@ -7,7 +7,8 @@ import eu.taxido.backend.dispatch.application.MatchableDriverLocations;
 
 /** MD02 isolated V26 fixture. Reuses real HTTP provisioning, AD03 scheduler and local MD01 provider. */
 final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
-    int markedUploads;
+    volatile int markedUploads;
+    volatile java.time.Instant markedAt=java.time.Instant.EPOCH;
     AndroidShiftDeviceFixture(int apiPort,int controlPort) throws Exception {super(apiPort,controlPort);}
     private boolean fresh() {
         return env.sql.queryForObject("""
@@ -26,9 +27,13 @@ final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
                 yield Map.of("uploads",locationUploads.get(),"fresh",fresh(),"matchable",matchable(),
                     "currentRecords",count("driver_current_location","driver_id=?",driver.id()));
             }
-            case "/shift/mark" -> {markedUploads=locationUploads.get();yield Map.of("uploads",markedUploads);}
+            case "/shift/mark" -> {markedUploads=locationUploads.get();markedAt=java.time.Instant.now();yield Map.of("uploads",markedUploads);}
             case "/shift/locked-fresh" -> {
                 require(locationUploads.get()>markedUploads && fresh() && matchable());
+                require(env.sql.queryForObject("""
+                    SELECT count(*) FROM taxido.driver_current_location
+                    WHERE driver_id=? AND observed_at>? AND received_at>?
+                    """,Integer.class,driver.id(),java.sql.Timestamp.from(markedAt),java.sql.Timestamp.from(markedAt))==1);
                 require(count("driver_current_location","driver_id=?",driver.id())==1);
                 evidence.put("lockedScreenNewHttpReceiptFreshSingleRecord","PASS");yield Map.of("verified",true,"uploads",locationUploads.get());
             }

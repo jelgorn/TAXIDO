@@ -36,7 +36,7 @@ Publikačný SHA a push sú v Git histórii a záverečnom reporte.
 
 Machine-readable výsledky sú v [gate-results.json](gate-results.json), súbory v [changed-files.txt](changed-files.txt).
 Finálny MD02 Full gate trval približne 5 min vrátane host UI setupu/rebootu. Samotný hlavný E2E
-test trval 114,858 s; locked interval pred novým serverovým assertion bol 12 s, Doze úsek 12 s
+test so sprísnenou post-keyguard timestamp hranicou trval 115,048 s; locked interval pred novým serverovým assertion bol 12 s, Doze úsek 12 s
 a STOP→expiry čakanie 31 s. Sú to skutočné krátke testy, nie 15-minútové battery merania.
 Reboot nezachová logcat buffer; privacy scan preto spojí pre-reboot aj post-reboot logy.
 Pôvodné priame API26–36/OEM testy sa nepredstierajú API37 emulátorom.
@@ -60,7 +60,9 @@ Hlavný MD02 scenár overuje:
 1. Login, backendom potvrdený APPROVED profil/vozidlo/ONLINE, vedomý START a location FGS notification.
 2. Activity recreate zachová rovnaký owner. HOME + KEYCODE_SLEEP; PowerManager.isInteractive=false
    a KeyguardManager.isKeyguardLocked=true sú povinné assertions.
-3. Po 12 s zamknutia pribudne nový serverový upload. SQL overí freshness oboch timestamps, accuracy,
+3. Až po potvrdení screen-off/keyguard sa na serveri vytvorí časová hranica a counter baseline.
+   Po 12 s zamknutia musí pribudnúť upload s **observedAt aj receivedAt po tejto hranici**.
+   SQL overí freshness oboch timestamps, accuracy,
    jeden current record a skutočnú MatchableDriverLocations projekciu.
 4. CUSTOMER CASH booking počas zamknutia → SYSTEM OFFERED/atomic push event → local FCM acceptance.
    Žiadny autoaccept. Po odomknutí test otvorí viditeľnú aplikáciu a vyvolá skutočný notification PendingIntent;

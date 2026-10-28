@@ -91,17 +91,17 @@
       "liveFirebase": false
     },
     "host": {
-      "permissionRevoke": "PASS",
-      "logs": "PASS",
       "api": 37,
-      "taskManagerStop": "PASS",
-      "status": "PASS",
-      "physicalOEM": "NEOVERENE",
-      "liveFirebase": "NEOVERENE",
-      "reboot": "PASS",
       "mainTests": 1,
+      "reboot": "PASS",
+      "taskManagerStop": "PASS",
       "abruptKill": "PASS",
-      "processDeath": "PASS"
+      "logs": "PASS",
+      "processDeath": "PASS",
+      "liveFirebase": "NEOVERENE",
+      "physicalOEM": "NEOVERENE",
+      "permissionRevoke": "PASS",
+      "status": "PASS"
     },
     "server": {
       "schedulerOfferAtomicOutboxProviderContract": "PASS",
@@ -110,12 +110,13 @@
       "androidArriveStartCompleteNoAutoRestart": "PASS",
       "stopNoFurtherPutNaturalExpiryNoSystemOffer": "PASS"
     },
-    "mainSeconds": 114.858,
+    "mainSeconds": 115.048,
     "expiryWaitSeconds": 31,
     "dozeDelayedUploadLease": "PASS - JVM",
     "dozeSeconds": 12,
     "lockedSeconds": 12,
-    "foregroundExternalRideConsent": "PASS - JVM + I22"
+    "foregroundExternalRideConsent": "PASS - JVM + I22",
+    "postKeyguardObservedAndReceivedFence": "PASS"
   },
   "regressions": {
     "md01": {
@@ -217,5 +218,6 @@
     "SystemUI drawer tap fixture unreliable; MD02 uses visible app plus actual notification PendingIntent",
     "Initial backend verify: 1901 tests, 5 NoClassDefFoundError after concurrent test compilation; final verify: 1909 PASS",
     "First I22 follow-up UI timeout with accepted server/contact state; fresh final Full passed unchanged assertions"
-  ]
+  ],
+  "implementationCommit": "5c8d228ab88700f4b0422f4332f8501cf5e70f7a"
 }

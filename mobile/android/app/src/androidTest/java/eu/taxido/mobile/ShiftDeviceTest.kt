@@ -94,9 +94,10 @@ class ShiftDeviceTest {
         compose.activityRule.scenario.recreate(); text("Môj profil"); assertSame(owner, shift.location)
         assertTrue(shift.state.value.active)
         privacy.stage = "md02-locked-new-receipt"
-        control(c, "/shift/mark"); shell("input keyevent 3"); shell("input keyevent 223"); delay(1500)
+        shell("input keyevent 3"); shell("input keyevent 223"); delay(1500)
         assertFalse(context.getSystemService(PowerManager::class.java).isInteractive)
         assertTrue(context.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+        control(c, "/shift/mark") // Fence only after the screen and keyguard assertions above.
         delay(12000); control(c, "/shift/locked-fresh")
         privacy.stage = "md02-locked-ad03-provider-contract"
         val json = control(c, "/push/book").getJSONObject("payload")
