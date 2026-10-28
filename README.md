@@ -20,7 +20,7 @@ and administrative abort. This is not approval for production taxi operations.
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
 | `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
 | `mobile/driver-android/` | **Driver Android** Kotlin/Compose I20–I22, MD01 push, MD02 shift and MN01 Google navigation adapter |
-| `mobile/customer-android/` | **Customer Android** I23 Kotlin/Compose, bearer registration/verification/login and server-owned profile |
+| `mobile/customer-android/` | **Customer Android** I23 auth/profile + I24 Maps/Places, route builder and server-owned quotes |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -99,7 +99,7 @@ the existing Driver Android (`mobile/driver-android/`) and a new Customer Androi
 Both use the same Java/Spring REST API, with separate app IDs, session stores, roles and distribution.
 **KMP and all iOS work are ON HOLD** until the Android apps and their real-device/live-provider/release
 readiness gates are complete; do not add KMP modules or downgrade AGP for iOS.
-I23 implements Customer Android authentication/profile; next delivery slices: I24 maps/route/quote,
+I23 implements Customer Android authentication/profile; I24 adds maps/route/quote;
 I25 booking/status/history/cancel/recovery, then cross-app Android E2E and A-READY. D2B remains independently
 BLOCKED pending approved staging hosting, Google/Firebase/SMTP credentials and live opt-in.
 See [mobile product architecture](docs/product/mobile-product-architecture.md),
@@ -149,5 +149,21 @@ See [directory migration](docs/product/android-app-directory-migration.md),
 [Customer build and E2E](docs/product/android-customer-foundation.md),
 [authentication/security](docs/product/android-customer-authentication.md),
 [profile contract](docs/product/android-customer-profile.md) and [new I23 evidence](docs/product/android-customer-evidence/README.md).
-Customer has no Driver GPS/FCM/Navigation dependencies. Maps/route/quote belong to I24, booking/history to I25.
+Customer has no Driver GPS/FCM/Navigation dependencies. Booking/history belong to I25.
 KMP/iOS remain out of scope; D2B/D2-LIVE remains BLOCKED.
+
+## I24 Customer route builder and quotes
+
+Customer now has an auth-first, three-step pickup/VIA/dropoff → category → server quote flow.
+Google Maps SDK20.1.0, Maps Compose9.0.1 and Places(New)6.0.2 are real Customer dependencies,
+with independent restricted keys and explicit default-off opt-in. No key means NOT_CONFIGURED;
+only debug diagnostics and test-source adapters supply synthetic points. One-shot foreground
+location has no background service, tracking or upload. The client validates account/route/category
+echo and exact decimal server prices; edits invalidate quotes and mutation responses never auto-retry.
+I24 never creates a booking. Live Google and D2B gates remain separate from local technical evidence.
+
+See [route/UX architecture](docs/product/android-customer-route-builder.md),
+[Google configuration/licensing](docs/product/android-customer-google-maps.md),
+[Places/session billing](docs/product/android-customer-places.md),
+[quote contract](docs/product/android-customer-quotes.md) and
+[tests, real Spring/PostgreSQL evidence and limits](docs/product/android-customer-route-evidence/README.md).

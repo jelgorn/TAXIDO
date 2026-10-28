@@ -13,6 +13,11 @@ fun endpoint(name: String): String {
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
+fun googleKey(variant: String): String {
+    val value = local.getProperty("taxido.$variant.google.key", "").trim()
+    require(value.isEmpty() || value.matches(Regex("[A-Za-z0-9_-]{20,200}"))) { "Invalid Customer Google key" }
+    return if (local.getProperty("taxido.$variant.google.enabled", "false") == "true") value else ""
+}
 
 android {
     namespace = "eu.taxido.customer"
@@ -30,9 +35,13 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+            buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("debug")}\"")
+            manifestPlaceholders["customerGoogleKey"] = googleKey("debug")
         }
         release {
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
+            buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("release")}\"")
+            manifestPlaceholders["customerGoogleKey"] = googleKey("release")
             // Unsigned: Customer production signing is configured independently outside Git.
             isMinifyEnabled = false
         }
@@ -49,6 +58,10 @@ buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 dependencyLocking { lockAllConfigurations() }
 
 dependencies {
+    implementation(libs.android.core)
+    implementation(libs.maps.compose)
+    implementation(libs.maps)
+    implementation(libs.places)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

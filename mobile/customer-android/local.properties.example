@@ -4,3 +4,8 @@ sdk.dir=C:/Android/Sdk
 taxido.debug.baseUrl=http://127.0.0.1:18140
 # Configure a separately approved HTTPS origin before a usable release.
 taxido.release.baseUrl=
+# Independent Customer Android restricted keys; explicit opt-in, no Driver/server fallback.
+taxido.debug.google.enabled=false
+taxido.debug.google.key=
+taxido.release.google.enabled=false
+taxido.release.google.key=

@@ -50,6 +50,8 @@ import eu.taxido.customer.feature.home.HomeScreen
 import eu.taxido.customer.feature.profile.ProfileScreen
 import eu.taxido.customer.feature.profile.ProfileViewModel
 import eu.taxido.customer.feature.profile.ProfileState
+import eu.taxido.customer.feature.route.RouteViewModel
+import eu.taxido.customer.feature.route.RouteScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,11 +64,13 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
                 AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
+                RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location)
                 else -> error("Unknown ViewModel")
             } as T
         })
         val model = provider?.get(AccountViewModel::class.java)
         val profiles = provider?.get(ProfileViewModel::class.java)
+        val route = provider?.get(RouteViewModel::class.java)
         setContent {
             CustomerTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -82,6 +86,8 @@ class MainActivity : ComponentActivity() {
                                 val state by model.session.collectAsStateWithLifecycle()
                                 val form by model.form.collectAsStateWithLifecycle()
                                 val profile by profiles.state.collectAsStateWithLifecycle()
+                                var showProfile by rememberSaveable(state.epoch) { mutableStateOf(false) }
+                                var showRoute by rememberSaveable(state.epoch) { mutableStateOf(false) }
                                 DisposableEffect(model) {
                                     val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) model.revalidate() }
                                     lifecycle.addObserver(observer)
@@ -94,12 +100,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                     SessionStatus.AUTHENTICATED -> key(state.epoch) {
                                         val ownedProfile = if (profile.epoch == state.epoch) profile else ProfileState()
-                                        var showProfile by rememberSaveable { mutableStateOf(false) }
-                                        BackHandler(showProfile) { showProfile = false }
-                                        if (showProfile) {
+                                        BackHandler(showProfile || showRoute) { showProfile = false; showRoute = false }
+                                        if (showRoute && route != null) {
+                                            RouteScreen(route, graph.map) { showRoute = false }
+                                        } else if (showProfile) {
                                             ProfileScreen(ownedProfile, profiles)
                                             TextButton({ showProfile = false }) { Text("Späť na úvod") }
-                                        } else HomeScreen(requireNotNull(state.identity), ownedProfile) { showProfile = true }
+                                        } else HomeScreen(requireNotNull(state.identity), ownedProfile, { showProfile = true }, { showRoute = true })
                                         TextButton(model::logout) { Text("Odhlásiť sa") }
                                     }
                                     SessionStatus.ROLE_DENIED -> {

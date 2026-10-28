@@ -403,7 +403,7 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 - **Závislosti:** I23, I11, stabilný web M1 kontrakt.
 - **Acceptance criteria:** Rovnaké field/stop limity ako web; server quote je jediná cena; stale address/quote sa nepoužije, geolocation deny má manuálnu alternatívu.
 - **Testy:** DTO/quote tests, geocoding empty/429/timeout, Compose stops/confirmation a out-of-order requests.
-- **Realizácia:** plánované na existujúcom `dev`, samostatná Customer Android aplikácia.
+- **Realizácia:** implementované na existujúcom `dev`, samostatná Customer Android aplikácia. Auth-first trojkrokový flow; Maps20.1.0/Compose9.0.1/Places(New)6.0.2 sú skutočné závislosti s default-off konfiguráciou. [Route builder](android-customer-route-builder.md), [quotes](android-customer-quotes.md), [aktuálne testy a live limity](android-customer-route-evidence/README.md). Bez booking, Driver zmien, KMP/iOS a bez live provider PASS odvodeného z fake testov.
 
 ### I25 — Android customer booking, stav a zrušenie
 

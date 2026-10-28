@@ -7,6 +7,10 @@ import eu.taxido.customer.core.network.MobileHttpApi
 import eu.taxido.customer.core.security.androidSessionStore
 import eu.taxido.customer.feature.authentication.AccountRepository
 import eu.taxido.customer.feature.profile.ProfileRepository
+import eu.taxido.customer.feature.quote.QuoteRepository
+import eu.taxido.customer.feature.places.GooglePlacesProvider
+import eu.taxido.customer.core.location.AndroidCustomerLocationProvider
+import eu.taxido.customer.core.maps.GoogleCustomerMapAdapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +23,11 @@ class CustomerApplication : Application() {
         private set
     var profiles: ProfileRepository? = null
         private set
+    var quotes: QuoteRepository? = null
+        private set
+    val places by lazy { GooglePlacesProvider(this, BuildConfig.GOOGLE_KEY) }
+    val location by lazy { AndroidCustomerLocationProvider(this) }
+    val map by lazy { GoogleCustomerMapAdapter(BuildConfig.GOOGLE_KEY.isNotEmpty()) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +36,7 @@ class CustomerApplication : Application() {
         auth = AuthRepository(api, androidSessionStore(this)).also {
             accounts = AccountRepository(api)
             profiles = ProfileRepository(it)
+            quotes = QuoteRepository(it)
             scope.launch { it.bootstrap() }
         }
     }

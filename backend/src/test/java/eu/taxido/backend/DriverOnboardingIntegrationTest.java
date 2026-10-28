@@ -552,7 +552,8 @@ class DriverOnboardingIntegrationTest {
         migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=?",admin.id());
         assertThat(request("POST",VEHICLES,vehicleBody("KE456CD"),null,jar.get(policy.csrfCookieName()),jar).statusCode()).isEqualTo(403);
         migration.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",admin.id());
-        migration.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?",admin.id());
+        // The HTTP-created session uses the application clock; keep this revocation independent of DB clock skew.
+        migration.update("UPDATE taxido.identity_session SET revoked_at=created_at WHERE account_id=?",admin.id());
         assertThat(request("POST",VEHICLES,vehicleBody("KE456CD"),null,jar.get(policy.csrfCookieName()),jar).statusCode()).isEqualTo(401);
     }
 

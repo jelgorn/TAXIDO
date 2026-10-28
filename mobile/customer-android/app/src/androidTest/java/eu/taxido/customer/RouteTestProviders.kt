@@ -1,0 +1,72 @@
+package eu.taxido.customer
+
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import eu.taxido.customer.core.maps.CustomerMapAdapter
+import eu.taxido.customer.core.location.*
+import eu.taxido.customer.core.model.*
+import eu.taxido.customer.core.network.*
+import eu.taxido.customer.core.security.*
+import eu.taxido.customer.feature.places.*
+import eu.taxido.customer.feature.route.*
+import java.time.Instant
+import java.util.UUID
+import kotlinx.serialization.json.*
+
+internal fun syntheticPoint(lat: String = "48.1", lon: String = "17.1") = RoutePoint(requireNotNull(Coordinates.parse(lat, lon)), "Syntetický testovací bod")
+internal class RouteTestStore : SessionStore {
+    private var stored: StoredRefresh? = null
+    override fun load() = stored
+    override fun save(value: StoredRefresh) { stored = value }
+    override fun clear() { stored = null }
+}
+internal class FakeMapProvider : CustomerMapAdapter {
+    override val configured = true
+    @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {
+        Text("TEST ADAPTER · mapa nie je Google")
+        TextButton({ point(syntheticPoint(if (target == "pickup") "48.1" else "48.2", if (target == "pickup") "17.1" else "17.2")) }) { Text("Test mapa: potvrdiť bod") }
+    }
+}
+internal class DeviceFakePlacesProvider : PlaceSearchProvider {
+    override val configured = true
+    private class Session : PlaceSession
+    override fun session(): PlaceSession = Session()
+    override suspend fun predictions(query: String, session: PlaceSession) = listOf(PlaceSuggestion("test-only", "Syntetická adresa · test adapter"))
+    override suspend fun details(suggestion: PlaceSuggestion, session: PlaceSession) = syntheticPoint()
+}
+internal class DeviceFakeLocationProvider : CustomerLocationProvider {
+    override suspend fun current() = LocationFix(syntheticPoint().coordinates, true, 500f, 0)
+}
+internal class RouteDeviceApi : AuthApi {
+    var identity = Identity(UUID.fromString("23e4567e-e89b-12d3-a456-426614174000"), "synthetic@example.test", setOf(Role.CUSTOMER))
+    var posts = 0
+    var loss = false
+    var ttl = 300L
+    var delayMillis = 0L
+    var sessionRejected = false
+    override suspend fun login(email: String, password: String, epoch: Long) = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
+    override suspend fun refresh(token: String, epoch: Long): Tokens {
+        if (sessionRejected) throw AuthException(Failure.UNAUTHORIZED)
+        return login("", "", epoch)
+    }
+    override suspend fun me(access: String, epoch: Long): Identity {
+        if (sessionRejected) throw AuthException(Failure.UNAUTHORIZED)
+        return identity
+    }
+    override suspend fun logout(refresh: String, epoch: Long) { }
+    override fun cancelBefore(epoch: Long) { }
+    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
+        check(path == "/api/v1/quotes" && method == "POST")
+        posts++; kotlinx.coroutines.delay(delayMillis)
+        if (loss) throw AuthException(Failure.NETWORK)
+        val input = Json.parseToJsonElement(requireNotNull(body)).jsonObject
+        val route = buildJsonObject { for (name in listOf("pickup", "dropoff", "stops")) put(name, input.getValue(name)) }
+        val now = Instant.now()
+        return """{"quoteId":"43e4567e-e89b-12d3-a456-426614174000","ownerAccountId":"${identity.accountId}",
+        "route":{"request":$route,"distanceMeters":2000,"durationSeconds":120,"pickupRegionCode":"TEST","pickupMunicipalityCode":"TEST_CITY","dropoffMunicipalityCode":"TEST_CITY","provider":"test_only"},
+        "tariff":{"id":"53e4567e-e89b-12d3-a456-426614174000","serviceType":"TAXI","vehicleCategory":${input.getValue("vehicleCategory")},"currency":"EUR","algorithm":"LEGACY_KM_MIN_V1","vatPercent":23},"currency":"EUR",
+        "breakdown":{"entryFeeNet":0,"fixedFeeNet":0,"timeChargeNet":0,"surchargeNet":0,"perKmNetUsed":1,"outsideRateApplied":false,"distanceChargeNet":2,"minimumAdjustmentNet":0,"vatPercent":23,"netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
+        "createdAt":"$now","expiresAt":"${now.plusSeconds(ttl)}"}"""
+    }
+}

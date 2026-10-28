@@ -16,7 +16,7 @@ import eu.taxido.customer.core.ui.Title
 import eu.taxido.customer.feature.profile.ProfileState
 
 @Composable
-fun HomeScreen(identity: Identity, profile: ProfileState, openProfile: () -> Unit) {
+fun HomeScreen(identity: Identity, profile: ProfileState, openProfile: () -> Unit, openRoute: () -> Unit = {}) {
     Title("Vaše cestovanie")
     Text("Prihlásený účet", style = MaterialTheme.typography.labelLarge)
     Text(identity.email, style = MaterialTheme.typography.bodyLarge)
@@ -28,6 +28,6 @@ fun HomeScreen(identity: Identity, profile: ProfileState, openProfile: () -> Uni
             Button(openProfile) { Text(if (profile.profile == null) "Doplniť profil" else "Môj profil") }
         }
     }
-    Text("Jazdy pripravujeme", style = MaterialTheme.typography.titleLarge)
-    Text("Mapy a výber trasy pribudnú v I24. Objednávanie a história jázd pribudnú v I25.")
+    Button(openRoute, Modifier.fillMaxWidth()) { Text("Kam cestujete?") }
+    Text("Pripravte trasu a získajte cenovú ponuku. Ponuka jazdu neobjedná; objednávanie zatiaľ nie je dostupné.")
 }

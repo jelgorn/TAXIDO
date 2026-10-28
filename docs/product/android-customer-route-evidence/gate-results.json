@@ -1,0 +1,146 @@
+{
+  "date": "2026-10-28",
+  "baseline": "0227d282130e1aa5d88ec5e8164ebc678f3ee8bf",
+  "I24_TECH": "PASS",
+  "customer": {
+    "debug": "PASS",
+    "unsignedRelease": "PASS",
+    "lint": "PASS",
+    "jvm": {
+      "tests": 79,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "originalI23JvmPreserved": 50,
+    "api": 37,
+    "viewportDp": 384,
+    "i23UiTests": 5,
+    "i24UiTests": 5,
+    "i23RealSpringE2e": "PASS",
+    "routeRealSpringE2e": {
+      "realSpring": true,
+      "serverPricing": true,
+      "quoteLossNoRetry": true,
+      "accountSwitch": true,
+      "invalidRoute": true,
+      "rotation": true,
+      "processIdBefore": 4055,
+      "processIdAfter": 4157,
+      "processDeath": true,
+      "bookingPosts": 0,
+      "quotePosts": 6,
+      "status": "PASS"
+    },
+    "sql": {
+      "quoteRows": 3,
+      "quotePosts": 6,
+      "liveProviderCalls": 0,
+      "runtimeTaxidoApp": true,
+      "bookingPosts": 0,
+      "flywayV1ThroughV26": true
+    }
+  },
+  "driver": {
+    "sourceChanged": false,
+    "debug": "PASS",
+    "unsignedRelease": "PASS",
+    "lint": "PASS",
+    "jvm": {
+      "tests": 139,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "api37UiSecurityTests": 20,
+    "I20": "PASS",
+    "I21": "PASS",
+    "I22": "PASS",
+    "I22Fixture": "AndroidShiftRideRecoveryFixture",
+    "I22PrepareTests": 7,
+    "I22RecoveryTests": 1,
+    "MD01": {
+      "status": "PASS",
+      "logs": "PASS",
+      "processDeath": "PASS",
+      "liveFirebase": "NEOVERENE",
+      "recoveryTests": 1,
+      "mainTests": 1,
+      "uiTests": 1
+    },
+    "MD02": {
+      "liveFirebase": "NEOVERENE",
+      "logs": "PASS",
+      "reboot": "PASS",
+      "taskManagerStop": "PASS",
+      "permissionRevoke": "PASS",
+      "abruptKill": "PASS",
+      "processDeath": "PASS",
+      "mainTests": 1,
+      "api": 37,
+      "status": "PASS",
+      "physicalOEM": "NEOVERENE"
+    },
+    "MN01": "PASS"
+  },
+  "D1": {
+    "status": "PASS",
+    "clients": "Real React + Driver Android + Spring/PostgreSQL",
+    "providerMode": "Loopback Routes/Matrix/FCM and test-only navigation adapter"
+  },
+  "backend": {
+    "command": "sh mvnw -B -ntp verify",
+    "status": "PASS",
+    "tests": 1913,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "multiJvmTests": 4,
+    "initialRunFailures": 2,
+    "secondRunErrors": 1,
+    "fixtureClockFix": "DriverOnboarding cookie revocation uses created_at, with unchanged 401 assertion and DB constraint",
+    "finalRun": "Serial; emulator/browser/fixtures stopped"
+  },
+  "web": {
+    "sourceChanged": false,
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "unitTests": 560,
+    "browserTests": 314,
+    "build": "PASS"
+  },
+  "D2A": {
+    "offlineUnitTests": 21,
+    "localPostgresTlsGrants": "PASS",
+    "missingConfiguration": "BLOCKED"
+  },
+  "googleSdks": {
+    "maps": "20.1.0",
+    "compose": "9.0.1",
+    "placesNew": "6.0.2",
+    "realApkDependencies": true,
+    "liveCalls": 0,
+    "mapsInitialized": "BLOCKED",
+    "tilesRendered": "BLOCKED",
+    "autocomplete": "BLOCKED",
+    "placeDetails": "BLOCKED",
+    "androidRestrictions": "BLOCKED",
+    "serverLiveRoutes": "BLOCKED",
+    "billingSkuObserved": "UNVERIFIED"
+  },
+  "D2B": "BLOCKED",
+  "physicalOEM": "UNVERIFIED",
+  "physicalTalkBackIme": "UNVERIFIED",
+  "bookingPostsFromI24": 0,
+  "newBranches": 0,
+  "worktrees": 0,
+  "pullRequests": 0,
+  "githubActionsStarted": 0,
+  "artifactSha256": {
+    "mobile/customer-android/app/build/outputs/apk/debug/app-debug.apk": "759860468e5e7a6cd4cb3294fda89d8d40c5b99c1a965f879fb244da671d5ee9",
+    "mobile/customer-android/app/build/outputs/apk/release/app-release-unsigned.apk": "f18423e96d803914fbe9dbf1bda28322fb77ab204c193d335a05e4587b06fa4b",
+    "docs/product/android-customer-route-evidence/quote-light-384dp.png": "abdc191f735f9bc1cf888a41ac6baeec2c85059e5c8a6d5d763a32f35d0def9f",
+    "docs/product/android-customer-route-evidence/route-dark200-384dp.png": "24513daa0a66f198f04acc33bd649ef058169cf287208e136a89269b6fdc0e2d"
+  },
+  "developmentFailures": "See README.md; original failures retained, assertions and timeouts unchanged."
+}

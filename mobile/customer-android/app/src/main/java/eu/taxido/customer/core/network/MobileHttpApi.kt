@@ -43,8 +43,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         send("POST", "/api/v1/auth/logout", AuthJson.body("refreshToken" to refresh), null, epoch, setOf(204))
     }
     override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
-        require(path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
-        return send(method, path, body, access, epoch, if (method == "POST") setOf(200, 201) else setOf(200))
+        val quote = path == "/api/v1/quotes" && method == "POST" ||
+            path.matches(Regex("/api/v1/quotes/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) && method == "GET"
+        require(quote || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
+        return send(method, path, body, access, epoch, if (quote && method == "POST") setOf(201) else if (method == "POST") setOf(200, 201) else setOf(200))
     }
     override suspend fun register(email: String, password: String, epoch: Long) {
         accepted(send("POST", "/api/v1/auth/register", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(202)))
@@ -120,12 +122,16 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
 
     private fun read(response: Response, expected: Set<Int>): String {
         if (!response.isSuccessful) {
-            // Only the documented onboarding code crosses the error boundary; never server text.
-            val code = if (response.code == 404 && response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } == true) try {
+            // Only allowlisted machine codes cross this boundary; never server text.
+            val code = if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } == true) try {
                 val source = response.body.source()
                 if (response.body.contentLength() > 65536 || source.request(65537)) null
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
-                    ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content == "CUSTOMER_NOT_FOUND" }?.content
+                    ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
+                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTING_OUTSIDE_COVERAGE",
+                        "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
+                        "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
+                        "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND") }?.content
             } catch (_: Exception) { null } else null
             throw AuthException(when (response.code) {
             400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN

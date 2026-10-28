@@ -1,6 +1,6 @@
 # TAXIDO — Android-first produktová architektúra a produktový plán
 
-**Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly a I23 Customer Android foundation a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
+**Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly vrátane I23 Customer foundation a I24 route/quote a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
 
 ## Aktuálna záväzná priorita — najprv kompletný Android produkt
 
@@ -69,7 +69,7 @@ zostávajú blokované; lokálne buildy ani fake guidance nie sú live provider 
 backend/                 # Java 21 / Spring Boot, PostgreSQL/Flyway V1–V26
 web/                     # React CUSTOMER + DRIVER + interný ADMIN
 mobile/driver-android/   # Driver Android APK: I20 auth, I21 operations, I22 ride, MD01 push, MD02 shift
-mobile/customer-android/ # I23 samostatná Customer Android APK: bearer auth/profil
+mobile/customer-android/ # I23 bearer auth/profil + I24 mapa/Places/trasa/server quote
 docs/product/            # ADR, roadmap a immutable historické evidence
 ```
 
@@ -93,7 +93,7 @@ I23 schvaľuje fyzický presun Driver projektu do `mobile/driver-android` s vlas
 | **MN01** | P0 | Implementovaný **Google Navigation SDK 8.0.0** adaptér a Driver UI (PICKUP → VIA → DROPOFF), serverové I22 potvrdenia, foreground-only cleanup a bezpečný NOT_CONFIGURED. [Implementácia](android-driver-navigation.md), [presné gates](android-navigation-evidence/README.md). Live Google staging/key/billing a physical smoke zostávajú NEOVERENÉ. **Pred škálovaním povinné Google vs Mapbox v3 TCO/quality rozhodnutie**, [otvorené Issue #14](https://github.com/jelgorn/TAXIDO/issues/14) | I22/MD02; live PoC až so schválenou konfiguráciou |
 | **D1** | P0 | [D1-TECH](d1-integrated-demo.md): Customer browser + Driver emulator + AD03/outbox/I22/MN01 a DB invarianty. [D1-LIVE a PILOT](d1-pilot-gates.md): samostatné Google/Firebase, physical/OEM, distribučné a prevádzkové schválenia | MD01, MD02, MN01; oddelené tri verdikty |
 | **I23** | P0 | Implementovaná samostatná Customer APK, registrácia/verifikácia/bearer session/reset/profil; [foundation](android-customer-foundation.md), [aktuálne gates](android-customer-evidence/README.md). Driver presunutý bez zmeny identity | Stabilné existujúce Identity/Customer API |
-| **I24** | P0 | Customer Android: mapový výber, pickup/VIA/dropoff, adresy, kategória, serverový quote a validácia; bez lokálneho cenového výpočtu | I23 + existujúce Pricing/Quotes API |
+| **I24** | P0 | Implementovaný auth-first trojkrokový Customer flow, Google Maps20.1.0/Compose9.0.1/Places(New)6.0.2, 0–8 VIA, presný serverový quote s epoch/revision koreláciou. Bez booking a lokálnej ceny. [Architektúra](android-customer-route-builder.md), [aktuálne gates a limity](android-customer-route-evidence/README.md); live Google ostáva samostatný BLOCKED gate | I23 + existujúce Pricing/Quotes API |
 | **I25** | P0 | Customer Android: CASH booking, idempotency/recovery, SEARCHING/ASSIGNED/history/cancel a cross-device stav; bez duplicity booking | I24 + existujúce Bookings API |
 | **I26** | P1, rozhodnutie o scope | Customer-visible tracking/notification UX a prípadné customer push; až po autorizovanom privacy/read API rozhodnutí, nie priamy prístup k AD01 lokácii | I25 + privacy/retention ADR |
 | **A-READY** | P0 pre hotový Android produkt | **Obe Android APK** na jednom staging API, fyzické zariadenia, živé Routes/Matrix, Navigation, Firebase, stabilita, accessibility, bezpečný release, end-to-end customer→driver→customer | I23–I25 + D2B schválené externé gates |
