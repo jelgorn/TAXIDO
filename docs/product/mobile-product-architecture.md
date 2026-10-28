@@ -35,6 +35,14 @@ dôkazom customer browsera v tom istom toku; túto medzeru pokrýva nový D1 cro
 
 **Mimo prvého D1 scope:** Customer Android/iOS, Driver iOS, kartové platby, promo, ratings, chat, komplexné fleet UI a vlastný navigačný engine. CASH nie je dôkaz PAID, vystavenia dokladu ani účtovného uzavretia. Komerčný pilot vyžaduje samostatné prevádzkové, právne, tarifné, payment/cash dokumentačné a distribučné rozhodnutia.
 
+Aktualizácia D2 28. 10. 2026: [staging architektúra a deployment](d2-staging-architecture.md),
+[konfiguračný/IAM kontrakt](d2-provider-configuration.md), [live brány](d2-live-validation.md)
+a [nové lokálne dôkazy](d2-evidence/README.md). D2A pripravuje izolovaný default-off staging;
+D2B vyžaduje skutočný Google/Firebase, HTTPS/SMTP a fyzický/OEM dôkaz s explicitným opt-in.
+Debug staging používa existujúce `eu.taxido.mobile.debug`; produkčný release input zostáva oddelený.
+Nepridáva sa nová mobilná funkcia, KMP modul, provider adaptér ani migration. D1-LIVE a COMMERCIAL PILOT
+zostávajú blokované; lokálne buildy ani fake guidance nie sú live provider PASS.
+
 ## 3. Technologický smer: Kotlin + Kotlin Multiplatform
 
 Existujúci **Driver Android Kotlin + Jetpack Compose** (I20/I21/I22) sa **neprepisuje**.

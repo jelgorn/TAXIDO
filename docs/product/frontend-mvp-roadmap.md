@@ -465,6 +465,16 @@ Po vytvorení a overení týchto dokumentov práca končí. Ďalšia implementá
 
 ## Automatický dispatch — samostatné etapy AD01–AD03
 
+### D2 — staging pripravenosť a živé provider brány
+
+28. 10. 2026: nad úspešným D1-TECH sa pripravuje samostatný staging deployment, offline preflight,
+secret/IAM matica a kontrolovaný rollout existujúcich AD03/MD01/MD02/MN01. [Architektúra/runbook](d2-staging-architecture.md),
+[konfigurácia](d2-provider-configuration.md), [live checklist](d2-live-validation.md),
+[náklady](d2-cost-controls.md), [aktuálne dôkazy](d2-evidence/README.md).
+D2A nevyžaduje platené volania; D2B ostáva BLOCKED bez schválených Google/Firebase, TLS/SMTP,
+fyzického/OEM testu a explicitného opt-in. Customer web a I22 sa znovu neimplementujú.
+Issue #14 zostáva otvorené pre neskorší TCO; D2 nemigruje navigačného providera.
+
 ### D1 — spoločný produktový integračný gate
 
 Aktualizácia 28. 10. 2026: [D1 runbook](d1-integrated-demo.md) spája existujúci CUSTOMER React browser

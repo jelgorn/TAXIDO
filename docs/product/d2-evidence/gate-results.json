@@ -1,0 +1,252 @@
+{
+  "audit_date": "2026-10-28",
+  "timezone": "Europe/Bratislava",
+  "baseline": "0133c3b9f3bb9c84273c1fb446f454effc8dafdf",
+  "decisions": {
+    "D2A": "PREPARATION_COMPLETE",
+    "D2B": "BLOCKED",
+    "D1_TECH": "GO_SEPARATE_EXISTING_GATE",
+    "D1_LIVE": "BLOCKED",
+    "COMMERCIAL_PILOT": "NO_GO"
+  },
+  "preflight": {
+    "windows": {
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "linux": {
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "synthetic_configuration": {
+      "result": "VALID_OFFLINE",
+      "checks": 30,
+      "real_staging": false
+    },
+    "missing_configuration": {
+      "result": "BLOCKED",
+      "exit_code": 2
+    },
+    "no_provider_calls": true
+  },
+  "spring_binding": {
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "local_db": {
+    "status": "PASS",
+    "postgres": "17.11-alpine",
+    "tls": "verify-full",
+    "migrations": 26,
+    "runtime_sql": "PASS",
+    "unsafe_create_privilege_rejected": true,
+    "staging_connection": false
+  },
+  "nginx": {
+    "syntax": "PASS",
+    "image_digest": "nginx@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236",
+    "network": "none",
+    "published_ports": 0,
+    "certificate": "synthetic_local",
+    "staging_tls": "UNVERIFIED"
+  },
+  "backend_first_full_verify": {
+    "status": "PASS",
+    "tests": 1911,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed": "15:52",
+    "finished": "2026-10-28T15:57:36+01:00"
+  },
+  "web": {
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "unit": {
+      "tests": 560,
+      "failures": 0,
+      "skipped": 0
+    },
+    "build": "PASS",
+    "full_mock_browser_suite": "NOT_RERUN_UNCHANGED_WEB",
+    "real_cross_client_browser": {
+      "tests": 1,
+      "status": "PASS",
+      "width": 390,
+      "external_requests": 0
+    }
+  },
+  "android": {
+    "assemble_debug": "PASS",
+    "assemble_release_unsigned": "PASS",
+    "assemble_test_apk": "PASS",
+    "lint": {
+      "errors": 0,
+      "existing_warnings": 2
+    },
+    "jvm": {
+      "tests": 139,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "ui": {
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "artifacts": {
+      "android_jvm": {
+        "tests": 139,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "debug_manifest": {
+        "package": "eu.taxido.mobile.debug",
+        "allowBackup": "false",
+        "usesCleartextTraffic": "false",
+        "navigationKeyEmpty": true
+      },
+      "debug_artifact": {
+        "bytes": 70827630,
+        "sha256": "653086310828f0d9d72454068a3dfab0c65b26ce91cc958f774e090ef718c81d",
+        "nativeNavigatorPresent": true,
+        "testClassesAbsent": true,
+        "licensesMatch": true
+      },
+      "release_manifest": {
+        "package": "eu.taxido.mobile",
+        "allowBackup": "false",
+        "usesCleartextTraffic": "false",
+        "navigationKeyEmpty": true
+      },
+      "release_artifact": {
+        "bytes": 64982402,
+        "sha256": "737c527cf72f2522dbceae61747c62189b9460a14a748660c7bf34f541f6df80",
+        "nativeNavigatorPresent": true,
+        "testClassesAbsent": true,
+        "licensesMatch": true
+      }
+    },
+    "physical_oem": "UNVERIFIED",
+    "original_local_properties_restored": true
+  },
+  "d1_cross_client_regression": {
+    "status": "PASS",
+    "count": 1,
+    "clients": "React and Android",
+    "backend": "Spring and PostgreSQL",
+    "real_scheduler_outbox_gps_i22": true,
+    "fcm": "LOCAL_CONTRACT_ONLY",
+    "navigation": "EXPLICIT_TEST_FAKE_ONLY",
+    "fake_route_requests": 2,
+    "fake_destinations": 3,
+    "live_provider_calls": 0
+  },
+  "live": {
+    "Routes": {
+      "status": "BLOCKED",
+      "executed_calls": 0
+    },
+    "Matrix": {
+      "status": "BLOCKED",
+      "executed_calls": 0
+    },
+    "Navigation": {
+      "status": "BLOCKED",
+      "executed_calls": 0
+    },
+    "FCM": {
+      "status": "BLOCKED",
+      "executed_calls": 0
+    },
+    "external_SMTP": {
+      "status": "BLOCKED",
+      "executed_calls": 0
+    }
+  },
+  "fcm_observation": {
+    "PROVIDER_ACCEPTED": 0,
+    "DEVICE_OBSERVED": 0
+  },
+  "live_transport": "BLOCKED_NO_APPROVED_HOST_DOMAIN_CERT",
+  "iam": "UNVERIFIED_NO_APPROVED_IDENTITY",
+  "billing_usage": "UNVERIFIED_NO_APPROVED_PROJECT_EXPORT",
+  "additional_blocker": "First ADMIN bootstrap only supports explicit local databases; approved staging provisioning/restore required",
+  "integrity": {
+    "protected_files_unchanged": 287,
+    "changed_files_scanned": 23,
+    "credential_signature_hits": 0,
+    "scope": "changed/new tracked candidates only; not a full historical secret audit"
+  },
+  "limitations": [
+    "No live opt-in or approved provider credentials",
+    "No cloud resources or billing commitments created",
+    "No physical/OEM 60-minute test",
+    "No external HTTPS/SMTP/backup restore proof",
+    "No provider PASS from mocks",
+    "Windows secret ACL requires independent verification"
+  ],
+  "git": {
+    "branch": "dev",
+    "new_branch": false,
+    "new_worktree": false,
+    "pull_request": false,
+    "github_actions": false,
+    "force_or_reset": false
+  },
+  "backend_repeated_full_verify": {
+    "status": "INFRASTRUCTURE_ERROR",
+    "tests": 1903,
+    "failures": 0,
+    "errors": 1,
+    "skipped": 0,
+    "elapsed": "17:33",
+    "finished": "2026-10-28T16:16:29+01:00",
+    "failed_suite": "GeographicDriverDiscoveryIntegrationTest",
+    "reason": "Docker container port publication not visible within Testcontainers startup timeout; no test body executed in this suite",
+    "raw_reports": "private ignored only; not published"
+  },
+  "backend_focused_recovery_verify": {
+    "status": "PASS",
+    "tests": 13,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "finished": "2026-10-28T16:17:38+01:00",
+    "elapsed_seconds": 15.005,
+    "suites": [
+      "GeographicDriverDiscoveryIntegrationTest",
+      "StagingConfigurationContractTest"
+    ],
+    "timeout_or_security_assertion_changes": false
+  },
+  "backend_latest_xml_union": {
+    "status": "PASS",
+    "reports": 63,
+    "tests": 1913,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "provenance": "Combined fresh reports from repeated full run and targeted recovery; not a single successful 1913-test full verify"
+  },
+  "backend_artifact": {
+    "sha256": "daf2095b43a31516182cae998771d5bb45c68222bbae7d29a7b95c1f6a4016c9",
+    "migrations": 26,
+    "test_classes_absent": true,
+    "runtime_sources_unchanged": true
+  },
+  "verification_window": {
+    "first_backend_start": "2026-10-28T15:41:55.686+01:00",
+    "final_review_utc": "2026-10-28T15:21:40.762356+00:00",
+    "live_test_window": null
+  }
+}

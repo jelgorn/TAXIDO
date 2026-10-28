@@ -124,6 +124,12 @@ Pre izolovaný D1-TECH nezostal otvorený P0/P1 blocker; nasledujúce blokery pa
 
 ## N. Git a odpovede
 
+Dodatok D2 28. 10. 2026: [staging príprava](d2-staging-architecture.md),
+[konkrétne live blockery](d2-live-validation.md) a [samostatná nová evidencia](d2-evidence/README.md).
+Historické D1 výsledky vyššie zostávajú nezmenené. D2A dopĺňa offline config/preflight a rollout;
+D1-L01 až L05 sa tým neuzatvárajú. Audit navyše identifikoval obmedzenie first-ADMIN provisioningu
+na lokálne DB. Nová staging DB potrebuje schválený postup. D1-LIVE aj COMMERCIAL PILOT zostávajú NO-GO.
+
 Bez novej vetvy/worktree/PR/Actions. Finálny commit a synchronizáciu `origin/dev` overí záverečný Git report;
 evidencia sa viaže na tento obsah stromu, nie na samoodkazujúci commit hash vo vlastnom súbore.
 

@@ -1,0 +1,9 @@
+window_start_utc,window_end_utc,project_pseudonym,service,sku,unit,max_expected,executed_calls,provider_accepted,device_observed,quota_metric,quota_value,budget_currency,budget_amount,approval_ref,billed_usage,actual_cost,status
+,,,Routes,Compute Routes Essentials,requests,1,0,,,UNCONFIGURED,,,,,,,BLOCKED
+,,,Matrix,Compute Route Matrix Pro,elements,6,0,,,UNCONFIGURED,,,,,,,BLOCKED
+,,,Navigation,Navigation Request,destinations,3,0,,,UNCONFIGURED,,,,,,,BLOCKED
+,,,FCM,FCM,sends,2,0,0,0,UNCONFIGURED,,,,,,,BLOCKED
+,,,Maps_Places,UNCONFIGURED,requests,0,0,,,UNCONFIGURED,,,,,,,DISABLED
+,,,PostgreSQL_VPS,QUOTE_REQUIRED,instance_hours,,,,,UNCONFIGURED,,,,,,,BLOCKED
+,,,SMTP,QUOTE_REQUIRED,send_attempts,3,0,,,UNCONFIGURED,,,,,,,BLOCKED
+,,,Monitoring_Storage,QUOTE_REQUIRED,ingest_storage,,,,,UNCONFIGURED,,,,,,,BLOCKED

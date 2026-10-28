@@ -1,0 +1,17 @@
+# Merge only these known keys into the ignored mobile/android/local.properties.
+# sdk.dir is machine-owned. Debug staging is a deployment of the existing debug variant.
+taxido.debug.baseUrl=
+taxido.debug.navigation.apiKey=
+taxido.debug.firebase.appId=
+taxido.debug.firebase.apiKey=
+taxido.debug.firebase.projectId=
+taxido.debug.firebase.senderId=
+taxido.debug.firebase.environment=staging
+# Separate production build input; never reuse debug credentials or endpoint here.
+taxido.release.baseUrl=
+taxido.release.navigation.apiKey=
+taxido.release.firebase.appId=
+taxido.release.firebase.apiKey=
+taxido.release.firebase.projectId=
+taxido.release.firebase.senderId=
+taxido.release.firebase.environment=production

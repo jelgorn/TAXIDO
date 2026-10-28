@@ -115,6 +115,17 @@ belong in the application. Current I20 checks and device limitations are in the 
 - [Stabilization audit](docs/migration/backend-stabilization-audit.md)
 - [Initial Git baseline audit](docs/migration/git-baseline-f08.md)
 
+## D2 staging preparation
+
+The [D2 staging architecture and deployment runbook](docs/product/d2-staging-architecture.md),
+[configuration/IAM contract](docs/product/d2-provider-configuration.md),
+[live validation gates](docs/product/d2-live-validation.md) and [cost controls](docs/product/d2-cost-controls.md)
+prepare an isolated environment with default-off workers. `ops/staging/preflight.py` validates configuration
+without provider calls; optional DB checks are read-only. [D2 evidence](docs/product/d2-evidence/README.md)
+records fresh local verification separately from live results. **D2-LIVE remains BLOCKED** until approved
+Google/Firebase, HTTPS/SMTP, physical/OEM testing and explicit live opt-in are available.
+No cloud deployment, provider migration or commercial pilot is authorized by local test success.
+
 ## Version control
 
 Repository: [jelgorn/TAXIDO](https://github.com/jelgorn/TAXIDO), default branch `main`.
