@@ -6,7 +6,7 @@ $output = Join-Path $repo '.cache/d1'
 New-Item -ItemType Directory -Force $output | Out-Null
 # Refuse inherited provider/DB configuration before starting any application.
 if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(TAXIDO_|SPRING_|GOOGLE_APPLICATION_CREDENTIALS$)' -and $_.Value }) { throw 'Use a clean process without inherited application/provider configuration' }
-$properties = Get-Content (Join-Path $repo 'mobile/android/local.properties')
+$properties = Get-Content (Join-Path $repo 'mobile/driver-android/local.properties')
 if (!($properties -contains 'taxido.debug.baseUrl=http://127.0.0.1:18130')) { throw 'Exact D1 loopback debug origin required' }
 if ($properties | Where-Object { $_ -match '^\s*taxido\.(debug|release)\.(navigation\.apiKey|firebase\.(appId|apiKey|projectId|senderId))\s*=\s*\S' }) { throw 'D1-TECH requires empty live Android provider configuration' }
 if ((& node --version) -notmatch '^v24\.') { throw 'Use the locked Node 24 runtime on PATH' }
@@ -35,7 +35,7 @@ try {
         if ($LASTEXITCODE) { throw 'D1 fixture compilation failed' }
     } finally { Pop-Location }
     # Build before publishing readiness, so the two UI clients have the full offer window.
-    & (Join-Path $repo 'mobile/android/gradlew.bat') -p (Join-Path $repo 'mobile/android') :app:assembleDebug :app:assembleDebugAndroidTest *> (Join-Path $output 'prebuild.log')
+    & (Join-Path $repo 'mobile/driver-android/gradlew.bat') -p (Join-Path $repo 'mobile/driver-android') :app:assembleDebug :app:assembleDebugAndroidTest *> (Join-Path $output 'prebuild.log')
     if ($LASTEXITCODE) { throw 'D1 Android assembly failed' }
     foreach ($name in @('device-fixture.json','server-results.json','customer-results.json','device-results.json','browser-results.json')) {
         $ownedFile=Join-Path $output $name
@@ -55,7 +55,7 @@ try {
     $browserArguments=@('node_modules/@playwright/test/cli.js','test','--config=playwright.d1.config.ts')
     if ($Headed) { $browserArguments+='--headed' }
     $browserProcess=Start-Process node -ArgumentList $browserArguments -WorkingDirectory (Join-Path $repo 'web') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $output 'browser.log') -RedirectStandardError (Join-Path $output 'browser-error.log')
-    & (Join-Path $repo 'mobile/android/scripts/Run-D1DeviceGate.ps1') -FixtureFile $manifest -Serial $Serial
+    & (Join-Path $repo 'mobile/driver-android/scripts/Run-D1DeviceGate.ps1') -FixtureFile $manifest -Serial $Serial
     if (!$browserProcess.WaitForExit(60000)) { throw 'D1 customer history verification timed out' }
     if ($browserProcess.ExitCode -ne 0) { throw 'D1 customer UI failed; inspect private logs' }
     foreach ($name in @('customer-results.json','device-results.json')) {

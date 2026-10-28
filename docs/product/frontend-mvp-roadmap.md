@@ -67,7 +67,7 @@ Foreground polling je prvý transport pre status, offers a active ride. Návrh p
 
 ### Android
 
-Nový projekt v existujúcom `mobile/android/`. Malý composition root, jeden HTTP transport s bearer intercept pravidlami a konkrétne serializované DTO; feature packages auth, profile, presence, offers, activeRide. Customer route/quote/booking pridávať v M4. Závislosti odovzdávať konštruktormi; veľký DI/framework/multimodule setup sa nezavádza bez skutočnej potreby.
+Nový projekt v existujúcom `mobile/driver-android/`. Malý composition root, jeden HTTP transport s bearer intercept pravidlami a konkrétne serializované DTO; feature packages auth, profile, presence, offers, activeRide. Customer route/quote/booking pridávať v M4. Závislosti odovzdávať konštruktormi; veľký DI/framework/multimodule setup sa nezavádza bez skutočnej potreby.
 
 Použiť malý Jetpack navigation graph; [Android Navigation](https://developer.android.com/guide/navigation) poskytuje graf/back stack a návraty. ViewModel drží immutable UI state cez StateFlow a prijíma používateľské udalosti; Compose číta lifecycle-aware stav a zobrazuje ho. Per-feature repository má zmysel iba tam, kde koordinuje fetch/cache/mutáciu — nevytvárať prázdne vrstvy ku každému endpointu. Malý draft UI stav môže zostať rememberSaveable/SavedStateHandle, autoritatívny booking/current vehicle sa po obnove načíta zo servera. Prístup k state hoistingu opisuje [Compose dokumentácia](https://developer.android.com/develop/ui/compose/state-hoisting).
 
@@ -332,8 +332,8 @@ Keystore AES-GCM, atomic rotation marker, session epoch, bezpečný GET-only rep
 [presné gates a device limity](android-auth-evidence/README.md). Fyzický hardware-backed Keystore nie je potvrdený.
 
 - **Priorita / fáza:** P0 / M3.
-- **Cieľ a scope:** Nový Kotlin Compose projekt v mobile/android, jeden HTTP adapter/DTO, auth navigácia, login/me/refresh/logout. Access token v pamäti, refresh ciphertext v app-private storage s Android Keystore kľúčom, bez hesla/DB secrets.
-- **Dotknuté časti:** mobile/android/app, lokálna build konfigurácia.
+- **Cieľ a scope:** Nový Kotlin Compose projekt v mobile/driver-android, jeden HTTP adapter/DTO, auth navigácia, login/me/refresh/logout. Access token v pamäti, refresh ciphertext v app-private storage s Android Keystore kľúčom, bez hesla/DB secrets.
+- **Dotknuté časti:** mobile/driver-android/app, lokálna build konfigurácia.
 - **Závislosti:** Stabilné A03–A06; M2 contract gate pred pilotom.
 - **Acceptance criteria:** Reštart obnoví session iba úspešným server refresh/me; tokeny nie sú v logoch/backup/BuildConfig; refresh je serializovaný a pri neistej rotácii vedie bezpečne k loginu; žiadne cookie transporty.
 - **Testy:** HTTP adapter contract, refresh rotation/error race, app restart/logout, screenshot/log secret kontrola, build/lint; Keystore device/instrumentation test.
@@ -348,7 +348,7 @@ command recovery. [Operations/GPS](android-driver-operations.md), [ponuky/recove
 
 - **Priorita / fáza:** P0 / M3.
 - **Cieľ a scope:** Malé profile/presence/offers ViewModels a Compose screens, assigned vehicle, foreground poll s lifecycle cancel/resume, accept/decline. Použiť tie isté Java DTO významy ako web.
-- **Dotknuté časti:** mobile/android/app: core/location, feature/driver, feature/offers a existujúca I20 HTTP hranica.
+- **Dotknuté časti:** mobile/driver-android/app: core/location, feature/driver, feature/offers a existujúca I20 HTTP hranica.
 - **Závislosti:** I20, I12, I14, AD01–AD03; kontrakty overené I19.
 - **Acceptance criteria:** Driver identita/online pochádza zo servera; accept/decline nevyrába nový stav lokálne; návrat do app načíta active aj offers. App jasne prizná, že background ponuky zatiaľ negarantuje.
 - **Testy:** ViewModel fake transport tests, Compose UI pending/empty/conflict, MockWebServer alebo ekvivalentný HTTP server, foreground/background reconnect; dva vodiči integration.
@@ -365,7 +365,7 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 - **Priorita / fáza:** P0 / M3.
 - **Cieľ a scope:** Route body + oprávnené pickup info, arrive/start/complete, návrat po process death, completion response. Prezentačné legacy komponenty len po oddelení singletonov/DB.
-- **Dotknuté časti:** mobile/android/app: feature/ride a existujúce feature/driver, feature/offers.
+- **Dotknuté časti:** mobile/driver-android/app: feature/ride a existujúce feature/driver, feature/offers.
 - **Závislosti:** I21, I15, existujúce A26–A29.
 - **Acceptance criteria:** Po reštarte app vychádza z GET active, nie saved status; zákaz neplatných/cudzích mutácií; retry complete pre rovnaký booking; offline stav nespúšťa queue business príkazov.
 - **Testy:** ViewModel/Compose tests, procesná obnova, response-loss, revoked session/suspend, capacity reuse cez reálny backend HTTP; accessibility font scale.
@@ -373,7 +373,7 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 ## Nové rozhodnutie po I22 — oddelené mobilné produkty (27. 10. 2026)
 
-**Aktuálna priorita (28. 10. 2026): dokončiť dve samostatné Android aplikácie — Driver a Customer.** iOS a KMP sú výslovne **ON HOLD** až do Android A-READY; nejde o závislosť I23–I25. Existujúci `mobile/android/` ostáva Driver Android implementáciou I20–I22/MD01/MD02/MN01; nemeníme applicationId. Samostatný Customer Android vznikne od I23. Spoločný backend a React web ostávajú.
+**Aktuálna priorita (28. 10. 2026): dokončiť dve samostatné Android aplikácie — Driver a Customer.** iOS a KMP sú výslovne **ON HOLD** až do Android A-READY; nejde o závislosť I23–I25. Existujúci `mobile/driver-android/` ostáva Driver Android implementáciou I20–I22/MD01/MD02/MN01; nemeníme applicationId. Samostatný Customer Android vznikne od I23. Spoločný backend a React web ostávajú.
 
 **Technologický smer teraz:** Kotlin + Jetpack Compose pre obe nezávislé Android aplikácie. Bez KMP modulu, iOS targetov, Compose Multiplatform či AGP úprav kvôli iOS. Zdieľajú backend API kontrakt, nie credentials/session; prípadný spoločný kód rozhodneme až po dokončení Androidu.
 
@@ -389,7 +389,7 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 - **Priorita / fáza:** P0 / Android Customer.
 - **Cieľ a scope:** **Nová samostatná Customer Android aplikácia s vlastným applicationId**, register/verify/login/refresh/logout/me a GET/POST/PATCH profil. Kotlin/Jetpack Compose bez KMP. Zachovať backend Identity kontrakt a server-derived CUSTOMER rolu, bez driver UI, GPS/FCM Driver flow či prenášania legacy MainApp/DatabaseHelper.
-- **Dotknuté časti:** nová samostatná `mobile/customer-android/` APK/Gradle build, bez zásahu do `mobile/android/` Driver app a bez vytvorenia `mobile/shared/` KMP.
+- **Dotknuté časti:** nová samostatná `mobile/customer-android/` APK/Gradle build, bez zásahu do `mobile/driver-android/` Driver app a bez vytvorenia `mobile/shared/` KMP.
 - **Závislosti:** existujúce Identity/Customer REST kontrakty a bezpečnostný audit I20; **KMP/iOS nie sú závislosť**.
 - **Acceptance criteria:** Overený token spracuje server; 404 profilu je onboarding, 401 session recovery; Customer app je CUSTOMER-only navigačný produkt a DRIVER operácie neodhaľuje; /me zostáva serverová autorita; citlivé tokeny sa neobnovujú zo saved UI state.
 - **Testy:** Compose formuláre a HTTP ownership, wrong/expired token, null PATCH omission, zmena účtu a restart.

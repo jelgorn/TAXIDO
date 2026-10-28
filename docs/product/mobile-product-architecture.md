@@ -22,7 +22,7 @@
 
 **Jeden existujúci Spring Boot modulárny monolit /api/v1** vlastní Identity, Customers, Drivers, Vehicles, Fleet, Pricing, Bookings, Dispatch, GPS eligibility, kapacitné rezervácie, stavový automat a audity. React customer web zostáva plnohodnotným webovým klientom a demo kanálom. Interný I16 ADMIN dispečing je diagnostika/fallback; AD03 automatický scheduler je cesta bežnej jazdy.
 
-**Nepridávať CUSTOMER funkcie do existujúcej Driver APK ako budúci spôsob rozdelenia.** DRIVER-only použitie existujúceho `mobile/android` je vedomý migračný stav; jeho generické `eu.taxido.mobile` application ID sa nesmie bez samostatného rozhodnutia a migračného testu potichu premenovať.
+**Nepridávať CUSTOMER funkcie do existujúcej Driver APK ako budúci spôsob rozdelenia.** DRIVER-only použitie existujúceho `mobile/driver-android` je vedomý migračný stav; jeho generické `eu.taxido.mobile` application ID sa nesmie bez samostatného rozhodnutia a migračného testu potichu premenovať.
 
 ## 2. Demo D1 vs produkt a produkčný pilot
 
@@ -68,20 +68,20 @@ zostávajú blokované; lokálne buildy ani fake guidance nie sú live provider 
 ```text
 backend/                 # Java 21 / Spring Boot, PostgreSQL/Flyway V1–V26
 web/                     # React CUSTOMER + DRIVER + interný ADMIN
-mobile/android/          # jediná Driver Android APK: I20 auth, I21 operations, I22 ride, MD01 push, MD02 shift
+mobile/driver-android/          # jediná Driver Android APK: I20 auth, I21 operations, I22 ride, MD01 push, MD02 shift
 docs/product/            # ADR, roadmap a immutable historické evidence
 ```
 
-**Navrhované logické usporiadanie pri postupnej implementácii** (NEVYTVÁRAŤ prázdne moduly ani nemeniť fyzické cesty v dokumentačnej etape):
+**I23 fyzické usporiadanie** (Customer implementácia až po Driver migration gate):
 
 ```text
 mobile/
-  android/               # EXISTUJÚCA Driver Android; stabilná cesta do schválenej migrácie
+  driver-android/        # EXISTUJÚCA Driver Android po I23 git mv; nezmenené applicationId
   customer-android/      # NAJBLIŽŠIE: samostatná Customer Android APK, vlastné applicationId
   # shared/, ios/ a shared-ui/ sa teraz NEVYTVÁRAJÚ; KMP/iOS odložené
 ```
 
-Nemeň fyzickú cestu `mobile/android` a nevytváraj prázdne KMP/iOS moduly. Driver a Customer potrebujú izolované procesy/účty, každá APK vlastnú app identitu a notification registration. Android aplikácie môžu zatiaľ mať nezávislé Gradle buildy; nevyžaduje sa BFF ani mikroservisy.
+I23 schvaľuje fyzický presun Driver projektu do `mobile/driver-android` s vlastným regresným gate; [mapovanie ciest](android-app-directory-migration.md). Nevytváraj prázdne KMP/iOS moduly. Driver a Customer potrebujú izolované procesy/účty, každá APK vlastnú app identitu a notification registration. Android aplikácie môžu zatiaľ mať nezávislé Gradle buildy; nevyžaduje sa BFF ani mikroservisy.
 
 ## 5. Nasledujúce kroky v bezpečnom poradí
 

@@ -1,4 +1,4 @@
-# Merge only these known keys into the ignored mobile/android/local.properties.
+# Merge only these known keys into the ignored mobile/driver-android/local.properties.
 # sdk.dir is machine-owned. Debug staging is a deployment of the existing debug variant.
 taxido.debug.baseUrl=
 taxido.debug.navigation.apiKey=

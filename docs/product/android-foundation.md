@@ -1,7 +1,7 @@
 # I20 — Android foundation
 
 27. 10. 2026, existujúci `dev`, východisko `a3104f9e61157c9a8cc8932a52912736ea45ec73`.
-Nový samostatný Kotlin/Compose projekt je v `mobile/android`. Backend production zdroje,
+Nový samostatný Kotlin/Compose projekt je v `mobile/driver-android`. Backend production zdroje,
 web production zdroje a Flyway V1–V25 zostávajú nezmenené. Výsledky: [evidencia](android-auth-evidence/README.md).
 
 ## Architektúra a scope
@@ -63,9 +63,9 @@ Konkrétne stabilné verzie boli potvrdené aj Google/Maven Central metadata a r
 
 ## Android Studio a lokálny build
 
-Otvorte `mobile/android` ako projekt v Android Studio. Nainštalujte SDK 37 a build tools 36.0.0.
+Otvorte `mobile/driver-android` ako projekt v Android Studio. Nainštalujte SDK 37 a build tools 36.0.0.
 Použite kompatibilný JDK (minimum 17), nie automaticky JDK backendu. V ignorovanom
-`mobile/android/local.properties` nastavte vlastné SDK podľa potreby a explicitný origin:
+`mobile/driver-android/local.properties` nastavte vlastné SDK podľa potreby a explicitný origin:
 
 ```properties
 sdk.dir=C:/Android/Sdk
@@ -79,7 +79,7 @@ originu sa unsigned release dá zostaviť, ale aplikácia ostane na setup obrazo
 BuildConfig obsahuje iba origin a štandardné build metadata, nikdy secrets.
 
 ```powershell
-cd mobile/android
+cd mobile/driver-android
 .\gradlew.bat :app:assembleDebug :app:assembleRelease
 .\gradlew.bat :app:testDebugUnitTest :app:lintDebug
 .\gradlew.bat :app:connectedDebugAndroidTest
@@ -95,7 +95,7 @@ v `gradle.properties`. JVM test classpath vyžadoval aj ASCII alias existujúceh
 subst T: (Get-Location).Path  # z koreňa repo; len ak T: nie je obsadené
 $env:GRADLE_USER_HOME='C:\Android\Gradle\user-home'
 $env:JAVA_TOOL_OPTIONS='-Djdk.net.unixdomain.tmpdir=C:\Android'
-T:\mobile\android\gradlew.bat -p T:\mobile\android :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+T:\mobile\driver-android\gradlew.bat -p T:\mobile\driver-android :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
 
 T: je alias rovnakých súborov, žiadny nový checkout/branch/worktree. NIO adresár musí existovať.

@@ -15,7 +15,7 @@ Nepoužívame deprecated ListenableResultFuture ani SupportNavigationFragment.
 
 ## Konfigurácia a opt-in
 
-V **ignorovanom** `mobile/android/local.properties`, oddelene od Firebase a backend Routes credential:
+V **ignorovanom** `mobile/driver-android/local.properties`, oddelene od Firebase a backend Routes credential:
 
 ```properties
 taxido.debug.navigation.apiKey=

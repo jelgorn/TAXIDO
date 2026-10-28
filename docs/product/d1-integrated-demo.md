@@ -63,7 +63,7 @@ Prvý beh potrebuje Maven/Gradle/npm balíky a Docker images. Neotvárať produk
 2. V novom shelli bez `TAXIDO_*`, `SPRING_*` a ADC konfigurácie nastaviť Node24 na PATH.
    U: je iba ASCII `subst` alias tohto checkoutu; pred použitím overiť cieľ cez `subst`.
    Neobsadiť písmeno patriace inému checkoutu.
-3. Ignorovaný `mobile/android/local.properties`: `sdk.dir=C\:/Android/Sdk`,
+3. Ignorovaný `mobile/driver-android/local.properties`: `sdk.dir=C\:/Android/Sdk`,
    `taxido.debug.baseUrl=http://127.0.0.1:18130`; všetky Firebase a Navigation keys pre oba varianty prázdne.
    Existujúce live nastavenie neprepisovať, použiť schválenú oddelenú lokálnu konfiguráciu.
 4. Spustiť vlastný `ScandiTrack_API_37` emulátor, počkať na boot, odomknúť. D1 runner vymaže

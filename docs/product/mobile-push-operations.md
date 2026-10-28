@@ -43,7 +43,7 @@ Toolchain sa nemení: Gradle 9.6.1 wrapper s SHA-256, AGP 9.4.1, Kotlin 2.4.21, 
 Messaging 26.0.1 a transitívne knižnice sú v committed Gradle lockfile. Jeden app modul zostáva Driver APK.
 Firebase sa inicializuje programaticky, bez povinného google-services Gradle pluginu a bez falošného JSON assetu.
 
-Do **ignorovaného** `mobile/android/local.properties` dodá schválený build proces Firebase Android client
+Do **ignorovaného** `mobile/driver-android/local.properties` dodá schválený build proces Firebase Android client
 konfiguráciu pre každý variant. Client API key je Android Firebase konfigurácia (obmedziť na schválené app/API),
 nie serverový service-account secret. Hodnoty sa nevkladajú do repozitára. Tieto názvy sú presné:
 

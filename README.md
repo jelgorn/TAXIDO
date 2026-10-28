@@ -19,7 +19,7 @@ and administrative abort. This is not approval for production taxi operations.
 |---|---|
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
 | `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
-| `mobile/android/` | **Driver Android** Kotlin/Compose I20–I22, MD01 push, MD02 shift and MN01 Google navigation adapter |
+| `mobile/driver-android/` | **Driver Android** Kotlin/Compose I20–I22, MD01 push, MD02 shift and MN01 Google navigation adapter |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -94,7 +94,7 @@ smoke are approved. See [driver navigation](docs/product/android-driver-navigati
 [MN01 evidence](docs/product/android-navigation-evidence/README.md).
 
 **Mobile product priority (updated 28 October 2026):** Complete **two separate Android apps first**:
-the existing Driver Android (`mobile/android/`) and a new Customer Android (`mobile/customer-android/`).
+the existing Driver Android (`mobile/driver-android/`) and a new Customer Android (`mobile/customer-android/`).
 Both use the same Java/Spring REST API, with separate app IDs, session stores, roles and distribution.
 **KMP and all iOS work are ON HOLD** until the Android apps and their real-device/live-provider/release
 readiness gates are complete; do not add KMP modules or downgrade AGP for iOS.
@@ -107,7 +107,7 @@ See [mobile product architecture](docs/product/mobile-product-architecture.md),
 
 For web development use Node 24 and the committed npm lockfile. From `web/`, run `npm ci`,
 `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` and `npm run test:browser`.
-For Android, open `mobile/android` in Android Studio and follow its explicit local URL/toolchain
+For Android, open `mobile/driver-android` in Android Studio and follow its explicit local URL/toolchain
 setup; the Gradle wrapper builds debug and unsigned release variants. No API or signing secrets
 belong in the application. Current I20 checks and device limitations are in the evidence above.
 
