@@ -31,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Shared isolated I19/AD01 infrastructure; a fresh instance per gate, no business SQL fixtures. */
 final class FullRideTestEnvironment implements AutoCloseable {
+    final String stage;
     final String suffix=UUID.randomUUID().toString().substring(0,8);
     final String password=UUID.randomUUID()+"-I19";
     final String adminEmail;
@@ -52,10 +53,11 @@ final class FullRideTestEnvironment implements AutoCloseable {
         this(stage,TaxidoApplication.class,extra);
     }
     FullRideTestEnvironment(String stage,Class<?> testConfiguration,String... extra) {
-        if(!java.util.Set.of("i19","ad01","ad02","ad03").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
+        if(!java.util.Set.of("i19","ad01","ad02","ad03","d1").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
+        this.stage=stage;
         adminEmail=stage+"-admin-"+suffix+"@example.test";
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
-        postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_"+stage+"_"+suffix)
+        postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_"+stage+"_"+suffix+(stage.equals("d1")?"_local":""))
                 .withCreateContainerCmdModifier(command->command.withName("taxido-"+stage+"-postgres-"+suffix))
                 .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
                 .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
@@ -63,6 +65,10 @@ final class FullRideTestEnvironment implements AutoCloseable {
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
         coverage=Path.of("target/"+stage+"-coverage-"+suffix+".json");
         try {
+            if(stage.equals("d1")) {
+                postgres.withCreateContainerCmdModifier(command->command.getHostConfig().withPortBindings(loopback(5432)));
+                mailpit.withCreateContainerCmdModifier(command->command.getHostConfig().withPortBindings(loopback(1025),loopback(8025)));
+            }
             postgres.start();mailpit.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();
             Files.writeString(coverage,"""
@@ -89,9 +95,12 @@ final class FullRideTestEnvironment implements AutoCloseable {
             origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
             sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             // The sole offline privileged exception: first ADMIN identity and password, no session or business records.
-            sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",adminId,adminEmail);
-            sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",adminId,app.getBean(PasswordEncoder.class).encode(password));
-            sql.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",adminId);
+            if(stage.equals("d1")) bootstrapAdmin();
+            else {
+                sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",adminId,adminEmail);
+                sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",adminId,app.getBean(PasswordEncoder.class).encode(password));
+                sql.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",adminId);
+            }
             var admin=client();admin.login(adminEmail);
             var now=Instant.now();
             var tariff=admin.call("POST","/admin/pricing/tariffs",Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),
@@ -100,6 +109,27 @@ final class FullRideTestEnvironment implements AutoCloseable {
             admin.call("POST","/admin/pricing/tariffs/"+tariff.get("id").asString()+"/activate",null,200);
             admin.call("POST","/web/auth/logout",null,204);
         } catch(Exception failure) {close();throw new IllegalStateException("I19 isolated infrastructure failed",failure);}
+    }
+
+    private static com.github.dockerjava.api.model.PortBinding loopback(int port) {
+        return new com.github.dockerjava.api.model.PortBinding(com.github.dockerjava.api.model.Ports.Binding.bindIpAndPort("127.0.0.1",0),new com.github.dockerjava.api.model.ExposedPort(port));
+    }
+    private void bootstrapAdmin() throws Exception {
+        UUID account=client().register(adminEmail);
+        String provisionPassword=UUID.randomUUID().toString();
+        try(var connection=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());var statement=connection.createStatement()) {
+            statement.execute("CREATE ROLE taxido_d1_provisioner LOGIN PASSWORD '"+provisionPassword+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
+        }
+        try(var hop=new LoopbackTestDatabase(postgres.getHost(),postgres.getMappedPort(5432))) {
+            var configuration=Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL",adminEmail,
+                "TAXIDO_DB_NAME",postgres.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(hop.port()),
+                "TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_d1_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",provisionPassword);
+            if(!eu.taxido.backend.identity.infrastructure.LocalAdminBootstrap.bootstrap(configuration).equals(account)) throw new AssertionError("D1 bootstrap owner mismatch");
+        } finally {
+            try(var connection=java.sql.DriverManager.getConnection(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword());var statement=connection.createStatement()) {
+                statement.execute("ALTER ROLE taxido_d1_provisioner NOLOGIN");
+            }
+        }
     }
 
     Client client() {return new Client();}

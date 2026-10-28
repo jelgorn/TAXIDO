@@ -1,5 +1,10 @@
 # TAXIDO 1.0
 
+D1 integrates the existing CUSTOMER React web and DRIVER Android app against one real
+Spring/PostgreSQL stack with automatic AD03 dispatch. See the [D1 runbook](docs/product/d1-integrated-demo.md),
+[current readiness](docs/product/d1-readiness-assessment.md) and [live/pilot gates](docs/product/d1-pilot-gates.md).
+D1-TECH uses explicit local provider contracts; it does not approve D1-LIVE or commercial operation.
+
 Modular monolith backend for a taxi booking workflow. This repository is the first Git checkpoint
 of an existing implementation; it does not reconstruct the project's earlier development history.
 

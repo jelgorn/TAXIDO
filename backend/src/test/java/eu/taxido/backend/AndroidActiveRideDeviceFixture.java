@@ -35,7 +35,10 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         this(apiPort, controlPort, TaxidoApplication.class);
     }
     AndroidActiveRideDeviceFixture(int apiPort, int controlPort, Class<?> configuration, String... extra) throws Exception {
-        env = new FullRideTestEnvironment("ad03", configuration, java.util.stream.Stream.concat(java.util.stream.Stream.of(
+        this(apiPort,controlPort,"ad03",configuration,extra);
+    }
+    AndroidActiveRideDeviceFixture(int apiPort, int controlPort, String stage, Class<?> configuration, String... extra) throws Exception {
+        env = new FullRideTestEnvironment(stage, configuration, java.util.stream.Stream.concat(java.util.stream.Stream.of(
             "--taxido.dispatch.automatic.enabled=true", "--taxido.dispatch.automatic.api-key=isolated-i22-no-access",
             "--taxido.dispatch.automatic.endpoint=" + matrix.endpoint(), "--taxido.dispatch.automatic.isolated-test=true",
             "--taxido.dispatch.automatic.worker-enabled=true", "--taxido.dispatch.automatic.poll-delay=PT0.2S",
@@ -65,6 +68,12 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             "brand", "Synthetic", "model", "I22", "passengerCapacity", 4, "category", "ECONOMY"), 201).get("vehicleId").asString());
         admin.call("POST", "/admin/vehicles/" + vehicle + "/approve", null, 200);
         admin.call("POST", "/admin/vehicles/" + vehicle + "/activity", Map.of("active", true), 200);
+        if(env.stage.equals("d1")) {
+            String fleet=admin.call("POST","/admin/fleets",Map.of("name","SYNTHETIC D1 "+name),201).get("fleetId").asString();
+            admin.call("POST","/admin/fleets/"+fleet+"/activity",Map.of("active",true),200);
+            admin.call("POST","/admin/fleets/"+fleet+"/drivers",Map.of("driverId",id),201);
+            admin.call("POST","/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicle),201);
+        }
         admin.call("POST", "/admin/drivers/" + id + "/vehicle-assignments", Map.of("vehicleId", vehicle), 201);
         return new Driver(client, id, vehicle, email);
     }
@@ -78,7 +87,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if (blockReads && method.equals("GET") && path.startsWith("/api/v1/drivers/")) { respond(exchange, 503, Map.of()); return; }
             byte[] body = exchange.getRequestBody().readNBytes(65537); require(body.length <= 65536);
             var request = HttpRequest.newBuilder(URI.create(env.origin + exchange.getRequestURI())).timeout(Duration.ofSeconds(20));
-            for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control")) {
+            for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control", "Cookie", "X-XSRF-TOKEN", "Idempotency-Key")) {
                 String value = exchange.getRequestHeaders().getFirst(header); if (value != null) request.header(header, value);
             }
             var response = env.http.send(request.method(method, body.length == 0 ? HttpRequest.BodyPublishers.noBody()

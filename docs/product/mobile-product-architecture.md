@@ -16,6 +16,13 @@ Výsledkom budú **štyri samostatné distribuované aplikácie** (2 roly × 2 p
 
 ## 2. Demo D1 vs produkt a produkčný pilot
 
+Aktualizácia D1 28. 10. 2026: [spoločný runbook a konfiguračná matica](d1-integrated-demo.md),
+[aktuálne výsledky](d1-readiness-assessment.md), [live/OEM/pilot checklist](d1-pilot-gates.md).
+D1-TECH znamená dve skutočné UI nad Spring/PostgreSQL s priznanými lokálnymi providermi.
+D1-LIVE vyžaduje samostatný opt-in, Google/Firebase a fyzické zariadenie; COMMERCIAL PILOT má ďalšie
+bezpečnostné, distribučné, právne a prevádzkové schválenia. Historický I22/MN01 technický gate nebol
+dôkazom customer browsera v tom istom toku; túto medzeru pokrýva nový D1 cross-client test.
+
 **Demo D1 — prvý ukážkový end-to-end produkt:**
 - CUSTOMER **React web**, DRIVER **existujúca Android aplikácia**.
 - Register/verify, profil, pickup/stops/dropoff, server quote, CASH booking a história.
@@ -76,7 +83,7 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 | **MD01** | P0 | Implementácia: proof-bound device registration/revocation, FID/FCM HTTP v1, V26 transactional outbox, default-off bounded worker, permissions a tap → `/me` + owner GET bez autoaccept. [Evidencia a presný stav gates](mobile-push-evidence/README.md); live Firebase zostáva NEOVERENÉ bez schválenej konfigurácie | AD03 + I21 |
 | **MD02** | P0 | Implementovaná vedome spustená location FGS, jeden session-bound GPS owner, notification/STOP, bounded read lease, expiry a active-ride privacy. [Aktuálne gates a limity](android-background-location-evidence/README.md); fyzický/OEM a Play release zostávajú samostatné | MD01 + AD01/I21 |
 | **MN01** | P0 | Implementovaný **Google Navigation SDK 8.0.0** adaptér a Driver UI (PICKUP → VIA → DROPOFF), serverové I22 potvrdenia, foreground-only cleanup a bezpečný NOT_CONFIGURED. [Implementácia](android-driver-navigation.md), [presné gates](android-navigation-evidence/README.md). Live Google staging/key/billing a physical smoke zostávajú NEOVERENÉ. **Pred škálovaním povinné Google vs Mapbox v3 TCO/quality rozhodnutie**, [otvorené Issue #14](https://github.com/jelgorn/TAXIDO/issues/14) | I22/MD02; live PoC až so schválenou konfiguráciou |
-| **D1** | P0 | Customer web + Driver Android, úplný AD03 tok, fyzické testy GPS/doručenia/navigácie, prevádzkový provider/coverage/tarify/SMTP, CASH/doklady, podpísaný pilot build a merania | MD01, MD02, MN01 a prevádzkové gates |
+| **D1** | P0 | [D1-TECH](d1-integrated-demo.md): Customer browser + Driver emulator + AD03/outbox/I22/MN01 a DB invarianty. [D1-LIVE a PILOT](d1-pilot-gates.md): samostatné Google/Firebase, physical/OEM, distribučné a prevádzkové schválenia | MD01, MD02, MN01; oddelené tri verdikty |
 | **KMP01** | P1 | Malý `commonMain` pilot vybraných DTO/API/recovery bez regresie; Android parity; iOS compilation/Compose PoC až na Macu | stabilné I22 a architektúra |
 | **I23–I25** | P1 | **Samostatná Customer Android APK**: registrácia/profil → route/quote → booking/história/cancel/recovery; nie DRIVER role switching | KMP01 alebo písomne zdôvodnený interim native reuse |
 | **IOS01** | P1 | Mac/Xcode + KMP/Compose Multiplatform iOS PoC; platformové GPS/push/navigačné interfaces; podložené náklady a riziká | Mac dostupný, KMP01 |

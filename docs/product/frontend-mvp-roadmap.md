@@ -465,6 +465,15 @@ Po vytvorení a overení týchto dokumentov práca končí. Ďalšia implementá
 
 ## Automatický dispatch — samostatné etapy AD01–AD03
 
+### D1 — spoločný produktový integračný gate
+
+Aktualizácia 28. 10. 2026: [D1 runbook](d1-integrated-demo.md) spája existujúci CUSTOMER React browser
+a DRIVER Android API37 proti jednému Spring/PostgreSQL. CUSTOMER booking a história idú cez skutočné UI;
+ponuku vytvára skutočný AD03 scheduler, nie historický manuálny I19 offer. MD01 lokálny contract,
+MD02 platformové GPS a MN01 test adapter majú priznané hranice. [Aktuálne výsledky](d1-readiness-assessment.md)
+sa nesmú zamieňať za [D1-LIVE alebo komerčný pilot](d1-pilot-gates.md). Táto etapa nepridáva Customer APK,
+KMP, platby ani nový backendový modul.
+
 ### MN01 — Google navigácia v existujúcej Driver APK
 
 Aktualizácia 28. 10. 2026: Google Navigation SDK 8.0.0, provider boundary, explicitný PICKUP a VIA/DROPOFF,
