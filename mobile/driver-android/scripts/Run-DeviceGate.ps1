@@ -66,6 +66,7 @@ $process.WaitForExit()
 if ($process.ExitCode -ne 0) { throw 'Private synthetic fixture transfer failed' }
 $process.Dispose()
 & $gradle -p $android :app:connectedDebugAndroidTest `
+    '-Pandroid.testInstrumentationRunnerArguments.class=eu.taxido.mobile.I20DeviceSuite' `
     '-Pandroid.testInstrumentationRunnerArguments.prepareDeath=yes' `
     '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true' --write-locks *> (Join-Path $output 'device-gate-gradle.log')
 if ($LASTEXITCODE -ne 0) { throw 'Connected instrumentation failed; inspect local device-gate-gradle.log' }

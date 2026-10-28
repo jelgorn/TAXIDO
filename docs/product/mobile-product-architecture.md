@@ -1,6 +1,6 @@
 # TAXIDO — Android-first produktová architektúra a produktový plán
 
-**Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly a zatiaľ plánované Customer Android, KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
+**Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly a I23 Customer Android foundation a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
 
 ## Aktuálna záväzná priorita — najprv kompletný Android produkt
 
@@ -68,7 +68,8 @@ zostávajú blokované; lokálne buildy ani fake guidance nie sú live provider 
 ```text
 backend/                 # Java 21 / Spring Boot, PostgreSQL/Flyway V1–V26
 web/                     # React CUSTOMER + DRIVER + interný ADMIN
-mobile/driver-android/          # jediná Driver Android APK: I20 auth, I21 operations, I22 ride, MD01 push, MD02 shift
+mobile/driver-android/   # Driver Android APK: I20 auth, I21 operations, I22 ride, MD01 push, MD02 shift
+mobile/customer-android/ # I23 samostatná Customer Android APK: bearer auth/profil
 docs/product/            # ADR, roadmap a immutable historické evidence
 ```
 
@@ -77,7 +78,7 @@ docs/product/            # ADR, roadmap a immutable historické evidence
 ```text
 mobile/
   driver-android/        # EXISTUJÚCA Driver Android po I23 git mv; nezmenené applicationId
-  customer-android/      # NAJBLIŽŠIE: samostatná Customer Android APK, vlastné applicationId
+  customer-android/      # I23: samostatná Customer Android APK, eu.taxido.customer[.debug]
   # shared/, ios/ a shared-ui/ sa teraz NEVYTVÁRAJÚ; KMP/iOS odložené
 ```
 
@@ -91,7 +92,7 @@ I23 schvaľuje fyzický presun Driver projektu do `mobile/driver-android` s vlas
 | **MD02** | P0 | Implementovaná vedome spustená location FGS, jeden session-bound GPS owner, notification/STOP, bounded read lease, expiry a active-ride privacy. [Aktuálne gates a limity](android-background-location-evidence/README.md); fyzický/OEM a Play release zostávajú samostatné | MD01 + AD01/I21 |
 | **MN01** | P0 | Implementovaný **Google Navigation SDK 8.0.0** adaptér a Driver UI (PICKUP → VIA → DROPOFF), serverové I22 potvrdenia, foreground-only cleanup a bezpečný NOT_CONFIGURED. [Implementácia](android-driver-navigation.md), [presné gates](android-navigation-evidence/README.md). Live Google staging/key/billing a physical smoke zostávajú NEOVERENÉ. **Pred škálovaním povinné Google vs Mapbox v3 TCO/quality rozhodnutie**, [otvorené Issue #14](https://github.com/jelgorn/TAXIDO/issues/14) | I22/MD02; live PoC až so schválenou konfiguráciou |
 | **D1** | P0 | [D1-TECH](d1-integrated-demo.md): Customer browser + Driver emulator + AD03/outbox/I22/MN01 a DB invarianty. [D1-LIVE a PILOT](d1-pilot-gates.md): samostatné Google/Firebase, physical/OEM, distribučné a prevádzkové schválenia | MD01, MD02, MN01; oddelené tri verdikty |
-| **I23** | P0 | **Customer Android skeleton, samostatné applicationId, bearer auth a profil**; zachovať Driver APK; Kotlin/Jetpack Compose bez KMP a bez iOS | Stabilné existujúce Identity/Customer API |
+| **I23** | P0 | Implementovaná samostatná Customer APK, registrácia/verifikácia/bearer session/reset/profil; [foundation](android-customer-foundation.md), [aktuálne gates](android-customer-evidence/README.md). Driver presunutý bez zmeny identity | Stabilné existujúce Identity/Customer API |
 | **I24** | P0 | Customer Android: mapový výber, pickup/VIA/dropoff, adresy, kategória, serverový quote a validácia; bez lokálneho cenového výpočtu | I23 + existujúce Pricing/Quotes API |
 | **I25** | P0 | Customer Android: CASH booking, idempotency/recovery, SEARCHING/ASSIGNED/history/cancel a cross-device stav; bez duplicity booking | I24 + existujúce Bookings API |
 | **I26** | P1, rozhodnutie o scope | Customer-visible tracking/notification UX a prípadné customer push; až po autorizovanom privacy/read API rozhodnutí, nie priamy prístup k AD01 lokácii | I25 + privacy/retention ADR |

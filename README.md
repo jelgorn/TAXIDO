@@ -20,6 +20,7 @@ and administrative abort. This is not approval for production taxi operations.
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
 | `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
 | `mobile/driver-android/` | **Driver Android** Kotlin/Compose I20–I22, MD01 push, MD02 shift and MN01 Google navigation adapter |
+| `mobile/customer-android/` | **Customer Android** I23 Kotlin/Compose, bearer registration/verification/login and server-owned profile |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -98,7 +99,7 @@ the existing Driver Android (`mobile/driver-android/`) and a new Customer Androi
 Both use the same Java/Spring REST API, with separate app IDs, session stores, roles and distribution.
 **KMP and all iOS work are ON HOLD** until the Android apps and their real-device/live-provider/release
 readiness gates are complete; do not add KMP modules or downgrade AGP for iOS.
-Next delivery slices: I23 Customer Android authentication/profile, I24 maps/route/quote,
+I23 implements Customer Android authentication/profile; next delivery slices: I24 maps/route/quote,
 I25 booking/status/history/cancel/recovery, then cross-app Android E2E and A-READY. D2B remains independently
 BLOCKED pending approved staging hosting, Google/Firebase/SMTP credentials and live opt-in.
 See [mobile product architecture](docs/product/mobile-product-architecture.md),
@@ -107,7 +108,7 @@ See [mobile product architecture](docs/product/mobile-product-architecture.md),
 
 For web development use Node 24 and the committed npm lockfile. From `web/`, run `npm ci`,
 `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` and `npm run test:browser`.
-For Android, open `mobile/driver-android` in Android Studio and follow its explicit local URL/toolchain
+For Android, open either `mobile/driver-android` or `mobile/customer-android` independently in Android Studio and follow its explicit local URL/toolchain
 setup; the Gradle wrapper builds debug and unsigned release variants. No API or signing secrets
 belong in the application. Current I20 checks and device limitations are in the evidence above.
 
@@ -138,3 +139,15 @@ Commit source, reviewed configuration examples, migrations, wrappers and depende
 Keep local credentials, signing keys, DB dumps, build output, dependency caches and machine-specific
 IDE state out of Git. Inspect both staged filenames and staged content before every commit.
 Existing migrations must not be rewritten. No CI/CD or deployment is introduced by this baseline.
+
+## I23 Customer Android
+
+The Driver project moved with `git mv`; applicationId `eu.taxido.mobile[.debug]` and its Keystore identity are unchanged.
+Customer is a separate Gradle project/APK, `eu.taxido.customer[.debug]`, with its own encrypted no-backup session store.
+It implements register/verify/resend/login/me/refresh/logout, email-token password recovery and GET/POST/PATCH customer profiles.
+See [directory migration](docs/product/android-app-directory-migration.md),
+[Customer build and E2E](docs/product/android-customer-foundation.md),
+[authentication/security](docs/product/android-customer-authentication.md),
+[profile contract](docs/product/android-customer-profile.md) and [new I23 evidence](docs/product/android-customer-evidence/README.md).
+Customer has no Driver GPS/FCM/Navigation dependencies. Maps/route/quote belong to I24, booking/history to I25.
+KMP/iOS remain out of scope; D2B/D2-LIVE remains BLOCKED.

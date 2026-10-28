@@ -152,8 +152,23 @@ try {
     } while ($boot.Trim() -ne '1' -and [DateTime]::UtcNow -lt $bootDeadline)
     if ($boot.Trim() -ne '1') { throw 'MD02 emulator reboot timed out' }
     Adb @('reverse','tcp:18130','tcp:18130') | Out-Null; Adb @('reverse','tcp:18131','tcp:18131') | Out-Null
+    # Non-secure API37 keyguard can still cover the Activity immediately after reboot.
+    Adb @('shell','input','keyevent','82') | Out-Null
     Adb @('shell','input','keyevent','224') | Out-Null; Adb @('shell','wm','dismiss-keyguard') | Out-Null
     Adb @('shell','am','start','-W','-n','eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity') | Out-Null
+    # am start waits for Activity launch, not asynchronous refresh + /me. Instrumentation
+    # replaces the target process: let normal bootstrap finish before that second replacement.
+    $profileDeadline = [DateTime]::UtcNow.AddSeconds(35)
+    $profileReady = $false
+    do {
+        if ((Window).SelectSingleNode("//node[@text='Môj profil']")) { $profileReady = $true; break }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $profileDeadline)
+    if (!$profileReady) { throw 'MD02 normal reboot bootstrap did not expose authenticated UI (content redacted)' }
+    $afterRebootServices = (Adb @('shell','dumpsys','activity','services','eu.taxido.mobile.debug')) -join "`n"
+    if ($afterRebootServices.Contains('DriverLocationService') -and $afterRebootServices.Contains('isForeground=true')) {
+        throw 'MD02 reboot automatically restarted a location foreground service'
+    }
     Instrument 'afterActualProcessDeathNoGpsRestart' 'md02Recovery' 'device-reboot.log'
     Start-NormalShift
     Adb @('shell','pm','revoke','eu.taxido.mobile.debug','android.permission.ACCESS_FINE_LOCATION') | Out-Null

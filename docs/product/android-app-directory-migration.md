@@ -52,3 +52,9 @@ Nový migračný gate PASS: forced debug/release/test APK/lint, 139 JVM (0/0/0),
 20 API37 UI/security (0/0/0), APK manifest/DEX/signing audit, D2 21 tests a fresh
 D1 React + Driver Android + Spring/PostgreSQL E2E. Prvý prekrytý device pokus bol FAIL;
 finálne sériové UI a D1 behy prešli. Live provider/fyzické gates zostávajú neoverené.
+
+Po migračnom commite I23 doplnilo MD02 host test launcher: post-reboot non-secure
+keyguard dismissal, bounded authenticated-UI readiness a priamy no-auto-FGS check pred
+instrumentation. I20 launcher má explicitný suite pôvodných šiestich auth/UI/Keystore testov,
+aby nespúšťal neskoršie live feature tests bez ich fixtures. Driver runtime, manifesty, identity, test assertions a build/lockfiles sa nemenia.
+Presný vývojový FAIL a nový same-fixture recovery aj následný fresh neprerušený Full PASS sú v I23 evidencii.

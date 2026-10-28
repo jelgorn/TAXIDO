@@ -373,7 +373,7 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 ## Nové rozhodnutie po I22 — oddelené mobilné produkty (27. 10. 2026)
 
-**Aktuálna priorita (28. 10. 2026): dokončiť dve samostatné Android aplikácie — Driver a Customer.** iOS a KMP sú výslovne **ON HOLD** až do Android A-READY; nejde o závislosť I23–I25. Existujúci `mobile/driver-android/` ostáva Driver Android implementáciou I20–I22/MD01/MD02/MN01; nemeníme applicationId. Samostatný Customer Android vznikne od I23. Spoločný backend a React web ostávajú.
+**Aktuálna priorita (28. 10. 2026): dokončiť dve samostatné Android aplikácie — Driver a Customer.** iOS a KMP sú výslovne **ON HOLD** až do Android A-READY; nejde o závislosť I23–I25. Existujúci `mobile/driver-android/` ostáva Driver Android implementáciou I20–I22/MD01/MD02/MN01; nemeníme applicationId. Samostatný Customer Android vzniká v I23; [foundation a aktuálne výsledky](android-customer-foundation.md). Spoločný backend a React web ostávajú.
 
 **Technologický smer teraz:** Kotlin + Jetpack Compose pre obe nezávislé Android aplikácie. Bez KMP modulu, iOS targetov, Compose Multiplatform či AGP úprav kvôli iOS. Zdieľajú backend API kontrakt, nie credentials/session; prípadný spoločný kód rozhodneme až po dokončení Androidu.
 
@@ -389,11 +389,11 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 - **Priorita / fáza:** P0 / Android Customer.
 - **Cieľ a scope:** **Nová samostatná Customer Android aplikácia s vlastným applicationId**, register/verify/login/refresh/logout/me a GET/POST/PATCH profil. Kotlin/Jetpack Compose bez KMP. Zachovať backend Identity kontrakt a server-derived CUSTOMER rolu, bez driver UI, GPS/FCM Driver flow či prenášania legacy MainApp/DatabaseHelper.
-- **Dotknuté časti:** nová samostatná `mobile/customer-android/` APK/Gradle build, bez zásahu do `mobile/driver-android/` Driver app a bez vytvorenia `mobile/shared/` KMP.
+- **Dotknuté časti:** samostatná `mobile/customer-android/` APK/Gradle build a schválený `git mv` Driver do `mobile/driver-android/`, bez zmeny Driver identity/business kódu a bez `mobile/shared/` KMP.
 - **Závislosti:** existujúce Identity/Customer REST kontrakty a bezpečnostný audit I20; **KMP/iOS nie sú závislosť**.
 - **Acceptance criteria:** Overený token spracuje server; 404 profilu je onboarding, 401 session recovery; Customer app je CUSTOMER-only navigačný produkt a DRIVER operácie neodhaľuje; /me zostáva serverová autorita; citlivé tokeny sa neobnovujú zo saved UI state.
 - **Testy:** Compose formuláre a HTTP ownership, wrong/expired token, null PATCH omission, zmena účtu a restart.
-- **Realizácia:** plánované na existujúcom `dev`, bez novej vetvy/worktree; až po MD01/MD02/MN01 pilotných rezoch podľa novej architektúry.
+- **Realizácia:** I23 na existujúcom `dev`, po samostatnom Driver migration gate; [auth](android-customer-authentication.md), [profil](android-customer-profile.md), [nová evidencia a limity](android-customer-evidence/README.md). Live/pilot gates ostávajú oddelené.
 
 ### I24 — Android customer výber trasy a quote
 

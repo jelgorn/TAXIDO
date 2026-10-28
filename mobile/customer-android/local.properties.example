@@ -1,0 +1,6 @@
+# Copy to ignored local.properties in THIS Customer project. Supply your own SDK path.
+sdk.dir=C:/Android/Sdk
+# Local API37 emulator / adb reverse only. No production host fallback.
+taxido.debug.baseUrl=http://127.0.0.1:18140
+# Configure a separately approved HTTPS origin before a usable release.
+taxido.release.baseUrl=

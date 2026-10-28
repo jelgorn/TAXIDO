@@ -1,0 +1,33 @@
+package eu.taxido.customer.app
+
+import android.app.Application
+import eu.taxido.customer.BuildConfig
+import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.network.MobileHttpApi
+import eu.taxido.customer.core.security.androidSessionStore
+import eu.taxido.customer.feature.authentication.AccountRepository
+import eu.taxido.customer.feature.profile.ProfileRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class CustomerApplication : Application() {
+    var auth: AuthRepository? = null
+        private set
+    var accounts: AccountRepository? = null
+        private set
+    var profiles: ProfileRepository? = null
+        private set
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    override fun onCreate() {
+        super.onCreate()
+        if (BuildConfig.API_BASE_URL.isEmpty()) return
+        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.DEBUG) } catch (_: IllegalArgumentException) { return }
+        auth = AuthRepository(api, androidSessionStore(this)).also {
+            accounts = AccountRepository(api)
+            profiles = ProfileRepository(it)
+            scope.launch { it.bootstrap() }
+        }
+    }
+}
