@@ -373,29 +373,33 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 ## Nové rozhodnutie po I22 — oddelené mobilné produkty (27. 10. 2026)
 
-**Cieľom sú dve oddelené produkty Driver a Customer, každé na Android aj iOS (štyri distribuované aplikácie), nie jeden prepínateľný DRIVER/CUSTOMER APK.** Existujúci `mobile/android/` zostáva stabilnou **Driver Android** implementáciou I20–I22; neprepisujeme ho a bez osobitného review nemeníme applicationId. Samostatný Customer Android pribudne až v I23–I25. Spoločný backend a React customer web zostávajú.
+**Aktuálna priorita (28. 10. 2026): dokončiť dve samostatné Android aplikácie — Driver a Customer.** iOS a KMP sú výslovne **ON HOLD** až do Android A-READY; nejde o závislosť I23–I25. Existujúci `mobile/android/` ostáva Driver Android implementáciou I20–I22/MD01/MD02/MN01; nemeníme applicationId. Samostatný Customer Android vznikne od I23. Spoločný backend a React web ostávajú.
 
-**Technologický cieľ:** inkrementálny **Kotlin Multiplatform** základ na zdieľanie DTO/API/čistého recovery, s podmieneným Compose Multiplatform UI po Mac/Xcode iOS proof-of-concept. Android Keystore/LocationManager/FCM, iOS Keychain/APNs a lifecycle/navigácia zostávajú platformové. KMP nie je hotové ani automatická 100 % zdieľateľnosť UI.
+**Technologický smer teraz:** Kotlin + Jetpack Compose pre obe nezávislé Android aplikácie. Bez KMP modulu, iOS targetov, Compose Multiplatform či AGP úprav kvôli iOS. Zdieľajú backend API kontrakt, nie credentials/session; prípadný spoločný kód rozhodneme až po dokončení Androidu.
 
-**Záväzné poradie nasledujúcich rezov:** **MD01** registrácia/revokácia zariadenia a bezpečné push upozornenie → **MD02** oprávnená lokalizácia a dostupnosť pri zamknutej obrazovke, OEM/Doze overenie → **MN01** integrovaná navigácia vodiča pickup/VIA/dropoff → **D1** kontrolované Customer web + Driver Android end-to-end demo/pilotné gates → **KMP01** bezpečná extrakcia spoločného jadra → **I23–I25** *samostatná* Customer Android → **IOS01–IOS02** iOS PoC a dva oddelené iOS klienty. **I26** je až Customer-visible tracking/privacy kontrakt, nie AD01 location.
+**Nové poradie:** dokončené MD01/MD02/MN01 a D1-TECH + D2A → **I23** samostatný Customer Android/auth/profil → **I24** mapa/trasa/quote → **I25** booking/status/cancel/history → **I26** autorizovaný customer tracking/notification scope podľa produktu → **A-READY** obe Android APK, fyzické/live/provider/release gates. **D2B pokračuje nezávisle** po dodaní schváleného hostingu a provider konfigurácie. **KMP01/IOS01/IOS02 ON HOLD** až po A-READY.
 
 **D1 technický scenár už existuje** v izolovanom I22 E2E; ešte nepreukazuje fyzické GPS, background delivery, Google produkčný routing, komerčné cash/doklady ani podpísanú distribúciu. MD01/MD02/MN01 preto netreba zamieňať s hotovou produkčnou infraštruktúrou. Pilot ostáva default-off a podlieha explicitnému rollout rozhodnutiu. Podrobné deliverables, závislosti, cieľová štruktúra a limity: [mobilná produktová architektúra](mobile-product-architecture.md).
 
+### A-READY — obe Android aplikácie pred iOS
+
+**Rozhodnutie 28. 10. 2026:** Po I23–I25 overiť celý Customer Android → AD03 → Driver Android → customer history tok na fyzických zariadeniach so schváleným staging Google/Firebase/SMTP/TLS, bezpečným signing, privacy/Play, dostupnosťou, battery/OEM a UX. D2B je externý blokujúci gate pre live; nesmie sa považovať za PASS podľa D2A offline testov. **KMP01/IOS01/IOS02 sú ON HOLD** a nie sú závislosťou Android práce.
+
 ### I23 — Android customer registrácia, verifikácia a profil
 
-- **Priorita / fáza:** P1 / M4.
-- **Cieľ a scope:** **Nová samostatná Customer Android aplikácia s vlastným applicationId**, register/verify formulár a GET/POST/PATCH profil. Zdieľať iba overený KMP transport/DTO základ, ak prejde KMP01; neprenášať MainApp/DatabaseHelper ani DRIVER UI a dlhý legacy osobný formulár.
-- **Dotknuté časti:** budúca samostatná `mobile/customer-android/`, neskoršie `mobile/shared/`; existujúci Driver Android nemení produktovú rolu.
-- **Závislosti:** existujúce customer/identity kontrakty; schválená samostatná Customer app štruktúra; KMP01 alebo zdokumentovaný dočasný native-reuse postup.
+- **Priorita / fáza:** P0 / Android Customer.
+- **Cieľ a scope:** **Nová samostatná Customer Android aplikácia s vlastným applicationId**, register/verify/login/refresh/logout/me a GET/POST/PATCH profil. Kotlin/Jetpack Compose bez KMP. Zachovať backend Identity kontrakt a server-derived CUSTOMER rolu, bez driver UI, GPS/FCM Driver flow či prenášania legacy MainApp/DatabaseHelper.
+- **Dotknuté časti:** nová samostatná `mobile/customer-android/` APK/Gradle build, bez zásahu do `mobile/android/` Driver app a bez vytvorenia `mobile/shared/` KMP.
+- **Závislosti:** existujúce Identity/Customer REST kontrakty a bezpečnostný audit I20; **KMP/iOS nie sú závislosť**.
 - **Acceptance criteria:** Overený token spracuje server; 404 profilu je onboarding, 401 session recovery; Customer app je CUSTOMER-only navigačný produkt a DRIVER operácie neodhaľuje; /me zostáva serverová autorita; citlivé tokeny sa neobnovujú zo saved UI state.
 - **Testy:** Compose formuláre a HTTP ownership, wrong/expired token, null PATCH omission, zmena účtu a restart.
 - **Realizácia:** plánované na existujúcom `dev`, bez novej vetvy/worktree; až po MD01/MD02/MN01 pilotných rezoch podľa novej architektúry.
 
 ### I24 — Android customer výber trasy a quote
 
-- **Priorita / fáza:** P1 / M4.
-- **Cieľ a scope:** Route editor/geocoding, stops/kategória a server quote confirmation. Bez booking mutácií; reuse API významov, nie klientského cenového fallbacku.
-- **Dotknuté časti:** samostatná `mobile/customer-android/` a overené KMP moduly, nie Driver Android APK.
+- **Priorita / fáza:** P0 / Android Customer.
+- **Cieľ a scope:** Mapový/address editor, pickup/VIA/dropoff, service/category a server quote confirmation. Bez booking mutácií, bez klientského výpočtu ceny; provider config/usage/permission politika samostatne.
+- **Dotknuté časti:** samostatná `mobile/customer-android/`, Kotlin/Compose/Android-specific mapový provider; nie Driver APK ani KMP.
 - **Závislosti:** I23, I11, stabilný web M1 kontrakt.
 - **Acceptance criteria:** Rovnaké field/stop limity ako web; server quote je jediná cena; stale address/quote sa nepoužije, geolocation deny má manuálnu alternatívu.
 - **Testy:** DTO/quote tests, geocoding empty/429/timeout, Compose stops/confirmation a out-of-order requests.
@@ -403,9 +407,9 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 ### I25 — Android customer booking, stav a zrušenie
 
-- **Priorita / fáza:** P1 / M4.
-- **Cieľ a scope:** Create s jedným kľúčom, recovery list/detail, polling a SEARCHING cancel; prepoužitie serverového kontraktu, žiadne customer start/complete.
-- **Dotknuté časti:** samostatná `mobile/customer-android/`, prípadný shared core; nie Driver Android APK.
+- **Priorita / fáza:** P0 / Android Customer.
+- **Cieľ a scope:** CASH create s pôvodným idempotency key, recovery list/detail, polling, SEARCHING cancel, assignment/history/terminal stavy; bez customer ARRIVE/START/COMPLETE. Po implementácii cross-app E2E so skutočným Driver Android.
+- **Dotknuté časti:** samostatná `mobile/customer-android/`, bez KMP ani zásahu do Driver APK.
 - **Závislosti:** I24, I08, I15.
 - **Acceptance criteria:** Po strate odpovede/reštarte sa nezdvojí booking; nový device vidí aktívne bookings; po ASSIGNED sa nepovoľuje cancel podľa legacy; terminal result je serverový.
 - **Testy:** HTTP cookie-independent bearer ownership tests, process-death retry, Compose loading/empty/409/503; Android customer ↔ web operator/driver scenár.
@@ -413,8 +417,8 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 
 ### I26 — Autorizovaný GPS/tracking návrh pred implementáciou
 
-- **Priorita / fáza:** P2 / M4.
-- **Cieľ a scope:** Samostatný návrh **Customer-visible live tracking** a zdieľania polohy vodiča: autorizovaný read, aktéri/oprávnenia, accuracy/freshness/retention a map attribution. AD01 už poskytuje internú aktuálnu DRIVER polohu, ale nie Customer tracking API. Bez public snapshot podľa booking ID.
+- **Priorita / fáza:** P1 / Android scope ADR.
+- **Cieľ a scope:** Rozhodnúť o **Customer-visible live tracking** a customer notification UX; prípadná implementácia vyžaduje autorizovaný read, privacy/retention/accuracy kontrakt. AD01 interné GPS nie je zákaznícke tracking API. Bez verejného tracking snapshotu podľa booking ID.
 - **Dotknuté časti:** docs/product a budúce kontrakty backend/mobile/web.
 - **Závislosti:** Schválená potreba/rozsah pilotu, I15.
 - **Acceptance criteria:** Explicitná threat/owner matica, žiadne sledovanie podľa číselného ID; jasný stale GPS UX; rozhodnutie foreground/background. Push riešiť až so schváleným device registration/recovery kontraktom.
