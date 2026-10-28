@@ -1,14 +1,24 @@
-# TAXIDO — mobilná produktová architektúra a migračný plán po I22
+# TAXIDO — Android-first produktová architektúra a produktový plán
 
-**Rozhodnutie:** 27. 10. 2026. **Stav:** cieľová architektúra a následný plán, nie tvrdenie, že nové aplikácie alebo KMP už existujú. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
+**Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly a zatiaľ plánované Customer Android, KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
+
+## Aktuálna záväzná priorita — najprv kompletný Android produkt
+
+1. **Driver Android**: stabilizovať existujúce I20–I22/MD01/MD02/MN01; live Google Routes/Matrix/Navigation, FCM, fyzické GPS/OEM, UX, bezpečnosť a release pripravenosť sú samostatné neoverené gates.
+2. **Customer Android**: vytvoriť **druhú samostatnú Android APK** bez KMP predpokladu: I23 auth/profil → I24 mapa/adresy/trasa/quote → I25 booking/status/cancel/história/recovery → I26 tracking/notification kontrakt iba v schválenom privacy scope; podľa výsledku doplniť customer push a end-to-end UI.
+3. **Android cross-app gate**: CUSTOMER Android → automatický AD03 dispatch → DRIVER Android → ARRIVE/START/COMPLETE → CUSTOMER Android história, s fyzickými zariadeniami a živými providermi na schválenom stagingu. Označiť osobitne technický PASS, live PASS a komerčný pilot GO.
+4. **Až potom KMP/iOS**: KMP01/IOS01/IOS02 sú **ON HOLD, bez termínu a nie sú závislosťou Androidu**. Neskoršie extrakcie do commonMain musia zachovať hotové Android API, UX a testy. Žiadna teraz plánovaná Android etapa nesmie meniť iOS toolchain.
+
+**Poznámka k „100 %“:** znamená hotové, overené a používateľsky použiteľné dohodnuté funkcie dvoch Android aplikácií, nie automaticky každú funkciu konkurencie. Produkčná pripravenosť vyžaduje živé provider/test/release/compliance dôkazy, ktoré zatiaľ chýbajú. D2B ostáva BLOCKED a beží ako samostatná prevádzková línia.
+
 
 ## 1. Produktové hranice (záväzné)
 
-TAXIDO/HUPTO smeruje k **dvom oddeleným používateľským produktom**:
-- **Driver** pre vodiča: Android a iOS.
-- **Customer** pre cestujúceho: Android a iOS.
+**Aktuálny cieľ sú dve samostatné Android aplikácie:**
+- **Driver Android** pre vodiča (existujúca Kotlin/Compose APK).
+- **Customer Android** pre cestujúceho (nová samostatná Kotlin/Compose APK).
 
-Výsledkom budú **štyri samostatné distribuované aplikácie** (2 roly × 2 platformy), nie štyri backendy ani nevyhnutne štyri nezávislé codebase. Samostatné Android application ID/iOS bundle ID, store listing, permission deklarácie, release proces, push device identity a role-focused navigácia sú produktové hranice. Finálne názvy/package ID rozhodnúť pred verejným vydaním.
+**Neskorší, teraz odložený cieľ:** iOS pre oba produkty, teda potenciálne štyri samostatné distribuované aplikácie. Nejde o štyri backendy ani o požiadavku na KMP počas Android vývoja. Samostatné Android application ID/iOS bundle ID, store listing, permission deklarácie, release proces, push device identity a role-focused navigácia sú produktové hranice. Finálne názvy/package ID rozhodnúť pred verejným vydaním.
 
 **Jeden existujúci Spring Boot modulárny monolit /api/v1** vlastní Identity, Customers, Drivers, Vehicles, Fleet, Pricing, Bookings, Dispatch, GPS eligibility, kapacitné rezervácie, stavový automat a audity. React customer web zostáva plnohodnotným webovým klientom a demo kanálom. Interný I16 ADMIN dispečing je diagnostika/fallback; AD03 automatický scheduler je cesta bežnej jazdy.
 
@@ -43,17 +53,13 @@ Debug staging používa existujúce `eu.taxido.mobile.debug`; produkčný releas
 Nepridáva sa nová mobilná funkcia, KMP modul, provider adaptér ani migration. D1-LIVE a COMMERCIAL PILOT
 zostávajú blokované; lokálne buildy ani fake guidance nie sú live provider PASS.
 
-## 3. Technologický smer: Kotlin + Kotlin Multiplatform
+## 3. Technologický smer: Kotlin / Jetpack Compose — Android-first
 
-Existujúci **Driver Android Kotlin + Jetpack Compose** (I20/I21/I22) sa **neprepisuje**.
-
-Zvolený cieľ pre maksimalizáciu reuse pri malom tíme:
-- **Kotlin Multiplatform (KMP)**: prenositeľné wire DTO, validácie, typované REST rozhrania, spoločná interpretácia chýb, bezpečný read reconciliation a čisté doménovo-neautoritativne client state/recovery pravidlá.
-- **Compose Multiplatform UI**: cieľ zdieľania vhodných obrazoviek/komponentov, **podmienený iOS proof-of-concept** a reálnymi UX/performance/accessibility gates. Nesľubovať 100 % spoločné UI bez overenia.
-- **Native/adapters:** Android Keystore vs iOS Keychain, biometria, lifecycle, notification permissions, FCM/APNs, foreground services/background GPS, platformová navigácia, mapy, deep links, accessibility, signing a distribúcia.
-- React/TypeScript web používa **to isté HTTP API**, nie Kotlin UI, a môže mať nezávislú prezentačnú architektúru.
-
-**Migračná postupnosť:** (1) zachovať hotový driver APK, (2) auditovať a extrahovať iba čisté, testami chránené modely/API kontrakty do prvého malého KMP commonMain, (3) Android regression parity, (4) iOS PoC na Macu s `iosMain` a vybranou Compose obrazovkou, (5) rozširovať reuse podľa výsledku. Windows/Android-only build **nie je dôkaz iOS kompatibility**. Apple build/signing/testovanie si vyžiada Mac a Xcode. Nenetiahnuť Android-only Keystore, GPS ani mutačné retry do `commonMain`.
+- **Driver Android:** ponechať aktuálny Kotlin/Jetpack Compose, Android Keystore, FCM, MD02 location FGS a Google Navigation SDK; žiadny plošný refactoring.
+- **Customer Android:** vytvoriť nezávislú Kotlin/Jetpack Compose aplikáciu s vlastným package/application ID, release a notification identitou. Zdieľa **serverové REST kontrakty a zdokumentované bezpečnostné pravidlá**, nie povinne build modul s Driver app.
+- **Bez KMP v aktuálnom scope:** nepoužívať Kotlin Multiplatform, Compose Multiplatform, iOS targets, Mac/Xcode ani AGP downgrade iba pre KMP. Prípadná duplicita malých DTO medzi dvoma APK je teraz prijateľná, ak sú oba kontrakty testované voči jednému backendu.
+- **Budúci KMP/iOS:** samostatné rozhodnutie po dokončení Android aplikácií a live readiness. Ak sa zdieľanie neskôr oplatí, extrahovať čisté testované DTO/API/recovery inkrementálne; native Keystore/Keychain, FCM/APNs, GPS a Navigation SDK zostanú za platformovými adaptérmi. Zatiaľ to nie je implementačná priorita.
+- React/TypeScript web zostáva samostatným klientom spoločného REST API a D1-TECH regresným kanálom.
 
 ## 4. Existujúca štruktúra vs cieľová
 
@@ -71,18 +77,11 @@ docs/product/            # ADR, roadmap a immutable historické evidence
 ```text
 mobile/
   android/               # EXISTUJÚCA Driver Android; stabilná cesta do schválenej migrácie
-  shared/                # BUDÚCI KMP commonMain + androidMain + iosMain
-    core-model/          # wire modely a prísne parser/validácia
-    core-api/            # prenositeľné API rozhrania; platformový HTTP/session adaptér
-    core-recovery/       # čisté pravidlá read reconciliation, bez plaintext secrets
-  customer-android/      # BUDÚCA samostatná Customer Android aplikácia a applicationId
-  ios/
-    driver/              # BUDÚCI Driver iOS target/bundle ID, po Mac PoC
-    customer/            # BUDÚCI Customer iOS target/bundle ID, po Mac PoC
-  shared-ui/             # IBA PO iOS PoC: overené Compose Multiplatform UI časti
+  customer-android/      # NAJBLIŽŠIE: samostatná Customer Android APK, vlastné applicationId
+  # shared/, ios/ a shared-ui/ sa teraz NEVYTVÁRAJÚ; KMP/iOS odložené
 ```
 
-Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP PoC, nie bezdôvodne preusporiadať hotové I20–I22. Driver a Customer potrebujú izolované procesy/účty a samostatné notification identity. Nie je potrebný ďalší backend-for-frontend ani mikroservisy.
+Nemeň fyzickú cestu `mobile/android` a nevytváraj prázdne KMP/iOS moduly. Driver a Customer potrebujú izolované procesy/účty, každá APK vlastnú app identitu a notification registration. Android aplikácie môžu zatiaľ mať nezávislé Gradle buildy; nevyžaduje sa BFF ani mikroservisy.
 
 ## 5. Nasledujúce kroky v bezpečnom poradí
 
@@ -92,13 +91,14 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 | **MD02** | P0 | Implementovaná vedome spustená location FGS, jeden session-bound GPS owner, notification/STOP, bounded read lease, expiry a active-ride privacy. [Aktuálne gates a limity](android-background-location-evidence/README.md); fyzický/OEM a Play release zostávajú samostatné | MD01 + AD01/I21 |
 | **MN01** | P0 | Implementovaný **Google Navigation SDK 8.0.0** adaptér a Driver UI (PICKUP → VIA → DROPOFF), serverové I22 potvrdenia, foreground-only cleanup a bezpečný NOT_CONFIGURED. [Implementácia](android-driver-navigation.md), [presné gates](android-navigation-evidence/README.md). Live Google staging/key/billing a physical smoke zostávajú NEOVERENÉ. **Pred škálovaním povinné Google vs Mapbox v3 TCO/quality rozhodnutie**, [otvorené Issue #14](https://github.com/jelgorn/TAXIDO/issues/14) | I22/MD02; live PoC až so schválenou konfiguráciou |
 | **D1** | P0 | [D1-TECH](d1-integrated-demo.md): Customer browser + Driver emulator + AD03/outbox/I22/MN01 a DB invarianty. [D1-LIVE a PILOT](d1-pilot-gates.md): samostatné Google/Firebase, physical/OEM, distribučné a prevádzkové schválenia | MD01, MD02, MN01; oddelené tri verdikty |
-| **KMP01** | P1 | Malý `commonMain` pilot vybraných DTO/API/recovery bez regresie; Android parity; iOS compilation/Compose PoC až na Macu | stabilné I22 a architektúra |
-| **I23–I25** | P1 | **Samostatná Customer Android APK**: registrácia/profil → route/quote → booking/história/cancel/recovery; nie DRIVER role switching | KMP01 alebo písomne zdôvodnený interim native reuse |
-| **IOS01** | P1 | Mac/Xcode + KMP/Compose Multiplatform iOS PoC; platformové GPS/push/navigačné interfaces; podložené náklady a riziká | Mac dostupný, KMP01 |
-| **IOS02** | P1 | Samostatné Customer iOS a Driver iOS aplikácie a ich vlastné device/release gates | IOS01, overená funkčná parita |
-| **I26** | P2 | Customer-visible live tracking / zdieľanie polohy: bezpečnostný, privacy, accuracy, authorization a retention kontrakt; AD01 aktuálna driver poloha už existuje, ale **nie customer tracking API** | pilotné potreby a backend ADR |
+| **I23** | P0 | **Customer Android skeleton, samostatné applicationId, bearer auth a profil**; zachovať Driver APK; Kotlin/Jetpack Compose bez KMP a bez iOS | Stabilné existujúce Identity/Customer API |
+| **I24** | P0 | Customer Android: mapový výber, pickup/VIA/dropoff, adresy, kategória, serverový quote a validácia; bez lokálneho cenového výpočtu | I23 + existujúce Pricing/Quotes API |
+| **I25** | P0 | Customer Android: CASH booking, idempotency/recovery, SEARCHING/ASSIGNED/history/cancel a cross-device stav; bez duplicity booking | I24 + existujúce Bookings API |
+| **I26** | P1, rozhodnutie o scope | Customer-visible tracking/notification UX a prípadné customer push; až po autorizovanom privacy/read API rozhodnutí, nie priamy prístup k AD01 lokácii | I25 + privacy/retention ADR |
+| **A-READY** | P0 pre hotový Android produkt | **Obe Android APK** na jednom staging API, fyzické zariadenia, živé Routes/Matrix, Navigation, Firebase, stabilita, accessibility, bezpečný release, end-to-end customer→driver→customer | I23–I25 + D2B schválené externé gates |
+| **KMP01 / IOS01–IOS02** | ON HOLD | Nezačínať, nevytvárať KMP ani iOS targety; rozhodnúť až po dokončení Android produktov | Android A-READY + nové rozhodnutie |
 
-**Flexibilita:** Vývoj KMP01 môže začať paralelne s prípravou MD01/MD02, ak sa tým neohrozí pilotná spoľahlivosť. Android Customer sa nemusí umelo blokovať na dostupnosť Macu; iOS-support sa však nesmie deklarovať bez iOS PoC. Roadmap určuje poradie a závislosti, nie odhad termínu vydania; harmonogram sa pripraví až po kapacitnom odhade, SDK/provider audite a pilotných testoch.
+**Paralelná práca:** D2B externé staging/Google/Firebase/OEM gates môže zabezpečovať vlastník prostredia počas implementácie I23–I25. Customer Android neblokovať na KMP/Mac/iOS; živé testy nikdy neoznačovať PASS bez skutočných providerov a fyzického overenia. Roadmap určuje poradie a závislosti, nie garantované dátumy vydania.
 
 ## 6. Dôležité hard boundaries
 
@@ -106,7 +106,7 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 - **FCM ≠ garantované okamžité doručenie.** Pri locked-screen/Doze/OEM sa správanie musí fyzicky overiť; fallback nemôže byť neobmedzený background polling.
 - **Foreground service ≠ neobmedzené GPS na pozadí.** Oprávnenia, súhlas, deklarácie a system restrictions overiť v čase implementácie.
 - **Driver ONLINE ≠ skutočne dosiahnuteľný.** Bez čerstvej polohy a pripraveného delivery kanála orchestration musí degradovať pravdivo; nesľubovať prijatie ponuky.
-- **KMP recovery nezdieľa credentials.** Každá platforma má vlastný bezpečný credential store a procesné/systémové lifecycle API.
+- **Dve Android aplikácie nezdieľajú credentials ani lokálnu session.** Každá má vlastný bezpečný credential store, package/app ID a vlastníctvo notifikácií; backendový Identity kontrakt zostáva spoločný.
 - **Integrovaná navigácia** zobrazuje trasu/odbočky, ale server zostáva vlastníkom ASSIGNED/ARRIVED/IN_PROGRESS/COMPLETED. Vodič stále potvrdzuje kroky.
 - **I16** je interný operátorský fallback; hlavný D1 tok musí prejsť bez ADMIN offer.
 - Bez povoleného provider účtu, fyzického zariadenia a produkčných TLS/secrets nemožno označiť infra/pilot gates za PASS.
@@ -115,8 +115,8 @@ Fyzické Gradle/Xcode layout a umiestnenie `shared-ui` treba potvrdiť pri KMP P
 
 1. **MD01:** zvolená aktuálna Android FID/FCM cesta, proof-bound device väzba na živú identity/driver/family a bounded retencia; bez customer dát v notification. [Implementácia a zostávajúci live gate](mobile-push-evidence/README.md). Budúci APNs zostáva samostatné rozhodnutie.
 2. **MD02:** [location FGS](android-driver-shift-service.md) bez ACCESS_BACKGROUND_LOCATION, explicitný životný cyklus ONLINE/služba/receipt; [policy audit](android-background-location.md) a [battery/OEM plán](android-driver-availability-operations.md). Play Console, fyzický pilot a dlhé merania sa neposudzujú podľa samotného buildu.
-3. **MN01:** právne/technické pravidlá mapového a navigačného SDK, turn-by-turn support na Android/iOS, attribúcia, dostupnosť navigácie pri výpadku siete, rozdiel voči backend Route Matrix ETA.
-4. **KMP01:** najmenší bezpečný common module, build layout, závislosti, test parity a neskorší iOS PoC.
-5. **Pred store release:** mená/ID aplikácií, signing, privacy policy, povolenia, distribúcia, monitoring a support.
+3. **MN01:** Google Navigation SDK je implementované v Driver Android; pred live použitím zostáva Google setup, atribúcia, reálny routing, bezpečnosť a billing smoke. Mapbox alternatíva pred škálovaním v [Issue #14](https://github.com/jelgorn/TAXIDO/issues/14).
+4. **I23–I25:** dve samostatné Android APK, bez KMP; customer bearer auth, mapa/trasa/quote, booking/recovery/história.
+5. **A-READY a D2B:** dve fyzické Android app, live provideri, dlhé GPS/battery/Doze testy, bezpečná distribúcia, privacy/Play, monitoring a support. KMP/iOS iba novým rozhodnutím potom.
 
 Pozri [existujúcu frontend roadmapu](frontend-mvp-roadmap.md), [I22 Android](android-driver-active-ride.md), [AD03 prevádzku](automatic-dispatch-operations.md) a [I19 dôkaz](full-ride-integration.md).
