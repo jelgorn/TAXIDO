@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -22,17 +23,37 @@ import eu.taxido.mobile.core.model.Identity
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.ActiveRideScreen
+import eu.taxido.mobile.core.navigation.*
+import eu.taxido.mobile.core.navigation.google.*
+import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
+import eu.taxido.mobile.BuildConfig
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
 
 @Composable
-fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands) {
+fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands,
+    navigationEngine: DriverNavigationEngine? = null, navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
     val activityContext = LocalContext.current
     val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
         .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
     val context = activityContext.applicationContext
     val push = (context as? eu.taxido.mobile.app.TaxidoApplication)?.push
+    val navigationScope = rememberCoroutineScope()
+    val navigation = remember(activity, epoch) { activity?.let { host ->
+        DriverNavigationOwner(navigationEngine ?: GoogleDriverNavigationEngine(host, BuildConfig.NAVIGATION_API_KEY.isNotBlank()), navigationScope,
+            { plan -> plan.accountId == identity.accountId && plan.epoch == epoch && auth.state.value.let {
+                it.epoch == epoch && it.identity == identity && it.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED } },
+            { android.os.SystemClock.elapsedRealtime() }, {
+                when {
+                    context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED -> NavigationStatus.LOCATION_UNAVAILABLE
+                    (context.getSystemService(android.location.LocationManager::class.java)).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) != true -> NavigationStatus.LOCATION_UNAVAILABLE
+                    else -> null
+                }
+            })
+    } }
+    DisposableEffect(navigation) { onDispose { navigation?.stop() } }
+    var navigationOpen by remember(epoch) { mutableStateOf(false) }
     // This store belongs to key(epoch), not the Activity's unkeyed global ViewModelStore.
     val store = remember { ViewModelStore() }
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = store } }
@@ -41,7 +62,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             val repository = DriverRepository(auth, identity, epoch)
             return DriverViewModel(repository, commands, AndroidLocationSource(context), AndroidLocationClock(),
-                shift = (context as? eu.taxido.mobile.app.TaxidoApplication)?.driverShift(repository)) as T
+                shift = (context as? eu.taxido.mobile.app.TaxidoApplication)?.driverShift(repository), navigation = navigation) as T
         }
     })
     DisposableEffect(store) { onDispose { store.clear() } }
@@ -102,7 +123,21 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         model.shareLocation(enabled)
         if (enabled && !permissions().first) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision, model::reconcile, model::retryPending,
-        model::prepareRide, model::confirmRide, model::cancelRideDecision)
+        model::prepareRide, model::confirmRide, model::cancelRideDecision, { navigationOpen = true })
+    if (navigationOpen && navigation != null && activity != null) {
+        val navState by navigation.state.collectAsStateWithLifecycle()
+        fun closeNavigation() { navigation.stop(); navigationOpen = false }
+        androidx.compose.ui.window.Dialog(onDismissRequest = ::closeNavigation,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                DriverNavigationScreen(navState, state.ride?.status, state.fresh && state.rideFresh && !state.busy && state.pending == null,
+                    model::navigate, ::closeNavigation, navigation::advanceWaypoint, navigation::mute) { modifier ->
+                    if (navigationViewport == null) GoogleNavigationViewport(activity, modifier) { navigation.stop(NavigationStatus.LOCATION_UNAVAILABLE) }
+                    else navigationViewport(modifier)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -124,7 +159,8 @@ private fun Heading(text: String) { Text(text, Modifier.semantics { heading() },
 fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSection) -> Unit, onRefresh: () -> Unit,
     onPresence: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onSelect: (java.util.UUID?) -> Unit, onPage: (Int) -> Unit,
     onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit, onReconcile: () -> Unit, onRetry: () -> Unit,
-    onPrepareRide: (DriverOperation) -> Unit = {}, onConfirmRide: () -> Unit = {}, onCancelRide: () -> Unit = {}) {
+    onPrepareRide: (DriverOperation) -> Unit = {}, onConfirmRide: () -> Unit = {}, onCancelRide: () -> Unit = {},
+    onNavigation: () -> Unit = {}) {
     var retryConfirmation by remember(s.pending) { mutableStateOf(false) }
     Heading("Vodič")
     DriverSection.entries.forEach { section -> TextButton(onClick = { onSection(section) }, enabled = !s.busy,
@@ -213,7 +249,7 @@ fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSect
                 }
             }
         }
-        DriverSection.ACTIVE -> ActiveRideScreen(s, onPrepareRide, onConfirmRide, onCancelRide)
+        DriverSection.ACTIVE -> ActiveRideScreen(s, onPrepareRide, onConfirmRide, onCancelRide, onNavigation)
     }
     s.decision?.let { decision ->
         AlertDialog(onDismissRequest = onCancel, title = { Text(if (decision.operation == DriverOperation.ACCEPT) "Potvrdiť prijatie" else "Potvrdiť odmietnutie") },

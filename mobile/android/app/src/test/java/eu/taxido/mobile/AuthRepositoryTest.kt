@@ -85,6 +85,43 @@ class AuthRepositoryTest {
         assertEquals(1, api.meCalls)
         assertFalse(store.value.toString().contains(api.issued.refresh))
     }
+    @Test fun foregroundMeRetriesOneNetworkFailureWithoutRotatingOrMutating() = runTest {
+        val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
+        repo.login(identity.email, "synthetic-password"); val before = api.meCalls; val epoch = repo.state.value.epoch
+        api.onMe = { if (api.meCalls == before + 1) throw AuthException(Failure.NETWORK) }
+        repo.revalidate()
+        assertEquals(before + 2, api.meCalls); assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
+        assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status); assertEquals(epoch, repo.state.value.epoch)
+        assertEquals(Recovery.READY, store.value!!.recovery)
+    }
+    @Test fun foregroundMeStillFailsClosedAfterBoundedOutageAndDoesNotRetryOtherErrors() = runTest {
+        for (reason in listOf(Failure.NETWORK, Failure.FORBIDDEN, Failure.UNAVAILABLE, Failure.PROTOCOL)) {
+            val api = Api(); val repo = AuthRepository(api, MemoryStore()); repo.login(identity.email, "synthetic-password")
+            val before = api.meCalls
+            api.onMe = { throw AuthException(reason) }
+            repo.revalidate()
+            assertEquals(before + if (reason == Failure.NETWORK) 2 else 1, api.meCalls)
+            assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status); assertEquals(reason, repo.state.value.failure)
+            assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
+        }
+    }
+    @Test fun logoutOrAccountChangeDuringFailedMePreventsRetryAndSessionResurrection() = runTest {
+        for (switch in listOf(false, true)) {
+            val api = Api(); val repo = AuthRepository(api, MemoryStore()); repo.login(identity.email, "synthetic-password")
+            val before = api.meCalls
+            api.onMe = {
+                api.onMe = null
+                if (switch) { api.currentIdentity = identity.copy(accountId = UUID.randomUUID()); repo.login("other@example.test", "synthetic-password") }
+                else repo.logout()
+                throw AuthException(Failure.NETWORK)
+            }
+            repo.revalidate()
+            assertEquals(before + if (switch) 2 else 1, api.meCalls)
+            if (switch) { assertEquals(api.currentIdentity, repo.state.value.identity); assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status) }
+            else { assertNull(repo.state.value.identity); assertEquals(SessionStatus.ANONYMOUS, repo.state.value.status) }
+            assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
+        }
+    }
     @Test fun shiftReadOutagePreservesSessionWithoutRefreshAndCanRecover() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
         repo.login(identity.email, "synthetic-password"); val epoch = repo.state.value.epoch

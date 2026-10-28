@@ -110,9 +110,15 @@ try {
         Adb @('shell','am','force-stop','eu.taxido.mobile.debug') | Out-Null
     }
     Transfer
-    $gpsJob = Start-Job -ArgumentList $Serial -ScriptBlock {
-        param($device)
-        while ($true) { & adb.exe -s $device emu geo fix 17.1235 48.1235 0 10 *> $null; Start-Sleep -Seconds 5 }
+    $gpsJob = Start-Job -ArgumentList $Serial, (Join-Path $output 'gps-feed-status.json') -ScriptBlock {
+        param($device, $statusFile)
+        $attempts = 0
+        while ($true) {
+            $result = & adb.exe -s $device emu geo fix 17.1235 48.1235 0 10 2>&1
+            @{attempts=++$attempts;exitCode=$LASTEXITCODE;accepted=(($result -join '').Contains('OK'));at=[DateTime]::UtcNow.ToString('O')} |
+                ConvertTo-Json | Set-Content -LiteralPath $statusFile
+            Start-Sleep -Seconds 5
+        }
     }
     if (!$SystemStopsOnly) {
         Instrument 'lockedScreenSchedulerStopExpiryNetworkAndActiveRide' '' 'device-main.log'

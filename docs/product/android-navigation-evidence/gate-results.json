@@ -1,0 +1,155 @@
+{
+  "date": "2026-10-28",
+  "baseline": "a35b03364381c82ddcf7775913a482ce156a3cc8",
+  "sdk": "8.0.0",
+  "toolchain": {
+    "desugar": "2.1.5",
+    "agp": "9.4.1",
+    "targetSdk": 37,
+    "kotlin": "2.4.21",
+    "minSdk": 26,
+    "compileSdk": 37,
+    "gradle": "9.6.1"
+  },
+  "android": {
+    "lint": {
+      "errors": 0,
+      "existingWarnings": 2,
+      "status": "PASS"
+    },
+    "e2e": {
+      "status": "PASS",
+      "api": 37,
+      "realSpring": true,
+      "realMd02Shift": true,
+      "systemOffer": true,
+      "fakeRouteRequests": 2,
+      "fakeDestinations": 3,
+      "googleInitialized": false,
+      "googleRoutes": 0,
+      "googleGuidance": false,
+      "noAutoArriveComplete": true,
+      "accountSwitch": true,
+      "recreateNoAutoRoute": true,
+      "orientation": true
+    },
+    "buildUnsignedRelease": "PASS",
+    "buildDebug": "PASS",
+    "ui": {
+      "tests": 20,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    },
+    "unit": {
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "tests": 139
+    }
+  },
+  "backend": {
+    "testFixturesInJar": 0,
+    "verify": {
+      "errors": 0,
+      "skipped": 0,
+      "tests": 1909,
+      "failures": 0
+    },
+    "status": "PASS"
+  },
+  "web": {
+    "build": "PASS",
+    "browserTests": 314,
+    "skipped": 0,
+    "typecheck": "PASS",
+    "failures": 0,
+    "unitTests": 560,
+    "errors": 0,
+    "lint": "PASS",
+    "node": "24.15.0"
+  },
+  "regressions": {
+    "i21": "PASS",
+    "md02": "PASS",
+    "i22": "PASS",
+    "md01": "PASS",
+    "md02Full": {
+      "mainTests": 1,
+      "taskManagerStop": "PASS",
+      "reboot": "PASS",
+      "physicalOEM": "NEOVERENE",
+      "api": 37,
+      "processDeath": "PASS",
+      "abruptKill": "PASS",
+      "liveFirebase": "NEOVERENE",
+      "status": "PASS",
+      "logs": "PASS",
+      "permissionRevoke": "PASS"
+    }
+  },
+  "wrapper": {
+    "distributionPin": true,
+    "wrapper": true,
+    "distributionArchive": true
+  },
+  "apk": {
+    "testFixturePresent": false,
+    "googleAdapter": true,
+    "releaseApkBytes": 64982402,
+    "googleNavigator": true,
+    "fakePresent": false,
+    "debugApkBytes": 70969971,
+    "debugApkDeltaBytes": 56550013,
+    "baselineDebugApkBytes": 14419958
+  },
+  "manifest": {
+    "backgroundLocationAbsent": true,
+    "externalStorageAbsent": true,
+    "navigationServicePresent": true
+  },
+  "boundaries": {
+    "backendBusinessUnchanged": true,
+    "migrationsV1toV26Unchanged": true,
+    "historicalEvidenceUnchanged": true,
+    "historicalEvidenceFiles": 255
+  },
+  "credentials": {
+    "filesScanned": 38,
+    "credentialSignatureMatches": 0
+  },
+  "configuration": [
+    {
+      "variant": "debug",
+      "emptyNavigationKey": true
+    },
+    {
+      "variant": "release",
+      "emptyNavigationKey": true
+    }
+  ],
+  "liveGoogle": {
+    "destinations": 0,
+    "initialized": false,
+    "status": "NEOVERENÉ",
+    "guidance": false,
+    "routeRequests": 0
+  },
+  "liveFirebase": "NEOVERENÉ",
+  "physicalOemAndPlay": "NEOVERENÉ",
+  "attempts": {
+    "initialBackend": "ERROR: Windows JDK socket temp path; full final verify PASS",
+    "initialMd02": "FAIL: foreground NETWORK expired session; bounded safe GET retry added and tested. Separate emulator GPS/reboot UI timeouts retained; final cold API37 full harness PASS without weaker assertions."
+  },
+  "upstreamNotices": [
+    {
+      "file": "LICENSE",
+      "matchingPublishedAar": true
+    },
+    {
+      "file": "NOTICE.txt",
+      "matchingPublishedAar": true
+    }
+  ],
+  "mapsDependencyAbsent": true
+}

@@ -27,3 +27,6 @@ mvnw text eol=lf
 *.webp binary
 *.ico binary
 *.pdf binary
+# Upstream legal payloads are redistributed byte-for-byte from the pinned Navigation AAR.
+mobile/android/app/src/main/assets/navigation/LICENSE binary
+mobile/android/app/src/main/assets/navigation/NOTICE.txt binary

@@ -14,7 +14,8 @@ import eu.taxido.mobile.feature.driver.DriverState
 import eu.taxido.mobile.feature.offers.DriverOperation
 
 @Composable
-fun ActiveRideScreen(s: DriverState, onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit) {
+fun ActiveRideScreen(s: DriverState, onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit,
+    onNavigation: () -> Unit = {}) {
     s.completion?.let { receipt ->
         Text("Server potvrdil COMPLETED", Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge)
         Text("Dokončená jazda: ${receipt.bookingId}\nVodič: ${receipt.driverId}\nVozidlo: ${receipt.vehicleId}")
@@ -32,6 +33,7 @@ fun ActiveRideScreen(s: DriverState, onPrepare: (DriverOperation) -> Unit, onCon
         if (ride == null) Text("Server nevrátil aktívnu jazdu. Tento stav nepotvrdzuje dokončenie predchádzajúcej jazdy.")
         else {
             Text("Aktuálna jazda: ${ride.bookingId}")
+            Button(onClick = onNavigation, enabled = !s.busy && s.pending == null && s.profile?.approvalStatus == Approval.APPROVED) { Text("Otvoriť navigáciu") }
             Text("Fáza jazdy: ${ride.status}\nVozidlo: ${ride.vehicleId}\nVodič: ${ride.driverId}\nPríchod: ${ride.arrivedAt ?: "nepotvrdený"}\nZačiatok: ${ride.startedAt ?: "nepotvrdený"}")
             Text("Body trasy zo servera", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             Text("Presné body nie sú overené poštové adresy ani navigácia.")

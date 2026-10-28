@@ -29,11 +29,15 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.debug.navigation.apiKey"))
+            manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
+            buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.release.navigation.apiKey"))
+            manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
@@ -43,10 +47,13 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions { unitTests.isReturnDefaultValues = false }
+    sourceSets.getByName("test").kotlin.directories += "src/navigationTest/java"
+    sourceSets.getByName("androidTest").kotlin.directories += "src/navigationTest/java"
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
@@ -57,6 +64,8 @@ buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 dependencyLocking { lockAllConfigurations() }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar)
+    implementation(libs.google.navigation)
     implementation(libs.firebase.messaging)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

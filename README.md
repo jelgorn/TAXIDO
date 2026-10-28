@@ -4,7 +4,7 @@ Modular monolith backend for a taxi booking workflow. This repository is the fir
 of an existing implementation; it does not reconstruct the project's earlier development history.
 
 The implemented backend uses Java 21, Spring Boot 4.1.2, Maven and PostgreSQL 17. Flyway migrations
-V1–V25 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
+V1–V26 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
 Pricing, Bookings and Dispatch support a controlled synthetic local API demo through completion
 and administrative abort. This is not approval for production taxi operations.
 
@@ -14,7 +14,7 @@ and administrative abort. This is not approval for production taxi operations.
 |---|---|
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
 | `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
-| `mobile/android/` | Existing **Driver Android** Kotlin/Compose I20–I22 app: bearer auth, GPS, offers, active ride and lifecycle recovery |
+| `mobile/android/` | **Driver Android** Kotlin/Compose I20–I22, MD01 push, MD02 shift and MN01 Google navigation adapter |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -76,6 +76,17 @@ never restarts it automatically. No background-location permission, new producti
 See [driver shift](docs/product/android-driver-shift-service.md), [Android/Play policy](docs/product/android-background-location.md),
 [availability operations](docs/product/android-driver-availability-operations.md) and
 [measured gates and remaining limits](docs/product/android-background-location-evidence/README.md).
+
+MN01 integrates Google Navigation SDK **8.0.0** into this Driver APK behind a narrow navigation boundary.
+The active-ride UI supports explicit PICKUP and VIA → DROPOFF navigation; the server still exclusively
+confirms ARRIVE/START/COMPLETE. Empty variant-specific navigation keys show NOT_CONFIGURED and preserve
+the existing ride workflow. Navigation stops when the app is hidden; locked-screen audio is a separate gate.
+Android/Spring tests use an explicit test-only fake adapter. **Live Google initialization, route calculation
+and turn-by-turn guidance remain unverified** until a staging project, restricted key, billing and opt-in
+smoke are approved. See [driver navigation](docs/product/android-driver-navigation.md),
+[Google configuration](docs/product/google-navigation-integration.md),
+[provider boundary](docs/product/navigation-provider-boundary.md) and
+[MN01 evidence](docs/product/android-navigation-evidence/README.md).
 
 **Mobile product decision (27 October 2026):** Driver and Customer are separate products, each targeting
 Android and iOS (four distinct distributed applications). The existing `mobile/android/` remains the Driver

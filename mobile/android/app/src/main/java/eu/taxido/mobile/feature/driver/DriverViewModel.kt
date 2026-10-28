@@ -7,6 +7,7 @@ import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.*
+import eu.taxido.mobile.core.navigation.*
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -33,7 +34,7 @@ class OfferPollingPolicy(val intervalMillis: Long = 5000) {
 
 class DriverViewModel(private val repository: DriverRepository, private val commands: DriverCommands,
     source: ForegroundLocationSource, clock: LocationClock, private val polling: OfferPollingPolicy = OfferPollingPolicy(),
-    val shift: DriverShift? = null) : ViewModel() {
+    val shift: DriverShift? = null, private val navigation: DriverNavigationOwner? = null) : ViewModel() {
     private val mutable = MutableStateFlow(DriverState())
     val state = mutable.asStateFlow()
     val location = shift?.location ?: DriverLocationOwner(source, clock, repository, viewModelScope)
@@ -43,10 +44,12 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private var poll: Job? = null
     private var action: Job? = null
     private var generation = 0L
+    private var rideGeneration = 0L
     private var restored = false
     private var previousOfferIds: Set<UUID>? = null
 
     fun foreground(value: Boolean, permission: Boolean, approximateOnly: Boolean) {
+        if (!value) navigation?.stop()
         visible = value; granted = permission; approximate = approximateOnly
         restored = false
         generation++; poll?.cancel(); action?.cancel()
@@ -56,6 +59,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         if (value) startPolling()
     }
     fun permission(grant: Boolean, approximateOnly: Boolean) {
+        if (!grant || approximateOnly) navigation?.stop(NavigationStatus.LOCATION_UNAVAILABLE)
         granted = grant; approximate = approximateOnly; configureLocation()
     }
     fun shareLocation(enabled: Boolean) { if (shift != null) shift.consentUi(enabled) else location.consent(enabled) }
@@ -116,6 +120,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val id = mutable.value.selectedId
             val detail = id?.let { repository.offer(it) }
             current(expected)
+            rideGeneration++
+            navigation?.reconcile(ride?.takeIf { profile?.approvalStatus == Approval.APPROVED && it.status != RideStatus.ARRIVED }
+                ?.let { navigationPlan(it) })
             val ids = page?.items?.filter { it.actionable }?.map { it.offerId }?.toSet().orEmpty()
             val newOffer = previousOfferIds?.let { (ids - it).isNotEmpty() } ?: ids.isNotEmpty()
             previousOfferIds = ids
@@ -130,6 +137,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             null
         } catch (error: AuthException) {
             current(expected)
+            navigation?.stop()
             mutable.value = mutable.value.copy(fresh = false, refreshing = false, detail = null, decision = null, failure = error.failure,
                 rideFresh = false, contact = null, contactFailure = error.failure, rideDecision = null)
             configureLocation()
@@ -141,6 +149,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun section(section: DriverSection) {
         if (mutable.value.busy) return
         val previous = mutable.value.section
+        if (section != DriverSection.ACTIVE) navigation?.stop()
         mutable.value = mutable.value.copy(section = section, decision = null, newOffer = false,
             ride = null, contact = null, contactFailure = null, rideFresh = false, rideDecision = null)
         if (previous != section && (previous == DriverSection.ACTIVE || section == DriverSection.ACTIVE)) startPolling()
@@ -157,6 +166,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     private fun command(block: suspend () -> Unit) {
         if (!visible || mutable.value.busy) return
+        navigation?.stop()
         poll?.cancel(); generation++
         restored = false
         mutable.value = mutable.value.copy(busy = true, decision = null, failure = null, refreshing = false,
@@ -206,6 +216,26 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
     }
     fun cancelRideDecision() { mutable.value = mutable.value.copy(rideDecision = null) }
+    private fun navigationPlan(ride: ActiveRide) = runCatching {
+        NavigationPlan.from(ride, repository.identity.accountId, repository.epoch, rideGeneration,
+            ride.bookingId, requireNotNull(mutable.value.profile).driverId, ride.vehicleId)
+    }.getOrNull()
+    fun navigate() {
+        val s = mutable.value; val expected = s.ride ?: return
+        if (!s.fresh || !s.rideFresh || s.section != DriverSection.ACTIVE || s.pending != null ||
+            s.profile?.approvalStatus != Approval.APPROVED || expected.status == RideStatus.ARRIVED || navigation?.state?.value?.plan != null) return
+        command {
+            val profile = repository.profile()
+            val fresh = repository.ride(expected.driverId)
+            currentCoroutineContext().ensureActive()
+            repository.checkSession()
+            if (profile?.approvalStatus != Approval.APPROVED || profile.driverId != expected.driverId || fresh != expected)
+                throw AuthException(Failure.CONFLICT)
+            rideGeneration++
+            val plan = navigationPlan(fresh) ?: throw AuthException(Failure.PROTOCOL)
+            navigation?.start(plan)
+        }
+    }
     fun confirmRide() {
         val s = mutable.value; val decision = s.rideDecision ?: return
         if (!s.rideFresh || s.pending != null || s.section != DriverSection.ACTIVE || s.ride != decision.ride) return
@@ -260,6 +290,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             completion = result.completion ?: mutable.value.completion)
     }
     override fun onCleared() {
+        navigation?.stop()
         mutable.value = DriverState()
         if (shift == null) location.close() else shift.configureUi(DriverState(), false, granted, approximate)
     }

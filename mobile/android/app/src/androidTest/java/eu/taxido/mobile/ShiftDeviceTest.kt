@@ -153,7 +153,10 @@ class ShiftDeviceTest {
         instrumentation.runOnMainSync { DriverLocationService.start(compose.activity, shift) }
         assertFalse(shift.state.value.active)
         shell("am start -n eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity")
-        text("Môj profil"); start()
+        privacy.stage = "md02-foreground-return"
+        text("Môj profil")
+        privacy.stage = "md02-start-after-background-guard"
+        start()
         privacy.stage = "md02-logout"
         auth.logout(); until { !shift.state.value.active }
         assertFalse(shift.location.state.value.consent)
@@ -164,7 +167,9 @@ class ShiftDeviceTest {
     @Test fun afterActualProcessDeathNoGpsRestart() = runBlocking<Unit> {
         val c = fixture()
         assumeTrue("MD02 host recovery phase required", InstrumentationRegistry.getArguments().getString("md02Recovery") == "yes")
+        privacy.stage = "md02-recovery-bootstrap"
         until { app.auth!!.state.value.status !in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING) }
+        privacy.stage = "md02-recovery-ui"
         text("Môj profil")
         assertFalse(shift.state.value.active); assertFalse(shift.location.state.value.consent)
         assertFalse(manager.activeNotifications.any { it.id == DriverLocationService.NOTIFICATION })

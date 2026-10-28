@@ -192,7 +192,14 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     suspend fun revalidate() {
         val original = synchronized(guard) { active } ?: return
         try {
-            val identity = api.me(original.tokens.access, original.epoch)
+            val identity = try { api.me(original.tokens.access, original.epoch) }
+            catch (error: AuthException) {
+                if (error.failure != Failure.NETWORK) throw error
+                // A resumed connection can have been closed by Doze. Retry this safe read once;
+                // never rotate/replay credentials or revive an owner changed during the first attempt.
+                if (!synchronized(guard) { epoch == original.epoch && active?.revision == original.revision }) return
+                api.me(original.tokens.access, original.epoch)
+            }
             update(original.epoch) {
                 if (active?.revision != original.revision) return@update
                 if (original.identity != identity) { epoch++; api.cancelBefore(epoch) }

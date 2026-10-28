@@ -465,6 +465,16 @@ Po vytvorení a overení týchto dokumentov práca končí. Ďalšia implementá
 
 ## Automatický dispatch — samostatné etapy AD01–AD03
 
+### MN01 — Google navigácia v existujúcej Driver APK
+
+Aktualizácia 28. 10. 2026: Google Navigation SDK 8.0.0, provider boundary, explicitný PICKUP a VIA/DROPOFF,
+server-only I22 lifecycle a foreground-only owner s cleanup/epoch/lease/dedup. Chýbajúca konfigurácia
+zobrazuje NOT_CONFIGURED bez blokovania jazdy. [Implementácia](android-driver-navigation.md),
+[konfigurácia a billing](google-navigation-integration.md), [provider hranica](navigation-provider-boundary.md),
+[skutočné výsledky](android-navigation-evidence/README.md). Fake Android/Spring dôkaz sa nezamieňa za
+Google live route. Live Google, fyzické/OEM, locked-screen guidance a Play distribúcia zostávajú samostatné
+pilotné gates; [Issue #14](https://github.com/jelgorn/TAXIDO/issues/14) ostáva otvorené pre produkčný TCO/quality gate.
+
 ### MD02 — vedomá služba vodiča a dostupnosť pri zamknutí
 
 Implementovaná Android location FGS so samostatným notification channelom, explicitným START/STOP,
