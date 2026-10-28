@@ -93,16 +93,17 @@ smoke are approved. See [driver navigation](docs/product/android-driver-navigati
 [provider boundary](docs/product/navigation-provider-boundary.md) and
 [MN01 evidence](docs/product/android-navigation-evidence/README.md).
 
-**Mobile product decision (27 October 2026):** Driver and Customer are separate products, each targeting
-Android and iOS (four distinct distributed applications). The existing `mobile/android/` remains the Driver
-Android codebase; it must not become a permanent combined CUSTOMER/DRIVER APK. Future shared Kotlin
-Multiplatform API/DTO/recovery modules are incremental and require independent Android/iOS parity gates;
-Compose Multiplatform UI on iOS remains subject to a Mac/Xcode proof of concept.
-Next milestones prioritize the remaining physical/OEM and live provider gates,
-**integrated in-app driver navigation**, and a controlled Customer web + Driver Android demo, before building
-a separate Customer Android app or later iOS products. See [mobile product architecture](docs/product/mobile-product-architecture.md),
+**Mobile product priority (updated 28 October 2026):** Complete **two separate Android apps first**:
+the existing Driver Android (`mobile/android/`) and a new Customer Android (`mobile/customer-android/`).
+Both use the same Java/Spring REST API, with separate app IDs, session stores, roles and distribution.
+**KMP and all iOS work are ON HOLD** until the Android apps and their real-device/live-provider/release
+readiness gates are complete; do not add KMP modules or downgrade AGP for iOS.
+Next delivery slices: I23 Customer Android authentication/profile, I24 maps/route/quote,
+I25 booking/status/history/cancel/recovery, then cross-app Android E2E and A-READY. D2B remains independently
+BLOCKED pending approved staging hosting, Google/Firebase/SMTP credentials and live opt-in.
+See [mobile product architecture](docs/product/mobile-product-architecture.md),
 [frontend roadmap](docs/product/frontend-mvp-roadmap.md), and
-[automatic dispatch operations](docs/product/automatic-dispatch-operations.md).
+[D2 live blockers](docs/product/d2-live-validation.md).
 
 For web development use Node 24 and the committed npm lockfile. From `web/`, run `npm ci`,
 `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build` and `npm run test:browser`.
