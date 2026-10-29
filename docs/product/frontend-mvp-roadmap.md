@@ -1,11 +1,9 @@
-> **I25-B / CUST-03:** ACTIVE/HISTORY, serverové statusy, assignment a explicitný SEARCHING cancel sú implementované;
-> samostatné [A/B dôkazy](../design/cust03-evidence/README.md). I25-C NOT RUN, celé I25 PENDING. VISUAL_APPROVAL_PENDING; D2B/D2-LIVE BLOCKED.
+> **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
+> Samostatné [A/B/C gates a aktuálne výsledky](../design/cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 
 # TAXIDO 1.0 — Frontend architektúra, MVP a backlog
 
-**I25-A / CUST-03:** explicitné CASH booking confirmation a oddelený šifrovaný durable create/recovery. Read-only-first, pôvodný key pri potvrdenom replay, reálny Android/Spring/PostgreSQL response-loss/process-death gate. [Nová evidencia](../design/cust03-evidence/README.md). **I25-B/C zatiaľ NOT STARTED; celé I25 nie je PASS. VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
-
-**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](../design/cust-ap01-account-experience.md), [Profile](../design/cust-ap01-profile-experience.md), [security/navigácia](../design/cust-ap01-security-navigation.md), [referencie](../design/cust-ap01-reference-comparison.md), [aktuálne gates](../design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](../design/cust-ap01-account-experience.md), [Profile](../design/cust-ap01-profile-experience.md), [security/navigácia](../design/cust-ap01-security-navigation.md), [referencie](../design/cust-ap01-reference-comparison.md), [aktuálne gates](../design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feature-inventory.md) a [API gap analýzy](frontend-api-gap-analysis.md). Toto je plán ďalšej práce; Issues, branche, commity ani PR sa teraz nevytvárajú.
 
@@ -16,9 +14,9 @@ nový izolovaný C2/Lato contract a Button/Surface pre web a obe Android APK.
 [Architektúra](../design/ds01-token-architecture.md), [kontrakty](../design/ds01-component-contracts.md),
 [aktuálna evidencia](../design/ds01-evidence/README.md). Existujúce obrazovky a auth/booking/provider
 logika zostali nezmenené; nejde o ich facelift ani vizuálne schválenie.
-CUST-01 nahrádza Customer shell/Home; CUST-02 Route/category/quote; CUST-AP01 autentifikáciu/profil. Ďalší funkčný rez je CUST-03/I25 po samostatných vizuálnych a accessibility gates. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+CUST-01 nahrádza Customer shell/Home; CUST-02 Route/category/quote; CUST-AP01 autentifikáciu/profil. CUST-03/I25 pridáva booking lifecycle; jeho vizuálne a fyzické accessibility gates ostávajú samostatné. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 má samostatné A/B/C technické gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
-**Posledná funkčná API etapa je I24 (route/quote), nový shell/Home prináša CUST-01. I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
+**Aktuálna funkčná etapa je I25 (booking/recovery/status/cancel/history a Android↔Android E2E); I24 route/quote a CUST-01 shell/Home ostávajú základom.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
 
 **Poradie pred I25:** DS-00 read-only audit aktuálneho webu/oboch Android app/API → DS-01 token contract → postupné WEB/CUST/DRV UI úpravy po malých testovaných rezoch → I25 Customer booking/idempotency/história a Android↔Android E2E až po zosúladení Customer obrazoviek s novým návrhom. Dizajnové úpravy neospravedlňujú nové backend CARD/scheduled/guest quote/tracking API. **D2B/D2-LIVE stále BLOCKED; iOS/KMP ON HOLD.**
 
@@ -428,12 +426,12 @@ hardware-backed Keystore a background delivery zostávajú samostatné produkčn
 ### I25 — Android customer booking, stav a zrušenie
 
 - **Priorita / fáza:** P0 / Android Customer.
-- **Cieľ a scope:** CASH create s pôvodným idempotency key, recovery list/detail, polling, SEARCHING cancel, assignment/history/terminal stavy; bez customer ARRIVE/START/COMPLETE. Po implementácii cross-app E2E so skutočným Driver Android.
+- **Cieľ a scope:** CASH create s pôvodným idempotency key, recovery list/detail, polling, SEARCHING cancel, assignment/history/terminal stavy; bez customer ARRIVE/START/COMPLETE. Overené cross-app E2E so skutočným Driver Android a AD03 workerom.
 - **Dotknuté časti:** samostatná `mobile/customer-android/`, bez KMP ani zásahu do Driver APK.
 - **Závislosti:** I24, I08, I15.
 - **Acceptance criteria:** Po strate odpovede/reštarte sa nezdvojí booking; nový device vidí aktívne bookings; po ASSIGNED sa nepovoľuje cancel podľa legacy; terminal result je serverový.
-- **Testy:** HTTP cookie-independent bearer ownership tests, process-death retry, Compose loading/empty/409/503; Android customer ↔ web operator/driver scenár.
-- **Realizácia:** plánované na existujúcom `dev`, samostatná Customer Android aplikácia.
+- **Testy:** HTTP cookie-independent bearer ownership tests, process-death retry, Compose loading/empty/409/503; Customer Android ↔ Driver Android scenár s read-only PostgreSQL auditom a oboma víťazmi CANCEL/ACCEPT súbehu.
+- **Realizácia:** implementované na `dev` v samostatných A/B/C checkpointoch. [Booking](android-customer-booking.md), [recovery](android-customer-booking-recovery.md), [status/history](android-customer-ride-status.md), [cross-app](android-cross-app-e2e.md), [evidencia](../design/cust03-evidence/README.md). Vizuálny approval PENDING; A-READY/live/physical sú samostatné gates.
 
 ### I26 — Autorizovaný GPS/tracking návrh pred implementáciou
 

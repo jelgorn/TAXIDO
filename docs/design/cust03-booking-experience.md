@@ -8,10 +8,9 @@ Bez nového loga, ilustrácií, dekoratívnych gradientov alebo simulačných bu
 Route CTA iba otvorí potvrdenie. ViewModel/command owner rozhodnú podľa aktuálnej session/profilu/quote a durable intentu.
 Back je navigácia a nikdy cancel. Počas mutácie sa ďalší submit/Back blokuje; pri UNKNOWN je dostupný GET a
 samostatne potvrdený pôvodný replay. Storage blocker nemá optimistické potvrdenie ani tlačidlo nového zámeru.
-Home sprístupní memory/server-confirmed alebo unresolved objednávku cez Overiť objednávku.
+Home sprístupní unresolved objednávku cez Overiť objednávku a serverové ACTIVE/HISTORY cez Moje jazdy.
 
-I25-B ACTIVE/detail/assignment/HISTORY/cancel a map-first stavový panel sú ďalší gate; I25-C overí skutočnú jazdu dvoch APK.
-Celé I25 sa týmto create checkpointom nepovažuje za PASS. [Aktuálne gates](cust03-evidence/README.md).
+I25-B pridáva ACTIVE/detail/assignment/HISTORY/cancel a map-first panel. I25-C samostatne overuje skutočnú jazdu dvoch APK; úspech A sa nepoužíva ako náhrada C dôkazu. [Aktuálne gates](cust03-evidence/README.md).
 Automatizované native semantics, 48 dp, scroll, light/dark, font100/200 a 360/384/landscape nezastupujú fyzický TalkBack/OEM.
 **VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 

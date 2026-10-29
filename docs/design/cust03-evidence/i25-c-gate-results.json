@@ -1,0 +1,186 @@
+{
+  "phase": "I25-C",
+  "verdict": "TECHNICAL_PASS",
+  "wholeI25": "TECHNICAL_PASS",
+  "generatedAt": "2026-10-29T19:47:55.729798+00:00",
+  "requiredPriorGates": {
+    "A": "d7a0121",
+    "B": "f65258d"
+  },
+  "crossApp": {
+    "finalApksIdenticalAcrossRuns": true,
+    "runs": 2,
+    "androidMethodsPerRun": 3,
+    "mainFullLifecycleRuns": 2,
+    "raceWinners": [
+      "CANCEL",
+      "ACCEPT"
+    ],
+    "nativeMd02Gps": true,
+    "realAd03Worker": true,
+    "realLocalFcmOutboxAndAcceptedDelivery": true,
+    "providerMode": "LOCAL_STUB_ONLY",
+    "liveProviderCalls": 0,
+    "sqlBusinessWritesOrAdminOffersOrManualEvaluation": false
+  },
+  "customerJvm": 156,
+  "driverJvm": 140,
+  "backendFocused": 203,
+  "customerOriginalDeviceMatrix": 63,
+  "driverRelevantDeviceMatrix": 51,
+  "legacyCustomerLiveMethods": 8,
+  "debugReleaseLint": "PASS_BOTH_APKS",
+  "screenshotsShaVerified": 57,
+  "acceptanceCriteria": [
+    {
+      "number": 1,
+      "criterion": "Actual server quote creates booking",
+      "status": "PASS"
+    },
+    {
+      "number": 2,
+      "criterion": "Explicit CASH confirmation",
+      "status": "PASS"
+    },
+    {
+      "number": 3,
+      "criterion": "Exactly one valid Idempotency-Key",
+      "status": "PASS"
+    },
+    {
+      "number": 4,
+      "criterion": "Durable write-ahead intent",
+      "status": "PASS"
+    },
+    {
+      "number": 5,
+      "criterion": "Committed-loss duplicate prevented",
+      "status": "PASS"
+    },
+    {
+      "number": 6,
+      "criterion": "Read-only-first recovery",
+      "status": "PASS"
+    },
+    {
+      "number": 7,
+      "criterion": "Explicit original-key replay",
+      "status": "PASS"
+    },
+    {
+      "number": 8,
+      "criterion": "Account isolation",
+      "status": "PASS"
+    },
+    {
+      "number": 9,
+      "criterion": "Server-owned SEARCHING",
+      "status": "PASS"
+    },
+    {
+      "number": 10,
+      "criterion": "Real AD03 SYSTEM offer without ADMIN",
+      "status": "PASS"
+    },
+    {
+      "number": 11,
+      "criterion": "Driver Android ACCEPT",
+      "status": "PASS"
+    },
+    {
+      "number": 12,
+      "criterion": "Customer Android ASSIGNED",
+      "status": "PASS"
+    },
+    {
+      "number": 13,
+      "criterion": "Driver Android ARRIVE START COMPLETE",
+      "status": "PASS"
+    },
+    {
+      "number": 14,
+      "criterion": "Customer ARRIVED IN_PROGRESS COMPLETED",
+      "status": "PASS"
+    },
+    {
+      "number": 15,
+      "criterion": "Server HISTORY after process death",
+      "status": "PASS"
+    },
+    {
+      "number": 16,
+      "criterion": "SEARCHING cancel",
+      "status": "PASS"
+    },
+    {
+      "number": 17,
+      "criterion": "Both Android cancel-accept race outcomes reconciled",
+      "status": "PASS"
+    },
+    {
+      "number": 18,
+      "criterion": "Multiple ACTIVE bookings",
+      "status": "PASS"
+    },
+    {
+      "number": 19,
+      "criterion": "Opaque history pagination",
+      "status": "PASS"
+    },
+    {
+      "number": 20,
+      "criterion": "Original Customer contracts/regressions",
+      "status": "PASS"
+    },
+    {
+      "number": 21,
+      "criterion": "Relevant Driver regressions",
+      "status": "PASS"
+    },
+    {
+      "number": 22,
+      "criterion": "Real Android Spring PostgreSQL cross-app",
+      "status": "PASS"
+    },
+    {
+      "number": 23,
+      "criterion": "SQL business invariants and released capacity",
+      "status": "PASS"
+    },
+    {
+      "number": 24,
+      "criterion": "No fake ETA/tracking",
+      "status": "PASS"
+    },
+    {
+      "number": 25,
+      "criterion": "Release excludes fixtures/secrets",
+      "status": "PASS"
+    },
+    {
+      "number": 26,
+      "criterion": "Visual approval separate",
+      "status": "PASS"
+    },
+    {
+      "number": 27,
+      "criterion": "D2B D2-LIVE remain BLOCKED",
+      "status": "PASS"
+    },
+    {
+      "number": 28,
+      "criterion": "No KMP/iOS",
+      "status": "PASS"
+    }
+  ],
+  "limits": {
+    "visualApproval": "PENDING",
+    "physicalTalkBackOem": "OPEN",
+    "liveGoogleFcmD2B": "BLOCKED",
+    "signedReleaseProductionReadiness": "OPEN",
+    "fullBackendMaven": "NOT_RUN_PRODUCTION_UNCHANGED",
+    "fullWeb": "NOT_RUN_UNCHANGED",
+    "fullD2AInfrastructure": "NOT_RERUN_RELEVANT_ANDROID_OFFLINE_CHECKS_PASS",
+    "KMP_iOS": "ON_HOLD"
+  }
+}

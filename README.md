@@ -1,11 +1,9 @@
-> **I25-B / CUST-03:** ACTIVE/HISTORY, serverové statusy, assignment a explicitný SEARCHING cancel sú implementované;
-> samostatné [A/B dôkazy](docs/design/cust03-evidence/README.md). I25-C NOT RUN, celé I25 PENDING. VISUAL_APPROVAL_PENDING; D2B/D2-LIVE BLOCKED.
+> **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
+> Samostatné [A/B/C gates a aktuálne výsledky](docs/design/cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 
 # TAXIDO 1.0
 
-**I25-A / CUST-03:** explicitné CASH booking confirmation a oddelený šifrovaný durable create/recovery. Read-only-first, pôvodný key pri potvrdenom replay, reálny Android/Spring/PostgreSQL response-loss/process-death gate. [Nová evidencia](docs/design/cust03-evidence/README.md). **I25-B/C zatiaľ NOT STARTED; celé I25 nie je PASS. VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
-
-**CUST-AP01:** All implemented Customer Android screens now use C2/Lato: authentication, registration, verification, password recovery, profile onboarding/detail/edit, Home and route/quote. Account/Profile legacy layouts and wrapper are removed. See [Account](docs/design/cust-ap01-account-experience.md), [Profile](docs/design/cust-ap01-profile-experience.md), [security/navigation](docs/design/cust-ap01-security-navigation.md), [references](docs/design/cust-ap01-reference-comparison.md) and [current gates](docs/design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**; physical accessibility open, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** All implemented Customer Android screens now use C2/Lato: authentication, registration, verification, password recovery, profile onboarding/detail/edit, Home and route/quote. Account/Profile legacy layouts and wrapper are removed. See [Account](docs/design/cust-ap01-account-experience.md), [Profile](docs/design/cust-ap01-profile-experience.md), [security/navigation](docs/design/cust-ap01-security-navigation.md), [references](docs/design/cust-ap01-reference-comparison.md) and [current gates](docs/design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**; physical accessibility open, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 D1 integrates the existing CUSTOMER React web and DRIVER Android app against one real
 Spring/PostgreSQL stack with automatic AD03 dispatch. See the [D1 runbook](docs/product/d1-integrated-demo.md),
@@ -17,7 +15,7 @@ Android apps. CUST-01 replaces Customer shell/Home and CUST-02 replaces route/ca
 See the [token architecture](docs/design/ds01-token-architecture.md),
 [component contracts](docs/design/ds01-component-contracts.md) and
 [actual verification evidence](docs/design/ds01-evidence/README.md).
-I25 remains TODO; D2B/D2-LIVE remain BLOCKED; KMP/iOS remain ON HOLD.
+I25 technical implementation and Android cross-app evidence are available; D2B/D2-LIVE remain BLOCKED; KMP/iOS remain ON HOLD.
 
 Modular monolith backend for a taxi booking workflow. This repository is the first Git checkpoint
 of an existing implementation; it does not reconstruct the project's earlier development history.
@@ -114,7 +112,7 @@ Both use the same Java/Spring REST API, with separate app IDs, session stores, r
 **KMP and all iOS work are ON HOLD** until the Android apps and their real-device/live-provider/release
 readiness gates are complete; do not add KMP modules or downgrade AGP for iOS.
 I23 implements Customer Android authentication/profile; I24 adds maps/route/quote;
-I25 booking/status/history/cancel/recovery, then cross-app Android E2E and A-READY. D2B remains independently
+I25 booking/status/history/cancel/recovery and Android cross-app E2E are implemented. A-READY requires the separate physical/live/release gates. D2B remains independently
 BLOCKED pending approved staging hosting, Google/Firebase/SMTP credentials and live opt-in.
 See [mobile product architecture](docs/product/mobile-product-architecture.md),
 [frontend roadmap](docs/product/frontend-mvp-roadmap.md), and
@@ -163,7 +161,7 @@ See [directory migration](docs/product/android-app-directory-migration.md),
 [Customer build and E2E](docs/product/android-customer-foundation.md),
 [authentication/security](docs/product/android-customer-authentication.md),
 [profile contract](docs/product/android-customer-profile.md) and [new I23 evidence](docs/product/android-customer-evidence/README.md).
-Customer has no Driver GPS/FCM/Navigation dependencies. Booking/history belong to I25.
+Customer has no Driver GPS/FCM/Navigation dependencies. Booking/history are implemented in I25.
 KMP/iOS remain out of scope; D2B/D2-LIVE remains BLOCKED.
 
 ## I24 Customer route builder and quotes

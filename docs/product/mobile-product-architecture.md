@@ -1,11 +1,9 @@
-> **I25-B / CUST-03:** ACTIVE/HISTORY, serverové statusy, assignment a explicitný SEARCHING cancel sú implementované;
-> samostatné [A/B dôkazy](../design/cust03-evidence/README.md). I25-C NOT RUN, celé I25 PENDING. VISUAL_APPROVAL_PENDING; D2B/D2-LIVE BLOCKED.
+> **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
+> Samostatné [A/B/C gates a aktuálne výsledky](../design/cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 
 # TAXIDO — Android-first produktová architektúra a produktový plán
 
-**I25-A / CUST-03:** explicitné CASH booking confirmation a oddelený šifrovaný durable create/recovery. Read-only-first, pôvodný key pri potvrdenom replay, reálny Android/Spring/PostgreSQL response-loss/process-death gate. [Nová evidencia](../design/cust03-evidence/README.md). **I25-B/C zatiaľ NOT STARTED; celé I25 nie je PASS. VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
-
-**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](../design/cust-ap01-account-experience.md), [Profile](../design/cust-ap01-profile-experience.md), [security/navigácia](../design/cust-ap01-security-navigation.md), [referencie](../design/cust-ap01-reference-comparison.md), [aktuálne gates](../design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](../design/cust-ap01-account-experience.md), [Profile](../design/cust-ap01-profile-experience.md), [security/navigácia](../design/cust-ap01-security-navigation.md), [referencie](../design/cust-ap01-reference-comparison.md), [aktuálne gates](../design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly vrátane I23 Customer foundation a I24 route/quote a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
 
@@ -17,7 +15,7 @@ MainActivity, ViewModel/repository a platformoví owners ostali nezmenení.
 [Kontrakty](../design/ds01-component-contracts.md) a [evidencia](../design/ds01-evidence/README.md).
 CUST-01 teraz nahrádza Customer MainActivity prezentáciu a Home; I25, KMP/iOS ani live gates sa tým nepovažujú za hotové.
 
-Pred pokračovaním implementácie I25 treba zosúladiť web, Customer Android a Driver Android so schváleným UX smerom (Lato, C2 jemná slivková, map-first mobil, step-by-step web). [Handoff poznámky a status](../design/README.md). **I25 zostáva TODO**, nie PASS. DS-00 audit → DS-01 tokeny → malé WEB/CUST/DRV komponentové rezy; až potom CUST-03/I25 nad existujúcim booking API. Vizuálne podklady HTML/PNG odkazované blueprintom treba doplniť pre verné UI. D2B stále BLOCKED; iOS/KMP ON HOLD.
+CUST-03/I25 nadviazalo na schválený C2/Lato Customer základ: typed BookingRequest v jedinom HTTP transporte, process-wide BookingCommands, samostatný AES-GCM/Keystore pending intent a Activity-owned BookingViewModel/RideViewModel. Jediný shell vlastní bookingId/scope; serverové jazdy sú memory-only, foreground GET polling končí pri odchode, session boundary a terminálnom stave. Customer a Driver APK zostávajú nezávislé. [API/recovery](android-customer-booking.md), [stav a história](android-customer-ride-status.md), [reálny cross-app test](android-cross-app-e2e.md). Vizuálny sign-off a produkčné live/provider/release gates zostávajú oddelené.
 
 ## Aktuálna záväzná priorita — najprv kompletný Android produkt
 

@@ -28,7 +28,10 @@ internal fun JsonObject.uuid(key: String): UUID {
 }
 private fun JsonObject.amount(key: String): BigDecimal {
     val raw = getValue(key) as JsonPrimitive; require(!raw.isString && raw.content.length <= 40)
-    return raw.content.toBigDecimal().also { require(it.signum() >= 0 && it <= "9999999999999999.99".toBigDecimal() && it.stripTrailingZeros().scale() <= 2) }
+    val number = raw.content.toBigDecimal().stripTrailingZeros()
+    require(number.signum() >= 0 && number <= "9999999999999999.99".toBigDecimal() && number.scale() <= 2)
+    // Canonical money also bounds zero with an extreme exponent before UI formatting/arithmetic.
+    return number.setScale(2)
 }
 private fun JsonObject.status(): BookingStatus {
     val value = text("status"); require(value.matches(Regex("[A-Z_]{1,64}")))

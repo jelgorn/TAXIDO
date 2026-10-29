@@ -39,6 +39,15 @@ internal class BookingApi(private val base: CustomerApi = CustomerApi()) : AuthA
 }
 
 class BookingCreateTest {
+    @Test fun extremeZeroExponentCannotEscapeTheBoundedMoneyRepresentation() {
+        for (zero in listOf("0e-2147483646", "0e2147483646")) {
+            val body = bookingBody().replace("\"netTotal\":2.00", "\"netTotal\":$zero")
+                .replace("\"vatTotal\":0.46", "\"vatTotal\":$zero").replace("\"grossTotal\":2.46", "\"grossTotal\":$zero")
+            val price = BookingJson.view(body).price
+            assertEquals(2, price.gross.scale()); assertEquals("0.00", price.gross.toPlainString())
+            assertEquals(2, price.net.scale()); assertEquals(2, price.vat.scale())
+        }
+    }
     private suspend fun fixture(block: suspend (BookingApi, AuthRepository, BookingMemoryStore, BookingCommands, QuoteView, RouteDraft) -> Unit) {
         val api = BookingApi(); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
         val store = BookingMemoryStore(); val commands = BookingCommands(auth, store)

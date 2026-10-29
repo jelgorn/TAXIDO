@@ -1,17 +1,15 @@
-> **I25-B / CUST-03:** ACTIVE/HISTORY, serverové statusy, assignment a explicitný SEARCHING cancel sú implementované;
-> samostatné [A/B dôkazy](cust03-evidence/README.md). I25-C NOT RUN, celé I25 PENDING. VISUAL_APPROVAL_PENDING; D2B/D2-LIVE BLOCKED.
+> **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
+> Samostatné [A/B/C gates a aktuálne výsledky](cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 
 # TAXIDO — schválený UI/UX smer a implementačné pravidlá
 
-**I25-A / CUST-03:** explicitné CASH booking confirmation a oddelený šifrovaný durable create/recovery. Read-only-first, pôvodný key pri potvrdenom replay, reálny Android/Spring/PostgreSQL response-loss/process-death gate. [Nová evidencia](cust03-evidence/README.md). **I25-B/C zatiaľ NOT STARTED; celé I25 nie je PASS. VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
-
-**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](cust-ap01-account-experience.md), [Profile](cust-ap01-profile-experience.md), [security/navigácia](cust-ap01-security-navigation.md), [referencie](cust-ap01-reference-comparison.md), [aktuálne gates](cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](cust-ap01-account-experience.md), [Profile](cust-ap01-profile-experience.md), [security/navigácia](cust-ap01-security-navigation.md), [referencie](cust-ap01-reference-comparison.md), [aktuálne gates](cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Aktualizácia:** 29. 10. 2026 · **Zdroj:** používateľom dodaný `TAXIDO-05-Developer-Handoff-Pack.zip` (blueprint v1.0 a `design-tokens.reference.json`).
 **Stav:** nový produktový/UI smer schválený na používanie pri ďalšom vývoji; **nie** vyhlásenie, že existujúci web/Android runtime už používa nový design system.
 **Dôležité:** ZIP obsahuje implementačný blueprint a referenčné tokeny, ale **nie HTML/PNG vizuálne prototypy** 03M/03N/03O a 04A–04C, na ktoré blueprint odkazuje. CUST-01 dodatočne našlo 03M/04B2/04C v inom Downloads archíve; pozri novú provenienciu. Samostatný 04A a finálne schválenie kompozície ostávajú otvorené. Originálny blueprint a JSON sú od DS-01 importované bez obsahových úprav; oba SHA-256 presne zodpovedajú zadaniu. [Pôvod, tokenová architektúra a odchýlky](ds01-token-architecture.md).
 
-**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 nahrádza shell/Home, CUST-02 Route/category/quote a CUST-AP01 Account/Profile; I25 stále TODO.
+**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 nahrádza shell/Home, CUST-02 Route/category/quote a CUST-AP01 Account/Profile; CUST-03/I25 teraz používa tento základ; samostatné A/B/C dôkazy sú dostupné.
 
 ## ZÁVÄZNÉ SPRESNENIE OD VLASTNÍKA (29. 10. 2026): kompletne NOVÉ UI/UX
 
@@ -28,7 +26,7 @@
 ## Záväzný produktový smer
 
 - **React web:** verejná homepage primárne na objednávanie, krokový booking Variant A; desktop formulár vľavo / mapa vpravo, mobil formulár prioritne; samostatná `/pre-vodicov` sekcia.
-- **Customer Android (`mobile/customer-android/`):** map-first; kontextový bottom sheet; kroky trasa → kategória/cena → rekapitulácia → potvrdenie objednávky → SEARCHING → ASSIGNED → priebeh → výsledok. Vstup do I25 ostáva aktuálne neimplementovaný.
+- **Customer Android (`mobile/customer-android/`):** map-first; kontextový bottom sheet; kroky trasa → kategória/cena → rekapitulácia → potvrdenie objednávky → SEARCHING → ASSIGNED → priebeh → výsledok. CUST-03/I25 implementuje tento flow cez existujúce booking a Driver API.
 - **Driver Android (`mobile/driver-android/`):** mapa a stavovo riadené panely OFFLINE/ONLINE/ponuka/aktívna jazda. Minimum interakcií počas jazdy; Google Navigation SDK safety a atribúcia majú prednosť pred dekoráciami.
 - **Brand/UI:** Lato; C2 „Jemná slivková“, primárna farba `#664B68`; vzdušná hustota, prevádzkovo kompaktný Driver stav pri zachovaní čitateľnosti; sémantické success/warning/danger oddelené od brand farby; systém light/dark; neutrálne textové TAXIDO, bez vymýšľania loga, wordmarku či finálnych ikon.
 - **Web a Compose:** zdieľajú sémantické tokeny, komponentové pravidlá a UX kontrakty, **nie runtime UI/kód**. Bez KMP, iOS alebo ďalšieho spoločného Gradle modulu.
@@ -40,7 +38,7 @@ Priložený `design-tokens.reference.json` je snapshot **referenčného** C2 var
 1. **Najprv read-only audit DS-00** aktuálneho `origin/dev`: inventár funkčných API, dát, kontrolných stavov, security a testov; audit starých React/Compose obrazoviek len kvôli bezpečnému odpojeniu ich UI a mapovaniu nových screenov. Matica používa `FUNCTIONAL_LOGIC_REUSE / FULL_UI_REBUILD / API_GAP / UNKNOWN`. **Každá existujúca obrazovka má automaticky `FULL_UI_REBUILD`**, aj keby jej testy prešli; audit nesmie toto rozhodnutie znovu spochybniť.
 2. **DS-01** zaviesť kanonické sémantické tokeny (primitive → semantic → component) a nové web/Compose primitíva. Tokenový facelift starých obrazoviek **nie je** finálny produkt. Fonty použiť iba z legálne licencovaného zdroja; handoff neobsahuje font súbory.
 3. **WEB-01/02/03/04**, **CUST-01/02/03** a **DRV-01/02** sú **kompletná náhrada prezentačnej vrstvy screen-by-screen**, nie iba theme migration. Každý rez musí mať nové layouty, ovládanie a stavové varianty podľa schváleného návrhu; používame existujúce API/auth, Keystore, GPS owner, FCM, Google Navigation, booking/dispatch/recovery. Handoff task názvy „theme migration/primitives“ sú implementačné podkroky, nie povolenie ponechať pôvodné generické UI.
-4. **I25 / CUST-03 zostáva TODO**: až po UI základe integrovať existujúce `POST /api/v1/bookings` s jedným durable idempotency key, vlastným Keystore pending intentom, explicitnou CASH confirmation, ACTIVE/HISTORY, CANCEL a cross-app E2E. I24 nikdy nevytvorila booking.
+4. **I25 / CUST-03 je implementované**: po UI základe integruje existujúce `POST /api/v1/bookings` s jedným durable idempotency key, vlastným Keystore pending intentom, explicitnou CASH confirmation, ACTIVE/HISTORY, CANCEL a cross-app E2E. I24 nikdy nevytvorila booking.
 5. **QA-01** medzi web, Customer Android a Driver Android: svetlý/tmavý režim, 320–1440 web viewporty, 360/384 dp Android, 200 % font, dlhé adresy, IME, accessibility a screenshot pred/po.
 6. **R1 backend návrhy sú oddelené od UI refactoringu**: plánované jazdy, CARD/3DS/capture/refund, guest pricing, customer tracking/ETA a rozšírené fleet tvrdenia sú aktuálne **GAP**, nie funkčné API.
 

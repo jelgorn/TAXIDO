@@ -1,0 +1,385 @@
+{
+  "generatedAt": "2026-10-29T19:42:49.034029+00:00",
+  "customerJvm": {
+    "totals": {
+      "tests": 156,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "suites": [
+      {
+        "suite": "eu.taxido.customer.AccountHttpTest",
+        "sha256": "0347c3cdd0ac3af4e2e93d005aa21558abab037b7491f1955ad2956230f22c3c",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.AccountProfilePresentationTest",
+        "sha256": "18b3efa0c73bdb245818008f2634536b5ad1df83d9c19f6bed03bdf789041661",
+        "tests": 20,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.AuthRepositoryTest",
+        "sha256": "6b467b6b40205d97b712f2133a437b76fa87dead63de6fb7bec050240d5093f2",
+        "tests": 21,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.BookingCreateTest",
+        "sha256": "845053ab54a56fb6d5702f13b9274494f78be4a8503996dc87fc7f86ba3a5a9f",
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.CustomerNavigationTest",
+        "sha256": "bb567eaa89f327e1c238a1fec0e31c55e82cb315d734a28e6c725d9796cfbb59",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.CustomerRoleTest",
+        "sha256": "227770b9f9a850b81ca267d368df573eabc31eff9358c4c5255d2ab2a5c75584",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.EncryptedSessionStoreTest",
+        "sha256": "1580d142699d6f1d53e092245bb0ab071355b0b4d711c02bb946a22f51b579fe",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.MobileHttpApiTest",
+        "sha256": "be29f6a3367b6c8fad72286145ecb074f2377ac5ba24123578e63917cdbccd92",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.PlacesAndLocationTest",
+        "sha256": "6e6237a4edf55717519eb78833bf60ad9320507e7f832cb88f0dd18c4d96359e",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.ProfileRepositoryTest",
+        "sha256": "ff997692f39d283b58db2a4c8e1e91fd05db281b233cd2d0183d452103a2afef",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.QuoteTest",
+        "sha256": "7a0d92ea76c62e8439e33f95b7fa1fc8aa8b0a7036747edf64f6652e0e1c3553",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.RideLifecycleTest",
+        "sha256": "d346353eaec405539e2fa0a01f8d6f7336a4d6710293b8b07f8d982487218bbb",
+        "tests": 22,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.RouteDraftTest",
+        "sha256": "cda5d272af537703f5a8539e755653fa0857ebebb2bffc50f16e30e2baa219f7",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.RoutePresentationTest",
+        "sha256": "aefc4da8ae8346741fe982da1d4a72664081c54d0737d90069a10eb33db8e440",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.RouteViewModelTest",
+        "sha256": "57e0b3e50ea6bbd06de4e7f505db75d3a577a64fef664627ae4dad237091d2c8",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.customer.TaxidoContrastTest",
+        "sha256": "c53f4d2b4f815dcc469f90884c7cfdc87eea1b1501d5c428ca4d86dfb0bc0d69",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "driverJvm": {
+    "totals": {
+      "tests": 140,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "suites": [
+      {
+        "suite": "eu.taxido.mobile.ActiveRideCommandsTest",
+        "sha256": "422da4cfb022954869ff8dc2f8d5a5a8033748ba7897921dca2b801831068c97",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.ActiveRideHttpTest",
+        "sha256": "5eaee0e0228f0812b8fb8a04e52163536462635af2d1530db927f964e2c045dc",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.ActiveRideJsonTest",
+        "sha256": "96700b3698ff0f4d60ed56e95e5c068f95f6765d9dd39f1e5f4f9dd95afda426",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.ActiveRideViewModelTest",
+        "sha256": "3bc3e1fb87927a1bb347d6188cb66386553989b600eb85e43d91b2e770b874b5",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.AuthRepositoryTest",
+        "sha256": "ec7cfeaec000d83f6155caab8c3187aedde724b002c3de4647a41527120e586d",
+        "tests": 25,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverCommandsTest",
+        "sha256": "be48cba584b3ec642f1189c9786956379b7f365fe25c4a1c7dc1e20aea71616b",
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverHttpTest",
+        "sha256": "7bccabe7d564c4e72c380104afef6db5b3ce77f388c846e9da20579bf98e82ad",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverJsonTest",
+        "sha256": "07e05756700e2259d4cd77c2ed657bd3de26d2aab0ac1f7d1700668936be1163",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverLocationTest",
+        "sha256": "286fe3c6743236bf0bcf5eee0cde8e28a6a950e0fad721909c52b8b4baa65f3a",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverNavigationTest",
+        "sha256": "01b8662780ade103a126ce03e4ae856fb42ee2aff04b1a69d4f2edc0270c9a5d",
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverShiftTest",
+        "sha256": "0c635750acb9cf27c8af484cbe58d5a614766f4869329b801258defec7111031",
+        "tests": 20,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.DriverViewModelTest",
+        "sha256": "3e3601df65c1a039359cbd9a540c5704a7a9179ff1e4f00aebe01ea551f7e2c2",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.EncryptedCommandStoreTest",
+        "sha256": "60f622bb6f14c6e526e4e563dfdbd5a6f306d05b4ae15ad13dd9a25bebea501a",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.EncryptedSessionStoreTest",
+        "sha256": "e8bc984c48405cc458ab2542104161a481635ff8a9eabeca68df019e7a1b0347",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.MobileHttpApiTest",
+        "sha256": "9eccbf20d9c9fd175d2071adcdd97a524930db56169975e4ddf848826e66e226",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.NavigationViewModelTest",
+        "sha256": "f5d03263b0ca968720bdbe79d29aa6b1e2888b94e70f7b147a6a06018543de5c",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.PushTest",
+        "sha256": "624d44269e30d6bf6a81681fb6ae7a558c2ef6fb2efd4bce41b0829732c66c11",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.mobile.TaxidoContrastTest",
+        "sha256": "71178ae2aae1c741549955a712f26df7b8dc1775f975fadc29c22e17a949975c",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "backendFocused": {
+    "totals": {
+      "tests": 203,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "suites": [
+      {
+        "suite": "eu.taxido.backend.BookingCreationIntegrationTest",
+        "sha256": "2f8827842748d363238817991c64d67fcef6d77a52919bb2001782b5d727de7d",
+        "tests": 49,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.backend.BookingFulfillmentIntegrationTest",
+        "sha256": "06ccb0bc6426343d20867f97233499a5071f8b8da863a1ed8264df7fe2d0be4c",
+        "tests": 32,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.backend.BookingListIntegrationTest",
+        "sha256": "b887bdc5fcd74510e99798b5ab5cf99eaaefbc8fa397573137a04ca34cb742f2",
+        "tests": 28,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.backend.BookingReceiptIntegrityIntegrationTest",
+        "sha256": "64076753c1f88addd9cd0a8dfa36e3b458cf4906db5a29561e77f8295adbcf67",
+        "tests": 50,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.backend.BookingStateIntegrationTest",
+        "sha256": "1fd1f0f9b7215c704cd3a32c6f28ee7e2830a5410ea21a560c5c2ad2f0592f3b",
+        "tests": 43,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "suite": "eu.taxido.backend.DispatchAcceptanceIntegrationTest",
+        "sha256": "9695018127421a51b69f4fed9b641ce83e1ea8ed10dba276c4e9beabcc4d563e",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "lint": {
+    "customer-android": {
+      "Error": 0,
+      "Warning": 3
+    },
+    "driver-android": {
+      "Error": 0,
+      "Warning": 3
+    }
+  },
+  "unsignedRelease": {
+    "customer-android": {
+      "sha256": "ab562df8f0518ea2b482ca40b80da8e8d0b9fbea4b1aedaf2265c766884cafe4",
+      "bytes": 16750190,
+      "fixtureAndTestClassesAbsent": true,
+      "signed": false
+    },
+    "driver-android": {
+      "sha256": "867599493304a326b984bb68e4f7998d9f695d030be0df8d194f05bdc5feeb59",
+      "bytes": 65673088,
+      "fixtureAndTestClassesAbsent": true,
+      "signed": false
+    }
+  },
+  "screenshotsVerifiedSha256": 57,
+  "productionBackendDriverWebWorkflowsChanged": false,
+  "historicalEvidenceChanged": false,
+  "fullBackend": "NOT_RUN",
+  "fullWeb": "NOT_RUN_UNCHANGED",
+  "visualApproval": "PENDING",
+  "liveGoogleFcmD2B": "BLOCKED",
+  "physicalAccessibility": "OPEN"
+}

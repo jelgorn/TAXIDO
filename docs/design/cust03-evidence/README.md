@@ -55,8 +55,46 @@ opravený scenár používa potvrdené pickup/VIA/dropoff. Nevznikol žiadny bus
 
 ## I25-C
 
-V tomto checkpointe **NOT STARTED / NOT RUN**. Celé I25 zostáva PENDING, kým neprejde skutočný
-Customer Android↔Driver Android scenár s AD03 workerom a SQL invariantmi. Historický D1 nie je nový I25-C dôkaz.
+B gate bol uzavretý a pushnutý ako `f65258d` pred C. [Samostatný C verdict](i25-c-gate-results.json).
+Dva nové plné cross-app behy používajú rovnaké finálne APK: prirodzený lifecycle hlavnej jazdy a druhý booking
+so synchronizovanými Android CANCEL/ACCEPT requestmi. Sieťové načasovanie precvičí oboch víťazov;
+server stále rozhoduje a SQL nikdy nemení business stav.
+
+- [CANCEL víťaz — SQL](i25-c-cancel-winner-server-results.json), [Customer](i25-c-cancel-winner-customer-results.json), [Driver](i25-c-cancel-winner-driver-results.json).
+- [ACCEPT víťaz — SQL](i25-c-server-results.json), [Customer](i25-c-customer-results.json), [Driver](i25-c-driver-results.json).
+- [Presné APK SHA-256](i25-c-apk-sha256.json), [suite výsledky/hashes a release kontrola](i25-validation-results.json).
+
+Každý hlavný tok: Customer login → pickup/VIA/dropoff/ECONOMY → skutočný server quote → CASH CTA → durable intent → SEARCHING.
+Potom Driver login/ONLINE, skutočný MD02 GPS upload, AD03 worker SYSTEM offer a durable local FCM outbox.
+Existujúci notification PendingIntent otvorí ponuku, Driver explicitne vykoná ACCEPT/ARRIVE/START/COMPLETE;
+Customer cez produkčný polling zobrazí každý serverový stav a autorizovanú EČV. Po host force-stop nový Customer proces
+načíta COMPLETED z HISTORY/DETAIL. Druhý offer pri súbehu používa existujúci foreground offer list.
+Ak ACCEPT vyhrá, Customer zobrazuje ASSIGNED po odmietnutí cancel a Driver dokončí aj túto druhú jazdu cez UI.
+Read-only SQL overí receipt/offer/acceptance/reservation/audity/timestamps/nemenný quote a žiadnu zostávajúcu aktívnu rezerváciu.
+
+Regresie: finálny Customer156 JVM =117 pôvodných +17 create/parser +22 lifecycle, Driver140 JVM; oboje bez fail/error/skip.
+[Customer API37 matrix63](i25-customer-regression-device.json), [Driver API37 relevantné gates51](i25-driver-regression-device.json).
+[Živé I23/CUST-AP01](i25-i23-ap01-live-regression.json):6 metód s Mailpitom, skutočný process death/refresh interruption a Driver UID/store izolácia.
+[Živé I24](i25-i24-live-regression.json):2 metódy, quote response loss/owner/restart, nula booking POST a nula live Google calls.
+Backend focused99 A +104 B =203; full Maven verify NOT RUN, produkčný backend nezmenený. Web NOT RUN, nezmenený.
+D2A celé infra zopakovanie NOT RUN; relevantné Android offline Maps/Places/Navigation/Push/session gates sú vyššie.
+
+Počas vývoja prvá okamžitá kontrola druhej notifikácie zlyhala v testovacom harnessse. Hlavný tok teraz čaká bounded
+na publikovanie notifikácie; race používa existujúcu foreground ponuku. Driver runtime sa nemenil. Push registrácia testovacieho zariadenia teraz predchádza ONLINE/GPS: diagnostický SQL read odhalil, že pri opačnom poradí mohol worker vytvoriť event ešte bez delivery targetu. Finálne behy navyše vyžadujú ACCEPTED push_delivery v DB.
+Jedno landscape IME/Back vykonanie starého AccountProfile testu zlyhalo; samostatný test aj celý6-metódový landscape blok
+pri zopakovaní prešli bez zmeny Account UI. Ide o zaznamenanú timing nestabilitu natívneho IME, fyzický/OEM gate ostáva OPEN.
+Záverečný parser audit doplnil canonical scale2 pre extrémny nulový exponent; nový JVM regression to overuje pred formátovaním.
+
+## Reprodukcia C a regresií
+
+[Architektúra a runbook](../../product/android-cross-app-e2e.md). Test-only AndroidCrossAppFixture vyžaduje
+TAXIDO_D1_TECH=yes a TAXIDO_I25_C_FIXTURE=yes. V oddelených čerstvých fixture procesoch použiť iba jeden z
+TAXIDO_I25_C_CANCEL_FIRST=yes / TAXIDO_I25_C_ACCEPT_FIRST=yes:200ms delay príslušného sieťového hopu až po bariére.
+Žiadny serverový business shortcut. Spustiť `run_cust03_cross_app.py --customer emulator-5578 --driver emulator-5580`.
+Regresie: `run_cust03_regressions.py --serial emulator-5578` (prípadné --resume používa len úspešné logy tohto I25 behu),
+`run_cust03_driver_regressions.py --serial emulator-5580` proti stále vlastnému C fixture.
+I23/AP01 a I24 použili pôvodné existujúce testy/harnessy, s private log output presmerovaným do .cache/cust03;
+versioned historická evidencia sa neprepisovala. Native APK/fixture/secret cleanup robí runner a vlastník fixture.
 
 ## Reprodukcia A
 

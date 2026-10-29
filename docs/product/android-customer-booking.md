@@ -33,4 +33,6 @@ Rollback je koordinovaný revert checkpointu; vymazanie lokálneho intentu nikdy
 
 I25-B pridáva typované Cancel/Assignment v tom istom transporte a ACTIVE/HISTORY/detail.
 [Serverové stavy, polling a zrušenie](android-customer-ride-status.md). A gate `d7a0121` predchádzal B;
-celý I25 zostáva PENDING až do skutočného Android↔Android C gate.
+skutočný Android↔Android C gate je zdokumentovaný v [cross-app evidencii](android-cross-app-e2e.md).
+
+Sumy sa po validácii kanonizujú na numeric18,2; aj nulové číslo s extrémnym exponentom má pred UI/arithmetic ohraničenú scale2 reprezentáciu.
