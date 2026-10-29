@@ -75,6 +75,12 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun move(id: String, offset: Int) { change(mutable.value.draft.move(id, offset)) }
     fun category(value: VehicleCategory) { change(mutable.value.draft.category(value)) }
+    fun bookingCreated(quoteId: UUID) {
+        if (mutable.value.quote?.quoteId != quoteId) return
+        expiryJob?.cancel()
+        mutable.value = mutable.value.copy(quote = null, knownQuoteId = null, expired = false,
+            draft = mutable.value.draft.copy(quoteReference = null), message = "Objednávka už vznikla. Ďalšia jazda vyžaduje novú cenovú ponuku.")
+    }
     fun step(value: Int) {
         cancelInput()
         val error = if (value > 1) mutable.value.draft.error() else null

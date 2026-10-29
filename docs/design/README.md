@@ -1,5 +1,7 @@
 # TAXIDO — schválený UI/UX smer a implementačné pravidlá
 
+**I25-A / CUST-03:** explicitné CASH booking confirmation a oddelený šifrovaný durable create/recovery. Read-only-first, pôvodný key pri potvrdenom replay, reálny Android/Spring/PostgreSQL response-loss/process-death gate. [Nová evidencia](cust03-evidence/README.md). **I25-B/C zatiaľ NOT STARTED; celé I25 nie je PASS. VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+
 **CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](cust-ap01-account-experience.md), [Profile](cust-ap01-profile-experience.md), [security/navigácia](cust-ap01-security-navigation.md), [referencie](cust-ap01-reference-comparison.md), [aktuálne gates](cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Aktualizácia:** 29. 10. 2026 · **Zdroj:** používateľom dodaný `TAXIDO-05-Developer-Handoff-Pack.zip` (blueprint v1.0 a `design-tokens.reference.json`).

@@ -7,7 +7,7 @@ import eu.taxido.customer.core.model.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class CustomerDestination { HOME, ROUTE, PROFILE }
+enum class CustomerDestination { HOME, ROUTE, PROFILE, BOOKING_CONFIRMATION }
 enum class HomeSheet { COLLAPSED, EXPANDED }
 data class CustomerNavigation(val destination: CustomerDestination = CustomerDestination.HOME, val sheet: HomeSheet = HomeSheet.COLLAPSED)
 

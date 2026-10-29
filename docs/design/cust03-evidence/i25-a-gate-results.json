@@ -1,0 +1,49 @@
+{
+  "phase": "I25-A",
+  "verdict": "TECHNICAL_PASS",
+  "wholeI25": "PENDING_B_C",
+  "baseline": "ebd528b3b0f5f0a302ffc54916e4e02c2c81f9bc",
+  "customerJvm": {
+    "tests": 133,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineJvm": 117,
+  "newJvm": 16,
+  "backendFocused": {
+    "tests": 99,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "buildDebugReleaseAndroidTest": "PASS",
+  "lint": {
+    "errors": 0,
+    "warnings": 3
+  },
+  "device": {
+    "api": 37,
+    "uiExecutions": 3,
+    "nativeStorageExecutions": 1,
+    "realSpringE2eMethods": 2,
+    "hostProcessDeath": true,
+    "screenshots": 21
+  },
+  "security": {
+    "writeAheadBeforePost": true,
+    "separateKeystoreAesGcm": true,
+    "accountAad": true,
+    "unknownRetained": true,
+    "corruptionAndLostKeyBlock": true,
+    "noAutomaticPostReplay": true,
+    "flagSecurePreserved": true
+  },
+  "providers": "LOCAL_STUB_ONLY",
+  "fullBackend": "NOT_RUN",
+  "driver": "NOT_RUN_IN_A",
+  "web": "NOT_RUN_UNCHANGED",
+  "visualApproval": "PENDING",
+  "physicalAccessibility": "OPEN",
+  "D2B_D2_LIVE": "BLOCKED"
+}

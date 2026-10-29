@@ -1,0 +1,128 @@
+[
+  {
+    "file": "cust03-a-360x800-confirmation-dark-font100.png",
+    "sha256": "9493901b43ee317d516a0cc4bdbc319309460280dd6c88a1be3468a694a75f6d",
+    "bytes": 113023,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-360x800-confirmation-dark-font200.png",
+    "sha256": "993fa244a3fa062d7317394c257d7b7ea3acf503bc6f93c76a7801ac388a993d",
+    "bytes": 120129,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-360x800-confirmation-light-font100.png",
+    "sha256": "d3a2cbf8b1d49fb6b5fc526c1d9de81fe6dfebc74bde79d4aee2b91bec212068",
+    "bytes": 109873,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-360x800-confirmation-light-font200.png",
+    "sha256": "eba482df7657938e3648101291acf10f1005957bdea9aa13469f775a54d281b9",
+    "bytes": 119600,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-360x800-expired.png",
+    "sha256": "a44cdbdf527aa50e7ab71f00e72d0715a2dbc55dae1dc46059a462b7558c1e4b",
+    "bytes": 120515,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-360x800-storage-blocker.png",
+    "sha256": "ee1c11757b02a5dc25b80e00e591ac246bb30e213f4dea7dc10abc474934fc80",
+    "bytes": 120099,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-360x800-unknown.png",
+    "sha256": "b6272aa4c19d209f50d994aaedec179d6b6d775610b045ef44309b7fe915e185",
+    "bytes": 124041,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-confirmation-dark-font100.png",
+    "sha256": "94ff53ffcbbaecbc9c1a891a91a0dbc3cc435a5f6c59ed89de8ea05dbec92dda",
+    "bytes": 115156,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-confirmation-dark-font200.png",
+    "sha256": "7de86f5f29d4f1408b704f0f6a9a9c1a017f8699e969763034382fd7d6863322",
+    "bytes": 137271,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-confirmation-light-font100.png",
+    "sha256": "7d5c04136d731e5c6e4ebfa353330795ac86fe706f7643d9de725179288fad83",
+    "bytes": 113301,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-confirmation-light-font200.png",
+    "sha256": "cdf476fd7d513b58cc2468b18b44c9aad796bc19b31af90d82b34f6cea36d5d2",
+    "bytes": 136781,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-expired.png",
+    "sha256": "be0adb61ea690edfa0b9536d91c61878fe89a88578a18ff4fd7fd94bfb2f1035",
+    "bytes": 127079,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-storage-blocker.png",
+    "sha256": "5f0562efe4253c8029d9da842626dde8f3fe87645862fac445560f0bb0a927e7",
+    "bytes": 131078,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-384x800-unknown.png",
+    "sha256": "06c684a49ca60453359efcc172dd5c1f35691ffa64707941083d80d4781a632e",
+    "bytes": 138846,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-confirmation-dark-font100.png",
+    "sha256": "2a484bc717aaa5ee82ed3c7529a1983c06d48e64cc8851313418df0ee4d6fd2d",
+    "bytes": 49615,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-confirmation-dark-font200.png",
+    "sha256": "dc77473f38c98de1c6cc5141e5cc4e702dba182e8607bed62db9e0bcca212130",
+    "bytes": 71864,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-confirmation-light-font100.png",
+    "sha256": "674705cdf51fa9e368826013b370b05272eb0f8183741ee733645decf3a79f46",
+    "bytes": 64347,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-confirmation-light-font200.png",
+    "sha256": "a37e50460acb6c38e590743c280df979f3a206c1c6e64f6821f01f40864f597c",
+    "bytes": 71771,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-expired.png",
+    "sha256": "4bea0f681e308fe36fbc4da23b675944011a3a8ffcb3312d10879c0df62603df",
+    "bytes": 77387,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-storage-blocker.png",
+    "sha256": "2af14505989beb6ee0b07038fc24a041ab5b1496176e8c848f65486c189f6786",
+    "bytes": 82982,
+    "visualApproval": "PENDING"
+  },
+  {
+    "file": "cust03-a-800x384-unknown.png",
+    "sha256": "80b8b502a9e02c42d24ff18a51934e11c70851281476e33a95ba692fae6594c4",
+    "bytes": 62813,
+    "visualApproval": "PENDING"
+  }
+]

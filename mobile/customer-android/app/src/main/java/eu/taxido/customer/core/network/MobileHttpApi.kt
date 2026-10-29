@@ -77,12 +77,27 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         }
     }
 
-    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>): String {
-        val url = base.newBuilder().encodedPath(path).build()
+    override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String {
+        val path = when (request) {
+            is BookingRequest.Detail -> "/api/v1/bookings/${request.id}"
+            else -> "/api/v1/bookings"
+        }
+        val create = request as? BookingRequest.Create
+        val list = request as? BookingRequest.List
+        return send(request.method, path, create?.let { AuthJson.body("quoteId" to it.quoteId.toString(), "paymentMethod" to "CASH") },
+            access, epoch, if (create != null) setOf(201) else setOf(200), create?.key, list)
+    }
+
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
+        bookingKey: String? = null, list: BookingRequest.List? = null): String {
+        val url = base.newBuilder().encodedPath(path).apply {
+            list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
+        }.build()
         val request = Request.Builder().url(url)
             .tag(Long::class.javaObjectType, epoch).header("Accept", "application/json")
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
+        if (bookingKey != null) request.header("Idempotency-Key", bookingKey)
         val requestBody = if (method == "GET") null else {
             val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
             object : RequestBody() {
@@ -131,7 +146,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
                         "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTING_OUTSIDE_COVERAGE",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
-                        "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND") }?.content
+                        "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "BOOKING_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",
+                        "IDEMPOTENCY_CONFLICT", "QUOTE_ALREADY_USED", "BOOKING_STATE_CONFLICT", "CUSTOMER_PROFILE_REQUIRED") }?.content
             } catch (_: Exception) { null } else null
             throw AuthException(when (response.code) {
             400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN

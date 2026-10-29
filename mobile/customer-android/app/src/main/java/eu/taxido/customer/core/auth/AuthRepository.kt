@@ -6,6 +6,7 @@ import eu.taxido.customer.core.model.Tokens
 import eu.taxido.customer.core.network.AuthApi
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.core.network.BookingRequest
 import eu.taxido.customer.core.security.Recovery
 import eu.taxido.customer.core.security.SessionStore
 import eu.taxido.customer.core.security.StoredRefresh
@@ -149,11 +150,17 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     }
 
     /** Only safe GET may be replayed, once, after refresh + a stable server identity. */
-    suspend fun request(method: String, path: String, body: String? = null, expectedEpoch: Long? = null): String {
+    suspend fun request(method: String, path: String, body: String? = null, expectedEpoch: Long? = null): String =
+        authorized(method, expectedEpoch) { access, epoch -> api.request(method, path, body, access, epoch) }
+
+    suspend fun booking(request: BookingRequest, expectedEpoch: Long): String =
+        authorized(request.method, expectedEpoch) { access, epoch -> api.booking(request, access, epoch) }
+
+    private suspend fun authorized(method: String, expectedEpoch: Long?, send: suspend (String, Long) -> String): String {
         val original = snapshot()
         if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
         try {
-            val result = api.request(method, path, body, original.tokens.access, original.epoch)
+            val result = send(original.tokens.access, original.epoch)
             synchronized(guard) { checkEpoch(original.epoch) }
             return result
         } catch (error: AuthException) {
@@ -161,7 +168,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             val recovered = recover(original)
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error
             try {
-                val result = api.request(method, path, body, recovered.tokens.access, recovered.epoch)
+                val result = send(recovered.tokens.access, recovered.epoch)
                 synchronized(guard) { checkEpoch(recovered.epoch) }
                 return result
             } catch (second: AuthException) {

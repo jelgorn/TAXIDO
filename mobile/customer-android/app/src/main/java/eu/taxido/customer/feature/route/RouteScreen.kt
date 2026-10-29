@@ -37,7 +37,7 @@ import eu.taxido.customer.core.ui.design.*
 /** Activity-owned model; this host owns only presentation and input lifecycle. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, back: () -> Unit) {
+fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Unit)? = null, back: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val search by model.search.state.collectAsStateWithLifecycle()
@@ -115,7 +115,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, back: () -> Unit
                 TaxidoButton("Upraviť body trasy", { model.step(1) }, variant = TaxidoButtonVariant.TEXT)
             }
             else -> {
-                QuoteReview(state, { model.price(it) }, { model.step(2) }, { model.step(1) })
+                QuoteReview(state, { model.price(it) }, { model.step(2) }, { model.step(1) }, book != null)
+                book?.let { TaxidoButton("Pokračovať k objednávke", it, Modifier.fillMaxWidth(), enabled = state.quote != null && !state.expired && !state.busy) }
                 RouteAttributions(state.draft)
             }
         }

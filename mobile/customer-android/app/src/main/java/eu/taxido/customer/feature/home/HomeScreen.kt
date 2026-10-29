@@ -16,13 +16,15 @@ import eu.taxido.customer.core.ui.design.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit, profile: () -> Unit) {
+fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit, profile: () -> Unit,
+    recovery: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = TaxidoSpacing.base),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("TAXIDO", style = MaterialTheme.typography.titleMedium)
             TaxidoButton("Profil", profile, variant = TaxidoButtonVariant.TEXT)
         }
+        recovery?.let { TaxidoButton("Overiť objednávku", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY) }
         var viewportTop by remember { mutableIntStateOf(-1) }
         var sheetTop by remember { mutableIntStateOf(-1) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewportTop = it.boundsInRoot().top.roundToInt() }) {

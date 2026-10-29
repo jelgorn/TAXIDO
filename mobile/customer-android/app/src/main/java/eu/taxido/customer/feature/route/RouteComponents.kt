@@ -94,7 +94,7 @@ internal fun VehicleCategorySelector(selected: VehicleCategory, change: (Vehicle
 }
 
 @Composable
-internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: () -> Unit, edit: () -> Unit) {
+internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: () -> Unit, edit: () -> Unit, bookingAvailable: Boolean = false) {
     val status = state.quotePresentation()
     if (status == QuotePresentation.VALID) state.quote?.let { PriceSummary(it) }
     else RouteStatusPanel(when (status) {
@@ -118,7 +118,8 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
     if (status == QuotePresentation.VALID) state.quote?.let { quote ->
         TaxidoButton("Overiť existujúcu ponuku", { recover(quote.quoteId) }, variant = TaxidoButtonVariant.TEXT, enabled = !state.busy)
     }
-    RouteStatusPanel("Čas jazdy nie je čas príjazdu vodiča. Jazda ešte nie je objednaná. Objednávanie zatiaľ nie je dostupné.")
+    RouteStatusPanel(if (bookingAvailable) "Čas jazdy nie je čas príjazdu vodiča. Jazdu objednáte až samostatným potvrdením."
+        else "Čas jazdy nie je čas príjazdu vodiča. Jazda ešte nie je objednaná. Objednávanie zatiaľ nie je dostupné.")
     TaxidoButton("Zmeniť kategóriu", category, variant = TaxidoButtonVariant.TEXT)
     TaxidoButton("Upraviť body trasy", edit, variant = TaxidoButtonVariant.TEXT)
 }

@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import eu.taxido.customer.feature.booking.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
@@ -33,22 +35,27 @@ class MainActivity : ComponentActivity() {
                 AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
                 RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location)
+                BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))
                 else -> error("Unknown ViewModel")
             } as T
         })
         val model = provider?.get(AccountViewModel::class.java)
         val profiles = provider?.get(ProfileViewModel::class.java)
         val route = provider?.get(RouteViewModel::class.java)
+        val bookings = provider?.get(BookingViewModel::class.java)
         val shell = ViewModelProvider(this)[CustomerShellViewModel::class.java]
         setContent {
             TaxidoDesignTheme {
-                if (model == null || profiles == null || route == null) {
+                if (model == null || profiles == null || route == null || bookings == null) {
                     CustomerSessionPanel("Pripojenie nie je nastavené", "Customer API nie je nakonfigurované. Skúste to po nastavení pripojenia.")
                 } else {
                     val state by model.session.collectAsStateWithLifecycle()
                     val form by model.form.collectAsStateWithLifecycle()
                     val profile by profiles.state.collectAsStateWithLifecycle()
                     val navigation by shell.navigation.collectAsStateWithLifecycle()
+                    val booking by bookings.state.collectAsStateWithLifecycle()
+                    val routeState by route.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(booking.booking?.id) { booking.booking?.let { route.bookingCreated(it.quoteId) } }
                     DisposableEffect(model) {
                         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) model.revalidate() }
                         lifecycle.addObserver(observer)
@@ -56,11 +63,14 @@ class MainActivity : ComponentActivity() {
                     }
                     CustomerAppShell(state, navigation, shell, model::logout, model::recover, model::forgetLocal,
                         home = { HomeScreen(graph.map, navigation.sheet, shell::sheet,
-                            { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) }) },
-                        route = { RouteScreen(route, graph.map) { shell.open(CustomerDestination.HOME) } },
+                            { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) },
+                            if (booking.epoch == state.epoch && (booking.pending != null || booking.booking != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null) },
+                        route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) { shell.open(CustomerDestination.HOME) } },
                         profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
                             { shell.open(CustomerDestination.HOME) }, model::logout) },
-                        account = { AccountScreen(form, state, model) })
+                        account = { AccountScreen(form, state, model) },
+                        booking = { BookingScreen(if (booking.epoch == state.epoch) booking else BookingState(), routeState, profile, bookings,
+                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }) })
                 }
             }
         }

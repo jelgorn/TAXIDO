@@ -1,5 +1,7 @@
 # TAXIDO 1.0
 
+**I25-A / CUST-03:** explicitné CASH booking confirmation a oddelený šifrovaný durable create/recovery. Read-only-first, pôvodný key pri potvrdenom replay, reálny Android/Spring/PostgreSQL response-loss/process-death gate. [Nová evidencia](docs/design/cust03-evidence/README.md). **I25-B/C zatiaľ NOT STARTED; celé I25 nie je PASS. VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+
 **CUST-AP01:** All implemented Customer Android screens now use C2/Lato: authentication, registration, verification, password recovery, profile onboarding/detail/edit, Home and route/quote. Account/Profile legacy layouts and wrapper are removed. See [Account](docs/design/cust-ap01-account-experience.md), [Profile](docs/design/cust-ap01-profile-experience.md), [security/navigation](docs/design/cust-ap01-security-navigation.md), [references](docs/design/cust-ap01-reference-comparison.md) and [current gates](docs/design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**; physical accessibility open, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 D1 integrates the existing CUSTOMER React web and DRIVER Android app against one real

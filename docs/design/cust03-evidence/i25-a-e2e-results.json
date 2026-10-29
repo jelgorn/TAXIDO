@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "realSpring": true,
+  "cashConfirmation": true,
+  "durableKeystore": true,
+  "committedLoss": true,
+  "processDeath": true,
+  "readOnlyFirst": true,
+  "explicitSameKeyReplay": true,
+  "accountIsolation": true,
+  "piiLogScan": "PASS"
+}
