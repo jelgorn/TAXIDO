@@ -2,6 +2,12 @@
 
 Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feature-inventory.md) a [API gap analýzy](frontend-api-gap-analysis.md). Toto je plán ďalšej práce; Issues, branche, commity ani PR sa teraz nevytvárajú.
 
+## Aktualizácia 29. 10. 2026 — schválený nový UI/UX handoff
+
+**Posledná implementovaná Customer etapa je I24 (route/quote). I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
+
+**Poradie pred I25:** DS-00 read-only audit aktuálneho webu/oboch Android app/API → DS-01 token contract → postupné WEB/CUST/DRV UI úpravy po malých testovaných rezoch → I25 Customer booking/idempotency/história a Android↔Android E2E až po zosúladení Customer obrazoviek s novým návrhom. Dizajnové úpravy neospravedlňujú nové backend CARD/scheduled/guest quote/tracking API. **D2B/D2-LIVE stále BLOCKED; iOS/KMP ON HOLD.**
+
 ## Odporúčané poradie a najmenší úplný tok
 
 Aktualizácia 26. 10. 2026: I05.1 nahrádza MapLibre platformou Google Maps + Places UI Kit. Nasledujúce I06 zahŕňa Google Routes adaptér a serverový Pricing/quote. Historické I05 zostáva zachované; aktuálna architektúra a konfigurácia sú v [Google integrácii](google-maps-integration.md).
