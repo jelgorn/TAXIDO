@@ -1,0 +1,11 @@
+{
+  "http404Onboarding": true,
+  "assert-created": true,
+  "assert-updated": true,
+  "assert-restored": true,
+  "serverLogoutRevokedCustomerFamilies": true,
+  "responseLossCreatePatchLogout": true,
+  "runtimeTaxidoApp": true,
+  "flywayV1ThroughV26": true,
+  "liveProviderCalls": 0
+}

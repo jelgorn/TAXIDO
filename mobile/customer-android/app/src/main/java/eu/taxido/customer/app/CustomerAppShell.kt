@@ -10,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.auth.*
-import eu.taxido.customer.core.ui.CustomerTheme
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.core.ui.design.*
 
@@ -34,7 +33,7 @@ fun CustomerAppShell(
                     when (visibleNavigation.destination) {
                         CustomerDestination.HOME -> home()
                         CustomerDestination.ROUTE -> route()
-                        CustomerDestination.PROFILE -> LegacyPresentation("Profil", { shell.open(CustomerDestination.HOME) }, logout, profile)
+                        CustomerDestination.PROFILE -> profile()
                     }
                 } else CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
                 SessionStatus.ROLE_DENIED -> CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Tento účet nemá zákaznícky prístup. Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
@@ -46,14 +45,7 @@ fun CustomerAppShell(
                     TaxidoButton("Zopakovať odhlásenie", logout)
                     TaxidoButton("Vymazať iba lokálnu reláciu", forget, variant = TaxidoButtonVariant.TEXT)
                 }
-                SessionStatus.ANONYMOUS -> LegacyPresentation("Prihlásenie", content = {
-                    session.logoutResult?.let { Text(when (it) {
-                        LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."
-                        LogoutResult.CREDENTIAL_REJECTED -> "Relácia už nie je platná."
-                        LogoutResult.LOCAL_ONLY -> "Lokálna relácia bola odstránená. Serverové odhlásenie nebolo potvrdené."
-                    }) }
-                    account()
-                })
+                SessionStatus.ANONYMOUS -> account()
             }
         }
     }
@@ -75,17 +67,5 @@ fun CustomerSessionPanel(title: String, message: String, busy: Boolean = false, 
             }
             actions()
         }
-    }
-}
-
-/** Existing forms remain intact; this wrapper owns scrolling and labels their migration boundary. */
-@Composable
-private fun LegacyPresentation(title: String, back: (() -> Unit)? = null, logout: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-        Text("$title · dočasné rozhranie", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text("Táto obrazovka čaká na úplnú prestavbu.", style = MaterialTheme.typography.bodySmall)
-        back?.let { TaxidoButton("Späť na úvod", it, variant = TaxidoButtonVariant.TEXT) }
-        CustomerTheme { content() }
-        logout?.let { TaxidoButton("Odhlásiť sa", it, variant = TaxidoButtonVariant.TEXT) }
     }
 }

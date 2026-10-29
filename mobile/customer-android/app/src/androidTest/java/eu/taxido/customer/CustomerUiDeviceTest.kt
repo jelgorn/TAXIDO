@@ -25,7 +25,7 @@ import eu.taxido.customer.core.auth.*
 import eu.taxido.customer.core.model.*
 import eu.taxido.customer.core.network.*
 import eu.taxido.customer.core.security.*
-import eu.taxido.customer.core.ui.CustomerTheme
+import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
 import eu.taxido.customer.feature.authentication.*
 import eu.taxido.customer.feature.profile.*
 import java.time.Instant
@@ -69,10 +69,10 @@ class CustomerUiDeviceTest {
         val api = Api(); val auth = AuthRepository(api, Store()); val model = AccountViewModel(auth, AccountRepository(api))
         model.open(AccountPage.REGISTER)
         compose.setContent {
-            CustomerTheme { Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TaxidoDesignTheme {
                 val form by model.form.collectAsState()
                 AccountScreen(form, SessionState(SessionStatus.ANONYMOUS), model)
-            } }
+            }
         }
         compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
         compose.onNodeWithText("Zadajte platný e-mail a heslo s dĺžkou 12–128 znakov.").assertExists()
@@ -94,10 +94,10 @@ class CustomerUiDeviceTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                CustomerTheme(dark = true) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp)) {
+                TaxidoDesignTheme(dark = true) { Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                     val state by model.state.collectAsState()
                     ProfileScreen(state, model)
-                } } }
+                } }
             }
         }
         compose.waitUntil(10000) { model.state.value.loaded }
@@ -105,19 +105,19 @@ class CustomerUiDeviceTest {
         compose.onNodeWithText("Uložiť profil").performScrollTo().performClick()
         compose.onNodeWithText("Meno a priezvisko:", substring = true).assertExists()
         compose.onNodeWithText("Telefón", substring = false).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Jazyk (sk alebo en)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Preferovaný jazyk").performScrollTo().assertIsDisplayed()
         snapshot("i23-profile-dark200-bottom.png")
     }
     @Test fun loginBusySemanticsAndResetFormDoNotExposePasswordInStateDump() {
         val api = Api(); val model = AccountViewModel(AuthRepository(api, Store()), AccountRepository(api))
         model.open(AccountPage.RESET_CONFIRM)
         compose.setContent {
-            CustomerTheme { Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+            TaxidoDesignTheme {
                 AccountScreen(AccountForm(page = AccountPage.RESET_CONFIRM, busy = true), SessionState(SessionStatus.ANONYMOUS), model)
-            } }
+            }
         }
         compose.onNodeWithText("Token z e-mailu").assertIsNotEnabled()
-        compose.onNodeWithText("Zmeniť heslo").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Zmeniť heslo", substring = true).performScrollTo().assertIsNotEnabled()
         assertFalse(AccountForm(password = "private-password", token = "private-token").toString().contains("private"))
     }
 }

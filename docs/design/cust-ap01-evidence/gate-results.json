@@ -1,0 +1,64 @@
+{
+  "date": "2026-10-29",
+  "baseline": "b7a45fc62d9aed0cf23981804dae139cca85cca2",
+  "branch": "dev",
+  "status": "TECHNICAL_PASS",
+  "visualApproval": "VISUAL_APPROVAL_PENDING",
+  "physicalAccessibility": "OPEN / NOT RUN",
+  "build": {
+    "debug": "PASS",
+    "unsignedRelease": "PASS",
+    "testApk": "PASS",
+    "lint": {
+      "Error": 0,
+      "Warning": 3
+    }
+  },
+  "jvm": {
+    "tests": 117,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "offlineDevice": {
+    "tests": 63,
+    "failures": 0,
+    "api": 37,
+    "screenshots": 168
+  },
+  "realI23": {
+    "status": "PASS",
+    "instrumentationMethods": 6,
+    "freshUninterruptedFixture": true,
+    "committedRefreshProcessDeath": true,
+    "phoneLanguageRestoredAfterProcessDeath": true,
+    "piiScan": "PASS",
+    "driverIsolation": "PASS"
+  },
+  "realI24": {
+    "status": "PASS",
+    "instrumentationMethods": 2,
+    "quotePosts": 6,
+    "bookingPosts": 0
+  },
+  "focusedBackendAuth": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "ds01": {
+    "generator": "PASS",
+    "contrastPairs": 58,
+    "fontIntegrity": "PASS"
+  },
+  "fullBackendRegression": "NOT RUN",
+  "fullDriverRegression": "NOT RUN",
+  "fullWebRegression": "NOT RUN",
+  "historicalEvidence": "UNCHANGED",
+  "productionFlagSecure": "UNCHANGED",
+  "i25": "NOT IMPLEMENTED",
+  "liveGoogleD2B": "BLOCKED",
+  "kmpIos": "ON HOLD",
+  "noBranchWorktreePrActions": true
+}

@@ -48,7 +48,7 @@ class RouteE2eDeviceTest {
     @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
         val config = fixture(); privacy.stage = "i24-login"
         waitText("Vitajte v TAXIDO"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
-        waitText("Vaša cesta začína tu"); click("Profil"); waitText("dočasné rozhranie"); click("Späť na úvod"); click("Kam cestujete?"); waitText("NOT_CONFIGURED")
+        waitText("Vaša cesta začína tu"); click("Profil"); waitText("Doplňte svoj profil"); click("Späť na úvod"); click("Kam cestujete?"); waitText("NOT_CONFIGURED")
         coordinate("91", "17.1"); waitText("Neplatné súradnice.")
         assertEquals(0, control(config, "/counts").getInt("posts"))
         coordinate("48.1", "17.1"); click("DROPOFF · Cieľ"); coordinate("48.2", "17.2")

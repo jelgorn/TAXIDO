@@ -96,7 +96,7 @@ class CustomerShellDeviceTest {
             compose.onNodeWithText("Zbaliť panel").performScrollTo().performClick()
         }
     }
-    @Test fun navigationBackAndImeUseLegacyWrapper() {
+    @Test fun navigationBackAndImeUseDirectDestinations() {
         open()
         compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
         for (index in 0 until 8) {
@@ -105,7 +105,7 @@ class CustomerShellDeviceTest {
         }
         compose.onNodeWithText("Profil").assertIsFocused(); capture("home-keyboard-focus")
         click("Profil")
-        compose.onNodeWithText("Profil · dočasné rozhranie").assertIsDisplayed(); capture("profile-navigation")
+        compose.onNodeWithText("Súkromný testovací profil").assertIsDisplayed(); capture("profile-navigation")
         Espresso.pressBack(); compose.onNodeWithText("Kam cestujete?").assertIsDisplayed()
         compose.onNodeWithText("Rozbaliť panel").performTouchInput { swipeUp() }; compose.onNodeWithText("Zbaliť panel").assertExists(); Espresso.pressBack(); compose.onNodeWithText("Rozbaliť panel").assertIsDisplayed()
         click("Kam cestujete?")

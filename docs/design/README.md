@@ -1,12 +1,12 @@
 # TAXIDO — schválený UI/UX smer a implementačné pravidlá
 
-**CUST-02:** Customer Android má novú map-first Route/AddressPicker/kategóriu/server quote prezentáciu nad CUST-01 a DS-01. Generický RouteScreen aj jeho LegacyPresentation boli nahradené; Account/Profile zostávajú dočasné. [Architektúra](cust02-route-experience.md), [komponenty](cust02-component-map.md), [referenčné porovnanie](cust02-reference-comparison.md), [aktuálne gates](cust02-evidence/README.md). **VISUAL_APPROVAL_PENDING**, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](cust-ap01-account-experience.md), [Profile](cust-ap01-profile-experience.md), [security/navigácia](cust-ap01-security-navigation.md), [referencie](cust-ap01-reference-comparison.md), [aktuálne gates](cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Aktualizácia:** 29. 10. 2026 · **Zdroj:** používateľom dodaný `TAXIDO-05-Developer-Handoff-Pack.zip` (blueprint v1.0 a `design-tokens.reference.json`).
 **Stav:** nový produktový/UI smer schválený na používanie pri ďalšom vývoji; **nie** vyhlásenie, že existujúci web/Android runtime už používa nový design system.
 **Dôležité:** ZIP obsahuje implementačný blueprint a referenčné tokeny, ale **nie HTML/PNG vizuálne prototypy** 03M/03N/03O a 04A–04C, na ktoré blueprint odkazuje. CUST-01 dodatočne našlo 03M/04B2/04C v inom Downloads archíve; pozri novú provenienciu. Samostatný 04A a finálne schválenie kompozície ostávajú otvorené. Originálny blueprint a JSON sú od DS-01 importované bez obsahových úprav; oba SHA-256 presne zodpovedajú zadaniu. [Pôvod, tokenová architektúra a odchýlky](ds01-token-architecture.md).
 
-**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 nahrádza shell/Home a CUST-02 Route/category/quote; I25 stále TODO.
+**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 nahrádza shell/Home, CUST-02 Route/category/quote a CUST-AP01 Account/Profile; I25 stále TODO.
 
 ## ZÁVÄZNÉ SPRESNENIE OD VLASTNÍKA (29. 10. 2026): kompletne NOVÉ UI/UX
 
@@ -52,7 +52,7 @@ Handoff navrhuje malé feature PR, zatiaľ však **existujúci TAXIDO vývojový
 - **I23:** Customer auth/profile — implementované.
 - **I24:** Customer Maps/Places, route, server quotes — technicky PASS; živé Google NEOVERENÉ.
 - **I25:** Customer booking/recovery/history a Android↔Android kompletná jazda — **NEIMPLEMENTOVANÉ**.
-- **DS-00:** audit v chate; **DS-01-A:** izolovaný token/komponentový základ implementovaný, výsledky v novej evidencii. CUST-01 nahrádza Customer shell/Home; ostatné screen rebuild rezy čakajú.
+- **DS-00:** audit v chate; **DS-01-A:** izolovaný token/komponentový základ implementovaný, výsledky v novej evidencii. CUST-01/CUST-02/CUST-AP01 nahrádzajú všetky aktuálne Customer obrazovky; ďalšie produktové a I25 rezy čakajú.
 - **iOS/KMP:** ON HOLD.
 
 Pozri [frontend roadmapu](../product/frontend-mvp-roadmap.md) a [mobilnú produktovú architektúru](../product/mobile-product-architecture.md).

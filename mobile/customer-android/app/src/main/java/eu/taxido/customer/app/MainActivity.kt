@@ -3,7 +3,6 @@ package eu.taxido.customer.app
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +12,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
-import eu.taxido.customer.feature.authentication.AccountPage
 import eu.taxido.customer.feature.authentication.AccountScreen
 import eu.taxido.customer.feature.authentication.AccountViewModel
 import eu.taxido.customer.feature.home.HomeScreen
@@ -60,11 +58,9 @@ class MainActivity : ComponentActivity() {
                         home = { HomeScreen(graph.map, navigation.sheet, shell::sheet,
                             { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) }) },
                         route = { RouteScreen(route, graph.map) { shell.open(CustomerDestination.HOME) } },
-                        profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles) },
-                        account = {
-                            BackHandler(form.page != AccountPage.LOGIN && !form.busy) { model.open(AccountPage.LOGIN) }
-                            AccountScreen(form, state, model)
-                        })
+                        profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
+                            { shell.open(CustomerDestination.HOME) }, model::logout) },
+                        account = { AccountScreen(form, state, model) })
                 }
             }
         }

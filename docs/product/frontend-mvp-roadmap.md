@@ -1,6 +1,6 @@
 # TAXIDO 1.0 — Frontend architektúra, MVP a backlog
 
-**CUST-02:** Customer Android má novú map-first Route/AddressPicker/kategóriu/server quote prezentáciu nad CUST-01 a DS-01. Generický RouteScreen aj jeho LegacyPresentation boli nahradené; Account/Profile zostávajú dočasné. [Architektúra](../design/cust02-route-experience.md), [komponenty](../design/cust02-component-map.md), [referenčné porovnanie](../design/cust02-reference-comparison.md), [aktuálne gates](../design/cust02-evidence/README.md). **VISUAL_APPROVAL_PENDING**, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](../design/cust-ap01-account-experience.md), [Profile](../design/cust-ap01-profile-experience.md), [security/navigácia](../design/cust-ap01-security-navigation.md), [referencie](../design/cust-ap01-reference-comparison.md), [aktuálne gates](../design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feature-inventory.md) a [API gap analýzy](frontend-api-gap-analysis.md). Toto je plán ďalšej práce; Issues, branche, commity ani PR sa teraz nevytvárajú.
 
@@ -11,7 +11,7 @@ nový izolovaný C2/Lato contract a Button/Surface pre web a obe Android APK.
 [Architektúra](../design/ds01-token-architecture.md), [kontrakty](../design/ds01-component-contracts.md),
 [aktuálna evidencia](../design/ds01-evidence/README.md). Existujúce obrazovky a auth/booking/provider
 logika zostali nezmenené; nejde o ich facelift ani vizuálne schválenie.
-CUST-01 nahrádza Customer shell/Home; CUST-02 nahrádza Route/category/quote. Ďalší rez je CUST-03/I25 a Account/Profile UI. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+CUST-01 nahrádza Customer shell/Home; CUST-02 Route/category/quote; CUST-AP01 autentifikáciu/profil. Ďalší funkčný rez je CUST-03/I25 po samostatných vizuálnych a accessibility gates. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Posledná funkčná API etapa je I24 (route/quote), nový shell/Home prináša CUST-01. I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
 

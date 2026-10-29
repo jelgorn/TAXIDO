@@ -13,7 +13,7 @@ val LocalTaxidoColors = staticCompositionLocalOf<TaxidoColors> {
     error("Taxido components require TaxidoDesignTheme")
 }
 
-/** Opt-in C2 host. Legacy screens continue using their existing theme. */
+/** C2/Lato host for every implemented Customer screen. */
 @Composable
 fun TaxidoDesignTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val c = if (dark) DarkTaxidoColors else LightTaxidoColors

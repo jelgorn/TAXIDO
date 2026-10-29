@@ -1,0 +1,8 @@
+{
+  "flywayV1ThroughV26": true,
+  "bookingPosts": 0,
+  "runtimeTaxidoApp": true,
+  "liveProviderCalls": 0,
+  "quotePosts": 6,
+  "quoteRows": 3
+}
