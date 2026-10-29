@@ -16,7 +16,7 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         val first = accept(c, "/book-first"); waitText("Synthetic I22A")
         waitText("1. Pickup: 48.123456, 17.123456"); waitText("2. VIA: 48.234567, 17.234567")
         // Real logout/account epoch disposes the contact owner. Accepted capacity survives.
-        privacy.stage = "contact_logout_cleanup"; click("Odhlásiť sa"); waitText("Prihlásenie"); absent("Synthetic I22A"); absent("+421900000021")
+        privacy.stage = "contact_logout_cleanup"; click("Odhlásiť sa"); waitText("Prihlásenie vodiča"); absent("Synthetic I22A"); absent("+421900000021")
         login(c); click("Aktívna jazda"); current(first, "ASSIGNED"); waitText("Synthetic I22A")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)

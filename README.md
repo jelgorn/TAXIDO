@@ -1,3 +1,5 @@
+> **DRV-01:** nový Driver Android shell, Login a stavový Home na DS-01/C2/Lato; serverová presence, GPS/FGS a pôvodné ponuky/I22/MN01 zachované. [Shell](docs/design/drv01-driver-shell.md), [Home](docs/design/drv01-driver-home.md), [mapová hranica](docs/design/drv01-map-sdk-boundary.md), [aktuálne testy a screenshoty](docs/design/drv01-evidence/README.md). DRV-02 prezentácia čaká; **VISUAL_APPROVAL_PENDING**, **LIVE_GOOGLE_BLOCKED**, D2B/D2-LIVE BLOCKED, fyzický TalkBack/OEM NOT RUN.
+
 > **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
 > Samostatné [A/B/C gates a aktuálne výsledky](docs/design/cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 

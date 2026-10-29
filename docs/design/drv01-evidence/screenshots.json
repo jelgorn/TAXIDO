@@ -1,0 +1,530 @@
+[
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-active.png",
+    "sha256": "89bdf48513d8d4b9d25a0cbdc1d6b1eae409d3a7fc4b3b4ff37e1c7910243333"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-approximate-detail.png",
+    "sha256": "918130d5bed7024e0380459d2c7d9040ea3878f2ce347ef7df46a0d4789b8f13"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-approximate.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-denied-detail.png",
+    "sha256": "16490fd4fcbea2945433cc58973900d2e044b14c2cb317a8166471c70ed0cc08"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-denied.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-disabled-detail.png",
+    "sha256": "d9b4b37c58735ba386508726c12668b47811b58d0e9daaeffce6c80e440e936f"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-disabled.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-stale-detail.png",
+    "sha256": "1c531d549f8807c2f7f2df0494ce00fcd486004bfb05401dbd3600fc4a6fddc5"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-stale.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-unavailable-detail.png",
+    "sha256": "874e7058565fb5f7a19a3f8b2c60662437c3d5b6df989d7f90a421a124ecc0eb"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-gps-unavailable.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-login.png",
+    "sha256": "3517c7ffd7a554bfcc2c88ce5849583bb0982be6cc05b3e811f00e8d52709dfa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-logout-unknown.png",
+    "sha256": "a28c864b54cb14a4b8d6052a10af1afd5fa43609036a64b7f86160d5b922175a"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-offer.png",
+    "sha256": "139bb64ab20974fdf854b1ae185ef548e72318874c70796d2a6ed9a6f34b0bf7"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-offline.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-online.png",
+    "sha256": "8b9fc58b330e766221d6ad8214d927406bf7d967af7f4bf2b1f269a001088d35"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-pending.png",
+    "sha256": "46cdc4a8d5d88e2db943aa6a5d49a42ffea9bdf1329e37b8cc7540d6bbe3e25a"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-profile-unapproved.png",
+    "sha256": "3ba49fbd6c5598620c6d77abf8e2887f999ad7bfa258734fca4cb705c2620cce"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-100-vehicle-missing.png",
+    "sha256": "94e052555ab29428397f3adb45541917fb6bd10121417c444d4f322e340825aa"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-200-login.png",
+    "sha256": "eff9835cf979eb27b13881dbe4b8685617070550818191b7968d0b53b4de15f4"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-200-logout-unknown.png",
+    "sha256": "424e2c30868bf787c9a5d6d7cd29d8b06a364840d3cda3974568ba7c1d540cdc"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-200-offline-action.png",
+    "sha256": "d0275158e2bf91fe5af0a2244b3958dc699338f67cce00ea71b64271176640c5"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-dark-200-pending-active.png",
+    "sha256": "a93900c50fb2b88ebce4c9e933d7a003f30701e6acf58879361fe2654df5fa62"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-active.png",
+    "sha256": "973202e590d2857fcddd87fd6a1f99b2a245b5de42a6b682c20c8b707d8dc1eb"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-approximate-detail.png",
+    "sha256": "97904566ad5292ebb946552df28d17b73c1324a9231818a6f02549eb9791484f"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-approximate.png",
+    "sha256": "bd0b637a2a59e0f5ff8f406936de1528b218d5ffc292c27a90d6f4b0395ccd23"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-denied-detail.png",
+    "sha256": "e3ad17916d2a9b8da40e547f0db2fe915869ef9b334341c2db57f4a4c5177761"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-denied.png",
+    "sha256": "bd0b637a2a59e0f5ff8f406936de1528b218d5ffc292c27a90d6f4b0395ccd23"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-disabled-detail.png",
+    "sha256": "49539f3d31a8c6493f6e1b447c098c9c3a3e4c81dab06640fa29ef12c23b4d4a"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-disabled.png",
+    "sha256": "a03cbca0cacb82cd2e027a01816516b850468411015ee26ed7fb4f5d4eea735c"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-stale-detail.png",
+    "sha256": "dabe1d29c89186595d12cf6a5afa0afa47e27669b46bbdd5eb371887567a574e"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-stale.png",
+    "sha256": "bd0b637a2a59e0f5ff8f406936de1528b218d5ffc292c27a90d6f4b0395ccd23"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-unavailable-detail.png",
+    "sha256": "16facbe369934c35f351de031691917f1c39630d258417adb38bcf0bd315e646"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-gps-unavailable.png",
+    "sha256": "bd0b637a2a59e0f5ff8f406936de1528b218d5ffc292c27a90d6f4b0395ccd23"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-login.png",
+    "sha256": "f579eafff5c9394b5c31b96c0887f150594179dd494168518bd686b364cf2599"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-logout-unknown.png",
+    "sha256": "b3276f2620826fa37d0992929eff92bcfdb5462ce0582962502d399f3373b4b8"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-offer.png",
+    "sha256": "a7eaf9e0d8ae050026dc3fbe66ad265b4da5713079799ba8214b53787a28c174"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-offline.png",
+    "sha256": "a03cbca0cacb82cd2e027a01816516b850468411015ee26ed7fb4f5d4eea735c"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-online.png",
+    "sha256": "1e5567044cb2e955f307d371af7315d8fed90264afeb55bc8a67123d1420cdda"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-pending.png",
+    "sha256": "758516dec02e3a66f80362fc95c4f31c23462e9d0461a4d728ae85ed048aed24"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-profile-unapproved.png",
+    "sha256": "f8dae3f55a47ddf1dbdc41eee46fded9f0729c04ebe872ef41619e8dff5fd09c"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-100-vehicle-missing.png",
+    "sha256": "bd0b637a2a59e0f5ff8f406936de1528b218d5ffc292c27a90d6f4b0395ccd23"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-200-login.png",
+    "sha256": "71b8591ef4dffb526a4b676dbe6f6f6cc49c7a3d54c319bc88bbbf0f899a3c04"
+  },
+  {
+    "file": "screenshots/drv01-1600x768-light-200-logout-unknown.png",
+    "sha256": "c8df6350fd05490d40bb0029f16bd4af30bfa27626eccb9ca6d33611f7f94396"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-active.png",
+    "sha256": "917a1b25128c3d0ca5830b6a9bf95484a0a82ef6f2c864267a3abc4a0f6eda51"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-approximate-detail.png",
+    "sha256": "e488870ea7516bdb522e4fc9c026131a852d876e752b5e68c4b2b301ff3dda00"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-approximate.png",
+    "sha256": "e488870ea7516bdb522e4fc9c026131a852d876e752b5e68c4b2b301ff3dda00"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-denied-detail.png",
+    "sha256": "75450b87fd4fd1aa9c03e0372b44d67c0f3a95f642e71db79c8a79ccb100c499"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-denied.png",
+    "sha256": "75450b87fd4fd1aa9c03e0372b44d67c0f3a95f642e71db79c8a79ccb100c499"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-disabled-detail.png",
+    "sha256": "cd9ba2ae7ca6ca914320291682f79fa9c775aa962a3b14307dd6b6816d0a5669"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-disabled.png",
+    "sha256": "cd9ba2ae7ca6ca914320291682f79fa9c775aa962a3b14307dd6b6816d0a5669"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-stale-detail.png",
+    "sha256": "39f82ff9f8284f6e57807515ae4c97f64210ea0acf28908d10f1e344767eedc2"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-stale.png",
+    "sha256": "39f82ff9f8284f6e57807515ae4c97f64210ea0acf28908d10f1e344767eedc2"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-unavailable-detail.png",
+    "sha256": "dacb3484ed51fbcd5e24f429b25a6558a94bd79e526a56ead72d315a3fdc8c70"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-gps-unavailable.png",
+    "sha256": "dacb3484ed51fbcd5e24f429b25a6558a94bd79e526a56ead72d315a3fdc8c70"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-login.png",
+    "sha256": "4f21dbe4a9ded7748a0c610adbeb0102c13e3467c9ab274c8ef56ef54483f47f"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-logout-unknown.png",
+    "sha256": "b909c9a65390a0f79cb0da5b782d9f723bad791186098f4265956713e34abfdb"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-offer.png",
+    "sha256": "8970ace203c77a6ff49b91e68942806f6e7da8043e5da0ddcd0f3e2f20394de8"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-offline.png",
+    "sha256": "cb82990e87f407a131da6b94b67b9a1eb637040268eef12acba82fcbd5ac8d45"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-online.png",
+    "sha256": "0cfb6faf546267821df76d820ebb95e9f722934ead410424f5c15b005a4eca7c"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-pending.png",
+    "sha256": "27a4e2b4df25eea1bb00d66153d714042dce78b0f7150116c1919a8bbdf7cc76"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-profile-unapproved.png",
+    "sha256": "cddc400423d67b1f4ccac2c1aef413f911b6f881e260152ab1e54951b0733770"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-100-vehicle-missing.png",
+    "sha256": "e12b7ad97f82144e798d0e4fe37845c3462293de43356ef57042cb4abb92b954"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-200-login.png",
+    "sha256": "9c2b917d985a84ed00b3fcc555ac9f0389b3f872c6a9a2a7a5ab25c3b1dd392c"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-200-logout-unknown.png",
+    "sha256": "850448982ae02dd71c4a6a680b680e1b80e73a72cd164f663d910371eba9f3eb"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-200-offline-action.png",
+    "sha256": "668c4991f5e64274008e22197d8e4de4cf4191cb171b94b98177c3211e3aa745"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-dark-200-pending-active.png",
+    "sha256": "5aebd2b71d5af2e9e39b5478aa4a697013f09d4bb0bb4f32d90f48c09805d20c"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-active.png",
+    "sha256": "e1896f38c261eebb785fe575d37a21c54462706f8b7826de04ee033d1e61e73e"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-approximate-detail.png",
+    "sha256": "b77fcfd88186b8c41140131e8bc7680ba5706ade0a69a340acd488e7414f312d"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-approximate.png",
+    "sha256": "b77fcfd88186b8c41140131e8bc7680ba5706ade0a69a340acd488e7414f312d"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-denied-detail.png",
+    "sha256": "45641a082a319ca1c8d7b4860bfaf7d80c10cd303603fc1e023a7939e2bc679e"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-denied.png",
+    "sha256": "45641a082a319ca1c8d7b4860bfaf7d80c10cd303603fc1e023a7939e2bc679e"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-disabled-detail.png",
+    "sha256": "72b2360063bfa45aeae6ad85df5963e7669e85350b6059400f28ca61cb1e2267"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-disabled.png",
+    "sha256": "72b2360063bfa45aeae6ad85df5963e7669e85350b6059400f28ca61cb1e2267"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-stale-detail.png",
+    "sha256": "988818c7f79e675d9cd5396e512f59c4e531c9b5d37368cfe41645098bc65f6e"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-stale.png",
+    "sha256": "988818c7f79e675d9cd5396e512f59c4e531c9b5d37368cfe41645098bc65f6e"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-unavailable-detail.png",
+    "sha256": "143bad5e2053126152f5e19c6cd00b2a5f9c7295c7b13c35fa6a5dded0339028"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-gps-unavailable.png",
+    "sha256": "143bad5e2053126152f5e19c6cd00b2a5f9c7295c7b13c35fa6a5dded0339028"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-login.png",
+    "sha256": "b71fb98bbc98b7866e70c799715501ec57bff36ac177f6c4ccdf57d5c46ff417"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-logout-unknown.png",
+    "sha256": "8eaf188324a221b6768354eccd6e5659bb1014006ed7f7fa55d79a6a6b0bcefb"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-offer.png",
+    "sha256": "7bb0f3f68eedc46607359b5d0f3a861e8603bb863f125f1d8ca93176bd2be418"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-offline.png",
+    "sha256": "d881ffe66855368b669ae4f8baea14e4d62230591622d77c8d18ab9ed4e98340"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-online.png",
+    "sha256": "e4469b959eebbd3b6973c4d4311fb59ec688ef48ece504a4c346200178e297b5"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-pending.png",
+    "sha256": "7b2d5121deaabc949c8caa47432e89cb7138a771df367cab5c6a48e20bc12bc9"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-profile-unapproved.png",
+    "sha256": "27b33f31e7a50f9b0c03f5111195401cfe0ab636f6bcf829d967c13bac052a5a"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-100-vehicle-missing.png",
+    "sha256": "46d72225e7c7323c708ef1f716da5c6d6526a7493c44758e550be39d75bb67e4"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-200-login.png",
+    "sha256": "2f3a2be8ada531d495cad5ae2beaa0732e6ce2ca7986727842eceac93624b60d"
+  },
+  {
+    "file": "screenshots/drv01-720x1600-light-200-logout-unknown.png",
+    "sha256": "41aa003bb09212270335eb198baec7752a0ca01a02dec918a6f3cee21d3cdc1e"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-active.png",
+    "sha256": "aaec9f60fa0774fb0ed82aa3d05a66af7b27ac50932058ee593479a1659ec7c2"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-approximate-detail.png",
+    "sha256": "58bda3440e7f5133a8d1f45d479ead95ca145e5bd41dabcc02c31e6cecccbff4"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-approximate.png",
+    "sha256": "58bda3440e7f5133a8d1f45d479ead95ca145e5bd41dabcc02c31e6cecccbff4"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-denied-detail.png",
+    "sha256": "0150ace71465c18a4f5652e7216f7579f268d800ddd9d699427584b1e3c6e70a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-denied.png",
+    "sha256": "0150ace71465c18a4f5652e7216f7579f268d800ddd9d699427584b1e3c6e70a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-disabled-detail.png",
+    "sha256": "6f18937cacd306f0610d372b0a12c17eef1fbb431a3c183b4a63b4b126fcc305"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-disabled.png",
+    "sha256": "6f18937cacd306f0610d372b0a12c17eef1fbb431a3c183b4a63b4b126fcc305"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-stale-detail.png",
+    "sha256": "145881ec3044b0e307f5858108d60690aff0d46828db95b809a8ca56e78ae9b3"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-stale.png",
+    "sha256": "145881ec3044b0e307f5858108d60690aff0d46828db95b809a8ca56e78ae9b3"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-unavailable-detail.png",
+    "sha256": "8aeb0c49a3a118f5d230715accb8600d48ff65f6724abd08604eacce89a1f00a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-gps-unavailable.png",
+    "sha256": "8aeb0c49a3a118f5d230715accb8600d48ff65f6724abd08604eacce89a1f00a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-login.png",
+    "sha256": "b3d13c7ac67f4baf72973f7f8576aaa9e5ecd0fc5b4a6d932a0842d54ac23991"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-logout-unknown.png",
+    "sha256": "3238b70650deecb7342dd7e76ece6ae2fb47b00a7ed2f05382be36f99ed1e0f2"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-offer.png",
+    "sha256": "f717de960698ab5e60fd53a7797bc44594e95f4e1a275dc2a9dba25105cc0316"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-offline.png",
+    "sha256": "5ecf4ad8f38f6e93fdef1f752216ba13be750a297e87b8d4397a6078d9c923cb"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-online.png",
+    "sha256": "44a5c220fdd610ced4f7d21c8f9b51628a0c206f9b04b14118e9320f84f550ed"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-pending.png",
+    "sha256": "d71e918ddc109ab33417d9dc0feee608f3db3b8d9ef4de6f7f5626a6278d8c3d"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-profile-unapproved.png",
+    "sha256": "4c4fdc5e44083b5dd704832a6031412cf8bc729b79214f3ff77b828cb32a10aa"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-100-vehicle-missing.png",
+    "sha256": "28ff9f1bffac39078e2d3b24866a8bce5d46ab7fcaabd6e44a86c5d40f44b2a5"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-200-login.png",
+    "sha256": "56bcd6ae4be199c7487625d5552270e86eef0dc7b8a92d66406390e8d00285f7"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-200-logout-unknown.png",
+    "sha256": "83ef75c1285918becf5a0b278c23d37b5264ff4e752bd3d8b65fdb629062a154"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-200-offline-action.png",
+    "sha256": "7bf378dfa2bf1ae1c91a4ce3faf0820e99df801d5eecd63c90c0d7ef8fb293a6"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-dark-200-pending-active.png",
+    "sha256": "044393102f6df6e7295429e779671dede0b17d6b504689b81b0e4f8ed6bf2512"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-active.png",
+    "sha256": "df84d5c16b77b2e6b98d863f468dd566c0d59c7204f079b1746e74b310d366df"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-approximate-detail.png",
+    "sha256": "9463c77983e2664bfc5e2c8c36612ae3b87138958e0249dd65fac75d10328358"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-approximate.png",
+    "sha256": "9463c77983e2664bfc5e2c8c36612ae3b87138958e0249dd65fac75d10328358"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-denied-detail.png",
+    "sha256": "af3d7d5a0a338f6d40e17bd191044c774e9748348ae61ef93fd13f9dd005ce8a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-denied.png",
+    "sha256": "af3d7d5a0a338f6d40e17bd191044c774e9748348ae61ef93fd13f9dd005ce8a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-disabled-detail.png",
+    "sha256": "411b46c7ca72f0ca25eee80cadc4003e1bde029c7b89703d69ca80bc1e41687d"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-disabled.png",
+    "sha256": "411b46c7ca72f0ca25eee80cadc4003e1bde029c7b89703d69ca80bc1e41687d"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-stale-detail.png",
+    "sha256": "ec8429f0eb47868340423609e011c38828de74103642a26c7a6b2f735b4acdc4"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-stale.png",
+    "sha256": "ec8429f0eb47868340423609e011c38828de74103642a26c7a6b2f735b4acdc4"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-unavailable-detail.png",
+    "sha256": "6a26a2a93c6c375088e3afa62193c2c99dcbea2e9ca9872d387819dd1e882c94"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-gps-unavailable.png",
+    "sha256": "6a26a2a93c6c375088e3afa62193c2c99dcbea2e9ca9872d387819dd1e882c94"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-login.png",
+    "sha256": "3c0ed59adc82a8dc7b45daf8d1624957cf78ccb00745d08fb255e8afcd0fbcc7"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-logout-unknown.png",
+    "sha256": "ff6cbae8e6536b349691f44c96f674c066b9389285bf6d038c4d4405cefc9baa"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-offer.png",
+    "sha256": "cdb5ca344a91c29982d9704c7da58284ef6737c3c25692d87997708a52d5698f"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-offline.png",
+    "sha256": "6f9eec668789ff2fa042bf439c8910c91d942f7a9c0a61826f2f1d10e60a7a8a"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-online.png",
+    "sha256": "1b97095c993bd02e11fc41bd8a5eebf9da9067646af037a72c45ba530af9800c"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-pending.png",
+    "sha256": "002fd34d3363e82a0bc3b2e7e8632dc8c0108b53a63d99594e6a6494dc154e05"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-profile-unapproved.png",
+    "sha256": "8fc008c50740c835b21bd84ec8628d795c00541517bb2c16a4e19c76af6042d6"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-100-vehicle-missing.png",
+    "sha256": "5187cf04cc5f7e4014104b3fb87c91fffd8aa6b4fd118c53b45aaa24e6e7fbbf"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-200-login.png",
+    "sha256": "71c920354c46289c85e599491cc0d88486d00324d775a92a4047a07b4eb0a82c"
+  },
+  {
+    "file": "screenshots/drv01-768x1600-light-200-logout-unknown.png",
+    "sha256": "7b1d612eb6e812d1bb04eeb5c8d6453625008faf0c5e6dc773dc40933f1b9e23"
+  }
+]

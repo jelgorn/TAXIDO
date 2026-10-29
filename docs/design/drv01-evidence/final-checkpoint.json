@@ -1,0 +1,43 @@
+{
+  "baselineHead": "893f74c3f188f442d30d28663bb3563eb125fb0b",
+  "baselineFilesPreservedBeforeDocumentationUpdate": 201,
+  "screenshotHashesVerified": 132,
+  "unrelatedChangesFound": [],
+  "sourceSha256": {
+    "backend/src/test/java/eu/taxido/backend/AndroidActiveRideDeviceFixture.java": "e5431d6b9eb74c8d0bb696c9ad4ce12ac1b6518893fd132de0de6fd775ab15f2",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/ActiveRideDeviceSupport.kt": "e36ca9ca2e9423a62110d25a1f05424cfd5a9c54b3ba334812a2e9042de35e25",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/CustomerCrossAppDeviceTest.kt": "37bdd1abb7ab9eac66176a2d41955841a0d48a55de606ea53b512b723c3d959b",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/D1DeviceTest.kt": "8de5444924b4d9e7317b86747001710aece08a12990dad44df02d4fc94f4b449",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/DriverUiDeviceTest.kt": "332028130dcee394985a5527bc4478a2f91fc9073fc8fe041dfb4c83068920d2",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/LiveActiveRideDeviceTest.kt": "94e3acc1418fdde755309f5cf7a43e379c4fa4d39765188e90f0d5d9b5b6f84e",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/LiveActiveRideRecoveryDeviceTest.kt": "dd66cd0f1a9b07e07a71a3cf8297da2bd150877968737173e4fe1e79776d9edf",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/LiveDriverDeviceTest.kt": "22da300f9d9a959c3d9208ca0c38a369bdf6a9e833aefa7c65b1493b18608e08",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/LoginUiDeviceTest.kt": "8579a51ef089fbc7bca1a7b82d8f6df93c1c6bebaa4595ca2275d921229772f7",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/NavigationDeviceTest.kt": "865afec6725b831ba2b2eab099fdff306b1e4f79db27024b20e0f38b82fb687f",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/PushDeviceTest.kt": "e1b55e9b0c9859f2e0cc6271f6887294bfd41a74a74b507eb361ba290fd5f317",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/ShiftDeviceTest.kt": "43f5a68d01746a34778cf0b65cd7b1c4553e43edf3c526abccfa9cffbefe27a6",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/app/MainActivity.kt": "7fef94e7c37a502a7c8940a5c1134fc07025bdd7910fbcf9b8212d4ec73a5d97",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverScreen.kt": "208fc5a3dfa08ef9abe543d8b9c82e2af1e2f7a102c501eb331b40abf091f2f7",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/home/HomeScreen.kt": "028e444553cd5564de418b9ceb01e9ceb4a9a78f9198b2f1b02d40be8795e98d",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/login/LoginScreen.kt": "c5663a5ab22ccbf3eb76cf8eb19e2bfd507ba145428cf0c1aaebe1beb8b4cce4",
+    "mobile/driver-android/scripts/Run-ActiveRideDeviceGate.ps1": "ac4c1d011934ff2ef7eccfe6e791f9f3f7e63aeadd81e09348bee26d1a82946f",
+    "mobile/driver-android/app/src/androidTest/java/eu/taxido/mobile/DriverShellUiDeviceTest.kt": "763bf20ff63f482ceaf6d9987ed7999f5aa8bdde71bb40b5ee29379b6f23ae92",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/home/DriverAppShell.kt": "8b9fbdf575503bc2a0f3dcc3f5ca9e943d8aa2c0495a2f08c098b510cc270a4c",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/home/DriverPresentation.kt": "8946144cb06b2209ddc577c73ae8548c18fe2c238f89f0efe32eca2f425f7c2e",
+    "mobile/driver-android/app/src/test/java/eu/taxido/mobile/DriverPresentationTest.kt": "7932fd11f1c90e28e13507b1813f10e3d8402238dbfe1d6552ce87940e7a4af9",
+    "mobile/driver-android/app/src/test/java/eu/taxido/mobile/DriverShellOwnerTest.kt": "ea633be24e25e4de7e154a140e5f71fc9a5a710017bbd74db9d220c40e82398e",
+    "mobile/driver-android/scripts/run_drv01_cross_app.py": "245ce69ac95bd6ca432ab5d8a613d93ac0bcca3fed853105bfd743d13815b4a7",
+    "mobile/driver-android/scripts/run_drv01_device.py": "3b47a0b8af0e76ad085503a9196dba5391c1375b9ec6f6d30203d3ecfc0402b5"
+  },
+  "historicalTests": "153 JVM; builds/lint; 36 device tests; focused I22; I25-C per individual APK hashes",
+  "thisDeliveryChecks": [
+    "diff review",
+    "diff --check",
+    "source baseline hashes",
+    "screenshot hashes",
+    "origin/dev comparison"
+  ],
+  "newDeviceExperiments": 0,
+  "issue": "https://github.com/jelgorn/TAXIDO/issues/16",
+  "overall": "NOT_CLOSED"
+}

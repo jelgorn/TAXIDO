@@ -1,0 +1,20 @@
+{
+  "status": "FAILED",
+  "state": {
+    "stage": "i25-c-driver-accept",
+    "section": "OFFERS",
+    "fresh": true,
+    "busy": false,
+    "active": true,
+    "ride": null,
+    "pending": null,
+    "profile": true,
+    "online": true,
+    "failure": null,
+    "contactFailure": null,
+    "session": "AUTHENTICATED"
+  },
+  "customerWait": "ARRIVED",
+  "presentationFix": "Use current ViewModel busy/selection state in navigation callbacks; rerun required",
+  "resolution": "PASS on final rerun, including repeated Home/active-ride hops after ACCEPT"
+}

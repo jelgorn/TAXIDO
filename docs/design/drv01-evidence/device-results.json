@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "gates": [
+    {
+      "gate": "native-permission-gps",
+      "tests": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": "drv01-768x1600",
+      "tests": 6,
+      "status": "PASS"
+    },
+    {
+      "gate": "drv01-720x1600",
+      "tests": 6,
+      "status": "PASS"
+    },
+    {
+      "gate": "drv01-1600x768",
+      "tests": 6,
+      "status": "PASS"
+    },
+    {
+      "gate": "legacy-security-operations",
+      "tests": 17,
+      "status": "PASS"
+    }
+  ],
+  "totalTests": 36,
+  "screenshots": 132,
+  "physicalTalkBack": "NOT_RUN",
+  "physicalOem": "NOT_RUN",
+  "liveGoogle": "BLOCKED"
+}

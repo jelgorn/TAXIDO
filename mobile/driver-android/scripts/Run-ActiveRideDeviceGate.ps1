@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$FixtureFile,
     [string]$Serial = 'emulator-5554',
-    [ValidateSet('Full','Prepare','Recover')][string]$Phase = 'Full'
+    [ValidateSet('Full','Prepare','Recover')][string]$Phase = 'Full',
+    [switch]$Drv01Recovery
 )
 $ErrorActionPreference = 'Stop'
 $android = Split-Path $PSScriptRoot -Parent
@@ -88,11 +89,12 @@ try {
         }
         @{pendingCompleteProcessDeath='PASS';permissionRevoke='PASS';bootstrapMutationReplay=$false;ciphertextPreserved=$true} |
             ConvertTo-Json | Set-Content (Join-Path $output 'process-death-results.json')
-        $recovered = Adb @('shell', 'am', 'instrument', '-w', '-e', 'class', 'eu.taxido.mobile.LiveActiveRideRecoveryDeviceTest#restoredCompleteAReplayPreservesBAndContactIsolation',
+        $recoveryMethod = if ($Drv01Recovery) { 'restoredCompleteReplayPreservesCurrentRideAndRequiresExplicitActions' } else { 'restoredCompleteAReplayPreservesBAndContactIsolation' }
+        $recovered = Adb @('shell', 'am', 'instrument', '-w', '-e', 'class', "eu.taxido.mobile.LiveActiveRideRecoveryDeviceTest#$recoveryMethod",
             'eu.taxido.mobile.debug.test/androidx.test.runner.AndroidJUnitRunner')
         $recovered | Set-Content (Join-Path $output 'device-recovery.log')
         if (!(($recovered -join "`n").Contains('OK (1 test)'))) { throw 'I22 real recovery/PII instrumentation failed' }
-        Adb @('shell', 'run-as', 'eu.taxido.mobile.debug', 'cat', 'no_backup/i22-device-results.json') | Set-Content (Join-Path $output 'device-results.json')
+        if (!$Drv01Recovery) { Adb @('shell', 'run-as', 'eu.taxido.mobile.debug', 'cat', 'no_backup/i22-device-results.json') | Set-Content (Join-Path $output 'device-results.json') }
         @{status='PASS';tests=1;failures=0;errors=0;skipped=0} | ConvertTo-Json | Set-Content (Join-Path $output 'recovery-results.json')
     }
     $log = (Adb @('logcat', '-d')) -join "`n"

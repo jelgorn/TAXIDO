@@ -43,6 +43,23 @@ class PushDeviceTest {
         compose.waitUntil(timeout) { compose.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().isNotEmpty() }
     }
     private fun click(value: String) {
+        val destination = when (value) {
+            "Dostupnosť" -> "Domov"
+            "Poloha" -> "Prevádzkové detaily"
+            "Ponuky jázd", "Aktívna jazda", "Vozidlo" -> value
+            "Odhlásiť sa" -> "Môj profil"
+            else -> null
+        }
+        if (destination != null) {
+            compose.onNodeWithText("Menu").performClick()
+            compose.onNodeWithText(destination).performClick()
+            if (value != "Odhlásiť sa") return
+        }
+        if (value == "Zdieľať polohu počas používania aplikácie" &&
+            compose.onAllNodesWithText(value).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+        }
+
         compose.waitUntil(10000) { compose.onAllNodes(hasText(value) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(value).performScrollTo().performClick()
     }
@@ -57,7 +74,7 @@ class PushDeviceTest {
         privacy.stage = "login"
         val app = context.applicationContext as TaxidoApplication; val auth = app.auth!!; val push = app.push!!
         withTimeout(10000) { while (auth.state.value.status == SessionStatus.BOOTSTRAPPING) delay(20) }
-        auth.login(c.getString("email"), c.getString("password")); text("Môj profil")
+        auth.login(c.getString("email"), c.getString("password")); text("DRIVER ·", true)
         val registry = registration(auth); val fid = "c" + "m".repeat(21)
         privacy.stage = "permission-denial"
         assertFalse(push.allowed()); assertNotNull(context.getSystemService(NotificationManager::class.java).getNotificationChannel(AndroidPush.CHANNEL))
@@ -113,11 +130,11 @@ class PushDeviceTest {
         text("Revokácia zariadenia nebola potvrdená.", substring = true)
         assertEquals(RegistrationStatus.REVOCATION_UNCONFIRMED, push.state.value)
         control(c, "/push/revoked")
-        auth.login(c.getString("otherEmail"), c.getString("password")); text("Môj profil")
+        auth.login(c.getString("otherEmail"), c.getString("password")); text("DRIVER ·", true)
         registry.synchronize(fid, true); push.receive(delayed); assertTrue(manager.activeNotifications.isEmpty())
         assertFalse(registry.accepts(PushSignal.parse(delayed, BuildConfig.APPLICATION_ID, "test", Instant.now())!!))
         control(c, "/push/no-post"); control(c, "/push/cancel")
-        compose.activityRule.scenario.recreate(); text("Môj profil")
+        compose.activityRule.scenario.recreate(); text("DRIVER ·", true)
         val binding = EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")), AndroidSecretKeyProvider("taxido.push.v1")).load()
         assertEquals(auth.state.value.identity!!.accountId, binding.accountId)
         File(context.noBackupFilesDir, "md01-device-results.json").writeText("""{"status":"PASS","permissionDenial":true,"backgroundNotification":true,"duplicate":true,"freshGetExplicitAccept":true,"expiry":true,"accountSwitch":true,"activityRecreate":true}""")

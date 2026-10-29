@@ -19,7 +19,7 @@ import eu.taxido.mobile.app.TaxidoApplication
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.ui.TaxidoTheme
+import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
 import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.navigation.FakeDriverNavigationEngine
 import java.io.File
@@ -31,17 +31,17 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
     @Test fun customerBrowserToAndroidNavigationCompletion() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "mn01-login-shift"
         privacy.stage = "d1-login-visible"
-        waitText("Prihlásenie")
+        waitText("Prihlásenie vodiča")
         privacy.stage = "d1-login-email"
         compose.onNode(hasSetTextAction() and hasText("E-mail")).performTextInput(c.getString("email"))
         privacy.stage = "d1-login-password"
         compose.onNode(hasSetTextAction() and hasText("Heslo")).performTextInput(c.getString("password"))
         privacy.stage = "d1-login-submit"
-        click("Prihlásiť sa"); privacy.stage = "d1-login-result"; waitText("Môj profil")
+        click("Prihlásiť sa"); privacy.stage = "d1-login-result"; waitText("DRIVER ·", true)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
-        compose.activityRule.scenario.recreate(); waitText("Môj profil")
+        compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
         click("Dostupnosť"); click("Prejsť ONLINE"); waitText("Serverová dostupnosť: ONLINE")
         click("Poloha"); click("Začať službu a zdieľať polohu")
         waitText("Server potvrdil aktuálny sample", timeout = 30000); control(c, "/assert-location")
@@ -73,11 +73,11 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         // Explicit constructor injection; this fake and viewport are compiled only into the test APK.
         instrumentation.runOnMainSync {
             compose.activity.setContent {
-                TaxidoTheme {
+                TaxidoDesignTheme {
                     val session by auth.state.collectAsStateWithLifecycle()
                     key(session.epoch, session.status) {
                         if (session.status == SessionStatus.AUTHENTICATED) {
-                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Column(Modifier.fillMaxSize()) {
                                 DriverWorkspace(auth, session.identity!!, session.epoch, app.driverCommands, fake) { modifier ->
                                     Text("Test navigačného viewportu — bez Google routovania", modifier)
                                 }
@@ -111,14 +111,14 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         instrumentation.runOnMainSync { fake.arrival!!(2) }
         waitText("Dorazili ste do cieľa.", true); control(c, "/mn01/started")
         assertEquals(2, fake.requests)
-        compose.activityRule.scenario.recreate(); waitText("Môj profil")
+        compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
         assertNull(fake.plan); assertEquals(2, fake.requests)
         for (orientation in listOf(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)) {
             compose.activityRule.scenario.onActivity { it.requestedOrientation = orientation }
             val expectedOrientation = if (orientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT
             compose.waitUntil(10000) { compose.activity.resources.configuration.orientation == expectedOrientation }
-            waitText("Môj profil"); assertNull(fake.plan); assertEquals(2, fake.requests)
+            waitText("DRIVER ·", true); assertNull(fake.plan); assertEquals(2, fake.requests)
         }
         click("Aktívna jazda"); current(booking, "IN_PROGRESS")
         action("Dokončiť jazdu", "Potvrdiť COMPLETE")
@@ -126,13 +126,13 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         assertNull(fake.plan)
         val late = fake.routeCallback!!
         auth.logout()
-        waitText("Prihlásenie")
+        waitText("Prihlásenie vodiča")
         val starts = fake.starts
         instrumentation.runOnMainSync { late(NavigationStatus.ROUTE_READY) }
         assertEquals(starts, fake.starts)
-        auth.login(c.getString("otherEmail"), c.getString("password")); waitText("Môj profil")
+        auth.login(c.getString("otherEmail"), c.getString("password")); waitText("DRIVER ·", true)
         assertNull(fake.plan)
-        compose.activityRule.scenario.recreate(); waitText("Môj profil")
+        compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
         assertNull(fake.plan); assertEquals(2, fake.requests)
         File(context.noBackupFilesDir, "d1-device-results.json").writeText("""{"status":"PASS","api":37,"realSpring":true,"realMd02Shift":true,"systemOffer":true,"fakeRouteRequests":2,"fakeDestinations":3,"googleInitialized":false,"googleRoutes":0,"googleGuidance":false,"noAutoArriveComplete":true,"accountSwitch":true,"recreateNoAutoRoute":true,"orientation":true}""")
     }

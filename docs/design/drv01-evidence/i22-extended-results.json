@@ -1,0 +1,22 @@
+{
+  "status": "BLOCKED_PREEXISTING_FIXTURE_PRECONDITION",
+  "phase": "held_contact_consent",
+  "state": {
+    "stage": "held_contact_consent",
+    "section": "LOCATION",
+    "fresh": true,
+    "busy": false,
+    "active": true,
+    "pending": null,
+    "profile": true,
+    "online": true,
+    "consent": false,
+    "failure": null,
+    "session": "AUTHENTICATED"
+  },
+  "productionGuardsUnchangedFromBaseline": true,
+  "corePendingProcessRecovery": "PASS",
+  "scopeException": "USER_APPROVED_TEST_ONLY_FIXTURE_FIX",
+  "resolution": "Fixture order corrected; original earlier prepare failure remains INCONCLUSIVE and full extended release gate OPEN",
+  "currentResult": "fixture-correction-results.json"
+}

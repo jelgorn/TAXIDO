@@ -1,0 +1,32 @@
+{
+  "status": "DEVICE_FAILURE_ROOT_CAUSE_INCONCLUSIVE",
+  "fixtureOrderFix": "IMPLEMENTED_USER_APPROVED",
+  "failureBeforeChangedFixtureSteps": true,
+  "state": {
+    "stage": "accepted_active_snapshot",
+    "section": "OFFERS",
+    "fresh": true,
+    "busy": false,
+    "active": true,
+    "ride": null,
+    "pending": null,
+    "profile": true,
+    "online": true,
+    "failure": null,
+    "contactFailure": null,
+    "session": "AUTHENTICATED"
+  },
+  "backendLifecycleTests": 32,
+  "driverJvmTests": 153,
+  "productionApkUnchangedInFixtureCorrection": true,
+  "productionFixAttemptedAfterUserCondition": false,
+  "i22DevicePreparation": {
+    "tests": 7,
+    "failures": 1,
+    "errors": 0,
+    "skipped": 0
+  },
+  "historicalStatusLabel": "BLOCKED_PRODUCTION_PRESENTATION_NAVIGATION",
+  "stateSource": "DriverShift.ui cached copy, not authoritative Compose destination",
+  "followUp": "i22-touch-checkpoint.md"
+}

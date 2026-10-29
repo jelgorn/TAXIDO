@@ -1,0 +1,9 @@
+{
+  "tests": 140,
+  "head": "893f74c3f188f442d30d28663bb3563eb125fb0b",
+  "branch": "dev",
+  "workaround": "ASCII R: checkout alias + jdk.net.unixdomain.tmpdir=C:\\Android + existing Gradle user-home",
+  "errors": 0,
+  "clean": true,
+  "failures": 0
+}

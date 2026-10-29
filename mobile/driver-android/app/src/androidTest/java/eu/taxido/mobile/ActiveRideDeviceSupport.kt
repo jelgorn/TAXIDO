@@ -45,17 +45,63 @@ abstract class ActiveRideDeviceSupport {
         val email = c.getString(if (other) "otherEmail" else "email")
         if (auth.state.value.status != SessionStatus.AUTHENTICATED || auth.state.value.identity?.email != email) auth.login(email, c.getString("password"))
         check(auth.state.value.status == SessionStatus.AUTHENTICATED)
-        waitText("Serverové roly:", true)
+        waitText("DRIVER ·", true)
         assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
     }
     protected fun waitText(text: String, substring: Boolean = false, timeout: Long = 25000) {
-        compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+        try { compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() } }
+        catch (error: ComposeTimeoutException) {
+            val shift = (context.applicationContext as TaxidoApplication).currentShift
+            if (shift != null) {
+                val field = shift.javaClass.getDeclaredField("ui").apply { isAccessible = true }
+                val ui = field.get(shift) as eu.taxido.mobile.feature.driver.DriverState
+                File(context.noBackupFilesDir, "drv01-wait-state.json").writeText(JSONObject(mapOf(
+                    "stage" to privacy.stage, "section" to ui.section.name, "fresh" to ui.fresh, "busy" to ui.busy,
+                    "active" to (ui.active != null), "ride" to ui.ride?.status?.name, "pending" to ui.pending?.operation?.name,
+                    "profile" to (ui.profile != null), "online" to ui.profile?.online,
+                    "failure" to ui.failure?.name, "contactFailure" to ui.contactFailure?.name,
+                    "session" to auth.state.value.status.name)).toString())
+            }
+            throw error
+        }
     }
     protected fun absent(text: String, substring: Boolean = false) { assertTrue("Sensitive value must be absent", compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isEmpty()) }
     protected fun click(text: String, scroll: Boolean = true) {
+        val destination = when (text) {
+            "Dostupnosť" -> "Domov"
+            "Poloha" -> "Prevádzkové detaily"
+            "Ponuky jázd", "Aktívna jazda", "Vozidlo" -> text
+            "Odhlásiť sa" -> "Môj profil"
+            else -> null
+        }
+        if (destination != null) {
+            compose.onNodeWithText("Menu").performClick()
+            compose.onNodeWithText(destination).performClick()
+            if (text != "Odhlásiť sa") return
+        }
+        if (text == "Zdieľať polohu počas používania aplikácie" &&
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+        }
+
         val matcher = hasText(text) and hasClickAction()
-        compose.waitUntil(10000) { compose.onAllNodes(matcher and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        try { compose.waitUntil(10000) { compose.onAllNodes(matcher and isEnabled()).fetchSemanticsNodes().isNotEmpty() } }
+        catch (error: ComposeTimeoutException) {
+            val shift = (context.applicationContext as TaxidoApplication).currentShift
+            if (shift != null) {
+                val field = shift.javaClass.getDeclaredField("ui").apply { isAccessible = true }
+                val ui = field.get(shift) as eu.taxido.mobile.feature.driver.DriverState
+                File(context.noBackupFilesDir, "drv01-click-state.json").writeText(JSONObject(mapOf(
+                    "stage" to privacy.stage, "section" to ui.section.name, "fresh" to ui.fresh, "busy" to ui.busy,
+                    "active" to (ui.active != null), "pending" to ui.pending?.operation?.name,
+                    "profile" to (ui.profile != null), "online" to ui.profile?.online,
+                    "consent" to shift.location.state.value.consent, "failure" to ui.failure?.name,
+                    "session" to auth.state.value.status.name)).toString())
+            }
+            throw error
+        }
         val node = compose.onNode(matcher); if (scroll) node.performScrollTo(); node.performClick()
+        if (text == "Začať službu a zdieľať polohu") compose.onNodeWithText("Súhlasím a začať službu").performClick()
     }
     protected fun pendingStore() = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
     protected fun current(id: String, status: String) { waitText("Aktuálna jazda: $id"); waitText("Fáza jazdy: $status", true) }

@@ -39,7 +39,24 @@ class LiveDriverDeviceTest {
     private fun enabled(text: String) {
         compose.waitUntil(5000) { compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     }
-    private fun click(text: String) { enabled(text); compose.onNodeWithText(text).performScrollTo().performClick() }
+    private fun click(text: String) {
+        val destination = when (text) {
+            "Dostupnosť" -> "Domov"
+            "Poloha" -> "Prevádzkové detaily"
+            "Ponuky jázd", "Aktívna jazda", "Vozidlo" -> text
+            "Odhlásiť sa" -> "Môj profil"
+            else -> null
+        }
+        if (destination != null) {
+            compose.onNodeWithText("Menu").performClick()
+            compose.onNodeWithText(destination).performClick()
+            if (text != "Odhlásiť sa") return
+        }
+        if (text == "Zdieľať polohu počas používania aplikácie" &&
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+        }
+ enabled(text); compose.onNodeWithText(text).performScrollTo().performClick() }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 25000) {
         try { compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() } }
         catch (error: ComposeTimeoutException) {
@@ -56,7 +73,7 @@ class LiveDriverDeviceTest {
         withTimeout(10000) { while (auth.state.value.status == SessionStatus.BOOTSTRAPPING) delay(20) }
         auth.login(c.getString("email"), c.getString("password"))
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
-        waitText("Môj profil")
+        waitText("DRIVER ·", true)
         click("Dostupnosť"); waitText("Prejsť ONLINE")
         compose.waitUntil(10000) { compose.onAllNodes(hasText("Prejsť ONLINE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         click("Prejsť ONLINE"); waitText("Serverová dostupnosť: ONLINE")
@@ -65,7 +82,7 @@ class LiveDriverDeviceTest {
         // Refresh permission snapshot without any production debug hook.
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        click("Poloha"); waitText("Zdieľať polohu počas používania aplikácie")
+        click("Poloha"); click("Rozšírená diagnostika"); waitText("Zdieľať polohu počas používania aplikácie")
         click("Zdieľať polohu počas používania aplikácie")
         waitText("Server potvrdil aktuálny sample", timeout = 30000)
         control(c, "/assert-location")

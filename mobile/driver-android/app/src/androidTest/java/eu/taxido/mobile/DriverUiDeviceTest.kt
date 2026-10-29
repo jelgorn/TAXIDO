@@ -12,7 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.model.*
 import eu.taxido.mobile.core.network.Failure
-import eu.taxido.mobile.core.ui.TaxidoTheme
+import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.home.HomeScreen
 import eu.taxido.mobile.feature.offers.*
@@ -31,7 +31,7 @@ class DriverUiDeviceTest {
         null, null, VehicleCategory.ECONOMY, "APPROXIMATE_0_01_DEGREE", listOf(AreaPoint(0, "PICKUP", 48.12, 17.12), AreaPoint(1, "DROPOFF", 48.4, 17.4)))
     @Test fun onlyVerifiedDriverRoleShowsDriverNavigationIncludingMixedRoles() {
         var roles by mutableStateOf(setOf(Role.CUSTOMER))
-        compose.setContent { TaxidoTheme { Column { HomeScreen(Identity(id, "synthetic@example.test", roles), {}, {}) { androidx.compose.material3.Text("DRIVER oblasť") } } } }
+        compose.setContent { TaxidoDesignTheme { HomeScreen(Identity(id, "synthetic@example.test", roles), {}, {}) { androidx.compose.material3.Text("DRIVER oblasť") } } }
         for (set in listOf(setOf(Role.CUSTOMER), setOf(Role.ADMIN), setOf(Role.CUSTOMER, Role.ADMIN))) {
             compose.runOnIdle { roles = set }; compose.onNodeWithText("DRIVER oblasť").assertDoesNotExist()
         }
@@ -43,7 +43,7 @@ class DriverUiDeviceTest {
         var s by mutableStateOf(DriverState(profile = driver, fresh = true, section = DriverSection.PRESENCE))
         var requested: Boolean? = null
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-            TaxidoTheme(dark = true) { Column(Modifier.verticalScroll(rememberScrollState())) { TestScreen(s, onSection = { s = s.copy(section = it) }, onPresence = { requested = it }) } }
+            TaxidoDesignTheme(dark = true) { Column(Modifier.verticalScroll(rememberScrollState())) { TestScreen(s, onSection = { s = s.copy(section = it) }, onPresence = { requested = it }) } }
         } }
         compose.onNodeWithText("Prejsť ONLINE").performScrollTo().assertIsEnabled().performClick()
         assertEquals(true, requested)
@@ -57,7 +57,7 @@ class DriverUiDeviceTest {
         var confirmed = 0; var prepared: DriverOperation? = null
         var s by mutableStateOf(DriverState(section = DriverSection.OFFERS, profile = driver, fresh = true,
             offers = OfferPage(listOf(offer()), 0, 20, false), selectedId = id, detail = offer()))
-        compose.setContent { TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+        compose.setContent { TaxidoDesignTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
             TestScreen(s, onPrepare = { prepared = it; s = s.copy(decision = OfferDecision(offer(), it)) }, onConfirm = { confirmed++ })
         } } }
         compose.onNodeWithText("Prijať túto ponuku").performScrollTo().performClick()
@@ -70,7 +70,7 @@ class DriverUiDeviceTest {
     }
     @Test fun locationPermissionApproximateDisabledStaleAndReceiptLabels() {
         var status by mutableStateOf(LocationState())
-        compose.setContent { TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+        compose.setContent { TaxidoDesignTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
             TestScreen(DriverState(section = DriverSection.LOCATION, profile = driver.copy(online = true), fresh = true), status)
         } } }
         for (value in listOf(LocationStatus.DENIED, LocationStatus.WAITING_PERMISSION, LocationStatus.DISABLED,
@@ -84,7 +84,7 @@ class DriverUiDeviceTest {
     @Test fun emptyErrorAndUncertainCommandNeverClaimAssigned() {
         var s by mutableStateOf(DriverState(section = DriverSection.OFFERS, offers = OfferPage(emptyList(), 0, 20, false),
             pending = PendingCommand(id, id, DriverOperation.ACCEPT, time, id, id, id), failure = Failure.NETWORK))
-        compose.setContent { TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { TestScreen(s) } } }
+        compose.setContent { TaxidoDesignTheme { Column(Modifier.verticalScroll(rememberScrollState())) { TestScreen(s) } } }
         compose.onNodeWithText("Výsledok príkazu nie je potvrdený").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Server potvrdil ASSIGNED").assertDoesNotExist()
         compose.onNodeWithText("Zatiaľ nemáte ponuky jázd.").performScrollTo().assertIsDisplayed()

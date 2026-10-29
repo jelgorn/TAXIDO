@@ -1,0 +1,15 @@
+{
+  "debug": "PASS",
+  "unsignedRelease": "PASS",
+  "testApk": "PASS",
+  "lint": {
+    "errors": 0,
+    "warnings": 3,
+    "allPreExisting": true
+  },
+  "liveGoogleCalls": 0,
+  "standaloneMapsDependency": false,
+  "navigationSdk": "8.0.0",
+  "customerWebBackendProductionChanged": false,
+  "historicalEvidenceChanged": false
+}

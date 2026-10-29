@@ -56,8 +56,26 @@ class ShiftDeviceTest {
         }
     }
     private fun click(value: String, scroll: Boolean = true) {
+        val destination = when (value) {
+            "Dostupnosť" -> "Domov"
+            "Poloha" -> "Prevádzkové detaily"
+            "Ponuky jázd", "Aktívna jazda", "Vozidlo" -> value
+            "Odhlásiť sa" -> "Môj profil"
+            else -> null
+        }
+        if (destination != null) {
+            compose.onNodeWithText("Menu").performClick()
+            compose.onNodeWithText(destination).performClick()
+            if (value != "Odhlásiť sa") return
+        }
+        if (value == "Zdieľať polohu počas používania aplikácie" &&
+            compose.onAllNodesWithText(value).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+        }
+
         compose.waitUntil(15000) { compose.onAllNodes(hasText(value) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         val node = compose.onNodeWithText(value); if (scroll) node.performScrollTo(); node.performClick()
+        if (value == "Začať službu a zdieľať polohu") compose.onNodeWithText("Súhlasím a začať službu").performClick()
     }
     private suspend fun until(timeout: Long = 20000, condition: () -> Boolean) = withTimeout(timeout) { while (!condition()) delay(100) }
     private suspend fun start() {
@@ -80,10 +98,10 @@ class ShiftDeviceTest {
         val c = fixture(); privacy.stage = "md02-login"
         val auth = app.auth!!
         until { auth.state.value.status != SessionStatus.BOOTSTRAPPING }
-        auth.login(c.getString("email"), c.getString("password")); text("Môj profil")
+        auth.login(c.getString("email"), c.getString("password")); text("DRIVER ·", true)
         for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
-        compose.activityRule.scenario.recreate(); text("Môj profil")
+        compose.activityRule.scenario.recreate(); text("DRIVER ·", true)
         click("Dostupnosť"); click("Prejsť ONLINE"); text("Serverová dostupnosť: ONLINE")
         val registration = PushRegistration(auth, EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")),
             AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
@@ -91,7 +109,7 @@ class ShiftDeviceTest {
         privacy.stage = "md02-start-recreate"
         start(); val owner = shift.location
         val previousStop = manager.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification.actions.single().actionIntent
-        compose.activityRule.scenario.recreate(); text("Môj profil"); assertSame(owner, shift.location)
+        compose.activityRule.scenario.recreate(); text("DRIVER ·", true); assertSame(owner, shift.location)
         assertTrue(shift.state.value.active)
         privacy.stage = "md02-locked-new-receipt"
         shell("input keyevent 3"); shell("input keyevent 223"); delay(1500)
@@ -109,7 +127,7 @@ class ShiftDeviceTest {
         // Open the visible app before invoking the actual notification PendingIntent. The test
         // does not grant a background-activity-start exemption to the production application.
         shell("am start -n eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity")
-        text("Môj profil")
+        text("DRIVER ·", true)
         manager.activeNotifications.single { it.tag == data.getValue("eventId") }.notification.contentIntent.send()
         text("Prijať túto ponuku"); click("Prijať túto ponuku"); click("Potvrdiť ACCEPT", false)
         text("Server potvrdil ASSIGNED"); control(c, "/shift/accepted")
@@ -135,7 +153,7 @@ class ShiftDeviceTest {
             shell("input keyevent 224"); shell("wm dismiss-keyguard")
             shell("am start -n eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity")
         }
-        text("Môj profil"); instrumentation.runOnMainSync { shift.stop() }
+        text("DRIVER ·", true); instrumentation.runOnMainSync { shift.stop() }
         privacy.stage = "md02-network-recovery"
         start(); control(c, "/shift/block-reads")
         until(25000) { shift.state.value.status == ShiftStatus.NETWORK }
@@ -154,13 +172,13 @@ class ShiftDeviceTest {
         assertFalse(shift.state.value.active)
         shell("am start -n eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity")
         privacy.stage = "md02-foreground-return"
-        text("Môj profil")
+        text("DRIVER ·", true)
         privacy.stage = "md02-start-after-background-guard"
         start()
         privacy.stage = "md02-logout"
         auth.logout(); until { !shift.state.value.active }
         assertFalse(shift.location.state.value.consent)
-        auth.login(c.getString("otherEmail"), c.getString("password")); text("Môj profil")
+        auth.login(c.getString("otherEmail"), c.getString("password")); text("DRIVER ·", true)
         assertFalse(shift.state.value.active); assertFalse(shift.location.state.value.consent)
         File(context.noBackupFilesDir, "md02-device-results.json").writeText("""{"status":"PASS","api":37,"lockedNewReceipt":true,"backendFresh":true,"lockedAd03":true,"activeRidePrivacy":true,"naturalExpiry":true,"networkRecovery":true,"notificationStop":true,"activityRecreate":true,"backgroundStartRejected":true,"logoutAccountSwitch":true,"liveFirebase":false}""")
     }
@@ -170,7 +188,7 @@ class ShiftDeviceTest {
         privacy.stage = "md02-recovery-bootstrap"
         until { app.auth!!.state.value.status !in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING) }
         privacy.stage = "md02-recovery-ui"
-        text("Môj profil")
+        text("DRIVER ·", true)
         assertFalse(shift.state.value.active); assertFalse(shift.location.state.value.consent)
         assertFalse(manager.activeNotifications.any { it.id == DriverLocationService.NOTIFICATION })
         control(c, "/shift/snapshot")

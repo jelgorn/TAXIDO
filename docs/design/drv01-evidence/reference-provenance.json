@@ -1,0 +1,74 @@
+{
+  "source": "Downloads/TAXIDO-ALL-IN-ONE-DEMO-BUNDLE.zip",
+  "archiveSha256": "c5828f87d00d90403d39350c7b2e790fb19f9183eaca5ec1c86200003b7406ee",
+  "visualApproval": "PENDING",
+  "original04AAbsent": true,
+  "extracted": [
+    {
+      "entry": "03N-desktop-preview.png",
+      "sha256": "b15fb886ded3b19841ddca1da4db63436208da631ce05ea2e487a593221c667c"
+    },
+    {
+      "entry": "03N-Driver-UX-Specification.md",
+      "sha256": "1f316adacce44382ceaceaf0dcf659945fdd684a9dc9557ffcf8b407aa2aada2"
+    },
+    {
+      "entry": "03N-offer-preview.png",
+      "sha256": "bf295cb071aa0f0010031dd65265f87202eb4260aa79990f2fc3c6ee65d84482"
+    },
+    {
+      "entry": "03N-Test-Report.md",
+      "sha256": "a8ff0f92872a7aed479bcac18012a29f1917dd1505711e689a3979d3456917b6"
+    },
+    {
+      "entry": "04B2-C1-control-driver-dark.png",
+      "sha256": "6da4003b827ae35651b290e65a47cafcd49f6af722d38a7e8f505306d87f131f"
+    },
+    {
+      "entry": "04B2-C2-driver-done-dark.png",
+      "sha256": "716876d0cd80501b7db89e10360588b063577f469895e2b9309ef7636ebdde98"
+    },
+    {
+      "entry": "04B2-C2-driver-offer-dark.png",
+      "sha256": "c3ef1e8aec6bbc0cb790c882cbfefd8856f04272e7ab599591e1b40e6831f75d"
+    },
+    {
+      "entry": "04B2-C2-driver-pickup-dark.png",
+      "sha256": "ba8c863956853c1b40247ccbcb06a621b1910b1186c580c76494be67fa2805a9"
+    },
+    {
+      "entry": "04B2-C2-driver-trip-dark.png",
+      "sha256": "6e126a2fecea276003a08f7eccbc4ef6e88de5762706750ff08455ed0c6e858b"
+    },
+    {
+      "entry": "04B2-Design-Review-and-Handoff.md",
+      "sha256": "3ad0825dadba9133c753a221d6c2e7a9a8674421000f3f9acef156dc92f99c11"
+    },
+    {
+      "entry": "04C-Component-Specification.md",
+      "sha256": "81ee9ec1d84be6bfe61e4173eb3207ad66778edb6a0c81ac085eeb463efb33f6"
+    },
+    {
+      "entry": "04C-driver-mobile.png",
+      "sha256": "5a18234512922e0640272c92b7e6e0e970981b907ce0237df450f429b9ebe9e1"
+    },
+    {
+      "entry": "04C3-Interaction-Rules.md",
+      "sha256": "697e9a38289eba563636673084645b540f6f8dca2fd0024c53590b9ec7ddaac3"
+    }
+  ],
+  "visuallyOpened": [
+    "03N-offer-preview.png",
+    "04B2-C2-driver-pickup-dark.png",
+    "04B2-C2-driver-offer-dark.png",
+    "04B2-C2-driver-trip-dark.png",
+    "04B2-C2-driver-done-dark.png",
+    "04C-driver-mobile.png"
+  ],
+  "readSpecifications": [
+    "03N-Driver-UX-Specification.md",
+    "04B2-Design-Review-and-Handoff.md",
+    "04C-Component-Specification.md",
+    "04C3-Interaction-Rules.md"
+  ]
+}

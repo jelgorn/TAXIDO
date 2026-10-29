@@ -27,13 +27,17 @@ import eu.taxido.mobile.core.navigation.*
 import eu.taxido.mobile.core.navigation.google.*
 import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
 import eu.taxido.mobile.BuildConfig
+import eu.taxido.mobile.feature.home.*
+import eu.taxido.mobile.core.ui.design.*
+import androidx.compose.foundation.layout.*
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
 
 @Composable
 fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands,
-    navigationEngine: DriverNavigationEngine? = null, navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
+    navigationEngine: DriverNavigationEngine? = null, onLogout: () -> Unit = {}, onRevalidate: () -> Unit = {},
+    navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
     val activityContext = LocalContext.current
     val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
         .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
@@ -54,6 +58,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     } }
     DisposableEffect(navigation) { onDispose { navigation?.stop() } }
     var navigationOpen by remember(epoch) { mutableStateOf(false) }
+    var destination by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
     // This store belongs to key(epoch), not the Activity's unkeyed global ViewModelStore.
     val store = remember { ViewModelStore() }
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = store } }
@@ -73,11 +78,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         return (fine || coarse) to (coarse && !fine)
     }
+    var permissionState by remember { mutableStateOf(permissions()) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val (granted, approximate) = permissions(); model.permission(granted, approximate)
+        permissionState = permissions()
+        val (granted, approximate) = permissionState; model.permission(granted, approximate)
     }
     DisposableEffect(model, lifecycle) {
-        fun update(visible: Boolean) { val (granted, approximate) = permissions(); model.foreground(visible, granted, approximate) }
+        fun update(visible: Boolean) { permissionState = permissions(); val (granted, approximate) = permissionState; model.foreground(visible, granted, approximate) }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) update(true)
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) update(false)
@@ -88,20 +95,23 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }
     val state by model.state.collectAsStateWithLifecycle()
     if (push != null) {
-        if (state.section == DriverSection.PROFILE || state.section == DriverSection.PRESENCE)
-            eu.taxido.mobile.feature.notifications.NotificationSettings(push)
         val tap by push.tap.collectAsStateWithLifecycle()
         val signal by push.foregroundSignal.collectAsStateWithLifecycle()
-        LaunchedEffect(tap, lifecycleState) {
+        LaunchedEffect(tap, lifecycleState, state.busy, state.pending) {
             val target = tap
-            if (target != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (target != null && !state.busy && state.pending == null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 auth.revalidate()
                 if (auth.state.value.epoch == epoch && auth.state.value.identity == identity &&
                     auth.state.value.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED) {
-                    model.section(DriverSection.OFFERS)
-                    model.selectOffer(target.offerId)
-                }
-                push.consumed(target)
+                    // Revalidation suspends; recovery may have surfaced a pending command in the meantime.
+                    val current = model.state.value
+                    if (!current.busy && current.pending == null) {
+                        destination = DriverDestination.OFFERS
+                        model.section(DriverSection.OFFERS)
+                        model.selectOffer(target.offerId)
+                        push.consumed(target)
+                    }
+                } else push.consumed(target)
             }
         }
         LaunchedEffect(signal) {
@@ -109,21 +119,64 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     }
     val location by model.location.state.collectAsStateWithLifecycle()
-    model.shift?.let { shift ->
-        val service by shift.state.collectAsStateWithLifecycle()
-        if (state.section == DriverSection.LOCATION || state.section == DriverSection.PRESENCE) {
-            DriverShiftControls(service, activity != null && state.fresh && !state.busy && state.pending == null &&
-                state.active == null && state.profile?.online == true && state.profile?.approvalStatus == Approval.APPROVED, {
-                if (!permissions().first) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                else if (activity != null) DriverLocationService.start(activity, shift)
-            }, { shift.stop() })
-        }
+    val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
+    val pushStatus = push?.state?.collectAsStateWithLifecycle()?.value
+    fun navigate(target: DriverDestination) {
+        if (model.state.value.busy) return
+        destination = target
+        model.section(target.section)
     }
-    DriverScreen(state, location, model::section, model::refresh, model::presence, { enabled ->
-        model.shareLocation(enabled)
-        if (enabled && !permissions().first) launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-    }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision, model::reconcile, model::retryPending,
-        model::prepareRide, model::confirmRide, model::cancelRideDecision, { navigationOpen = true })
+    fun back() {
+        val current = model.state.value
+        if (current.busy) return
+        val target = destination.back(current.selectedId != null) ?: return
+        if (target == DriverDestination.OFFERS) model.selectOffer(null) else navigate(target)
+    }
+    val requestPermission = {
+        launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    val startShift = {
+        if (!permissions().first) requestPermission()
+        else if (activity != null) model.shift?.let { DriverLocationService.start(activity, it) }
+        Unit
+    }
+    @Composable fun legacy() {
+        DriverScreen(state, location, { section -> navigate(when (section) {
+            DriverSection.ACTIVE -> DriverDestination.ACTIVE_RIDE
+            DriverSection.OFFERS -> DriverDestination.OFFERS
+            DriverSection.VEHICLE -> DriverDestination.VEHICLE
+            DriverSection.LOCATION, DriverSection.PRESENCE -> DriverDestination.OPERATIONS
+            else -> DriverDestination.PROFILE
+        }) }, model::refresh, model::presence, { enabled ->
+            model.shareLocation(enabled)
+            if (enabled && !permissions().first) requestPermission()
+        }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision, model::reconcile, model::retryPending,
+            model::prepareRide, model::confirmRide, model::cancelRideDecision, { navigationOpen = true }, showNavigation = false)
+    }
+    DriverAppShell(destination, state, ::navigate, ::back, home = {
+        DriverHomeScreen(state, location, service, permissionState.first, permissionState.second,
+            BuildConfig.NAVIGATION_API_KEY.isNotBlank(), pushStatus, model::presence, ::navigate, model::refresh,
+            startShift, { model.shift?.stop() }, model.shift != null && activity != null)
+    }, profile = {
+        DriverReadinessPanel(state) { navigate(DriverDestination.VEHICLE) }
+        TaxidoButton("Vozidlo", { navigate(DriverDestination.VEHICLE) }, variant = TaxidoButtonVariant.SECONDARY)
+        if (destination == DriverDestination.VEHICLE) {
+            state.vehicle?.let { Text("Kategória: ${it.category} · Miest: ${it.passengerCapacity}") }
+            if (state.vehicle == null) Text("Nemáte potvrdené aktívne vozidlo.")
+        }
+        Text("Session overená serverom. Podrobnosti sú dostupné v prevádzkovom detaile.")
+        TaxidoButton("Overiť session", onRevalidate, variant = TaxidoButtonVariant.SECONDARY)
+        TaxidoButton("Prevádzkové detaily", { navigate(DriverDestination.OPERATIONS) }, variant = TaxidoButtonVariant.TEXT)
+        TaxidoButton("Odhlásiť sa", onLogout, variant = TaxidoButtonVariant.TEXT)
+    }, operations = {
+        DriverPresenceControl(state, model::presence)
+        DriverShiftPanel(state, location, service, permissionState.first, permissionState.second,
+            model.shift != null && activity != null, startShift, { model.shift?.stop() })
+        if (push != null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
+        var diagnostics by remember { mutableStateOf(false) }
+        TaxidoButton(if (diagnostics) "Skryť diagnostiku" else "Rozšírená diagnostika", { diagnostics = !diagnostics }, variant = TaxidoButtonVariant.TEXT)
+        if (diagnostics) legacy()
+    }, legacy = { legacy() })
     if (navigationOpen && navigation != null && activity != null) {
         val navState by navigation.state.collectAsStateWithLifecycle()
         fun closeNavigation() { navigation.stop(); navigationOpen = false }
@@ -160,10 +213,10 @@ fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSect
     onPresence: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onSelect: (java.util.UUID?) -> Unit, onPage: (Int) -> Unit,
     onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit, onReconcile: () -> Unit, onRetry: () -> Unit,
     onPrepareRide: (DriverOperation) -> Unit = {}, onConfirmRide: () -> Unit = {}, onCancelRide: () -> Unit = {},
-    onNavigation: () -> Unit = {}) {
+    onNavigation: () -> Unit = {}, showNavigation: Boolean = true) {
     var retryConfirmation by remember(s.pending) { mutableStateOf(false) }
-    Heading("Vodič")
-    DriverSection.entries.forEach { section -> TextButton(onClick = { onSection(section) }, enabled = !s.busy,
+    if (showNavigation) Heading("Vodič")
+    if (showNavigation) DriverSection.entries.forEach { section -> TextButton(onClick = { onSection(section) }, enabled = !s.busy,
         modifier = Modifier.semantics { selected = section == s.section }) { Text(section.title) } }
     if (s.refreshing) { CircularProgressIndicator(); Text("Obnovovanie…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     if (!s.fresh) Text("Údaje čakajú na aktuálne serverové overenie.")
@@ -282,7 +335,7 @@ fun locationLabel(status: LocationStatus): String = when (status) {
     LocationStatus.REJECTED -> "Upload zamietnutý"
     LocationStatus.NETWORK -> "Sieť nedostupná"
 }
-private fun driverFailure(failure: Failure) = when (failure) {
+fun driverFailure(failure: Failure) = when (failure) {
     Failure.NETWORK -> "Sieť je nedostupná. Výsledok príkazu sa nepredpokladá."
     Failure.STORAGE -> "Pending úložisko nie je dostupné. Nový príkaz sa neodošle."
     Failure.UNAVAILABLE -> "Server je dočasne nedostupný."

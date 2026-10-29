@@ -45,14 +45,14 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         val c = fixture(); privacy.stage = "i25-c-wait-customer-booking"
         awaitState(c) { it.getBoolean("booked") }
         privacy.stage = "i25-c-driver-login"
-        waitText("Prihlásenie")
+        waitText("Prihlásenie vodiča")
         compose.onNode(hasSetTextAction() and hasText("E-mail")).performTextInput(c.getString("email"))
         compose.onNode(hasSetTextAction() and hasText("Heslo")).performTextInput(c.getString("password"))
-        click("Prihlásiť sa"); waitText("Môj profil")
+        click("Prihlásiť sa"); waitText("DRIVER ·", true)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
-        compose.activityRule.scenario.recreate(); waitText("Môj profil")
+        compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
         // Register before GPS makes the driver eligible: the worker snapshots push targets at offer creation.
         val registry = PushRegistration(auth, EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")),
             AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
@@ -63,7 +63,10 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         awaitState(c) { it.getBoolean("booked") }; observed(c, "SEARCHING")
         privacy.stage = "i25-c-driver-accept"
         val booking = offer(c); click("Potvrdiť ACCEPT", false); waitText("Server potvrdil ASSIGNED")
-        click("Zobraziť aktívnu jazdu"); current(booking, "ASSIGNED"); observed(c, "ASSIGNED")
+        click("Zobraziť aktívnu jazdu"); current(booking, "ASSIGNED")
+        // Presentation callbacks must remain usable after command busy -> idle and across new Home/ride hops.
+        repeat(2) { click("Dostupnosť"); click("Aktívna jazda"); current(booking, "ASSIGNED") }
+        observed(c, "ASSIGNED")
         val app = context.applicationContext as TaxidoApplication
         assertFalse(app.currentShift!!.state.value.active)
         privacy.stage = "i25-c-driver-arrive"

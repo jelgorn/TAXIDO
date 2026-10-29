@@ -1,0 +1,6 @@
+{
+  "permissionRevoke": "PASS",
+  "ciphertextPreserved": true,
+  "pendingCompleteProcessDeath": "PASS",
+  "bootstrapMutationReplay": false
+}

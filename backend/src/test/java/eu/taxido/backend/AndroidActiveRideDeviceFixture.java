@@ -145,6 +145,11 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         require(found);
         require(count("dispatch_capacity_release_audit", "booking_id=?", booking) == 1);
     }
+    private void assertContactCapacityReleased() throws Exception {
+        assertCompleted(contactRide, customerA);
+        require(count("dispatch_capacity_reservation", "status='ACTIVE' AND (driver_id=? OR vehicle_id=?)", driver.id(), driver.vehicle()) == 0);
+        driver.client().call("GET", "/drivers/me/active-booking", null, 404);
+    }
     int count(String table, String condition, Object... args) { return env.sql.queryForObject("SELECT count(*) FROM taxido." + table + " WHERE " + condition, Integer.class, args); }
     int posted(UUID booking, String action) { var value = posts.get("/api/v1/drivers/me/bookings/" + booking + "/" + action); return value == null ? 0 : value.get(); }
     static void require(boolean condition) { if (!condition) throw new AssertionError("I22 fixture invariant failed (details redacted)"); }
@@ -220,8 +225,13 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             case "/approve" -> { admin.call("POST", "/admin/drivers/" + driver.id() + "/approve", null, 200); yield Map.of("approved", true); }
             case "/hold-contact" -> { contactHeld = new CountDownLatch(1); releaseContact = new CountDownLatch(1); holdContact.set(true); yield Map.of("armed", true); }
             case "/contact-held" -> { await(() -> contactHeld.getCount() == 0); yield Map.of("held", true); }
+            case "/finish-contact-ride" -> {
+                finishExternally(contactRide); assertContactCapacityReleased();
+                evidence.put("contactRideAuthorizedLifecycleAndCapacityReleasedBeforeGps", "PASS"); yield Map.of("verified", true);
+            }
             case "/replace-contact-ride" -> {
-                finishExternally(contactRide); assertCompleted(contactRide, customerA);
+                assertContactCapacityReleased();
+                evidence.put("driverAndVehicleCapacityFreeBeforeReplacement", "PASS");
                 lateReplacement = current = assignNext(customerB); yield Map.of("bookingId", current);
             }
             case "/release-contact" -> { releaseContact.countDown(); evidence.put("oldContactResponseReleasedAfterReplacement", "PASS"); yield Map.of("released", true); }

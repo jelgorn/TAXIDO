@@ -11,7 +11,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import eu.taxido.mobile.core.auth.SessionState
 import eu.taxido.mobile.core.auth.SessionStatus
-import eu.taxido.mobile.core.ui.TaxidoTheme
+import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
 import eu.taxido.mobile.feature.login.LoginScreen
 import org.junit.Assert.*
 import org.junit.Rule
@@ -21,15 +21,15 @@ class LoginUiDeviceTest {
     @get:Rule val compose = createComposeRule()
     @Test fun validationFocusPasswordVisibilityAndClearing() {
         var submitted: Pair<String, String>? = null
-        compose.setContent { TaxidoTheme { Column { LoginScreen(SessionState(SessionStatus.ANONYMOUS)) { e, p -> submitted = e to p } } } }
-        compose.onNodeWithText("Prihlásiť sa").performClick()
+        compose.setContent { TaxidoDesignTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS)) { e, p -> submitted = e to p } } }
+        compose.onNodeWithText("Prihlásiť sa").performScrollTo().performClick()
         compose.onNodeWithText("Zadajte platný e-mail a heslo (najviac 128 znakov).").assertIsDisplayed()
         assertNull(submitted)
-        compose.onNodeWithText("E-mail").performClick().assertIsFocused().performTextInput("test@example.test")
-        compose.onNode(hasSetTextAction() and hasText("Heslo")).performTextInput("synthetic-password")
-        compose.onNodeWithText("Zobraziť heslo").performClick()
+        compose.onNodeWithText("E-mail").performScrollTo().performClick().assertIsFocused().performTextInput("test@example.test")
+        compose.onNode(hasSetTextAction() and hasText("Heslo")).performScrollTo().performTextInput("synthetic-password")
+        compose.onNodeWithText("Zobraziť heslo").performScrollTo().performClick()
         compose.onNodeWithText("synthetic-password").assertIsDisplayed()
-        compose.onNodeWithText("Prihlásiť sa").performClick()
+        compose.onNodeWithText("Prihlásiť sa").performScrollTo().performClick()
         assertEquals("test@example.test" to "synthetic-password", submitted)
         compose.onNodeWithText("synthetic-password").assertDoesNotExist()
     }
@@ -37,10 +37,8 @@ class LoginUiDeviceTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                TaxidoTheme(dark = true) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        LoginScreen(SessionState(SessionStatus.ANONYMOUS, busy = true)) { _, _ -> error("Busy submit") }
-                    }
+                TaxidoDesignTheme(dark = true) {
+                    LoginScreen(SessionState(SessionStatus.ANONYMOUS, busy = true)) { _, _ -> error("Busy submit") }
                 }
             }
         }
