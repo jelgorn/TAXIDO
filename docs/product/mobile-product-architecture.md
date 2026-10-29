@@ -2,6 +2,10 @@
 
 **Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly vrátane I23 Customer foundation a I24 route/quote a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
 
+## Aktualizácia 29. 10. 2026 — UI/UX pred ďalšou funkciou
+
+Pred pokračovaním implementácie I25 treba zosúladiť web, Customer Android a Driver Android so schváleným UX smerom (Lato, C2 jemná slivková, map-first mobil, step-by-step web). [Handoff poznámky a status](../design/README.md). **I25 zostáva TODO**, nie PASS. DS-00 audit → DS-01 tokeny → malé WEB/CUST/DRV komponentové rezy; až potom CUST-03/I25 nad existujúcim booking API. Vizuálne podklady HTML/PNG odkazované blueprintom treba doplniť pre verné UI. D2B stále BLOCKED; iOS/KMP ON HOLD.
+
 ## Aktuálna záväzná priorita — najprv kompletný Android produkt
 
 1. **Driver Android**: stabilizovať existujúce I20–I22/MD01/MD02/MN01; live Google Routes/Matrix/Navigation, FCM, fyzické GPS/OEM, UX, bezpečnosť a release pripravenosť sú samostatné neoverené gates.
