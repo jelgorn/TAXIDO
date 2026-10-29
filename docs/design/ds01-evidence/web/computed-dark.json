@@ -1,0 +1,164 @@
+[
+  {
+    "label": "Pokračovať",
+    "state": "default",
+    "ratio": 9.212887679814555,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(224, 200, 227)",
+    "width": 115.96875,
+    "height": 52
+  },
+  {
+    "label": "Pokračovať",
+    "state": "hover",
+    "ratio": 10.967942268433719,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(240, 219, 242)",
+    "width": 115.96875,
+    "height": 52
+  },
+  {
+    "label": "Pokračovať",
+    "state": "pressed",
+    "ratio": 10.967942268433719,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(240, 219, 242)",
+    "width": 115.96875,
+    "height": 52
+  },
+  {
+    "label": "Upraviť výber",
+    "state": "default",
+    "ratio": 9.089067390428525,
+    "foreground": "rgb(241, 220, 243)",
+    "background": "rgb(64, 52, 67)",
+    "width": 132.9375,
+    "height": 52
+  },
+  {
+    "label": "Upraviť výber",
+    "state": "hover",
+    "ratio": 8.816823559406544,
+    "foreground": "rgb(241, 220, 243)",
+    "background": "rgb(64, 55, 67)",
+    "width": 132.9375,
+    "height": 52
+  },
+  {
+    "label": "Upraviť výber",
+    "state": "pressed",
+    "ratio": 8.816823559406544,
+    "foreground": "rgb(241, 220, 243)",
+    "background": "rgb(64, 55, 67)",
+    "width": 132.9375,
+    "height": 52
+  },
+  {
+    "label": "Zobraziť možnosti",
+    "state": "default",
+    "ratio": 10.24348467622667,
+    "foreground": "rgb(224, 200, 227)",
+    "background": "rgb(36, 33, 39)",
+    "width": 164.203125,
+    "height": 52
+  },
+  {
+    "label": "Zobraziť možnosti",
+    "state": "hover",
+    "ratio": 9.089067390428525,
+    "foreground": "rgb(241, 220, 243)",
+    "background": "rgb(64, 52, 67)",
+    "width": 164.203125,
+    "height": 52
+  },
+  {
+    "label": "Zobraziť možnosti",
+    "state": "pressed",
+    "ratio": 9.089067390428525,
+    "foreground": "rgb(241, 220, 243)",
+    "background": "rgb(64, 52, 67)",
+    "width": 164.203125,
+    "height": 52
+  },
+  {
+    "label": "Odstrániť testovací výber",
+    "state": "default",
+    "ratio": 8.715087833180341,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(255, 184, 185)",
+    "width": 216.21875,
+    "height": 52
+  },
+  {
+    "label": "Odstrániť testovací výber",
+    "state": "hover",
+    "ratio": 7.084955476026001,
+    "foreground": "rgb(255, 184, 185)",
+    "background": "rgb(81, 47, 53)",
+    "width": 216.21875,
+    "height": 52
+  },
+  {
+    "label": "Odstrániť testovací výber",
+    "state": "pressed",
+    "ratio": 7.084955476026001,
+    "foreground": "rgb(255, 184, 185)",
+    "background": "rgb(81, 47, 53)",
+    "width": 216.21875,
+    "height": 52
+  },
+  {
+    "label": "Nedostupné",
+    "state": "default",
+    "ratio": 7.64036999941501,
+    "foreground": "rgb(201, 189, 201)",
+    "background": "rgb(48, 43, 51)",
+    "width": 123.5625,
+    "height": 52
+  },
+  {
+    "label": "Nedostupné",
+    "state": "hover",
+    "ratio": 7.64036999941501,
+    "foreground": "rgb(201, 189, 201)",
+    "background": "rgb(48, 43, 51)",
+    "width": 123.5625,
+    "height": 52
+  },
+  {
+    "label": "Nedostupné",
+    "state": "pressed",
+    "ratio": 7.64036999941501,
+    "foreground": "rgb(201, 189, 201)",
+    "background": "rgb(48, 43, 51)",
+    "width": 123.5625,
+    "height": 52
+  },
+  {
+    "label": "Potvrdiť · Načítava sa",
+    "state": "default",
+    "ratio": 9.212887679814555,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(224, 200, 227)",
+    "width": 187.28125,
+    "height": 52
+  },
+  {
+    "label": "Potvrdiť · Načítava sa",
+    "state": "hover",
+    "ratio": 9.212887679814555,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(224, 200, 227)",
+    "width": 187.28125,
+    "height": 52
+  },
+  {
+    "label": "Potvrdiť · Načítava sa",
+    "state": "pressed",
+    "ratio": 9.212887679814555,
+    "foreground": "rgb(52, 37, 57)",
+    "background": "rgb(224, 200, 227)",
+    "width": 187.28125,
+    "height": 52
+  }
+]

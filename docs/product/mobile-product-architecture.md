@@ -4,6 +4,13 @@
 
 ## Aktualizácia 29. 10. 2026 — UI/UX pred ďalšou funkciou
 
+**DS-01-A:** obe APK majú samostatný opt-in `core/ui/design` kontrakt, Lato resources,
+C2 light/dark a nové Button/Surface primitives. Existujúce CustomerTheme/TaxidoTheme,
+MainActivity, ViewModel/repository a platformoví owners ostali nezmenení.
+[Kontrakty](../design/ds01-component-contracts.md) a [evidencia](../design/ds01-evidence/README.md).
+Nasleduje kompletný Customer shell/Home rebuild CUST-01; I25, KMP/iOS ani live gates
+sa tým nepovažujú za hotové.
+
 Pred pokračovaním implementácie I25 treba zosúladiť web, Customer Android a Driver Android so schváleným UX smerom (Lato, C2 jemná slivková, map-first mobil, step-by-step web). [Handoff poznámky a status](../design/README.md). **I25 zostáva TODO**, nie PASS. DS-00 audit → DS-01 tokeny → malé WEB/CUST/DRV komponentové rezy; až potom CUST-03/I25 nad existujúcim booking API. Vizuálne podklady HTML/PNG odkazované blueprintom treba doplniť pre verné UI. D2B stále BLOCKED; iOS/KMP ON HOLD.
 
 ## Aktuálna záväzná priorita — najprv kompletný Android produkt

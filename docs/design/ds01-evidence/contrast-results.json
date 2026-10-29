@@ -1,0 +1,780 @@
+{
+  "status": "PASS_FOR_PILOT_PAIRS_ONLY",
+  "referenceHashes": {
+    "05-developer-handoff.md": "043bc04896f4c2b5183b62311fc338eb06ffb300ee0cf78360c2ae5b24b0a05b",
+    "design-tokens.reference.json": "c0799ff3333d2cb2e1c41ce0ed39864d21ab73094aa9f13f8172210331a0832f"
+  },
+  "platformMappingFiles": [
+    "web/src/shared/ui/design-system/tokens.css",
+    "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoTokens.kt",
+    "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoType.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/ui/design/TaxidoTokens.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/ui/design/TaxidoType.kt"
+  ],
+  "fontGlyphCoverage": "ÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽáäčďéíĺľňóôŕšťúýž€0123456789",
+  "measuredPairs": [
+    {
+      "theme": "light",
+      "foreground": "foreground",
+      "background": "background",
+      "colors": [
+        "#27242A",
+        "#FAF9F9"
+      ],
+      "ratio": 14.5643,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "mutedForeground",
+      "background": "background",
+      "colors": [
+        "#625C65",
+        "#FAF9F9"
+      ],
+      "ratio": 6.1712,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "primary",
+      "background": "background",
+      "colors": [
+        "#664B68",
+        "#FAF9F9"
+      ],
+      "ratio": 7.2107,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "focus",
+      "background": "background",
+      "colors": [
+        "#664B68",
+        "#FAF9F9"
+      ],
+      "ratio": 7.2107,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "border",
+      "background": "background",
+      "colors": [
+        "#625C65",
+        "#FAF9F9"
+      ],
+      "ratio": 6.1712,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "foreground",
+      "background": "surface",
+      "colors": [
+        "#27242A",
+        "#FFFFFF"
+      ],
+      "ratio": 15.3056,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "mutedForeground",
+      "background": "surface",
+      "colors": [
+        "#625C65",
+        "#FFFFFF"
+      ],
+      "ratio": 6.4853,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "primary",
+      "background": "surface",
+      "colors": [
+        "#664B68",
+        "#FFFFFF"
+      ],
+      "ratio": 7.5777,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "focus",
+      "background": "surface",
+      "colors": [
+        "#664B68",
+        "#FFFFFF"
+      ],
+      "ratio": 7.5777,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "border",
+      "background": "surface",
+      "colors": [
+        "#625C65",
+        "#FFFFFF"
+      ],
+      "ratio": 6.4853,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "foreground",
+      "background": "surfaceAlt",
+      "colors": [
+        "#27242A",
+        "#F6F4F5"
+      ],
+      "ratio": 13.9771,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "mutedForeground",
+      "background": "surfaceAlt",
+      "colors": [
+        "#625C65",
+        "#F6F4F5"
+      ],
+      "ratio": 5.9224,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "primary",
+      "background": "surfaceAlt",
+      "colors": [
+        "#664B68",
+        "#F6F4F5"
+      ],
+      "ratio": 6.92,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "focus",
+      "background": "surfaceAlt",
+      "colors": [
+        "#664B68",
+        "#F6F4F5"
+      ],
+      "ratio": 6.92,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "border",
+      "background": "surfaceAlt",
+      "colors": [
+        "#625C65",
+        "#F6F4F5"
+      ],
+      "ratio": 5.9224,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "foreground",
+      "background": "selected",
+      "colors": [
+        "#27242A",
+        "#F0EAF1"
+      ],
+      "ratio": 12.9327,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "mutedForeground",
+      "background": "selected",
+      "colors": [
+        "#625C65",
+        "#F0EAF1"
+      ],
+      "ratio": 5.4799,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "primary",
+      "background": "selected",
+      "colors": [
+        "#664B68",
+        "#F0EAF1"
+      ],
+      "ratio": 6.4029,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "focus",
+      "background": "selected",
+      "colors": [
+        "#664B68",
+        "#F0EAF1"
+      ],
+      "ratio": 6.4029,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "border",
+      "background": "selected",
+      "colors": [
+        "#625C65",
+        "#F0EAF1"
+      ],
+      "ratio": 5.4799,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "onPrimary",
+      "background": "primary",
+      "colors": [
+        "#FFFFFF",
+        "#664B68"
+      ],
+      "ratio": 7.5777,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "onPrimary",
+      "background": "primaryPressed",
+      "colors": [
+        "#FFFFFF",
+        "#553B57"
+      ],
+      "ratio": 9.7699,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "onSelected",
+      "background": "selected",
+      "colors": [
+        "#5B4160",
+        "#F0EAF1"
+      ],
+      "ratio": 7.4875,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "onSelected",
+      "background": "surfaceRaised",
+      "colors": [
+        "#5B4160",
+        "#EDE8EE"
+      ],
+      "ratio": 7.333,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "onDisabled",
+      "background": "disabled",
+      "colors": [
+        "#625C65",
+        "#F6F4F5"
+      ],
+      "ratio": 5.9224,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "onPrimary",
+      "background": "danger",
+      "colors": [
+        "#FFFFFF",
+        "#A9363D"
+      ],
+      "ratio": 6.3984,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "danger",
+      "background": "dangerBackground",
+      "colors": [
+        "#A9363D",
+        "#FBEDED"
+      ],
+      "ratio": 5.6179,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "success",
+      "background": "successBackground",
+      "colors": [
+        "#236449",
+        "#E5F2EB"
+      ],
+      "ratio": 6.0966,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "light",
+      "foreground": "warning",
+      "background": "warningBackground",
+      "colors": [
+        "#845C17",
+        "#FCF2DF"
+      ],
+      "ratio": 5.3643,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "foreground",
+      "background": "background",
+      "colors": [
+        "#F8F4F8",
+        "#19171B"
+      ],
+      "ratio": 16.3488,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "mutedForeground",
+      "background": "background",
+      "colors": [
+        "#C9BDC9",
+        "#19171B"
+      ],
+      "ratio": 9.8379,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "background",
+      "colors": [
+        "#E0C8E3",
+        "#19171B"
+      ],
+      "ratio": 11.4776,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "focus",
+      "background": "background",
+      "colors": [
+        "#E0C8E3",
+        "#19171B"
+      ],
+      "ratio": 11.4776,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "border",
+      "background": "background",
+      "colors": [
+        "#C9BDC9",
+        "#19171B"
+      ],
+      "ratio": 9.8379,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "foreground",
+      "background": "surface",
+      "colors": [
+        "#F8F4F8",
+        "#242127"
+      ],
+      "ratio": 14.5909,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "mutedForeground",
+      "background": "surface",
+      "colors": [
+        "#C9BDC9",
+        "#242127"
+      ],
+      "ratio": 8.7801,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "surface",
+      "colors": [
+        "#E0C8E3",
+        "#242127"
+      ],
+      "ratio": 10.2435,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "focus",
+      "background": "surface",
+      "colors": [
+        "#E0C8E3",
+        "#242127"
+      ],
+      "ratio": 10.2435,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "border",
+      "background": "surface",
+      "colors": [
+        "#C9BDC9",
+        "#242127"
+      ],
+      "ratio": 8.7801,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "foreground",
+      "background": "surfaceAlt",
+      "colors": [
+        "#F8F4F8",
+        "#302B33"
+      ],
+      "ratio": 12.6969,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "mutedForeground",
+      "background": "surfaceAlt",
+      "colors": [
+        "#C9BDC9",
+        "#302B33"
+      ],
+      "ratio": 7.6404,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "surfaceAlt",
+      "colors": [
+        "#E0C8E3",
+        "#302B33"
+      ],
+      "ratio": 8.9138,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "focus",
+      "background": "surfaceAlt",
+      "colors": [
+        "#E0C8E3",
+        "#302B33"
+      ],
+      "ratio": 8.9138,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "border",
+      "background": "surfaceAlt",
+      "colors": [
+        "#C9BDC9",
+        "#302B33"
+      ],
+      "ratio": 7.6404,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "foreground",
+      "background": "selected",
+      "colors": [
+        "#F8F4F8",
+        "#403443"
+      ],
+      "ratio": 10.7734,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "mutedForeground",
+      "background": "selected",
+      "colors": [
+        "#C9BDC9",
+        "#403443"
+      ],
+      "ratio": 6.4829,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "selected",
+      "colors": [
+        "#E0C8E3",
+        "#403443"
+      ],
+      "ratio": 7.5634,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "focus",
+      "background": "selected",
+      "colors": [
+        "#E0C8E3",
+        "#403443"
+      ],
+      "ratio": 7.5634,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "border",
+      "background": "selected",
+      "colors": [
+        "#C9BDC9",
+        "#403443"
+      ],
+      "ratio": 6.4829,
+      "threshold": 3,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "onPrimary",
+      "background": "primary",
+      "colors": [
+        "#342539",
+        "#E0C8E3"
+      ],
+      "ratio": 9.2129,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "onPrimary",
+      "background": "primaryPressed",
+      "colors": [
+        "#342539",
+        "#F0DBF2"
+      ],
+      "ratio": 10.9679,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "onSelected",
+      "background": "selected",
+      "colors": [
+        "#F1DCF3",
+        "#403443"
+      ],
+      "ratio": 9.0891,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "onSelected",
+      "background": "surfaceRaised",
+      "colors": [
+        "#F1DCF3",
+        "#403743"
+      ],
+      "ratio": 8.8168,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "onDisabled",
+      "background": "disabled",
+      "colors": [
+        "#C9BDC9",
+        "#302B33"
+      ],
+      "ratio": 7.6404,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "onPrimary",
+      "background": "danger",
+      "colors": [
+        "#342539",
+        "#FFB8B9"
+      ],
+      "ratio": 8.7151,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "danger",
+      "background": "dangerBackground",
+      "colors": [
+        "#FFB8B9",
+        "#512F35"
+      ],
+      "ratio": 7.085,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "success",
+      "background": "successBackground",
+      "colors": [
+        "#A7E6C0",
+        "#264335"
+      ],
+      "ratio": 7.6022,
+      "threshold": 4.5,
+      "status": "PASS"
+    },
+    {
+      "theme": "dark",
+      "foreground": "warning",
+      "background": "warningBackground",
+      "colors": [
+        "#F0D299",
+        "#4A3D2A"
+      ],
+      "ratio": 7.2204,
+      "threshold": 4.5,
+      "status": "PASS"
+    }
+  ],
+  "referenceBorderAssessment": [
+    {
+      "theme": "light",
+      "pair": "line/surface",
+      "ratio": 1.5318,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "light",
+      "pair": "line/alt",
+      "ratio": 1.3988,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "light",
+      "pair": "line/page",
+      "ratio": 1.4576,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "light",
+      "pair": "line/soft",
+      "ratio": 1.2943,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "dark",
+      "pair": "line/surface",
+      "ratio": 2.714,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "dark",
+      "pair": "line/alt",
+      "ratio": 2.3617,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "dark",
+      "pair": "line/page",
+      "ratio": 3.041,
+      "interactiveThreshold": 3,
+      "interactiveUse": "PASS",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    },
+    {
+      "theme": "dark",
+      "pair": "line/soft",
+      "ratio": 2.0039,
+      "interactiveThreshold": 3,
+      "interactiveUse": "REJECTED",
+      "resolution": "line remains decorative; interactive border aliases muted"
+    }
+  ],
+  "scope": "No whole-screen, map overlay, physical TalkBack or live-provider certification."
+}

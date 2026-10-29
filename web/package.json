@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "test:components": "playwright test --config playwright.components.config.ts",
     "build": "vite build",
     "preview": "vite preview"
   },

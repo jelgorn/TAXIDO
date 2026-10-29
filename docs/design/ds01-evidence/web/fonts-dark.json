@@ -1,0 +1,10 @@
+{
+  "fonts": [
+    {
+      "familyName": "Lato",
+      "postScriptName": "Lato-Bold",
+      "isCustomFont": true,
+      "glyphCount": 10
+    }
+  ]
+}

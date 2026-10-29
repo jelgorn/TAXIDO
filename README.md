@@ -5,6 +5,13 @@ Spring/PostgreSQL stack with automatic AD03 dispatch. See the [D1 runbook](docs/
 [current readiness](docs/product/d1-readiness-assessment.md) and [live/pilot gates](docs/product/d1-pilot-gates.md).
 D1-TECH uses explicit local provider contracts; it does not approve D1-LIVE or commercial operation.
 
+DS-01-A adds an isolated C2/Lato token and Button/Surface foundation for React and both
+Android apps. Existing screens still use their prototype UI and await complete rebuilds.
+See the [token architecture](docs/design/ds01-token-architecture.md),
+[component contracts](docs/design/ds01-component-contracts.md) and
+[actual verification evidence](docs/design/ds01-evidence/README.md).
+I25 remains TODO; D2B/D2-LIVE remain BLOCKED; KMP/iOS remain ON HOLD.
+
 Modular monolith backend for a taxi booking workflow. This repository is the first Git checkpoint
 of an existing implementation; it does not reconstruct the project's earlier development history.
 

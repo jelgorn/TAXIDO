@@ -2,7 +2,9 @@
 
 **Aktualizácia:** 29. 10. 2026 · **Zdroj:** používateľom dodaný `TAXIDO-05-Developer-Handoff-Pack.zip` (blueprint v1.0 a `design-tokens.reference.json`).
 **Stav:** nový produktový/UI smer schválený na používanie pri ďalšom vývoji; **nie** vyhlásenie, že existujúci web/Android runtime už používa nový design system.
-**Dôležité:** ZIP obsahuje implementačný blueprint a referenčné tokeny, ale **nie HTML/PNG vizuálne prototypy** 03M/03N/03O a 04A–04C, na ktoré blueprint odkazuje. Na verný vizuálny audit a pixel-level implementáciu treba tieto podklady doplniť. Originálny `05-DEVELOPER-HANDOFF-IMPLEMENTATION-BLUEPRINT.md` treba vložiť bez obsahových úprav do `docs/design/05-developer-handoff.md` z pôvodného balíka.
+**Dôležité:** ZIP obsahuje implementačný blueprint a referenčné tokeny, ale **nie HTML/PNG vizuálne prototypy** 03M/03N/03O a 04A–04C, na ktoré blueprint odkazuje. Na verný vizuálny audit a pixel-level implementáciu treba tieto podklady doplniť. Originálny blueprint a JSON sú od DS-01 importované bez obsahových úprav; oba SHA-256 presne zodpovedajú zadaniu. [Pôvod, tokenová architektúra a odchýlky](ds01-token-architecture.md).
+
+**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). Nasleduje CUST-01 shell/Home; I25 stále TODO.
 
 ## ZÁVÄZNÉ SPRESNENIE OD VLASTNÍKA (29. 10. 2026): kompletne NOVÉ UI/UX
 
@@ -48,7 +50,7 @@ Handoff navrhuje malé feature PR, zatiaľ však **existujúci TAXIDO vývojový
 - **I23:** Customer auth/profile — implementované.
 - **I24:** Customer Maps/Places, route, server quotes — technicky PASS; živé Google NEOVERENÉ.
 - **I25:** Customer booking/recovery/history a Android↔Android kompletná jazda — **NEIMPLEMENTOVANÉ**.
-- **DS-00, DS-01 a nové UI slice:** návrh pripravený; audit a implementácia čakajú.
+- **DS-00:** audit v chate; **DS-01-A:** izolovaný token/komponentový základ implementovaný, výsledky v novej evidencii. Úplné screen rebuild rezy ešte čakajú.
 - **iOS/KMP:** ON HOLD.
 
 Pozri [frontend roadmapu](../product/frontend-mvp-roadmap.md) a [mobilnú produktovú architektúru](../product/mobile-product-architecture.md).

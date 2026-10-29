@@ -4,6 +4,14 @@ Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feat
 
 ## Aktualizácia 29. 10. 2026 — schválený nový UI/UX handoff
 
+**DS-01-A implementované:** originálny blueprint/JSON importované s overenými SHA-256,
+nový izolovaný C2/Lato contract a Button/Surface pre web a obe Android APK.
+[Architektúra](../design/ds01-token-architecture.md), [kontrakty](../design/ds01-component-contracts.md),
+[aktuálna evidencia](../design/ds01-evidence/README.md). Existujúce obrazovky a auth/booking/provider
+logika zostali nezmenené; nejde o ich facelift ani vizuálne schválenie.
+Nasleduje CUST-01 úplne nový Customer shell/Home. I25 stále TODO, D2B/D2-LIVE BLOCKED,
+KMP/iOS ON HOLD; 03/04 vizuálne podklady stále chýbajú.
+
 **Posledná implementovaná Customer etapa je I24 (route/quote). I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
 
 **Poradie pred I25:** DS-00 read-only audit aktuálneho webu/oboch Android app/API → DS-01 token contract → postupné WEB/CUST/DRV UI úpravy po malých testovaných rezoch → I25 Customer booking/idempotency/história a Android↔Android E2E až po zosúladení Customer obrazoviek s novým návrhom. Dizajnové úpravy neospravedlňujú nové backend CARD/scheduled/guest quote/tracking API. **D2B/D2-LIVE stále BLOCKED; iOS/KMP ON HOLD.**
