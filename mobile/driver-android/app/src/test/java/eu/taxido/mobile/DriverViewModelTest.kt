@@ -79,4 +79,48 @@ class DriverViewModelTest {
             }
         } finally { Dispatchers.resetMain() }
     }
+    @Test fun cancelBothDecisionsAndFirstReadFailureNeverMutate() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository(); val m = model(repo)
+            m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
+            for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+                m.prepare(operation); runCurrent(); assertEquals(operation, m.state.value.decision!!.operation)
+                m.cancelDecision(); m.confirm(); runCurrent()
+                assertEquals(0, api.calls.count { it.method == "POST" })
+            }
+            m.prepare(DriverOperation.ACCEPT); runCurrent(); api.failure = Failure.UNAVAILABLE
+            m.refresh(); runCurrent()
+            assertFalse(m.state.value.fresh); assertNull(m.state.value.detail); assertNull(m.state.value.decision)
+            m.confirm(); runCurrent(); assertEquals(0, api.calls.count { it.method == "POST" })
+            m.foreground(false, false, false)
+        } finally { Dispatchers.resetMain() }
+    }
+    @Test fun doubleDeclineAndOppositeClickProduceOneConfirmedReceipt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository(); val m = model(repo)
+            m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
+            m.prepare(DriverOperation.DECLINE); runCurrent()
+            val release = CompletableDeferred<Unit>(); api.onMutation = { release.await() }
+            m.confirm(); m.confirm(); m.prepare(DriverOperation.ACCEPT); runCurrent()
+            assertTrue(m.state.value.busy); assertNull(m.state.value.declined)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+            release.complete(Unit); runCurrent()
+            assertEquals(OfferStatus.DECLINED, m.state.value.declined!!.status)
+            assertNull(m.state.value.accepted); m.foreground(false, false, false)
+        } finally { Dispatchers.resetMain() }
+    }
+    @Test fun notificationIdSelectionReadsExactDetailAndDoesNotAuthorizeAccept() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository(); val m = model(repo)
+            m.foreground(true, false, false); runCurrent()
+            m.section(DriverSection.OFFERS); m.selectOffer(f.offer); runCurrent()
+            assertEquals(f.offer, m.state.value.detail!!.offerId)
+            assertTrue(api.calls.any { it.method == "GET" && it.path.endsWith("/offers/${f.offer}") })
+            assertNull(m.state.value.decision); m.confirm(); runCurrent()
+            assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
+        } finally { Dispatchers.resetMain() }
+    }
 }

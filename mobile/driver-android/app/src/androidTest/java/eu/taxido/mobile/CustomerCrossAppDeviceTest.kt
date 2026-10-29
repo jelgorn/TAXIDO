@@ -26,8 +26,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         val info = control(c, "/c/push"); val data = info.getJSONObject("payload").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
         if (!notification) {
             val offerId = data.getValue("offerId")
-            click("Ponuky jázd"); waitText("Ponuka $offerId", true)
-            click("Ponuka $offerId\nOFFERED • ECONOMY"); click("Prijať túto ponuku")
+            click("Ponuky jázd"); openOffer(offerId); click("Prijať túto ponuku")
             return info.getString("bookingId")
         }
         val app = context.applicationContext as TaxidoApplication
@@ -62,7 +61,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         control(c, "/assert-location"); control(c, "/c/ready")
         awaitState(c) { it.getBoolean("booked") }; observed(c, "SEARCHING")
         privacy.stage = "i25-c-driver-accept"
-        val booking = offer(c); click("Potvrdiť ACCEPT", false); waitText("Server potvrdil ASSIGNED")
+        val booking = offer(c); click("Áno, prijať ponuku", false); waitText("Server potvrdil ASSIGNED")
         click("Zobraziť aktívnu jazdu"); current(booking, "ASSIGNED")
         // Presentation callbacks must remain usable after command busy -> idle and across new Home/ride hops.
         repeat(2) { click("Dostupnosť"); click("Aktívna jazda"); current(booking, "ASSIGNED") }
@@ -82,7 +81,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         control(c, "/c/race-shift-ready"); awaitState(c) { it.getBoolean("raceBooked") }
         privacy.stage = "i25-c-driver-race-accept"
         val raceBooking = offer(c, notification = false); control(c, "/c/race-driver-ready")
-        awaitState(c) { it.getBoolean("raceCustomerReady") }; click("Potvrdiť ACCEPT", false)
+        awaitState(c) { it.getBoolean("raceCustomerReady") }; click("Áno, prijať ponuku", false)
         var outcome: JSONObject
         withTimeout(45000) { do { delay(200); outcome = control(c, "/c/race-result") } while (!outcome.getBoolean("done")) }
         control(c, "/c/assert-race")

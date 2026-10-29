@@ -52,16 +52,16 @@ class PushDeviceTest {
         }
         if (destination != null) {
             compose.onNodeWithText("Menu").performClick()
-            compose.onNodeWithText(destination).performClick()
+            compose.onNode(hasText(destination) and hasAnyAncestor(isPopup())).performClick()
             if (value != "Odhlásiť sa") return
         }
         if (value == "Zdieľať polohu počas používania aplikácie" &&
             compose.onAllNodesWithText(value).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+            compose.onNodeWithText("Rozšírená diagnostika").reveal().performClick()
         }
 
         compose.waitUntil(10000) { compose.onAllNodes(hasText(value) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(value).performScrollTo().performClick()
+        compose.onNodeWithText(value).reveal().performClick()
     }
     private fun registration(auth: eu.taxido.mobile.core.auth.AuthRepository) = PushRegistration(auth,
         EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")), AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
@@ -110,8 +110,8 @@ class PushDeviceTest {
         text("Prijať túto ponuku"); control(c, "/push/no-post")
         privacy.stage = "explicit-accept-confirmation"
         click("Prijať túto ponuku"); text("Potvrdiť prijatie")
-        compose.waitUntil(5000) { compose.onAllNodes(hasText("Potvrdiť ACCEPT") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Potvrdiť ACCEPT").performClick(); text("Server potvrdil ASSIGNED")
+        compose.waitUntil(5000) { compose.onAllNodes(hasText("Áno, prijať ponuku") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Áno, prijať ponuku").performClick(); text("Server potvrdil ASSIGNED")
         privacy.stage = "single-reservation-sql"
         control(c, "/push/accepted")
         privacy.stage = "expired-offer"

@@ -65,16 +65,16 @@ class ShiftDeviceTest {
         }
         if (destination != null) {
             compose.onNodeWithText("Menu").performClick()
-            compose.onNodeWithText(destination).performClick()
+            compose.onNode(hasText(destination) and hasAnyAncestor(isPopup())).performClick()
             if (value != "Odhlásiť sa") return
         }
         if (value == "Zdieľať polohu počas používania aplikácie" &&
             compose.onAllNodesWithText(value).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+            compose.onNodeWithText("Rozšírená diagnostika").reveal().performClick()
         }
 
         compose.waitUntil(15000) { compose.onAllNodes(hasText(value) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        val node = compose.onNodeWithText(value); if (scroll) node.performScrollTo(); node.performClick()
+        val node = compose.onNodeWithText(value); if (scroll) node.reveal(); node.performClick()
         if (value == "Začať službu a zdieľať polohu") compose.onNodeWithText("Súhlasím a začať službu").performClick()
     }
     private suspend fun until(timeout: Long = 20000, condition: () -> Boolean) = withTimeout(timeout) { while (!condition()) delay(100) }
@@ -129,7 +129,7 @@ class ShiftDeviceTest {
         shell("am start -n eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity")
         text("DRIVER ·", true)
         manager.activeNotifications.single { it.tag == data.getValue("eventId") }.notification.contentIntent.send()
-        text("Prijať túto ponuku"); click("Prijať túto ponuku"); click("Potvrdiť ACCEPT", false)
+        text("Prijať túto ponuku"); click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
         text("Server potvrdil ASSIGNED"); control(c, "/shift/accepted")
         until { !shift.state.value.active }; assertFalse(shift.location.state.value.consent)
         privacy.stage = "md02-active-ride"

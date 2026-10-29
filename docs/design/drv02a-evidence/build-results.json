@@ -1,0 +1,17 @@
+{
+  "baseline": "93225b4f5d99350f4f051b16aba5f6a80008eb6a",
+  "branch": "dev",
+  "originDevAtStart": "93225b4f5d99350f4f051b16aba5f6a80008eb6a",
+  "workingTreeAtStart": "CLEAN",
+  "baselineJvm": "UP_TO_DATE, cached pre-change 153-test outputs; not a new baseline execution",
+  "debug": "PASS",
+  "unsignedRelease": "PASS",
+  "androidTestApk": "PASS",
+  "lint": {
+    "errors": 0,
+    "warnings": 3,
+    "warningsPreExisting": true
+  },
+  "command": "gradlew.bat testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest lintDebug -Pkotlin.incremental=false --max-workers=2 --console=plain",
+  "additionalTestBuild": "PASS; new test-only native recovery and explicit dialog Back root"
+}

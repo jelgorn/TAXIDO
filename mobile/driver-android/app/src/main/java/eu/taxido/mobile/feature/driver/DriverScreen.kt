@@ -176,7 +176,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         var diagnostics by remember { mutableStateOf(false) }
         TaxidoButton(if (diagnostics) "Skryť diagnostiku" else "Rozšírená diagnostika", { diagnostics = !diagnostics }, variant = TaxidoButtonVariant.TEXT)
         if (diagnostics) legacy()
-    }, legacy = { legacy() })
+    }, legacy = { legacy() }, offers = {
+        DriverOffersScreen(state, model::refresh, model::selectOffer, model::page, model::prepare,
+            model::confirm, model::cancelDecision, { navigate(DriverDestination.RECOVERY) },
+            { navigate(DriverDestination.ACTIVE_RIDE) })
+    })
     if (navigationOpen && navigation != null && activity != null) {
         val navState by navigation.state.collectAsStateWithLifecycle()
         fun closeNavigation() { navigation.stop(); navigationOpen = false }

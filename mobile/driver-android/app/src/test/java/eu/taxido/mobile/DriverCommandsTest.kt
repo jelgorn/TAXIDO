@@ -101,4 +101,35 @@ class DriverCommandsTest {
         assertNull(repo.profile()); assertNull(repo.vehicle()); assertNull(repo.active(f.driver))
         try { repo.offer(f.offer); fail() } catch (e: AuthException) { assertEquals(Failure.NOT_FOUND, e.failure) }
     }
+    @Test fun networkAnd503KeepBothOriginalIntentsUntilReadOnlyServerReconciliation() = runTest {
+        for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+            for (failure in listOf(Failure.NETWORK, Failure.UNAVAILABLE)) {
+                val (repo, api) = f.repository(); val store = DriverFixtures.Store(); val intent = f.intent(operation)
+                api.mutateFailure = failure
+                api.onRequest = { if (it.method == "GET") throw AuthException(Failure.UNAVAILABLE) }
+                val result = DriverCommands(store).execute(repo, intent)
+                assertEquals(intent, result.pending); assertNull(result.accepted); assertNull(result.declined)
+                // New command owner models restart: restore can read but cannot replay a POST.
+                val restarted = DriverCommands(store)
+                assertEquals(intent, restarted.restore(repo).pending)
+                assertEquals(1, api.calls.count { it.method == "POST" })
+                api.onRequest = null
+                val reconciled = restarted.restore(repo)
+                assertNull(reconciled.pending); assertNull(store.value)
+                if (operation == DriverOperation.ACCEPT) assertEquals(f.offer, reconciled.accepted!!.acceptedOfferId)
+                else assertEquals(OfferStatus.DECLINED, reconciled.declined!!.status)
+                assertEquals(1, api.calls.count { it.method == "POST" })
+            }
+        }
+    }
+    @Test fun definitive409ForEitherDecisionNeverPublishesReceiptOrRetries() = runTest {
+        for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+            val (repo, api) = f.repository(); val store = DriverFixtures.Store()
+            api.onRequest = { if (it.method == "POST") throw AuthException(Failure.CONFLICT) }
+            val result = DriverCommands(store).execute(repo, f.intent(operation))
+            assertEquals(Failure.CONFLICT, result.failure); assertNull(result.pending)
+            assertNull(result.accepted); assertNull(result.declined); assertNull(store.value)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        }
+    }
 }

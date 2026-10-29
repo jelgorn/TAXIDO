@@ -49,14 +49,20 @@ class LiveDriverDeviceTest {
         }
         if (destination != null) {
             compose.onNodeWithText("Menu").performClick()
-            compose.onNodeWithText(destination).performClick()
+            compose.onNode(hasText(destination) and hasAnyAncestor(isPopup())).performClick()
             if (text != "Odhlásiť sa") return
         }
         if (text == "Zdieľať polohu počas používania aplikácie" &&
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+            compose.onNodeWithText("Rozšírená diagnostika").reveal().performClick()
         }
- enabled(text); compose.onNodeWithText(text).performScrollTo().performClick() }
+ enabled(text); compose.onNodeWithText(text).reveal().performClick() }
+    private fun openOffer(id: String) {
+        if (compose.onAllNodesWithText("Späť na ponuky").fetchSemanticsNodes().isNotEmpty()) click("Späť na ponuky")
+        compose.waitUntil(25000) { compose.onAllNodesWithTag("offer-open-$id").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("offer-open-$id").reveal().performClick()
+        waitText("Referencia ponuky: $id")
+    }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 25000) {
         try { compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() } }
         catch (error: ComposeTimeoutException) {
@@ -97,29 +103,27 @@ class LiveDriverDeviceTest {
         control(c, "/enable-next"); control(c, "/lose-decline")
         val snapshot = eu.taxido.mobile.feature.driver.DriverRepository(auth, auth.state.value.identity!!, auth.state.value.epoch).offers(0)
         assertTrue("Real offer must be in the driver's first page", snapshot.items.any { it.offerId.toString() == declinedOffer })
-        click("Ponuky jázd"); waitText("Ponuka $declinedOffer", substring = true)
-        compose.onNodeWithText("Ponuka $declinedOffer\nOFFERED • ECONOMY").performScrollTo().performClick()
+        click("Ponuky jázd"); openOffer(declinedOffer)
         waitText("Odmietnuť túto ponuku")
         click("Odmietnuť túto ponuku"); waitText("Potvrdiť odmietnutie")
-        enabled("Potvrdiť DECLINE"); compose.onNodeWithText("Potvrdiť DECLINE").performClick()
+        enabled("Áno, odmietnuť ponuku"); compose.onNodeWithText("Áno, odmietnuť ponuku").performClick()
         waitText("Výsledok príkazu nie je potvrdený")
         val pendingStore = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
         assertEquals(UUID.fromString(declinedOffer), pendingStore.load()!!.offerId)
         assertEquals(DriverOperation.DECLINE, pendingStore.load()!!.operation)
-        control(c, "/recover"); click("Overiť pôvodný výsledok čítaním")
+        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť pôvodný výsledok čítaním")
         waitText("Server potvrdil DECLINED pre ponuku $declinedOffer", substring = true)
         control(c, "/assert-decline")
         // Another real CASH booking, now only A eligible. Default 20-second response window remains unchanged.
         control(c, "/book"); val acceptedOffer = control(c, "/offer").getString("offerId")
         control(c, "/lose-accept")
-        waitText("Ponuka $acceptedOffer", substring = true)
-        compose.onNodeWithText("Ponuka $acceptedOffer\nOFFERED • ECONOMY").performScrollTo().performClick()
+        click("Ponuky jázd"); openOffer(acceptedOffer)
         waitText("Prijať túto ponuku"); click("Prijať túto ponuku"); waitText("Potvrdiť prijatie")
-        enabled("Potvrdiť ACCEPT"); compose.onNodeWithText("Potvrdiť ACCEPT").performClick()
+        enabled("Áno, prijať ponuku"); compose.onNodeWithText("Áno, prijať ponuku").performClick()
         waitText("Výsledok príkazu nie je potvrdený")
         compose.onNodeWithText("Server potvrdil ASSIGNED").assertDoesNotExist()
         assertEquals(UUID.fromString(acceptedOffer), pendingStore.load()!!.offerId)
-        control(c, "/recover"); click("Overiť pôvodný výsledok čítaním")
+        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť pôvodný výsledok čítaním")
         waitText("Server potvrdil ASSIGNED"); assertNull(pendingStore.load()); control(c, "/assert-accepted")
         click("Zobraziť aktívnu jazdu"); waitText("Aktuálna jazda:", substring = true)
         compose.onNodeWithText("START").assertDoesNotExist()

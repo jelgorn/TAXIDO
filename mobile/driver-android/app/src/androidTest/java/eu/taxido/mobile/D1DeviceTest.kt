@@ -60,7 +60,7 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         val notification = manager.activeNotifications.single { it.tag == data.getValue("eventId") }
         notification.notification.contentIntent.send()
         waitText("Prijať túto ponuku")
-        click("Prijať túto ponuku"); click("Potvrdiť ACCEPT", false)
+        click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
         waitText("Server potvrdil ASSIGNED")
         click("Zobraziť aktívnu jazdu"); current(booking, "ASSIGNED")
         val app = context.applicationContext as TaxidoApplication

@@ -76,12 +76,12 @@ abstract class ActiveRideDeviceSupport {
         }
         if (destination != null) {
             compose.onNodeWithText("Menu").performClick()
-            compose.onNodeWithText(destination).performClick()
+            compose.onNode(hasText(destination) and hasAnyAncestor(isPopup())).performClick()
             if (text != "Odhlásiť sa") return
         }
         if (text == "Zdieľať polohu počas používania aplikácie" &&
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithText("Rozšírená diagnostika").performScrollTo().performClick()
+            compose.onNodeWithText("Rozšírená diagnostika").reveal().performClick()
         }
 
         val matcher = hasText(text) and hasClickAction()
@@ -100,8 +100,14 @@ abstract class ActiveRideDeviceSupport {
             }
             throw error
         }
-        val node = compose.onNode(matcher); if (scroll) node.performScrollTo(); node.performClick()
+        val node = compose.onNode(matcher); if (scroll) node.reveal(); node.performClick()
         if (text == "Začať službu a zdieľať polohu") compose.onNodeWithText("Súhlasím a začať službu").performClick()
+    }
+    protected fun openOffer(id: String) {
+        if (compose.onAllNodesWithText("Späť na ponuky").fetchSemanticsNodes().isNotEmpty()) click("Späť na ponuky")
+        compose.waitUntil(25000) { compose.onAllNodesWithTag("offer-open-$id").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("offer-open-$id").reveal().performClick()
+        waitText("Referencia ponuky: $id")
     }
     protected fun pendingStore() = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
     protected fun current(id: String, status: String) { waitText("Aktuálna jazda: $id"); waitText("Fáza jazdy: $status", true) }
@@ -116,10 +122,9 @@ abstract class ActiveRideDeviceSupport {
     }
     protected fun accept(c: JSONObject, bookOperation: String): String {
         val booking = control(c, bookOperation).getString("bookingId"); val offer = control(c, "/offer").getString("offerId")
-        click("Ponuky jázd"); waitText("Ponuka $offer", true)
-        click("Ponuka $offer\nOFFERED • ECONOMY"); click("Prijať túto ponuku"); click("Potvrdiť ACCEPT", false)
+        click("Ponuky jázd"); openOffer(offer); click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
         privacy.stage = "accepted_receipt"
-        waitText("Ponuka: $offer\nJazda: $booking", true)
+        waitText("Referencia ponuky: $offer"); waitText("Jazda: $booking")
         privacy.stage = "accepted_open_active"
         click("Zobraziť aktívnu jazdu")
         privacy.stage = "accepted_active_snapshot"

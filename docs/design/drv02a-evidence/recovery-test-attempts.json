@@ -1,0 +1,18 @@
+{
+  "productionChangesForTheseFailures": false,
+  "i22Issue16": "OPEN / INCONCLUSIVE; no root-cause connection claimed",
+  "attempts": [
+    {
+      "runs": 3,
+      "result": "prepare lost DECLINE PASS; native PID/ciphertext/no-replay host checks PASS; verification failed at menu selection",
+      "testCorrection": "Scope destination selectors to the DropdownMenu popup; Home also contains a Ponuky jazd action. Keep reads blocked until the verifying Activity is mounted and give instrumentation one Activity owner."
+    },
+    {
+      "runs": 1,
+      "result": "Original DECLINED receipt, exact offer reference and cleared pending PASS; subsequent next-driver fixture gate failed",
+      "testCorrection": "Keep the original assert-decline SQL/status/capacity assertions, but run them before process replacement while B is still OFFERED inside the unchanged 20-second window. Verify their saved verdict plus original A receipt after restart."
+    }
+  ],
+  "assertionsRemoved": false,
+  "responseWindowChanged": false
+}
