@@ -1,0 +1,111 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "project": "TAXIDO",
+  "stage": "05 developer handoff reference",
+  "status": "approved visual C2 direction; all production usages require validation",
+  "theme": {
+    "light": {
+      "primary": "#664B68",
+      "onPrimary": "#FFFFFF",
+      "pressed": "#553B57",
+      "soft": "#F0EAF1",
+      "onSoft": "#5B4160",
+      "page": "#FAF9F9",
+      "surface": "#FFFFFF",
+      "alt": "#F6F4F5",
+      "deeper": "#EDE8EE",
+      "text": "#27242A",
+      "muted": "#625C65",
+      "line": "#D7CED8",
+      "line2": "#EAE6EB",
+      "map": "#EFF0EF",
+      "road": "#DBDFDC",
+      "park": "#E1E9E0",
+      "river": "#DEE8E9",
+      "route": "#725577",
+      "halo": "#FFFFFF",
+      "success": "#236449",
+      "successBg": "#E5F2EB",
+      "warning": "#845C17",
+      "warningBg": "#FCF2DF",
+      "danger": "#A9363D",
+      "dangerBg": "#FBEDED"
+    },
+    "dark": {
+      "primary": "#E0C8E3",
+      "onPrimary": "#342539",
+      "pressed": "#F0DBF2",
+      "soft": "#403443",
+      "onSoft": "#F1DCF3",
+      "page": "#19171B",
+      "surface": "#242127",
+      "alt": "#302B33",
+      "deeper": "#403743",
+      "text": "#F8F4F8",
+      "muted": "#C9BDC9",
+      "line": "#6F6071",
+      "line2": "#48414B",
+      "map": "#302F33",
+      "road": "#555259",
+      "park": "#38463E",
+      "river": "#354B52",
+      "route": "#E0C8E3",
+      "halo": "#262429",
+      "success": "#A7E6C0",
+      "successBg": "#264335",
+      "warning": "#F0D299",
+      "warningBg": "#4A3D2A",
+      "danger": "#FFB8B9",
+      "dangerBg": "#512F35"
+    }
+  },
+  "type": {
+    "family": "Lato",
+    "fallback": [
+      "Segoe UI",
+      "Arial",
+      "sans-serif"
+    ],
+    "web": {
+      "body": "16px/24px",
+      "supporting": "14px/20px",
+      "price": "26px/32px",
+      "stepHeading": "30px/38px"
+    },
+    "android": {
+      "body": "16sp/24sp",
+      "supporting": "14sp/20sp",
+      "price": "28sp/34sp",
+      "stepHeading": "24sp/30sp"
+    }
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "base": 16,
+    "lg": 24,
+    "xl": 32,
+    "2xl": 48,
+    "3xl": 64
+  },
+  "shape": {
+    "input": 12,
+    "option": 14,
+    "card": 20,
+    "sheet": 28
+  },
+  "interaction": {
+    "androidTouchMinDp": 48,
+    "webTouchTargetRecommendationPx": 44,
+    "webWcag22AAMinimumPx": 24,
+    "focusIndicator": "visible, not color-only",
+    "selected": "text + border + fill"
+  },
+  "density": {
+    "default": "airy",
+    "driverConditional": "compact, preserving legibility and touch sizes"
+  },
+  "warning": "No customer, driver, price, payment or dispatch server action is implemented in these artifacts.",
+  "provenance": "04B.2 C2 and 04C semantic tokens; unchanged theme values"
+}
