@@ -30,3 +30,7 @@ Po potvrdenom GET sa použitá quote odstráni z route prezentácie; ďalšia ja
 
 Session/Keystore/FLAG_SECURE sú zachované. Žiadne CARD, scheduledAt, customer push/tracking/ETA alebo nové migrácie.
 Rollback je koordinovaný revert checkpointu; vymazanie lokálneho intentu nikdy nie je serverové cancel.
+
+I25-B pridáva typované Cancel/Assignment v tom istom transporte a ACTIVE/HISTORY/detail.
+[Serverové stavy, polling a zrušenie](android-customer-ride-status.md). A gate `d7a0121` predchádzal B;
+celý I25 zostáva PENDING až do skutočného Android↔Android C gate.

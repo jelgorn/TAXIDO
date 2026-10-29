@@ -38,7 +38,22 @@ private fun JsonObject.instant(key: String) = Instant.parse(text(key))
 private fun JsonObject.optionalInstant(key: String) = if (this[key] == null || this[key] == JsonNull) null else instant(key)
 private inline fun <T> parsed(block: () -> T): T = try { block() } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
+fun BookingStatus.active() = this in setOf(BookingStatus.SEARCHING, BookingStatus.ASSIGNED, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS)
+fun BookingStatus.assigned() = this in setOf(BookingStatus.ASSIGNED, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS)
+data class BookingAssignment(val bookingId: UUID, val status: BookingStatus, val driverId: UUID, val vehicleId: UUID,
+    val registration: String, val brand: String, val model: String, val category: VehicleCategory) {
+    override fun toString() = "BookingAssignment[redacted]"
+}
+
 object BookingJson {
+    fun assignment(body: String): BookingAssignment = parsed {
+        val root = Json.parseToJsonElement(body).jsonObject
+        val status = root.status(); require(status.assigned())
+        val vehicle = root.getValue("vehicle").jsonObject
+        fun label(key: String, max: Int) = vehicle.text(key).also { require(it.isNotBlank() && it.length <= max && it.none(Character::isISOControl)) }
+        BookingAssignment(root.uuid("bookingId"), status, root.uuid("driverId"), vehicle.uuid("vehicleId"),
+            label("registrationNumber", 32), label("brand", 100), label("model", 100), VehicleCategory.valueOf(vehicle.text("category")))
+    }
     fun view(body: String): BookingView = parsed {
         val root = Json.parseToJsonElement(body).jsonObject
         require(root.text("paymentMethod") == "CASH")

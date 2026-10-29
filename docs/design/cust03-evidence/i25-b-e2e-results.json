@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "multipleActive": true,
+  "cancelCommittedLoss": true,
+  "historyAfterProcessDeath": true,
+  "expiredQuoteNoPost": true,
+  "piiLogScan": "PASS"
+}

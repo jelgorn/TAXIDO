@@ -79,6 +79,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
 
     override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String {
         val path = when (request) {
+            is BookingRequest.Cancel -> "/api/v1/bookings/${request.id}/cancel"
+            is BookingRequest.Assignment -> "/api/v1/bookings/${request.id}/assignment"
             is BookingRequest.Detail -> "/api/v1/bookings/${request.id}"
             else -> "/api/v1/bookings"
         }

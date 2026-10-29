@@ -14,7 +14,7 @@ import eu.taxido.customer.feature.route.RouteState
 
 @Composable
 fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState, model: BookingViewModel,
-    back: () -> Unit, openProfile: () -> Unit) {
+    back: () -> Unit, openProfile: () -> Unit, openBooking: ((java.util.UUID) -> Unit)? = null) {
     BackHandler { if (!state.busy) back() }
     var replay by remember(state.pending?.key) { mutableStateOf(false) }
     if (replay) AlertDialog(onDismissRequest = { replay = false }, title = { Text("Overiť pôvodnú objednávku?") },
@@ -35,7 +35,10 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
                 TaxidoButton("Načítať stav objednávky", model::restore, Modifier.fillMaxWidth())
                 if (state.pending.bookingId == null && state.failure != Failure.STORAGE) TaxidoButton("Overiť pôvodnú objednávku opätovným odoslaním", { replay = true }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
             }
-            state.booking != null -> BookingReceipt(state.booking)
+            state.booking != null -> {
+                BookingReceipt(state.booking)
+                openBooking?.let { TaxidoButton("Sledovať jazdu", { it(state.booking.id) }, Modifier.fillMaxWidth()) }
+            }
             state.ready -> RideConfirmation(route, profile, { model.create(route, profile) }, openProfile)
             else -> TaxidoButton("Overiť bezpečný záznam", model::restore, Modifier.fillMaxWidth())
         }
@@ -70,7 +73,7 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, confirm: 
 @Composable
 private fun BookingReceipt(booking: BookingView) {
     TaxidoSurface(Modifier.fillMaxWidth()) {
-        Text(if (booking.status == BookingStatus.SEARCHING) "Hľadáme dostupného vodiča." else "Aktuálny stav jazdy: ${booking.status.name}",
+        Text(booking.status.label(),
             style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(TaxidoSpacing.base))
         Text("${booking.price.gross.toPlainString()} € s DPH", style = TaxidoType.price)

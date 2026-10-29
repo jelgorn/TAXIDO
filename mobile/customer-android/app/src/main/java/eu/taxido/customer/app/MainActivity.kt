@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
                 AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
                 RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location)
+                RideViewModel::class.java -> RideViewModel(auth, requireNotNull(graph.bookings))
                 BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))
                 else -> error("Unknown ViewModel")
             } as T
@@ -43,10 +44,11 @@ class MainActivity : ComponentActivity() {
         val profiles = provider?.get(ProfileViewModel::class.java)
         val route = provider?.get(RouteViewModel::class.java)
         val bookings = provider?.get(BookingViewModel::class.java)
+        val rides = provider?.get(RideViewModel::class.java)
         val shell = ViewModelProvider(this)[CustomerShellViewModel::class.java]
         setContent {
             TaxidoDesignTheme {
-                if (model == null || profiles == null || route == null || bookings == null) {
+                if (model == null || profiles == null || route == null || bookings == null || rides == null) {
                     CustomerSessionPanel("Pripojenie nie je nastavené", "Customer API nie je nakonfigurované. Skúste to po nastavení pripojenia.")
                 } else {
                     val state by model.session.collectAsStateWithLifecycle()
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
                     val profile by profiles.state.collectAsStateWithLifecycle()
                     val navigation by shell.navigation.collectAsStateWithLifecycle()
                     val booking by bookings.state.collectAsStateWithLifecycle()
+                    val ride by rides.state.collectAsStateWithLifecycle()
                     val routeState by route.state.collectAsStateWithLifecycle()
                     LaunchedEffect(booking.booking?.id) { booking.booking?.let { route.bookingCreated(it.quoteId) } }
                     DisposableEffect(model) {
@@ -64,13 +67,15 @@ class MainActivity : ComponentActivity() {
                     CustomerAppShell(state, navigation, shell, model::logout, model::recover, model::forgetLocal,
                         home = { HomeScreen(graph.map, navigation.sheet, shell::sheet,
                             { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) },
-                            if (booking.epoch == state.epoch && (booking.pending != null || booking.booking != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null) },
+                            if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null, { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) }) },
                         route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) { shell.open(CustomerDestination.HOME) } },
                         profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
                             { shell.open(CustomerDestination.HOME) }, model::logout) },
                         account = { AccountScreen(form, state, model) },
                         booking = { BookingScreen(if (booking.epoch == state.epoch) booking else BookingState(), routeState, profile, bookings,
-                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }) })
+                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }, shell::detail) },
+                        rides = { RideScreen(if (ride.epoch == state.epoch) ride else RideState(), navigation.bookingScope, navigation.bookingId,
+                            rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) }) })
                 }
             }
         }

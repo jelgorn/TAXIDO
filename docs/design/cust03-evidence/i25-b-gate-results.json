@@ -1,0 +1,50 @@
+{
+  "phase": "I25-B",
+  "verdict": "TECHNICAL_PASS",
+  "requiredPriorGate": "d7a0121",
+  "wholeI25": "PENDING_C",
+  "customerJvm": {
+    "tests": 155,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "originalJvm": 117,
+  "aJvm": 16,
+  "bJvm": 22,
+  "backendFocused": {
+    "tests": 104,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backendCases": {
+    "BookingList": 28,
+    "BookingState": 43,
+    "BookingFulfillment": 32,
+    "realHttpCancelAcceptRace": 1
+  },
+  "lint": {
+    "Error": 0,
+    "Warning": 3
+  },
+  "debugReleaseTestApk": "PASS",
+  "deviceApi": 37,
+  "presentationExecutions": 3,
+  "syntheticScreenshots": 36,
+  "realSpringMethods": 4,
+  "ARegression": "PASS",
+  "multipleActive": "PASS",
+  "cancelCommittedResponseLoss": "PASS",
+  "historyProcessDeath": "PASS",
+  "quoteExpiresWithoutPost": "PASS",
+  "opaqueCursorAndGeneration": "PASS_JVM_AND_BACKEND",
+  "assignmentStatesAndAuthorization": "PASS_JVM_DEVICE_BACKEND",
+  "pollingAndStaleEpoch": "PASS_JVM",
+  "driverCrossApp": "NOT_RUN_IN_B",
+  "visualApproval": "PENDING",
+  "physicalAccessibility": "OPEN",
+  "liveGoogleFcmD2B": "BLOCKED",
+  "backendProductionChanged": false,
+  "driverRuntimeChanged": false
+}

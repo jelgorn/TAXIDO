@@ -1,0 +1,150 @@
+{
+  "synthetic": true,
+  "visualApproval": "PENDING",
+  "screenshots": [
+    {
+      "file": "cust03-b-360x800-assigned-dark-font100.png",
+      "sha256": "4cddcbc8776f188bc3a3b37c30407d420fb38324f71e16539540c2d22994e174"
+    },
+    {
+      "file": "cust03-b-360x800-assigned-dark-font200.png",
+      "sha256": "440b518e0530cacaf2bbcd55e45e0b41f00b14a836705b494697b8c94b88051f"
+    },
+    {
+      "file": "cust03-b-360x800-assigned-light-font100.png",
+      "sha256": "f79798bc7208f75e265645da24d5a89a74995e9432968fb0e5eca2ac7156fe33"
+    },
+    {
+      "file": "cust03-b-360x800-assigned-light-font200.png",
+      "sha256": "c7919ae14bc9bf1b9a9f120085e424cf31d1d905d76f5e9c38cb0768a34de0f6"
+    },
+    {
+      "file": "cust03-b-360x800-cancel-dialog.png",
+      "sha256": "bd00ef565d87e3c6194d3430adced2699e8f1f974957a1ad2f97b8cfdfb05992"
+    },
+    {
+      "file": "cust03-b-360x800-cancel-unknown.png",
+      "sha256": "655fc017e39cfa5448b3eea03a3fdc38eef8351046b59f09d3978fee62b62193"
+    },
+    {
+      "file": "cust03-b-360x800-history-multiple.png",
+      "sha256": "ddd973a240446f4a99a68296704f5775ff49fc9da61a18ef6f0d08696fffc7de"
+    },
+    {
+      "file": "cust03-b-360x800-searching-dark-font100.png",
+      "sha256": "e37887baf1d7d60c4c8c89b03f16422ba74f073668e56daff18598b2d732968a"
+    },
+    {
+      "file": "cust03-b-360x800-searching-dark-font200.png",
+      "sha256": "b298bb4dacc0dd7ed6c1a3632f12fd8e318c87d7042c2b8f86579498c50820d3"
+    },
+    {
+      "file": "cust03-b-360x800-searching-light-font100.png",
+      "sha256": "e18ade666a0af0c14e3c714200a2e71002f0a0e8b805ac39d0969d4bf97225fa"
+    },
+    {
+      "file": "cust03-b-360x800-searching-light-font200.png",
+      "sha256": "09ec27fd307855b8b15785a698a9cc1444143d57aaf6c121407b7152135ed066"
+    },
+    {
+      "file": "cust03-b-360x800-unknown.png",
+      "sha256": "04354c9304d58debdd01a59908bf7bf482bc4ee77fd4977675962aa9a30e25fb"
+    },
+    {
+      "file": "cust03-b-384x800-assigned-dark-font100.png",
+      "sha256": "e9a440020236248e31dd2a3446d59e9efd1c3dc90f1a3d3619a1428540203f60"
+    },
+    {
+      "file": "cust03-b-384x800-assigned-dark-font200.png",
+      "sha256": "d79d90d5c04122bc315588da9679632ba862f5352e4b2a11a7be5341cecff576"
+    },
+    {
+      "file": "cust03-b-384x800-assigned-light-font100.png",
+      "sha256": "526972fc5af7e746e7717b5e9141da7d4a84ffa51a30c556c6282f774717ae10"
+    },
+    {
+      "file": "cust03-b-384x800-assigned-light-font200.png",
+      "sha256": "5c3666bafec98de8ba7d3a0e814bf2b6fc265198e5e8e9430f8b002e5d942746"
+    },
+    {
+      "file": "cust03-b-384x800-cancel-dialog.png",
+      "sha256": "65e11bd9811ba26f398eddf7acd8bd8aada0736bb1ac5782ccec205b31136734"
+    },
+    {
+      "file": "cust03-b-384x800-cancel-unknown.png",
+      "sha256": "6d3c54c69fe817c3179e3bdee650703b0f61a8d6176a05a6b2b6f0b62fe26626"
+    },
+    {
+      "file": "cust03-b-384x800-history-multiple.png",
+      "sha256": "f8aa8a813dc8a2448d44e6311390b074b00095f48073d03bcc466113af7d910e"
+    },
+    {
+      "file": "cust03-b-384x800-searching-dark-font100.png",
+      "sha256": "065e8a65cd120b6b68b42a2f25acfa5341c31c5b8844d310152b2e43c025194d"
+    },
+    {
+      "file": "cust03-b-384x800-searching-dark-font200.png",
+      "sha256": "cbf0bdb2758eecc72762895e222c912c7078b41f40b7ada08e054aa6d2f30688"
+    },
+    {
+      "file": "cust03-b-384x800-searching-light-font100.png",
+      "sha256": "ae49ef385c734402701125e63076c6af9201c84263d0a9c9064aea51ebc990e3"
+    },
+    {
+      "file": "cust03-b-384x800-searching-light-font200.png",
+      "sha256": "cefbd3df7f6f277a045322e986bfc36fa6bfaf391a13ce8cca4217d074ea9e62"
+    },
+    {
+      "file": "cust03-b-384x800-unknown.png",
+      "sha256": "b6b6d016c7b72d3fa330cef0dd0a0f4c76465c86371e2a7dc8269324beb1e413"
+    },
+    {
+      "file": "cust03-b-800x384-assigned-dark-font100.png",
+      "sha256": "750c4774c857d30c12e498ad30d4c1f099f50748b8bb6a6f14ad81c2ee99484c"
+    },
+    {
+      "file": "cust03-b-800x384-assigned-dark-font200.png",
+      "sha256": "7caefd6c141acb75da191c17df5afdb3a2c77c3993b7816bcab2bed1226339ce"
+    },
+    {
+      "file": "cust03-b-800x384-assigned-light-font100.png",
+      "sha256": "c756f5cbf9e313e7b54639a6cf48d102bc4926a32366f445ee4d622202db4fd5"
+    },
+    {
+      "file": "cust03-b-800x384-assigned-light-font200.png",
+      "sha256": "25c861bb47daafdcb5c76d96471f7cdcf7258ef0307d528f3333e48c396ddaf9"
+    },
+    {
+      "file": "cust03-b-800x384-cancel-dialog.png",
+      "sha256": "6198abedaab0821b4ca19591d71a0410d8743fd950ce8d5e47503b5a3e9b47dc"
+    },
+    {
+      "file": "cust03-b-800x384-cancel-unknown.png",
+      "sha256": "38dd0c3241d932dfa6721c57cea9dfaadcce884faf74396d4020f874c615f9e2"
+    },
+    {
+      "file": "cust03-b-800x384-history-multiple.png",
+      "sha256": "03a602092eee300244d3894535ea26a4ff866199782d3af385d24ae5dfdc3392"
+    },
+    {
+      "file": "cust03-b-800x384-searching-dark-font100.png",
+      "sha256": "8cfbce6a45d3705033d19b76dacff53a05efbfabed902b8f6e7d84d29ae9fb9b"
+    },
+    {
+      "file": "cust03-b-800x384-searching-dark-font200.png",
+      "sha256": "0573d7e12c565a0139d39fbae8ad4d3ade71cd205dde495d005987310b32c36a"
+    },
+    {
+      "file": "cust03-b-800x384-searching-light-font100.png",
+      "sha256": "54e783ce72f998624fe64a611b841724088a598efa17c9f66ac614174cb50e73"
+    },
+    {
+      "file": "cust03-b-800x384-searching-light-font200.png",
+      "sha256": "8967ab58333cbcd1204ffd2675460ccfaddb629eaf5046cfcebbd8f619eebf92"
+    },
+    {
+      "file": "cust03-b-800x384-unknown.png",
+      "sha256": "0d4d86901a1338a48f703ea9293e31b3d71fa5011f46a90e2088fd30cb38eff3"
+    }
+  ]
+}

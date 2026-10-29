@@ -18,7 +18,7 @@ fun CustomerAppShell(
     session: SessionState, navigation: CustomerNavigation, shell: CustomerShellViewModel,
     logout: () -> Unit, recover: () -> Unit, forget: () -> Unit,
     home: @Composable () -> Unit, route: @Composable () -> Unit,
-    profile: @Composable () -> Unit, account: @Composable () -> Unit, booking: @Composable () -> Unit = {},
+    profile: @Composable () -> Unit, account: @Composable () -> Unit, booking: @Composable () -> Unit = {}, rides: @Composable () -> Unit = {},
 ) {
     val visibleNavigation = if (shell.matches(session)) navigation else CustomerNavigation()
     // Immediate render gate uses the current session, never the previous navigation permission.
@@ -35,6 +35,7 @@ fun CustomerAppShell(
                         CustomerDestination.ROUTE -> route()
                         CustomerDestination.PROFILE -> profile()
                         CustomerDestination.BOOKING_CONFIRMATION -> booking()
+                        CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY, CustomerDestination.BOOKING_DETAIL -> rides()
                     }
                 } else CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
                 SessionStatus.ROLE_DENIED -> CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Tento účet nemá zákaznícky prístup. Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }

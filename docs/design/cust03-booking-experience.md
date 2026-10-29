@@ -14,3 +14,13 @@ I25-B ACTIVE/detail/assignment/HISTORY/cancel a map-first stavový panel sú ďa
 Celé I25 sa týmto create checkpointom nepovažuje za PASS. [Aktuálne gates](cust03-evidence/README.md).
 Automatizované native semantics, 48 dp, scroll, light/dark, font100/200 a 360/384/landscape nezastupujú fyzický TalkBack/OEM.
 **VISUAL_APPROVAL_PENDING**, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+
+## I25-B
+
+Home má samostatné Moje jazdy. ACTIVE/HISTORY a detail sú pamäťové serverové dáta, oddelené od create recovery.
+BookingStatusPanel je neutrálna spodná plocha pod mapovým kontextom potvrdených bodov. SEARCHING rešpektuje
+04B.2 bez simulačného priradenia. AssignedDriverCard ukazuje iba autorizovanú značku/model/EČV/kategóriu.
+BookingHistoryRow obsahuje len skutočné list DTO polia a jednoznačný detail. CancelConfirmationDialog
+vyžaduje vedomý súhlas; Back/dismiss neodosiela POST. Posledný stav pri chybe je označený ako neaktuálny.
+Veľké písmo/landscape používa spoločný scroll namiesto odrezaných akcií.36 nových syntetických renderov
+je v samostatnej B evidencii; vizuálny sign-off zostáva PENDING.

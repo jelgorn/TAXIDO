@@ -33,10 +33,30 @@ potom sa načíta čerstvý detail. SQL overí stále jediný booking/receipt a 
 Žiadny business údaj sa v tomto scenári nevkladá/prepisuje SQL. Identity/profily/tarifa vznikajú cez existujúce HTTP fixtures.
 Runtime taxido_app, disposable PostgreSQL17.11, Flyway V1–V26, Mailpit1.32.0, lokálny Routes stub; nula live provider calls.
 
-## I25-B a I25-C
+## I25-B
 
-V tomto checkpointe **NOT STARTED / NOT RUN**. A gate musí predchádzať ACTIVE/detail/assignment/cancel/history implementácii.
-B gate musí predchádzať celému Android↔Android E2E. Žiadny z týchto výsledkov sa neodvodzuje z A alebo historického D1.
+A gate bol uzavretý a pushnutý ako `d7a0121` pred začiatkom B.
+[Samostatný B gate](i25-b-gate-results.json): Customer155 JVM (117 pôvodných +16 A +22 B), debug/release/test APK/lint,
+Spring BookingList28 + BookingState43 + BookingFulfillment32 a samostatný concurrent cancel/accept1 =104 testov.
+Tri API37 UI vykonania, [36 PNG so SHA-256](i25-b-screenshots.json), stateless status/assignment/cancel/history render.
+[Reálny Android/Spring výsledok](i25-b-e2e-results.json) znovu vykonal oba A fault testy a dve B metódy:
+viac ACTIVE jázd, detail podľa id, committed cancel response loss, serverové CANCELLED, HISTORY po host force-stop,
+quote expirácia medzi rekapituláciou a CTA bez POST. [SQL/server dôkaz](i25-b-server-results.json) overil dve
+objednávky/dva receipts, jeden SEARCHING a jeden CANCELLED, jediný CANCEL audit. Cancel/accept UI konflikt
+je pokrytý JVM, serverový súbeh reálnymi HTTP integračnými testami. Android↔Android súbeh patrí do C.
+
+B UI používa jednu viditeľnú foreground GET slučku5s, backoff10/20/30s, generation a epoch guard.
+Testy overili stale odpoveď, terminálne zastavenie, logout/dispose bez obnovenia cudzej selection,
+401 bez cancel replay, opaque cursor/dedup a neznámy budúci status bez akcií. Keystore create owner ostáva jediný.
+
+Počas vývoja zlyhal prvý Maven beh na Windows NIO loopback bez ASCII temporary-directory workaround;
+overovaný beh s rovnakým nastavením ako A prešiel. Prvý B UI E2E očakával cenu trasy s VIA pri trase bez VIA;
+opravený scenár používa potvrdené pickup/VIA/dropoff. Nevznikol žiadny business SQL workaround.
+
+## I25-C
+
+V tomto checkpointe **NOT STARTED / NOT RUN**. Celé I25 zostáva PENDING, kým neprejde skutočný
+Customer Android↔Driver Android scenár s AD03 workerom a SQL invariantmi. Historický D1 nie je nový I25-C dôkaz.
 
 ## Reprodukcia A
 
@@ -79,3 +99,12 @@ Lint odhalil StateFlow.value v syntetickom screenshot hoste; test teraz dostáva
 Audit storage doplnil rozlíšenie EACCES/unfinished file od absencie; existujúci refresh store sa nemenil.
 Natívny permission/key-loss gate prešiel bez vypnutia bezpečnostných pravidiel.
 Rollback je koordinovaný revert checkpointu, bez destructive resetu/DB migrácie. Vymazanie app dát/intentu nezruší booking.
+
+## Reprodukcia B
+
+Po rovnakom štarte izolovaného fixture ako A spustiť `mobile/customer-android/scripts/run_cust03_b_device.py --serial emulator-5578`.
+Runner vykoná A regresiu aj B, ukladá nové B dôkazy a nemení A checkpoint. Backend testy:
+`-Dtest=BookingListIntegrationTest,BookingStateIntegrationTest,BookingFulfillmentIntegrationTest` a
+`-Dtest=DispatchAcceptanceIntegrationTest#cancellationRacingAcceptanceHasOneFinalBookingTransition`.
+Device presentation: RidePresentationDeviceTest pri720×1600/768×1600/1600×768, density320.
+Nové statusy a zoznamy: [produktový kontrakt](../../product/android-customer-ride-status.md).

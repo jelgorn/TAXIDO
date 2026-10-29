@@ -7,9 +7,10 @@ import eu.taxido.customer.core.model.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class CustomerDestination { HOME, ROUTE, PROFILE, BOOKING_CONFIRMATION }
+enum class CustomerDestination { HOME, ROUTE, PROFILE, BOOKING_CONFIRMATION, ACTIVE_BOOKINGS, BOOKING_DETAIL, BOOKING_HISTORY }
 enum class HomeSheet { COLLAPSED, EXPANDED }
-data class CustomerNavigation(val destination: CustomerDestination = CustomerDestination.HOME, val sheet: HomeSheet = HomeSheet.COLLAPSED)
+data class CustomerNavigation(val destination: CustomerDestination = CustomerDestination.HOME, val sheet: HomeSheet = HomeSheet.COLLAPSED, val bookingId: java.util.UUID? = null,
+    val bookingScope: eu.taxido.customer.core.network.BookingScope = eu.taxido.customer.core.network.BookingScope.ACTIVE)
 
 fun SessionState.customerAccess() = status == SessionStatus.AUTHENTICATED && identity?.roles?.contains(Role.CUSTOMER) == true
 
@@ -31,11 +32,16 @@ class CustomerShellViewModel : ViewModel() {
     }
     fun matches(state: SessionState) = epoch == state.epoch && owner == state.identity?.accountId
     fun open(destination: CustomerDestination) { if (allowed) mutable.value = mutable.value.copy(destination = destination) }
+    fun rides(scope: eu.taxido.customer.core.network.BookingScope) {
+        if (allowed) mutable.value = mutable.value.copy(destination = if (scope == eu.taxido.customer.core.network.BookingScope.ACTIVE) CustomerDestination.ACTIVE_BOOKINGS else CustomerDestination.BOOKING_HISTORY, bookingScope = scope, bookingId = null)
+    }
+    fun detail(id: java.util.UUID) { if (allowed) mutable.value = mutable.value.copy(destination = CustomerDestination.BOOKING_DETAIL, bookingId = id) }
     fun sheet(value: HomeSheet) { if (allowed) mutable.value = mutable.value.copy(sheet = value) }
     fun back(): Boolean {
         if (!allowed) return false
         val current = mutable.value
         return when {
+            current.destination == CustomerDestination.BOOKING_DETAIL && current.bookingId != null -> { rides(current.bookingScope); true }
             current.destination != CustomerDestination.HOME -> { mutable.value = current.copy(destination = CustomerDestination.HOME); true }
             current.sheet == HomeSheet.EXPANDED -> { mutable.value = current.copy(sheet = HomeSheet.COLLAPSED); true }
             else -> false

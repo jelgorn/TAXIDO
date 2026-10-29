@@ -24,6 +24,9 @@ interface CustomerMapAdapter {
     @Composable fun HomeViewport(modifier: Modifier = Modifier) {
         Column(modifier) { Content(RouteDraft(), "pickup", {}, {}) }
     }
+    @Composable fun BookingViewport(draft: RouteDraft, modifier: Modifier) {
+        RouteViewport(draft, "", {}, {}, modifier)
+    }
     @Composable fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit)
     @Composable fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         Column(modifier.verticalScroll(rememberScrollState())) { Content(draft, target, select, point) }
@@ -36,6 +39,10 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         RouteViewport(draft, target, select, point, Modifier.fillMaxWidth().height(220.dp))
     }
     @Composable override fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
+        RouteMap(draft, target, select, point, modifier, false)
+    }
+    @Composable override fun BookingViewport(draft: RouteDraft, modifier: Modifier) { RouteMap(draft, "", {}, {}, modifier, true) }
+    @Composable private fun RouteMap(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier, readOnly: Boolean) {
         var enabled by remember { mutableStateOf(false) }
         var loaded by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
@@ -53,9 +60,9 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         when {
             !configured || !enabled || failed -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.base), verticalArrangement = Arrangement.Center) {
                 Text(when {
-                    !configured -> "NOT_CONFIGURED · Google mapa nie je nastavená."
+                    !configured -> if (readOnly) "Mapa jazdy nie je dostupná. Potvrdené body nájdete v prehľade jazdy." else "NOT_CONFIGURED · Google mapa nie je nastavená."
                     failed -> "Mapa sa nenačítala. Pokračujte vyhľadaním adresy."
-                    else -> "Body trasy môžete potvrdiť aj na mape."
+                    else -> if (readOnly) "Zobraziť potvrdené body jazdy na mape." else "Body trasy môžete potvrdiť aj na mape."
                 })
                 if (configured && !enabled) TaxidoButton("Zobraziť Google mapu", { enabled = true }, variant = TaxidoButtonVariant.SECONDARY)
             }
@@ -65,11 +72,11 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 GoogleMap(Modifier.fillMaxWidth().weight(1f), cameraPositionState = camera,
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
                     onMapLoaded = { loaded = true },
-                    onMapClick = { latLng -> Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape")) } }) {
+                    onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape")) } }) {
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
-                                title = entry.title, snippet = if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
+                                title = entry.title, snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
                                 onClick = { select(entry.id); false })
                         }
                     } }
@@ -77,7 +84,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 if (!loaded) Text("Načítavame mapu… Vyhľadávanie adresy zostáva dostupné.")
                 Row {
                     TextButton({ scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
-                    TextButton({ enabled = false; loaded = false }) { Text("Späť do formulára") }
+                    TextButton({ enabled = false; loaded = false }) { Text(if (readOnly) "Skryť mapu" else "Späť do formulára") }
                 }
             }
         }

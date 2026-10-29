@@ -21,7 +21,7 @@ final class AndroidCustomerBookingFixture {
         Path manifest = folder.resolve("device-fixture.json");
         if (Files.exists(manifest)) throw new IllegalStateException("Existing I25-A fixture manifest");
         var stop = new CountDownLatch(1); String controlKey = UUID.randomUUID().toString();
-        var loss = new AtomicBoolean(); var hideLists = new AtomicBoolean(); var posts = new AtomicInteger(); var reads = new AtomicInteger();
+        var cancelLoss = new AtomicBoolean(); var loss = new AtomicBoolean(); var hideLists = new AtomicBoolean(); var posts = new AtomicInteger(); var reads = new AtomicInteger();
         var keyHashes = new CopyOnWriteArrayList<String>(); var evidence = new LinkedHashMap<String, Object>();
         try (var env = new FullRideTestEnvironment("d1", "--taxido.pricing.quote-ttl=PT30S")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
@@ -52,6 +52,7 @@ final class AndroidCustomerBookingFixture {
                         String value = exchange.getRequestHeaders().getFirst(name); if (value != null) request.header(name, value);
                     }
                     var response = env.http.send(request.method(method, input.length == 0 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(input)).build(), HttpResponse.BodyHandlers.ofByteArray());
+                    if (method.equals("POST") && path.endsWith("/cancel") && cancelLoss.compareAndSet(true, false)) { require(response.statusCode() == 200); return; }
                     if (create && loss.compareAndSet(true, false)) { require(response.statusCode() == 201); return; }
                     for (String name : new String[]{"Content-Type", "Cache-Control"}) response.headers().firstValue(name).ifPresent(value -> exchange.getResponseHeaders().set(name, value));
                     exchange.sendResponseHeaders(response.statusCode(), response.statusCode() == 204 ? -1 : response.body().length);
@@ -67,6 +68,15 @@ final class AndroidCustomerBookingFixture {
                     Object result = switch (exchange.getRequestURI().getPath()) {
                         case "/loss" -> { hideLists.set(true); loss.set(true); yield Map.of("armed", true); }
                         case "/reads" -> { hideLists.set(false); yield Map.of("restored", true); }
+                        case "/cancel-loss" -> { cancelLoss.set(true); yield Map.of("armed", true); }
+                        case "/assert-b" -> {
+                            require(env.sql.queryForObject("SELECT count(*) FROM taxido.booking", Integer.class) == 2);
+                            require(env.sql.queryForObject("SELECT count(*) FROM taxido.booking_creation_idempotency", Integer.class) == 2);
+                            require(env.sql.queryForObject("SELECT count(*) FROM taxido.booking WHERE status='SEARCHING'", Integer.class) == 1);
+                            require(env.sql.queryForObject("SELECT count(*) FROM taxido.booking WHERE status='CANCELLED'", Integer.class) == 1);
+                            require(env.sql.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit WHERE operation='CANCEL'", Integer.class) == 1);
+                            evidence.put("multipleBookingsAndCommittedCancelLoss", true); yield Map.of("verified", true);
+                        }
                         case "/counts" -> Map.of("posts", posts.get(), "reads", reads.get());
                         case "/booking" -> Map.of("bookingId", env.sql.queryForObject("SELECT id FROM taxido.booking", UUID.class));
                         case "/assert-one", "/assert-replay" -> {

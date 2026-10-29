@@ -40,6 +40,26 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
     }
     suspend fun page(scope: BookingScope, cursor: String?, epoch: Long) = BookingJson.page(response(BookingRequest.List(scope, cursor), epoch))
 
+    suspend fun assignment(booking: BookingView, epoch: Long): BookingAssignment {
+        if (!booking.status.assigned()) throw AuthException(Failure.BAD_REQUEST)
+        return BookingJson.assignment(response(BookingRequest.Assignment(booking.id), epoch)).also {
+            if (it.bookingId != booking.id || it.status != booking.status) throw AuthException(Failure.PROTOCOL)
+        }
+    }
+    /** Exactly one explicit mutation. Every ambiguous outcome is reconciled by GET, never retried. */
+    suspend fun cancel(id: UUID, epoch: Long): BookingResult = locked {
+        owner(epoch)
+        var failure: AuthException? = null
+        try {
+            val receipt = BookingJson.view(response(BookingRequest.Cancel(id), epoch))
+            if (receipt.id != id || receipt.status != BookingStatus.CANCELLED) throw AuthException(Failure.PROTOCOL)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: AuthException) { failure = error }
+        try { BookingResult(booking = detail(id, epoch), failure = failure?.failure, code = failure?.code) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: AuthException) { owner(epoch); BookingResult(failure = error.failure, code = error.code) }
+    }
+
     suspend fun restore(epoch: Long): BookingResult = locked {
         val account = owner(epoch)
         val pending = store.load(account) ?: return@locked BookingResult()
