@@ -1,5 +1,7 @@
 package eu.taxido.customer
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +25,7 @@ internal class RouteTestStore : SessionStore {
 }
 internal class FakeMapProvider : CustomerMapAdapter {
     override val configured = true
+    @Composable override fun HomeViewport(modifier: Modifier) { Box(modifier) { Text("TEST ADAPTER · mapa nie je Google") } }
     @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {
         Text("TEST ADAPTER · mapa nie je Google")
         TextButton({ point(syntheticPoint(if (target == "pickup") "48.1" else "48.2", if (target == "pickup") "17.1" else "17.2")) }) { Text("Test mapa: potvrdiť bod") }

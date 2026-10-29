@@ -1,12 +1,14 @@
 # TAXIDO 1.0
 
+**CUST-01:** Customer Android now has a new application shell, map-first Home and contextual sheet over DS-01. Account/Profile/Route retain explicitly marked temporary UI. See the [implementation contract](docs/design/cust01-customer-shell.md) and [current evidence](docs/design/cust01-evidence/README.md). Visual fidelity remains **VISUAL_APPROVAL_PENDING**; CUST-02 is next. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+
 D1 integrates the existing CUSTOMER React web and DRIVER Android app against one real
 Spring/PostgreSQL stack with automatic AD03 dispatch. See the [D1 runbook](docs/product/d1-integrated-demo.md),
 [current readiness](docs/product/d1-readiness-assessment.md) and [live/pilot gates](docs/product/d1-pilot-gates.md).
 D1-TECH uses explicit local provider contracts; it does not approve D1-LIVE or commercial operation.
 
 DS-01-A adds an isolated C2/Lato token and Button/Surface foundation for React and both
-Android apps. Existing screens still use their prototype UI and await complete rebuilds.
+Android apps. CUST-01 replaces Customer shell/Home; other screens await complete rebuilds.
 See the [token architecture](docs/design/ds01-token-architecture.md),
 [component contracts](docs/design/ds01-component-contracts.md) and
 [actual verification evidence](docs/design/ds01-evidence/README.md).

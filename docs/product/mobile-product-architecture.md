@@ -1,5 +1,7 @@
 # TAXIDO — Android-first produktová architektúra a produktový plán
 
+**CUST-01:** nový Customer Android shell, map-first Home a kontextový panel sú implementované nad DS-01. Account/Profile/Route zostávajú označené legacy obrazovky. [Kontrakt a rozsah](../design/cust01-customer-shell.md), [nová evidencia](../design/cust01-evidence/README.md). Vizuálna zhoda **VISUAL_APPROVAL_PENDING**; nasleduje CUST-02. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+
 **Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly vrátane I23 Customer foundation a I24 route/quote a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
 
 ## Aktualizácia 29. 10. 2026 — UI/UX pred ďalšou funkciou
@@ -8,8 +10,7 @@
 C2 light/dark a nové Button/Surface primitives. Existujúce CustomerTheme/TaxidoTheme,
 MainActivity, ViewModel/repository a platformoví owners ostali nezmenení.
 [Kontrakty](../design/ds01-component-contracts.md) a [evidencia](../design/ds01-evidence/README.md).
-Nasleduje kompletný Customer shell/Home rebuild CUST-01; I25, KMP/iOS ani live gates
-sa tým nepovažujú za hotové.
+CUST-01 teraz nahrádza Customer MainActivity prezentáciu a Home; I25, KMP/iOS ani live gates sa tým nepovažujú za hotové.
 
 Pred pokračovaním implementácie I25 treba zosúladiť web, Customer Android a Driver Android so schváleným UX smerom (Lato, C2 jemná slivková, map-first mobil, step-by-step web). [Handoff poznámky a status](../design/README.md). **I25 zostáva TODO**, nie PASS. DS-00 audit → DS-01 tokeny → malé WEB/CUST/DRV komponentové rezy; až potom CUST-03/I25 nad existujúcim booking API. Vizuálne podklady HTML/PNG odkazované blueprintom treba doplniť pre verné UI. D2B stále BLOCKED; iOS/KMP ON HOLD.
 

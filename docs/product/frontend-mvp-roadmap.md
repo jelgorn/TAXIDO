@@ -1,5 +1,7 @@
 # TAXIDO 1.0 — Frontend architektúra, MVP a backlog
 
+**CUST-01:** nový Customer Android shell, map-first Home a kontextový panel sú implementované nad DS-01. Account/Profile/Route zostávajú označené legacy obrazovky. [Kontrakt a rozsah](../design/cust01-customer-shell.md), [nová evidencia](../design/cust01-evidence/README.md). Vizuálna zhoda **VISUAL_APPROVAL_PENDING**; nasleduje CUST-02. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+
 Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feature-inventory.md) a [API gap analýzy](frontend-api-gap-analysis.md). Toto je plán ďalšej práce; Issues, branche, commity ani PR sa teraz nevytvárajú.
 
 ## Aktualizácia 29. 10. 2026 — schválený nový UI/UX handoff
@@ -9,10 +11,9 @@ nový izolovaný C2/Lato contract a Button/Surface pre web a obe Android APK.
 [Architektúra](../design/ds01-token-architecture.md), [kontrakty](../design/ds01-component-contracts.md),
 [aktuálna evidencia](../design/ds01-evidence/README.md). Existujúce obrazovky a auth/booking/provider
 logika zostali nezmenené; nejde o ich facelift ani vizuálne schválenie.
-Nasleduje CUST-01 úplne nový Customer shell/Home. I25 stále TODO, D2B/D2-LIVE BLOCKED,
-KMP/iOS ON HOLD; 03/04 vizuálne podklady stále chýbajú.
+CUST-01 nahrádza Customer shell/Home; CUST-02 je ďalší rez. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
-**Posledná implementovaná Customer etapa je I24 (route/quote). I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
+**Posledná funkčná API etapa je I24 (route/quote), nový shell/Home prináša CUST-01. I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
 
 **Poradie pred I25:** DS-00 read-only audit aktuálneho webu/oboch Android app/API → DS-01 token contract → postupné WEB/CUST/DRV UI úpravy po malých testovaných rezoch → I25 Customer booking/idempotency/história a Android↔Android E2E až po zosúladení Customer obrazoviek s novým návrhom. Dizajnové úpravy neospravedlňujú nové backend CARD/scheduled/guest quote/tracking API. **D2B/D2-LIVE stále BLOCKED; iOS/KMP ON HOLD.**
 

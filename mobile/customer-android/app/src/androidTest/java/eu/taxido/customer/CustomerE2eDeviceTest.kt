@@ -48,15 +48,15 @@ class CustomerE2eDeviceTest {
     }
     private fun click(text: String) {
         compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText(text) and hasClickAction()).apply { if (text != "Profil") performScrollTo() }.performClick()
     }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).performScrollTo().performTextReplacement(value) }
     private fun restoredProfile() {
         compose.waitUntil(30000) {
-            compose.onAllNodesWithText("Vaše cestovanie").fetchSemanticsNodes().isNotEmpty() ||
+            compose.onAllNodesWithText("Vaša cesta začína tu").fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodesWithText("Zuzana Šťastná").fetchSemanticsNodes().isNotEmpty()
         }
-        if (compose.onAllNodesWithText("Vaše cestovanie").fetchSemanticsNodes().isNotEmpty()) click("Môj profil")
+        if (compose.onAllNodesWithText("Vaša cesta začína tu").fetchSemanticsNodes().isNotEmpty()) click("Profil")
         waitText("Zuzana Šťastná")
     }
     @Test fun registerDeliveredCodeLoginCreateUpdateAndPrepareRealProcessDeath() = runBlocking<Unit> {
@@ -67,11 +67,11 @@ class CustomerE2eDeviceTest {
         fill("Overovací kód", control(c, "/code").getString("code")); click("Overiť e-mail")
         waitText("E-mail bol overený. Teraz sa prihláste.")
         privacy.stage = "login"
-        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitText("Vaše cestovanie")
+        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         assertTrue(auth.state.value.identity!!.roles.any { it.name == "CUSTOMER" })
         control(c, "/assert-onboarding")
-        click("Doplniť profil"); waitText("Doplňte svoj profil")
+        click("Profil"); waitText("Doplňte svoj profil")
         privacy.stage = "profile-create"
         fill("Meno", "Žofia"); fill("Priezvisko", "Šťastná"); fill("Telefón", "+421900000023")
         click("Uložiť profil"); waitText("Profil bol uložený."); waitText("Žofia Šťastná")
@@ -99,14 +99,14 @@ class CustomerE2eDeviceTest {
         withTimeout(20000) { while (auth.state.value.status in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING)) delay(20) }
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         assertEquals(c.getString("email"), auth.state.value.identity!!.email)
-        waitText("Vaše cestovanie"); click("Môj profil"); waitText("Zuzana Šťastná")
+        waitText("Vaša cesta začína tu"); click("Profil"); waitText("Zuzana Šťastná")
         control(c, "/assert-restored")
         privacy.stage = "logout"
         click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         assertNull(androidSessionStore(context).load()); control(c, "/assert-logout")
         privacy.stage = "account-switch"
         fill("E-mail", c.getString("otherEmail")); fill("Heslo", c.getString("password")); click("Prihlásiť sa")
-        waitText("Vaše cestovanie"); click("Doplniť profil"); waitText("Doplňte svoj profil")
+        waitText("Vaša cesta začína tu"); click("Profil"); waitText("Doplňte svoj profil")
         assertTrue(compose.onAllNodesWithText("Zuzana", substring = true).fetchSemanticsNodes().isEmpty())
         assertEquals(c.getString("otherEmail"), auth.state.value.identity!!.email)
         click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")

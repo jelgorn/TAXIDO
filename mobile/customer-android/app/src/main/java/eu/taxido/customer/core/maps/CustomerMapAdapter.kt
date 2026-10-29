@@ -17,10 +17,14 @@ import kotlinx.coroutines.launch
 
 interface CustomerMapAdapter {
     val configured: Boolean
+    @Composable fun HomeViewport(modifier: Modifier = Modifier) {
+        Column(modifier) { Content(RouteDraft(), "pickup", {}, {}) }
+    }
     @Composable fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit)
 }
 
 class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAdapter {
+    @Composable override fun HomeViewport(modifier: Modifier) { CustomerHomeMapViewport(configured, modifier) }
     @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {
         var enabled by remember { mutableStateOf(false) }
         var loaded by remember { mutableStateOf(false) }

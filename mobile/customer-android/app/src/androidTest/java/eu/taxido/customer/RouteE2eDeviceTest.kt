@@ -38,7 +38,7 @@ class RouteE2eDeviceTest {
         } finally { connection.disconnect() }
     }
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
-    private fun click(text: String) { waitText(text); compose.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick() }
+    private fun click(text: String) { waitText(text); compose.onNode(hasText(text) and hasClickAction()).apply { if (text != "Profil") performScrollTo() }.performClick() }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).performScrollTo().performTextReplacement(value) }
     private fun coordinate(lat: String, lon: String) {
         if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
@@ -48,7 +48,7 @@ class RouteE2eDeviceTest {
     @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
         val config = fixture(); privacy.stage = "i24-login"
         waitText("Vitajte v TAXIDO"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
-        waitText("Vaše cestovanie"); click("Kam cestujete?"); waitText("NOT_CONFIGURED")
+        waitText("Vaša cesta začína tu"); click("Profil"); waitText("dočasné rozhranie"); click("Späť na úvod"); click("Kam cestujete?"); waitText("NOT_CONFIGURED")
         coordinate("91", "17.1"); waitText("Neplatné súradnice.")
         assertEquals(0, control(config, "/counts").getInt("posts"))
         coordinate("48.1", "17.1"); click("DROPOFF · Cieľ"); coordinate("48.2", "17.2")
@@ -64,6 +64,10 @@ class RouteE2eDeviceTest {
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
         privacy.stage = "i24-economy"; quote(); waitText("2.46 € s DPH"); control(config, "/assert-economy")
         val economy = model().state.value.quote!!.quoteId
+        click("Späť na úvod"); waitText("Vaša cesta začína tu")
+        click("Rozbaliť panel"); click("Zbaliť panel"); click("Profil"); click("Späť na úvod"); click("Kam cestujete?")
+        waitText("2.46 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
+        assertEquals(1, control(config, "/counts").getInt("posts"))
         click("Zmeniť kategóriu"); click("BUSINESS"); assertNull(model().state.value.quote)
         assertNull(model().state.value.draft.quoteReference); assertEquals(1, control(config, "/counts").getInt("posts"))
         click("Skontrolovať trasu a cenu"); quote(); waitText("4.92 € s DPH"); control(config, "/assert-business")
@@ -81,7 +85,7 @@ class RouteE2eDeviceTest {
         control(config, "/ok"); click("Upraviť body trasy"); click("PICKUP · Vyzdvihnutie"); coordinate("47.1", "17.1")
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote(); waitText("mimo schváleného pokrytia")
         privacy.stage = "i24-account-switch"; click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
-        fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Vaše cestovanie")
+        fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
         click("Kam cestujete?"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         coordinate("48.1", "17.1") // A new private draft must disappear on true process death.
         assertEquals(0, control(config, "/counts").getInt("bookings"))
@@ -90,7 +94,7 @@ class RouteE2eDeviceTest {
     @Test fun afterRealProcessDeathSessionRestoresButSensitiveDraftDoesNot() {
         val config = fixture(); privacy.stage = "i24-process-death"
         compose.waitUntil(30000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
-        waitText("Vaše cestovanie"); click("Kam cestujete?")
+        waitText("Vaša cesta začína tu"); click("Kam cestujete?")
         assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         val counts = control(config, "/counts"); assertEquals(0, counts.getInt("bookings")); assertEquals(6, counts.getInt("posts"))
         val result = JSONObject(File(context.noBackupFilesDir, "i24-stage-one.json").readText())

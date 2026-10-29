@@ -67,12 +67,12 @@ try {
     $driverBefore = (Adb @('shell','run-as','eu.taxido.mobile.debug','sh','-c',"'find no_backup -type f -exec sha256sum {} \;'")) -join "`n"
     Instrument 'registerDeliveredCodeLoginCreateUpdateAndPrepareRealProcessDeath' 'prepare.log'
     Adb @('shell','am','start','-W','-n','eu.taxido.customer.debug/eu.taxido.customer.app.MainActivity') | Out-Null
-    Wait-Screen 'Vaše cestovanie'
+    Wait-Screen 'Vaša cesta začína tu'
     $before = (Adb @('shell','run-as','eu.taxido.customer.debug','sha256sum','no_backup/customer-refresh.v1')) -join ''
     $pidBefore = ((Adb @('shell','pidof','eu.taxido.customer.debug')) -join '').Trim()
     Adb @('shell','am','force-stop','eu.taxido.customer.debug') | Out-Null
     Adb @('shell','am','start','-W','-n','eu.taxido.customer.debug/eu.taxido.customer.app.MainActivity') | Out-Null
-    Wait-Screen 'Vaše cestovanie'
+    Wait-Screen 'Vaša cesta začína tu'
     $pidAfter = ((Adb @('shell','pidof','eu.taxido.customer.debug')) -join '').Trim()
     $after = (Adb @('shell','run-as','eu.taxido.customer.debug','sha256sum','no_backup/customer-refresh.v1')) -join ''
     if (!$pidAfter -or $pidBefore -eq $pidAfter -or $before -eq $after) { throw 'Real process death / rotated credential gate failed' }
