@@ -2,6 +2,7 @@ package eu.taxido.customer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ internal class RouteDeviceApi : AuthApi {
     var identity = Identity(UUID.fromString("23e4567e-e89b-12d3-a456-426614174000"), "synthetic@example.test", setOf(Role.CUSTOMER))
     var posts = 0
     var loss = false
+    var failure: Failure? = null
     var ttl = 300L
     var delayMillis = 0L
     var sessionRejected = false
@@ -63,6 +65,7 @@ internal class RouteDeviceApi : AuthApi {
         check(path == "/api/v1/quotes" && method == "POST")
         posts++; kotlinx.coroutines.delay(delayMillis)
         if (loss) throw AuthException(Failure.NETWORK)
+        failure?.let { throw AuthException(it) }
         val input = Json.parseToJsonElement(requireNotNull(body)).jsonObject
         val route = buildJsonObject { for (name in listOf("pickup", "dropoff", "stops")) put(name, input.getValue(name)) }
         val now = Instant.now()
@@ -72,4 +75,10 @@ internal class RouteDeviceApi : AuthApi {
         "breakdown":{"entryFeeNet":0,"fixedFeeNet":0,"timeChargeNet":0,"surchargeNet":0,"perKmNetUsed":1,"outsideRateApplied":false,"distanceChargeNet":2,"minimumAdjustmentNet":0,"vatPercent":23,"netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
         "createdAt":"$now","expiresAt":"${now.plusSeconds(ttl)}"}"""
     }
+}
+
+/** Header/footer are pinned when room permits; short windows use a scrollable full panel. */
+internal fun SemanticsNodeInteraction.scrollToVisible(): SemanticsNodeInteraction {
+    if (!isDisplayed()) performScrollTo()
+    return this
 }

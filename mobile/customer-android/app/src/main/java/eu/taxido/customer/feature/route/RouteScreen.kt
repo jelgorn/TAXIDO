@@ -1,24 +1,29 @@
 package eu.taxido.customer.feature.route
 
 import android.Manifest
+import android.text.Html
+import android.text.method.LinkMovementMethod
+import android.widget.TextView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
-import android.widget.TextView
-import android.text.Html
-import android.text.method.LinkMovementMethod
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -27,125 +32,97 @@ import eu.taxido.customer.BuildConfig
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.ui.Notice
-import eu.taxido.customer.core.ui.Title
-import java.math.RoundingMode
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import eu.taxido.customer.core.ui.design.*
 
+/** Activity-owned model; this host owns only presentation and input lifecycle. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, back: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val search by model.search.state.collectAsStateWithLifecycle()
-    if (state.epoch != session.epoch || session.status != SessionStatus.AUTHENTICATED) {
-        Notice("Overujeme zákaznícku reláciu…")
-        return
-    }
     val lifecycle = LocalLifecycleOwner.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     DisposableEffect(lifecycle, model) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancelInput() }
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer); model.cancelInput() }
     }
-    var permissionEpoch by remember { mutableLongStateOf(-1L) }
+    var permissionRequest by remember { mutableStateOf<LocationPermissionRequest?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-        if (model.state.value.epoch == permissionEpoch) {
-            if (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true || permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) model.locate()
-            else model.permissionDenied()
+        permissionRequest?.let { request ->
+            model.locationPermissionResult(request, permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true || permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true)
+        }
+        permissionRequest = null
+    }
+    if (state.epoch != session.epoch || session.status != SessionStatus.AUTHENTICATED) {
+        RouteStatusPanel("Overujeme zákaznícku reláciu…")
+        return
+    }
+    fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelInput() }
+    fun goBack() {
+        when {
+            state.searching || state.locating -> closeInput()
+            state.previousStep() != null -> model.step(requireNotNull(state.previousStep()))
+            else -> back()
         }
     }
-    TextButton(back) { Text("Späť na úvod") }
-    Title(when (state.step) { 1 -> "Kam cestujete?"; 2 -> "Kategória vozidla"; else -> "Cena a rekapitulácia" })
-    Text("Krok ${state.step} z 3 · Návrh jazdy", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    state.message?.let { Notice(it) }
+    val imeVisible = WindowInsets.isImeVisible
+    BackHandler(!imeVisible) { goBack() }
     var remove by remember { mutableStateOf<String?>(null) }
-    remove?.let { id -> AlertDialog(onDismissRequest = { remove = null }, title = { Text("Odstrániť zastávku?") },
-        text = { Text("Ostatné body zostanú zachované. Pôvodná cenová ponuka sa zruší.") },
-        confirmButton = { TextButton({ model.remove(id); remove = null }) { Text("Odstrániť") } },
-        dismissButton = { TextButton({ remove = null }) { Text("Ponechať") } }) }
-    if (state.step == 1) {
-        state.draft.entries().forEach { entry ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton({ model.target(entry.id) }, Modifier.fillMaxWidth().semantics { selected = entry.id == state.target }) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(entry.title, style = MaterialTheme.typography.labelLarge)
-                        Text(entry.point?.label ?: "Vyberte miesto", style = MaterialTheme.typography.bodyLarge)
-                        entry.point?.coordinates?.let { Text("${it.latitude.toPlainString()}, ${it.longitude.toPlainString()}", style = MaterialTheme.typography.bodySmall) }
-                    }
+    remove?.let { id ->
+        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Odstrániť zastávku?") },
+            text = { Text("Ostatné body zostanú zachované. Pôvodná cenová ponuka sa zruší.") },
+            confirmButton = { TaxidoButton("Odstrániť", { model.remove(id); remove = null }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
+            dismissButton = { TaxidoButton("Ponechať", { remove = null }, variant = TaxidoButtonVariant.TEXT) })
+    }
+    CustomerRouteLayout(state, imeVisible,
+        mapContent = { modifier -> map.RouteViewport(state.draft, state.target, model::target, model::point, modifier) },
+        back = ::goBack, home = { closeInput(); back() },
+        primary = {
+            when {
+                state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
+                state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(), enabled = !state.locating)
+                state.step == 2 -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
+                else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
+                    { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
+            }
+        }) {
+        state.message?.let { RouteStatusPanel(it, warning = true) }
+        when {
+            state.searching -> AddressPicker(search, model.search::query, { model.suggestion(it) }, model.search.googleAttribution)
+            state.step == 1 -> {
+                RoutePointsEditor(state, model::target, model::add, { remove = it }, model::move)
+                RouteAttributions(state.draft)
+                val entry = state.draft.entries().first { it.id == state.target }
+                Text("Upravujete: ${entry.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                TaxidoButton("Vyhľadať / zmeniť adresu", model::openSearch, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
+                TaxidoButton("Použiť moju polohu", {
+                    permissionRequest = model.locationPermissionRequest()
+                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT, enabled = !state.locating)
+                if (state.locating) {
+                    RouteStatusPanel("Získavame jednu aktuálnu polohu…")
+                    TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)
                 }
-                val index = state.draft.stops.indexOfFirst { it.id == entry.id }
-                if (index >= 0) {
-                    // Vertical controls remain reachable at 200% font and in a narrow viewport.
-                    TextButton({ model.move(entry.id, -1) }, enabled = index > 0) { Text("Vyššie: VIA ${index + 1}") }
-                    TextButton({ model.move(entry.id, 1) }, enabled = index < state.draft.stops.lastIndex) { Text("Nižšie: VIA ${index + 1}") }
-                    TextButton({ remove = entry.id }) { Text("Odstrániť: VIA ${index + 1}") }
-                }
-                HorizontalDivider()
+                Text("Vyhľadajte adresu alebo potvrďte aktívny bod kliknutím na mapu. Mapa zobrazuje body, priebeh cesty overí server.", style = MaterialTheme.typography.bodyMedium)
+                if (BuildConfig.DEBUG) DiagnosticCoordinates(state.target, model)
+            }
+            state.step == 2 -> {
+                Text("Voľba slúži na výpočet ceny. Nepotvrdzuje dostupnosť auta ani vodiča.", style = MaterialTheme.typography.bodyMedium)
+                VehicleCategorySelector(state.draft.vehicleCategory, model::category)
+                TaxidoButton("Upraviť body trasy", { model.step(1) }, variant = TaxidoButtonVariant.TEXT)
+            }
+            else -> {
+                QuoteReview(state, { model.price(it) }, { model.step(2) }, { model.step(1) })
+                RouteAttributions(state.draft)
             }
         }
-        RouteAttributions(state.draft)
-        TextButton(model::add, enabled = state.draft.stops.size < 8) { Text("Pridať zastávku (${state.draft.stops.size}/8)") }
-        val entry = state.draft.entries().first { it.id == state.target }
-        Text("Upravujete: ${entry.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        if (state.searching) {
-            OutlinedTextField(search.query, model.search::query, Modifier.fillMaxWidth(), label = { Text("Adresa alebo miesto") }, singleLine = true)
-            if (search.busy) { CircularProgressIndicator(); Notice("Overujeme miesto…") }
-            search.message?.let { Notice(it) }
-            search.suggestions.forEach { suggestion -> TextButton({ model.suggestion(suggestion) }, Modifier.fillMaxWidth(), enabled = !search.busy) { Text(suggestion.label) } }
-            // Required attribution when predictions are displayed without a visible Google map.
-            if (search.suggestions.isNotEmpty() && model.search.googleAttribution) GoogleAttribution()
-            TextButton(model::cancelInput) { Text("Zrušiť vyhľadávanie") }
-        } else {
-            OutlinedButton(model::openSearch, Modifier.fillMaxWidth()) { Text("Vyhľadať / zmeniť adresu") }
-            TextButton({ permissionEpoch = state.epoch; permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) }, enabled = !state.locating) { Text("Použiť moju polohu") }
-            if (state.locating) {
-                Notice("Získavame jednu aktuálnu polohu…")
-                TextButton(model::cancelInput) { Text("Zrušiť získanie polohy") }
-            }
-            map.Content(state.draft, state.target, model::target, model::point)
-            if (BuildConfig.DEBUG) DiagnosticCoordinates(state.target, model)
-        }
-        Button({ model.step(2) }, Modifier.fillMaxWidth(), enabled = !state.searching && !state.locating) { Text("Pokračovať ku kategórii") }
-    } else if (state.step == 2) {
-        Text("Voľba slúži na výpočet ceny. Nepotvrdzuje dostupnosť auta ani vodiča.")
-        VehicleCategory.entries.forEach { value ->
-            OutlinedButton({ model.category(value) }, Modifier.fillMaxWidth().semantics { selected = value == state.draft.vehicleCategory }) {
-                Text((if (value == state.draft.vehicleCategory) "Vybrané · " else "") + value.name)
-            }
-        }
-        Button({ model.step(3) }, Modifier.fillMaxWidth()) { Text("Skontrolovať trasu a cenu") }
-        TextButton({ model.step(1) }) { Text("Upraviť body trasy") }
-    } else {
-        state.draft.entries().forEach { entry -> Text("${entry.title}: ${entry.point?.label}") }
-        RouteAttributions(state.draft)
-        Text("Kategória: ${state.draft.vehicleCategory.name}")
-        Text("Cenu, cestnú vzdialenosť a čas vypočíta server podľa platnej tarify. Výpočet spustíte potvrdením.")
-        if (state.busy) { CircularProgressIndicator(); Notice("Server overuje trasu a cenu…") }
-        Button({ model.price() }, Modifier.fillMaxWidth(), enabled = !state.busy) {
-            Text(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny")
-        }
-        if (state.quote == null && state.knownQuoteId != null) {
-            TextButton({ model.price(state.knownQuoteId) }, enabled = !state.busy) { Text("Obnoviť známu ponuku") }
-        }
-        state.quote?.let { quote ->
-            if (state.expired) Notice("Cenová ponuka už neplatí. Vyžiadajte novú cenu.")
-            else {
-                Text("${quote.grossTotal.setScale(2).toPlainString()} € s DPH", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                Text("Cestná vzdialenosť: ${quote.distanceMeters.movePointLeft(3).stripTrailingZeros().toPlainString()} km")
-                Text("Čas jazdy: ${quote.durationSeconds.divide(60.toBigDecimal(), 1, RoundingMode.HALF_UP).toPlainString()} min")
-                Text("Bez DPH: ${quote.netTotal.toPlainString()} € · DPH ${quote.vatPercent.toPlainString()} %: ${quote.vatTotal.toPlainString()} €")
-                Text("Platí do: ${DateTimeFormatter.ofPattern("d. M. yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(quote.expiresAt)}")
-                TextButton({ model.price(quote.quoteId) }, enabled = !state.busy) { Text("Overiť existujúcu ponuku") }
-            }
-        }
-        Text("Čas jazdy nie je čas príjazdu vodiča. Jazda ešte nie je objednaná. Objednávanie zatiaľ nie je dostupné.")
-        TextButton({ model.step(2) }) { Text("Zmeniť kategóriu") }
-        TextButton({ model.step(1) }) { Text("Upraviť body trasy") }
     }
 }
-
 @Composable
-private fun GoogleAttribution() {
+internal fun GoogleAttribution() {
     Text("Google Maps", maxLines = 1, fontSize = 14.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp,
         color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color.White else Color(0xFF1F1F1F), modifier = Modifier.padding(vertical = 8.dp))
 }

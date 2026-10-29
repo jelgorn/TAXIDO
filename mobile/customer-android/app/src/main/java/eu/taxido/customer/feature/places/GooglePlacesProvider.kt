@@ -29,6 +29,7 @@ class GooglePlacesProvider(private val context: Context, private val key: String
         Places.createClient(context)
     }
     override suspend fun predictions(query: String, session: PlaceSession): List<PlaceSuggestion> {
+        if (!configured) throw PlaceException(PlaceFailure.NOT_CONFIGURED)
         val cancellation = CancellationTokenSource()
         val request = FindAutocompletePredictionsRequest.builder().setQuery(query).setCountries("SK")
             // Slovakia search envelope, not an assertion of backend approved coverage.
@@ -39,6 +40,7 @@ class GooglePlacesProvider(private val context: Context, private val key: String
         }
     }
     override suspend fun details(suggestion: PlaceSuggestion, session: PlaceSession): RoutePoint {
+        if (!configured) throw PlaceException(PlaceFailure.NOT_CONFIGURED)
         val cancellation = CancellationTokenSource()
         val request = FetchPlaceRequest.builder(suggestion.id, listOf(Place.Field.ID, Place.Field.LOCATION))
             .setSessionToken((session as Session).token).setCancellationToken(cancellation.token).build()

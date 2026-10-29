@@ -33,7 +33,7 @@ fun CustomerAppShell(
                     BackHandler(visibleNavigation.destination != CustomerDestination.HOME) { shell.back() }
                     when (visibleNavigation.destination) {
                         CustomerDestination.HOME -> home()
-                        CustomerDestination.ROUTE -> LegacyPresentation("Trasa", logout = logout, content = route)
+                        CustomerDestination.ROUTE -> route()
                         CustomerDestination.PROFILE -> LegacyPresentation("Profil", { shell.open(CustomerDestination.HOME) }, logout, profile)
                     }
                 } else CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }

@@ -1,6 +1,7 @@
 package eu.taxido.customer
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -62,7 +63,7 @@ class CustomerShellDeviceTest {
                         forget = { session.value = SessionState(SessionStatus.ANONYMOUS, epoch = 12) },
                         home = { HomeScreen(GoogleCustomerMapAdapter(false), navigation.sheet, shell::sheet,
                             { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) }) },
-                        route = { TextButton({ shell.open(CustomerDestination.HOME) }) { Text("Späť na úvod") }; var text by remember { mutableStateOf("") }; Text("Súkromná testovacia trasa"); OutlinedTextField(text, { text = it }, label = { Text("Testovacia adresa") }) },
+                        route = { Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) { TextButton({ shell.open(CustomerDestination.HOME) }) { Text("Späť na úvod") }; var text by remember { mutableStateOf("") }; Text("Súkromná testovacia trasa"); OutlinedTextField(text, { text = it }, label = { Text("Testovacia adresa") }) } },
                         profile = { Text("Súkromný testovací profil") }, account = { Text("Vitajte v TAXIDO") })
                 }
             }

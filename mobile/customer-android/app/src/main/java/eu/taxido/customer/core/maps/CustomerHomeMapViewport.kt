@@ -34,12 +34,14 @@ internal fun CustomerHomeMapViewport(configured: Boolean, modifier: Modifier) {
             }
         } else BoxWithConstraints {
             val lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
-            val compactThreshold = TaxidoDimensions.touchMin + with(LocalDensity.current) { lineHeight.toDp() }
+            // The full fallback includes a heading, wrapped explanation and padding, not just one line.
+            val compactThreshold = TaxidoDimensions.touchMin * 4 + with(LocalDensity.current) { lineHeight.toDp() }
             if (maxHeight < compactThreshold) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = TaxidoSpacing.base, vertical = TaxidoSpacing.xs), verticalArrangement = Arrangement.Center) {
                     Text(when { !configured -> "NOT_CONFIGURED"; failed -> "Mapa nedostupná"; else -> "Google mapa" },
-                        style = MaterialTheme.typography.bodyMedium)
+                        style = MaterialTheme.typography.bodySmall)
+                    if (configured && !enabled) TaxidoButton("Zobraziť Google mapu", { enabled = true }, variant = TaxidoButtonVariant.SECONDARY)
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg),
                 verticalArrangement = Arrangement.Center) {

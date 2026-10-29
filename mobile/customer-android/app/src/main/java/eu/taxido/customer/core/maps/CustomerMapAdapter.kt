@@ -6,6 +6,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import eu.taxido.customer.core.ui.design.*
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -21,11 +25,17 @@ interface CustomerMapAdapter {
         Column(modifier) { Content(RouteDraft(), "pickup", {}, {}) }
     }
     @Composable fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit)
+    @Composable fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
+        Column(modifier.verticalScroll(rememberScrollState())) { Content(draft, target, select, point) }
+    }
 }
 
 class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAdapter {
     @Composable override fun HomeViewport(modifier: Modifier) { CustomerHomeMapViewport(configured, modifier) }
     @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {
+        RouteViewport(draft, target, select, point, Modifier.fillMaxWidth().height(220.dp))
+    }
+    @Composable override fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         var enabled by remember { mutableStateOf(false) }
         var loaded by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
@@ -38,14 +48,21 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             camera.move(if (positions.size == 1) CameraUpdateFactory.newLatLngZoom(positions.first(), 15f)
                 else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(), 64))
         }
+        Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt) {
+        Column(Modifier.fillMaxSize()) {
         when {
-            !configured -> Text("NOT_CONFIGURED · Google mapa nie je nastavená.")
-            !enabled -> TextButton({ enabled = true }) { Text("Zobraziť Google mapu") }
-            failed -> Text("Mapa sa nenačítala. Pokračujte vyhľadaním adresy alebo sa vráťte do formulára.")
+            !configured || !enabled || failed -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.base), verticalArrangement = Arrangement.Center) {
+                Text(when {
+                    !configured -> "NOT_CONFIGURED · Google mapa nie je nastavená."
+                    failed -> "Mapa sa nenačítala. Pokračujte vyhľadaním adresy."
+                    else -> "Body trasy môžete potvrdiť aj na mape."
+                })
+                if (configured && !enabled) TaxidoButton("Zobraziť Google mapu", { enabled = true }, variant = TaxidoButtonVariant.SECONDARY)
+            }
             else -> {
                 LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
                 LaunchedEffect(loaded, draft.revision) { if (loaded) fit() }
-                GoogleMap(Modifier.fillMaxWidth().height(220.dp), cameraPositionState = camera,
+                GoogleMap(Modifier.fillMaxWidth().weight(1f), cameraPositionState = camera,
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape")) } }) {
@@ -64,6 +81,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 }
             }
         }
-        Text("Mapa ukazuje body a poradie. Cestnú vzdialenosť a čas overí server pri výpočte ceny; priebeh cesty sa tu nezobrazuje.")
+        }
+        }
     }
 }

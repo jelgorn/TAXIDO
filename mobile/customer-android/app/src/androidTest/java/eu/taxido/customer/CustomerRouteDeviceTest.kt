@@ -1,0 +1,169 @@
+package eu.taxido.customer
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.viewModelScope
+import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.maps.*
+import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
+import eu.taxido.customer.feature.route.*
+import eu.taxido.customer.feature.quote.QuoteRepository
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** Production route composition, synthetic providers, offline capture; no FLAG_SECURE change. */
+class CustomerRouteDeviceTest {
+    @get:Rule val compose = createComposeRule()
+    private lateinit var model: RouteViewModel
+    private lateinit var auth: AuthRepository
+    private lateinit var view: android.view.View
+    private var home = mutableStateOf(false)
+    private val dark = mutableStateOf(false)
+    private val font = mutableFloatStateOf(1f)
+    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = GoogleCustomerMapAdapter(false)) {
+        auth = AuthRepository(api, RouteTestStore())
+        runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
+        model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider())
+        compose.setContent {
+            val density = LocalDensity.current
+            val host = LocalView.current
+            SideEffect { view = host }
+            CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
+                TaxidoDesignTheme(dark.value) {
+                    Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+                        if (!home.value) RouteScreen(model, map) { home.value = true }
+                        else eu.taxido.customer.core.ui.design.TaxidoButton("Znovu otvoriť trasu", { home.value = false })
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10000) { model.state.value.epoch == auth.state.value.epoch }
+    }
+    private fun click(label: String) {
+        val node = compose.onNode(hasText(label) and hasClickAction())
+        if (label !in listOf("Späť", "Späť na úvod", "Znovu otvoriť trasu")) node.scrollToVisible()
+        node.performClick(); compose.waitForIdle()
+    }
+    private fun capture(name: String) {
+        if (!home.value && !model.state.value.searching) {
+            compose.onNodeWithText(model.state.value.stepTitle()).scrollToVisible()
+            if (model.state.value.step == 1) compose.onNodeWithText(model.state.value.draft.entries().first { it.id == model.state.value.target }.title).performScrollTo()
+            if (model.state.value.step == 2) compose.onNodeWithText(model.state.value.draft.vehicleCategory.name).scrollToVisible()
+        }
+        compose.waitForIdle()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = context.resources.configuration
+        java.io.File(context.noBackupFilesDir, "cust02-${config.screenWidthDp}x${config.screenHeightDp}-$name.png").outputStream().use {
+            val bitmap = if (name.contains("ime")) InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                else compose.onRoot().captureToImage().asAndroidBitmap()
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+    @Test fun routeStatesAndQuoteMatrix() {
+        val api = RouteDeviceApi(); open(api)
+        capture("empty-google-not-configured")
+        for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+            compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
+            compose.onNodeWithText("Pokračovať ku kategórii").scrollToVisible().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            capture("empty-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
+        }
+        compose.runOnIdle { dark.value = false; font.floatValue = 1f }
+        compose.runOnIdle { model.point(syntheticPoint()) }; capture("pickup-selected")
+        compose.runOnIdle { model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")) }; capture("dropoff-selected")
+        compose.runOnIdle { model.add(); model.point(syntheticPoint("48.15", "17.15")) }; capture("via")
+        click("Pokračovať ku kategórii"); click("BUSINESS"); capture("category-selected")
+        click("Skontrolovať trasu a cenu"); assertEquals(0, api.posts)
+        click("Potvrdiť výpočet ceny"); compose.waitUntil(10000) { model.state.value.quote != null }
+        for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+            compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
+            compose.onNodeWithText("Vyžiadať novú cenu").scrollToVisible().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithText("2.46 € s DPH").scrollToVisible().assertIsDisplayed()
+            capture("quote-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
+        }
+        compose.runOnIdle { font.floatValue = 1f; dark.value = false }
+        click("Späť na úvod"); click("Znovu otvoriť trasu"); assertEquals(1, api.posts); assertNotNull(model.state.value.quote)
+        click("Späť"); assertEquals(2, model.state.value.step); click("Späť"); assertEquals(1, model.state.value.step)
+        assertNotNull(model.state.value.draft.pickup); assertEquals(1, api.posts)
+        model.viewModelScope.cancel()
+    }
+    @Test fun expiryUnavailableAndResponseLossAreTruthful() {
+        val api = RouteDeviceApi(); api.ttl = 1; open(api)
+        compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(3) }
+        click("Potvrdiť výpočet ceny"); compose.waitUntil(10000) { model.state.value.expired }
+        compose.onNodeWithText("Cenová ponuka už neplatí. Vyžiadajte novú cenu.").scrollToVisible().assertIsDisplayed(); capture("quote-expired")
+        api.loss = true; click("Vyžiadať novú cenu")
+        compose.waitUntil(10000) { model.state.value.quoteFailure != null }
+        compose.onNodeWithText("Výsledok výpočtu nie je potvrdený.", substring = true).scrollToVisible().assertIsDisplayed(); capture("quote-response-loss")
+        assertEquals(2, api.posts); assertNull(model.state.value.quote)
+        api.loss = false; api.failure = eu.taxido.customer.core.network.Failure.UNAVAILABLE
+        click("Vyžiadať novú cenu"); compose.waitUntil(10000) { !model.state.value.busy }
+        compose.onNodeWithText("Cenová ponuka nie je dostupná.").scrollToVisible().assertIsDisplayed(); capture("quote-unavailable")
+        assertEquals(3, api.posts); assertNull(model.state.value.quote)
+        // Existing protocol validation is exercised by the original I24 suite and JVM parser tests.
+        model.viewModelScope.cancel()
+    }
+    @Test fun addressFocusImeBackAndSheetGesture() {
+        open(map = FakeMapProvider())
+        compose.runOnIdle { font.floatValue = 2f }
+        click("Rozbaliť panel trasy"); compose.onNodeWithText("Zbaliť panel trasy").assertExists()
+        compose.onNodeWithText("Zbaliť panel trasy").scrollToVisible().performTouchInput { swipeDown() }
+        compose.onNodeWithText("Rozbaliť panel trasy").assertExists()
+        click("Vyhľadať / zmeniť adresu")
+        compose.onNode(hasSetTextAction()).scrollToVisible().performTextInput("synthetic")
+        compose.waitUntil(10000) { model.search.state.value.suggestions.isNotEmpty() }
+        compose.waitUntil(5000) {
+            val insets = ViewCompat.getRootWindowInsets(view)
+            insets?.isVisible(WindowInsetsCompat.Type.ime()) == true &&
+                insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom + 48 * view.resources.displayMetrics.density
+        }
+        capture("address-search-ime")
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertIsDisplayed()
+        Espresso.pressBack()
+        compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
+        assertFalse(home.value); assertTrue(model.state.value.searching)
+        click("Syntetická adresa · test adapter")
+        assertNotNull(model.state.value.draft.pickup); assertFalse(model.state.value.searching)
+        click("Vyhľadať / zmeniť adresu"); click("Zrušiť vyhľadávanie")
+        assertFalse(model.state.value.searching); assertTrue(model.search.state.value.suggestions.isEmpty())
+        model.viewModelScope.cancel()
+    }
+    @Test fun deniedLocationAndEightStableStopsHaveTextRecoveryAtLargeFont() {
+        open()
+        click("Použiť moju polohu")
+        compose.waitUntil(10000) { model.state.value.message?.contains("nepovolili") == true }
+        assertNull(model.state.value.draft.pickup)
+        compose.runOnIdle {
+            font.floatValue = 2f
+            model.point(RoutePoint(syntheticPoint().coordinates, "Syntetická dlhá adresa vyzdvihnutia, Žltučká ulica 123, Bratislava, Slovensko"))
+            model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2"))
+            repeat(8) { model.add() }
+        }
+        val ids = model.state.value.draft.stops.map { it.id }
+        compose.onNodeWithText("Pridať zastávku (8/8)").scrollToVisible().assertIsNotEnabled()
+        click("Vyššie: VIA 8")
+        assertEquals(ids.last(), model.state.value.draft.stops[6].id)
+        click("Odstrániť: VIA 7"); compose.onNodeWithText("Ponechať").performClick()
+        assertEquals(8, model.state.value.draft.stops.size)
+        click("Odstrániť: VIA 7"); compose.onNodeWithText("Odstrániť").performClick()
+        assertEquals(ids.dropLast(1), model.state.value.draft.stops.map { it.id })
+        assertEquals("pickup", model.state.value.target)
+        compose.onNodeWithText("Späť na úvod").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        capture("long-address-font200-via-recovery")
+        model.viewModelScope.cancel()
+    }
+}

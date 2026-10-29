@@ -6,6 +6,7 @@ import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.location.*
 import eu.taxido.customer.core.network.AuthException
+import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.feature.places.*
 import eu.taxido.customer.feature.quote.*
 import java.time.Instant
@@ -16,7 +17,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String = "pickup", val step: Int = 1,
     val searching: Boolean = false, val locating: Boolean = false, val busy: Boolean = false,
-    val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1)
+    val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1,
+    val quoteFailure: Failure? = null, val quoteFailureCode: String? = null)
+
+data class LocationPermissionRequest(val epoch: Long, val target: String, val generation: Long)
 
 class RouteViewModel(private val auth: AuthRepository, private val quotes: QuoteRepository,
     places: PlaceSearchProvider, private val location: CustomerLocationProvider,
@@ -54,7 +58,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     private fun change(draft: RouteDraft) {
         if (draft == mutable.value.draft) return
         generation++; quoteJob?.cancel(); expiryJob?.cancel(); cancelInput()
-        mutable.value = mutable.value.copy(draft = draft, quote = null, knownQuoteId = null, expired = false, busy = false, message = null)
+        mutable.value = mutable.value.copy(draft = draft, quote = null, knownQuoteId = null, expired = false, busy = false, message = null, quoteFailure = null, quoteFailureCode = null)
     }
     fun target(id: String) {
         if (mutable.value.draft.entries().none { it.id == id }) return
@@ -86,6 +90,16 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         search.select(value) { if (mutable.value.target == target && mutable.value.epoch == epoch) point(it) }
     }
     fun permissionDenied() { mutable.value = mutable.value.copy(message = "Prístup k polohe ste nepovolili. Vyhľadajte adresu alebo použite mapu.") }
+    fun locationPermissionRequest(): LocationPermissionRequest {
+        cancelInput()
+        return LocationPermissionRequest(mutable.value.epoch, mutable.value.target, locationGeneration)
+    }
+    fun locationPermissionResult(request: LocationPermissionRequest, granted: Boolean) {
+        val current = mutable.value
+        if (request.epoch != current.epoch || request.target != current.target || request.generation != locationGeneration ||
+            auth.state.value.epoch != request.epoch || auth.state.value.status != SessionStatus.AUTHENTICATED) return
+        if (granted) locate() else permissionDenied()
+    }
     fun locate() {
         cancelInput()
         val ticket = ++locationGeneration; val epoch = mutable.value.epoch; val target = mutable.value.target
@@ -118,7 +132,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         if (existing != null && current.knownQuoteId != existing) return
         val ticket = ++generation; val revision = current.draft.revision; val account = session.identity?.accountId
         expiryJob?.cancel()
-        mutable.value = current.copy(busy = true, quote = null, knownQuoteId = existing, expired = false, message = null, draft = current.draft.copy(quoteReference = null))
+        mutable.value = current.copy(busy = true, quote = null, knownQuoteId = existing, expired = false, message = null, quoteFailure = null, quoteFailureCode = null, draft = current.draft.copy(quoteReference = null))
         quoteJob = viewModelScope.launch {
             fun current() = generation == ticket && mutable.value.draft.revision == revision &&
                 auth.state.value.epoch == current.epoch && owner == account
@@ -133,7 +147,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
                     if (current()) mutable.value = mutable.value.copy(expired = true, draft = mutable.value.draft.copy(quoteReference = null))
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: AuthException) { if (current()) mutable.value = mutable.value.copy(busy = false, message = error.quoteMessage()) }
+            catch (error: AuthException) { if (current()) mutable.value = mutable.value.copy(busy = false, message = error.quoteMessage(), quoteFailure = error.failure, quoteFailureCode = error.code) }
         }
     }
 }

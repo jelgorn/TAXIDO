@@ -38,8 +38,8 @@ class RouteE2eDeviceTest {
         } finally { connection.disconnect() }
     }
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
-    private fun click(text: String) { waitText(text); compose.onNode(hasText(text) and hasClickAction()).apply { if (text != "Profil") performScrollTo() }.performClick() }
-    private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).performScrollTo().performTextReplacement(value) }
+    private fun click(text: String) { waitText(text); compose.onNode(hasText(text) and hasClickAction()).scrollToVisible().performClick() }
+    private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(value) }
     private fun coordinate(lat: String, lon: String) {
         if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
         fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon); click("Potvrdiť testovací bod")
@@ -84,7 +84,7 @@ class RouteE2eDeviceTest {
         privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vyžiadať novú cenu"); waitText("Cestnú trasu teraz nemožno overiť.")
         control(config, "/ok"); click("Upraviť body trasy"); click("PICKUP · Vyzdvihnutie"); coordinate("47.1", "17.1")
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote(); waitText("mimo schváleného pokrytia")
-        privacy.stage = "i24-account-switch"; click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Profil"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
         click("Kam cestujete?"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         coordinate("48.1", "17.1") // A new private draft must disappear on true process death.

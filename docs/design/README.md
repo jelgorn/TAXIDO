@@ -1,12 +1,12 @@
 # TAXIDO — schválený UI/UX smer a implementačné pravidlá
 
-**CUST-01:** nový Customer Android shell, map-first Home a kontextový panel sú implementované nad DS-01. Account/Profile/Route zostávajú označené legacy obrazovky. [Kontrakt a rozsah](cust01-customer-shell.md), [nová evidencia](cust01-evidence/README.md). Vizuálna zhoda **VISUAL_APPROVAL_PENDING**; nasleduje CUST-02. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-02:** Customer Android má novú map-first Route/AddressPicker/kategóriu/server quote prezentáciu nad CUST-01 a DS-01. Generický RouteScreen aj jeho LegacyPresentation boli nahradené; Account/Profile zostávajú dočasné. [Architektúra](cust02-route-experience.md), [komponenty](cust02-component-map.md), [referenčné porovnanie](cust02-reference-comparison.md), [aktuálne gates](cust02-evidence/README.md). **VISUAL_APPROVAL_PENDING**, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Aktualizácia:** 29. 10. 2026 · **Zdroj:** používateľom dodaný `TAXIDO-05-Developer-Handoff-Pack.zip` (blueprint v1.0 a `design-tokens.reference.json`).
 **Stav:** nový produktový/UI smer schválený na používanie pri ďalšom vývoji; **nie** vyhlásenie, že existujúci web/Android runtime už používa nový design system.
 **Dôležité:** ZIP obsahuje implementačný blueprint a referenčné tokeny, ale **nie HTML/PNG vizuálne prototypy** 03M/03N/03O a 04A–04C, na ktoré blueprint odkazuje. CUST-01 dodatočne našlo 03M/04B2/04C v inom Downloads archíve; pozri novú provenienciu. Samostatný 04A a finálne schválenie kompozície ostávajú otvorené. Originálny blueprint a JSON sú od DS-01 importované bez obsahových úprav; oba SHA-256 presne zodpovedajú zadaniu. [Pôvod, tokenová architektúra a odchýlky](ds01-token-architecture.md).
 
-**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 teraz nahrádza shell/Home; ďalší je CUST-02, I25 stále TODO.
+**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 nahrádza shell/Home a CUST-02 Route/category/quote; I25 stále TODO.
 
 ## ZÁVÄZNÉ SPRESNENIE OD VLASTNÍKA (29. 10. 2026): kompletne NOVÉ UI/UX
 

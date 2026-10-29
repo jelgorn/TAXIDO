@@ -1,6 +1,6 @@
 # TAXIDO 1.0 — Frontend architektúra, MVP a backlog
 
-**CUST-01:** nový Customer Android shell, map-first Home a kontextový panel sú implementované nad DS-01. Account/Profile/Route zostávajú označené legacy obrazovky. [Kontrakt a rozsah](../design/cust01-customer-shell.md), [nová evidencia](../design/cust01-evidence/README.md). Vizuálna zhoda **VISUAL_APPROVAL_PENDING**; nasleduje CUST-02. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-02:** Customer Android má novú map-first Route/AddressPicker/kategóriu/server quote prezentáciu nad CUST-01 a DS-01. Generický RouteScreen aj jeho LegacyPresentation boli nahradené; Account/Profile zostávajú dočasné. [Architektúra](../design/cust02-route-experience.md), [komponenty](../design/cust02-component-map.md), [referenčné porovnanie](../design/cust02-reference-comparison.md), [aktuálne gates](../design/cust02-evidence/README.md). **VISUAL_APPROVAL_PENDING**, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 Dátum: 25. 10. 2026. Rozhodnutia vychádzajú z [legacy inventára](legacy-feature-inventory.md) a [API gap analýzy](frontend-api-gap-analysis.md). Toto je plán ďalšej práce; Issues, branche, commity ani PR sa teraz nevytvárajú.
 
@@ -11,7 +11,7 @@ nový izolovaný C2/Lato contract a Button/Surface pre web a obe Android APK.
 [Architektúra](../design/ds01-token-architecture.md), [kontrakty](../design/ds01-component-contracts.md),
 [aktuálna evidencia](../design/ds01-evidence/README.md). Existujúce obrazovky a auth/booking/provider
 logika zostali nezmenené; nejde o ich facelift ani vizuálne schválenie.
-CUST-01 nahrádza Customer shell/Home; CUST-02 je ďalší rez. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+CUST-01 nahrádza Customer shell/Home; CUST-02 nahrádza Route/category/quote. Ďalší rez je CUST-03/I25 a Account/Profile UI. 03M/04B2/04C boli dodatočne nájdené v Downloads ZIP, originálny 04A stále chýba. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Posledná funkčná API etapa je I24 (route/quote), nový shell/Home prináša CUST-01. I25 NIE JE IMPLEMENTOVANÁ.** Používateľ schválil nový produktový vizuálny smer (Lato, C2 `#664B68`, map-first Customer/Driver, krokový web Variant A). Implementačné pravidlá sú v [docs/design/README.md](../design/README.md); dodaný ZIP obsahuje blueprint a referenčné tokeny, nie všetky odkazované HTML/PNG návrhy.
 

@@ -1,6 +1,6 @@
 # TAXIDO — Android-first produktová architektúra a produktový plán
 
-**CUST-01:** nový Customer Android shell, map-first Home a kontextový panel sú implementované nad DS-01. Account/Profile/Route zostávajú označené legacy obrazovky. [Kontrakt a rozsah](../design/cust01-customer-shell.md), [nová evidencia](../design/cust01-evidence/README.md). Vizuálna zhoda **VISUAL_APPROVAL_PENDING**; nasleduje CUST-02. I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-02:** Customer Android má novú map-first Route/AddressPicker/kategóriu/server quote prezentáciu nad CUST-01 a DS-01. Generický RouteScreen aj jeho LegacyPresentation boli nahradené; Account/Profile zostávajú dočasné. [Architektúra](../design/cust02-route-experience.md), [komponenty](../design/cust02-component-map.md), [referenčné porovnanie](../design/cust02-reference-comparison.md), [aktuálne gates](../design/cust02-evidence/README.md). **VISUAL_APPROVAL_PENDING**, CUST-03/I25 TODO, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Rozhodnutie:** 27. 10. 2026, **zmena priority 28. 10. 2026:** dokončiť obe Android aplikácie a ich produkčne relevantné gates **pred** začatím KMP/iOS. Tento dokument rozlišuje implementované Android moduly vrátane I23 Customer foundation a I24 route/quote a zatiaľ plánované KMP a iOS. Implementácia I22 na `dev`: `8bbe6884db9aa189c5b269f1c0a80444be11d2d8`.
 

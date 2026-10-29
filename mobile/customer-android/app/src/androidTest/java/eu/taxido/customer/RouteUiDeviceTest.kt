@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.viewModelScope
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.maps.*
-import eu.taxido.customer.core.ui.CustomerTheme
+import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
 import eu.taxido.customer.feature.quote.*
 import eu.taxido.customer.feature.route.*
 import kotlinx.coroutines.*
@@ -34,14 +34,14 @@ class RouteUiDeviceTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
-                CustomerTheme(dark) { Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { RouteScreen(model, map) {} }
+                TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) {
+                    RouteScreen(model, map) {}
                 } }
             }
         }
         compose.waitUntil(10000) { model.state.value.epoch == auth.state.value.epoch }
     }
-    private fun click(text: String) { compose.onNodeWithText(text, substring = false).performScrollTo().performClick() }
+    private fun click(text: String) { compose.onNodeWithText(text, substring = false).scrollToVisible().performClick() }
     private fun snapshot(name: String) {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.noBackupFilesDir, name).outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -49,7 +49,9 @@ class RouteUiDeviceTest {
     private fun ready() {
         click("Test mapa: potvrdiť bod")
         click("DROPOFF · Cieľ"); click("Test mapa: potvrdiť bod")
-        click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
+        click("Pokračovať ku kategórii")
+        assertEquals("Route primary action must advance a valid draft", 2, model.state.value.step)
+        click("Skontrolovať trasu a cenu")
     }
     @Test fun routeMapTargetViaReorderRemovalAndCategory() {
         open()
@@ -93,15 +95,15 @@ class RouteUiDeviceTest {
     }
     @Test fun disabledGoogleDark200PercentFontAndValidationRemainAccessible() {
         open(map = GoogleCustomerMapAdapter(false), dark = true, font = 2f)
-        compose.onNodeWithText("NOT_CONFIGURED · Google mapa nie je nastavená.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("NOT_CONFIGURED · Google mapa nie je nastavená.").scrollToVisible().assertIsDisplayed()
         snapshot("i24-route-dark200.png")
         click("Pokračovať ku kategórii")
-        compose.onNodeWithText("Vyberte a potvrďte všetky body trasy.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Vyberte a potvrďte všetky body trasy.").scrollToVisible().assertIsDisplayed()
         click("Diagnostika / test súradníc")
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).performScrollTo().performTextInput("91")
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).performScrollTo().performTextInput("17")
+        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).scrollToVisible().performTextInput("91")
+        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).scrollToVisible().performTextInput("17")
         click("Potvrdiť testovací bod")
-        compose.onNodeWithText("Neplatné súradnice.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Neplatné súradnice.", substring = true).scrollToVisible().assertIsDisplayed()
         assertNull(model.state.value.draft.pickup); model.viewModelScope.cancel()
     }
     @Test fun sessionTimeoutClearsQuoteAndSensitiveDraft() {
