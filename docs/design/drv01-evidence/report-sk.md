@@ -1,4 +1,4 @@
-> **Aktualizácia po schválenej fixture oprave:** Backend32 a Driver153 JVM/build/lint PASS, produkčné APK nezmenené. Rerun I22 sa zastavil na produkčnej navigácii ešte pred novým fixture krokom; commit/push neprebehli. [Dôkaz](fixture-correction-results.json).
+> **Finálny Git checkpoint:** I22 zostáva OPEN / INCONCLUSIVE. Pôvodný výsledok 6 PASS / 1 FAIL je zachovaný; následná diagnostika 35/35 PASS a 10/10 gest nie je dôkaz opravy. Bez potvrdenej produkčnej chyby a bez implementovanej opravy. [Release gate a issue #16](i22-touch-checkpoint.md).
 
 # DRV-01 — záverečný technický prehľad
 
@@ -78,7 +78,7 @@ Fyzický TalkBack, Switch Access a OEM: **PHYSICAL_OEM_NOT_RUN**. **VISUAL_APPRO
 Debug/release/test APK a lint PASS, 0 chýb/3 pôvodné warnings. Ďalších 7 I22 prepare + 1 focused recovery PASS.
 **Pôvodný rozšírený I22 contact scenár NIE JE PASS:** [dôkaz precondition](i22-extended-results.json).
 Žiada GPS pri aktívnej jazde, čo správne blokuje už baseline MD02 guard. Používateľ opravu test-only HTTP poradia povolil a tá bola vykonaná so zachovaním assertions a autorizovaného lifecycle.
-Nový rerun zlyhal už v prepare kroku: po akcii na otvorenie jazdy owner zostal OFFERS. Produkčná oprava sa podľa pokynu nevykonala.
+Nový rerun zlyhal už v prepare kroku: diagnostická kópia DriverShift.ui hlásila OFFERS; nejde o autoritatívny odpočet Compose destinácie. Produkčná oprava sa podľa pokynu nevykonala.
 
 ## N. Cross-app regresia
 
@@ -103,8 +103,7 @@ D2B/D2-LIVE a live provider gates zostávajú BLOCKED.
 
 ## Q. Git a dodanie
 
-Implementácia je pripravená na review v existujúcom pracovnom strome. Commit/push a finálny celkový technický verdikt
-čakajú na vyriešenie produkčného prechodu OFFERS → ACTIVE, na ktorom sa práca podľa pokynu zastavila. Aktuálny commit sa nesmie zamieňať za nový DRV-01 SHA.
+Používateľ 2026-10-30 schválil Git checkpoint s otvoreným rizikom. Implementácia je dodaná na dev; presné SHA a vzdialený stav určuje Git história. I22 sa nepovažuje za vyriešené. Podmienky opätovného otvorenia a predprodukčné kontroly sú v [I22 zázname](i22-touch-checkpoint.md). Úplný TECHNICAL_PASS ani VISUAL_PASS sa nevyhlasuje.
 
 ## Explicitné odpovede
 
