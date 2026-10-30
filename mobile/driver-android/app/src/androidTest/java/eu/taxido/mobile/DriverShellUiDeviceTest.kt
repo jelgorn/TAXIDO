@@ -133,7 +133,11 @@ class DriverShellUiDeviceTest {
         compose.setContent { TaxidoDesignTheme {
             DriverAppShell(destination, ready(), { destination = it }, { backs++; destination = DriverDestination.HOME },
                 home = { Text("Domov test"); repeat(40) { Text("Domov riadok $it") } }, profile = { Text("Profil test") },
-                operations = { Text("Prevádzka test") }, legacy = { Text("Existujúce funkcie"); repeat(40) { Text("Jazda riadok $it") } })
+                operations = { Text("Prevádzka test") }, legacy = { Text("Existujúca obnova") }, activeRide = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Existujúce funkcie"); repeat(40) { Text("Jazda riadok $it") }
+                    }
+                })
         } }
         compose.onNodeWithText("Domov riadok 39").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Menu").performClick()

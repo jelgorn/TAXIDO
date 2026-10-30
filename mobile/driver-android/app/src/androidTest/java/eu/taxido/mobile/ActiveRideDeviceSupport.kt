@@ -110,7 +110,12 @@ abstract class ActiveRideDeviceSupport {
         waitText("Referencia ponuky: $id")
     }
     protected fun pendingStore() = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
-    protected fun current(id: String, status: String) { waitText("Aktuálna jazda: $id"); waitText("Fáza jazdy: $status", true) }
+    protected fun current(id: String, status: String) {
+        val phase = eu.taxido.mobile.feature.ride.ridePhase(eu.taxido.mobile.feature.ride.RideStatus.valueOf(status))
+        compose.waitUntil(25000) {
+            compose.onAllNodes(hasTestTag("active-ride-$id") and hasStateDescription(phase)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
     protected fun consent() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)

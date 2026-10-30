@@ -134,10 +134,10 @@ class ShiftDeviceTest {
         until { !shift.state.value.active }; assertFalse(shift.location.state.value.consent)
         privacy.stage = "md02-active-ride"
         click("Zobraziť aktívnu jazdu")
-        click("Potvrdiť príchod"); click("Potvrdiť ARRIVE", false)
-        click("Začať jazdu"); click("Potvrdiť START", false)
-        click("Dokončiť jazdu"); click("Potvrdiť COMPLETE", false)
-        text("Server potvrdil COMPLETED"); control(c, "/shift/completed"); delay(2000)
+        click("Potvrdiť príchod"); click("Áno, potvrdiť príchod", false)
+        click("Začať jazdu"); click("Áno, začať jazdu", false)
+        click("Dokončiť jazdu"); click("Áno, dokončiť jazdu", false)
+        text("Dokončenie potvrdil server."); control(c, "/shift/completed"); delay(2000)
         assertFalse(shift.state.value.active); assertFalse(shift.location.state.value.consent)
         privacy.stage = "md02-doze-battery-saver"
         start()

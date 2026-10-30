@@ -72,7 +72,8 @@ class NavigationUiDeviceTest {
         compose.onNodeWithText("Navigovať k zákazníkovi").performScrollTo().performClick()
         compose.runOnIdle { fake.arrival!!(0) }
         compose.onNodeWithText("Navigačný stav: ARRIVED_AT_WAYPOINT").assertExists()
-        for (label in listOf("Potvrdiť ARRIVE", "Potvrdiť START", "Potvrdiť COMPLETE")) compose.onNodeWithText(label).assertDoesNotExist()
+        for (label in listOf("Áno, potvrdiť príchod", "Áno, začať jazdu", "Áno, dokončiť jazdu",
+            "Potvrdiť príchod", "Začať jazdu", "Dokončiť jazdu")) compose.onNodeWithText(label).assertDoesNotExist()
         compose.onNodeWithText("Zastaviť navigáciu a späť").performScrollTo().performClick()
         compose.runOnIdle { assertNull(owner!!.state.value.plan); assertEquals(1, fake.requests) }
     }

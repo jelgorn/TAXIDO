@@ -20,12 +20,12 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         click("Aktívna jazda"); current(next, "ASSIGNED")
         absent("Dokončená jazda: $original", true); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "drv01_explicit_original_replay"
-        click("Výslovne zopakovať pôvodný príkaz"); click("Zopakovať COMPLETE", false)
+        click("Overiť pôvodný príkaz"); click("Výslovne zopakovať pôvodný príkaz"); click("Zopakovať COMPLETE", false); click("Aktívna jazda")
         waitText("Dokončená jazda: $original", true); assertNull(pendingStore().load()); current(next, "ASSIGNED")
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
-        action("Potvrdiť príchod", "Potvrdiť ARRIVE"); current(next, "ARRIVED")
-        action("Začať jazdu", "Potvrdiť START"); current(next, "IN_PROGRESS")
-        action("Dokončiť jazdu", "Potvrdiť COMPLETE"); waitText("Dokončená jazda: $next", true)
+        action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(next, "ARRIVED")
+        action("Začať jazdu", "Áno, začať jazdu"); current(next, "IN_PROGRESS")
+        action("Dokončiť jazdu", "Áno, dokončiť jazdu"); waitText("Dokončená jazda: $next", true)
         waitText("Server nevrátil aktívnu jazdu.", true); absent("Synthetic I22B"); control(c, "/assert-next-completed")
     }
 
@@ -36,13 +36,13 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         val pending = pendingStore().load()!!; assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)
         click("Aktívna jazda"); current(next, "ASSIGNED"); absent("Dokončená jazda: $original", true); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "explicit_original_a_replay"
-        click("Výslovne zopakovať pôvodný príkaz"); click("Zopakovať COMPLETE", false)
+        click("Overiť pôvodný príkaz"); click("Výslovne zopakovať pôvodný príkaz"); click("Zopakovať COMPLETE", false); click("Aktívna jazda")
         waitText("Dokončená jazda: $original", true); assertNull(pendingStore().load()); current(next, "ASSIGNED")
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
         privacy.stage = "b_lifecycle_works"
-        action("Potvrdiť príchod", "Potvrdiť ARRIVE"); current(next, "ARRIVED")
-        action("Začať jazdu", "Potvrdiť START"); current(next, "IN_PROGRESS")
-        action("Dokončiť jazdu", "Potvrdiť COMPLETE"); waitText("Dokončená jazda: $next", true)
+        action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(next, "ARRIVED")
+        action("Začať jazdu", "Áno, začať jazdu"); current(next, "IN_PROGRESS")
+        action("Dokončiť jazdu", "Áno, dokončiť jazdu"); waitText("Dokončená jazda: $next", true)
         waitText("Server nevrátil aktívnu jazdu.", true); absent("Synthetic I22B"); control(c, "/assert-next-completed")
         privacy.stage = "fresh_contact_ownership"; consent()
         val contactRide = accept(c, "/book-contact")
@@ -50,7 +50,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         waitText("Synthetic I22A"); control(c, "/check-ownership")
         privacy.stage = "suspended_read_without_contact"; control(c, "/suspend")
         click("Obnoviť údaje"); current(contactRide, "ASSIGNED")
-        waitText("Vodičský profil je pozastavený.", true); absent("Synthetic I22A"); absent("+421900000021")
+        waitText("Vodičský profil je pozastavený", true); absent("Synthetic I22A"); absent("+421900000021")
         control(c, "/approve"); click("Obnoviť údaje"); waitText("Synthetic I22A")
         // Hold an actual A contact response, cancel that owner, then accept a new D via another legitimate driver session.
         privacy.stage = "hold_actual_old_contact"

@@ -180,6 +180,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         DriverOffersScreen(state, model::refresh, model::selectOffer, model::page, model::prepare,
             model::confirm, model::cancelDecision, { navigate(DriverDestination.RECOVERY) },
             { navigate(DriverDestination.ACTIVE_RIDE) })
+    }, activeRide = {
+        ActiveRideScreen(state, model::prepareRide, model::confirmRide, model::cancelRideDecision,
+            { navigationOpen = true }, model::refresh, { navigate(DriverDestination.RECOVERY) })
     })
     if (navigationOpen && navigation != null && activity != null) {
         val navState by navigation.state.collectAsStateWithLifecycle()

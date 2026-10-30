@@ -1,0 +1,29 @@
+{
+  "contactOwnershipHttp": "PASS",
+  "driverAndVehicleCapacityFreeBeforeReplacement": "PASS",
+  "customerAutomaticOfferAndroidFullLifecycleHistory": "PASS",
+  "explicitCompleteAReplayPreservesActiveB": "PASS",
+  "realStartResponseLossAfterCommit": "PASS",
+  "realCompleteResponseLossAfterCommitAndActive404": "PASS",
+  "contactRideAuthorizedLifecycleAndCapacityReleasedBeforeGps": "PASS",
+  "newBLifecycleAndHistory": "PASS",
+  "androidPlatformGpsAndRealUpload": "PASS",
+  "adminAbortRevokesActiveContact": "PASS",
+  "oldContactResponseReleasedAfterReplacement": "PASS",
+  "suspendedReadWithoutContactOrLifecycle": "PASS",
+  "androidContactRemovalAndCorrelation": "PASS",
+  "actualAccountSwitch": "PASS",
+  "status": "PASS",
+  "prepareTests": 10,
+  "recoveryTests": 1,
+  "processReplaced": true,
+  "permissionRevoke": true,
+  "ciphertextPreserved": true,
+  "bootstrapMutationReplay": false,
+  "piiLogScan": "PASS",
+  "ciphertextSha256": "cdd707a020c7286cc5ec88b0da2dfe575701bc9e1bf9b4324c98579e10f46c38",
+  "apkSha256": {
+    "debug/app-debug.apk": "b6b74f1a4b21f4e667942a3605dc170fe39ec874aed14d5d4c2f3405b0ca79fd",
+    "androidTest/debug/app-debug-androidTest.apk": "5a9e3e6981cdc936b28d401c5079348d490f7a7b5f5b0856c5d183be7235a061"
+  }
+}

@@ -96,11 +96,11 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         waitText("Navigačný stav: ARRIVED_AT_WAYPOINT"); control(c, "/mn01/assigned")
         val delayedArrival = fake.arrival!!
         click("Zastaviť navigáciu a späť")
-        action("Potvrdiť príchod", "Potvrdiť ARRIVE"); current(booking, "ARRIVED"); control(c, "/mn01/arrived")
+        action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(booking, "ARRIVED"); control(c, "/mn01/arrived")
         assertNull(fake.plan)
         click("Otvoriť navigáciu"); waitText("Čaká sa na začatie jazdy.", true)
         click("Zastaviť navigáciu a späť")
-        action("Začať jazdu", "Potvrdiť START"); current(booking, "IN_PROGRESS")
+        action("Začať jazdu", "Áno, začať jazdu"); current(booking, "IN_PROGRESS")
         click("Otvoriť navigáciu"); click("Navigovať do cieľa"); waitText("Navigačný stav: GUIDING")
         assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
         instrumentation.runOnMainSync { delayedArrival(0); fake.arrival!!(1) }
@@ -121,8 +121,8 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
             waitText("DRIVER ·", true); assertNull(fake.plan); assertEquals(2, fake.requests)
         }
         click("Aktívna jazda"); current(booking, "IN_PROGRESS")
-        action("Dokončiť jazdu", "Potvrdiť COMPLETE")
-        waitText("Server potvrdil COMPLETED"); control(c, "/mn01/completed")
+        action("Dokončiť jazdu", "Áno, dokončiť jazdu")
+        waitText("Dokončenie potvrdil server."); control(c, "/mn01/completed")
         assertNull(fake.plan)
         val late = fake.routeCallback!!
         auth.logout()

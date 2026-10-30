@@ -17,7 +17,7 @@ import eu.taxido.mobile.feature.driver.*
 fun DriverAppShell(destination: DriverDestination, state: DriverState, onNavigate: (DriverDestination) -> Unit,
     onBack: () -> Unit, home: @Composable () -> Unit, profile: @Composable () -> Unit,
     operations: @Composable () -> Unit, legacy: @Composable () -> Unit,
-    offers: @Composable () -> Unit = legacy) {
+    offers: @Composable () -> Unit = legacy, activeRide: @Composable () -> Unit = legacy) {
     var menu by remember { mutableStateOf(false) }
     BackHandler(enabled = destination != DriverDestination.HOME && state.decision == null && state.rideDecision == null) {
         if (!state.busy) onBack()
@@ -46,8 +46,10 @@ fun DriverAppShell(destination: DriverDestination, state: DriverState, onNavigat
                 enabled = !state.busy, variant = TaxidoButtonVariant.TEXT)
             // Each destination owns its scroll viewport; the Activity has no scrolling container.
             key(destination) {
-            if (destination == DriverDestination.OFFERS) {
-                Column(Modifier.weight(1f).fillMaxWidth()) { offers() }
+            if (destination == DriverDestination.OFFERS || destination == DriverDestination.ACTIVE_RIDE) {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    if (destination == DriverDestination.OFFERS) offers() else activeRide()
+                }
             } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(TaxidoSpacing.base), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {

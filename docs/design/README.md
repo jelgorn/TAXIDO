@@ -1,3 +1,5 @@
+> **DRV-02B:** nová Active Ride prezentácia ASSIGNED/ARRIVED/IN_PROGRESS, explicitné potvrdenia a serverové receipts nad zachovaným I22. [Implementácia](drv02b-driver-active-ride.md), [porovnanie referencií](drv02b-reference-comparison.md), [aktuálne gates](drv02b-evidence/README.md). **VISUAL_APPROVAL_PENDING**, Issue #16 OPEN / INCONCLUSIVE; DRV-02C nezačaté.
+
 > **DRV-01:** nový Driver Android shell, Login a stavový Home na DS-01/C2/Lato; serverová presence, GPS/FGS a pôvodné ponuky/I22/MN01 zachované. [Shell](drv01-driver-shell.md), [Home](drv01-driver-home.md), [mapová hranica](drv01-map-sdk-boundary.md), [aktuálne testy a screenshoty](drv01-evidence/README.md). DRV-02 prezentácia čaká; **VISUAL_APPROVAL_PENDING**, **LIVE_GOOGLE_BLOCKED**, D2B/D2-LIVE BLOCKED, fyzický TalkBack/OEM NOT RUN.
 
 > **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.

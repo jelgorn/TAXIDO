@@ -1,0 +1,47 @@
+{
+  "baseline": "d3782cff3fc6f3c77792f11d8a7834ac533e04a7",
+  "driverDebugSha256": "b6b74f1a4b21f4e667942a3605dc170fe39ec874aed14d5d4c2f3405b0ca79fd",
+  "build": "PASS",
+  "jvm": {
+    "passed": 167,
+    "failed": 0,
+    "skipped": 0
+  },
+  "focusedBackend": {
+    "passed": 322,
+    "failed": 0,
+    "skipped": 0
+  },
+  "deviceMatrixAndRetained": {
+    "passed": 47,
+    "failed": 0,
+    "skipped": 0
+  },
+  "i22": {
+    "preparePassed": 10,
+    "fullRecoveryPassed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "processReplaced": true,
+    "ciphertextPreserved": true,
+    "bootstrapMutationReplay": false
+  },
+  "crossApp": {
+    "ACCEPT": {
+      "customerTestsPassed": 2,
+      "driverTestsPassed": 1
+    },
+    "CANCEL": {
+      "customerTestsPassed": 2,
+      "driverTestsPassed": 1
+    },
+    "sameFinalApks": true
+  },
+  "screenshots": 330,
+  "visualApproval": "PENDING",
+  "issue16": "OPEN_INCONCLUSIVE",
+  "drv02c": "NOT_STARTED",
+  "fullMavenWebRegression": "NOT_RUN",
+  "physicalAccessibilityOemOtherApiLevels": "NOT_RUN",
+  "liveProviderSignedProductionD2B_D2Live": "BLOCKED"
+}

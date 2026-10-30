@@ -1,0 +1,46 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "gates": [
+    {
+      "gate": "active-ride-768x1600",
+      "tests": 8,
+      "status": "PASS"
+    },
+    {
+      "gate": "native-dialog-font200-768x1600",
+      "tests": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": "active-ride-720x1600",
+      "tests": 8,
+      "status": "PASS"
+    },
+    {
+      "gate": "native-dialog-font200-720x1600",
+      "tests": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": "active-ride-1600x768",
+      "tests": 8,
+      "status": "PASS"
+    },
+    {
+      "gate": "native-dialog-font200-1600x768",
+      "tests": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": "shell-security-operations",
+      "tests": 20,
+      "status": "PASS"
+    }
+  ],
+  "totalTests": 47,
+  "screenshots": 330,
+  "physicalTalkBack": "NOT_RUN",
+  "physicalOem": "NOT_RUN",
+  "liveGoogle": "BLOCKED"
+}

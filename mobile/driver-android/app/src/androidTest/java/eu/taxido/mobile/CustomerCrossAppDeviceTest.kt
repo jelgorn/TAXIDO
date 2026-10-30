@@ -69,11 +69,11 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         val app = context.applicationContext as TaxidoApplication
         assertFalse(app.currentShift!!.state.value.active)
         privacy.stage = "i25-c-driver-arrive"
-        action("Potvrdiť príchod", "Potvrdiť ARRIVE"); current(booking, "ARRIVED"); observed(c, "ARRIVED")
+        action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(booking, "ARRIVED"); observed(c, "ARRIVED")
         privacy.stage = "i25-c-driver-start"
-        action("Začať jazdu", "Potvrdiť START"); current(booking, "IN_PROGRESS"); observed(c, "IN_PROGRESS")
+        action("Začať jazdu", "Áno, začať jazdu"); current(booking, "IN_PROGRESS"); observed(c, "IN_PROGRESS")
         privacy.stage = "i25-c-driver-complete"
-        action("Dokončiť jazdu", "Potvrdiť COMPLETE"); waitText("Server potvrdil COMPLETED"); observed(c, "COMPLETED")
+        action("Dokončiť jazdu", "Áno, dokončiť jazdu"); waitText("Dokončenie potvrdil server."); observed(c, "COMPLETED")
         control(c, "/c/assert-main")
         awaitState(c) { it.getBoolean("history") }
         privacy.stage = "i25-c-driver-race-shift"
@@ -90,9 +90,9 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             waitText("Server potvrdil ASSIGNED"); click("Zobraziť aktívnu jazdu"); current(raceBooking, "ASSIGNED")
             // Let Customer verify the race result before releasing its real reservation through Driver UI.
             awaitState(c) { it.optBoolean("raceCustomerObserved", false) }
-            action("Potvrdiť príchod", "Potvrdiť ARRIVE"); current(raceBooking, "ARRIVED")
-            action("Začať jazdu", "Potvrdiť START"); current(raceBooking, "IN_PROGRESS")
-            action("Dokončiť jazdu", "Potvrdiť COMPLETE"); waitText("Server potvrdil COMPLETED")
+            action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(raceBooking, "ARRIVED")
+            action("Začať jazdu", "Áno, začať jazdu"); current(raceBooking, "IN_PROGRESS")
+            action("Dokončiť jazdu", "Áno, dokončiť jazdu"); waitText("Dokončenie potvrdil server.")
         }
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText("{\"status\":\"PASS\",\"realDriverUiAcceptArriveStartComplete\":true,\"realMd02Gps\":true,\"localPushContract\":true,\"realAndroidCancelAcceptRace\":true,\"googleInitialized\":false}")
     }

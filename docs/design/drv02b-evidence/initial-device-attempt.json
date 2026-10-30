@@ -1,0 +1,24 @@
+{
+  "status": "FAIL",
+  "tests": 8,
+  "passed": 7,
+  "failed": 1,
+  "test": "pendingCompleteRetryIsExplicitAndNamesOriginalA",
+  "cause": "New identity assertion matched the pending panel and the native retry dialog; selector was scoped to dialog. All command/count/original-booking assertions remain.",
+  "productionChange": false,
+  "retryClicksOrTimeoutIncreases": false,
+  "secondAttempt": {
+    "activeRideMatrix": {
+      "tests": 24,
+      "passed": 24,
+      "failed": 0
+    },
+    "retainedShell": {
+      "tests": 20,
+      "passed": 19,
+      "failed": 1
+    },
+    "cause": "Shell synthetic fixture still supplied legacy content without scroll. It now supplies the new ACTIVE_RIDE slot with its own scrolling content. Back/no-mutation assertions preserved.",
+    "productionRegression": false
+  }
+}
