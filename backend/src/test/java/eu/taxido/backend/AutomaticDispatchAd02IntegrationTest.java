@@ -84,7 +84,7 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(26);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(27);
         complete(far,booking);
     }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {

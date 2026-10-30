@@ -61,6 +61,7 @@ class DriverLocationIntegrationTest {
                 """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP);
         registry.add("taxido.identity.web.development-http",()->true);registry.add("taxido.drivers.location.cleanup-enabled",()->false);
+        registry.add("taxido.identity.delivery-enabled",()->false);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.offers.ttl",()->"PT2M");
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("taxido.pricing.routing.provider",()->"GOOGLE");registry.add("taxido.pricing.google-routes.endpoint",ROUTING::endpoint);

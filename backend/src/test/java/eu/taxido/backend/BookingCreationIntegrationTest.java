@@ -89,7 +89,7 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -278,7 +278,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("26");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("27");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }

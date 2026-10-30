@@ -52,6 +52,15 @@ public class IdentityAccountAccess {
         return new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An active customer account is required.");
     }
 
+    /** Internal provenance for ride GPS; never exposes a credential. */
+    public UUID currentSessionId() {
+        requireAuthenticatedAccount();
+        return ((AuthenticatedIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal()).sessionId();
+    }
+    public boolean activeDriverSession(UUID accountId,UUID sessionId) {
+        return identities.isActiveDriver(accountId) && identities.hasActiveSession(accountId,sessionId,clock.instant());
+    }
+
     public boolean isActiveDriver(UUID accountId) { return identities.isActiveDriver(accountId); }
 
     /** Device routing follows the refresh family, not the short-lived access token. */

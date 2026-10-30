@@ -90,7 +90,7 @@ class DriverOnboardingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("6").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
         bootstrapDatabase=new LoopbackTestDatabase(POSTGRES.getHost(),POSTGRES.getMappedPort(5432));
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -571,7 +571,7 @@ class DriverOnboardingIntegrationTest {
         onboard(customer); createVehicle("BA123AB");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("26");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("27");
         for(String table:List.of("identity_role_grant_audit","driver_administration_audit","vehicle_administration_audit")) {
             assertThat(count(table)).isEqualTo(1);
             for(String sql:List.of("UPDATE taxido."+table+" SET id=id","DELETE FROM taxido."+table,

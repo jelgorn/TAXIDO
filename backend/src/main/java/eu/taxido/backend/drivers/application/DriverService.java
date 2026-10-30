@@ -194,6 +194,11 @@ public class DriverService {
         UUID actor=accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
         return drivers.findByAccountId(actor).filter(d->d.approval()==Driver.Approval.APPROVED).map(Driver::id);
     }
+    /** Accepted ride privacy gate: today's approval/role and the sample's live source session. */
+    public boolean authorizedRideLocationSource(UUID driverId,UUID sessionId) {
+        return drivers.findById(driverId).filter(d->d.approval()==Driver.Approval.APPROVED)
+                .filter(d->accounts.activeDriverSession(d.accountId(),sessionId)).isPresent();
+    }
     /** Trusted detached context. Online/eligible never means unoccupied ride capacity. */
     public DispatchCandidate dispatchCandidate(UUID id) {
         var found=drivers.findById(id);

@@ -260,6 +260,11 @@ public class BookingService {
     }
     public List<DispatchBookingSnapshot> dispatchQueue(java.time.Instant afterAt,UUID after,int limit) {return repository.dispatchQueue(afterAt,after,limit);}
     public Optional<DispatchBookingSnapshot> dispatchRead(UUID id) {return repository.dispatchRead(id);}
+    /** Narrow tracking reads never hydrate historical contact, price or stops. */
+    public Optional<String> ownRideTrackingStatus(UUID id) {return repository.ownRideTrackingStatus(id,customers.currentAccountId());}
+    /** Caller holds the driver Account; Booking remains the sole lifecycle owner. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Optional<String> lockRideTrackingStatus(UUID id) {return repository.lockRideTrackingStatus(id);}
     /** Live CUSTOMER ownership and active-state boundary; never loads the contact for a customer assignment read. */
     public Optional<String> ownFulfillmentStatus(UUID id) {return repository.ownActiveStatus(id,customers.currentAccountId());}
     /** Existing immutable ASSIGN receipt; caller must separately prove the ACTIVE accepted reservation in Dispatch. */
