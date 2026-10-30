@@ -120,6 +120,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val id = mutable.value.selectedId
             val detail = id?.let { repository.offer(it) }
             current(expected)
+            shift?.observeActive(profile, active)
             rideGeneration++
             navigation?.reconcile(ride?.takeIf { profile?.approvalStatus == Approval.APPROVED && it.status != RideStatus.ARRIVED }
                 ?.let { navigationPlan(it) })
@@ -132,7 +133,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 decision = mutable.value.decision?.takeIf { it.offer.offerId == detail?.offerId && detail.actionable },
                 ride = ride, rideFresh = readingRide && contactFailure == null, contact = contact, contactFailure = contactFailure,
                 rideDecision = mutable.value.rideDecision?.takeIf { it.ride == ride && contactFailure == null })
-            if (profile?.online != true || profile.approvalStatus != Approval.APPROVED) location.stopConsent()
+            if (profile?.approvalStatus != Approval.APPROVED || (profile.online != true && shift?.purpose != TrackingPurpose.ACTIVE_RIDE)) location.stopConsent()
             configureLocation()
             null
         } catch (error: AuthException) {
@@ -281,7 +282,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private suspend fun applyResult(result: CommandResult) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
-        if (result.accepted != null || result.active != null || result.ride != null) shift?.stop(ShiftStatus.ACTIVE_RIDE)
+        if (result.completion != null || ((result.accepted != null || result.active != null || result.ride != null) && shift?.purpose != TrackingPurpose.ACTIVE_RIDE))
+            shift?.stop(ShiftStatus.ACTIVE_RIDE)
+        if (result.ride != null || result.active != null) shift?.observeActive(mutable.value.profile, result.ride?.summary() ?: result.active)
         mutable.value = mutable.value.copy(pending = result.pending, accepted = result.accepted ?: mutable.value.accepted,
             declined = result.declined ?: mutable.value.declined, profile = result.profile ?: mutable.value.profile,
             active = result.ride?.summary() ?: result.active ?: mutable.value.active, failure = result.failure, fresh = false, detail = null, decision = null,

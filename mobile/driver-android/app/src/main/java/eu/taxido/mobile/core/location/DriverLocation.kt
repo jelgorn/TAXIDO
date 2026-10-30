@@ -8,6 +8,8 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class LocationSample(val latitude: Double, val longitude: Double, val accuracyMeters: Double,
     val observedAt: Instant, val elapsedRealtimeNanos: Long) {
@@ -54,7 +56,23 @@ class LocationValidation {
 
 /** One session-bound upload pipeline shared by UI/FGS. No persisted consent or sample history. */
 class DriverLocationOwner(private val source: ForegroundLocationSource, private val clock: LocationClock,
-    private val repository: DriverRepository, private val scope: CoroutineScope, private val canUpload: () -> Boolean = { true }) {
+    private val repository: DriverRepository, private val scope: CoroutineScope, private val canUpload: () -> Boolean = { true },
+    private val pipeline: Mutex = Mutex()) {
+    var purpose: TrackingPurpose? = null
+        private set
+    val counters = TrackingCounters()
+    private val ride = RideTrackingCore(repository, clock, counters, ::close)
+    val rideState = ride.state
+    internal fun activateRide(driver: UUID, booking: UUID, allowed: () -> Boolean) {
+        close()
+        purpose = TrackingPurpose.ACTIVE_RIDE
+        ride.prepare(driver, booking)
+        job = scope.launch { pipeline.withLock {
+            counters.activations++
+            try { ride.run(source, allowed) } finally { counters.deactivations++ }
+        } }
+    }
+    internal fun reconcileRide(driver: UUID?, booking: UUID?, approved: Boolean) = ride.reconcile(driver, booking, approved)
     private val mutable = MutableStateFlow(LocationState())
     val state = mutable.asStateFlow()
     private val validation = LocationValidation() // Throttle survives foreground/configuration transitions.
@@ -66,6 +84,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var failures = 0
     private var retryAfter = 0L
     fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {
+        if (purpose == TrackingPurpose.ACTIVE_RIDE) { if (!granted) close(); return }
         val changed = foreground != visible || readyDriver != driver || permission != granted || mutable.value.approximate != approximate
         foreground = visible; readyDriver = driver; permission = granted
         mutable.value = mutable.value.copy(approximate = approximate)
@@ -75,6 +94,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         } else if (changed) restart()
     }
     fun consent(enabled: Boolean) {
+        if (purpose == TrackingPurpose.ACTIVE_RIDE) { if (!enabled) close(); return }
         if (mutable.value.consent == enabled) return
         mutable.value = mutable.value.copy(consent = enabled, receipt = null,
             status = if (enabled && !permission) LocationStatus.WAITING_PERMISSION else LocationStatus.OFF)
@@ -92,8 +112,12 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             else -> LocationStatus.SEARCHING
         }
         mutable.value = current.copy(status = status, receipt = null)
+        purpose = TrackingPurpose.DISPATCH.takeIf { current.consent }
         if (status != LocationStatus.SEARCHING || driver == null) return
         job = scope.launch {
+          pipeline.withLock {
+            counters.activations++
+            try {
             coroutineScope {
                 var upload: Job? = null
                 launch {
@@ -107,7 +131,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                     ensureActive()
                     when (event) {
                         is LocationEvent.Status -> {
-                            upload?.cancel()
+                            upload?.cancelAndJoin()
                             mutable.value = mutable.value.copy(status = event.value, receipt = null)
                             if (event.value == LocationStatus.DENIED) { permission = false; throw CancellationException() }
                         }
@@ -154,7 +178,9 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                     }
                 }
             }
+            } finally { counters.deactivations++ }
+          }
         }
     }
-    fun close() { job?.cancel(); job = null; mutable.value = LocationState() }
+    fun close() { job?.cancel(); job = null; purpose = null; ride.clear(); mutable.value = LocationState() }
 }

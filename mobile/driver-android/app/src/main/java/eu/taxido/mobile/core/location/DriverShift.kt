@@ -7,6 +7,7 @@ import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.DriverCommands
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
 
 enum class ShiftStatus { STOPPED, STARTING, RUNNING, NETWORK, SERVICE_INTERRUPTED, ACTIVE_RIDE, SESSION_INVALID }
 data class ShiftState(val status: ShiftStatus = ShiftStatus.STOPPED, val reason: String? = null) {
@@ -16,9 +17,16 @@ data class ShiftState(val status: ShiftStatus = ShiftStatus.STOPPED, val reason:
 /** Application/session lifetime, main-thread confined. UI and FGS share this one upload owner. */
 class DriverShift(val repository: DriverRepository, source: ForegroundLocationSource, private val clock: LocationClock,
     private val commands: DriverCommands, private val scope: CoroutineScope,
-    private val environment: () -> LocationStatus? = { null }, private val revalidationMillis: Long = 10_000) {
+    private val environment: () -> LocationStatus? = { null }, private val revalidationMillis: Long = 10_000,
+    private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex()) {
     init { require(revalidationMillis in 5_000..10_000) }
-    val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed)
+    val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline)
+    private var requestedPurpose = TrackingPurpose.DISPATCH
+    val purpose get() = location.purpose ?: requestedPurpose
+    private var rideDriver: java.util.UUID? = null
+    private var rideBooking: java.util.UUID? = null
+    private var activationGeneration = 0L
+    private var rideRevision = 0L
     private val mutable = MutableStateFlow(ShiftState())
     val state = mutable.asStateFlow()
     private var ui = DriverState()
@@ -34,7 +42,9 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     var onStop: () -> Unit = {}
     private val sessionJob = scope.launch {
         repository.auth.state.collect { session ->
-            if (session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
+            if ((requestedPurpose == TrackingPurpose.ACTIVE_RIDE && state.value.active &&
+                    (session.status == SessionStatus.REFRESHING || session.revision != rideRevision)) ||
+                session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
                     (session.status != SessionStatus.AUTHENTICATED || session.identity != repository.identity))) {
                 stop(ShiftStatus.SESSION_INVALID, "Session sa zmenila; prihláste sa znovu.")
             } else if (session.status == SessionStatus.REFRESHING) {
@@ -45,7 +55,12 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     }
 
     fun configureUi(value: DriverState, resumed: Boolean, permission: Boolean, approximateOnly: Boolean) {
+        if (visible && !resumed) activationGeneration++
         ui = value; visible = resumed; granted = permission; approximate = approximateOnly
+        if (purpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) {
+            if (!permission) stop(ShiftStatus.SERVICE_INTERRUPTED, "Prístup k polohe bol odobratý.")
+            return // Background/section changes do not reinterpret ride consent as dispatch consent.
+        }
         if (value.active != null && (state.value.active || location.state.value.consent)) {
             stop(ShiftStatus.ACTIVE_RIDE, "Zber pre nové jazdy sa skončil.")
         } else if (state.value.active) {
@@ -61,6 +76,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     }
     private fun configure() {
         if (closed) return
+        if (purpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) return
         if (state.value.active) {
             val ready = serviceStarted && clock.elapsedNanos() < verifiedUntil
             location.configure(ready, verifiedDriver.takeIf { ready }, granted, approximate)
@@ -86,16 +102,62 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         try { repository.checkSession() } catch (_: AuthException) { stop(ShiftStatus.SESSION_INVALID); return false }
         location.stopConsent() // Handoff cancels the Activity stream before service promotion.
+        requestedPurpose = TrackingPurpose.DISPATCH
         verifiedDriver = null; verifiedUntil = 0; serviceStarted = false
         mutable.value = ShiftState(ShiftStatus.STARTING)
         startup = scope.launch { delay(4_000); if (!serviceStarted) stop(ShiftStatus.SERVICE_INTERRUPTED, "Služba sa nespustila včas.") }
         return true
+    }
+    /** Future Figma action: separate explicit ride-sharing consent, visible Activity, then same FGS.
+     * Production Application never enables this capability. Tests inject it through the constructor. */
+    suspend fun requestRideStart(resumed: Boolean, explicitRideConsent: Boolean): Boolean {
+        if (!rideTrackingEnabled || !explicitRideConsent || closed || !resumed || !visible || !granted || environment() != null ||
+            (state.value.active && purpose == TrackingPurpose.ACTIVE_RIDE)) return false
+        val expected = ++activationGeneration
+        val revision = repository.auth.state.value.revision
+        location.counters.beginHttp { repository.auth.httpRequests }
+        try {
+            val active = withTimeout(8_000) {
+                repository.auth.verifyIdentity(repository.epoch)
+                val profile = repository.profile()
+                if (profile?.approvalStatus != Approval.APPROVED) throw AuthException(Failure.FORBIDDEN)
+                repository.trackingActive(profile.driverId) ?: throw AuthException(Failure.NOT_FOUND)
+            }
+            currentCoroutineContext().ensureActive(); repository.checkSession()
+            if (expected != activationGeneration || revision != repository.auth.state.value.revision || !visible || !granted || closed) return false
+            // Quiesce dispatch without creating another service. A live FGS is re-promoted with truthful text.
+            startup?.cancel(); serviceJob?.cancel(); serviceJob = null; serviceStarted = false
+            location.close(); verifiedDriver = null; verifiedUntil = 0
+            rideDriver = active.driverId; rideBooking = active.bookingId; rideRevision = revision
+            requestedPurpose = TrackingPurpose.ACTIVE_RIDE
+            mutable.value = ShiftState(ShiftStatus.STARTING)
+            startup = scope.launch { delay(4_000); if (!serviceStarted) stop(ShiftStatus.SERVICE_INTERRUPTED) }
+            return true
+        } catch (_: TimeoutCancellationException) { if (expected == activationGeneration) stop(ShiftStatus.SERVICE_INTERRUPTED); return false }
+        catch (_: AuthException) { if (expected == activationGeneration) stop(ShiftStatus.SESSION_INVALID); return false }
+    }
+    /** Existing successful I21/I22 reads and command receipts share authority; no extra polling. */
+    fun observeActive(profile: DriverView?, active: ActiveBooking?) {
+        if (purpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) {
+            if (profile?.approvalStatus != Approval.APPROVED || active == null || active.driverId != rideDriver || active.bookingId != rideBooking) stop(ShiftStatus.ACTIVE_RIDE)
+            else location.reconcileRide(profile.driverId, active.bookingId, true)
+        }
     }
     /** Only a live in-memory start ticket permits collection, including null-intent/process recreation. */
     fun activate(): Boolean {
         if (closed || state.value.status != ShiftStatus.STARTING || serviceStarted) return false
         if (!visible || !granted || environment() != null) { stop(ShiftStatus.SERVICE_INTERRUPTED); return false }
         startup?.cancel(); serviceStarted = true
+        if (requestedPurpose == TrackingPurpose.ACTIVE_RIDE) {
+            mutable.value = ShiftState(ShiftStatus.RUNNING)
+            location.activateRide(requireNotNull(rideDriver), requireNotNull(rideBooking)) {
+                !closed && serviceStarted && granted && environment() == null
+            }
+            serviceJob = scope.launch {
+                location.rideState.collect { if (!it.active) stop(ShiftStatus.SERVICE_INTERRUPTED) }
+            }
+            return true
+        }
         serviceJob = scope.launch(start = CoroutineStart.LAZY) {
             launch {
                 location.state.collect { value ->
@@ -158,10 +220,12 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         configure()
     }
     fun stop(status: ShiftStatus = ShiftStatus.STOPPED, reason: String? = null) {
+        activationGeneration++
         startup?.cancel(); startup = null
         serviceJob?.cancel(); serviceJob = null; serviceStarted = false
         verifiedDriver = null; verifiedUntil = 0
         location.close() // Includes in-flight cancellation and receipt/consent erasure; no fallback restart.
+        rideDriver = null; rideBooking = null; requestedPurpose = TrackingPurpose.DISPATCH
         mutable.value = ShiftState(status, reason)
         onStop()
     }

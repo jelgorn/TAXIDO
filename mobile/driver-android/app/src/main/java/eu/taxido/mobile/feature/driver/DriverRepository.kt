@@ -7,6 +7,7 @@ import eu.taxido.mobile.core.model.Role
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.core.location.LocationReceipt
 import eu.taxido.mobile.core.location.LocationSample
+import eu.taxido.mobile.core.location.RideLocationReceipt
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.*
 import java.time.Duration
@@ -40,6 +41,32 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
     suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
     suspend fun ride(driverId: UUID): ActiveRide? = absent { ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId) }
+    // Tracking recovery performs one safe read; no network retry loop or business command.
+    suspend fun trackingActive(driverId: UUID): ActiveBooking? = absent {
+        checkSession()
+        val body = auth.request("GET", "$root/active-booking", expectedEpoch = epoch)
+        checkSession()
+        DriverJson.active(body, driverId)
+    }
+    suspend fun rideLocation(bookingId: UUID, sample: LocationSample): RideLocationReceipt {
+        val body = buildJsonObject {
+            put("latitude", sample.latitude); put("longitude", sample.longitude)
+            put("accuracyMeters", sample.accuracyMeters); put("observedAt", sample.observedAt.toString())
+        }.toString()
+        val response = request("PUT", "$root/bookings/$bookingId/location", body)
+        return try {
+            val v = Json.parseToJsonElement(response).jsonObject
+            require(v.keys == setOf("observedAt", "receivedAt", "expiresAt"))
+            fun instant(k: String) = DriverJson.instant((v.getValue(k) as JsonPrimitive).also { require(it.isString) }.content)
+            RideLocationReceipt(instant("observedAt"), instant("receivedAt"), instant("expiresAt")).also {
+                require(it.observedAt == sample.observedAt.truncatedTo(ChronoUnit.MICROS))
+                val start = minOf(it.observedAt, it.receivedAt)
+                require(Duration.between(start, it.expiresAt) in Duration.ofSeconds(5)..Duration.ofMinutes(2))
+                require(it.observedAt <= it.receivedAt.plusSeconds(2) && it.observedAt > it.receivedAt.minusSeconds(45))
+                require(it.expiresAt > it.receivedAt)
+            }
+        } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
+    }
     suspend fun contact(snapshot: ActiveRide): CustomerContact = ActiveRideJson.contact(request("GET", "$root/active-booking/customer-contact"), snapshot)
     suspend fun rideCommand(intent: PendingCommand): ActiveRide {
         require(intent.operation == DriverOperation.ARRIVE || intent.operation == DriverOperation.START)

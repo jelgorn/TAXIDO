@@ -60,7 +60,7 @@ class DriverLocationService : Service() {
             return START_NOT_STICKY // A previous service/account's stop PendingIntent cannot stop this service.
         }
         val current = (application as TaxidoApplication).currentShift
-        if (intent?.action == START && current === shift && current?.state?.value?.active == true) return START_NOT_STICKY
+        if (intent?.action == START && current === shift && current?.state?.value?.status in setOf(ShiftStatus.RUNNING, ShiftStatus.NETWORK)) return START_NOT_STICKY
         if (intent?.action != START || current?.state?.value?.status != ShiftStatus.STARTING || problem(this) != null) {
             current?.takeIf { it.state.value.status == ShiftStatus.STARTING }?.stop(ShiftStatus.SERVICE_INTERRUPTED)
             stopSelf(); return START_NOT_STICKY
@@ -79,9 +79,10 @@ class DriverLocationService : Service() {
             stopAction = "$STOP:${java.util.UUID.randomUUID()}"
             val stop = PendingIntent.getService(this, NOTIFICATION, Intent(this, DriverLocationService::class.java).setAction(stopAction),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val ride = current.purpose == TrackingPurpose.ACTIVE_RIDE
             val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
-                .setContentTitle("TAXIDO — služba vodiča je aktívna")
-                .setContentText("Poloha sa používa na vyhľadávanie jázd.")
+                .setContentTitle(if (ride) getString(R.string.ride_tracking_notification_title) else "TAXIDO — služba vodiča je aktívna")
+                .setContentText(if (ride) getString(R.string.ride_tracking_notification_text) else "Poloha sa používa na vyhľadávanie jázd.")
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .addAction(Notification.Action.Builder(null, "Zastaviť zdieľanie", stop).build()).build()
             ServiceCompat.startForeground(this, NOTIFICATION, notification,

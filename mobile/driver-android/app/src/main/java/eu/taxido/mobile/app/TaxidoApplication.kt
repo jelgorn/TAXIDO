@@ -22,6 +22,7 @@ class TaxidoApplication : Application() {
         private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val locationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val locationPipeline = kotlinx.coroutines.sync.Mutex()
     var currentShift: eu.taxido.mobile.core.location.DriverShift? = null
         private set
     fun driverShift(repository: eu.taxido.mobile.feature.driver.DriverRepository): eu.taxido.mobile.core.location.DriverShift {
@@ -29,7 +30,7 @@ class TaxidoApplication : Application() {
         currentShift?.close()
         return eu.taxido.mobile.core.location.DriverShift(repository, eu.taxido.mobile.core.location.AndroidLocationSource(this),
             eu.taxido.mobile.core.location.AndroidLocationClock(), driverCommands, locationScope,
-            { eu.taxido.mobile.core.location.DriverLocationService.problem(this) }).also { currentShift = it }
+            { eu.taxido.mobile.core.location.DriverLocationService.problem(this) }, pipeline = locationPipeline).also { currentShift = it }
     }
     val driverCommands by lazy { DriverCommands(EncryptedCommandStore(
         AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))) }

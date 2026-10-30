@@ -54,6 +54,8 @@ android {
     testOptions { unitTests.isReturnDefaultValues = false }
     sourceSets.getByName("test").kotlin.directories += "src/navigationTest/java"
     sourceSets.getByName("androidTest").kotlin.directories += "src/navigationTest/java"
+    sourceSets.getByName("test").kotlin.directories += "src/trackingTest/java"
+    sourceSets.getByName("androidTest").kotlin.directories += "src/trackingTest/java"
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
