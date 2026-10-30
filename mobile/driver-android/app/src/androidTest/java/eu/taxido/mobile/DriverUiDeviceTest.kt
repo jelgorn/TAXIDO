@@ -93,6 +93,6 @@ class DriverUiDeviceTest {
     }
     @Composable private fun TestScreen(s: DriverState, location: LocationState = LocationState(), onSection: (DriverSection) -> Unit = {},
         onPresence: (Boolean) -> Unit = {}, onPrepare: (DriverOperation) -> Unit = {}, onConfirm: () -> Unit = {}) {
-        DriverScreen(s, location, onSection, {}, onPresence, {}, {}, {}, onPrepare, onConfirm, {}, {}, {})
+        DriverScreen(s, location, onSection, {}, onPresence, {}, {}, {}, onPrepare, onConfirm, {})
     }
 }

@@ -1,0 +1,20 @@
+{
+  "status": "PASS",
+  "productionFiles": [
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverScreen.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/home/DriverAppShell.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/navigation/DriverNavigationScreen.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/navigation/NavigationInformation.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/navigation/NavigationPresentation.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/recovery/DriverRecoveryScreen.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/recovery/RecoveryPresentation.kt"
+  ],
+  "businessCoreChanged": false,
+  "navigationOwnerEngineBridgeChanged": false,
+  "dependenciesPermissionsChanged": false,
+  "backendWebCustomerRuntimeChanged": false,
+  "piiPersistenceAdded": false,
+  "runtimeFakeAdded": false,
+  "commandCallbacks": "Original ViewModel; immutable expected intent compared again at workspace boundary",
+  "issue16": "OPEN / INCONCLUSIVE"
+}

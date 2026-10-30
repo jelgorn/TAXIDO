@@ -78,7 +78,7 @@ class PushDeviceTest {
         val registry = registration(auth); val fid = "c" + "m".repeat(21)
         privacy.stage = "permission-denial"
         assertFalse(push.allowed()); assertNotNull(context.getSystemService(NotificationManager::class.java).getNotificationChannel(AndroidPush.CHANNEL))
-        click("Povoliť upozornenia")
+        click("Poloha"); click("Povoliť upozornenia")
         withTimeout(10000) {
             while (true) {
                 val button = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_deny_button")?.firstOrNull()
@@ -120,7 +120,7 @@ class PushDeviceTest {
         val until = Instant.parse(stale.getValue("expiresAt")).plusMillis(300)
         while (Instant.now() < until) delay(100)
         control(c, "/push/expired"); staleIntent.send()
-        text("účinný stav: EXPIRED", substring = true)
+        text("Platnosť uplynula · EXPIRED")
         compose.onNodeWithText("Prijať túto ponuku").assertIsNotEnabled(); control(c, "/push/no-post")
         control(c, "/push/cancel")
         privacy.stage = "logout-account-switch"

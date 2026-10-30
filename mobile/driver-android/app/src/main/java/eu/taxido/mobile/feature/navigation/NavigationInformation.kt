@@ -15,7 +15,7 @@ fun NavigationInformation() {
     var show by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val uri = LocalUriHandler.current
-    TextButton(onClick = { show = true }) { Text("Podmienky a licencie navigácie") }
+    TextButton(onClick = { show = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Podmienky a licencie navigácie") }
     if (show) {
         val notices = remember { listOf("NOTICE.txt", "LICENSE").flatMap { name ->
             context.assets.open("navigation/$name").bufferedReader().use { it.readText() }.chunked(4000)
@@ -23,8 +23,8 @@ fun NavigationInformation() {
         AlertDialog(onDismissRequest = { show = false }, title = { Text("Google Navigation SDK 8.0.0") },
             text = { LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 item { Text("Používajte vlastný úsudok, dodržujte dopravné pravidlá a ovládajte aplikáciu bezpečne pri státí. Používateľ zodpovedá za mýto a ďalšie náklady. Google podmienky pri štarte navigácie sa zobrazujú samostatne.") }
-                item { TextButton(onClick = { uri.openUri("https://developers.google.com/maps/documentation/navigation/android-sdk/policies") }) { Text("Google navigačné podmienky") } }
+                item { TextButton(onClick = { uri.openUri("https://developers.google.com/maps/documentation/navigation/android-sdk/policies") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Google navigačné podmienky") } }
                 items(notices) { Text(it) }
-            } }, confirmButton = { TextButton(onClick = { show = false }) { Text("Zavrieť informácie") } })
+            } }, confirmButton = { TextButton(onClick = { show = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zavrieť informácie") } })
     }
 }

@@ -1,0 +1,58 @@
+{
+  "baseline": "697cbee7282e6bd00b8b15b70899d83258b33272",
+  "branch": "dev",
+  "implementationCheckpoint": "PASS",
+  "technicalVerification": "PASS",
+  "jvm": {
+    "status": "PASS",
+    "tests": 173
+  },
+  "focusedSpringPostgres": {
+    "status": "PASS",
+    "tests": 322
+  },
+  "deviceUiMatrix": {
+    "status": "PASS",
+    "testExecutions": 65,
+    "screenshots": 612
+  },
+  "mn01LocalDevice": {
+    "status": "PASS",
+    "tests": 1
+  },
+  "i22LocalDevice": {
+    "status": "PASS",
+    "tests": 11
+  },
+  "i21ProcessDeath": {
+    "status": "PASS",
+    "tests": 4
+  },
+  "md01TapAndProcessDeath": {
+    "status": "PASS",
+    "tests": 2
+  },
+  "crossAppAndroid": {
+    "ACCEPT": "PASS",
+    "CANCEL": "PASS",
+    "testExecutions": 6,
+    "identicalFinalApkHashes": true,
+    "liveProviderCalls": 0
+  },
+  "productionDriverSha256": "7f19f38c1dd9bcc32eb09c62e017d4c9c001a14ca852b45606fda8d55b68b20a",
+  "finalInstrumentationSha256": "d2c43c9464d9364aa6814de71993ad9a9685539094c6f012733a13dfdd4b4b32",
+  "visualReferenceReview": "REVIEWED",
+  "visualApproval": "PENDING",
+  "liveGoogleProjectRestrictedKeyBillingTermsNativeGuidance": "BLOCKED / NOT RUN",
+  "realFirebaseDelivery": "NOT RUN",
+  "physicalTalkBack": "NOT RUN",
+  "physicalOemGpsRoadUse": "NOT RUN",
+  "fullBackendMavenSuite": "NOT RUN",
+  "fullLegacyBrowserD1Orchestration": "NOT RUN",
+  "homeMapOnlyPoc": "NOT RUN / OUT OF SCOPE",
+  "issue16": "OPEN / INCONCLUSIVE",
+  "D2B_D2LIVE": "BLOCKED",
+  "productionReleaseReadiness": "BLOCKED",
+  "driverCommonQaCheckpoint": "READY FOR TECHNICAL QA WITH EXPLICIT OPEN GATES",
+  "nextImplementationStage": "NOT STARTED"
+}

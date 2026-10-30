@@ -20,7 +20,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         click("Aktívna jazda"); current(next, "ASSIGNED")
         absent("Dokončená jazda: $original", true); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "drv01_explicit_original_replay"
-        click("Overiť pôvodný príkaz"); click("Výslovne zopakovať pôvodný príkaz"); click("Zopakovať COMPLETE", false); click("Aktívna jazda")
+        click("Overiť pôvodný príkaz"); click("Zopakovať pôvodný príkaz"); click("Áno, zopakovať pôvodný príkaz", false); click("Aktívna jazda")
         waitText("Dokončená jazda: $original", true); assertNull(pendingStore().load()); current(next, "ASSIGNED")
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
         action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(next, "ARRIVED")
@@ -36,7 +36,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         val pending = pendingStore().load()!!; assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)
         click("Aktívna jazda"); current(next, "ASSIGNED"); absent("Dokončená jazda: $original", true); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "explicit_original_a_replay"
-        click("Overiť pôvodný príkaz"); click("Výslovne zopakovať pôvodný príkaz"); click("Zopakovať COMPLETE", false); click("Aktívna jazda")
+        click("Overiť pôvodný príkaz"); click("Zopakovať pôvodný príkaz"); click("Áno, zopakovať pôvodný príkaz", false); click("Aktívna jazda")
         waitText("Dokončená jazda: $original", true); assertNull(pendingStore().load()); current(next, "ASSIGNED")
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
         privacy.stage = "b_lifecycle_works"

@@ -1,0 +1,65 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "gates": [
+    {
+      "gate": "navigation-recovery-768x1600",
+      "tests": 5,
+      "status": "PASS"
+    },
+    {
+      "gate": "active-ride-768x1600",
+      "tests": 8,
+      "status": "PASS"
+    },
+    {
+      "gate": "native-dialog-font200-768x1600",
+      "tests": 2,
+      "status": "PASS"
+    },
+    {
+      "gate": "navigation-recovery-720x1600",
+      "tests": 5,
+      "status": "PASS"
+    },
+    {
+      "gate": "active-ride-720x1600",
+      "tests": 8,
+      "status": "PASS"
+    },
+    {
+      "gate": "native-dialog-font200-720x1600",
+      "tests": 2,
+      "status": "PASS"
+    },
+    {
+      "gate": "navigation-recovery-1600x768",
+      "tests": 5,
+      "status": "PASS"
+    },
+    {
+      "gate": "active-ride-1600x768",
+      "tests": 8,
+      "status": "PASS"
+    },
+    {
+      "gate": "native-dialog-font200-1600x768",
+      "tests": 2,
+      "status": "PASS"
+    },
+    {
+      "gate": "shell-security-operations",
+      "tests": 20,
+      "status": "PASS"
+    }
+  ],
+  "totalTests": 65,
+  "screenshots": 612,
+  "apkSha256": {
+    "debug/app-debug.apk": "7f19f38c1dd9bcc32eb09c62e017d4c9c001a14ca852b45606fda8d55b68b20a",
+    "androidTest/debug/app-debug-androidTest.apk": "d2c43c9464d9364aa6814de71993ad9a9685539094c6f012733a13dfdd4b4b32"
+  },
+  "physicalTalkBack": "NOT_RUN",
+  "physicalOem": "NOT_RUN",
+  "liveGoogle": "BLOCKED"
+}

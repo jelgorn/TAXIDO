@@ -113,6 +113,9 @@ class DriverShellUiDeviceTest {
         compose.onNodeWithText("Pokračovať v jazde").performScrollTo().performClick()
         assertEquals(DriverDestination.ACTIVE_RIDE, target)
         capture("dark-200-pending-active")
+        compose.runOnIdle { state = state.copy(failure = eu.taxido.mobile.core.network.Failure.STORAGE) }
+        compose.onNodeWithText("Overiť pôvodný príkaz").performScrollTo().performClick()
+        assertEquals(DriverDestination.RECOVERY, target)
     }
 
     @Test fun gpsConsentDialogBackAndPermissionDoNotChangePresence() {

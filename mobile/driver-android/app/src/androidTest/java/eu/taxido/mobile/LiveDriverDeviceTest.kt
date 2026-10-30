@@ -111,7 +111,7 @@ class LiveDriverDeviceTest {
         val pendingStore = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
         assertEquals(UUID.fromString(declinedOffer), pendingStore.load()!!.offerId)
         assertEquals(DriverOperation.DECLINE, pendingStore.load()!!.operation)
-        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť pôvodný výsledok čítaním")
+        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť výsledok")
         waitText("Server potvrdil DECLINED pre ponuku $declinedOffer", substring = true)
         control(c, "/assert-decline")
         // Another real CASH booking, now only A eligible. Default 20-second response window remains unchanged.
@@ -123,7 +123,7 @@ class LiveDriverDeviceTest {
         waitText("Výsledok príkazu nie je potvrdený")
         compose.onNodeWithText("Server potvrdil ASSIGNED").assertDoesNotExist()
         assertEquals(UUID.fromString(acceptedOffer), pendingStore.load()!!.offerId)
-        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť pôvodný výsledok čítaním")
+        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť výsledok")
         waitText("Server potvrdil ASSIGNED"); assertNull(pendingStore.load()); control(c, "/assert-accepted")
         click("Zobraziť aktívnu jazdu"); waitText("Cesta k zákazníkovi")
         compose.onNodeWithText("START").assertDoesNotExist()

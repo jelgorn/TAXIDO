@@ -26,6 +26,7 @@ import eu.taxido.mobile.feature.ride.ActiveRideScreen
 import eu.taxido.mobile.core.navigation.*
 import eu.taxido.mobile.core.navigation.google.*
 import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
+import eu.taxido.mobile.feature.recovery.DriverRecoveryScreen
 import eu.taxido.mobile.BuildConfig
 import eu.taxido.mobile.feature.home.*
 import eu.taxido.mobile.core.ui.design.*
@@ -150,8 +151,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }) }, model::refresh, model::presence, { enabled ->
             model.shareLocation(enabled)
             if (enabled && !permissions().first) requestPermission()
-        }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision, model::reconcile, model::retryPending,
-            model::prepareRide, model::confirmRide, model::cancelRideDecision, { navigationOpen = true }, showNavigation = false)
+        }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision,
+            model::prepareRide, model::confirmRide, model::cancelRideDecision, { navigationOpen = true }, showNavigation = false, onRecovery = { navigate(DriverDestination.RECOVERY) })
     }
     DriverAppShell(destination, state, ::navigate, ::back, home = {
         DriverHomeScreen(state, location, service, permissionState.first, permissionState.second,
@@ -183,6 +184,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }, activeRide = {
         ActiveRideScreen(state, model::prepareRide, model::confirmRide, model::cancelRideDecision,
             { navigationOpen = true }, model::refresh, { navigate(DriverDestination.RECOVERY) })
+    }, recovery = {
+        DriverRecoveryScreen(state, identity.accountId, model::reconcile, { original ->
+            if (model.state.value.pending == original) model.retryPending()
+        },
+            { navigate(DriverDestination.ACTIVE_RIDE) })
     })
     if (navigationOpen && navigation != null && activity != null) {
         val navState by navigation.state.collectAsStateWithLifecycle()
@@ -218,10 +224,9 @@ private fun Heading(text: String) { Text(text, Modifier.semantics { heading() },
 @Composable
 fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSection) -> Unit, onRefresh: () -> Unit,
     onPresence: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onSelect: (java.util.UUID?) -> Unit, onPage: (Int) -> Unit,
-    onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit, onReconcile: () -> Unit, onRetry: () -> Unit,
+    onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit,
     onPrepareRide: (DriverOperation) -> Unit = {}, onConfirmRide: () -> Unit = {}, onCancelRide: () -> Unit = {},
-    onNavigation: () -> Unit = {}, showNavigation: Boolean = true) {
-    var retryConfirmation by remember(s.pending) { mutableStateOf(false) }
+    onNavigation: () -> Unit = {}, showNavigation: Boolean = true, onRecovery: () -> Unit = {}) {
     if (showNavigation) Heading("Vodič")
     if (showNavigation) DriverSection.entries.forEach { section -> TextButton(onClick = { onSection(section) }, enabled = !s.busy,
         modifier = Modifier.semantics { selected = section == s.section }) { Text(section.title) } }
@@ -230,21 +235,10 @@ fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSect
     s.failure?.let { Text(driverFailure(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     Button(onClick = onRefresh, enabled = !s.busy && !s.refreshing) { Text("Obnoviť údaje") }
     if (s.newOffer) Text("Nová ponuka v Ponukách jázd.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    s.pending?.let { pending ->
+    if (s.pending != null) {
         Heading("Výsledok príkazu nie je potvrdený")
-        if (pending.operation == DriverOperation.COMPLETE) Text("Výsledok dokončenia nie je potvrdený. Chýbajúca alebo iná aktívna jazda nie je dôkaz dokončenia.")
-        Text("Pôvodný príkaz: ${pending.operation}; vytvorený ${pending.createdAt}")
-        pending.offerId?.let { Text("Ponuka: $it") }
-        pending.online?.let { Text("Požadovaná dostupnosť: ${if (it) "ONLINE" else "OFFLINE"}") }
-        if (pending.operation.isLifecycle) Text("Pôvodná jazda: ${pending.bookingId}")
-        Button(onClick = onReconcile, enabled = !s.busy) { Text("Overiť pôvodný výsledok čítaním") }
-        Button(onClick = { if (pending.operation.isLifecycle) retryConfirmation = true else onRetry() }, enabled = !s.busy) { Text("Výslovne zopakovať pôvodný príkaz") }
-        if (retryConfirmation) AlertDialog(onDismissRequest = { retryConfirmation = false }, title = { Text("Opakovať pôvodný príkaz") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Pôvodný príkaz: ${pending.operation}\nPôvodná jazda: ${pending.bookingId}\nVodič: ${pending.driverId}\nVozidlo: ${pending.vehicleId}")
-                Text("Nová aktívna jazda sa týmto príkazom neovláda. Výsledok potvrdí server.")
-            } }, confirmButton = { TextButton(onClick = { retryConfirmation = false; onRetry() }, enabled = !s.busy) { Text("Zopakovať ${pending.operation}") } },
-            dismissButton = { TextButton(onClick = { retryConfirmation = false }) { Text("Späť") } })
+        Text("Pôvodný zámer zostáva uložený. Overenie a explicitné opakovanie sú dostupné v bezpečnej obnove.")
+        TaxidoButton("Overiť pôvodný príkaz", onRecovery, enabled = !s.busy)
     }
     s.accepted?.let { receipt ->
         Heading("Server potvrdil ASSIGNED")

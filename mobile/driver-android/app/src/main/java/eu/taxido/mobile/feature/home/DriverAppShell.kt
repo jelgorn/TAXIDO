@@ -17,7 +17,8 @@ import eu.taxido.mobile.feature.driver.*
 fun DriverAppShell(destination: DriverDestination, state: DriverState, onNavigate: (DriverDestination) -> Unit,
     onBack: () -> Unit, home: @Composable () -> Unit, profile: @Composable () -> Unit,
     operations: @Composable () -> Unit, legacy: @Composable () -> Unit,
-    offers: @Composable () -> Unit = legacy, activeRide: @Composable () -> Unit = legacy) {
+    offers: @Composable () -> Unit = legacy, activeRide: @Composable () -> Unit = legacy,
+    recovery: @Composable () -> Unit = legacy) {
     var menu by remember { mutableStateOf(false) }
     BackHandler(enabled = destination != DriverDestination.HOME && state.decision == null && state.rideDecision == null) {
         if (!state.busy) onBack()
@@ -46,9 +47,13 @@ fun DriverAppShell(destination: DriverDestination, state: DriverState, onNavigat
                 enabled = !state.busy, variant = TaxidoButtonVariant.TEXT)
             // Each destination owns its scroll viewport; the Activity has no scrolling container.
             key(destination) {
-            if (destination == DriverDestination.OFFERS || destination == DriverDestination.ACTIVE_RIDE) {
+            if (destination in setOf(DriverDestination.OFFERS, DriverDestination.ACTIVE_RIDE, DriverDestination.RECOVERY)) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    if (destination == DriverDestination.OFFERS) offers() else activeRide()
+                    when (destination) {
+                        DriverDestination.OFFERS -> offers()
+                        DriverDestination.ACTIVE_RIDE -> activeRide()
+                        else -> recovery()
+                    }
                 }
             } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -57,10 +62,7 @@ fun DriverAppShell(destination: DriverDestination, state: DriverState, onNavigat
                     DriverDestination.HOME -> home()
                     DriverDestination.PROFILE, DriverDestination.VEHICLE -> profile()
                     DriverDestination.OPERATIONS -> operations()
-                    else -> {
-                        Text("Jazda a obnova · prezentačná prestavba DRV-02 čaká", style = TaxidoType.supporting)
-                        legacy()
-                    }
+                    else -> Unit
                 }
             }
             }
@@ -106,6 +108,9 @@ fun DriverHomeScreen(state: DriverState, location: LocationState, shift: ShiftSt
             else -> Unit
         }
         // An unresolved command or security error must never hide an existing ride.
+        if (state.pending != null && priority != DriverHomePriority.PENDING)
+            TaxidoButton("Overiť pôvodný príkaz", { onNavigate(DriverDestination.RECOVERY) },
+                variant = TaxidoButtonVariant.SECONDARY, enabled = !state.busy)
         if (state.active != null && priority != DriverHomePriority.ACTIVE_RIDE)
             TaxidoButton("Pokračovať v jazde", { onNavigate(DriverDestination.ACTIVE_RIDE) }, variant = TaxidoButtonVariant.SECONDARY, enabled = !state.busy)
         DriverPresenceControl(state, onPresence, primary = priority in setOf(DriverHomePriority.ONLINE, DriverHomePriority.OFFLINE))

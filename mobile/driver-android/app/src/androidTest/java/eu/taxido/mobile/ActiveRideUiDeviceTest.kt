@@ -111,16 +111,16 @@ class ActiveRideUiDeviceTest {
         compose.onNodeWithText("Potvrdiť príchod").reveal().assertIsEnabled()
     }
     @Test fun pendingCompleteRetryIsExplicitAndNamesOriginalA() {
-        // RECOVERY continues to use the original DriverScreen workflow.
+        // RECOVERY delegates to the original callbacks through its dedicated screen.
         val s = state().copy(section = DriverSection.PROFILE, ride = ride(booking = next), pending = pending()); var retries = 0
-        compose.setContent { TaxidoDesignTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
-            DriverScreen(s, LocationState(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { retries++ })
-        } } }
-        compose.onNodeWithText("Výslovne zopakovať pôvodný príkaz").reveal().performClick(); assertEquals(0, retries)
-        compose.onNodeWithText("Späť").performClick(); assertEquals(0, retries)
-        compose.onNodeWithText("Výslovne zopakovať pôvodný príkaz").reveal().performClick()
+        compose.setContent { TaxidoDesignTheme {
+            eu.taxido.mobile.feature.recovery.DriverRecoveryScreen(s, id, {}, { retries++ })
+        } }
+        compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick(); assertEquals(0, retries)
+        compose.onNodeWithText("Späť").reveal().performClick(); assertEquals(0, retries)
+        compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick()
         compose.onNode(hasText("Pôvodná jazda: $id", substring = true) and hasAnyAncestor(isDialog())).assertExists()
-        compose.onNodeWithText("Zopakovať COMPLETE").performClick(); assertEquals(1, retries)
+        compose.onNodeWithText("Áno, zopakovať pôvodný príkaz").reveal().performClick(); assertEquals(1, retries)
     }
     @Test fun refreshKeepsPrimaryIdentityAndBoundsAndRecompositionNeverInvokesCommands() {
         var s by mutableStateOf(state()); var calls = 0; var recovery = 0

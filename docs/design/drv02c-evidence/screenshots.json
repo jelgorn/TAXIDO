@@ -1,0 +1,2450 @@
+[
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-arrived-no-plan.png",
+    "sha256": "2d9b5c02d5adb4cff10b62a5b8bcbec10d96e9ac79a252a14d4a6bf3ad634839"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-arrived_at_waypoint.png",
+    "sha256": "d2321ca8b19dfd0c4ff94ce712d566b443bcec368ba5a13210eb72c88083929b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-dropoff.png",
+    "sha256": "0ba3f570c4635b55d747a5b90d2673ec392b6f41849b3ad43a3b71e9c68b36c1"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-failed.png",
+    "sha256": "1107bd9bb7bc4b3246905b0df8319f21ae2237d343ee0b75831bdbdfb2a98ddf"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-guiding.png",
+    "sha256": "e69cc461eedf772910c6fe0fd7a1eb9829504d84a34ef8ec6b561ec8e02005ab"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-initializing.png",
+    "sha256": "69935bce93727ffd885ddd5fa9d5e155f42f50381d4942fc180d99ec1f3dbf28"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-location_unavailable.png",
+    "sha256": "7b414ba253c12c5387ad2cadeac5efc60c53dcb6ab1108ce65d200cf34443d72"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-network_unavailable.png",
+    "sha256": "8f0c6ebc8da1b84079ed53364aba3b7f41d6e365752fb932bf567776e4982c98"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-no_route.png",
+    "sha256": "4f6a4a1dd55cea5cf79e6b30b3b3631f2758664231a1caae014122c2dd43852a"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-not_configured.png",
+    "sha256": "97dcd8dbafda1bfbef4a5a6fffeddd2ef3383b882addbf7acf8a52c69057d331"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-paused.png",
+    "sha256": "8a759d37b856092800e280c9468a2b9f413095db474ac1db6a604639bc5c8322"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-pickup-prestart.png",
+    "sha256": "dd7fd279f5090a9bafb5789b9156ab6f55d48f46bd762097dfe4bb069d44177c"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-quota_exceeded.png",
+    "sha256": "2ff337db6468955fece5746b494afd1a9eca37c4a039903345c00466f61a8964"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-ready.png",
+    "sha256": "bdb124301d40bce29cf72599ad6fa1071e488fbad92aae4a320b54a86b2b6cfe"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-route_loading.png",
+    "sha256": "f6e0e12b77e9942ecd7218c6c0418a82481de86dc61e13fa01541cb7a614eacf"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-route_ready.png",
+    "sha256": "3cd86081b020f8d64c2bf211465ede05d6301c0f7a816c4c99b47e86095ffd8c"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-stopped.png",
+    "sha256": "ad5bab9e429e56ce7d14642308f9ab8da8be2015af395761af08908f1d942fc5"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-terms_required.png",
+    "sha256": "6040a4f6af7bd1a45fbb8c72329d45d3699b4238d900626e8b49f5bf0f1ece1a"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-nav-unavailable.png",
+    "sha256": "1220a86c6bf8cebc822467f620aacc8991a32cac2184554390b67db31b8e45d0"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-account-blocker.png",
+    "sha256": "cc0606d9f5aad072c8b7591eff5dc77d1fed0c84cc689dc34c7f18c097a0bee1"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-auth-heading.png",
+    "sha256": "ddeb82eb30ef6c2ebec340ecae7eeccbd607851c8d343c79f0aa0e4f59df079b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-auth.png",
+    "sha256": "ddeb82eb30ef6c2ebec340ecae7eeccbd607851c8d343c79f0aa0e4f59df079b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-confirmed-heading.png",
+    "sha256": "413c4146e9672df2146d24efd846fb517e33919a7868e226460b8a254f4e052c"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-confirmed.png",
+    "sha256": "413c4146e9672df2146d24efd846fb517e33919a7868e226460b8a254f4e052c"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-empty-heading.png",
+    "sha256": "dac8d7c5b8be57f8895f957695ad89ab571691d71eda33e335a337adef5373c7"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-empty.png",
+    "sha256": "dac8d7c5b8be57f8895f957695ad89ab571691d71eda33e335a337adef5373c7"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-network-actions.png",
+    "sha256": "07d1e362d62c60e1e22d53736044e9b14de670cd052a18972732b38e3372cd59"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-network-heading.png",
+    "sha256": "c126026c722f09287de85301548a04a6abb71354f9d7d3df2809c166c1afc878"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-network.png",
+    "sha256": "c126026c722f09287de85301548a04a6abb71354f9d7d3df2809c166c1afc878"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-pending-accept-actions.png",
+    "sha256": "826453fd0a3b7768318ab2a9979d21b0666799b045648a167e476ba4c31aa9a4"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-pending-accept-heading.png",
+    "sha256": "905f4ef12575d18e982e685773784bf630e78a3cc212076380210beec72e0b7b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-pending-accept.png",
+    "sha256": "905f4ef12575d18e982e685773784bf630e78a3cc212076380210beec72e0b7b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-pending-complete-a-actions.png",
+    "sha256": "0ca75010cd66cd1605ce5f206b60aed1b41313b79bc0d7e4ffa08b1dc364ba96"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-pending-complete-a-heading.png",
+    "sha256": "d6a324ef6d1c6558aa2cd1013c321aaac6984ccc4c23b5a1d44f7b6fe4cd1375"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-pending-complete-a.png",
+    "sha256": "d6a324ef6d1c6558aa2cd1013c321aaac6984ccc4c23b5a1d44f7b6fe4cd1375"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-protocol-actions.png",
+    "sha256": "b743e13a73147db61679fe8f368065e0e980cec4d1ec3be712a745ab3b8e2ae0"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-protocol-heading.png",
+    "sha256": "b77008edc6a3e04c1c751778f8e7e418f328449526cf711baa1fbda1cfe5e967"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-protocol.png",
+    "sha256": "b77008edc6a3e04c1c751778f8e7e418f328449526cf711baa1fbda1cfe5e967"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-server-actions.png",
+    "sha256": "c7f681f8856ea37039a9b6f1d3374a0aba89da1390c74f8d0a178c9058b12385"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-server-heading.png",
+    "sha256": "71de7d68b5e4295979a1c401306509eb7b6fed725b805c9373ba7fc50e70aee5"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-server.png",
+    "sha256": "71de7d68b5e4295979a1c401306509eb7b6fed725b805c9373ba7fc50e70aee5"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-still-pending-actions.png",
+    "sha256": "1ca70f183f94afd74eff5b4bbd2d87bbd5d8d54798e7c50352e61fd372a3dcb6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-still-pending-heading.png",
+    "sha256": "d27fcfdc1cba9879fc98d42b4f7dfb611e98c02916d0b5db19ea102ba214bf87"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-still-pending.png",
+    "sha256": "d27fcfdc1cba9879fc98d42b4f7dfb611e98c02916d0b5db19ea102ba214bf87"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-storage-heading.png",
+    "sha256": "4682e04093f210c1a8c139cfaf51f57ec4e1357bc8d78541ba7599b9366b404d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-storage.png",
+    "sha256": "4682e04093f210c1a8c139cfaf51f57ec4e1357bc8d78541ba7599b9366b404d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-verifying-actions.png",
+    "sha256": "21392916822ce2fd384e2cd0d00361f0698f96e3b87d88c5b458d1dd9f95c10e"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-verifying-heading.png",
+    "sha256": "e828091d5c155ab3f9e25bdb9b5511dce3aaf12f835be000c6dcdf12cbffe3c7"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-recovery-verifying.png",
+    "sha256": "e828091d5c155ab3f9e25bdb9b5511dce3aaf12f835be000c6dcdf12cbffe3c7"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-retry-confirmation-actions.png",
+    "sha256": "7dca90b9e4b2547eee77205957152aebdf186027c7dbac0427cc6b1c73f9e204"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-100-retry-confirmation.png",
+    "sha256": "74e2c2f2f5ee9796cff3043e3c5b71904dd1a160d70205b55f16e168198b2d19"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-arrived-no-plan.png",
+    "sha256": "c190a876af362086d32e269aad0a21524503fcc029355ca7f090ded879717776"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-arrived_at_waypoint.png",
+    "sha256": "e1860cc494985e2ddd4987c7eae36cf3a31348b7fbc44571d2b51ecf8d0ffb5e"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-dropoff.png",
+    "sha256": "de910a4267002342601a98db55645109fb7de8e30d3c836fbf2f815de2983503"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-failed.png",
+    "sha256": "d529d6754fd5e4a585ebb4c05f645608eeb62d6e6c06ff4f46785c37b2b786bd"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-guiding.png",
+    "sha256": "b5a1798488e22fe58b11f32f213bfa911a37e8fb81e6782cec651d4a7261eacd"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-initializing.png",
+    "sha256": "7edd78aff7a8276abb2d445096b524767f80853f177df687133ccfbab9ca1149"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-location_unavailable.png",
+    "sha256": "e39d38fd19dd5ae844b41b3a27e77379bf897d9a9caff960c49b36ef6fa7ade0"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-network_unavailable.png",
+    "sha256": "8ae814293b83600dc034695554aebf9e638794879497cbfc5487a82c2eed9127"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-no_route.png",
+    "sha256": "d5bd9121f3fc7114b08aa3f41d4690abadf9d1fa66bee829d98a59f457a5f6b8"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-not_configured.png",
+    "sha256": "2ab9b02f871aa2caa0cb18e82c7129be5560d09b3497cff125443b12593de3fb"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-paused.png",
+    "sha256": "5390395fceee277bed14b703fc31b9c9438da7553bbb107ed1501a058277cb1a"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-pickup-prestart.png",
+    "sha256": "4f096cea568226445ed3cfba797f557742461de59570df2c80a6658ca1c446e5"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-quota_exceeded.png",
+    "sha256": "48d25ce6a5324e14dcd27545e8d6fafd609e5579243376a548326a11d958cf27"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-ready.png",
+    "sha256": "c3cf4e4646341d04907b37112606f235e2a4d18b6bdca6227a65ce9d9b625863"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-route_loading.png",
+    "sha256": "187ff158b52d45ae2ef71c86434158f19934dfb49c7027d17f9c54b79c069d93"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-route_ready.png",
+    "sha256": "76c6329e57f6e64ca3ef24e5b29ff02a50078de032630705cb3f28ef9b710109"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-stopped.png",
+    "sha256": "ba57e7070de90713607e7087952630ae986d41ce14b458e4661dcb840fbd7a47"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-terms_required.png",
+    "sha256": "a34660e47cd20cb51c887a302356604204f2056b3d61f7f61b30f84055f42f0f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-nav-unavailable.png",
+    "sha256": "eb8e781b657bd4bb367c25759e68be3f62e5b1831ec6ffbe62c717420d234169"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-account-blocker.png",
+    "sha256": "93a56c288b3c77d1cb3aee3504da5ef2615c4854b834a4d617ac6ce692dbe6ef"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-auth-heading.png",
+    "sha256": "94bda6b590b05fe0e523646f2afcf7746e6286c923bf11753493ba1f4d1a4aef"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-auth.png",
+    "sha256": "94bda6b590b05fe0e523646f2afcf7746e6286c923bf11753493ba1f4d1a4aef"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-confirmed-heading.png",
+    "sha256": "60034a2c6eb4d019ffd583f4e1a2b21e5e4f56cb7ffa729971c2f3565132d621"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-confirmed.png",
+    "sha256": "60034a2c6eb4d019ffd583f4e1a2b21e5e4f56cb7ffa729971c2f3565132d621"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-empty-heading.png",
+    "sha256": "e5394413ea660cbb6af548a0b275ac31661e903fcfd7d5855604c175a9163c89"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-empty.png",
+    "sha256": "e5394413ea660cbb6af548a0b275ac31661e903fcfd7d5855604c175a9163c89"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-network-actions.png",
+    "sha256": "7c264a0f89dd7ad3c70b6bbd9ebade6f965a4277e57877d6191dbc76dd2ca912"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-network-heading.png",
+    "sha256": "dae5d531e48cced723e22ef7613be7142c2fbe1675b5be72d7d68e1d6125a6cb"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-network.png",
+    "sha256": "dae5d531e48cced723e22ef7613be7142c2fbe1675b5be72d7d68e1d6125a6cb"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-pending-accept-actions.png",
+    "sha256": "2d5e84380939f9d0df06f8ff45bdcfebec897e9499d71c98944ad3973ace3845"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-pending-accept-heading.png",
+    "sha256": "6872659c6e7fd187e526993b993f1a1b2844a28a4c704229b50bbcebdc1c6a8b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-pending-accept.png",
+    "sha256": "6872659c6e7fd187e526993b993f1a1b2844a28a4c704229b50bbcebdc1c6a8b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-pending-complete-a-actions.png",
+    "sha256": "7c264a0f89dd7ad3c70b6bbd9ebade6f965a4277e57877d6191dbc76dd2ca912"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-pending-complete-a-heading.png",
+    "sha256": "f4326d7519513e5c4074abb2bbc707dcaa0fed43b6cdb8c0451b766bf82be5c6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-pending-complete-a.png",
+    "sha256": "f4326d7519513e5c4074abb2bbc707dcaa0fed43b6cdb8c0451b766bf82be5c6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-protocol-actions.png",
+    "sha256": "7c264a0f89dd7ad3c70b6bbd9ebade6f965a4277e57877d6191dbc76dd2ca912"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-protocol-heading.png",
+    "sha256": "9ec3fefed0e68afeaaa744fddb648bb40e6a35161db7958828cc811dde21898f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-protocol.png",
+    "sha256": "9ec3fefed0e68afeaaa744fddb648bb40e6a35161db7958828cc811dde21898f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-server-actions.png",
+    "sha256": "7c264a0f89dd7ad3c70b6bbd9ebade6f965a4277e57877d6191dbc76dd2ca912"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-server-heading.png",
+    "sha256": "83987313c84174f362e980a82fbcbd037d0452d2badce68cb7cd8e409be5a4f6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-server.png",
+    "sha256": "83987313c84174f362e980a82fbcbd037d0452d2badce68cb7cd8e409be5a4f6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-still-pending-actions.png",
+    "sha256": "7c264a0f89dd7ad3c70b6bbd9ebade6f965a4277e57877d6191dbc76dd2ca912"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-still-pending-heading.png",
+    "sha256": "15a7058ebd2ed13bec05e93ec93f04f9b1a8c34cab5ec97d14a66b1ead945309"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-still-pending.png",
+    "sha256": "15a7058ebd2ed13bec05e93ec93f04f9b1a8c34cab5ec97d14a66b1ead945309"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-storage-heading.png",
+    "sha256": "ab3afdf93c1344d4fb02366c16bf2f27333e1f85c5cc8492d8d0f118e7d531f7"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-storage.png",
+    "sha256": "ab3afdf93c1344d4fb02366c16bf2f27333e1f85c5cc8492d8d0f118e7d531f7"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-verifying-actions.png",
+    "sha256": "ac9f51fb3cb68258d6fdddcf649e21922cdf6b0bd1e16e9a7512bbf0de6e0764"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-verifying-heading.png",
+    "sha256": "0396b66efa16454f0a370a80bdf89f53806da8eee018b63ecde44247879de9ec"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-recovery-verifying.png",
+    "sha256": "0396b66efa16454f0a370a80bdf89f53806da8eee018b63ecde44247879de9ec"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-retry-confirmation-actions.png",
+    "sha256": "4dbfbaeb4bb068bc55ff4e37e4c6292d9bfdb96ffbdff3b1061d18c4306096d9"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-dark-200-retry-confirmation.png",
+    "sha256": "d66c53b6252f1da00a448465b0b030473cd9b26d4e9ca1fb18c066d10ea8664d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-arrived-no-plan.png",
+    "sha256": "bb31c02b6c0e3d59b172b61180d3330fbb7feca1814b22d9cbb83e36ed8b61f9"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-arrived_at_waypoint.png",
+    "sha256": "9375ba343572497f806af75af19fb03cd2763747b630f81803b45f0f1e01e0d1"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-dropoff.png",
+    "sha256": "a4481560342fdf14a5c6e32cee71f77e10a9c927e55572d633725140010d954e"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-failed.png",
+    "sha256": "b9a0a919f7ef652a19d7d780913bfaf2445576206c1e749cbf9919121a1266dc"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-guiding.png",
+    "sha256": "bfc057502ed7bf997213cf4c9bac37bfca9f617bf6c72dbcc017098264b19f62"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-initializing.png",
+    "sha256": "6d3ae43b78df56bc328e1bab7ff79e7e5072e596d1af41b4af4bf6169262f9e5"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-location_unavailable.png",
+    "sha256": "ba2f8ab83b13409da6b3c1b3fc9404e8493c15990300822f6cda6ce2551b753b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-network_unavailable.png",
+    "sha256": "76d5f904cab56261a621c9c3ce3a684a5d49b394ecd2a4bb45127878e926dfec"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-no_route.png",
+    "sha256": "62ad93c1eb762fab97c3e7de4d5fd8442be37bfa80668ad9ff0185c910ea2f0f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-not_configured.png",
+    "sha256": "ad794c0fba292a4f3cecbd3c47ddeaca44614a79092da9a126a2c9941f47f366"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-paused.png",
+    "sha256": "f23e1dd035057d6169110877cad5fa87218b5d0aa5c58a0e0460ee1e22d027d2"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-pickup-prestart.png",
+    "sha256": "4ab58f12dd725654ab5252a15420b5033fe4836efe798cf75053e0097a4c95cd"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-quota_exceeded.png",
+    "sha256": "897d668ae68290999f899922f2247d16b7bff801fbf84c7427f6a53b5a236816"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-ready.png",
+    "sha256": "77f9bc3c55767ad90b97e43bfeddf06d9e51d4963c62e8db10fc404029c9d47e"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-route_loading.png",
+    "sha256": "5ca61a00e86a6cf3a2e40791c56c8be666c4eeea3d30a569c651e23a66c5bfa6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-route_ready.png",
+    "sha256": "8eb9723a1ae75ad9dbee2f0b23c2275330a15b53fa6bd2155d6569ae249729c8"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-stopped.png",
+    "sha256": "bc994701ec72d845062eb334eac08502643c9fdd571f7cc4df3bbf31da5a797f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-terms_required.png",
+    "sha256": "4b15a1a40ab8ed4bcd1ad7bde3126251eb4e1cd8305a7e20e97cac996733ad9d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-nav-unavailable.png",
+    "sha256": "8db27a81101693e1509035a5c1e15dcda097ca0443b2d958836dd719b2652fca"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-account-blocker.png",
+    "sha256": "a1a7c6568d3a7d46875ba8198bb833f9162a68da367c8f5121d8a37b387e9046"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-auth-heading.png",
+    "sha256": "d0b88dd245f315f6fdbb8019559bc35321099ee25712e6c16b99d5f5fecb424a"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-auth.png",
+    "sha256": "d0b88dd245f315f6fdbb8019559bc35321099ee25712e6c16b99d5f5fecb424a"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-confirmed-heading.png",
+    "sha256": "f9947a3785d682b521f3800ac6ed53714a806533210afb861d887f96790673c2"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-confirmed.png",
+    "sha256": "f9947a3785d682b521f3800ac6ed53714a806533210afb861d887f96790673c2"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-empty-heading.png",
+    "sha256": "130bdedcad6877ecf8970ed3fdc2de1e1c30bd2545aa2b1c5253ba5f26d7643f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-empty.png",
+    "sha256": "130bdedcad6877ecf8970ed3fdc2de1e1c30bd2545aa2b1c5253ba5f26d7643f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-network-actions.png",
+    "sha256": "4c975936eb9a6ef7cc35b6aaa0a48bb382cc476fdf22bd92e434c98e945f4eed"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-network-heading.png",
+    "sha256": "a79c02c2c0d274c95544fe90a0963a9f73b5e0b91ae125d1f3f0557b7ba72ae4"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-network.png",
+    "sha256": "a79c02c2c0d274c95544fe90a0963a9f73b5e0b91ae125d1f3f0557b7ba72ae4"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-pending-accept-actions.png",
+    "sha256": "9dc215708a5f0dc8314319b9e26001160a6cc80614463eb186c9d6e757285052"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-pending-accept-heading.png",
+    "sha256": "c05bc85f12bad3e5fa898cfb0344aae583722344e8004a183a34fc7da4297f9d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-pending-accept.png",
+    "sha256": "c05bc85f12bad3e5fa898cfb0344aae583722344e8004a183a34fc7da4297f9d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-pending-complete-a-actions.png",
+    "sha256": "c58c69411939cfbb61eb29bf2220c9eb8c5622d005190de23f4face9b431d1a3"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-pending-complete-a-heading.png",
+    "sha256": "bb7d8cc27621bfc7c81dc6d1f21a9785fb15b8922d14a947beb38807bfd89137"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-pending-complete-a.png",
+    "sha256": "bb7d8cc27621bfc7c81dc6d1f21a9785fb15b8922d14a947beb38807bfd89137"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-protocol-actions.png",
+    "sha256": "ca015980e2beaa594ce9f8b7aefe0b8bb551e17720ddeaf2bc57fdb4b6a154f3"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-protocol-heading.png",
+    "sha256": "c0025195f7759330813c35e3876040c5414398663fe196a32f2469d7d089f7dc"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-protocol.png",
+    "sha256": "c0025195f7759330813c35e3876040c5414398663fe196a32f2469d7d089f7dc"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-server-actions.png",
+    "sha256": "874a9768e0866eff87d8cb08ac641f51ca9b95d36605f87a10f4e517af984354"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-server-heading.png",
+    "sha256": "a7501ba37ab572680b0b305db7e712eedfb19933a9f1926a6bd7ac8da29fa944"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-server.png",
+    "sha256": "a7501ba37ab572680b0b305db7e712eedfb19933a9f1926a6bd7ac8da29fa944"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-still-pending-actions.png",
+    "sha256": "a7eb01cbb6b7f7ecdb9aa0a767504bc31327c0d123be43a9bdbee4c4d7b869ca"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-still-pending-heading.png",
+    "sha256": "13a721f0517aa14f0b5e0875f94e48d70f522c75d7d8313ebd26aa31d98bb996"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-still-pending.png",
+    "sha256": "13a721f0517aa14f0b5e0875f94e48d70f522c75d7d8313ebd26aa31d98bb996"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-storage-heading.png",
+    "sha256": "5acb0c955dc4f9ab784c5904b0a4ec3d7db0cf41fd505d32aae156f42d6bd7e6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-storage.png",
+    "sha256": "5acb0c955dc4f9ab784c5904b0a4ec3d7db0cf41fd505d32aae156f42d6bd7e6"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-verifying-actions.png",
+    "sha256": "3441bcd3b896e759ec59599ec7aff6d81ad2f567c32df5ae5c76bdad06de5831"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-verifying-heading.png",
+    "sha256": "579e0297a68bb312986fe013bea864cb1b6ecc38ce665d2cae7c0d926d625a8d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-recovery-verifying.png",
+    "sha256": "579e0297a68bb312986fe013bea864cb1b6ecc38ce665d2cae7c0d926d625a8d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-retry-confirmation-actions.png",
+    "sha256": "fb10e0342bc4613dc2661b22d5bf976b113275b67107340d8d191e8c4b602489"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-100-retry-confirmation.png",
+    "sha256": "4ae565d2cd6b824be132d72419800032f5f301a2b7d34df6916e6b31870282ad"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-arrived-no-plan.png",
+    "sha256": "872cfe37f189fe80ef61dd259102f07eb4b81a570593577b3e8f383c3f38708f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-arrived_at_waypoint.png",
+    "sha256": "04e55aa71e291f9d81bafba4016da9d41b83b5ecddf50e83a0e983c4a1100b23"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-dropoff.png",
+    "sha256": "c1c01c52f972943443081526543639f0ea709fc282dee738e82a70a4aaf51f9b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-failed.png",
+    "sha256": "dbbb3a5018ccde4947f3c6d22c6a7ab565d150cd84b8ea41596b098cf063e637"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-guiding.png",
+    "sha256": "fe717ef228fcc3e78caf07a9eff0f34550ca682858e94f7c390f33cb761105f9"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-initializing.png",
+    "sha256": "ef628ac47c9bd53b0575a5889a5a3b927c137d1736a2b417ac7e07d83a5a990f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-location_unavailable.png",
+    "sha256": "741509782c2930b13dae60b36a9cf5ebb80120582c0a82d87e6bbe90b8129d89"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-network_unavailable.png",
+    "sha256": "a8cc493c010b9c31d2db7d5e34600bb5152b93036f0713f87af5fd745422cdb8"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-no_route.png",
+    "sha256": "cc81c295dd43e3b9a9583ebfc76a6a93adb4804dd82a2600969b181d692a1447"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-not_configured.png",
+    "sha256": "6a9cde6af7e27167c91ffc86290beb60ae77047fbba23ee247eded5c66bd204f"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-paused.png",
+    "sha256": "a380ac6a0137d3d9e744ad4f233e62c54f310563e6c9e6272042c0952aefda7b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-pickup-prestart.png",
+    "sha256": "e2f124d8f8e582f270f567c51eb3209ceadfacdae201e9f42f6ad6df5449a23e"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-quota_exceeded.png",
+    "sha256": "13e1c873a3df9f7415645a998a18c76b8ab351f98fb3d7753730231573267dcf"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-ready.png",
+    "sha256": "ef4679f08227ea5c0106b326680c98210386c1730fdf4ac406847f7028df424d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-route_loading.png",
+    "sha256": "a40b910be2f0706b8729459842691cb5fa5efa14a2e9839e69ccde8c5bf749dc"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-route_ready.png",
+    "sha256": "27ec7727922c2d2abc73703972cb4ac30caa5ad8c40f9d96ed06dfd2ab2ec09b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-stopped.png",
+    "sha256": "db4df9be9204590fe4cd2cccbb8f4c281cde05b710b0cec13bb1109b31862f0b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-terms_required.png",
+    "sha256": "5bff1dd528aacb3b0a5ab28f6af43d7ed12e24e200530788c21b3ba57843c59b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-nav-unavailable.png",
+    "sha256": "803b2692160189f03cefbcde8d3706bfe440bf1bd91f50cfe0b41ca474a84312"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-account-blocker.png",
+    "sha256": "efc94eaa23299df66daf53eab97984874de96e132a1c448752ef929d21b31f44"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-auth-heading.png",
+    "sha256": "d51ef1d9b33b6215f48c5c2a774b69904cdc460ed01a8b018edc55a304d7f0a3"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-auth.png",
+    "sha256": "d51ef1d9b33b6215f48c5c2a774b69904cdc460ed01a8b018edc55a304d7f0a3"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-confirmed-heading.png",
+    "sha256": "e56de718fa00bb781dbc4c640e5b38472a816aac500da5714705c8a2a617b137"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-confirmed.png",
+    "sha256": "e56de718fa00bb781dbc4c640e5b38472a816aac500da5714705c8a2a617b137"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-empty-heading.png",
+    "sha256": "761ef97f4c3637bf3cde069eaeb3d8a19aea96d6ea9d6e8dacc3d2ebe0e32e87"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-empty.png",
+    "sha256": "761ef97f4c3637bf3cde069eaeb3d8a19aea96d6ea9d6e8dacc3d2ebe0e32e87"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-network-actions.png",
+    "sha256": "42005f2e2efddaddff54549b131b9c5ce20829c6cc20da616cb69c99f1fe0b02"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-network-heading.png",
+    "sha256": "630b173aa6cdc8999cf3fc63babff7f48188f0c85f8e0717a698f8cd5ee5798b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-network.png",
+    "sha256": "630b173aa6cdc8999cf3fc63babff7f48188f0c85f8e0717a698f8cd5ee5798b"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-pending-accept-actions.png",
+    "sha256": "41ce9420e42c4433b61d56dcfafe4b5042b46d66ecaeb0289e72ba2acac757b2"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-pending-accept-heading.png",
+    "sha256": "f59b205cb1201b863e9ea5b4bed977bb3301b9b3371e264b3119401031d468b2"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-pending-accept.png",
+    "sha256": "f59b205cb1201b863e9ea5b4bed977bb3301b9b3371e264b3119401031d468b2"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-pending-complete-a-actions.png",
+    "sha256": "42005f2e2efddaddff54549b131b9c5ce20829c6cc20da616cb69c99f1fe0b02"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-pending-complete-a-heading.png",
+    "sha256": "d69d34ccbb2b9163be7b9cca2b18e1a88f5a00a068847bdd2c2b064d99416301"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-pending-complete-a.png",
+    "sha256": "d69d34ccbb2b9163be7b9cca2b18e1a88f5a00a068847bdd2c2b064d99416301"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-protocol-actions.png",
+    "sha256": "42005f2e2efddaddff54549b131b9c5ce20829c6cc20da616cb69c99f1fe0b02"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-protocol-heading.png",
+    "sha256": "68b1e26fd42b509406bda28aa79f70a94b5e86d750c75f2800504dd61c67ce46"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-protocol.png",
+    "sha256": "68b1e26fd42b509406bda28aa79f70a94b5e86d750c75f2800504dd61c67ce46"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-server-actions.png",
+    "sha256": "42005f2e2efddaddff54549b131b9c5ce20829c6cc20da616cb69c99f1fe0b02"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-server-heading.png",
+    "sha256": "688d9ec40b2c9dd17f3361add4485e1f4990eddff3a4bb7fe3ba5deca474661c"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-server.png",
+    "sha256": "688d9ec40b2c9dd17f3361add4485e1f4990eddff3a4bb7fe3ba5deca474661c"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-still-pending-actions.png",
+    "sha256": "42005f2e2efddaddff54549b131b9c5ce20829c6cc20da616cb69c99f1fe0b02"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-still-pending-heading.png",
+    "sha256": "b7254516b2966339de6e37fc34fb4f77934a487c38e34aeee711a8056d465394"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-still-pending.png",
+    "sha256": "b7254516b2966339de6e37fc34fb4f77934a487c38e34aeee711a8056d465394"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-storage-heading.png",
+    "sha256": "63405e109e08f6eca2afa261a865532f227848c79269e29e7f728e0c7840fed4"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-storage.png",
+    "sha256": "63405e109e08f6eca2afa261a865532f227848c79269e29e7f728e0c7840fed4"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-verifying-actions.png",
+    "sha256": "017b2dc4f894ea7cef9067c1a7b464cea6138600189061446237c015d0e298e9"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-verifying-heading.png",
+    "sha256": "73eb6041ae7de9c52a80e3c02d1d02494434b55b8ecb5aebbf47a874326e7489"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-recovery-verifying.png",
+    "sha256": "73eb6041ae7de9c52a80e3c02d1d02494434b55b8ecb5aebbf47a874326e7489"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-retry-confirmation-actions.png",
+    "sha256": "1e28b04e4a3a5668ff30d5230c5af9509a10e73acb24cea9b9168986fab8848d"
+  },
+  {
+    "file": "screenshots/drv02c-1600x768-light-200-retry-confirmation.png",
+    "sha256": "ad7755a079ba9eb20ca580979f4286be4e508271f136db28b7fcac0792e4a2bf"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-arrived-no-plan.png",
+    "sha256": "0927dd8995cfa436455a171f8669038d04f80598ebcd4e38e586e495d67a5f69"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-arrived_at_waypoint.png",
+    "sha256": "cadc9fe9371e115dfce54c5a9bc7bdafcf498bd49ae27815609d3153b30d2fd0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-dropoff.png",
+    "sha256": "0ce80fb2d9bb33623e3d5297d7fd211792e1054aede3ca482a01aa631b6596ce"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-failed.png",
+    "sha256": "e99dee096fcea3c88e8a557322ab0034be536c1ebcc14fde7dfe60465115a6c2"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-guiding.png",
+    "sha256": "3d563616cd83d873c1231e548e34999f84cfa67b5a9f0005b35901b600d1ea98"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-initializing.png",
+    "sha256": "f5a9c6a7a42e2b623de7f0a1f2f50e6fa6a50c3af087ff368bc7355fd5272739"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-location_unavailable.png",
+    "sha256": "7d7773d82992cf162aa4db8069d5bde59def3b063821f47ab9f050181a40d4e3"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-network_unavailable.png",
+    "sha256": "99067573013acb69eb0e4f38c628d584104cb3705db536da9e76961b1f76fbbb"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-no_route.png",
+    "sha256": "fe247c0400fd9890cdd6ee98a08acb4a61a6592026e47df1dace50ecc5e2b563"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-not_configured.png",
+    "sha256": "89f94fa5905878ca5abe7e404b464a2a5983ad2788811033a2ed1cd9c700f5fe"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-paused.png",
+    "sha256": "673bfa2fa419d91a30e0efd5dfd32f7a57f0a340d350b3bd00765f3203949536"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-pickup-prestart.png",
+    "sha256": "05ab2667e50f70674188d208553fcc4ff91faf1927e170e0b6aeee1da6486314"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-quota_exceeded.png",
+    "sha256": "8a84d0de9255f20a28eb61e97b049da94ffe744cdeb2f09bd269664e7f04f0de"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-ready.png",
+    "sha256": "db3d8ee8be251af3678772696716f2f9339f4ccb9d38bce2afb3496051a07001"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-route_loading.png",
+    "sha256": "2d388283a557cb03a84ab75acbabd6bc47a0a55192c2c8781617bb3eae0f6ba3"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-route_ready.png",
+    "sha256": "023e52ac6089a263c43207789f7b3e794b3f5cdd65eca02cd9f12d53009d105d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-stopped.png",
+    "sha256": "42ca5e6d272c4be06d8873cf8d49ea624b33c49b7963e09cf6a0d8cc96d353ff"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-terms_required.png",
+    "sha256": "8a5c20acbf465708b26332c3f3903ab7b228ee114a62bccfb1be52e30543b1b6"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-nav-unavailable.png",
+    "sha256": "bedb534c54f2a320dbcc883c9743a8725e768510ba960bbe758bc7bbff112a59"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-account-blocker.png",
+    "sha256": "af708246d19a953ef5c48d456a82af461f3f7ed31d1cda6c41c9effa861af341"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-auth-heading.png",
+    "sha256": "2ba52597fc65ee9c1d927b129381a40213ca08f9db780842baa7efa8638ae487"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-auth.png",
+    "sha256": "2ba52597fc65ee9c1d927b129381a40213ca08f9db780842baa7efa8638ae487"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-confirmed-heading.png",
+    "sha256": "6651ad6ac6ed7a4af917614a6c87f41c3929e796514cc6085739eaeb118fa5f8"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-confirmed.png",
+    "sha256": "6651ad6ac6ed7a4af917614a6c87f41c3929e796514cc6085739eaeb118fa5f8"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-empty-heading.png",
+    "sha256": "fe7397ada204472bd7b51cf388c364baac27d26afba7e1ca322a2a98b32ce36e"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-empty.png",
+    "sha256": "fe7397ada204472bd7b51cf388c364baac27d26afba7e1ca322a2a98b32ce36e"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-network-actions.png",
+    "sha256": "7b3261fd8362d9757cf3ea67fb8b7c27a74c944574e2d23bb923d43183b1faec"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-network-heading.png",
+    "sha256": "7b3261fd8362d9757cf3ea67fb8b7c27a74c944574e2d23bb923d43183b1faec"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-network.png",
+    "sha256": "7b3261fd8362d9757cf3ea67fb8b7c27a74c944574e2d23bb923d43183b1faec"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-pending-accept-actions.png",
+    "sha256": "c57754455d7a8170149c084b6e52dd46666bf246d3c58c278b81ad533f7a67b5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-pending-accept-heading.png",
+    "sha256": "c57754455d7a8170149c084b6e52dd46666bf246d3c58c278b81ad533f7a67b5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-pending-accept.png",
+    "sha256": "c57754455d7a8170149c084b6e52dd46666bf246d3c58c278b81ad533f7a67b5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-pending-complete-a-actions.png",
+    "sha256": "ea6700950bef77a6ddbc025dbeecec375acee41dc5e62e5f69afd3ab288f8c0a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-pending-complete-a-heading.png",
+    "sha256": "ea6700950bef77a6ddbc025dbeecec375acee41dc5e62e5f69afd3ab288f8c0a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-pending-complete-a.png",
+    "sha256": "ea6700950bef77a6ddbc025dbeecec375acee41dc5e62e5f69afd3ab288f8c0a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-protocol-actions.png",
+    "sha256": "7ff5892331aeb45160f2a1bceff82bbfcec97cceda0e10bb058e8fc3ca463df0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-protocol-heading.png",
+    "sha256": "7ff5892331aeb45160f2a1bceff82bbfcec97cceda0e10bb058e8fc3ca463df0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-protocol.png",
+    "sha256": "7ff5892331aeb45160f2a1bceff82bbfcec97cceda0e10bb058e8fc3ca463df0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-server-actions.png",
+    "sha256": "269552db175504e6f0fb204fa586b990e50a4a11f55b24e667126ecfdab9654d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-server-heading.png",
+    "sha256": "269552db175504e6f0fb204fa586b990e50a4a11f55b24e667126ecfdab9654d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-server.png",
+    "sha256": "269552db175504e6f0fb204fa586b990e50a4a11f55b24e667126ecfdab9654d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-still-pending-actions.png",
+    "sha256": "4eb8edad001b63f816bcca8d4106e64e5a5a9a906a9f70f70c5f87a3edbc5642"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-still-pending-heading.png",
+    "sha256": "4eb8edad001b63f816bcca8d4106e64e5a5a9a906a9f70f70c5f87a3edbc5642"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-still-pending.png",
+    "sha256": "4eb8edad001b63f816bcca8d4106e64e5a5a9a906a9f70f70c5f87a3edbc5642"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-storage-heading.png",
+    "sha256": "97953329b9d5634290acb6d1a41458a6a3f0409e657b252b1c5882135fe68047"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-storage.png",
+    "sha256": "97953329b9d5634290acb6d1a41458a6a3f0409e657b252b1c5882135fe68047"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-verifying-actions.png",
+    "sha256": "3c4fc810ce9a381bdf5f8e7f142d83e67889b68287c42d2e965db1f8aeeebe4a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-verifying-heading.png",
+    "sha256": "3c4fc810ce9a381bdf5f8e7f142d83e67889b68287c42d2e965db1f8aeeebe4a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-recovery-verifying.png",
+    "sha256": "3c4fc810ce9a381bdf5f8e7f142d83e67889b68287c42d2e965db1f8aeeebe4a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-retry-confirmation-actions.png",
+    "sha256": "76ffee23d839442f581f70229eb9228112ca14e45bead0146b709122e910cbc9"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-100-retry-confirmation.png",
+    "sha256": "76ffee23d839442f581f70229eb9228112ca14e45bead0146b709122e910cbc9"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-arrived-no-plan.png",
+    "sha256": "ba771ce1cf487125e5766b2d5433aff6fc8496ab46a195ceec155d1525ba8900"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-arrived_at_waypoint.png",
+    "sha256": "e675cf6cf486096c6bd08472ebe23a6c6986273f29f2da5dcefa428ba6bfd4b3"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-dropoff.png",
+    "sha256": "395c1e3fb970457318669589c6aa4cd1e02f6ac8d6ab65a848dd207408596bb0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-failed.png",
+    "sha256": "67b27a5f3ed816b0bc24bda3020bc24807163620f3bcd6aadf28e54aa0d22ad9"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-guiding.png",
+    "sha256": "6ab3d37841b95fa00a67563c3f397a80abc745ea4990e30ecec673063fc956a3"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-initializing.png",
+    "sha256": "b07639bea6639804dad1b10112fe18c02955e00a992f8246c9ccb9b7201e26b4"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-location_unavailable.png",
+    "sha256": "046aa767aeb59f77560514a9e32f6e64d8cd27306e969e59b921b75af13e4d57"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-network_unavailable.png",
+    "sha256": "4230ac5b487fff04c7b1f6c5ef0e33bad941dde5f0c4bd48540ddad45af7bac4"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-no_route.png",
+    "sha256": "94c4b9a1e4d40039b38389ae6046a05ea75a18a7e065518e06d9e5ff9ab29ccb"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-not_configured.png",
+    "sha256": "32e9e0f73bdf605d0336f78836685d8c7d2a25c789539601aa60e278777503ef"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-paused.png",
+    "sha256": "3b7053f3497bbb741fbea36faed7f1eb8d89ab41c06be09df3296dca733e06e9"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-pickup-prestart.png",
+    "sha256": "d450514aea94cd4731268f362a6d9b606c889639fb52116250890e968f77c02b"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-quota_exceeded.png",
+    "sha256": "91b4b7d789c4528150674aca983daac71c07c291313e4c09d28dc5e25630f2b0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-ready.png",
+    "sha256": "3b279a24287e813908160c064372ed9a1db1a9182389850ae048b51a677597c1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-route_loading.png",
+    "sha256": "c43cd767ccf89057baba52998e153ab7a50a81b24b49596fba7001a93d7fb88b"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-route_ready.png",
+    "sha256": "c6f9199e4a50b74aa026c661bed885afa926c422af26d1f061e5dd2ab1433c88"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-stopped.png",
+    "sha256": "36dbdac4c78fc92ccdc6c15b392394c603e02507356bd6fe9d0d9091166d1295"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-terms_required.png",
+    "sha256": "f4c78dafd149417a4d11f4660b2c24d18fa4c39a82eca9721230de428ce27e29"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-nav-unavailable.png",
+    "sha256": "9c820347cd3d9bd97a549272dc2457c27fce874694e4f7d306cd2bb332bec3b3"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-account-blocker.png",
+    "sha256": "12479dace3f25e9204650125b1a0a3dc47b9a8ce6ed3d0fc12eab78ec6aa73f7"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-auth-heading.png",
+    "sha256": "6ceb6240e7a397479b386332b683d292b75484b2a0ab3afb8833ae059f7714af"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-auth.png",
+    "sha256": "6ceb6240e7a397479b386332b683d292b75484b2a0ab3afb8833ae059f7714af"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-confirmed-heading.png",
+    "sha256": "1f44b74142ae7e0ca8095482b88421867e4a4f045b73f45ea9903dc17badec4c"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-confirmed.png",
+    "sha256": "1f44b74142ae7e0ca8095482b88421867e4a4f045b73f45ea9903dc17badec4c"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-empty-heading.png",
+    "sha256": "d60f47274ed3eb961cdcd02c3f30b3bf1a3396e36983af1e9737c83f43f1fdc5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-empty.png",
+    "sha256": "d60f47274ed3eb961cdcd02c3f30b3bf1a3396e36983af1e9737c83f43f1fdc5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-network-actions.png",
+    "sha256": "7b029ddfeadb6435e4d4364f4d40cc4114528713d7380e891b9cd7bc2308fb0f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-network-heading.png",
+    "sha256": "5e88ae99fdbf8f6055d083fa62c4e464d6cabaab4cd0f0c278fee87cf64ef2bb"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-network.png",
+    "sha256": "5e88ae99fdbf8f6055d083fa62c4e464d6cabaab4cd0f0c278fee87cf64ef2bb"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-pending-accept-actions.png",
+    "sha256": "3471f1e69d68714e2aa37ba4a61646e8cd70dbc65949cf5887ba6f83e74382b9"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-pending-accept-heading.png",
+    "sha256": "47e8e9d09de3d5be6e976afe287371aebaa03380799e24e7a9042ac31e006363"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-pending-accept.png",
+    "sha256": "47e8e9d09de3d5be6e976afe287371aebaa03380799e24e7a9042ac31e006363"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-pending-complete-a-actions.png",
+    "sha256": "7b029ddfeadb6435e4d4364f4d40cc4114528713d7380e891b9cd7bc2308fb0f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-pending-complete-a-heading.png",
+    "sha256": "7e88fc406f4b4bd65a32efcdee1a81073d5a37b534a578001f70fc0dbe0c456e"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-pending-complete-a.png",
+    "sha256": "7e88fc406f4b4bd65a32efcdee1a81073d5a37b534a578001f70fc0dbe0c456e"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-protocol-actions.png",
+    "sha256": "7b029ddfeadb6435e4d4364f4d40cc4114528713d7380e891b9cd7bc2308fb0f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-protocol-heading.png",
+    "sha256": "dad32c79afba3381b83af377bb9ffe63a32b472cc7d7cd092e9984f15fca38ee"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-protocol.png",
+    "sha256": "dad32c79afba3381b83af377bb9ffe63a32b472cc7d7cd092e9984f15fca38ee"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-server-actions.png",
+    "sha256": "7b029ddfeadb6435e4d4364f4d40cc4114528713d7380e891b9cd7bc2308fb0f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-server-heading.png",
+    "sha256": "8c2295e00632bc0c2977d73993944e3740e4fcc3e72b7aea529e256b42836393"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-server.png",
+    "sha256": "8c2295e00632bc0c2977d73993944e3740e4fcc3e72b7aea529e256b42836393"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-still-pending-actions.png",
+    "sha256": "7b029ddfeadb6435e4d4364f4d40cc4114528713d7380e891b9cd7bc2308fb0f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-still-pending-heading.png",
+    "sha256": "06d75fc9bded16e77ad17b0963fabcc16be132dd8d100d9272f07f63c7da47d2"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-still-pending.png",
+    "sha256": "06d75fc9bded16e77ad17b0963fabcc16be132dd8d100d9272f07f63c7da47d2"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-storage-heading.png",
+    "sha256": "5dcac207bf9456935fb1b7ac6c0d13726536cb94b66074ca0d1c6b40a149f5ff"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-storage.png",
+    "sha256": "5dcac207bf9456935fb1b7ac6c0d13726536cb94b66074ca0d1c6b40a149f5ff"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-verifying-actions.png",
+    "sha256": "368359087e258ac9b031423092045198ae2c8b86ec835dc3080164db65e306af"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-verifying-heading.png",
+    "sha256": "4f661ec3be202f78db35434a073a83c46a8bac3d525655e85eb3dad34474350f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-recovery-verifying.png",
+    "sha256": "4f661ec3be202f78db35434a073a83c46a8bac3d525655e85eb3dad34474350f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-retry-confirmation-actions.png",
+    "sha256": "0dc0ebe261f0c9bd5f938e4ec62fd9c51e97c5a38dc5cdc675b2fa1970ea8156"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-dark-200-retry-confirmation.png",
+    "sha256": "808facf5fabfe0652fc49bfcda0d5df9b02319dbb82892beadf59cbeb4c0cd03"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-arrived-no-plan.png",
+    "sha256": "af6b107b2a66c95770938ad520f672177c45d97c208f5ed797a563ec6d02d321"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-arrived_at_waypoint.png",
+    "sha256": "20ba57ae736af6ab5241e2d1080cca4260ba7997cada8399a0b4d66ebc5fc9ab"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-dropoff.png",
+    "sha256": "11008179fd6f067a002755cdf3dbd1a28ca9c876f9bd331348d7d90dc0ccb6fd"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-failed.png",
+    "sha256": "97b61d80a17a1b4c20b9a0f03c7445856004e9fac559c4ab83ec86ad574590c8"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-guiding.png",
+    "sha256": "6ee6011535d95f02abab09bd8a61e1f8beedeaee0a76040267f43a1dd5fab29f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-initializing.png",
+    "sha256": "2351b92384d26be26f33882fbfc169bd75c96c673ce67f316942c0a89f976a96"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-location_unavailable.png",
+    "sha256": "ce4f2153880078f0172caae149e2e27c60dd127c5dcfbee7aa3806b9d3074e87"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-network_unavailable.png",
+    "sha256": "de0b4b19f1ca7cc3e18cccb4b799be9696e6153fff6c86aba46742e03884076f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-no_route.png",
+    "sha256": "dbf7ee796c7fd355f3fe2f7e3e4ba6fada6001e0a6cd1ac8fbe5b10750a25ac3"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-not_configured.png",
+    "sha256": "c4abff39a7e59a88745fd240c30cc96d3b7cf11a5fb127eaf92c09ae2db8dd09"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-paused.png",
+    "sha256": "74e416c9bd36ce9ae4c309f33591cc9b440c1b56713e2a8b7260714835af5648"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-pickup-prestart.png",
+    "sha256": "9b8bbc1d81dacdcc19d4ab354b76d1fc6a260a3bf4857556a37e277853479d53"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-quota_exceeded.png",
+    "sha256": "b49581baea7b84c84c7f8bfcdd84ea3b1e4b7e52b25bad8b431a8609c03f7ca4"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-ready.png",
+    "sha256": "d7fee1e87335375427c74de8f81f0722dc69011c77e51210b1e9a707d8305832"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-route_loading.png",
+    "sha256": "506f53fe32914cb24efcc27a77757fd0d6c82ce84f9738ae569ef1701ceb50f0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-route_ready.png",
+    "sha256": "8e98cb8bc7168dfb5b1c40928a1790ba2d817d0d1acce377011caf62b074c2fe"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-stopped.png",
+    "sha256": "af1c6ffe221d424bbd45ea183cb0f226cb0847b38901a512867f2655854d8cc5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-terms_required.png",
+    "sha256": "1d136c3c8753afb7cd1de3f3f667023259f153fedce3bbe6208a7f0a5a4db615"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-nav-unavailable.png",
+    "sha256": "4a34a926ba668998a682c62f8ba38cb8689a17de3e640c7f6188086ede1fa2f6"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-account-blocker.png",
+    "sha256": "cd719922c487affa7d9f297653c5261d049e4e06103da0428068360e868b6965"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-auth-heading.png",
+    "sha256": "45eabfbab1a0afcf4d2b1eef3777e7717cef661c7912f386d7f18772fe53e888"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-auth.png",
+    "sha256": "45eabfbab1a0afcf4d2b1eef3777e7717cef661c7912f386d7f18772fe53e888"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-confirmed-heading.png",
+    "sha256": "ad628106c0388c7cd449f354a92137e9c6dba0e32395e7f6fa20bdf65206f381"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-confirmed.png",
+    "sha256": "ad628106c0388c7cd449f354a92137e9c6dba0e32395e7f6fa20bdf65206f381"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-empty-heading.png",
+    "sha256": "d9a5190bc51e92fc1512b2d23fcd6efded9be265968992c62fd0d921f736b130"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-empty.png",
+    "sha256": "d9a5190bc51e92fc1512b2d23fcd6efded9be265968992c62fd0d921f736b130"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-network-actions.png",
+    "sha256": "1fe75147b874fef4c5a1b2cc9b51869c8e3d0f0852ee90632995be1047cca259"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-network-heading.png",
+    "sha256": "1fe75147b874fef4c5a1b2cc9b51869c8e3d0f0852ee90632995be1047cca259"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-network.png",
+    "sha256": "1fe75147b874fef4c5a1b2cc9b51869c8e3d0f0852ee90632995be1047cca259"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-pending-accept-actions.png",
+    "sha256": "4c1115700a6895d7b61200dfb01c96f1c7c3d49c622545b4a25ada7ae9cf5105"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-pending-accept-heading.png",
+    "sha256": "4c1115700a6895d7b61200dfb01c96f1c7c3d49c622545b4a25ada7ae9cf5105"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-pending-accept.png",
+    "sha256": "4c1115700a6895d7b61200dfb01c96f1c7c3d49c622545b4a25ada7ae9cf5105"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-pending-complete-a-actions.png",
+    "sha256": "a5369672204937971233dc859174f24ab8cf531bc4ef18fcd451363992916fd0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-pending-complete-a-heading.png",
+    "sha256": "a5369672204937971233dc859174f24ab8cf531bc4ef18fcd451363992916fd0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-pending-complete-a.png",
+    "sha256": "a5369672204937971233dc859174f24ab8cf531bc4ef18fcd451363992916fd0"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-protocol-actions.png",
+    "sha256": "4abd809185aa3a9c755d9a13ea475eeaee5e80e881617b5bcf0c29d7117c3e45"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-protocol-heading.png",
+    "sha256": "4abd809185aa3a9c755d9a13ea475eeaee5e80e881617b5bcf0c29d7117c3e45"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-protocol.png",
+    "sha256": "4abd809185aa3a9c755d9a13ea475eeaee5e80e881617b5bcf0c29d7117c3e45"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-server-actions.png",
+    "sha256": "ab8f9578f852356105ab3befba466e7c90a3e7d89af7a68631cd63b6151bebee"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-server-heading.png",
+    "sha256": "ab8f9578f852356105ab3befba466e7c90a3e7d89af7a68631cd63b6151bebee"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-server.png",
+    "sha256": "ab8f9578f852356105ab3befba466e7c90a3e7d89af7a68631cd63b6151bebee"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-still-pending-actions.png",
+    "sha256": "183fcdc3f732aeb53a9487938119f52bd9727eeef5c17b885afc629c81fac8d1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-still-pending-heading.png",
+    "sha256": "183fcdc3f732aeb53a9487938119f52bd9727eeef5c17b885afc629c81fac8d1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-still-pending.png",
+    "sha256": "183fcdc3f732aeb53a9487938119f52bd9727eeef5c17b885afc629c81fac8d1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-storage-heading.png",
+    "sha256": "934469e01ee743b86230ff33b7c99b68652476919e27a22c096bf90d1b8ed2b5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-storage.png",
+    "sha256": "934469e01ee743b86230ff33b7c99b68652476919e27a22c096bf90d1b8ed2b5"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-verifying-actions.png",
+    "sha256": "9999bc2b2ce3a3b3d25e1909a2a5f993856144753f774a59b304fb485bb39a74"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-verifying-heading.png",
+    "sha256": "9999bc2b2ce3a3b3d25e1909a2a5f993856144753f774a59b304fb485bb39a74"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-recovery-verifying.png",
+    "sha256": "9999bc2b2ce3a3b3d25e1909a2a5f993856144753f774a59b304fb485bb39a74"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-retry-confirmation-actions.png",
+    "sha256": "e7237097fb1305d717eb1514cc3695e140a750a7b8eacf80b67801899abe0056"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-100-retry-confirmation.png",
+    "sha256": "e7237097fb1305d717eb1514cc3695e140a750a7b8eacf80b67801899abe0056"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-arrived-no-plan.png",
+    "sha256": "cef4b845b735a486ba9e8ddcafb9e858a582879fa7587fcc539b41bb940d5de2"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-arrived_at_waypoint.png",
+    "sha256": "9db65dcae83a8bf973ace70a2cfcea8d503d863748632c62ba12fa713d74a71e"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-dropoff.png",
+    "sha256": "d1a10b3c76b3f33bd31695bf14d4996ac47a0f752295ed2edb4291bc1ea7cb1c"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-failed.png",
+    "sha256": "ec0109e56c1c43927483a666ed6cebec996ca3f0ecbe47d65ccabccc1a9c3f67"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-guiding.png",
+    "sha256": "37c08e3d75e51bfd214affbbbec33bb487af6d8e10fd0376439ca36b55f25d4e"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-initializing.png",
+    "sha256": "f9c36d7a57d78a04f0d2dad56712173509330c4d598833da3f8fe1b13a50c676"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-location_unavailable.png",
+    "sha256": "c63b6867915a17a85719521328769a73a51fcf9107023f9598265552300da8d1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-network_unavailable.png",
+    "sha256": "c0d1846241fa1cbfe78483459adac3b17528be3b00cfbbb7d64de45358473f42"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-no_route.png",
+    "sha256": "4f347f433df6e7e3c787a5ed97b626c32855b5592f999330dfaeb84f4b8f0c53"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-not_configured.png",
+    "sha256": "23a27c5ba02dcc0cdb531cf860a712897932b089044e790f31b3ff5397523f40"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-paused.png",
+    "sha256": "c5938e25ec5f14bd87bb8f1e6fddc533cf1d93608c196f87f2c3095e3692d3eb"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-pickup-prestart.png",
+    "sha256": "731c5708dfccb6c80f3000aed93d2bb61a38ea1e585a4b8be36e1945774aa322"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-quota_exceeded.png",
+    "sha256": "aca71d04d7d07fcfc1d1862200298874aa40be255db2282a39e595722da9ca7a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-ready.png",
+    "sha256": "c90afe0a5ac205af9e244f6d38d525fe26e74eba49e8e3e9fe8e734d8e8919a1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-route_loading.png",
+    "sha256": "bab30b9f2ad11bc3511d2ec9fd29c77cf3be41f2fc4fb57e4c65a473521b8ebf"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-route_ready.png",
+    "sha256": "b7848a4541bc35c4159f21b9159debee1361ba3e4a81505729bdf0f4ef97fc3f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-stopped.png",
+    "sha256": "f5ea5355a0efba680719b6b4e641ba3b309192596394687e6ac2976229c86476"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-terms_required.png",
+    "sha256": "bcad1de95362b3003aed25a9b0650e3aaa9d70f853056db0b4076a7452df1408"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-nav-unavailable.png",
+    "sha256": "a683107883c7111cf50d5a344e3bb7d1df1155739489de30d575c849abd097da"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-account-blocker.png",
+    "sha256": "628f59a985efa50fc56761f40bc3127ab0092fb6c0717c2e8275dab079d992ed"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-auth-heading.png",
+    "sha256": "b5d621bc03e9cc028d7819bd0a0686b110a6238e089a8326924638e034c8d196"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-auth.png",
+    "sha256": "b5d621bc03e9cc028d7819bd0a0686b110a6238e089a8326924638e034c8d196"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-confirmed-heading.png",
+    "sha256": "f465c29d71dd83af4906539c59af73447ae8e94f63a406cd0e50265de6a494ff"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-confirmed.png",
+    "sha256": "f465c29d71dd83af4906539c59af73447ae8e94f63a406cd0e50265de6a494ff"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-empty-heading.png",
+    "sha256": "1bf271a67e75e72e405af4446b21f1b5e50c6a1530034409b49874418efa7eef"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-empty.png",
+    "sha256": "1bf271a67e75e72e405af4446b21f1b5e50c6a1530034409b49874418efa7eef"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-network-actions.png",
+    "sha256": "2d56702bfbb2b592a8a16ff7cacb4be55667996a6a10a4da5dbb43d2368da04a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-network-heading.png",
+    "sha256": "24e1d2e707dfc8730f317a13f212c491715ee4d1b3514adaf81246d299275fcf"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-network.png",
+    "sha256": "24e1d2e707dfc8730f317a13f212c491715ee4d1b3514adaf81246d299275fcf"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-pending-accept-actions.png",
+    "sha256": "aa4fd7130d41410506b6645272b48be1654ca5db7986e05914cd1f235c6f4dd1"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-pending-accept-heading.png",
+    "sha256": "28b42a98967cf4b015f829cf57ee4b775d955402b36b070ba75816c4b9d7702b"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-pending-accept.png",
+    "sha256": "28b42a98967cf4b015f829cf57ee4b775d955402b36b070ba75816c4b9d7702b"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-pending-complete-a-actions.png",
+    "sha256": "2d56702bfbb2b592a8a16ff7cacb4be55667996a6a10a4da5dbb43d2368da04a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-pending-complete-a-heading.png",
+    "sha256": "da57ed3e782fa8dbed2c32504e5c0795f8998a700a9be9ee9b41eecd14f3625a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-pending-complete-a.png",
+    "sha256": "da57ed3e782fa8dbed2c32504e5c0795f8998a700a9be9ee9b41eecd14f3625a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-protocol-actions.png",
+    "sha256": "2d56702bfbb2b592a8a16ff7cacb4be55667996a6a10a4da5dbb43d2368da04a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-protocol-heading.png",
+    "sha256": "0de396affab4b47c711ad01bab9a1b5baecaec45f16132592bea382a3d37055d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-protocol.png",
+    "sha256": "0de396affab4b47c711ad01bab9a1b5baecaec45f16132592bea382a3d37055d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-server-actions.png",
+    "sha256": "2d56702bfbb2b592a8a16ff7cacb4be55667996a6a10a4da5dbb43d2368da04a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-server-heading.png",
+    "sha256": "4a17e8eef5e2dee9792ecbed92d275ed319b566f6ade0c13ced3c04d562a937f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-server.png",
+    "sha256": "4a17e8eef5e2dee9792ecbed92d275ed319b566f6ade0c13ced3c04d562a937f"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-still-pending-actions.png",
+    "sha256": "2d56702bfbb2b592a8a16ff7cacb4be55667996a6a10a4da5dbb43d2368da04a"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-still-pending-heading.png",
+    "sha256": "2457356d8a23c07813bc49dca35c9e08d549b000f35f5b3cbc822d9db5d17f4d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-still-pending.png",
+    "sha256": "2457356d8a23c07813bc49dca35c9e08d549b000f35f5b3cbc822d9db5d17f4d"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-storage-heading.png",
+    "sha256": "7124c7757df42fc26d829bfca6904eec4dce0df51b092afd991bf9c75d7429ab"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-storage.png",
+    "sha256": "7124c7757df42fc26d829bfca6904eec4dce0df51b092afd991bf9c75d7429ab"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-verifying-actions.png",
+    "sha256": "2adf664ac1668cf35d91e6a07fd2c0abd58b63fa454771cd597d5748a2cb3c71"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-verifying-heading.png",
+    "sha256": "af9646fc292cef70472f74a2d4f64d71748f449b6b11d50c4384a0cfdea179ca"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-recovery-verifying.png",
+    "sha256": "af9646fc292cef70472f74a2d4f64d71748f449b6b11d50c4384a0cfdea179ca"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-retry-confirmation-actions.png",
+    "sha256": "8dbd1d72fc1342a197e60c0b32e0796afd28f8e6b60d7150776602b771196c01"
+  },
+  {
+    "file": "screenshots/drv02c-720x1600-light-200-retry-confirmation.png",
+    "sha256": "712a02cfb60adced96171a1031198d538278e6216bb17157b619d8a7b24ddab7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-arrived-no-plan.png",
+    "sha256": "60b5d59e5fa4efc53f265cd7c84b366d819accef86eaa04997d20a7f9984f5db"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-arrived_at_waypoint.png",
+    "sha256": "c0510559489fd6022afc680a393066443fd56949df5ab99408c2e36ad1e3cbdf"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-dropoff.png",
+    "sha256": "391bd379a1dd2831977de0be51304d9b5d7ea169041f2ad723958f544c20a1b4"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-failed.png",
+    "sha256": "dfe5d7b4e69eabee567c1429d91e24c6758a29fc52dc452939359545bd5118f1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-guiding.png",
+    "sha256": "431b01ae94a7816e5cd2bf4e905c3a005f181339226626c43abd49c7f21d3569"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-initializing.png",
+    "sha256": "42798a5d0ab9107e3a3dadca4a40edd3576282575105bcd86c09918a171a59f9"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-location_unavailable.png",
+    "sha256": "dbcf12dcb8cd0eca92fc89a62713f1970a41ba059c3491093b6c03fc96bee2a2"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-network_unavailable.png",
+    "sha256": "3a6cf3e0fc1750302d55291c6cbc7241161bd804c76693b96ac988b9d3c00017"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-no_route.png",
+    "sha256": "06607315c9b497bb6621b56ca64098345561e85385703c2153ff23259c946381"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-not_configured.png",
+    "sha256": "b8a78af72065aa24bec584845f63aa839184e014637c8252841b10cf54784e89"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-paused.png",
+    "sha256": "0b5d4a801fda113f9424c761ac0b05dbf1073b3b2d36c67db26bc5c8876d0a7b"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-pickup-prestart.png",
+    "sha256": "7b0074a7d200acc189e36ecc1e2171b8dd5f45a466abb5e9fe5982414a0d19f4"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-quota_exceeded.png",
+    "sha256": "64e3d411391455541e4957c29cceb86aeee872c4c3527cfa9d585ff19f691865"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-ready.png",
+    "sha256": "e66f1ecda6140a103fb3e4f0703fa201080dd18c256424e98444f09ccf8fedbc"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-route_loading.png",
+    "sha256": "0e302bd7d4f5ed76a75de8cfecee1f0036887caa70fac369cca03c86be01dec0"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-route_ready.png",
+    "sha256": "82f623ffe2e5dadba533603cea8c4233bb99c31476d8d0a46311268d3380ca41"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-stopped.png",
+    "sha256": "7ba7501cbd69f8b256aa04191d2eb8713c7321ec8a7330db0002fe5e26643758"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-terms_required.png",
+    "sha256": "e9f78df527264ad512edf120a154b42e22da787e4659c962689c5bca6c29206f"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-nav-unavailable.png",
+    "sha256": "e76f0456be51d5b633e5de7eed83c7537eeb81a06e09e846f7609c48924f9193"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-account-blocker.png",
+    "sha256": "641ed0d7bee74969ffb98f7a0a932d00183dae0a0a2347cc952da6b72e460e36"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-auth-heading.png",
+    "sha256": "3d6e1fb41a34673164bd395193774a08e9a8ef9fef19203fa488e7f3cf3c10e2"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-auth.png",
+    "sha256": "3d6e1fb41a34673164bd395193774a08e9a8ef9fef19203fa488e7f3cf3c10e2"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-confirmed-heading.png",
+    "sha256": "d194a73e53271a3c170876936278229cada74e9abebb4a3eddc79b2327bac6e4"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-confirmed.png",
+    "sha256": "d194a73e53271a3c170876936278229cada74e9abebb4a3eddc79b2327bac6e4"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-empty-heading.png",
+    "sha256": "ff9913b564a158c4f2306069edc7ce24782ae9a3e11169f825acbe4b6237fc41"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-empty.png",
+    "sha256": "ff9913b564a158c4f2306069edc7ce24782ae9a3e11169f825acbe4b6237fc41"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-network-actions.png",
+    "sha256": "530b70f73ee7e61d617efe8473bf2f4a140cabcc80fbe97c96a30d20b3f5f920"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-network-heading.png",
+    "sha256": "530b70f73ee7e61d617efe8473bf2f4a140cabcc80fbe97c96a30d20b3f5f920"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-network.png",
+    "sha256": "530b70f73ee7e61d617efe8473bf2f4a140cabcc80fbe97c96a30d20b3f5f920"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-pending-accept-actions.png",
+    "sha256": "abc10d531eaad468a2114d67a5bc499672ed83deada6cc26e7a348971321a5f1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-pending-accept-heading.png",
+    "sha256": "abc10d531eaad468a2114d67a5bc499672ed83deada6cc26e7a348971321a5f1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-pending-accept.png",
+    "sha256": "abc10d531eaad468a2114d67a5bc499672ed83deada6cc26e7a348971321a5f1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-pending-complete-a-actions.png",
+    "sha256": "74fdd6f6c84c6f0dfd52cc77e3c467bfcb8b47d936235da1bfcecb5804a66683"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-pending-complete-a-heading.png",
+    "sha256": "74fdd6f6c84c6f0dfd52cc77e3c467bfcb8b47d936235da1bfcecb5804a66683"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-pending-complete-a.png",
+    "sha256": "74fdd6f6c84c6f0dfd52cc77e3c467bfcb8b47d936235da1bfcecb5804a66683"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-protocol-actions.png",
+    "sha256": "d2af46de64f9ed5e1488e1dfd2b197e350474941b8a544a4c8ef683435a201aa"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-protocol-heading.png",
+    "sha256": "d2af46de64f9ed5e1488e1dfd2b197e350474941b8a544a4c8ef683435a201aa"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-protocol.png",
+    "sha256": "d2af46de64f9ed5e1488e1dfd2b197e350474941b8a544a4c8ef683435a201aa"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-server-actions.png",
+    "sha256": "a84d487077e7ed061430572bc44e3210d420dd754647f41458f78bfabb1541d3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-server-heading.png",
+    "sha256": "a84d487077e7ed061430572bc44e3210d420dd754647f41458f78bfabb1541d3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-server.png",
+    "sha256": "a84d487077e7ed061430572bc44e3210d420dd754647f41458f78bfabb1541d3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-still-pending-actions.png",
+    "sha256": "dda27001a6ce36ec3acdd7845aae37d9613ae1f3b36b5cc893b2ba4b1ffded49"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-still-pending-heading.png",
+    "sha256": "dda27001a6ce36ec3acdd7845aae37d9613ae1f3b36b5cc893b2ba4b1ffded49"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-still-pending.png",
+    "sha256": "dda27001a6ce36ec3acdd7845aae37d9613ae1f3b36b5cc893b2ba4b1ffded49"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-storage-heading.png",
+    "sha256": "2e0fa49c0e2856c4d4be3bf5006c0ad0c1dbbc6837e9867f6e9154cb8dfce012"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-storage.png",
+    "sha256": "2e0fa49c0e2856c4d4be3bf5006c0ad0c1dbbc6837e9867f6e9154cb8dfce012"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-verifying-actions.png",
+    "sha256": "eb98bfa4d166122b01d9d6093d4a684fbd55060e5b28a8d35c25f702ac7a5ab2"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-verifying-heading.png",
+    "sha256": "eb98bfa4d166122b01d9d6093d4a684fbd55060e5b28a8d35c25f702ac7a5ab2"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-recovery-verifying.png",
+    "sha256": "eb98bfa4d166122b01d9d6093d4a684fbd55060e5b28a8d35c25f702ac7a5ab2"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-retry-confirmation-actions.png",
+    "sha256": "76ffee23d839442f581f70229eb9228112ca14e45bead0146b709122e910cbc9"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-100-retry-confirmation.png",
+    "sha256": "76ffee23d839442f581f70229eb9228112ca14e45bead0146b709122e910cbc9"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-arrived-no-plan.png",
+    "sha256": "21fd6065615e4a57d5304de0f428957e43a0b7eae170504b19ccd1545122e915"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-arrived_at_waypoint.png",
+    "sha256": "a22f46f97820f5911431c2df273c72d7983724facacab0cecd970fadc7e9933f"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-dropoff.png",
+    "sha256": "4ef5d6f858f5100e697d483974739f7a366b465e1fc343cc7b05e0783ee76785"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-failed.png",
+    "sha256": "bddf562fbf761b59a0050aeb89e2067c10b62659d27a7094bbd6b8c21f089cbb"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-guiding.png",
+    "sha256": "64a5da706e4689d772ae87d003f031d23aa610805816de466bef8d6a95bef78b"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-initializing.png",
+    "sha256": "635512724d00488cb00a32057e7e43ea98f861854ec3a8c1ad4215c00c789109"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-location_unavailable.png",
+    "sha256": "0bd25f69d20fa88e702ce792e8f4af329e8fb2c4627b1a5e980a22e19e12d551"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-network_unavailable.png",
+    "sha256": "803fbf36f62d4b395950140fa0263af2a1697be0b88f99511951afcd7368b910"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-no_route.png",
+    "sha256": "be3076e281251518e44408b88d1fd4c5836e23e01cd2d03ec192c408d9610c56"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-not_configured.png",
+    "sha256": "6a0ec64fffdba51ca475e85c47a3bb9bc4231e5c8c64c3b3d111bf29c189ba23"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-paused.png",
+    "sha256": "89216bcd2fdb84ba358734e29d3c15302f6b913cc35cb65e787c4418e8d83c3a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-pickup-prestart.png",
+    "sha256": "9d50b04192e47848394dcc1145eca96c4d33597fc80be3b07875e7b2c44cda8a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-quota_exceeded.png",
+    "sha256": "93f117fe46f7575ab9b71d6d16234e2aa779eb3a330d8eaf47c166f0a495068a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-ready.png",
+    "sha256": "415032e3eee042e011dfee22565db2c174535bc8a5139605e2af6accaaeec611"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-route_loading.png",
+    "sha256": "6e29087e977045ab731397f6a6e5740f2d87560f8f906c833abd176079c8ce76"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-route_ready.png",
+    "sha256": "18401eff47ccc77c8a8d738bfffdba0cf15ceb6ca0411b96c837da984713a726"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-stopped.png",
+    "sha256": "b4eb93e675d6640410c83983ed984b121b3dc7c94d994a9e893976add3ffec9b"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-terms_required.png",
+    "sha256": "d7db62c944e2c07bf3313abc3c5e34582f13fccb58018a48f8dfc9673fe20e22"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-nav-unavailable.png",
+    "sha256": "2257eea8a172578c4582c28b9721185d98b5c9fad1fba03ff0648c653697ed43"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-account-blocker.png",
+    "sha256": "5ba1bfc4168c18be53d88c532309a8bb1fc56cd59da34f641bf0ad757e5cdfe7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-auth-heading.png",
+    "sha256": "35c7964a38c39642c1e99aa1f222e1a7d95938b56e0f3cea53eecf749b94ed70"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-auth.png",
+    "sha256": "35c7964a38c39642c1e99aa1f222e1a7d95938b56e0f3cea53eecf749b94ed70"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-confirmed-heading.png",
+    "sha256": "de1d25f6bb8cccb7f9052caf7b031f6dd16a102560ea0230ed2b8c6dfcd79ee6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-confirmed.png",
+    "sha256": "de1d25f6bb8cccb7f9052caf7b031f6dd16a102560ea0230ed2b8c6dfcd79ee6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-empty-heading.png",
+    "sha256": "b38c50ca0fe06aaaa0a4ffae15a9a99a8ce7f721b1539200052e55ee881484f7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-empty.png",
+    "sha256": "b38c50ca0fe06aaaa0a4ffae15a9a99a8ce7f721b1539200052e55ee881484f7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-network-actions.png",
+    "sha256": "8e8d9b6cdb111e08c1a9aa4c8698066e7f3e177b7a16f05395cfffc7366716a7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-network-heading.png",
+    "sha256": "8f4d61cc9710834a3294224c6bab5cf530c3575170a4577ce61ce28d8b67c5aa"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-network.png",
+    "sha256": "8f4d61cc9710834a3294224c6bab5cf530c3575170a4577ce61ce28d8b67c5aa"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-pending-accept-actions.png",
+    "sha256": "f742c0d0f45a569f3c390e1dcadf144a0dda73c1e16db3df1d605c75a22a47b6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-pending-accept-heading.png",
+    "sha256": "515bd8c37c995f7f17a1d4545c96b4c06bd207ad943b44436aa67449d290c792"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-pending-accept.png",
+    "sha256": "515bd8c37c995f7f17a1d4545c96b4c06bd207ad943b44436aa67449d290c792"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-pending-complete-a-actions.png",
+    "sha256": "8e8d9b6cdb111e08c1a9aa4c8698066e7f3e177b7a16f05395cfffc7366716a7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-pending-complete-a-heading.png",
+    "sha256": "b5fa279181864a3a827010043b885e81b19022c5948bcd9886b10df90b95d7b8"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-pending-complete-a.png",
+    "sha256": "b5fa279181864a3a827010043b885e81b19022c5948bcd9886b10df90b95d7b8"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-protocol-actions.png",
+    "sha256": "8e8d9b6cdb111e08c1a9aa4c8698066e7f3e177b7a16f05395cfffc7366716a7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-protocol-heading.png",
+    "sha256": "ca73c50f634847bb37bf9b148441f0ebe7a87f0a9b7fb00e6f620bdc8c5734a6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-protocol.png",
+    "sha256": "ca73c50f634847bb37bf9b148441f0ebe7a87f0a9b7fb00e6f620bdc8c5734a6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-server-actions.png",
+    "sha256": "8e8d9b6cdb111e08c1a9aa4c8698066e7f3e177b7a16f05395cfffc7366716a7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-server-heading.png",
+    "sha256": "ba6a6f83d1b6310bdf20b3fc06a3d22b311fde98f2d5833599894b834685ac8f"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-server.png",
+    "sha256": "ba6a6f83d1b6310bdf20b3fc06a3d22b311fde98f2d5833599894b834685ac8f"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-still-pending-actions.png",
+    "sha256": "8e8d9b6cdb111e08c1a9aa4c8698066e7f3e177b7a16f05395cfffc7366716a7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-still-pending-heading.png",
+    "sha256": "ce6b9491dccd782c23e5c91ecb4168ee9132d934239735c1283087d75bc782bf"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-still-pending.png",
+    "sha256": "ce6b9491dccd782c23e5c91ecb4168ee9132d934239735c1283087d75bc782bf"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-storage-heading.png",
+    "sha256": "5606c18d991c32c45d7163826569c04fb22d4e256c923327ace0c95151a549c3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-storage.png",
+    "sha256": "5606c18d991c32c45d7163826569c04fb22d4e256c923327ace0c95151a549c3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-verifying-actions.png",
+    "sha256": "d425d877aaba132a15e9b7ff2724263faf2a5b965bca4e9c5af9fd0dde3d3adb"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-verifying-heading.png",
+    "sha256": "718bd18ea38bff2d0c52db9b0c635b773f5f30a4a239cfe443dd7fd69eff5f0b"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-recovery-verifying.png",
+    "sha256": "718bd18ea38bff2d0c52db9b0c635b773f5f30a4a239cfe443dd7fd69eff5f0b"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-retry-confirmation-actions.png",
+    "sha256": "0dc0ebe261f0c9bd5f938e4ec62fd9c51e97c5a38dc5cdc675b2fa1970ea8156"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-dark-200-retry-confirmation.png",
+    "sha256": "808facf5fabfe0652fc49bfcda0d5df9b02319dbb82892beadf59cbeb4c0cd03"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-arrived-no-plan.png",
+    "sha256": "fdfa268876c7927bd64f7c1a8be183f36bde0b0489a8e1069f5706b225ca66f8"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-arrived_at_waypoint.png",
+    "sha256": "c9ff5b5aaca64dba082fed857ca3738ec9342681fc0d92df756f04df1ec4cad9"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-dropoff.png",
+    "sha256": "66416c12d08aab8e896e8cc2cc21cfb16442c2f22c56f512372c1d7149d80144"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-failed.png",
+    "sha256": "488f8da77cc1657e3570cbb87249d1401bb13cb623e5cb60490903a84d5381a7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-guiding.png",
+    "sha256": "ebc2961014fca9a9b3f6b34829e41cda3d9abd355364a919a3997c3c32b8a5d1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-initializing.png",
+    "sha256": "68bd634924796a8712d13f86ac6ca3550e851072c5e6385c2e9847440d96eb06"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-location_unavailable.png",
+    "sha256": "1c377fcb5156361d3080a5168d47ef620642855cbbcf204a7a851af949f09bc5"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-network_unavailable.png",
+    "sha256": "01c2e00f03f330861ac8f940a249274c2aa196f12f57aa6687153a00416db1e1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-no_route.png",
+    "sha256": "9c06f04751d06ec4399fcc6218646207ea62c95c388938f6aee4b9ad07453135"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-not_configured.png",
+    "sha256": "d488659177fb06c98e8f1f98f6ef97e1036bccd054f6df82e7fb7307b4d48c0e"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-paused.png",
+    "sha256": "19e11d5f61875d58c103f038eb56e7bfa496411a22769e553325ca389aba25ed"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-pickup-prestart.png",
+    "sha256": "1803a61fa50d7d8f7e36843545d74f33d4a3761d66d05e5684d4c5073c8cff34"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-quota_exceeded.png",
+    "sha256": "def0111776a9db0bf543912c82e9cfbb67e1284a70b4c8f97cfd0c9906c7f9da"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-ready.png",
+    "sha256": "c09e4fae4be8f6db8909a5b26a9ea0eba1f217b9555510b9f2dfc86faaa4aa51"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-route_loading.png",
+    "sha256": "85bc3f549974797fed36f2e10963def16c8b12948da001fb120201a190d01dcb"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-route_ready.png",
+    "sha256": "7b53200ed53825631e2922640f867e1069a4d5ed72cb405540df51b0fd3806ce"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-stopped.png",
+    "sha256": "02b7d355712b617d077ccaa5aa3251389f1d6f608ee6f85af4e76a5a7353a6b3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-terms_required.png",
+    "sha256": "01220479892572113ee317210e649e52c234d6b36114e2154ebe0f0b908ffc83"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-nav-unavailable.png",
+    "sha256": "b0caf249f8cee27a6e028381a9123a266319b0f1ba2cf659174b82b613d52736"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-account-blocker.png",
+    "sha256": "6dc466dc60fabd7b8e04a27deef4a172b18c7adf479ef3f10875f9ca0f9b1430"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-auth-heading.png",
+    "sha256": "af5bd38d9d6fa6ed94680a4d5298498a111a703b2de76420db142e95097d702e"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-auth.png",
+    "sha256": "af5bd38d9d6fa6ed94680a4d5298498a111a703b2de76420db142e95097d702e"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-confirmed-heading.png",
+    "sha256": "776083b0a6d0a97c4b9e2a7f08fd1c3eeb03b5c04ead64338b51aec4713f75e1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-confirmed.png",
+    "sha256": "776083b0a6d0a97c4b9e2a7f08fd1c3eeb03b5c04ead64338b51aec4713f75e1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-empty-heading.png",
+    "sha256": "950cfc5f5faac5974bce8271171d17128a18252e199fda8854b6f1ea0b5afa35"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-empty.png",
+    "sha256": "950cfc5f5faac5974bce8271171d17128a18252e199fda8854b6f1ea0b5afa35"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-network-actions.png",
+    "sha256": "ba0f50bbd2b55fd667859ad7f3ae15a9db85829727f79f6edc4bf5f54f58ab0d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-network-heading.png",
+    "sha256": "ba0f50bbd2b55fd667859ad7f3ae15a9db85829727f79f6edc4bf5f54f58ab0d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-network.png",
+    "sha256": "ba0f50bbd2b55fd667859ad7f3ae15a9db85829727f79f6edc4bf5f54f58ab0d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-pending-accept-actions.png",
+    "sha256": "5e0d4a6c8e237ce776059bb67af1c0f68f6716986c54bd0d54a1b7fa52d7867c"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-pending-accept-heading.png",
+    "sha256": "5e0d4a6c8e237ce776059bb67af1c0f68f6716986c54bd0d54a1b7fa52d7867c"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-pending-accept.png",
+    "sha256": "5e0d4a6c8e237ce776059bb67af1c0f68f6716986c54bd0d54a1b7fa52d7867c"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-pending-complete-a-actions.png",
+    "sha256": "869c7f3e0221aecd711da90a6c01732274974b691baddcde6fd806b414eefca6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-pending-complete-a-heading.png",
+    "sha256": "869c7f3e0221aecd711da90a6c01732274974b691baddcde6fd806b414eefca6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-pending-complete-a.png",
+    "sha256": "869c7f3e0221aecd711da90a6c01732274974b691baddcde6fd806b414eefca6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-protocol-actions.png",
+    "sha256": "463429d5610b280e84b7ac22677bd934332996a7768b2de77537f2f36e3f2229"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-protocol-heading.png",
+    "sha256": "463429d5610b280e84b7ac22677bd934332996a7768b2de77537f2f36e3f2229"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-protocol.png",
+    "sha256": "463429d5610b280e84b7ac22677bd934332996a7768b2de77537f2f36e3f2229"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-server-actions.png",
+    "sha256": "c11cc81cc4477c9be4c78e3a989202c0ac0f8c6c766d85b31c9cd9103bd523ed"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-server-heading.png",
+    "sha256": "c11cc81cc4477c9be4c78e3a989202c0ac0f8c6c766d85b31c9cd9103bd523ed"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-server.png",
+    "sha256": "c11cc81cc4477c9be4c78e3a989202c0ac0f8c6c766d85b31c9cd9103bd523ed"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-still-pending-actions.png",
+    "sha256": "a7e9d53fd377207ed4fcabe29563e7846b54d0c94adcb2cc07ba7ed60135127a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-still-pending-heading.png",
+    "sha256": "a7e9d53fd377207ed4fcabe29563e7846b54d0c94adcb2cc07ba7ed60135127a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-still-pending.png",
+    "sha256": "a7e9d53fd377207ed4fcabe29563e7846b54d0c94adcb2cc07ba7ed60135127a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-storage-heading.png",
+    "sha256": "a12310a14f2dac450f8dbd1894f9e50b670ac6a450626ef427dc95d7712e0ed7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-storage.png",
+    "sha256": "a12310a14f2dac450f8dbd1894f9e50b670ac6a450626ef427dc95d7712e0ed7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-verifying-actions.png",
+    "sha256": "aa95238d2e6887fec7552f9ff750b308538a1f06511fc583f4a896b43716ffa3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-verifying-heading.png",
+    "sha256": "aa95238d2e6887fec7552f9ff750b308538a1f06511fc583f4a896b43716ffa3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-recovery-verifying.png",
+    "sha256": "aa95238d2e6887fec7552f9ff750b308538a1f06511fc583f4a896b43716ffa3"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-retry-confirmation-actions.png",
+    "sha256": "e7237097fb1305d717eb1514cc3695e140a750a7b8eacf80b67801899abe0056"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-100-retry-confirmation.png",
+    "sha256": "e7237097fb1305d717eb1514cc3695e140a750a7b8eacf80b67801899abe0056"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-arrived-no-plan.png",
+    "sha256": "45e6758aa23887e184c9177050364f57b900837a5d27d05e911f8f88f500a83d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-arrived_at_waypoint.png",
+    "sha256": "073a6abd47cabc9e4b9984526ddc96a8e6a829894de7f1a2f4aafeb10cdd8205"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-dropoff.png",
+    "sha256": "45e0afa8b5f25e18ae0fa3aa968badc31cf7d13e735159e0dbeada7d2de2ea67"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-failed.png",
+    "sha256": "f06530e373f634cc4cec8167b411bde01d2e9c2110a3aa5ace78f25a6bb4924a"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-guiding.png",
+    "sha256": "8c38c7bc6bd6af42301d59b2e8588dd37772110c123d7e03e3569195b4711211"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-initializing.png",
+    "sha256": "95fc1890ca451723ffc9c370985d723a2744bdab86a3e1ca3f82ff24c65e43d1"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-location_unavailable.png",
+    "sha256": "909795c96f36df19567fdcd10c767816fedd6fcd5a0b973c08fae5ce4ba3d964"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-network_unavailable.png",
+    "sha256": "f9811958eb0050e0486340ca2e9ebdb4352c2a8e9998031c3cd0950f0830ac5e"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-no_route.png",
+    "sha256": "3469f41d0f3453d59a3cc86b904c41a181b5d79ddfe183e5266c3970af2ffb50"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-not_configured.png",
+    "sha256": "bf944e2b7beb903c97ffcda33fe3eed8300a5464c180cae0098085d4b1780ea0"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-paused.png",
+    "sha256": "2f31bd9c80f2dbab2b36d7fe5e60031c6ac1cac2adfd5ee40c4f81174d5e02d7"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-pickup-prestart.png",
+    "sha256": "8936158073171f3559206eef9cb34582401fbfe4ca8eec7851eaeaf1549f9585"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-quota_exceeded.png",
+    "sha256": "b2a5c3e4c12d6f6c7005460c69e4c1ee5e1ec81c7548f3fa82b99b474886814d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-ready.png",
+    "sha256": "040726acdbbcc4ce1eb9234338eec674a623908c4b634b66afd499168729bb09"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-route_loading.png",
+    "sha256": "5894eab30890ca7c19e75335398bf7fd8d5acd87518338842b9be343bd99cf79"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-route_ready.png",
+    "sha256": "14691663a0e2c65c55d144de2b517c90e81054ea296f102afe740d451bec6db6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-stopped.png",
+    "sha256": "67eae00fac93202cf6390d1946d48c1555e0ef28416f15a3f912eb62e462cd39"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-terms_required.png",
+    "sha256": "d0339e4c9da063f7d637c10f00cc5f7861af1e78ed9fa75fd6b0c04fc89a3ad6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-nav-unavailable.png",
+    "sha256": "9679da2849c69efc7b4ca4da6367b7df08c422418ba02a782640be48fa61d7d6"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-account-blocker.png",
+    "sha256": "c02781198ac53a3c89037f3d9d6449417f70e7f8f6a5925743ff15b429eda67b"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-auth-heading.png",
+    "sha256": "c86c21965b5f497b2707479c5ce77389a2ac95efe946db9537d80005cb382437"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-auth.png",
+    "sha256": "c86c21965b5f497b2707479c5ce77389a2ac95efe946db9537d80005cb382437"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-confirmed-heading.png",
+    "sha256": "5254ca124ac952932f833e405bd4e0ce1a3ea10912a7710850fe760c9804062d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-confirmed.png",
+    "sha256": "5254ca124ac952932f833e405bd4e0ce1a3ea10912a7710850fe760c9804062d"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-empty-heading.png",
+    "sha256": "1df825efa7f5c73724d93eb5bd3961cd9b82be539784b3eef8a4d38abdf95702"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-empty.png",
+    "sha256": "1df825efa7f5c73724d93eb5bd3961cd9b82be539784b3eef8a4d38abdf95702"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-network-actions.png",
+    "sha256": "d5747efc2fdf13be0a7ea60882586afbf8b1476022816609a852eb985f9debc5"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-network-heading.png",
+    "sha256": "3f214e54e76fe4b9a97dc52f0141adedde4bbffa13b6c0170972459d7ed0d298"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-network.png",
+    "sha256": "3f214e54e76fe4b9a97dc52f0141adedde4bbffa13b6c0170972459d7ed0d298"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-pending-accept-actions.png",
+    "sha256": "71a83f7c58903625d2a33510dd827e5bc0005a1ae3ec56ef8f594265da592247"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-pending-accept-heading.png",
+    "sha256": "e7eef66f18a2f532c2157cb6d9f4d645e802c0d66cbb07040999563fea32c4ec"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-pending-accept.png",
+    "sha256": "e7eef66f18a2f532c2157cb6d9f4d645e802c0d66cbb07040999563fea32c4ec"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-pending-complete-a-actions.png",
+    "sha256": "d5747efc2fdf13be0a7ea60882586afbf8b1476022816609a852eb985f9debc5"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-pending-complete-a-heading.png",
+    "sha256": "fd50144871eb06e5634d827e6d1bcf6dca9640e3a236269d9035c4f7ba07acb4"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-pending-complete-a.png",
+    "sha256": "fd50144871eb06e5634d827e6d1bcf6dca9640e3a236269d9035c4f7ba07acb4"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-protocol-actions.png",
+    "sha256": "d5747efc2fdf13be0a7ea60882586afbf8b1476022816609a852eb985f9debc5"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-protocol-heading.png",
+    "sha256": "f996f2b260cacf41166f8aa4a2743ace3fc99fb408bd6592053d02b91c9f756c"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-protocol.png",
+    "sha256": "f996f2b260cacf41166f8aa4a2743ace3fc99fb408bd6592053d02b91c9f756c"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-server-actions.png",
+    "sha256": "d5747efc2fdf13be0a7ea60882586afbf8b1476022816609a852eb985f9debc5"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-server-heading.png",
+    "sha256": "40ee821ecf329dc8f0ad80b96a1840608a9951e5d066fdaa6c626238380d50bf"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-server.png",
+    "sha256": "40ee821ecf329dc8f0ad80b96a1840608a9951e5d066fdaa6c626238380d50bf"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-still-pending-actions.png",
+    "sha256": "d5747efc2fdf13be0a7ea60882586afbf8b1476022816609a852eb985f9debc5"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-still-pending-heading.png",
+    "sha256": "6d1c9d070e0f7bf19d393abc63da9f67abc8bd78bcd6ddab2eb91c45baa5984f"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-still-pending.png",
+    "sha256": "6d1c9d070e0f7bf19d393abc63da9f67abc8bd78bcd6ddab2eb91c45baa5984f"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-storage-heading.png",
+    "sha256": "c7e8c26cfe3d06935b076979fd8e9a6f9f66db25e2d202bf840c6946f70698b0"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-storage.png",
+    "sha256": "c7e8c26cfe3d06935b076979fd8e9a6f9f66db25e2d202bf840c6946f70698b0"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-verifying-actions.png",
+    "sha256": "ea49f6447f98bc9e0a2528f2994a454b73ee36de85e52765e875f231a53b9050"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-verifying-heading.png",
+    "sha256": "3cbcf5c80eb34e18e068399120a678e490a5f5ca4fa85b72a0608eb948aeed32"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-recovery-verifying.png",
+    "sha256": "3cbcf5c80eb34e18e068399120a678e490a5f5ca4fa85b72a0608eb948aeed32"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-retry-confirmation-actions.png",
+    "sha256": "8dbd1d72fc1342a197e60c0b32e0796afd28f8e6b60d7150776602b771196c01"
+  },
+  {
+    "file": "screenshots/drv02c-768x1600-light-200-retry-confirmation.png",
+    "sha256": "712a02cfb60adced96171a1031198d538278e6216bb17157b619d8a7b24ddab7"
+  }
+]

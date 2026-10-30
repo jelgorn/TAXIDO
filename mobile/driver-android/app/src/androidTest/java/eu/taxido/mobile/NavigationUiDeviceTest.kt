@@ -9,7 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.ui.TaxidoTheme
+import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
 import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
 import eu.taxido.mobile.feature.ride.*
 import eu.taxido.mobile.navigation.FakeDriverNavigationEngine
@@ -28,7 +28,7 @@ class NavigationUiDeviceTest {
         var starts = 0; var stops = 0
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                TaxidoTheme(dark = true) {
+                TaxidoDesignTheme(dark = true) {
                     Column {
                         Text("$redraw")
                         DriverNavigationScreen(NavigationState(NavigationStatus.STOPPED), RideStatus.ASSIGNED, true,
@@ -45,7 +45,7 @@ class NavigationUiDeviceTest {
     }
     @Test fun configurationPermissionsTermsQuotaAndErrorsHaveNoFakeSuccessfulEta() {
         var state by mutableStateOf(NavigationState(NavigationStatus.NOT_CONFIGURED))
-        compose.setContent { TaxidoTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, {}, {}, {}, {}) { Text("Test viewport", it) } } }
+        compose.setContent { TaxidoDesignTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, {}, {}, {}, {}) { Text("Test viewport", it) } } }
         compose.onNodeWithText("Navigovať k zákazníkovi").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Podmienky a licencie navigácie").performScrollTo().performClick()
         compose.onNodeWithText("Google Navigation SDK 8.0.0").assertExists()
@@ -53,8 +53,8 @@ class NavigationUiDeviceTest {
         for (status in listOf(NavigationStatus.LOCATION_UNAVAILABLE, NavigationStatus.TERMS_REQUIRED, NavigationStatus.PAUSED,
             NavigationStatus.NO_ROUTE, NavigationStatus.QUOTA_EXCEEDED, NavigationStatus.NETWORK_UNAVAILABLE, NavigationStatus.FAILED)) {
             compose.runOnIdle { state = NavigationState(status) }
-            compose.onNodeWithText("Navigačný stav: $status").assertExists()
-            compose.onNodeWithText("Google Navigation SDK ETA: nedostupné; vzdialenosť: nedostupná.").assertExists()
+            compose.onNodeWithTag("navigation-status").assert(hasStateDescription(status.name))
+            compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
         }
     }
     @Test fun fakeArrivalAndStopDoNotExposeBusinessActionsInNavigationPanel() {
@@ -66,12 +66,12 @@ class NavigationUiDeviceTest {
             owner = navigation
             val state by navigation.state.collectAsState()
             DisposableEffect(navigation) { onDispose { navigation.stop() } }
-            TaxidoTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, { navigation.start(plan()) }, navigation::stop,
+            TaxidoDesignTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, { navigation.start(plan()) }, navigation::stop,
                 navigation::advanceWaypoint, navigation::mute) { Text("Test viewport", it) } }
         }
         compose.onNodeWithText("Navigovať k zákazníkovi").performScrollTo().performClick()
         compose.runOnIdle { fake.arrival!!(0) }
-        compose.onNodeWithText("Navigačný stav: ARRIVED_AT_WAYPOINT").assertExists()
+        compose.onNodeWithTag("navigation-status").assert(hasStateDescription("ARRIVED_AT_WAYPOINT"))
         for (label in listOf("Áno, potvrdiť príchod", "Áno, začať jazdu", "Áno, dokončiť jazdu",
             "Potvrdiť príchod", "Začať jazdu", "Dokončiť jazdu")) compose.onNodeWithText(label).assertDoesNotExist()
         compose.onNodeWithText("Zastaviť navigáciu a späť").performScrollTo().performClick()

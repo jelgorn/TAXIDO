@@ -1,0 +1,16 @@
+{
+  "tests": 322,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "status": "PASS",
+  "suites": [
+    "AndroidActiveRideHttpIntegrationTest",
+    "DriverArrivalIntegrationTest",
+    "RideStartIntegrationTest",
+    "RideCompletionIntegrationTest",
+    "RideRecoveryIntegrationTest"
+  ],
+  "fullMavenRegression": "NOT_RUN",
+  "runtimeChanged": false
+}

@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.app.TaxidoApplication
@@ -39,7 +40,8 @@ class NavigationDeviceTest : ActiveRideDeviceSupport() {
         assertFalse(app.currentShift!!.state.value.active)
         assertFalse(app.currentShift!!.location.state.value.consent)
         privacy.stage = "mn01-real-ui-not-configured"
-        click("Otvoriť navigáciu"); waitText("Navigačný stav: NOT_CONFIGURED")
+        privacy.stage = "mn01-open-native-panel"
+        click("Otvoriť navigáciu"); waitText("Navigácia nie je nakonfigurovaná")
         click("Zastaviť navigáciu a späť")
         val fake = FakeDriverNavigationEngine()
         // Explicit constructor injection; this fake and viewport are compiled only into the test APK.
@@ -59,26 +61,31 @@ class NavigationDeviceTest : ActiveRideDeviceSupport() {
                 }
             }
         }
+        privacy.stage = "mn01-open-fake-active"
         click("Aktívna jazda"); current(booking, "ASSIGNED")
+        privacy.stage = "mn01-start-pickup"
         click("Otvoriť navigáciu"); click("Navigovať k zákazníkovi")
-        waitText("Navigačný stav: GUIDING")
+        waitText("Navigácia prebieha")
         assertEquals(listOf("PICKUP"), fake.plan!!.stops.map { it.kind })
         assertEquals(48.123456, fake.plan!!.stops.single().latitude, 0.0)
         instrumentation.runOnMainSync { fake.progress!!(123, 45); fake.arrival!!(0) }
-        waitText("Navigačný stav: ARRIVED_AT_WAYPOINT"); control(c, "/mn01/assigned")
+        waitText("Navigačná zastávka dosiahnutá"); control(c, "/mn01/assigned")
         val delayedArrival = fake.arrival!!
         click("Zastaviť navigáciu a späť")
+        privacy.stage = "mn01-explicit-arrive"
         action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(booking, "ARRIVED"); control(c, "/mn01/arrived")
         assertNull(fake.plan)
-        click("Otvoriť navigáciu"); waitText("Čaká sa na začatie jazdy.", true)
-        click("Zastaviť navigáciu a späť")
+        privacy.stage = "mn01-arrived-has-no-navigation-plan"
+        compose.onNodeWithText("Otvoriť navigáciu").assertIsNotEnabled()
+        assertEquals(1, fake.requests)
+        privacy.stage = "mn01-explicit-start"
         action("Začať jazdu", "Áno, začať jazdu"); current(booking, "IN_PROGRESS")
-        click("Otvoriť navigáciu"); click("Navigovať do cieľa"); waitText("Navigačný stav: GUIDING")
+        click("Otvoriť navigáciu"); click("Navigovať do cieľa"); waitText("Navigácia prebieha")
         assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
         instrumentation.runOnMainSync { delayedArrival(0); fake.arrival!!(1) }
-        waitText("Navigačný stav: ARRIVED_AT_WAYPOINT")
+        waitText("Navigačná zastávka dosiahnutá")
         assertEquals(0, fake.advances)
-        click("Pokračovať na ďalšiu zastávku"); waitText("Navigačný stav: GUIDING")
+        click("Pokračovať na ďalšiu zastávku"); waitText("Navigácia prebieha")
         assertEquals(1, fake.advances)
         instrumentation.runOnMainSync { fake.arrival!!(2) }
         waitText("Dorazili ste do cieľa.", true); control(c, "/mn01/started")
