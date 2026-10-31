@@ -29,6 +29,13 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .retryOnConnectionFailure(false)
+        .addNetworkInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            // OkHttp may otherwise replay GET on 503 Retry-After: 0 inside a single call.
+            if (response.code == 503 && chain.request().url.encodedPath.endsWith("/driver-location"))
+                response.newBuilder().header("Retry-After", "60").build()
+            else response
+        }
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build()
@@ -82,12 +89,13 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
             is BookingRequest.Cancel -> "/api/v1/bookings/${request.id}/cancel"
             is BookingRequest.Assignment -> "/api/v1/bookings/${request.id}/assignment"
             is BookingRequest.Detail -> "/api/v1/bookings/${request.id}"
+            is BookingRequest.DriverLocation -> "/api/v1/bookings/${request.id}/driver-location"
             else -> "/api/v1/bookings"
         }
         val create = request as? BookingRequest.Create
         val list = request as? BookingRequest.List
         return send(request.method, path, create?.let { AuthJson.body("quoteId" to it.quoteId.toString(), "paymentMethod" to "CASH") },
-            access, epoch, if (create != null) setOf(201) else setOf(200), create?.key, list)
+            access, epoch, if (create != null) setOf(201) else if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), create?.key, list)
     }
 
     private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
@@ -167,6 +175,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
             if (bytes.isNotEmpty()) throw AuthException(Failure.PROTOCOL)
             return ""
         }
+        if (bytes.isEmpty()) throw AuthException(Failure.PROTOCOL)
         if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true) throw AuthException(Failure.PROTOCOL)
         return bytes.toString(Charsets.UTF_8)
     }

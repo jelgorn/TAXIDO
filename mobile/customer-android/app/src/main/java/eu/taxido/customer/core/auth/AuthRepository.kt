@@ -25,6 +25,7 @@ data class SessionState(
     val busy: Boolean = false,
     val failure: Failure? = null,
     val logoutResult: LogoutResult? = null,
+    val revision: Long = 0,
 )
 
 /** One instance per Application. Auth mutations share one mutex, including refresh and logout. */
@@ -55,7 +56,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     }
     private fun commit(tokens: Tokens, identity: Identity, expected: Long) = update(expected) {
         active = Active(tokens, identity, epoch, ++revision)
-        mutable.value = SessionState(if (Role.CUSTOMER in identity.roles) SessionStatus.AUTHENTICATED else SessionStatus.ROLE_DENIED, identity, epoch)
+        mutable.value = SessionState(if (Role.CUSTOMER in identity.roles) SessionStatus.AUTHENTICATED else SessionStatus.ROLE_DENIED, identity, epoch, revision = revision)
     }
     private fun expire(expected: Long, failure: Failure) = synchronized(guard) {
         if (epoch != expected) return@synchronized
@@ -154,9 +155,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         authorized(method, expectedEpoch) { access, epoch -> api.request(method, path, body, access, epoch) }
 
     suspend fun booking(request: BookingRequest, expectedEpoch: Long): String =
-        authorized(request.method, expectedEpoch) { access, epoch -> api.booking(request, access, epoch) }
+        authorized(request.method, expectedEpoch, replay = request !is BookingRequest.DriverLocation) { access, epoch -> api.booking(request, access, epoch) }
 
-    private suspend fun authorized(method: String, expectedEpoch: Long?, send: suspend (String, Long) -> String): String {
+    private suspend fun authorized(method: String, expectedEpoch: Long?, replay: Boolean = true, send: suspend (String, Long) -> String): String {
         val original = snapshot()
         if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
         try {
@@ -165,7 +166,10 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             return result
         } catch (error: AuthException) {
             if (error.failure != Failure.UNAUTHORIZED) throw error
-            val recovered = recover(original)
+            // Tracking is cancelled on REFRESHING. Complete the existing one-use rotation safely,
+            // but leave the next location GET to the foreground budget rather than replaying it.
+            val recovered = if (replay) recover(original) else kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { recover(original) }
+            if (!replay) throw AuthException(Failure.STALE)
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error
             try {
                 val result = send(recovered.tokens.access, recovered.epoch)
@@ -195,7 +199,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
                 if (active?.revision != original.revision) return@update
                 if (original.identity != identity) { epoch++; api.cancelBefore(epoch) }
                 active = Active(original.tokens, identity, epoch, ++revision)
-                mutable.value = SessionState(if (Role.CUSTOMER in identity.roles) SessionStatus.AUTHENTICATED else SessionStatus.ROLE_DENIED, identity, epoch)
+                mutable.value = SessionState(if (Role.CUSTOMER in identity.roles) SessionStatus.AUTHENTICATED else SessionStatus.ROLE_DENIED, identity, epoch, revision = revision)
             }
         } catch (error: AuthException) {
             if (error.failure == Failure.UNAUTHORIZED) {

@@ -14,6 +14,7 @@ sealed interface BookingRequest {
     data class Cancel(val id: UUID) : BookingRequest
     data class Assignment(val id: UUID) : BookingRequest
     data class Detail(val id: UUID) : BookingRequest
+    data class DriverLocation(val id: UUID) : BookingRequest
     data class List(val scope: BookingScope, val cursor: String? = null) : BookingRequest {
         init { require(cursor == null || cursor.length in 1..512 && cursor.all { it in '!'..'~' }) }
         override fun toString() = "BookingList[redacted]"

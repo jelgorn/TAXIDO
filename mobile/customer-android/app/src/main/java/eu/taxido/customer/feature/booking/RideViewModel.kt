@@ -20,7 +20,12 @@ data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScop
 
 /** Memory-only server reads. The shell owns selection; this model owns one foreground read loop. */
 class RideViewModel(private val auth: AuthRepository, private val commands: BookingCommands,
-    private val io: CoroutineDispatcher = Dispatchers.IO) : ViewModel() {
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    trackingEnabled: Boolean = false,
+    trackingElapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
+    trackingWall: () -> java.time.Instant = java.time.Instant::now) : ViewModel() {
+    private val tracking = CustomerTrackingCore(auth, viewModelScope, trackingEnabled, trackingElapsed, trackingWall)
+    val driverLocation = tracking.state
     private val mutable = MutableStateFlow(RideState())
     val state = mutable.asStateFlow()
     private var visible = false
@@ -30,6 +35,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private val cursors = mutableSetOf<String>()
 
     init { viewModelScope.launch { auth.state.collect { session ->
+        tracking.sessionChanged(session)
         if (session.epoch != mutable.value.epoch || session.status !in setOf(SessionStatus.AUTHENTICATED, SessionStatus.REFRESHING)) {
             generation++; read?.cancel(); mutation?.cancel(); cursors.clear()
             mutable.value = RideState(epoch = session.epoch)
@@ -39,6 +45,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     } } }
 
     fun show(scope: BookingScope, id: UUID?, foreground: Boolean) {
+        tracking.show(id, scope == BookingScope.ACTIVE, foreground)
         // A disposed old screen must never restore its selection into a new account epoch.
         if (!foreground) {
             visible = false; generation++; read?.cancel()
@@ -57,6 +64,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private fun allowed() = visible && auth.state.value.status == SessionStatus.AUTHENTICATED && auth.state.value.epoch == mutable.value.epoch
     fun refresh() {
         if (!allowed() || mutation?.isActive == true) return
+        tracking.unavailable()
         generation++; read?.cancel(); cursors.clear()
         if (mutable.value.id == null) mutable.value = mutable.value.copy(items = emptyList(), cursor = null, loaded = false)
         load(false)
@@ -86,12 +94,14 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                             if (ticket != generation || !allowed()) return@withTimeout
                             mutable.value = mutable.value.copy(detail = detail, assignment = null, loaded = true,
                                 loading = false, fresh = true, cancelUnknown = false, failure = null)
+                            if (!detail.status.assigned()) tracking.unavailable()
                             if (detail.status.assigned()) {
                                 val assignment = try { withContext(io) { commands.assignment(detail, epoch) } }
                                 catch (cancelled: CancellationException) { throw cancelled }
                                 catch (_: AuthException) { null }
                                 if (ticket == generation && allowed()) mutable.value = mutable.value.copy(assignment = assignment)
                             }
+                            if (ticket == generation && allowed()) tracking.read(detail.id, detail.status, epoch)
                         }
                     }
                     backoff = 5_000L
@@ -104,7 +114,10 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         }
     }
     private fun failed(ticket: Long, failure: Failure) {
-        if (ticket == generation && allowed()) mutable.value = mutable.value.copy(loading = false, fresh = false, assignment = null, failure = failure)
+        if (ticket == generation && allowed()) {
+            tracking.unavailable()
+            mutable.value = mutable.value.copy(loading = false, fresh = false, assignment = null, failure = failure)
+        }
     }
     fun cancel() {
         val snapshot = mutable.value
