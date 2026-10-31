@@ -112,8 +112,8 @@ class RideTrackingTest {
             assertTrue(h.paths.all { it.endsWith("/location") || it.endsWith("/active-booking") }); owner.close()
         }
     }
-    @Test fun unauthorizedForbiddenPermissionAndAccountChangeStop() = runTest {
-        for (failure in listOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
+    @Test fun forbiddenPermissionAndAccountChangeStop() = runTest {
+        for (failure in listOf(Failure.FORBIDDEN)) {
             val h = TrackingHarness(); val owner = DriverLocationOwner(h.source, h.clock, h.repository(), backgroundScope)
             owner.activateRide(h.driver, h.booking) { true }; runCurrent(); h.failure = failure; h.emit(); runCurrent()
             assertFalse(owner.rideState.value.active); assertEquals(0, h.listeners); owner.close()
@@ -185,15 +185,16 @@ class RideTrackingTest {
         h.advance(1); h.emit(); runCurrent(); assertEquals(2, h.puts)
         assertTrue(h.paths.last().contains(bookingB.toString())); assertEquals(1, h.maximumListeners); owner.close()
     }
-    @Test fun unchangedMeDoesNotStopRideButCredentialRefreshDoes() = runTest {
+    @Test fun unchangedMeAndSafeCredentialRefreshPreserveActivatedRide() = runTest {
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
         shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true); shift.activate(); runCurrent()
         val revision = h.auth.state.value.revision
         h.auth.revalidate(); runCurrent(); assertEquals(revision, h.auth.state.value.revision); assertTrue(shift.state.value.active)
         h.failure = Failure.UNAUTHORIZED; h.emit(); runCurrent()
-        assertFalse(shift.state.value.active); assertTrue(h.auth.state.value.revision > revision)
-        h.failure = null; h.advance(60); h.emit(); runCurrent(); assertEquals(1, h.puts); shift.close()
+        assertTrue(shift.state.value.active); assertTrue(h.auth.state.value.revision > revision)
+        assertEquals(1, h.puts); assertNull(shift.location.rideState.value.receipt)
+        h.failure = null; h.advance(1); h.emit(); runCurrent(); assertEquals(2, h.puts); shift.close()
     }
     @Test fun applicationGateSerializesReplacementAccountOwners() = runTest {
         val h = TrackingHarness(); val repo = h.repository(); val gate = kotlinx.coroutines.sync.Mutex()

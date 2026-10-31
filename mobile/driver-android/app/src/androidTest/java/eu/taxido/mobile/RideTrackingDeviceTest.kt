@@ -109,7 +109,7 @@ class RideTrackingDeviceTest {
                 waitFor { h.listeners == 1 }
                 withContext(Dispatchers.Main.immediate) { h.failure = failure; h.emit() }
                 waitFor { h.puts == 1 && h.flights == 0 }
-                if (failure in setOf(eu.taxido.mobile.core.network.Failure.UNAUTHORIZED, eu.taxido.mobile.core.network.Failure.FORBIDDEN)) {
+                if (failure == eu.taxido.mobile.core.network.Failure.FORBIDDEN) {
                     waitFor { !shift.state.value.active && h.listeners == 0 }
                 } else {
                     withContext(Dispatchers.Main.immediate) { h.failure = null; h.advance(60); h.emit() }

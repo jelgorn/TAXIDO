@@ -4,6 +4,9 @@
 DRV-QA-01 working files are outside this delivery. No Customer Android/backend changes,
 UI redesign, screenshots, customer renderer or claim of customer-visible live tracking.
 
+I26-INT01 updates normal credential-refresh continuity and verifies the real Android/server path:
+see [live integration gate](i26-live-integration-gate.md). The production activation capability remains OFF.
+
 ## Architecture and audit
 
 Reviewed [I26 architecture](i26-live-tracking-architecture.md), [HTTP contract](i26-backend-contract.md),
@@ -53,9 +56,10 @@ and command receipts reconcile the same driver/booking; absence, different booki
 COMPLETE or remote ABORT stop tracking. There are no automatic business commands or command replays.
 
 Foreground/background transitions preserve a lawfully started ride FGS. Permission/provider loss,
-notification STOP, logout, credential rotation, role/account/epoch changes and service destruction
-cancel sampling/upload and erase local receipts. Session recovery requires a new explicit start
-and a newly measured point. START_NOT_STICKY, no background-location grant, no persisted consent,
+notification STOP, logout, failed refresh, role/account/epoch changes and service destruction
+cancel sampling/upload and erase local receipts. Normal same-identity credential refresh pauses the
+pipeline, verifies the original driver/booking and resumes only the existing FGS with a new sample.
+It does not create new consent or replay a PUT. START_NOT_STICKY, no background-location grant, no persisted consent,
 no recovery worker/receiver/startup bypass and no automatic restart after completion remain intact.
 
 Notification resources describe sharing with the accepted ride's customer, separately from dispatch.
@@ -86,7 +90,7 @@ Network/503 and 429 use 10/20/40/60-second backoff, at most five consecutive fai
 STOP. A fresh sample is required for every attempt. 401/403 and protocol/permission failures stop.
 404/409 perform one read-only Active Ride revalidation; absence/different booking or failed
 revalidation stops. The original PUT and business mutations are never replayed. Existing auth may
-rotate credentials after 401, but rotation cancels the ride and cannot replay its PUT.
+rotate credentials after 401; I26-INT01 permits verified continuity of the already-started ride FGS.
 
 Healthy tracking adds no polling loop: initial preflight is three GETs; moving adds about four PUTs
 per minute, stationary about two. Each authorized PUT renews a 45-second server authority lease.

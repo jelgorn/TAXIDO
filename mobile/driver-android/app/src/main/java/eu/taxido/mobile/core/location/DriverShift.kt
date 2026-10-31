@@ -27,6 +27,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private var rideBooking: java.util.UUID? = null
     private var activationGeneration = 0L
     private var rideRevision = 0L
+    private var ridePaused = false
     private val mutable = MutableStateFlow(ShiftState())
     val state = mutable.asStateFlow()
     private var ui = DriverState()
@@ -42,9 +43,17 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     var onStop: () -> Unit = {}
     private val sessionJob = scope.launch {
         repository.auth.state.collect { session ->
-            if ((requestedPurpose == TrackingPurpose.ACTIVE_RIDE && state.value.active &&
-                    (session.status == SessionStatus.REFRESHING || session.revision != rideRevision)) ||
-                session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
+            if (requestedPurpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) {
+                if (session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
+                        (session.status != SessionStatus.AUTHENTICATED || session.identity != repository.identity))) {
+                    stop(ShiftStatus.SESSION_INVALID)
+                } else if (session.status == SessionStatus.REFRESHING) {
+                    ridePaused = true; location.pauseRide()
+                    mutable.value = ShiftState(ShiftStatus.NETWORK, "Session sa obnovuje; zdieľanie je pozastavené.")
+                } else if (ridePaused || session.revision != rideRevision) {
+                    resumeRideSession(session.revision)
+                }
+            } else if (session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
                     (session.status != SessionStatus.AUTHENTICATED || session.identity != repository.identity))) {
                 stop(ShiftStatus.SESSION_INVALID, "Session sa zmenila; prihláste sa znovu.")
             } else if (session.status == SessionStatus.REFRESHING) {
@@ -53,9 +62,30 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             }
         }
     }
+    private fun rideAllowed() = !closed && serviceStarted && granted && environment() == null
+    private suspend fun resumeRideSession(revision: Long) {
+        ridePaused = true; location.pauseRide()
+        val expected = activationGeneration
+        val driver = rideDriver; val booking = rideBooking
+        try {
+            val active = withTimeout(8_000) {
+                val profile = repository.profile()
+                if (profile?.approvalStatus != Approval.APPROVED || profile.driverId != driver) throw AuthException(Failure.FORBIDDEN)
+                repository.trackingActive(profile.driverId)
+            }
+            currentCoroutineContext().ensureActive(); repository.checkSession()
+            if (expected != activationGeneration || !state.value.active || requestedPurpose != TrackingPurpose.ACTIVE_RIDE) return
+            if (!rideAllowed() || driver == null || booking == null || active == null || active.bookingId != booking || active.driverId != driver ||
+                repository.auth.state.value.revision != revision) { stop(ShiftStatus.SESSION_INVALID); return }
+            rideRevision = revision; ridePaused = false
+            location.resumeRide(driver, booking, ::rideAllowed)
+            mutable.value = ShiftState(ShiftStatus.RUNNING)
+        } catch (_: TimeoutCancellationException) { if (expected == activationGeneration) stop(ShiftStatus.SESSION_INVALID) }
+        catch (_: AuthException) { if (expected == activationGeneration) stop(ShiftStatus.SESSION_INVALID) }
+    }
 
     fun configureUi(value: DriverState, resumed: Boolean, permission: Boolean, approximateOnly: Boolean) {
-        if (visible && !resumed) activationGeneration++
+        if (visible && !resumed && !(serviceStarted && requestedPurpose == TrackingPurpose.ACTIVE_RIDE)) activationGeneration++
         ui = value; visible = resumed; granted = permission; approximate = approximateOnly
         if (purpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) {
             if (!permission) stop(ShiftStatus.SERVICE_INTERRUPTED, "Prístup k polohe bol odobratý.")
@@ -150,9 +180,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         startup?.cancel(); serviceStarted = true
         if (requestedPurpose == TrackingPurpose.ACTIVE_RIDE) {
             mutable.value = ShiftState(ShiftStatus.RUNNING)
-            location.activateRide(requireNotNull(rideDriver), requireNotNull(rideBooking)) {
-                !closed && serviceStarted && granted && environment() == null
-            }
+            location.activateRide(requireNotNull(rideDriver), requireNotNull(rideBooking), ::rideAllowed)
             serviceJob = scope.launch {
                 location.rideState.collect { if (!it.active) stop(ShiftStatus.SERVICE_INTERRUPTED) }
             }
@@ -225,7 +253,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         serviceJob?.cancel(); serviceJob = null; serviceStarted = false
         verifiedDriver = null; verifiedUntil = 0
         location.close() // Includes in-flight cancellation and receipt/consent erasure; no fallback restart.
-        rideDriver = null; rideBooking = null; requestedPurpose = TrackingPurpose.DISPATCH
+        rideDriver = null; rideBooking = null; ridePaused = false; requestedPurpose = TrackingPurpose.DISPATCH
         mutable.value = ShiftState(status, reason)
         onStop()
     }

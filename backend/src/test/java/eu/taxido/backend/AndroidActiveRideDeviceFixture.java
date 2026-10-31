@@ -59,7 +59,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         var client = env.client(); client.register("i22-customer-" + name + "-" + env.suffix + "@example.test");
         client.call("POST", "/customers/me", Map.of("firstName", "Synthetic", "lastName", lastName, "phoneNumber", phone), 201); return client;
     }
-    private Driver driver(String name) throws Exception {
+    Driver driver(String name) throws Exception {
         var client = env.client(); String email = "i22-driver-" + name.toLowerCase() + "-" + env.suffix + "@example.test";
         UUID account = client.register(email);
         UUID id = UUID.fromString(admin.call("POST", "/admin/drivers", Map.of("accountId", account), 201).get("driverId").asString());
@@ -78,7 +78,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         return new Driver(client, id, vehicle, email);
     }
     String origin() { return "http://127.0.0.1:" + gateway.getAddress().getPort(); }
-    private void forward(HttpExchange exchange) {
+    void forward(HttpExchange exchange) {
         try {
             String path = exchange.getRequestURI().getPath(), method = exchange.getRequestMethod();
             if(path.contains("/offers/") && method.equals("GET")) offerReads.incrementAndGet();

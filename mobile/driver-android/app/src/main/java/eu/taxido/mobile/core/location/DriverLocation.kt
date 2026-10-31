@@ -61,11 +61,20 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     var purpose: TrackingPurpose? = null
         private set
     val counters = TrackingCounters()
-    private val ride = RideTrackingCore(repository, clock, counters, ::close)
+    private val ride = RideTrackingCore(repository, clock, counters, ::close, ::pauseRide)
     val rideState = ride.state
     internal fun activateRide(driver: UUID, booking: UUID, allowed: () -> Boolean) {
         close()
         purpose = TrackingPurpose.ACTIVE_RIDE
+        resumeRide(driver, booking, allowed)
+    }
+    internal fun pauseRide() {
+        if (purpose != TrackingPurpose.ACTIVE_RIDE) return
+        job?.cancel(); job = null; ride.pause()
+    }
+    internal fun resumeRide(driver: UUID, booking: UUID, allowed: () -> Boolean) {
+        check(purpose == TrackingPurpose.ACTIVE_RIDE)
+        job?.cancel()
         ride.prepare(driver, booking)
         job = scope.launch { pipeline.withLock {
             counters.activations++

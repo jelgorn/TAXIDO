@@ -11,6 +11,10 @@ import eu.taxido.mobile.core.security.SessionStore
 import eu.taxido.mobile.core.security.StoredRefresh
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -136,7 +140,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         return snapshot()
     }
 
-    private suspend fun recover(original: Active): Active = operations.withLock {
+    // A cancelled feature request must not abandon a consumed one-use refresh credential.
+    // Epoch invalidation still cancels transport and prevents a stale commit on logout/account change.
+    private suspend fun recover(original: Active): Active = withContext(NonCancellable) { operations.withLock {
         try {
             synchronized(guard) {
                 checkEpoch(original.epoch)
@@ -151,7 +157,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             expire(original.epoch, error.failure())
             throw error
         }
-    }
+    } }
 
     /** Only safe GET may be replayed, once, after refresh + a stable server identity. */
     suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null, expectedEpoch: Long? = null): String {
@@ -164,6 +170,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         } catch (error: AuthException) {
             if (error.failure != Failure.UNAUTHORIZED) throw error
             val recovered = recover(original)
+            currentCoroutineContext().ensureActive()
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error
             try {
                 val result = http { api.request(method, path, body, recovered.tokens.access, recovered.epoch, query) }

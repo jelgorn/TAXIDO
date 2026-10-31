@@ -2,6 +2,7 @@ package eu.taxido.mobile.core.location
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.feature.driver.DriverRepository
 import java.time.Duration
 import java.time.Instant
@@ -74,7 +75,7 @@ class RideUploadPolicy {
 
 /** Runs only inside DriverLocationOwner's exclusive pipeline. No service, queue or polling owner. */
 internal class RideTrackingCore(private val repository: DriverRepository, private val clock: LocationClock,
-    val counters: TrackingCounters, private val stop: () -> Unit) {
+    val counters: TrackingCounters, private val stop: () -> Unit, private val pauseSource: () -> Unit) {
     private val mutable = MutableStateFlow(RideTrackingState())
     val state = mutable.asStateFlow()
     private var driver: UUID? = null
@@ -86,7 +87,8 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
     private var freshAfter = 0L
 
     fun prepare(driverId: UUID, bookingId: UUID) {
-        clear(); driver = driverId; booking = bookingId; revision = repository.auth.state.value.revision
+        generation++; receiptUntil = 0
+        driver = driverId; booking = bookingId; revision = repository.auth.state.value.revision
         counters.beginHttp { repository.auth.httpRequests }
         verifiedUntil = clock.elapsedNanos() + 45_000_000_000L
         freshAfter = clock.elapsedNanos() + 1
@@ -102,8 +104,18 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
         counters.endHttp()
         mutable.value = RideTrackingState()
     }
+    fun pause() {
+        if (!state.value.active) return
+        generation++; verifiedUntil = 0; receiptUntil = 0
+        mutable.value = RideTrackingState(true, LocationStatus.NOT_READY)
+    }
     private fun current(expected: Long) {
         if (generation != expected || !state.value.active) throw CancellationException()
+        val session = repository.auth.state.value
+        if (session.epoch == repository.epoch && (session.status == SessionStatus.REFRESHING ||
+            (session.status == SessionStatus.AUTHENTICATED && session.identity == repository.identity && session.revision != revision))) {
+            pauseSource(); throw CancellationException()
+        }
         try { repository.checkSession() } catch (_: AuthException) { stop(); throw CancellationException() }
         if (repository.auth.state.value.revision != revision) { stop(); throw CancellationException() }
     }
@@ -118,7 +130,8 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
         launch {
             while (isActive) {
                 delay(1000)
-                if (!allowed() || repository.auth.state.value.revision != revision) { stop(); return@launch }
+                current(expected)
+                if (!allowed()) { stop(); return@launch }
                 if (clock.elapsedNanos() >= receiptUntil && mutable.value.receipt != null)
                     mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
             }
@@ -177,6 +190,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                                 ensureActive()
                                 if (error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE)) counters.networkFailures++
                                 else if (writing) counters.rejectedUploads++
+                                current(expected) // Also handles a refresh too fast for REFRESHING to reach collectors.
                                 mutable.value = mutable.value.copy(status = if (error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE)) LocationStatus.NETWORK else LocationStatus.REJECTED, receipt = null)
                                 policy.discardPoint(); freshAfter = clock.elapsedNanos() + 1
                                 failures++
