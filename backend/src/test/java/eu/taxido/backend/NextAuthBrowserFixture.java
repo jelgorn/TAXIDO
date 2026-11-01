@@ -1,0 +1,129 @@
+package eu.taxido.backend;
+
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import com.sun.net.httpserver.HttpServer;
+import jakarta.servlet.Filter;
+import org.flywaydb.core.Flyway;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.util.ContentCachingResponseWrapper;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
+import tools.jackson.databind.ObjectMapper;
+
+/** Disposable real HTTP auth fixture. No production policy changes or pre-issued sessions. */
+public final class NextAuthBrowserFixture {
+    static final AtomicBoolean delayMe=new AtomicBoolean(), loseLogout=new AtomicBoolean();
+    static final AtomicInteger delayed=new AtomicInteger(), loginPosts=new AtomicInteger(), refreshPosts=new AtomicInteger(), logoutPosts=new AtomicInteger();
+    @TestConfiguration(proxyBeanMethods=false)
+    static class Faults {
+        @Bean FilterRegistrationBean<Filter> authReliabilityFilter() {
+            Filter filter=(request,response,chain)-> {
+                var http=(jakarta.servlet.http.HttpServletRequest)request;
+                String path=http.getRequestURI();
+                if(http.getMethod().equals("POST")) {
+                    if(path.endsWith("/login")) loginPosts.incrementAndGet();
+                    if(path.endsWith("/refresh")) refreshPosts.incrementAndGet();
+                    if(path.endsWith("/logout")) logoutPosts.incrementAndGet();
+                }
+                boolean hold=path.endsWith("/me") && delayMe.compareAndSet(true,false);
+                boolean lose=path.endsWith("/logout") && loseLogout.compareAndSet(true,false);
+                if(!hold && !lose) {chain.doFilter(request,response);return;}
+                var buffered=new ContentCachingResponseWrapper((jakarta.servlet.http.HttpServletResponse)response);
+                chain.doFilter(request,buffered);
+                if(hold) {
+                    delayed.incrementAndGet();
+                    try {Thread.sleep(2000);} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();}
+                }
+                if(lose) {
+                    // The real logout has committed; its successful acknowledgement is lost.
+                    // Return an injected transport failure without replaying or changing business security.
+                    var original=(jakarta.servlet.http.HttpServletResponse)response;
+                    original.reset();original.setStatus(503);return;
+                }
+                buffered.copyBodyToResponse();
+            };
+            var bean=new FilterRegistrationBean<>(filter);bean.setOrder(Integer.MIN_VALUE);return bean;
+        }
+    }
+    public static void main(String[] args) throws Exception {
+        if(!"yes".equals(System.getenv("TAXIDO_NEXT_AUTH_FIXTURE"))) throw new IllegalStateException("Explicit fixture mode required");
+        Path ready=Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
+        if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
+        String appPassword=UUID.randomUUID().toString(), migrationPassword=UUID.randomUUID().toString();
+        String password=UUID.randomUUID()+"-Auth1!", controlKey=UUID.randomUUID().toString();
+        var postgres=new PostgreSQLContainer("postgres:17.11-alpine")
+            .withDatabaseName("taxido_next_auth_"+UUID.randomUUID().toString().substring(0,8))
+            .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
+            .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
+            .withCreateContainerCmdModifier(command->command.getHostConfig().withPortBindings(
+                new com.github.dockerjava.api.model.PortBinding(com.github.dockerjava.api.model.Ports.Binding.bindIpAndPort("127.0.0.1",0),new com.github.dockerjava.api.model.ExposedPort(5432))))
+            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
+            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
+        ConfigurableApplicationContext[] app={null};
+        HttpServer control=HttpServer.create(new InetSocketAddress("127.0.0.1",18161),0);
+        var workers=Executors.newVirtualThreadPerTaskExecutor();control.setExecutor(workers);
+        var stop=new CountDownLatch(1);Runtime.getRuntime().addShutdownHook(new Thread(()-> {stop.countDown();try {Thread.sleep(1500);} catch(InterruptedException ignored) {Thread.currentThread().interrupt();}}));
+        try(postgres) {
+            postgres.start();
+            var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
+            flyway.migrate();
+            if(!flyway.info().current().getVersion().getVersion().equals("27")) throw new IllegalStateException("Expected V27");
+            var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
+            String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
+                "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http=true",
+                "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false"};
+            Runnable start=()->app[0]=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class).profiles("local","test").run(runtime);
+            start.run();
+            var encoder=app[0].getBean(PasswordEncoder.class);
+            var accounts=new java.util.LinkedHashMap<String,UUID>();
+            for(String name:java.util.List.of("one","two","driver","outage","uncertain")) {
+                UUID id=UUID.randomUUID();accounts.put(name,id);
+                sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",id,name+"@next-auth.example.test");
+                sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",id,encoder.encode(password));
+                sql.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,name.equals("driver")?"DRIVER":"CUSTOMER");
+            }
+            var mapper=new ObjectMapper();
+            control.createContext("/",exchange-> {
+                if(!controlKey.equals(exchange.getRequestHeaders().getFirst("X-Fixture-Key")) || !exchange.getRequestMethod().equals("POST")) {exchange.sendResponseHeaders(403,-1);exchange.close();return;}
+                try {
+                    String action=exchange.getRequestURI().getPath();
+                    switch(action) {
+                        case "/expire" -> sql.update("UPDATE taxido.identity_session SET created_at=now()-interval '2 hours', expires_at=now()-interval '1 hour' WHERE account_id IN (?,?,?) AND revoked_at IS NULL",accounts.get("one"),accounts.get("two"),accounts.get("driver"));
+                        case "/revoke" -> {sql.update("UPDATE taxido.identity_refresh_family SET revoked_at=now() WHERE account_id IN (?,?,?)",accounts.get("one"),accounts.get("two"),accounts.get("driver"));sql.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id IN (?,?,?)",accounts.get("one"),accounts.get("two"),accounts.get("driver"));}
+                        case "/delay-me" -> delayMe.set(true);
+                        case "/lose-logout" -> loseLogout.set(true);
+                        case "/offline" -> {app[0].close();app[0]=null;}
+                        case "/online" -> {if(app[0]==null) start.run();}
+                        case "/stop" -> stop.countDown();
+                        case "/state" -> {}
+                        default -> throw new IllegalArgumentException("Unknown fixture action");
+                    }
+                    byte[] body=mapper.writeValueAsBytes(Map.of("delayed",delayed.get(),"loginPosts",loginPosts.get(),"refreshPosts",refreshPosts.get(),"logoutPosts",logoutPosts.get()));
+                    exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);
+                } catch(Exception failure) {exchange.sendResponseHeaders(500,-1);} finally {exchange.close();}
+            });control.start();
+            Files.writeString(ready,mapper.writeValueAsString(Map.of("password",password,"controlKey",controlKey,"accounts",accounts,"backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",27)));
+            System.out.println("NEXT_AUTH_REAL_SPRING_READY");
+            stop.await(Duration.ofMinutes(30).toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS);
+            if(app[0]!=null) {app[0].close();app[0]=null;}
+        } finally {
+            control.stop(0);workers.close();if(app[0]!=null) app[0].close();Files.deleteIfExists(ready);
+        }
+    }
+}
