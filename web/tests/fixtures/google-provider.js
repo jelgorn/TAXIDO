@@ -1,0 +1,73 @@
+/* global window, document, HTMLElement, customElements, Event, setTimeout, URL */
+// Deterministic public-API fixture, never a real provider/geographic assertion.
+(() => {
+  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [] };
+  class Events {
+    handlers = new Map();
+    addListener(name, callback) {
+      const set = this.handlers.get(name) || new Set(); this.handlers.set(name, set); set.add(callback); calls.listeners++;
+      return { remove: () => { if (set.delete(callback)) calls.listeners--; } };
+    }
+    emit(name) { this.handlers.get(name)?.forEach(callback => callback()); }
+  }
+  class Bounds {
+    points = [];
+    extend(point) { this.points.push(point); return this; }
+    getCenter() { return this.points[0]; }
+  }
+  class MapView extends Events {
+    constructor(element, options) {
+      super(); calls.maps++; this.element = element; this.options = options;
+      if (window.__routeGoogleFailure === "map") throw Error("map unavailable");
+      const content = document.createElement("div"); content.textContent = "GOOGLE API FIXTURE — bez geografického podkladu";
+      content.tabIndex = 0; element.append(content);
+      setTimeout(() => { this.emit("idle"); this.emit("mapcapabilities_changed"); }, 0);
+    }
+    getMapCapabilities() { return { isAdvancedMarkersAvailable: window.__routeGoogleFailure !== "map-id" }; }
+    fitBounds() { calls.bounds++; }
+    setCenter(center) { calls.centers.push(center); }
+    setZoom() {}
+  }
+  class Marker extends HTMLElement {
+    constructor(options) { super(); this.map = options.map; this.position = options.position; this.title = options.title; calls.markers.push(this); }
+    set map(value) { if (this.mapValue && !value) calls.disposed++; this.mapValue = value; }
+    get map() { return this.mapValue; }
+  }
+  customElements.define("fixture-route-marker", Marker);
+  class Autocomplete extends HTMLElement {
+    constructor(options) {
+      super(); if (window.__routeGoogleFailure === "widget") throw Error("widget unavailable"); this.options = options;
+      const root = this.attachShadow({ mode: "open", delegatesFocus: true });
+      const input = this.input = document.createElement("input"); input.setAttribute("aria-label", options.placeholder); root.append(input);
+      input.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || this.disabled) return;
+        event.preventDefault(); const id = input.value; input.value = "";
+        const selected = new Event("gmp-select"); selected.place = { id }; this.dispatchEvent(selected);
+      });
+    }
+    set disabled(value) { this.input.disabled = value; }
+    get disabled() { return this.input.disabled; }
+    remove() { calls.widgetsRemoved++; super.remove(); }
+  }
+  customElements.define("gmp-basic-place-autocomplete", Autocomplete);
+  class Place {
+    constructor({ id }) { this.id = id; }
+    async fetchFields(options) {
+      calls.fields.push({ id: this.id, fields: options.fields });
+      if (this.id === "quota" || this.id === "denied") throw Error("provider denied");
+      if (this.id === "slow") await new Promise(resolve => window.addEventListener("resolve-route-place", resolve, { once: true }));
+      return { place: { location: this.id === "missing" ? null : { lat: () => this.id === "invalid" ? NaN : this.id === "slow" ? 49.5 : 48.123456789, lng: () => 17.1 } } };
+    }
+  }
+  window.google.maps.LatLngBounds = Bounds;
+  window.google.maps.event = { clearInstanceListeners: target => {
+    target.handlers?.forEach(set => { calls.listeners -= set.size; set.clear(); });
+  } };
+  window.google.maps.importLibrary = async name => {
+    if (name === "maps") return { Map: MapView };
+    if (name === "marker") return { AdvancedMarkerElement: Marker };
+    if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { BasicPlaceAutocompleteElement: Autocomplete, Place }; }
+    throw Error("Unexpected library");
+  };
+  new URL(document.currentScript.src).searchParams.get("callback").split(".").reduce((value, key) => value[key], window)();
+})();

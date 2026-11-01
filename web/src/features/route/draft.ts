@@ -1,0 +1,52 @@
+import type { Point } from "../../lib/api/contracts.ts";
+
+export type RouteField = "pickup" | "dest";
+export type SelectionSource = "manual" | "gps" | "places";
+export type RoutePoint = {
+  text: string; coordinates: Point | null; source: SelectionSource | null; selectionId: number;
+  input: { latitude: string; longitude: string };
+};
+export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; search: RouteField | null; quoteId: string | null };
+const emptyPoint = (selectionId = 0): RoutePoint => ({ text: "", coordinates: null, source: null, selectionId, input: { latitude: "", longitude: "" } });
+export const emptyRoute = (): RouteDraft => ({ pickup: emptyPoint(), dest: emptyPoint(), revision: 0, search: null, quoteId: null });
+
+export function coordinatePoint(latitude: number, longitude: number): Point | null {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude: Number(latitude.toFixed(7)), longitude: Number(longitude.toFixed(7)) };
+}
+export function manualPoint(input: RoutePoint["input"]): Point | null {
+  const decimal = /^[+-]?\d{1,3}(?:\.\d{1,7})?$/;
+  if (!decimal.test(input.latitude.trim()) || !decimal.test(input.longitude.trim())) return null;
+  return coordinatePoint(Number(input.latitude), Number(input.longitude));
+}
+export function routeReady(draft: RouteDraft) {
+  const a = draft.pickup.coordinates, b = draft.dest.coordinates;
+  return !!a && !!b && (a.latitude !== b.latitude || a.longitude !== b.longitude);
+}
+export type RouteAction =
+  | { type: "text"; field: RouteField; value: string }
+  | { type: "manual"; field: RouteField; axis: "latitude" | "longitude"; value: string }
+  | { type: "search"; field: RouteField }
+  | { type: "cancel-search" }
+  | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number }
+  | { type: "swap" } | { type: "reset" };
+export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft {
+  const revision = draft.revision + 1;
+  const base = { ...draft, revision, quoteId: null, search: null };
+  if (action.type === "reset") return { ...emptyRoute(), revision, pickup: emptyPoint(revision), dest: emptyPoint(revision) };
+  if (action.type === "swap") return { ...base, pickup: draft.dest, dest: draft.pickup };
+  if (action.type === "cancel-search") return base;
+  const previous = draft[action.field];
+  if (action.type === "select") {
+    if (action.revision !== draft.revision) return draft;
+    const point = coordinatePoint(action.point.latitude, action.point.longitude);
+    if (!point) return draft;
+    const text = action.source === "gps" ? "Poloha zariadenia" : `${point.latitude}, ${point.longitude}`;
+    return { ...base, [action.field]: { text, coordinates: point, source: action.source, selectionId: revision,
+      input: { latitude: String(point.latitude), longitude: String(point.longitude) } } };
+  }
+  const point = { ...previous, coordinates: null, source: null, selectionId: revision };
+  if (action.type === "text") return { ...base, [action.field]: { ...emptyPoint(revision), text: action.value } };
+  if (action.type === "manual") return { ...base, [action.field]: { ...point, input: { ...previous.input, [action.axis]: action.value } } };
+  return { ...base, search: action.field, [action.field]: { ...emptyPoint(revision), text: previous.text } };
+}

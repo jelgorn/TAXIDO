@@ -1,5 +1,6 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { emptyRoute, routeReducer } from "@/features/route/draft";
 import { usePathname, useRouter } from "next/navigation";
 import { session, connectSession, initialSession } from "@/lib/api/session";
 import { vehicles } from "@/components/design/RidePicker";
@@ -20,8 +21,8 @@ function useExperienceState() {
     legalTab = legalForPath(pathname),
     rideStep = pathname === routes.selection ? 2 : 1;
   const [car, setCar] = useState(0),
-    [pickup, setPickup] = useState("Hodžovo námestie"),
-    [dest, setDest] = useState("Eurovea"),
+    [demoPickup, setDemoPickup] = useState("Hodžovo námestie"),
+    [demoDest, setDemoDest] = useState("Eurovea"),
     [demoLogged, setLogged] = useState(false),
     [email, setEmail] = useState(""),
     [notice, setNotice] = useState(""),
@@ -38,15 +39,23 @@ function useExperienceState() {
     [payment, setPayment] = useState("Platobná karta · ukážka"),
     [pickupNote, setPickupNote] = useState("Hlavný vstup pri námestí");
   const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
+  const [routeDraft, dispatchRoute] = useReducer(routeReducer, undefined, emptyRoute);
+  const pickup = backendEnabled ? routeDraft.pickup.text : demoPickup;
+  const dest = backendEnabled ? routeDraft.dest.text : demoDest;
+  function setPickup(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "pickup", value }); else setDemoPickup(value); }
+  function setDest(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "dest", value }); else setDemoDest(value); }
   const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
   const logged = backendEnabled ? authSession.status === "authenticated" : demoLogged;
   useEffect(() => {
     if (!backendEnabled) return;
     let previousIdentity = session.snapshot().identity;
+    let previousGeneration = session.snapshot().generation;
     const unsubscribe = session.subscribe(() => {
+      if (session.snapshot().generation !== previousGeneration) dispatchRoute({ type: "reset" });
+      previousGeneration = session.snapshot().generation;
       if (!session.snapshot().identity) {
         if (previousIdentity || session.snapshot().status === "logging-out") setEmail("");
-        setPickup(""); setDest(""); setPickupNote("");
+        setPickupNote("");
         setTrip("confirmed"); setReceipt(false); setCancel(false); setNotice("");
         setAccountTab("Osobné údaje");
       }
@@ -160,6 +169,8 @@ function useExperienceState() {
   return {
     authSession,
     backendEnabled,
+    routeDraft,
+    dispatchRoute,
     router,
     pathname,
     page,

@@ -42,6 +42,10 @@ type Props = {
   onStepChange: (n: number) => void;
   onContinue: () => void;
   map: React.ReactNode;
+  backendEnabled?: boolean;
+  verifiedRoute?: boolean;
+  routeTools?: React.ReactNode;
+  onSwap?: () => void;
 };
 export function RidePicker({
   pickup,
@@ -50,32 +54,38 @@ export function RidePicker({
   setDest,
   car,
   setCar,
-  step,
+  step: requestedStep,
   onStepChange,
   onContinue,
   map,
+  backendEnabled = false,
+  verifiedRoute = false,
+  routeTools,
+  onSwap,
 }: Props) {
+  const step = backendEnabled && !verifiedRoute ? 1 : requestedStep;
   const [error, setError] = useState("");
   const v = vehicles[car];
   function changeStep(n: number) {
     if (
       n > 1 &&
-      (!pickup.trim() ||
+      (backendEnabled ? !verifiedRoute : !pickup.trim() ||
         !dest.trim() ||
         pickup.trim().toLowerCase() === dest.trim().toLowerCase())
     ) {
-      setError("Zadajte dve rozdielne miesta vyzdvihnutia a cieľa.");
+      setError(backendEnabled ? "Vyberte alebo overte dve rozdielne polohy. Samotný text nie je overená poloha." : "Zadajte dve rozdielne miesta vyzdvihnutia a cieľa.");
       onStepChange(1);
       return;
     }
     setError("");
+    if (backendEnabled && n === 3) return;
     if (n === 3) onContinue();
     else onStepChange(n);
   }
   return (
     <>
-      <BookingSteps step={step} onStep={changeStep} canContinue={step === 2} />
-      <div className={"split ride-layout step-" + step}>
+      <BookingSteps step={step} onStep={changeStep} canContinue={!backendEnabled && step === 2} />
+      <div className={"split ride-layout step-" + step + (backendEnabled ? " real-route" : "")}>
         <section className={"ride-panel " + (step === 1 ? "panel" : "")}>
           {step === 1 ? (
             <>
@@ -96,14 +106,17 @@ export function RidePicker({
                   setPickup={setPickup}
                   setDest={setDest}
                   onChange={() => setError("")}
+                  onSwap={onSwap}
+                  suggestions={!backendEnabled}
                 />
+                {routeTools}
                 <div className="departure-choice">
                   <span className="clock-icon" aria-hidden="true">
                     ◷
                   </span>
                   <div>
                     <b>Odchod teraz</b>
-                    <p>Bratislava · ukážková trasa</p>
+                    <p>{backendEnabled ? "Dostupnosť jazdy zatiaľ nie je overená" : "Bratislava · ukážková trasa"}</p>
                   </div>
                 </div>
                 {error && (
@@ -123,7 +136,7 @@ export function RidePicker({
                   <p className="eyebrow">Krok 2 z 3</p>
                   <h2>Comfort, Business alebo XXL?</h2>
                   <p className="sub">
-                    Vyberte si auto, ktoré vám dnes vyhovuje.
+                    {backendEnabled ? "Kategórie vozidiel. Overená cena a dostupnosť zatiaľ nie sú k dispozícii." : "Vyberte si auto, ktoré vám dnes vyhovuje."}
                   </p>
                 </div>
                 <button className="textbtn" onClick={() => changeStep(1)}>
@@ -133,8 +146,8 @@ export function RidePicker({
               <div className="route-recap">
                 <RouteStops from={pickup} to={dest} />
                 <div className="route-recap-meta">
-                  <span>Odhad trasy · 3,2 km</span>
-                  <span>Odhad času · 12 min</span>
+                  <span>{backendEnabled ? "Vzdialenosť nie je overená" : "Odhad trasy · 3,2 km"}</span>
+                  <span>{backendEnabled ? "Čas jazdy nie je overený" : "Odhad času · 12 min"}</span>
                 </div>
               </div>
               <div
@@ -164,12 +177,12 @@ export function RidePicker({
                     />
                     <div className="vehicle-top">
                       <span className="vehicle-name">{vehicle.name}</span>
-                      <span className="vehicle-amount">{vehicle.price} €</span>
+                      <span className="vehicle-amount">{backendEnabled ? "Cena nie je dostupná" : `${vehicle.price} €`}</span>
                     </div>
                     <p className="vehicle-description">{vehicle.desc}</p>
                     <div className="vehicle-bottom">
                       <span>{vehicle.seats === 4 ? "4 osoby" : "6 osôb"}</span>
-                      <span>Príchod {vehicle.eta} min</span>
+                      <span>{backendEnabled ? "Príchod nie je overený" : `Príchod ${vehicle.eta} min`}</span>
                     </div>
                   </button>
                 ))}
@@ -178,16 +191,15 @@ export function RidePicker({
                 <div>
                   <span className="small">Vybraná jazda</span>
                   <b>
-                    {v.name} · {v.price} €
+                    {v.name} · {backendEnabled ? "bez cenovej ponuky" : `${v.price} €`}
                   </b>
                 </div>
-                <button className="btn" onClick={() => changeStep(3)}>
+                <button className="btn" disabled={backendEnabled} onClick={() => changeStep(3)}>
                   Potvrdenie a platba <span>3 →</span>
                 </button>
               </div>
               <p className="small">
-                Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom
-                kroku.
+                {backendEnabled ? "Overená cena zatiaľ nie je dostupná. Objednávku ani platbu nemožno potvrdiť." : "Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku."}
               </p>
             </>
           )}

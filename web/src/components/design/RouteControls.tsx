@@ -5,6 +5,8 @@ type Props = {
   setPickup: (v: string) => void;
   setDest: (v: string) => void;
   onChange?: () => void;
+  onSwap?: () => void;
+  suggestions?: boolean;
 };
 export function RouteStops({
   from,
@@ -52,6 +54,8 @@ export function RouteFields({
   setPickup,
   setDest,
   onChange,
+  onSwap,
+  suggestions = true,
 }: Props) {
   const id = useId();
   const [status, setStatus] = useState("");
@@ -82,7 +86,7 @@ export function RouteFields({
               value={pickup}
               onChange={(e) => edit(setPickup, e.target.value)}
               placeholder="Odkiaľ vyrážate?"
-              list={id + "-places"}
+              list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
             />
           </span>
@@ -105,7 +109,7 @@ export function RouteFields({
               value={dest}
               onChange={(e) => edit(setDest, e.target.value)}
               placeholder="Kam chcete ísť?"
-              list={id + "-places"}
+              list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
             />
           </span>
@@ -118,8 +122,8 @@ export function RouteFields({
         title="Vymeniť miesto vyzdvihnutia a cieľ"
         aria-label="Vymeniť miesto vyzdvihnutia a cieľ"
         onClick={() => {
-          setPickup(dest);
-          setDest(pickup);
+          if (onSwap) onSwap();
+          else { setPickup(dest); setDest(pickup); }
           setStatus("Miesto vyzdvihnutia a cieľ boli vymenené.");
           onChange?.();
         }}
@@ -135,11 +139,11 @@ export function RouteFields({
         </svg>
         <span>Vymeniť</span>
       </button>
-      <datalist id={id + "-places"}>
+      {suggestions && <datalist id={id + "-places"}>
         {places.map((p) => (
           <option key={p} value={p} />
         ))}
-      </datalist>
+      </datalist>}
       <span className="sr-only" role="status">
         {status}
       </span>

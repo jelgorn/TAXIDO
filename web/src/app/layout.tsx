@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "../styles/NavArt.css";
 import "../styles/RouteContact.css";
+import "../styles/RouteProvider.css";
 import "../styles/ConsentAuth.css";
 import "../styles/Taxido.css";
 import "../styles/Refinements.css";
