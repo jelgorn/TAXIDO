@@ -6,7 +6,7 @@ if (
   !["http:", "https:"].includes(origin.protocol) ||
   origin.username ||
   origin.password ||
-  origin.pathname !== "/"
+  origin.pathname !== "/" || origin.search !== "" || origin.hash !== ""
 )
   throw new Error(
     "TAXIDO_BACKEND_ORIGIN must be an HTTP(S) origin without credentials or path.",
@@ -15,8 +15,13 @@ const config: NextConfig = {
   turbopack: { root: process.cwd() },
   async rewrites() {
     return [
-      { source: "/api/:path*", destination: `${origin.origin}/api/:path*` },
-    ];
+      "/api/v1/web/auth/:operation(csrf|login|me|refresh|logout)",
+      "/api/v1/web/auth/password-reset/:operation(request|confirm)",
+      "/api/v1/web/auth/google",
+      "/api/v1/web/auth/google/:operation(login|authorize|callback)",
+      "/api/v1/auth/:operation(register|verify-email)",
+      "/api/v1/auth/verification/resend",
+    ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:operation\([^)]*\)/, ":operation")}` }));
   },
 };
 export default config;

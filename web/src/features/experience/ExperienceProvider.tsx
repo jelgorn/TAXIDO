@@ -1,7 +1,7 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { spring } from "@/lib/api/client";
+import { session, connectSession, initialSession } from "@/lib/api/session";
 import { vehicles } from "@/components/design/RidePicker";
 import {
   routes,
@@ -22,7 +22,7 @@ function useExperienceState() {
   const [car, setCar] = useState(0),
     [pickup, setPickup] = useState("Hodžovo námestie"),
     [dest, setDest] = useState("Eurovea"),
-    [logged, setLogged] = useState(false),
+    [demoLogged, setLogged] = useState(false),
     [email, setEmail] = useState(""),
     [notice, setNotice] = useState(""),
     [trip, setTrip] = useState("confirmed"),
@@ -37,6 +37,24 @@ function useExperienceState() {
     [authNext, setAuthNext] = useState<Page>("account"),
     [payment, setPayment] = useState("Platobná karta · ukážka"),
     [pickupNote, setPickupNote] = useState("Hlavný vstup pri námestí");
+  const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
+  const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
+  const logged = backendEnabled ? authSession.status === "authenticated" : demoLogged;
+  useEffect(() => {
+    if (!backendEnabled) return;
+    let previousIdentity = session.snapshot().identity;
+    const unsubscribe = session.subscribe(() => {
+      if (!session.snapshot().identity) {
+        if (previousIdentity || session.snapshot().status === "logging-out") setEmail("");
+        setPickup(""); setDest(""); setPickupNote("");
+        setTrip("confirmed"); setReceipt(false); setCancel(false); setNotice("");
+        setAccountTab("Osobné údaje");
+      }
+      previousIdentity = session.snapshot().identity;
+    });
+    const disconnect = connectSession();
+    return () => { unsubscribe(); disconnect(); };
+  }, [backendEnabled]);
   const authIntent = useRef<string>("login"),
     legalIntent = useRef("Podmienky používania"),
     detailIntent = useRef(false),
@@ -117,24 +135,6 @@ function useExperienceState() {
     const timer = setTimeout(() => setTrip("confirmed"), 1800);
     return () => clearTimeout(timer);
   }, [page, trip]);
-  useEffect(() => {
-    if (process.env.NEXT_PUBLIC_BACKEND_ENABLED !== "true") return;
-    let active = true;
-    spring
-      .restore()
-      .then((identity) => {
-        if (active) {
-          setLogged(!!identity);
-          if (identity) setEmail(identity.email);
-        }
-      })
-      .catch(() => {
-        if (active) setLogged(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
   function downloadReceipt() {
     const text =
       "TAXIDO — UKÁŽKA ÚČTENKY\n" +
@@ -158,6 +158,8 @@ function useExperienceState() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return {
+    authSession,
+    backendEnabled,
     router,
     pathname,
     page,

@@ -1,8 +1,11 @@
 "use client";
-import { spring, apiMessage } from "@/lib/api/client";
+import { apiMessage } from "@/lib/api/client";
+import { session, sessionMessages } from "@/lib/api/session";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 export function AccountScreen() {
   const {
+    authSession,
+    backendEnabled,
     setLogged,
     email,
     notice,
@@ -13,6 +16,14 @@ export function AccountScreen() {
     setAuth,
     go,
   } = useExperience();
+  if (backendEnabled && authSession.status !== "authenticated") return (
+    <section className="panel" role="status">
+      <p>{sessionMessages[authSession.status]}</p>
+      <button className="btn" disabled={["loading", "refreshing", "logging-out"].includes(authSession.status)} onClick={() => go("auth")}>Prihlásenie</button>
+      {authSession.status === "unavailable" && <button className="textbtn" onClick={() => void session.logout().catch(() => setNotice("Odhlásenie sa nepodarilo potvrdiť. Skúste to znova."))}>Zopakovať odhlásenie</button>}
+      {notice && <p>{notice}</p>}
+    </section>
+  );
   return (
     <div className="accountgrid">
       <aside className="sidemenu">
@@ -35,14 +46,14 @@ export function AccountScreen() {
         <h2>{accountTab}</h2>
         {accountTab === "Odhlásenie" ? (
           <>
-            <p className="sub">Chcete sa odhlásiť z ukážkového účtu?</p>
+            <p className="sub">{backendEnabled ? "Chcete sa odhlásiť?" : "Chcete sa odhlásiť z ukážkového účtu?"}</p>
             <button
               className="btn sectiongap"
               onClick={async () => {
                 setLogged(false);
                 if (process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true") {
                   try {
-                    await spring.logout();
+                    await session.logout();
                   } catch (error) {
                     setNotice(apiMessage(error));
                     return;
@@ -95,7 +106,8 @@ export function AccountScreen() {
               <div className="avatar">VÚ</div>
               <div>
                 <b>Váš účet</b>
-                <p>Ukážkový profil cestujúceho</p>
+                <p>{backendEnabled ? authSession.identity?.email : "Ukážkový profil cestujúceho"}</p>
+                {backendEnabled && <p>{authSession.identity?.roles.join(", ")}</p>}
               </div>
             </div>
             <div className="line" />
@@ -130,7 +142,8 @@ export function AccountScreen() {
                   <input
                     type="email"
                     required
-                    defaultValue={email}
+                    defaultValue={backendEnabled ? authSession.identity?.email : email}
+                    readOnly={backendEnabled}
                     placeholder="vas@email.sk"
                   />
                 </label>

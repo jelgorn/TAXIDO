@@ -1,5 +1,7 @@
 "use client";
 import { usePathname } from "next/navigation";
+import { useExperience } from "@/features/experience/ExperienceProvider";
+import { sessionMessages } from "@/lib/api/session";
 import { SiteHeader } from "./SiteHeader";
 import { pageForPath } from "@/lib/routes";
 export function TaxidoFrame({
@@ -9,6 +11,7 @@ export function TaxidoFrame({
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
+  const { backendEnabled, authSession } = useExperience();
   const page = pageForPath(usePathname());
   if (page === "home") return children;
   return (
@@ -22,7 +25,7 @@ export function TaxidoFrame({
     >
       <div className="shell">
         <SiteHeader />
-        <main id="main-content">{children}</main>
+        <main id="main-content">{backendEnabled && ["rides", "active", "confirm"].includes(page) ? <section className="panel" role="status">{authSession.status === "authenticated" ? "Jazdy sú zatiaľ dostupné iba v ukážkovom režime." : sessionMessages[authSession.status]}</section> : children}</main>
         {footer}
       </div>
     </div>

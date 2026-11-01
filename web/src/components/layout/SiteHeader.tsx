@@ -4,7 +4,7 @@ import { useExperience } from "@/features/experience/ExperienceProvider";
 import Link from "next/link";
 import { names, routes } from "@/lib/routes";
 export function SiteHeader() {
-  const { page, auth, logged, setAuthNext } = useExperience();
+  const { page, auth, logged, setAuthNext, backendEnabled, authSession } = useExperience();
   return (
     <header>
       <Link className="logo" href={routes.home} aria-label="TAXIDO – úvod">
@@ -16,7 +16,7 @@ export function SiteHeader() {
         />
       </Link>
       <nav aria-label="Hlavná navigácia">
-        {(["ride", "rides", "driver", "help"] as const).map((p) => (
+        {(["ride", "rides", "driver", "help"] as const).filter((p) => p !== "rides" || !backendEnabled || (logged && authSession.identity?.roles.includes("CUSTOMER"))).map((p) => (
           <Link
             key={p}
             className={"textbtn " + (page === p ? "selected" : "")}

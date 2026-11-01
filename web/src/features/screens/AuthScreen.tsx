@@ -1,5 +1,6 @@
 "use client";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import { session } from "@/lib/api/session";
 import { AuthPanel } from "@/components/design/AuthPanel";
 export function AuthScreen() {
   const { auth, setAuthMode, email, setEmail, setLogged, go, authNext } =
@@ -11,7 +12,9 @@ export function AuthScreen() {
       email={email}
       setEmail={setEmail}
       onSuccess={() => {
-        setLogged(true);
+        if (process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true") {
+          if (session.snapshot().status !== "authenticated") return;
+        } else setLogged(true);
         go(authNext);
       }}
       onBack={() => go("ride")}

@@ -55,6 +55,7 @@ export class SpringClient {
     try {
       response = await this.transport.fetch(path, {
         ...init,
+        signal: init.signal ?? AbortSignal.timeout(15_000),
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
@@ -161,9 +162,10 @@ export class SpringClient {
       await this.mutate("/api/v1/web/auth/logout", undefined, 204);
     });
   }
-  refresh() {
+  refresh(current: () => boolean = () => true) {
     if (this.refreshing) return this.refreshing;
     this.refreshing = this.serial(async () => {
+      if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       await this.mutate("/api/v1/web/auth/refresh", undefined, 204);
       await this.csrf();
       return this.me();
@@ -172,13 +174,13 @@ export class SpringClient {
     });
     return this.refreshing;
   }
-  async restore() {
+  async restore(current: () => boolean = () => true) {
     try {
       return await this.me();
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       try {
-        return await this.refresh();
+        return await this.refresh(current);
       } catch (refreshError) {
         if (refreshError instanceof ApiError && refreshError.status === 401)
           return null;

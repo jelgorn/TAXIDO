@@ -1,3 +1,4 @@
+import { session } from "@/lib/api/session";
 import { spring, apiMessage } from "@/lib/api/client";
 import Image from "next/image";
 const authIllustration = "/assets/ae743fe6bce56b17ec76f2b8.png";
@@ -111,7 +112,7 @@ export function AuthPanel({
       setPending(true);
       try {
         if (mode === "login") {
-          await spring.login(email, password);
+          await session.login(email, password);
           setPassword("");
           onSuccess();
         } else if (mode === "register") {
