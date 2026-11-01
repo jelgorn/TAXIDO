@@ -21,6 +21,7 @@ const config: NextConfig = {
       "/api/v1/web/auth/google/:operation(login|authorize|callback)",
       "/api/v1/auth/:operation(register|verify-email)",
       "/api/v1/auth/verification/resend",
+      "/api/v1/customers/me",
     ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:operation\([^)]*\)/, ":operation")}` }));
   },
 };

@@ -1,5 +1,7 @@
 "use client";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { apiMessage } from "@/lib/api/client";
+import { CustomerProfileStore, initialProfile } from "@/lib/api/customer-profile";
 import { session, sessionMessages } from "@/lib/api/session";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 export function AccountScreen() {
@@ -16,6 +18,13 @@ export function AccountScreen() {
     setAuth,
     go,
   } = useExperience();
+  const [profileStore] = useState(() => new CustomerProfileStore());
+  const profile = useSyncExternalStore(profileStore.subscribe, profileStore.snapshot, () => initialProfile);
+  useEffect(() => backendEnabled ? profileStore.connect() : undefined, [backendEnabled, profileStore]);
+  const disabled = backendEnabled && !["ready", "missing", "saved", "invalid"].includes(profile.status);
+  const profileField = (field: "firstName" | "lastName" | "phoneNumber") => backendEnabled ? {
+    value: profile.draft[field], onChange: (e: React.ChangeEvent<HTMLInputElement>) => profileStore.edit(field, e.target.value), disabled,
+  } : {};
   if (backendEnabled && authSession.status !== "authenticated") return (
     <section className="panel" role="status">
       <p>{sessionMessages[authSession.status]}</p>
@@ -44,6 +53,8 @@ export function AccountScreen() {
       </aside>
       <section className="panel">
         <h2>{accountTab}</h2>
+        {backendEnabled && profile.message && <p className="status" role="status">{profile.message}</p>}
+        {backendEnabled && ["error", "uncertain"].includes(profile.status) && <button className="textbtn" onClick={() => void profileStore.load()}>Znova načítať profil</button>}
         {accountTab === "Odhlásenie" ? (
           <>
             <p className="sub">{backendEnabled ? "Chcete sa odhlásiť?" : "Chcete sa odhlásiť z ukážkového účtu?"}</p>
@@ -71,9 +82,9 @@ export function AccountScreen() {
           <>
             <label className="field">
               <span>Jazyk aplikácie</span>
-              <select>
-                <option>Slovenčina</option>
-                <option>English</option>
+              <select {...(backendEnabled ? { value: profile.draft.preferredLanguage, disabled, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => profileStore.edit("preferredLanguage", e.target.value) } : {})}>
+                <option value="sk">Slovenčina</option>
+                <option value="en">English</option>
               </select>
             </label>
             <label className="toggle">
@@ -84,10 +95,12 @@ export function AccountScreen() {
               <span>Novinky a ponuky</span>
               <input type="checkbox" />
             </label>
+            {backendEnabled && <p className="small sectiongap">Upozornenia o jazde a novinky sú iba ukážka. Tieto voľby sa neukladajú na server.</p>}
             <button
               className="btn sectiongap"
+              disabled={disabled}
               onClick={() =>
-                setNotice("Nastavenia sú zmenené len v tomto náhľade.")
+                backendEnabled ? void profileStore.save() : setNotice("Nastavenia sú zmenené len v tomto náhľade.")
               }
             >
               Uložiť nastavenia
@@ -95,8 +108,10 @@ export function AccountScreen() {
           </>
         ) : (
           <form
+            noValidate={backendEnabled}
             onSubmit={(e) => {
               e.preventDefault();
+              if (backendEnabled) { void profileStore.save(); return; }
               setNotice(
                 "Zmeny sú pripravené v prototype. Žiadne údaje sa neuložili na server.",
               );
@@ -120,6 +135,8 @@ export function AccountScreen() {
                       required
                       placeholder="Vaše meno"
                       autoComplete="given-name"
+                      maxLength={100}
+                      {...profileField("firstName")}
                     />
                   </label>
                   <label className="field">
@@ -128,6 +145,8 @@ export function AccountScreen() {
                       required
                       placeholder="Vaše priezvisko"
                       autoComplete="family-name"
+                      maxLength={100}
+                      {...profileField("lastName")}
                     />
                   </label>
                 </div>
@@ -142,14 +161,14 @@ export function AccountScreen() {
                   <input
                     type="email"
                     required
-                    defaultValue={backendEnabled ? authSession.identity?.email : email}
+                    {...(backendEnabled ? { value: authSession.identity?.email ?? "" } : { defaultValue: email })}
                     readOnly={backendEnabled}
                     placeholder="vas@email.sk"
                   />
                 </label>
                 <label className="field">
                   <span>Telefónne číslo</span>
-                  <input type="tel" required placeholder="+421" />
+                  <input type="tel" required placeholder="+421" autoComplete="tel" {...profileField("phoneNumber")} />
                 </label>
                 <button
                   type="button"
@@ -163,7 +182,7 @@ export function AccountScreen() {
                 </button>
               </>
             )}
-            <button type="submit" className="btn sectiongap">
+            <button type="submit" className="btn sectiongap" disabled={disabled}>
               Uložiť zmeny →
             </button>
           </form>

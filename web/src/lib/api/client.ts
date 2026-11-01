@@ -55,7 +55,7 @@ export class SpringClient {
     try {
       response = await this.transport.fetch(path, {
         ...init,
-        signal: init.signal ?? AbortSignal.timeout(15_000),
+        signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
@@ -133,17 +133,32 @@ export class SpringClient {
     body: unknown,
     expected: number | readonly number[],
     method: "POST" | "PATCH" = "POST",
+    options: { current?: () => boolean; signal?: AbortSignal } = {},
   ) {
     const headers = await this.csrf();
+    if (options.current && !options.current()) throw new ApiError(0, "SESSION_CHANGED");
     return this.response(
       path,
       {
         method,
+        signal: options.signal,
         headers: { ...headers, "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
       expected,
     );
+  }
+  ownedMutation(path: string, body: unknown, expected: number | readonly number[], method: "POST" | "PATCH", accountId: string, current: () => boolean, signal: AbortSignal) {
+    return this.serial(async () => {
+      if (!current()) throw new ApiError(0, "SESSION_CHANGED");
+      // Check the cookie's actual owner inside the same lock used by login/logout/refresh.
+      const identity = await this.me();
+      if (!current() || identity.accountId !== accountId || !identity.roles.includes("CUSTOMER"))
+        throw new ApiError(0, "SESSION_CHANGED");
+      const response = await this.mutate(path, body, expected, method, { current, signal });
+      if (!current()) throw new ApiError(0, "SESSION_CHANGED");
+      return response;
+    });
   }
   async me() {
     return identityFrom(
@@ -245,8 +260,8 @@ export class SpringClient {
       throw new ApiError(502, "INVALID_AUTHORIZATION_URL");
     return data.authorizationUrl;
   }
-  async get(path: string) {
-    return (await this.response(path)).json() as Promise<unknown>;
+  async get(path: string, signal?: AbortSignal) {
+    return (await this.response(path, { signal })).json() as Promise<unknown>;
   }
 }
 export const spring = new SpringClient();

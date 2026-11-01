@@ -103,7 +103,7 @@ public final class NextAuthBrowserFixture {
             if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");
             var encoder=app[0].getBean(PasswordEncoder.class);
             var accounts=new java.util.LinkedHashMap<String,UUID>();
-            for(String name:java.util.List.of("one","two","driver","outage","uncertain")) {
+            for(String name:java.util.List.of("one","two","driver","outage","uncertain","profile-one","profile-two")) {
                 UUID id=UUID.randomUUID();accounts.put(name,id);
                 sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",id,name+"@next-auth.example.test");
                 sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",id,encoder.encode(password));

@@ -84,21 +84,25 @@ export class WebSession {
     void task.finally(() => { if (this.flight === task) this.flight = null; });
     return task;
   };
-  async get(path: string) {
+  async get(path: string, signal?: AbortSignal) {
     const generation = this.state.generation;
+    const accountId = this.state.identity?.accountId;
     try {
-      const result = await this.api.get(path);
+      const result = await this.api.get(path, signal);
       if (generation !== this.state.generation) throw new ApiError(0, "SESSION_CHANGED");
       return result;
     } catch (error) {
       if (generation !== this.state.generation) throw new ApiError(0, "SESSION_CHANGED");
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       await this.refresh();
-      if (this.state.status !== "authenticated") throw error;
+      if (this.state.status !== "authenticated" || this.state.identity?.accountId !== accountId) throw error;
       const refreshed = this.state.generation;
       let result: unknown;
-      try { result = await this.api.get(path); } // At most one safe GET retry.
-      catch (retryError) { this.failure(retryError, refreshed); throw retryError; }
+      try { result = await this.api.get(path, signal); } // At most one safe GET retry.
+      catch (retryError) {
+        if (retryError instanceof ApiError && retryError.status === 401) this.failure(retryError, refreshed);
+        throw retryError;
+      }
       if (refreshed !== this.state.generation) throw new ApiError(0, "SESSION_CHANGED");
       return result;
     }
