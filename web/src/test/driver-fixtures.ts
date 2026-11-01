@@ -1,9 +1,0 @@
-// Synthetic DTO fixtures, imported only by tests. Never render as production fallback data.
-import type { DriverView, VehicleView, OfferView, AcceptanceView } from '../features/driver/api';
-export const driverAccount = '20000000-0000-4000-8000-000000000002', driverId = 'd0000000-0000-4000-8000-000000000001', vehicleId = 'e0000000-0000-4000-8000-000000000001';
-export const offerId = 'f0000000-0000-4000-8000-000000000001', otherOfferId = 'f0000000-0000-4000-8000-000000000002', bookingId = 'b0000000-0000-4000-8000-000000000001', at = '2026-10-26T10:00:00.123456Z';
-export const profile: DriverView = { driverId, accountId: driverAccount, approvalStatus: 'APPROVED', online: false, approvedAt: at, createdAt: at, updatedAt: at };
-export const vehicle: VehicleView = { vehicleId, registrationNumber: 'I17TEST', brand: 'Synthetic', model: 'Test', passengerCapacity: 4, category: 'ECONOMY', approvalStatus: 'APPROVED', active: true, createdAt: at, updatedAt: at };
-export const offer: OfferView = { offerId, bookingId, vehicleId, status: 'OFFERED', effectiveStatus: 'OFFERED', actionable: true, createdAt: at, expiresAt: at, respondedAt: null, reasonCode: null, unavailabilityReason: null, vehicleCategory: 'ECONOMY', routePrecision: 'APPROXIMATE_0_01_DEGREE', routePreview: [{ position: 0, kind: 'PICKUP', latitude: 48.12, longitude: 17.12 }, { position: 1, kind: 'DROPOFF', latitude: 48.42, longitude: 17.42 }] };
-export const acceptance: AcceptanceView = { bookingId, acceptedOfferId: offerId, driverId, vehicleId, status: 'ASSIGNED', confirmedAt: at };
-export const activeBooking = { bookingId, driverId, vehicleId, status: 'ASSIGNED', arrivedAt: null, startedAt: null, stops: [{ position: 0, kind: 'PICKUP', latitude: 48.123456, longitude: 17.123456 }, { position: 1, kind: 'DROPOFF', latitude: 48.423456, longitude: 17.423456 }] };

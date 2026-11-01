@@ -1,8 +1,7 @@
+.next/
+node_modules/
+.reference/
 test-results/
-test-results-real/
-test-results-driver-real/
-test-results-active-ride-real/
-test-results-full-ride-real/
-test-results-driver-location-real/
-test-results-automatic-dispatch-real/
 playwright-report/
+.env.local
+*.tsbuildinfo

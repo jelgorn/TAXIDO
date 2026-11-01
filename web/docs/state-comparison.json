@@ -1,0 +1,102 @@
+[
+  {
+    "state": "registration",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "registration",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "registration-error",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "registration-error",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "payment-cash",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "payment-cash",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "driver-form",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "driver-form",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "help-empty",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "help-empty",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "ride-detail",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "ride-detail",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "receipt",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "receipt",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "contact-message",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "contact-message",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "account-contact",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "account-contact",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "state": "cookies-page",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "state": "cookies-page",
+    "width": 390,
+    "differences": []
+  }
+]

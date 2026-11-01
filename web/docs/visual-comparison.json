@@ -1,0 +1,122 @@
+[
+  {
+    "id": "467300097420574720",
+    "route": "/",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467300097420574720",
+    "route": "/",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467323986955612160",
+    "route": "/jazda/vyber",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467323986955612160",
+    "route": "/jazda/vyber",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467324095969787904",
+    "route": "/jazda/potvrdenie",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467324095969787904",
+    "route": "/jazda/potvrdenie",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467324102408015872",
+    "route": "/prihlasenie",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467324102408015872",
+    "route": "/prihlasenie",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467351774039261184",
+    "route": "/aktivna-jazda",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467351774039261184",
+    "route": "/aktivna-jazda",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467351780427173888",
+    "route": "/moje-jazdy",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467351780427173888",
+    "route": "/moje-jazdy",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467351606350987264",
+    "route": "/ucet",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467351606350987264",
+    "route": "/ucet",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467351786668318720",
+    "route": "/pomoc",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467351786668318720",
+    "route": "/pomoc",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467351612558548992",
+    "route": "/pre-vodicov",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467351612558548992",
+    "route": "/pre-vodicov",
+    "width": 390,
+    "differences": []
+  },
+  {
+    "id": "467351998065414144",
+    "route": "/pravne",
+    "width": 1440,
+    "differences": []
+  },
+  {
+    "id": "467351998065414144",
+    "route": "/pravne",
+    "width": 390,
+    "differences": []
+  }
+]

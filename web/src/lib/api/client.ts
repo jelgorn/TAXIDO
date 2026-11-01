@@ -1,0 +1,267 @@
+/** Contracts: WebIdentityController, IdentityController, PasswordResetController.
+ * No bearer credentials, cookie rewriting, or automatic mutation replay. */
+export type Identity = {
+  accountId: string;
+  email: string;
+  roles: ("CUSTOMER" | "DRIVER" | "ADMIN")[];
+};
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string) {
+    super(code);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+export function identityFrom(value: unknown): Identity {
+  if (!value || typeof value !== "object")
+    throw new ApiError(502, "INVALID_IDENTITY");
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.accountId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      data.accountId,
+    ) ||
+    typeof data.email !== "string" ||
+    !data.email.includes("@") ||
+    !Array.isArray(data.roles) ||
+    !data.roles.every((role) => ["CUSTOMER", "DRIVER", "ADMIN"].includes(role))
+  )
+    throw new ApiError(502, "INVALID_IDENTITY");
+  return data as Identity;
+}
+type Transport = { fetch: typeof fetch; cookie: () => string };
+export class SpringClient {
+  private transport: Transport;
+  private queue: Promise<unknown> = Promise.resolve();
+  private refreshing: Promise<Identity> | null = null;
+  constructor(
+    transport: Transport = {
+      fetch: (...args) => fetch(...args),
+      cookie: () => document.cookie,
+    },
+  ) {
+    this.transport = transport;
+  }
+  private async response(
+    path: string,
+    init: RequestInit = {},
+    expected: number | readonly number[] = 200,
+  ) {
+    if (!path.startsWith("/api/v1/")) throw new ApiError(0, "INVALID_API_PATH");
+    let response: Response;
+    try {
+      response = await this.transport.fetch(path, {
+        ...init,
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { Accept: "application/json", ...init.headers },
+      });
+    } catch {
+      throw new ApiError(0, "NETWORK_UNAVAILABLE");
+    }
+    if (
+      typeof expected === "number"
+        ? response.status !== expected
+        : !expected.includes(response.status)
+    ) {
+      let code = "UNEXPECTED_RESPONSE";
+      try {
+        const data: unknown = await response.json();
+        if (
+          data &&
+          typeof data === "object" &&
+          "code" in data &&
+          typeof data.code === "string" &&
+          /^[A-Z0-9_]+$/.test(data.code)
+        )
+          code = data.code;
+      } catch {}
+      throw new ApiError(response.status, code);
+    }
+    return response;
+  }
+  private async csrf() {
+    const data: unknown = await (
+      await this.response("/api/v1/web/auth/csrf")
+    ).json();
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("headerName" in data) ||
+      !("cookieName" in data) ||
+      data.headerName !== "X-XSRF-TOKEN" ||
+      typeof data.cookieName !== "string" ||
+      !/^[A-Za-z0-9_-]+$/.test(data.cookieName)
+    )
+      throw new ApiError(502, "INVALID_CSRF_METADATA");
+    const cookies = this.transport
+      .cookie()
+      .split(";")
+      .map((item) => item.trim())
+      .filter((item) => item.startsWith(data.cookieName + "="));
+    if (cookies.length !== 1) throw new ApiError(0, "CSRF_COOKIE_UNAVAILABLE");
+    let token: string;
+    try {
+      token = decodeURIComponent(cookies[0].slice(data.cookieName.length + 1));
+    } catch {
+      throw new ApiError(0, "INVALID_CSRF_COOKIE");
+    }
+    if (!token || /[\r\n\s]/.test(token))
+      throw new ApiError(0, "INVALID_CSRF_COOKIE");
+    return { [data.headerName]: token };
+  }
+  private serial<T>(action: () => Promise<T>): Promise<T> {
+    const run = async (): Promise<T> => {
+      if (typeof navigator !== "undefined" && navigator.locks)
+        return await navigator.locks.request(
+          "taxido:web-session",
+          async () => await action(),
+        );
+      return await action();
+    };
+    const result = this.queue.then(run, run);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+  async mutate(
+    path: string,
+    body: unknown,
+    expected: number | readonly number[],
+    method: "POST" | "PATCH" = "POST",
+  ) {
+    const headers = await this.csrf();
+    return this.response(
+      path,
+      {
+        method,
+        headers: { ...headers, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      expected,
+    );
+  }
+  async me() {
+    return identityFrom(
+      await (await this.response("/api/v1/web/auth/me")).json(),
+    );
+  }
+  login(email: string, password: string) {
+    return this.serial(async () => {
+      await this.mutate("/api/v1/web/auth/login", { email, password }, 204);
+      await this.csrf();
+      return this.me();
+    });
+  }
+  logout() {
+    return this.serial(async () => {
+      await this.mutate("/api/v1/web/auth/logout", undefined, 204);
+    });
+  }
+  refresh() {
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = this.serial(async () => {
+      await this.mutate("/api/v1/web/auth/refresh", undefined, 204);
+      await this.csrf();
+      return this.me();
+    }).finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+  async restore() {
+    try {
+      return await this.me();
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      try {
+        return await this.refresh();
+      } catch (refreshError) {
+        if (refreshError instanceof ApiError && refreshError.status === 401)
+          return null;
+        throw refreshError;
+      }
+    }
+  }
+  async register(email: string, password: string) {
+    await this.mutate("/api/v1/auth/register", { email, password }, 202);
+  }
+  async verifyEmail(email: string, code: string) {
+    await this.mutate("/api/v1/auth/verify-email", { email, code }, 204);
+  }
+  async resendVerification(email: string) {
+    await this.mutate("/api/v1/auth/verification/resend", { email }, 202);
+  }
+  async requestPasswordReset(email: string) {
+    await this.mutate(
+      "/api/v1/web/auth/password-reset/request",
+      { email },
+      202,
+    );
+  }
+  confirmPasswordReset(token: string, newPassword: string) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+      return Promise.reject(new ApiError(0, "RESET_TOKEN_REQUIRED"));
+    return this.serial(async () => {
+      await this.mutate(
+        "/api/v1/web/auth/password-reset/confirm",
+        { token, newPassword },
+        204,
+      );
+    });
+  }
+  async beginGoogle() {
+    const capability: unknown = await (
+      await this.response("/api/v1/web/auth/google")
+    ).json();
+    if (
+      !capability ||
+      typeof capability !== "object" ||
+      !("enabled" in capability) ||
+      capability.enabled !== true
+    )
+      throw new ApiError(503, "GOOGLE_UNAVAILABLE");
+    const data: unknown = await (
+      await this.mutate(
+        "/api/v1/web/auth/google/login",
+        { returnTo: "/prihlasenie" },
+        200,
+      )
+    ).json();
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("authorizationUrl" in data) ||
+      typeof data.authorizationUrl !== "string" ||
+      !/^\/api\/v1\/web\/auth\/google\/authorize\?ticket=[A-Za-z0-9_-]{43}$/.test(
+        data.authorizationUrl,
+      )
+    )
+      throw new ApiError(502, "INVALID_AUTHORIZATION_URL");
+    return data.authorizationUrl;
+  }
+  async get(path: string) {
+    return (await this.response(path)).json() as Promise<unknown>;
+  }
+}
+export const spring = new SpringClient();
+export function apiMessage(error: unknown) {
+  if (!(error instanceof ApiError))
+    return "Požiadavku sa nepodarilo dokončiť. Skúste to znova.";
+  if (error.code === "RESET_TOKEN_REQUIRED")
+    return "Otvorte odkaz na obnovu hesla z emailu. Platný token zatiaľ chýba.";
+  if (error.code === "GOOGLE_UNAVAILABLE")
+    return "Prihlásenie cez Google zatiaľ nie je na serveri nakonfigurované.";
+  if (error.status === 401)
+    return "Prihlásenie sa nepodarilo. Skontrolujte údaje alebo platnosť overovacieho kódu.";
+  if (error.status === 403)
+    return "Požiadavka nebola povolená. Obnovte stránku a skúste to znova.";
+  if (error.status === 429)
+    return "Príliš veľa pokusov. Chvíľu počkajte a skúste to znova.";
+  if (error.status === 503 || error.status === 0)
+    return "Služba momentálne nie je dostupná. Vaše údaje sa nepotvrdili.";
+  return "Požiadavku sa nepodarilo dokončiť. Skontrolujte údaje a skúste to znova.";
+}
