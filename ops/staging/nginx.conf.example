@@ -1,3 +1,4 @@
+# HISTORICAL Vite SPA example. Canonical Next.js uses nginx-next.conf.example.
 # nginx http-context include. Replace staging.invalid and certificate paths after ownership approval.
 # Run nginx -t BEFORE reload. No access query strings, cookies, auth headers or request bodies in logs.
 log_format taxido_staging '$time_iso8601 $request_method $status $body_bytes_sent $request_time';

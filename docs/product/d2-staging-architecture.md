@@ -1,5 +1,7 @@
 # D2 — staging architektúra a deployment runbook
 
+> Canonical Next.js deployment: see [WEB-NEXT-01C](../development/web-next-https-deployment-gate.md), `ops/staging/nginx-next.conf.example` and `ops/staging/taxido-next.service.example`. Vite/static-web assumptions below are historical. Backend preflight and staging approval gates still apply; no deployment is authorized here.
+
 Audit 28. 10. 2026; základ `dev`/`origin/dev` `0133c3b9f3bb9c84273c1fb446f454effc8dafdf`.
 **D2A** pripravuje reprodukovateľný staging bez platených volaní. **D2B / D2-LIVE je BLOCKED**,
 kým neprejdú všetky [živé brány](d2-live-validation.md). D1-TECH PASS, D1-LIVE a COMMERCIAL PILOT

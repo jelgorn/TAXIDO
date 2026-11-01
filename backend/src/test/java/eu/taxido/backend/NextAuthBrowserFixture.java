@@ -28,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Disposable real HTTP auth fixture. No production policy changes or pre-issued sessions. */
 public final class NextAuthBrowserFixture {
+    static boolean httpsGate;
     static final AtomicBoolean delayMe=new AtomicBoolean(), loseLogout=new AtomicBoolean();
     static final AtomicInteger delayed=new AtomicInteger(), loginPosts=new AtomicInteger(), refreshPosts=new AtomicInteger(), logoutPosts=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false)
@@ -36,6 +37,13 @@ public final class NextAuthBrowserFixture {
             Filter filter=(request,response,chain)-> {
                 var http=(jakarta.servlet.http.HttpServletRequest)request;
                 String path=http.getRequestURI();
+                if(httpsGate && path.endsWith("/csrf")) {
+                    var observed=(jakarta.servlet.http.HttpServletResponse)response;
+                    observed.setHeader("X-Fixture-Scheme",http.getScheme());
+                    observed.setHeader("X-Fixture-Host",http.getServerName());
+                    observed.setHeader("X-Fixture-Port",Integer.toString(http.getServerPort()));
+                    observed.setHeader("X-Fixture-Remote",http.getRemoteAddr());
+                }
                 if(http.getMethod().equals("POST")) {
                     if(path.endsWith("/login")) loginPosts.incrementAndGet();
                     if(path.endsWith("/refresh")) refreshPosts.incrementAndGet();
@@ -58,11 +66,12 @@ public final class NextAuthBrowserFixture {
                 }
                 buffered.copyBodyToResponse();
             };
-            var bean=new FilterRegistrationBean<>(filter);bean.setOrder(Integer.MIN_VALUE);return bean;
+            var bean=new FilterRegistrationBean<>(filter);bean.setOrder(Integer.MIN_VALUE+10);return bean;
         }
     }
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_AUTH_FIXTURE"))) throw new IllegalStateException("Explicit fixture mode required");
+        httpsGate="yes".equals(System.getenv("TAXIDO_NEXT_AUTH_HTTPS"));
         Path ready=Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
         String appPassword=UUID.randomUUID().toString(), migrationPassword=UUID.randomUUID().toString();
@@ -86,10 +95,12 @@ public final class NextAuthBrowserFixture {
             if(!flyway.info().current().getVersion().getVersion().equals("27")) throw new IllegalStateException("Expected V27");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
-                "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http=true",
+                "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
+                "--server.forward-headers-strategy="+(httpsGate?"framework":"none"),
                 "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false"};
             Runnable start=()->app[0]=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class).profiles("local","test").run(runtime);
             start.run();
+            if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");
             var encoder=app[0].getBean(PasswordEncoder.class);
             var accounts=new java.util.LinkedHashMap<String,UUID>();
             for(String name:java.util.List.of("one","two","driver","outage","uncertain")) {

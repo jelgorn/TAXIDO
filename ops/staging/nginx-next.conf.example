@@ -1,0 +1,56 @@
+# nginx http-context include. Successor to historical nginx.conf.example.
+# Replace staging.invalid and provision approved TLS before deployment; nginx -t first.
+log_format taxido_next '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
+map $http_origin $taxido_next_origin_allowed {
+    default 0;
+    "" 1;
+    "https://staging.invalid" 1;
+}
+server {
+    listen 80 default_server;
+    server_name _;
+    return 308 https://staging.invalid$request_uri;
+}
+server {
+    listen 443 ssl default_server;
+    server_name staging.invalid;
+    ssl_certificate /etc/taxido-staging/tls/fullchain.pem;
+    ssl_certificate_key /etc/taxido-staging/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    if ($host != staging.invalid) { return 444; }
+    if ($taxido_next_origin_allowed = 0) { return 403; }
+    client_max_body_size 64k;
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+    send_timeout 30s;
+    access_log /var/log/nginx/taxido-next-access.log taxido_next;
+    # Raw nginx errors can contain full OAuth queries. Use sanitized status metrics.
+    error_log /dev/null emerg;
+    # HSTS activation is separate; no includeSubDomains or preload.
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    location / {
+        # Every path, including /api, goes through the exact Next allowlist.
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host:$server_port;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host $host:$server_port;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_set_header X-Forwarded-Ssl "";
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+        proxy_next_upstream off;
+        proxy_cache off;
+        proxy_buffering off;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        proxy_hide_header Strict-Transport-Security;
+    }
+}
