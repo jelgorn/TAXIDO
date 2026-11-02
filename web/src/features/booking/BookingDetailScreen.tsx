@@ -33,6 +33,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
       {b.status === "SEARCHING" && <p>SEARCHING nepotvrdzuje aktívneho dispatch workera.</p>}
       {state.assignment ? <div className="note"><h3>Vodič bol priradený</h3><p>{state.assignment.vehicle.brand} · {state.assignment.vehicle.model}</p><p>Evidenčné číslo: <strong>{state.assignment.vehicle.registrationNumber}</strong></p><p>Kategória: {state.assignment.vehicle.category}</p></div> : ["ASSIGNED","ARRIVED","IN_PROGRESS"].includes(b.status) && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
       <p>Meno, kontakt a čas príchodu vodiča nie sú k dispozícii.</p>
+      {(state.assignment || state.tracking) && <button className="btn outline" aria-pressed={state.tracking} disabled={state.busy && !state.tracking} onClick={()=>flow.setTracking(!state.tracking)}>{state.tracking?"Vypnúť sledovanie":"Sledovať vodiča"}</button>}
+      {state.tracking && <section className="note" aria-label="Sledovanie vodiča"><p role="status">{state.locationMessage}</p>{state.location && state.assignment && <><h3>Posledná overená poloha vodiča</h3><p>Čas vzorky: <time dateTime={state.location.observedAt}>{new Date(state.location.observedAt).toLocaleString("sk-SK")}</time></p><p>Presnosť: {state.location.accuracyMeters} m</p></>}<p>Textové sledovanie bez mapy. Poloha sa obnovuje periodicky, nejde o nepretržitý pohyb ani odhad príchodu.</p></section>}
     </>}
     {state.loadedAt !== null && <p>Posledné úspešné načítanie: <time dateTime={new Date(state.loadedAt).toISOString()}>{new Date(state.loadedAt).toLocaleString("sk-SK")}</time></p>}
     <button className="btn outline" disabled={state.busy} onClick={()=>void flow.refresh()}>Obnoviť stav</button>

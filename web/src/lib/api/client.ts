@@ -269,8 +269,13 @@ export class SpringClient {
       throw new ApiError(502, "INVALID_AUTHORIZATION_URL");
     return data.authorizationUrl;
   }
-  async get(path: string, signal?: AbortSignal) {
-    return (await this.response(path, { signal })).json() as Promise<unknown>;
+  async get(path: string, signal?: AbortSignal, noContent = false) {
+    if(noContent && !/^\/api\/v1\/bookings\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/driver-location$/.test(path)) throw new ApiError(0,"INVALID_API_PATH");
+    const response=await this.response(path, { signal },noContent?[200,204]:200);
+    if(response.status===204)return null;
+    const value:unknown=await response.json();
+    if(noContent && value===null)throw new ApiError(502,"INVALID_RESPONSE");
+    return value;
   }
 }
 export const spring = new SpringClient();

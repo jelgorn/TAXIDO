@@ -18,6 +18,7 @@ final class BookingBrowserFixture {
     static final AtomicBoolean loseAcknowledgement=new AtomicBoolean(),hideReads=new AtomicBoolean();
     static final AtomicInteger posts=new AtomicInteger(),details=new AtomicInteger(),lists=new AtomicInteger(),lost=new AtomicInteger();
     static void control(String action,ConfigurableApplicationContext app,JdbcTemplate sql,Map<String,UUID> accounts) {
+        if(action.startsWith("/booking-track-upload/")) {try {TrackingBrowserFixture.control(action,app,sql,accounts);}catch(Exception failure){throw new IllegalStateException("Isolated tracking control failed",failure);}return;}
         if(action.equals("/booking-list-seed")) {BookingListBrowserFixture.seed(app,sql,accounts);return;}
         if(action.startsWith("/booking-life-")) {BookingLifecycleBrowserFixture.control(action,app,sql,accounts);return;}
         switch(action) {

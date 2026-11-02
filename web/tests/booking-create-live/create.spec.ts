@@ -181,3 +181,39 @@ test("REAL PostgreSQL discovery across independent browser contexts, owner scope
   } finally {await independent.close();}
   const end=await control();expect(end.booking).toBe(after.booking);expect(end.createPosts).toBe(after.createPosts);
 });
+test("REAL I26 customer 204/200, real driver PUT, newer sample, expiry privacy and measured tracking load",async({page,browser})=>{
+  test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Isolated real lifecycle fixture required");
+  await control("life-release");await login(page);await profile(page);const receipt=await directBooking(page);
+  await control("life-offer");await control("life-accept");await page.clock.setSystemTime(new Date());await page.goto("/moje-jazdy/"+receipt.bookingId);
+  await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  await expect(page.getByText("Aktuálna poloha vodiča nie je dostupná.",{exact:true})).toBeVisible();
+  const start=await control() as State & {httpOperations:number;sqlExecutions:number};
+  for(let i=0;i<60;i++){const done=page.waitForResponse(r=>r.url().endsWith("/assignment") && r.status()===200);await page.clock.runFor(10000);await done;await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
+  const end=await control() as State & {httpOperations:number;sqlExecutions:number};
+  console.log("TRACKING_10_MIN_204 "+JSON.stringify({cycles:60,http:end.httpOperations-start.httpOperations,sql:end.sqlExecutions-start.sqlExecutions}));
+  expect(end.httpOperations-start.httpOperations).toBe(300);expect(end.sqlExecutions-start.sqlExecutions).toBeGreaterThan(0);
+  await control("track-upload/"+receipt.bookingId);await page.clock.setSystemTime(new Date());await page.reload();await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  const meter200=await control() as State & {httpOperations:number;sqlExecutions:number};
+  expect((await page.request.get("/api/v1/web/auth/me")).status()).toBe(200);expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/driver-location")).status()).toBe(200);
+  const after200=await control() as State & {httpOperations:number;sqlExecutions:number};
+  console.log("TRACKING_SINGLE_200 "+JSON.stringify({http:after200.httpOperations-meter200.httpOperations,sql:after200.sqlExecutions-meter200.sqlExecutions}));
+  const first=await page.locator('[aria-label="Sledovanie vodiča"] time').getAttribute("datetime");
+  const outsider=await browser.newContext({ignoreHTTPSErrors:true});
+  try{const p=await outsider.newPage();await login(p,"two");expect((await p.request.get("/api/v1/bookings/"+receipt.bookingId+"/driver-location")).status()).toBe(404);}finally{await outsider.close();}
+  // Real server upload policy requires ten seconds between distinct accepted samples.
+  await new Promise(resolve=>setTimeout(resolve,10100));await control("track-upload/"+receipt.bookingId+"/next");
+  const nextSample=page.waitForResponse(r=>r.url().endsWith("/driver-location") && r.status()===200);
+  await page.clock.runFor(21000);const newer=await (await nextSample).json();expect(typeof newer.longitude==="number" && newer.longitude!==0).toBe(true);await expect.poll(()=>page.locator('[aria-label="Sledovanie vodiča"] time').getAttribute("datetime")).not.toBe(first);
+  await control("life-arrive");await page.clock.runFor(11000);await expect(page.getByText("ARRIVED",{exact:true})).toBeVisible();
+  await control("life-start");await page.clock.runFor(11000);await expect(page.getByText("IN_PROGRESS",{exact:true})).toBeVisible();
+  await control("life-complete");await page.clock.runFor(11000);await expect(page.getByText("COMPLETED",{exact:true})).toBeVisible();await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);
+  expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/driver-location")).status()).toBe(409);
+});
+test("REAL PostgreSQL GPS sample expires server-side and customer 204 contains no body",async({page})=>{
+  test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Isolated real lifecycle fixture required");
+  await control("life-release");await login(page);await profile(page);const receipt=await directBooking(page);await control("life-offer");await control("life-accept");await control("track-upload/"+receipt.bookingId);
+  const path="/api/v1/bookings/"+receipt.bookingId+"/driver-location";expect((await page.request.get(path)).status()).toBe(200);
+  await new Promise(resolve=>setTimeout(resolve,46000));const expired=await page.request.get(path);expect(expired.status()).toBe(204);expect((await expired.body()).length).toBe(0);
+});

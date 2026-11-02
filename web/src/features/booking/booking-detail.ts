@@ -1,3 +1,4 @@
+import { driverLocationApi, locationFrom, type DriverLocation } from "../../lib/api/driver-location.ts";
 import { assignmentApi, assignmentFrom, assigned, type Assignment } from "../../lib/api/assignment.ts";
 import { ApiError } from "../../lib/api/client.ts";
 import { session, type WebSession } from "../../lib/api/session.ts";
@@ -8,7 +9,7 @@ export const statusLabels: Record<BookingStatus,string> = {
   EXPIRED: "Objednávke vypršal čas na pridelenie", ABORTED: "Jazda bola ukončená prevádzkovým zásahom", WAITING_PAYMENT: "Nepodporovaný stav CASH objednávky",
 };
 export const terminal = (status: BookingStatus) => ["COMPLETED","CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"].includes(status);
-export const emptyDetail = { assignment: null as Assignment | null, booking: null as Booking | null, loadedAt: null as number | null, stale: true, busy: false, confirming: false, cancelUncertain: false, message: "Overujeme zákaznícku session…" };
+export const emptyDetail = { tracking: false, location: null as DriverLocation | null, locationMessage: "Aktuálna poloha vodiča nie je dostupná.", assignment: null as Assignment | null, booking: null as Booking | null, loadedAt: null as number | null, stale: true, busy: false, confirming: false, cancelUncertain: false, message: "Overujeme zákaznícku session…" };
 /** One mounted detail owns one flight; even aborted transports must settle before another starts. */
 export class BookingDetail {
   private state = emptyDetail;
@@ -18,22 +19,42 @@ export class BookingDetail {
   private mounted = false; private visible = false; private flight = false; private epoch = 0;
   private failures = 0; private notBefore = 0; private ownerKey = "";
   private accountId: string | null = null;
+  private locationApi: typeof driverLocationApi; private locationController: AbortController | null = null; private locationRevision=0; private lastLocationRead=-Infinity; private locationBinding=""; private expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  private gpsNotBefore=0; private gpsFailures=0;
   private assignments: typeof assignmentApi; private id: string; private owner: WebSession; private api: typeof bookingApi; private now: () => number;
-  constructor(id: string, owner = session, api = bookingApi, now = Date.now, assignments = assignmentApi) { this.assignments=assignments; this.id=id; this.owner=owner; this.api=api; this.now=now; }
+  constructor(id: string, owner = session, api = bookingApi, now = Date.now, assignments = assignmentApi, locations = driverLocationApi) { this.locationApi=locations; this.assignments=assignments; this.id=id; this.owner=owner; this.api=api; this.now=now; }
   snapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(patch: Partial<typeof emptyDetail>) { this.state = { ...this.state, ...patch }; this.listeners.forEach(l=>l()); }
-  private stop() { clearTimeout(this.timer); this.timer = undefined; this.controller?.abort(); this.epoch++; }
+  private stop() { this.clearLocation(); clearTimeout(this.timer); this.timer = undefined; this.controller?.abort(); this.epoch++; }
+  private clearLocation(message="Aktuálna poloha vodiča nie je dostupná.") {
+    clearTimeout(this.expiryTimer);this.expiryTimer=undefined;this.locationController?.abort();this.locationController=null;this.locationRevision++;
+    this.publish({location:null,locationMessage:message});
+  }
+  setTracking(enabled:boolean) {
+    if(!enabled){this.clearLocation();this.gpsFailures=0;this.publish({tracking:false});return;}
+    if(!this.eligible() || !this.state.assignment || this.state.stale)return;
+    if(this.state.tracking)return;
+    this.gpsFailures=0;
+    this.publish({tracking:true});void this.refresh();
+  }
+  private expireLocation = () => {
+    clearTimeout(this.expiryTimer);this.expiryTimer=undefined;
+    const p=this.state.location;if(!p)return;
+    const remaining=Date.parse(p.expiresAt)-this.now();
+    if(remaining<=0)this.clearLocation("Posledná poloha už nie je aktuálna.");
+    else this.expiryTimer=setTimeout(this.expireLocation,remaining);
+  };
   private eligible() { const s = this.owner.snapshot(); return this.mounted && this.visible && s.status === "authenticated" && !!s.identity?.roles.includes("CUSTOMER") && uuid(this.id); }
   connect() {
     this.mounted = true;
     const sync = () => {
       const s = this.owner.snapshot(), key = s.generation+":"+s.status+":"+s.identity?.accountId;
       if (key === this.ownerKey) return;
-      this.ownerKey = key; this.stop();
+      this.ownerKey = key; this.stop();this.locationBinding="";
       if(s.status==="refreshing" && this.flight){this.failures++;this.notBefore=Math.max(this.notBefore,this.now()+Math.min(120_000,10_000*2**Math.min(4,this.failures-1)));}
       if (s.status === "authenticated" && s.identity && s.identity.accountId !== this.accountId) {
-        this.accountId = s.identity.accountId; this.failures = 0; this.notBefore = 0;
+        this.accountId = s.identity.accountId; this.failures = 0; this.notBefore = 0;this.gpsFailures=0;this.gpsNotBefore=0;
       }
       this.state = emptyDetail; this.publish({ message: "Detail vyžaduje aktuálnu CUSTOMER session." });
       if (this.eligible()) void this.refresh();
@@ -79,10 +100,40 @@ export class BookingDetail {
         }
         if(!current())return;
       }
+      if(!assignment){this.clearLocation();this.publish({tracking:false});this.locationBinding="";}
+      else {
+        const binding=assignment.driverId+":"+assignment.vehicle.vehicleId;
+        if(this.locationBinding!==binding){this.clearLocation();this.locationBinding=binding;}
+        this.expireLocation();
+        if(this.state.tracking && this.gpsFailures<5 && this.now()>=this.gpsNotBefore && this.now()-this.lastLocationRead>=20_000) {
+          this.lastLocationRead=this.now();const revision=this.locationRevision, gps=new AbortController();this.locationController=gps;
+          const gpsCurrent=()=>current() && this.state.tracking && this.locationRevision===revision;
+          try {
+            const result=await this.locationApi.get(this.owner,this.id,s.identity!.accountId,gpsCurrent,AbortSignal.any([controller.signal,gps.signal]));
+            if(!current())return;
+            if(gpsCurrent()){
+              const point=result===null?null:locationFrom(result,this.now());
+              this.gpsFailures=0;this.gpsNotBefore=0;
+              this.clearLocation();
+              if(point!==null){this.publish({location:point,locationMessage:"Posledná overená poloha vodiča"});this.expireLocation();}
+            }
+          } catch(error) {
+            if(!current())return;
+            if(gpsCurrent()){
+              this.clearLocation("Polohu sa nepodarilo overiť. Neznamená to, že sa vodič odpojil.");
+              if(error instanceof ApiError && (error.code==="SESSION_CHANGED" || [401,403].includes(error.status)))throw error;
+              this.gpsFailures++;
+              this.gpsNotBefore=this.now()+Math.max(Math.min(120_000,20_000*2**Math.min(3,this.gpsFailures-1)),error instanceof ApiError?error.retryAfterMs??0:0);
+              if(this.gpsFailures>=5)this.publish({locationMessage:"Polohu sa nepodarilo overiť. Pre nový pokus vypnite a znovu zapnite sledovanie."});
+            }
+          }
+        }
+      }
       this.failures = 0; this.notBefore = 0;
       this.publish({ assignment, booking, loadedAt: this.now(), stale: false, cancelUncertain: false, message: booking.status === "WAITING_PAYMENT" ? "CASH objednávka je v nepodporovanom stave. Kontaktujte podporu." : "Stav potvrdený serverom." });
     } catch (error) {
       if (!current()) return;
+      this.clearLocation();
       if (error instanceof ApiError && error.code === "SESSION_CHANGED") { this.owner.external("changed"); return; }
       const denied = error instanceof ApiError && [401,403,404].includes(error.status);
       this.failures = denied ? 5 : this.failures + 1;

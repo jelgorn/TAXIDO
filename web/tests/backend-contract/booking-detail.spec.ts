@@ -3,10 +3,19 @@ import { bookingFixture } from "../fixtures/booking.ts";
 import { quoteOwner } from "../fixtures/quote.ts";
 const id=bookingFixture().bookingId;
 async function fixture(page:Page) {
-  const state={assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,lost:false,conflict:false};
+  const state={account:quoteOwner,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,lost:false,conflict:false};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/api/v1/**",async r=>{
     const path=new URL(r.request().url()).pathname;
+    if(path.endsWith("/driver-location")){
+      state.gps++;
+      if(state.gpsPending)await state.gpsPending;
+      if(state.gpsFail===401)state.anonymous=true;
+      if(state.gpsFail)return r.fulfill({status:state.gpsFail,headers:{"Retry-After":"60"},json:{code:"RIDE_TRACKING_INACTIVE"}});
+      if(state.gpsMode==="empty")return r.fulfill({status:204});
+      const now=await page.evaluate(()=>Date.now());
+      return r.fulfill({json:{latitude:state.gpsMode==="bad"?null:0,longitude:0,accuracyMeters:5,observedAt:new Date(now).toISOString(),expiresAt:new Date(now+5000).toISOString()}});
+    }
     if(path.endsWith("/assignment"))state.assignments++;
     if(path.endsWith("/assignment") && state.assignmentFail===-2){await new Promise(resolve=>setTimeout(resolve,16000));return r.abort().catch(()=>{});}
     if(path.endsWith("/assignment") && state.assignmentFail===-1)return r.abort();
@@ -14,7 +23,7 @@ async function fixture(page:Page) {
     if(path.endsWith("/assignment") && state.assignmentFail)return r.fulfill({status:state.assignmentFail,headers:{"Retry-After":"60"},json:{code:"FULFILLMENT_NOT_FOUND"}});
     if(path.endsWith("/assignment"))return r.fulfill({json:{bookingId:id,status:state.status,driverId:quoteOwner,vehicle:{vehicleId:quoteOwner,registrationNumber:state.assignmentWrong?"invalid plate":"TEST04D",brand:"Fixture",model:"Reserved",category:"ECONOMY"}}});
     if(path.endsWith("/csrf"))return r.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
-    if(path.includes("/auth/"))return r.fulfill({status:state.anonymous?401:200,json:state.anonymous?{code:"UNAUTHENTICATED"}:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
+    if(path.includes("/auth/"))return r.fulfill({status:state.anonymous?401:200,json:state.anonymous?{code:"UNAUTHENTICATED"}:{accountId:state.account,email:"fixture@example.test",roles:["CUSTOMER"]}});
     if(path.endsWith("/cancel")){state.posts++;expect(r.request().postDataJSON()).toEqual({});expect(r.request().headers()["idempotency-key"]).toBeUndefined();expect(r.request().headers()["x-xsrf-token"]).toBe("token");state.status=state.conflict?"ASSIGNED":"CANCELLED";if(state.lost)return r.abort();if(state.conflict)return r.fulfill({status:409,json:{code:"BOOKING_STATE_CONFLICT"}});}
     else state.reads++;
     if(state.outage)return r.fulfill({status:503,json:{code:"UNAVAILABLE"}});
@@ -76,4 +85,47 @@ test("assignment Retry-After delays the existing timer without adding a second i
 test("logout immediately erases a previously displayed reserved vehicle",async({page})=>{
   const s=await fixture(page);s.status="ASSIGNED";await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
   await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+});
+test("explicit text tracking, 204, expiry without HTTP, opt-out and zero map/provider requests",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";let maps=0;page.on("request",r=>{if(/googleapis|gstatic/.test(new URL(r.url()).hostname))maps++;});
+  await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();expect(s.gps).toBe(0);
+  await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByText("Aktuálna poloha vodiča nie je dostupná.",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();expect(s.gps).toBe(1);
+  s.gpsMode="valid";await page.clock.runFor(21000);await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toBeVisible();const count=s.gps;
+  await page.clock.runFor(6000);await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toHaveCount(0);expect(s.gps).toBe(count);
+  await page.getByRole("button",{name:"Vypnúť sledovanie",exact:true}).click();await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);expect(maps).toBe(0);
+});
+test("204 and invalid data never become a displayed position; hidden and logout clear tracking",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.gpsMode="bad";await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toHaveCount(0);
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});document.dispatchEvent(new Event("visibilitychange"));});await expect(page.locator('[aria-label="Sledovanie vodiča"] time')).toHaveCount(0);
+  await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);
+});
+for(const code of [401,403,404,409,429,503])test("GPS error "+code+" is private and never claims driver disconnection",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.gpsFail=code;await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();if(code===401)await expect(page.getByRole("heading",{name:"Objednávka vyžaduje CUSTOMER prihlásenie"})).toBeVisible();else await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toHaveCount(0);
+});
+test("late GPS cannot cross account switch during HTTP",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.gpsMode="valid";await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
+  let release!:()=>void;s.gpsPending=new Promise<void>(r=>{release=r;});await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect.poll(()=>s.gps).toBe(1);
+  s.account="99999999-9999-4999-8999-999999999999";s.denied=404;await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("changed");c.close();});s.gpsPending=null;release();
+  await expect(page.getByText("Objednávka nie je dostupná pre túto session.")).toBeVisible();await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);
+});
+test("GPS transport deadline removes pending private state without a mutation retry",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";let release!:()=>void;
+  await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();s.gpsPending=new Promise<void>(r=>{release=r;});
+  await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect.poll(()=>s.gps).toBe(1);
+  // The existing native transport deadline is 15s; wait for actual settlement, not a longer configured timeout.
+  await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent==="Obnoviť stav" && !b.disabled));
+  await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toHaveCount(0);expect(s.gps).toBe(1);s.gpsPending=null;release();
+});
+test("changing Booking URL during GPS HTTP discards the former Booking response",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.gpsMode="valid";let release!:()=>void;
+  await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();s.gpsPending=new Promise<void>(r=>{release=r;});
+  await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect.poll(()=>s.gps).toBe(1);
+  const other="77777777-7777-4777-8777-777777777777";await page.route("**/api/v1/bookings/"+other,r=>r.fulfill({json:{...bookingFixture(),bookingId:other}}));
+  await page.goto("/moje-jazdy/"+other);s.gpsPending=null;release();await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);
+});
+test("a displayed GPS sample disappears immediately on cross-tab logout",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.gpsMode="valid";await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toBeVisible();
+  await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});
+  await expect(page.getByRole("heading",{name:"Objednávka vyžaduje CUSTOMER prihlásenie"})).toBeVisible();await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);
 });

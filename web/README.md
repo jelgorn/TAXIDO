@@ -1,5 +1,14 @@
 # TAXIDO web1
 
+WEB-NEXT-04E adds [customer driver location](../docs/architecture/web-driver-location.md) through the existing I26 GET and exact UUID rewrite.
+Explicit **Sledovať vodiča** opts into reads at most every 20 seconds within the existing Booking lifecycle; there is no second polling loop.
+The text-only view shows verified sample time/accuracy. Expiry, opt-out, logout, hidden view and terminal states erase GPS from memory.
+No Google map is loaded, no raw driver coordinates are rendered or persisted, and no production backend/upload policy changes.
+Verification: **183/183 unit, 108/108 contract browser, 8/8 preview, 14/14 real HTTPS and 193/193 targeted backend**; typecheck/ESLint and both builds PASS.
+Real nginx → Next → Spring → PostgreSQL 17.11 uses actual driver PUT with isolated synthetic samples, not a physical Android upload.
+Ten synthetic minutes on the 204 path measured **300 HTTP / 1,710 JDBC** versus 04D **240 / 1,380**; a single owner check + 200 GPS read measured **2 / 15**.
+The linked runbook records commands, policy bounds, privacy, independent GPS backoff and NOT RUN limitations. No deployment or paid Google smoke was performed.
+
 WEB-NEXT-04D adds [verified reserved vehicle identification](../docs/architecture/web-booking-assignment.md) to the existing detail polling chain.
 The customer sees only backend brand/model/registration/category for matching active assignments; no driver name, ETA or tracking is invented.
 Verification: 165/165 unit, 96/96 contract browser, 8/8 preview, 12/12 real HTTPS, 209/209 backend; typecheck/ESLint and both builds PASS.
