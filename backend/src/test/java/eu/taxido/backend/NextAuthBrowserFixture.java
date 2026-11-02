@@ -38,6 +38,14 @@ public final class NextAuthBrowserFixture {
             Filter filter=(request,response,chain)-> {
                 var http=(jakarta.servlet.http.HttpServletRequest)request;
                 String path=http.getRequestURI();
+                boolean bookingCreate=publicRides && path.equals("/api/v1/bookings") && http.getMethod().equals("POST");
+                boolean bookingRead=publicRides && path.startsWith("/api/v1/bookings") && http.getMethod().equals("GET");
+                if(bookingCreate) BookingBrowserFixture.posts.incrementAndGet();
+                if(bookingRead) {
+                    if(path.equals("/api/v1/bookings")) BookingBrowserFixture.lists.incrementAndGet();else BookingBrowserFixture.details.incrementAndGet();
+                    if(BookingBrowserFixture.hideReads.get()) {((jakarta.servlet.http.HttpServletResponse)response).setStatus(503);return;}
+                }
+                boolean loseBooking=bookingCreate && BookingBrowserFixture.loseAcknowledgement.compareAndSet(true,false);
                 boolean pricing=publicRides && path.equals("/api/v1/public/ride-options");
                 if(pricing) {
                     PublicRideOptionsBrowserFixture.requests.incrementAndGet();
@@ -59,9 +67,14 @@ public final class NextAuthBrowserFixture {
                 }
                 boolean hold=path.endsWith("/me") && delayMe.compareAndSet(true,false);
                 boolean lose=path.endsWith("/logout") && loseLogout.compareAndSet(true,false);
-                if(!hold && !lose && !holdPrice) {chain.doFilter(request,response);return;}
+                if(!hold && !lose && !holdPrice && !loseBooking) {chain.doFilter(request,response);return;}
                 var buffered=new ContentCachingResponseWrapper((jakarta.servlet.http.HttpServletResponse)response);
                 chain.doFilter(request,buffered);
+                if(loseBooking) {
+                    if(buffered.getStatus()!=201) throw new IllegalStateException("Lost acknowledgement requires a committed creation receipt");
+                    BookingBrowserFixture.lost.incrementAndGet();
+                    var original=(jakarta.servlet.http.HttpServletResponse)response;original.reset();original.setStatus(503);return;
+                }
                 if(holdPrice) PublicRideOptionsBrowserFixture.hold();
                 if(hold) {
                     delayed.incrementAndGet();
@@ -131,6 +144,10 @@ public final class NextAuthBrowserFixture {
                 if(!controlKey.equals(exchange.getRequestHeaders().getFirst("X-Fixture-Key")) || !exchange.getRequestMethod().equals("POST")) {exchange.sendResponseHeaders(403,-1);exchange.close();return;}
                 try {
                     String action=exchange.getRequestURI().getPath();
+                    if(publicRides && action.startsWith("/booking-")) {
+                        BookingBrowserFixture.control(action,app[0],sql,accounts);
+                        byte[] body=mapper.writeValueAsBytes(BookingBrowserFixture.state(sql));exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
+                    }
                     if(publicRides && action.startsWith("/pricing-")) {
                         if(action.equals("/pricing-reset-time")) sql.execute("TRUNCATE taxido.identity_rate_limit");
                         PublicRideOptionsBrowserFixture.control(action,app[0]);

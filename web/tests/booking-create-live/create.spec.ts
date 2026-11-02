@@ -1,0 +1,90 @@
+import { test, expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { RECOVERY_KEY } from "../../src/features/booking/recovery.ts";
+const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!,"utf8")) as { publicRides: boolean; control: string; controlKey: string; password: string; accounts: Record<string,string> };
+if (!fixture.publicRides || fixture.control !== "http://127.0.0.1:18161") throw new Error("Isolated real Spring/PostgreSQL fixture required");
+type State = { booking: number; booking_stop: number; booking_transition_audit: number; booking_creation_idempotency: number; pricing_quote: number; createPosts: number; detailGets: number; listGets: number; lostAcknowledgements: number; snapshotParity: boolean; distinctQuotes: number; postgresVersion: string };
+async function control(action = "state"): Promise<State> {
+  const r = await fetch(fixture.control+"/booking-"+action,{ method: "POST",headers: { "X-Fixture-Key":fixture.controlKey } }); if(!r.ok) throw new Error("Private booking control failed"); return r.json() as Promise<State>;
+}
+async function pricing(action: string) {
+  const r = await fetch(fixture.control+"/pricing-"+action,{ method:"POST",headers:{"X-Fixture-Key":fixture.controlKey} }); if(!r.ok) throw new Error("Private pricing control failed"); return r.json() as Promise<{ fixtureTime: string }>;
+}
+async function login(page: Page, name = "one") {
+  await page.goto("/prihlasenie"); await page.getByLabel("Emailová adresa").fill(`${name}@next-auth.example.test`); await page.getByRole("textbox",{name:"Heslo",exact:true}).fill(fixture.password); await page.locator(".auth-submit").click(); await expect(page).toHaveURL(/ucet$/); await page.waitForLoadState("networkidle");
+}
+async function profile(page: Page) {
+  if((await page.request.get("/api/v1/customers/me")).status()===200) return;
+  await expect(page.locator(".status")).toContainText("Profil ešte nemáte");
+  await page.getByLabel("Meno",{exact:true}).fill("Fixture"); await page.getByLabel("Priezvisko").fill("Customer"); await page.getByRole("button",{name:"Kontaktné údaje",exact:true}).click(); await page.getByLabel("Telefónne číslo").fill("+421900123456");
+  const saved = page.waitForResponse(r=>r.url().endsWith("/api/v1/customers/me") && r.request().method()==="POST"); await page.getByRole("button",{name:"Uložiť zmeny",exact:false}).click(); expect((await saved).status()).toBe(201); await expect(page.locator(".status")).toContainText("potvrdený serverom");
+}
+async function acceptedQuote(page: Page) {
+  await page.goto("/jazda"); await page.waitForLoadState("networkidle");
+  for (const [label,lat,lon] of [["vyzdvihnutia","48.1","17.1"],["cieľa","48.2","17.2"]]) {
+    await page.getByText(`Zadať súradnice ${label}`,{exact:true}).click(); await page.getByLabel(`Šírka ${label}`,{exact:true}).fill(lat); await page.getByLabel(`Dĺžka ${label}`,{exact:true}).fill(lon); await page.getByRole("button",{name:`Overiť súradnice ${label}`,exact:true}).click();
+  }
+  await page.getByRole("button",{name:"Vybrať jazdu"}).click(); await page.getByRole("button",{name:"Vypočítať cenu",exact:true}).click(); await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click(); await page.getByRole("button",{name:"Pokračovať k ponuke",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  const response = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/quotes" && r.request().method()==="POST"); await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click(); const reply = await response; expect(reply.status()).toBe(201); const quote = await reply.json();
+  await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click(); await expect(page.getByText("Cenu ste odsúhlasili. Jazda zatiaľ nie je objednaná.")).toBeVisible(); return quote;
+}
+async function record(page: Page) { return page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0],RECOVERY_KEY) as Promise<{ accountId:string; quoteId:string; idempotencyKey:string; bookingId?:string }>; }
+async function create(page: Page, status = 201) {
+  const response = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/bookings" && r.request().method()==="POST");
+  await page.getByRole("button",{name:"Vytvoriť objednávku · CASH",exact:true}).dblclick(); const reply = await response; expect(reply.status()).toBe(status); return reply;
+}
+async function rawPost(page: Page, quoteId: string, key: string) {
+  return page.evaluate(async ({quoteId,key})=>{
+    const metadata = await (await fetch("/api/v1/web/auth/csrf")).json();
+    const csrf = decodeURIComponent(document.cookie.split("; ").find(c=>c.startsWith(metadata.cookieName+"="))!.split("=").slice(1).join("="));
+    const r = await fetch("/api/v1/bookings",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-XSRF-TOKEN":csrf,"Idempotency-Key":key},body:JSON.stringify({quoteId,paymentMethod:"CASH"})}); return {status:r.status,body:await r.json()};
+  },{quoteId,key});
+}
+test.beforeEach(async ({page})=>{
+  const state = await pricing("reset-time"); await control("reset"); await page.clock.install({time:new Date(state.fixtureTime)});
+  await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
+});
+test("REAL CUSTOMER quote → explicit acceptance → one CASH Booking after double-click and first current GET",async({page})=>{
+  await login(page); await profile(page); const before = await control(); const q = await acceptedQuote(page); expect((await control()).booking).toBe(before.booking);
+  const reply = await create(page); const receipt = await reply.json(); const saved = await record(page), headers = await reply.request().allHeaders();
+  expect(reply.request().postDataJSON()).toEqual({quoteId:q.quoteId,paymentMethod:"CASH"}); expect(headers["idempotency-key"]).toBe(saved.idempotencyKey); expect(headers["x-xsrf-token"]).toBeTruthy(); expect(headers.authorization).toBeUndefined(); expect(headers.cookie).toContain("__Host-TAXIDO_SESSION");
+  await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible(); await expect(page.getByText(receipt.bookingId,{exact:true})).toBeVisible(); await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible(); await expect(page.getByText("CASH · hotovosť",{exact:true})).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Aktívne hľadáme vodiča"); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  const after = await control(); expect(after.postgresVersion).toMatch(/^17\./); expect(after.booking-before.booking).toBe(1); expect(after.createPosts-before.createPosts).toBe(1); expect(after.booking_stop-before.booking_stop).toBe(2); expect(after.booking_creation_idempotency-before.booking_creation_idempotency).toBe(1); expect(after.pricing_quote-before.pricing_quote).toBe(1); expect(after.detailGets).toBeGreaterThan(before.detailGets); expect(after.snapshotParity).toBe(true); expect(after.distinctQuotes).toBe(after.booking);
+  expect(await page.evaluate(key=>sessionStorage.getItem(key),RECOVERY_KEY)).not.toMatch(/latitude|longitude|phoneNumber|contact|grossTotal|18\.45/);
+});
+test("REAL response lost after commit recovers with list quoteId and current GET, without mutation replay",async({page})=>{
+  await login(page); await profile(page); await acceptedQuote(page); const before = await control("lose"); await create(page,503);
+  await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible(); const after = await control(); expect(after.booking-before.booking).toBe(1); expect(after.createPosts-before.createPosts).toBe(1); expect(after.lostAcknowledgements-before.lostAcknowledgements).toBe(1); expect(after.listGets).toBeGreaterThan(before.listGets); expect(after.detailGets).toBeGreaterThan(before.detailGets);
+});
+test("REAL uncertain POST survives quote expiry and reload with the same key, then recovers only via GET",async({page})=>{
+  await login(page); await profile(page); await acceptedQuote(page); const before = await control("lose-hidden"); await create(page,503); await expect(page.getByText("Výsledok objednávky zostáva neistý.",{exact:false})).toBeVisible(); const saved = await record(page);
+  await page.clock.fastForward(301000); await pricing("expire-quotes"); await page.reload(); await expect(page.getByText("Predchádzajúci pokus môže byť dokončený.",{exact:false})).toBeVisible(); expect((await record(page)).idempotencyKey).toBe(saved.idempotencyKey); expect((await control()).createPosts-before.createPosts).toBe(1);
+  await control("read-on"); await page.getByRole("button",{name:"Overiť aktuálny stav cez GET",exact:true}).click(); await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible(); expect((await control()).createPosts-before.createPosts).toBe(1); expect((await record(page)).idempotencyKey).toBe(saved.idempotencyKey);
+});
+test("REAL identical replay returns historical SEARCHING receipt; GET shows CANCELLED; changed payload is 409",async({page})=>{
+  await login(page); await profile(page); await acceptedQuote(page); const before = await control("lose-hidden"); await create(page,503); await expect(page.getByText("Výsledok objednávky zostáva neistý.",{exact:false})).toBeVisible(); const original = await record(page); await control("cancel-latest"); await control("read-on");
+  const response = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/bookings" && r.request().method()==="POST"); await page.getByRole("button",{name:"Zopakovať pôvodné potvrdenie CASH",exact:true}).click(); const reply = await response; expect(reply.status()).toBe(201); expect((await reply.json()).status).toBe("SEARCHING"); expect((await reply.request().allHeaders())["idempotency-key"]).toBe(original.idempotencyKey);
+  await expect(page.getByText("CANCELLED",{exact:true})).toBeVisible(); expect((await control()).booking-before.booking).toBe(1); expect((await control()).createPosts-before.createPosts).toBe(2);
+  const conflict = await rawPost(page,crypto.randomUUID(),original.idempotencyKey); expect(conflict.status).toBe(409); expect(conflict.body.code).toBe("IDEMPOTENCY_CONFLICT"); expect((await control()).booking-before.booking).toBe(1); expect((await control()).snapshotParity).toBe(true);
+});
+test("REAL missing CustomerProfile uses existing account flow and cannot create until a fresh quote is accepted",async({page})=>{
+  await login(page,"profile-two"); expect((await page.request.get("/api/v1/customers/me")).status()).toBe(404); await acceptedQuote(page); const before = await control();
+  await page.getByRole("button",{name:"Vytvoriť objednávku · CASH",exact:true}).click(); await expect(page.getByText("Najprv doplňte platný zákaznícky profil",{exact:false})).toBeVisible(); expect((await control()).createPosts).toBe(before.createPosts);
+  await page.getByRole("button",{name:"Doplniť zákaznícky profil v účte",exact:true}).click(); await expect(page).toHaveURL(/ucet$/); await profile(page); await acceptedQuote(page); await create(page); await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible(); expect((await control()).booking-before.booking).toBe(1);
+});
+test("REAL account switch/cross-tab logout hides recovery; foreign detail is 404 and original owner keeps the key",async({page,context})=>{
+  await login(page); await profile(page); await acceptedQuote(page); await control("lose-hidden"); await create(page,503); await expect(page.getByText("Výsledok objednávky zostáva neistý.",{exact:false})).toBeVisible(); const saved = await record(page); await control("read-on");
+  const listing = await (await page.request.get("/api/v1/bookings?scope=ACTIVE&limit=50")).json(); const id = listing.items.find((i:{quoteId:string})=>i.quoteId===saved.quoteId).bookingId;
+  const other = await context.newPage(); await login(other,"two"); await expect(page.getByText("Výber jazdy nie je platný")).toBeVisible(); expect((await page.request.get("/api/v1/bookings/"+id)).status()).toBe(404); await expect(page.getByText(id,{exact:true})).toHaveCount(0);
+  await other.getByRole("button",{name:"Odhlásenie",exact:true}).click(); await other.getByRole("button",{name:"Odhlásiť sa",exact:false}).click(); await expect(page.getByText("Výber jazdy nie je platný")).toBeVisible();
+  await login(other,"one"); await expect(page.getByText("Predchádzajúci pokus môže byť dokončený.",{exact:false})).toBeVisible(); expect((await record(page)).idempotencyKey).toBe(saved.idempotencyKey); await page.getByRole("button",{name:"Overiť aktuálny stav cez GET",exact:true}).click(); await expect(page.getByText(id,{exact:true})).toBeVisible(); await other.close();
+});
+test("REAL expired quote, CSRF and DRIVER-only mutations are rejected without a Booking",async({page})=>{
+  await login(page); await profile(page); const q = await acceptedQuote(page), before = await control(); await page.clock.fastForward(301000); await pricing("expire-quotes"); await expect(page.getByRole("button",{name:"Vytvoriť objednávku · CASH",exact:true})).toHaveCount(0);
+  expect((await rawPost(page,q.quoteId,crypto.randomUUID())).body.code).toBe("QUOTE_EXPIRED"); expect((await page.request.post("/api/v1/bookings",{headers:{"Idempotency-Key":crypto.randomUUID()},data:{quoteId:q.quoteId,paymentMethod:"CASH"}})).status()).toBe(403);
+  await login(page,"driver"); expect((await rawPost(page,q.quoteId,crypto.randomUUID())).status).toBe(403); expect((await page.request.get("/api/v1/bookings?scope=ACTIVE")).status()).toBe(403); expect((await control()).booking).toBe(before.booking);
+});
+test("REAL disabled CUSTOMER cannot pass profile/ownership preflight or create",async({page})=>{
+  await login(page,"outage"); await profile(page); await acceptedQuote(page); const before = await control("disable-outage"); await page.getByRole("button",{name:"Vytvoriť objednávku · CASH",exact:true}).click(); await expect(page.getByText("Výber jazdy nie je platný")).toBeVisible(); expect((await control()).booking).toBe(before.booking);
+});

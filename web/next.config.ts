@@ -24,7 +24,9 @@ const config: NextConfig = {
       "/api/v1/customers/me",
       "/api/v1/public/ride-options",
       "/api/v1/quotes",
-    ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:operation\([^)]*\)/, ":operation")}` }));
+      "/api/v1/bookings",
+      "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
+    ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:([A-Za-z]+)\([^)]*\)/g, ":$1")}` }));
   },
 };
 export default config;

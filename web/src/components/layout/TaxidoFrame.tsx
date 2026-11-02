@@ -11,9 +11,11 @@ export function TaxidoFrame({
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
-  const { backendEnabled, authSession } = useExperience();
+  const { backendEnabled, authSession, bookingState, go } = useExperience();
   const page = pageForPath(usePathname());
-  if (page === "home") return children;
+  const recoveryNotice = backendEnabled && page !== "confirm" && !["idle","profile"].includes(bookingState.status)
+    ? <section className="note" role="status">Existuje rozpracované overenie objednávky. Pred ďalšou objednávkou overte jeho výsledok. <button className="textbtn" onClick={() => go("confirm")}>Otvoriť overenie objednávky</button></section> : null;
+  if (page === "home") return <>{recoveryNotice}{children}</>;
   return (
     <div
       className={
@@ -25,6 +27,7 @@ export function TaxidoFrame({
     >
       <div className="shell">
         <SiteHeader />
+        {recoveryNotice}
         <main id="main-content">{backendEnabled && ["rides", "active"].includes(page) ? <section className="panel" role="status">{authSession.status === "authenticated" ? "Jazdy sú zatiaľ dostupné iba v ukážkovom režime." : sessionMessages[authSession.status]}</section> : children}</main>
         {footer}
       </div>

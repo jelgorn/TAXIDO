@@ -2,6 +2,7 @@ param(
     [switch]$ConfirmIsolated,
     [switch]$PublicRideOptions,
     [switch]$RideHandoff,
+    [switch]$BookingCreation,
     [Parameter(Mandatory)][string]$PrivateDirectory,
     [Parameter(Mandatory)][string]$Node,
     [Parameter(Mandatory)][string]$Nginx,
@@ -10,6 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (!$ConfirmIsolated) { throw 'Explicit -ConfirmIsolated required; no staging deployment is performed.' }
 if ($RideHandoff -and !$PublicRideOptions) { throw '-RideHandoff requires the isolated -PublicRideOptions fixture.' }
+if ($BookingCreation -and !$PublicRideOptions) { throw '-BookingCreation requires the isolated -PublicRideOptions fixture.' }
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $privatePath = [IO.Path]::GetFullPath($PrivateDirectory)
 if ($privatePath.StartsWith($repo, [StringComparison]::OrdinalIgnoreCase) -or $privatePath.Replace('\','/') -notmatch '^[A-Za-z]:/[A-Za-z0-9_/.-]+$' -or (Test-Path $privatePath)) {
@@ -80,11 +82,11 @@ try {
     }
     Push-Location $web
     try {
-        $browserConfig = if ($RideHandoff) { 'playwright.ride-handoff.config.ts' } elseif ($PublicRideOptions) { 'playwright.public-rides.config.ts' } else { 'playwright.https-auth.config.ts' }
+        $browserConfig = if ($BookingCreation) { 'playwright.booking-create.config.ts' } elseif ($RideHandoff) { 'playwright.ride-handoff.config.ts' } elseif ($PublicRideOptions) { 'playwright.public-rides.config.ts' } else { 'playwright.https-auth.config.ts' }
         & $Node node_modules/@playwright/test/cli.js test --config $browserConfig
         if ($LASTEXITCODE) { throw 'HTTPS browser gate failed.' }
     } finally { Pop-Location }
-    $marker = if ($RideHandoff) { 'HTTPS_RIDE_HANDOFF_SPRING_E2E_PASS' } elseif ($PublicRideOptions) { 'HTTPS_PUBLIC_RIDES_SPRING_E2E_PASS' } else { 'HTTPS_NEXT_SPRING_E2E_PASS' }
+    $marker = if ($BookingCreation) { 'HTTPS_BOOKING_CREATE_SPRING_E2E_PASS' } elseif ($RideHandoff) { 'HTTPS_RIDE_HANDOFF_SPRING_E2E_PASS' } elseif ($PublicRideOptions) { 'HTTPS_PUBLIC_RIDES_SPRING_E2E_PASS' } else { 'HTTPS_NEXT_SPRING_E2E_PASS' }
     Write-Output "$marker (self-signed test cert; public PKI not verified)"
 } finally {
     if ($nginxStarted) { & $Nginx -p $prefix -c nginx.conf -s quit }

@@ -1,5 +1,17 @@
 # TAXIDO web1
 
+WEB-NEXT-04A adds [real CASH Booking creation and same-tab recovery](../docs/architecture/web-cash-booking-recovery.md).
+Backend mode now creates a real Booking only after a separate explicit CASH confirmation of an accepted
+owned quote and valid customer profile. It persists a minimal account-scoped recovery record before POST,
+keeps the original Idempotency-Key across uncertainty/reload, and shows success only after current GET.
+Price acceptance alone still creates no Booking. There is no card payment, live tracking, polling or cancel UI.
+04A verification (2026-11-02): typecheck/ESLint and both production builds PASS; **111/111** unit,
+**64/64** mocked contract browser, **8/8** preview, **8/8** real CASH HTTPS E2E, plus **6/6** handoff,
+**6/6** public and **4/4** auth HTTPS regressions. Backend: **335/335** (271 Spring/PostgreSQL,
+50 PostgreSQL SQL integrity, 14 module checks). See the workflow document for commands, recovery limits
+and NOT RUN gates; real E2E uses disposable PostgreSQL 17.11 and deterministic routing, never paid Google.
+Older checkpoint notes below describe their historical scope.
+
 WEB-NEXT-03B2 adds [memory-only login handoff and authorized PriceQuote verification](../docs/architecture/web-authenticated-quote-handoff.md).
 In backend mode, a selected anonymous ride can survive one explicit verified CUSTOMER login. The user
 then requests a new quote and explicitly accepts its current price. No Booking/payment/active ride is created.

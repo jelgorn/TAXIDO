@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { emptyRoute, routeReducer, routeReady, type RouteAction } from "@/features/route/draft";
 import { PendingRide, emptyCheckout } from "@/features/route/pending-ride";
+import { BookingCreation, initialBooking } from "@/features/booking/create-booking";
 import { RideEstimates, initialEstimate } from "@/features/route/ride-options";
 import type { RideCategory } from "@/lib/api/ride-options";
 import { usePathname, useRouter } from "next/navigation";
@@ -45,6 +46,9 @@ function useExperienceState() {
   const [routeDraft, reduceRoute] = useReducer(routeReducer, undefined, emptyRoute);
   const [checkout] = useState(() => new PendingRide());
   const checkoutState = useSyncExternalStore(checkout.subscribe, checkout.snapshot, () => emptyCheckout);
+  const [bookingCreation] = useState(() => new BookingCreation());
+  const bookingState = useSyncExternalStore(bookingCreation.subscribe, bookingCreation.snapshot, () => initialBooking);
+  useEffect(() => backendEnabled ? bookingCreation.connect() : undefined, [backendEnabled, bookingCreation]);
   function dispatchRoute(action: RouteAction) { checkout.clear(); reduceRoute(action); }
   useEffect(() => { checkout.navigate(pathname); }, [checkout, pathname]);
   useEffect(() => {
@@ -223,6 +227,8 @@ function useExperienceState() {
     authSession,
     checkout,
     checkoutState,
+    bookingCreation,
+    bookingState,
     login,
     authSuccess,
     backendEnabled,

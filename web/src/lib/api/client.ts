@@ -133,8 +133,10 @@ export class SpringClient {
     body: unknown,
     expected: number | readonly number[],
     method: "POST" | "PATCH" = "POST",
-    options: { current?: () => boolean; signal?: AbortSignal } = {},
+    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string } = {},
   ) {
+    if (options.idempotencyKey !== undefined && (path !== "/api/v1/bookings" || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
+      throw new ApiError(0, "INVALID_IDEMPOTENCY_KEY");
     const headers = await this.csrf();
     if (options.current && !options.current()) throw new ApiError(0, "SESSION_CHANGED");
     return this.response(
@@ -142,20 +144,20 @@ export class SpringClient {
       {
         method,
         signal: options.signal,
-        headers: { ...headers, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json", ...(options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
       expected,
     );
   }
-  ownedMutation(path: string, body: unknown, expected: number | readonly number[], method: "POST" | "PATCH", accountId: string, current: () => boolean, signal: AbortSignal) {
+  ownedMutation(path: string, body: unknown, expected: number | readonly number[], method: "POST" | "PATCH", accountId: string, current: () => boolean, signal: AbortSignal, idempotencyKey?: string) {
     return this.serial(async () => {
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       // Check the cookie's actual owner inside the same lock used by login/logout/refresh.
       const identity = await this.me();
       if (!current() || identity.accountId !== accountId || !identity.roles.includes("CUSTOMER"))
         throw new ApiError(0, "SESSION_CHANGED");
-      const response = await this.mutate(path, body, expected, method, { current, signal });
+      const response = await this.mutate(path, body, expected, method, { current, signal, idempotencyKey });
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       return response;
     });

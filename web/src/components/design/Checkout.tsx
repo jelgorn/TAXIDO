@@ -6,9 +6,10 @@ import { vehicles, publicVehicles } from "./RidePicker";
 import type { PendingRide } from "@/features/route/pending-ride";
 import { quoteMessage } from "@/lib/api/quotes";
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
-export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep }: {
+export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep, onBook, profileMessage, onProfile }: {
   pickup: string; dest: string; state: ReturnType<PendingRide["snapshot"]>;
   onCalculate: () => void; onAccept: () => void; onCancel: () => void; onStep: (n: number) => void;
+  onBook: () => void; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
   const vehicle = publicVehicles.find(v => v.category === intent.request.vehicleCategory)!;
@@ -62,7 +63,9 @@ export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCa
         {quote ? "Aktuálna cena je overená" : state.status === "expired" ? "Overiť cenu znova" : "Overiť aktuálnu cenu"}
       </button>
       <button className="btn wide" disabled={state.status !== "quoted"} onClick={onAccept}>Odsúhlasiť aktuálnu cenu{quote ? ` ${euros.format(quote.breakdown.grossTotal)}` : ""}</button>
-      <p className="small checkout-demo">Nevzniká Booking ani platba. Hotovosť je jediný plánovaný spôsob platby pre nasledujúcu etapu. Dostupnosť vodiča nie je potvrdená.</p>
+      {state.status === "accepted" && <button className="btn wide" onClick={event => { if (event.detail <= 1) onBook(); }}>Vytvoriť objednávku · CASH</button>}
+      {profileMessage && <div role="status"><p>{profileMessage}</p><button className="textbtn" onClick={onProfile}>Doplniť zákaznícky profil v účte</button></div>}
+      <p className="small checkout-demo">Objednávka vznikne až samostatným potvrdením CASH. Kartová platba nie je podporovaná. Dostupnosť vodiča nie je potvrdená.</p>
     </section>
     </div>
   </>;
