@@ -3,10 +3,16 @@ import { bookingFixture } from "../fixtures/booking.ts";
 import { quoteOwner } from "../fixtures/quote.ts";
 const id=bookingFixture().bookingId;
 async function fixture(page:Page) {
-  const state={status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,lost:false,conflict:false};
+  const state={assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,lost:false,conflict:false};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/api/v1/**",async r=>{
     const path=new URL(r.request().url()).pathname;
+    if(path.endsWith("/assignment"))state.assignments++;
+    if(path.endsWith("/assignment") && state.assignmentFail===-2){await new Promise(resolve=>setTimeout(resolve,16000));return r.abort().catch(()=>{});}
+    if(path.endsWith("/assignment") && state.assignmentFail===-1)return r.abort();
+    if(path.endsWith("/assignment") && state.assignmentFail===401)state.anonymous=true;
+    if(path.endsWith("/assignment") && state.assignmentFail)return r.fulfill({status:state.assignmentFail,headers:{"Retry-After":"60"},json:{code:"FULFILLMENT_NOT_FOUND"}});
+    if(path.endsWith("/assignment"))return r.fulfill({json:{bookingId:id,status:state.status,driverId:quoteOwner,vehicle:{vehicleId:quoteOwner,registrationNumber:state.assignmentWrong?"invalid plate":"TEST04D",brand:"Fixture",model:"Reserved",category:"ECONOMY"}}});
     if(path.endsWith("/csrf"))return r.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
     if(path.includes("/auth/"))return r.fulfill({status:state.anonymous?401:200,json:state.anonymous?{code:"UNAUTHENTICATED"}:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
     if(path.endsWith("/cancel")){state.posts++;expect(r.request().postDataJSON()).toEqual({});expect(r.request().headers()["idempotency-key"]).toBeUndefined();expect(r.request().headers()["x-xsrf-token"]).toBe("token");state.status=state.conflict?"ASSIGNED":"CANCELLED";if(state.lost)return r.abort();if(state.conflict)return r.fulfill({status:409,json:{code:"BOOKING_STATE_CONFLICT"}});}
@@ -25,7 +31,7 @@ test("canonical direct detail, reload without journal, explicit cancel double-cl
 });
 test("polls authoritative driver lifecycle and stops on completion",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
-  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText(status,{exact:true})).toBeVisible();}
+  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText(status,{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
   const reads=s.reads;await page.clock.runFor(60000);expect(s.reads).toBe(reads);expect(s.posts).toBe(0);
 });
 for(const status of ["CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"])test("terminal or unsupported "+status,async({page})=>{
@@ -48,4 +54,26 @@ test("hidden detail pauses polling and resumes one read when visible",async({pag
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});document.dispatchEvent(new Event("visibilitychange"));});const reads=s.reads;
   await page.clock.runFor(60000);expect(s.reads).toBe(reads);
   s.status="ASSIGNED";await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"});document.dispatchEvent(new Event("visibilitychange"));});await expect(page.getByText("ASSIGNED",{exact:true})).toBeVisible();
+});
+test("assignment becomes visible only in supported states and disappears at completion",async({page})=>{
+  const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await expect(page.getByText(status,{exact:true})).toBeVisible();}
+  s.status="COMPLETED";await page.clock.runFor(11000);await expect(page.getByText("COMPLETED",{exact:true})).toBeVisible();await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+});
+for(const error of [401,403,404,429,503,-1,-2])test("assignment "+error+" never displays a stale vehicle",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.assignmentFail=error;await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+  if(error===-2){await expect(page.getByText("ASSIGNED",{exact:true})).toBeVisible();await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent==="Obnoviť stav" && !b.disabled));}
+  if(error===401)await expect(page.getByRole("heading",{name:"Objednávka vyžaduje CUSTOMER prihlásenie"})).toBeVisible();else await expect(page.getByText(error===403?"Objednávka nie je dostupná pre túto session.":"Údaje o priradenom vozidle zatiaľ nie sú dostupné.")).toBeVisible();
+});
+test("invalid assignment and cross-tab logout cannot expose vehicle identification",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.assignmentWrong=true;await page.goto("/moje-jazdy/"+id);await expect(page.getByText("Údaje o priradenom vozidle zatiaľ nie sú dostupné.")).toBeVisible();
+  await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+});
+test("assignment Retry-After delays the existing timer without adding a second interval",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";s.assignmentFail=429;await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByText("Údaje o priradenom vozidle zatiaľ nie sú dostupné.")).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  const before=s.assignments;await page.clock.runFor(59000);expect(s.assignments).toBe(before);await page.clock.runFor(11000);await expect.poll(()=>s.assignments).toBe(before+1);
+});
+test("logout immediately erases a previously displayed reserved vehicle",async({page})=>{
+  const s=await fixture(page);s.status="ASSIGNED";await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
+  await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
 });

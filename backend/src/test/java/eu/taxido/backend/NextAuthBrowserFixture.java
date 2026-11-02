@@ -34,10 +34,12 @@ public final class NextAuthBrowserFixture {
     static final AtomicInteger delayed=new AtomicInteger(), loginPosts=new AtomicInteger(), refreshPosts=new AtomicInteger(), logoutPosts=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false)
     static class Faults {
+        @Bean static AssignmentSqlCounter assignmentSqlCounter() {return new AssignmentSqlCounter();}
         @Bean FilterRegistrationBean<Filter> authReliabilityFilter() {
             Filter filter=(request,response,chain)-> {
                 var http=(jakarta.servlet.http.HttpServletRequest)request;
                 String path=http.getRequestURI();
+                AssignmentSqlCounter.http.incrementAndGet();
                 boolean bookingCreate=publicRides && path.equals("/api/v1/bookings") && http.getMethod().equals("POST");
                 boolean bookingRead=publicRides && path.startsWith("/api/v1/bookings") && http.getMethod().equals("GET");
                 if(bookingCreate) BookingBrowserFixture.posts.incrementAndGet();

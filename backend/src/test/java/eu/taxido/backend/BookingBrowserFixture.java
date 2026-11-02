@@ -43,6 +43,7 @@ final class BookingBrowserFixture {
     }
     static Map<String,Object> state(JdbcTemplate sql) {
         var result=new LinkedHashMap<String,Object>();result.put("createPosts",posts.get());result.put("detailGets",details.get());result.put("listGets",lists.get());result.put("lostAcknowledgements",lost.get());
+        result.put("sqlExecutions",AssignmentSqlCounter.sql.get());result.put("httpOperations",AssignmentSqlCounter.http.get());
         result.put("postgresVersion",sql.queryForObject("SHOW server_version",String.class));
         for(String table:java.util.List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency","pricing_quote"))
             result.put(table,sql.queryForObject("SELECT count(*) FROM taxido."+table,Long.class));

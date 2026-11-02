@@ -1,3 +1,4 @@
+import { assignmentApi, assignmentFrom, assigned, type Assignment } from "../../lib/api/assignment.ts";
 import { ApiError } from "../../lib/api/client.ts";
 import { session, type WebSession } from "../../lib/api/session.ts";
 import { bookingApi, uuid, type Booking, type BookingStatus } from "../../lib/api/bookings.ts";
@@ -7,7 +8,7 @@ export const statusLabels: Record<BookingStatus,string> = {
   EXPIRED: "Objednávke vypršal čas na pridelenie", ABORTED: "Jazda bola ukončená prevádzkovým zásahom", WAITING_PAYMENT: "Nepodporovaný stav CASH objednávky",
 };
 export const terminal = (status: BookingStatus) => ["COMPLETED","CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"].includes(status);
-export const emptyDetail = { booking: null as Booking | null, loadedAt: null as number | null, stale: true, busy: false, confirming: false, cancelUncertain: false, message: "Overujeme zákaznícku session…" };
+export const emptyDetail = { assignment: null as Assignment | null, booking: null as Booking | null, loadedAt: null as number | null, stale: true, busy: false, confirming: false, cancelUncertain: false, message: "Overujeme zákaznícku session…" };
 /** One mounted detail owns one flight; even aborted transports must settle before another starts. */
 export class BookingDetail {
   private state = emptyDetail;
@@ -17,8 +18,8 @@ export class BookingDetail {
   private mounted = false; private visible = false; private flight = false; private epoch = 0;
   private failures = 0; private notBefore = 0; private ownerKey = "";
   private accountId: string | null = null;
-  private id: string; private owner: WebSession; private api: typeof bookingApi; private now: () => number;
-  constructor(id: string, owner = session, api = bookingApi, now = Date.now) { this.id=id; this.owner=owner; this.api=api; this.now=now; }
+  private assignments: typeof assignmentApi; private id: string; private owner: WebSession; private api: typeof bookingApi; private now: () => number;
+  constructor(id: string, owner = session, api = bookingApi, now = Date.now, assignments = assignmentApi) { this.assignments=assignments; this.id=id; this.owner=owner; this.api=api; this.now=now; }
   snapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(patch: Partial<typeof emptyDetail>) { this.state = { ...this.state, ...patch }; this.listeners.forEach(l=>l()); }
@@ -30,6 +31,7 @@ export class BookingDetail {
       const s = this.owner.snapshot(), key = s.generation+":"+s.status+":"+s.identity?.accountId;
       if (key === this.ownerKey) return;
       this.ownerKey = key; this.stop();
+      if(s.status==="refreshing" && this.flight){this.failures++;this.notBefore=Math.max(this.notBefore,this.now()+Math.min(120_000,10_000*2**Math.min(4,this.failures-1)));}
       if (s.status === "authenticated" && s.identity && s.identity.accountId !== this.accountId) {
         this.accountId = s.identity.accountId; this.failures = 0; this.notBefore = 0;
       }
@@ -41,7 +43,7 @@ export class BookingDetail {
   }
   foreground(visible: boolean) {
     if (visible === this.visible) return;
-    this.visible = visible; this.stop(); this.publish({ stale: true, confirming: false });
+    this.visible = visible; this.stop(); this.publish({ assignment: null, stale: true, confirming: false });
     if (visible && (!this.state.booking || !terminal(this.state.booking.status))) void this.refresh();
   }
   focus() {
@@ -61,19 +63,31 @@ export class BookingDetail {
     clearTimeout(this.timer); this.timer = undefined;
     const s = this.owner.snapshot(), epoch = this.epoch, controller = new AbortController(); this.controller = controller; this.flight = true;
     const current = () => this.eligible() && this.epoch === epoch && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity!.accountId;
-    this.publish({ busy: true, confirming: false });
+    this.publish({ assignment: null, busy: true, confirming: false });
     try {
       const booking = await this.api.detail(this.owner,this.id,s.identity!.accountId,current,controller.signal);
       if (!current()) return;
+      this.publish({booking,assignment:null,loadedAt:this.now(),stale:false});
+      let assignment: Assignment | null = null;
+      if(assigned(booking.status)) {
+        try { assignment = assignmentFrom(await this.assignments.get(this.owner,booking,s.identity!.accountId,current,controller.signal),booking); }
+        catch(error) {
+          if(error instanceof ApiError && (error.code==="SESSION_CHANGED" || [401,403].includes(error.status))) throw error;
+          const failure=new ApiError(503,"ASSIGNMENT_UNAVAILABLE");
+          if(error instanceof ApiError)failure.retryAfterMs=error.retryAfterMs;
+          throw failure;
+        }
+        if(!current())return;
+      }
       this.failures = 0; this.notBefore = 0;
-      this.publish({ booking, loadedAt: this.now(), stale: false, cancelUncertain: false, message: booking.status === "WAITING_PAYMENT" ? "CASH objednávka je v nepodporovanom stave. Kontaktujte podporu." : "Stav potvrdený serverom." });
+      this.publish({ assignment, booking, loadedAt: this.now(), stale: false, cancelUncertain: false, message: booking.status === "WAITING_PAYMENT" ? "CASH objednávka je v nepodporovanom stave. Kontaktujte podporu." : "Stav potvrdený serverom." });
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.code === "SESSION_CHANGED") { this.owner.external("changed"); return; }
       const denied = error instanceof ApiError && [401,403,404].includes(error.status);
       this.failures = denied ? 5 : this.failures + 1;
       this.notBefore = this.now() + Math.max(Math.min(120_000,10_000 * 2 ** (this.failures - 1)),error instanceof ApiError ? error.retryAfterMs ?? 0 : 0);
-      this.publish({ ...(denied ? { booking: null, loadedAt: null } : {}), stale: true, message: denied ? "Objednávka nie je dostupná pre túto session." : "Server sa nepodarilo overiť. Posledný stav môže byť zastaraný. Po piatich chybách obnovte stav manuálne." });
+      this.publish({ ...(denied ? { booking: null, loadedAt: null } : {}), assignment: null, stale: true, message: denied ? "Objednávka nie je dostupná pre túto session." : "Server sa nepodarilo overiť. Posledný stav môže byť zastaraný. Po piatich chybách obnovte stav manuálne." });
     } finally { this.flight = false; if (current()) this.publish({ busy: false }); if (this.eligible()) { if (this.epoch !== epoch) void this.refresh(); else this.schedule(); } }
   }
   confirmCancel() { if (this.eligible() && !this.flight && !this.state.stale && this.state.booking?.status === "SEARCHING") this.publish({ confirming: true }); }
@@ -82,7 +96,7 @@ export class BookingDetail {
     if (!this.eligible() || this.flight || !this.state.confirming || this.state.stale || this.state.booking?.status !== "SEARCHING") return;
     this.stop(); const epoch = this.epoch, s = this.owner.snapshot(), controller = new AbortController(); this.controller = controller; this.flight = true;
     const current = () => this.eligible() && this.epoch === epoch && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity!.accountId;
-    this.publish({ busy: true, stale: true, confirming: false, cancelUncertain: true, message: "Žiadame o zrušenie. Výsledok musí potvrdiť GET." });
+    this.publish({ assignment: null, busy: true, stale: true, confirming: false, cancelUncertain: true, message: "Žiadame o zrušenie. Výsledok musí potvrdiť GET." });
     try { await this.api.cancel(this.id,s.identity!.accountId,current,controller.signal); } catch { /* Lost receipts require GET, never mutation replay. */ }
     finally { this.flight = false; if (current()) { this.publish({ busy: false }); await this.refresh(); } else if (this.eligible()) void this.refresh(); }
   }

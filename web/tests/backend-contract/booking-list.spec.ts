@@ -50,7 +50,7 @@ test("history only supported statuses; refresh replaces moved entries and detail
 });
 test("503 keeps stale data, Retry-After blocks repeated reads and manual recovery replaces the first page",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=503;
-  await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Zastarané výsledky",{exact:false})).toBeVisible();const reads=s.reads.length;
+  await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Zastarané výsledky",{exact:false})).toBeVisible();await expect(page.getByText("Zoznam sa nepodarilo overiť.",{exact:false})).toBeVisible();const reads=s.reads.length;
   await page.getByRole("button",{name:"Obnoviť zoznam"}).click();expect(s.reads.length).toBe(reads);await page.clock.runFor(61000);expect(s.reads.length).toBe(reads);
   s.fail=0;s.active=[];await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();
 });

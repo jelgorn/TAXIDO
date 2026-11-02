@@ -1,5 +1,10 @@
 # TAXIDO web1
 
+WEB-NEXT-04D adds [verified reserved vehicle identification](../docs/architecture/web-booking-assignment.md) to the existing detail polling chain.
+The customer sees only backend brand/model/registration/category for matching active assignments; no driver name, ETA or tracking is invented.
+Verification: 165/165 unit, 96/96 contract browser, 8/8 preview, 12/12 real HTTPS, 209/209 backend; typecheck/ESLint and both builds PASS.
+A ten-minute synthetic active ride measured 240 HTTP requests and 1,380 JDBC executions; see the runbook for boundaries and NOT RUN gates.
+
 WEB-NEXT-04C adds [real customer lists and server discovery](../docs/architecture/web-customer-booking-discovery.md).
 Backend /moje-jazdy now shows owned ACTIVE/HISTORY records, explicit 20-item cursor pages and existing UUID details.
 Discovery works in an independently authenticated browser without local recovery; it never clears an uncertain 04A intent.

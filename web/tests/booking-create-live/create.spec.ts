@@ -113,11 +113,22 @@ async function directBooking(page:Page) {
 test("REAL driver transactional lifecycle reaches customer polling without demo data",async({page})=>{
   test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Explicit isolated lifecycle fixture required");
   await login(page);await profile(page);const receipt=await directBooking(page);await page.goto("/moje-jazdy/"+receipt.bookingId);await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/assignment")).status()).toBe(404);
   await control("life-offer");await control("life-accept");await page.clock.runFor(11000);await expect(page.getByText("ASSIGNED",{exact:true})).toBeVisible();
+  await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();
+  const assignmentReply=await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/assignment");expect(assignmentReply.status()).toBe(200);expect(assignmentReply.headers()["cache-control"]).toContain("no-store");
+  const meter=await control() as State & {sqlExecutions:number;httpOperations:number};
+  for(let cycle=0;cycle<60;cycle++) {const reply=page.waitForResponse(r=>r.url().endsWith("/assignment") && r.status()===200);await page.clock.runFor(10000);await reply;await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();}
+  const measured=await control() as State & {sqlExecutions:number;httpOperations:number};
+  console.log("ASSIGNMENT_10_MIN_MEASUREMENT "+JSON.stringify({cycles:60,http:measured.httpOperations-meter.httpOperations,sql:measured.sqlExecutions-meter.sqlExecutions}));
+  expect(measured.httpOperations-meter.httpOperations).toBe(240);expect(measured.sqlExecutions-meter.sqlExecutions).toBeGreaterThan(0);
+  const foreignContext=await page.context().browser()!.newContext({ignoreHTTPSErrors:true});
+  try {const foreign=await foreignContext.newPage();await login(foreign,"two");expect((await foreign.request.get("/api/v1/bookings/"+receipt.bookingId+"/assignment")).status()).toBe(404);}finally{await foreignContext.close();}
   await page.getByRole("button",{name:"Obnoviť stav",exact:true}).click();await expect(page.getByRole("button",{name:"Zrušiť objednávku",exact:true})).toHaveCount(0);
   const rejected=await page.evaluate(async id=>{const m=await(await fetch("/api/v1/web/auth/csrf")).json(),csrf=decodeURIComponent(document.cookie.split("; ").find(c=>c.startsWith(m.cookieName+"="))!.split("=").slice(1).join("="));return (await fetch("/api/v1/bookings/"+id+"/cancel",{method:"POST",headers:{"X-XSRF-TOKEN":csrf,"Content-Type":"application/json"},body:"{}"})).status;},receipt.bookingId);expect(rejected).toBe(409);
-  for(const [action,status] of [["arrive","ARRIVED"],["start","IN_PROGRESS"],["complete","COMPLETED"]]){await control("life-"+action);await page.clock.runFor(11000);await expect(page.getByText(status,{exact:true})).toBeVisible();}
+  for(const [action,status] of [["arrive","ARRIVED"],["start","IN_PROGRESS"],["complete","COMPLETED"]]){await control("life-"+action);await page.clock.runFor(11000);await expect(page.getByText(status,{exact:true})).toBeVisible();if(status!=="COMPLETED")await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();}
   const before=await control();await page.clock.runFor(60000);expect((await control()).detailGets).toBe(before.detailGets);
+  await expect(page.getByText("TEST04B",{exact:true})).toHaveCount(0);expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/assignment")).status()).toBe(404);
   await page.getByRole("link",{name:"Späť na moje jazdy"}).click();await expect(page.getByRole("heading",{name:"Aktuálne jazdy",exact:true})).toBeVisible();
   await expect(page.getByRole("link",{name:"Detail objednávky "+receipt.bookingId,exact:true})).toHaveCount(0);
   await page.getByRole("button",{name:"História jázd",exact:true}).click();await expect(page.getByRole("link",{name:"Detail objednávky "+receipt.bookingId,exact:true})).toBeVisible();

@@ -31,7 +31,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
       <p>Počet serverových bodov trasy: {b.stops.length}. Adresy ani cestná geometria nie sú v tomto detaile overené.</p>
       <ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stop.latitude}, {stop.longitude}</li>)}</ol>
       {b.status === "SEARCHING" && <p>SEARCHING nepotvrdzuje aktívneho dispatch workera.</p>}
-      <p>Údaje o vodičovi, vozidle a čase príchodu nie sú k dispozícii.</p>
+      {state.assignment ? <div className="note"><h3>Vodič bol priradený</h3><p>{state.assignment.vehicle.brand} · {state.assignment.vehicle.model}</p><p>Evidenčné číslo: <strong>{state.assignment.vehicle.registrationNumber}</strong></p><p>Kategória: {state.assignment.vehicle.category}</p></div> : ["ASSIGNED","ARRIVED","IN_PROGRESS"].includes(b.status) && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
+      <p>Meno, kontakt a čas príchodu vodiča nie sú k dispozícii.</p>
     </>}
     {state.loadedAt !== null && <p>Posledné úspešné načítanie: <time dateTime={new Date(state.loadedAt).toISOString()}>{new Date(state.loadedAt).toLocaleString("sk-SK")}</time></p>}
     <button className="btn outline" disabled={state.busy} onClick={()=>void flow.refresh()}>Obnoviť stav</button>
