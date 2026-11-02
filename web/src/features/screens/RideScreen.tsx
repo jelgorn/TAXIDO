@@ -15,7 +15,7 @@ function RealRideScreen() {
   const { runtime, retry } = useGoogleMaps();
   const message = runtime.status === "loading" ? "Načítavame mapu a vyhľadávanie Google…" : runtime.status === "disabled" ? "Google mapa je vypnutá. Použite súradnice alebo polohu zariadenia." : runtime.status === "error" ? "Google mapa nie je dostupná. Použite súradnice alebo polohu zariadenia." : runtime.placesError ? "Vyhľadávanie Google nie je dostupné. Použite súradnice alebo polohu zariadenia." : "Mapa zobrazuje vybrané body. Cestná trasa ani cena zatiaľ nie sú overené.";
   return <RideContent tools={<><p className="small" role="status">{message}</p>{runtime.status === "error" && <button type="button" className="textbtn" onClick={retry}>Znova načítať Google mapu</button>}<RouteTools draft={routeDraft} dispatch={dispatchRoute} runtime={runtime} /></>}
-    realMap={runtime.status === "ready" ? <GoogleRouteMap runtime={runtime} draft={routeDraft} /> : <div className="map route-map-empty" role="status"><p>{message}</p><p>Overené body sú uvedené vo formulári. Cestná trasa sa nezobrazuje.</p></div>} />;
+    realMap={runtime.status === "ready" ? <GoogleRouteMap runtime={runtime} draft={routeDraft} dispatch={dispatchRoute} /> : <div className="map route-map-empty" role="status"><p>{message}</p><p>Overené body sú uvedené vo formulári. Cestná trasa sa nezobrazuje.</p></div>} />;
 }
 function RideContent({ tools, realMap }: { tools?: React.ReactNode; realMap?: React.ReactNode }) {
   const {

@@ -1,14 +1,14 @@
 /* global window, document, HTMLElement, customElements, Event, setTimeout, URL */
 // Deterministic public-API fixture, never a real provider/geographic assertion.
 (() => {
-  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [] };
+  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [], instances: [] };
   class Events {
     handlers = new Map();
     addListener(name, callback) {
       const set = this.handlers.get(name) || new Set(); this.handlers.set(name, set); set.add(callback); calls.listeners++;
       return { remove: () => { if (set.delete(callback)) calls.listeners--; } };
     }
-    emit(name) { this.handlers.get(name)?.forEach(callback => callback()); }
+    emit(name, event) { this.handlers.get(name)?.forEach(callback => callback(event)); }
   }
   class Bounds {
     points = [];
@@ -17,7 +17,7 @@
   }
   class MapView extends Events {
     constructor(element, options) {
-      super(); calls.maps++; this.element = element; this.options = options;
+      super(); calls.maps++; calls.instances.push(this); this.center = options.center; this.element = element; this.options = options;
       if (window.__routeGoogleFailure === "map") throw Error("map unavailable");
       const content = document.createElement("div"); content.textContent = "GOOGLE API FIXTURE — bez geografického podkladu";
       content.tabIndex = 0; element.append(content);
@@ -25,7 +25,8 @@
     }
     getMapCapabilities() { return { isAdvancedMarkersAvailable: window.__routeGoogleFailure !== "map-id" }; }
     fitBounds() { calls.bounds++; }
-    setCenter(center) { calls.centers.push(center); }
+    getCenter() { return { lat: () => this.center.lat, lng: () => this.center.lng }; }
+    setCenter(center) { this.center = center; calls.centers.push(center); }
     setZoom() {}
   }
   class Marker extends HTMLElement {

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 import AxeBuilder from "@axe-core/playwright";
 const script = readFileSync(new URL("../fixtures/google-provider.js", import.meta.url), "utf8");
 const account = "11111111-1111-4111-8111-111111111111";
@@ -159,4 +160,48 @@ for (const failure of ["network", "map", "map-id", "places", "widget"]) test(`RO
   }
   await manual(page, "vyzdvihnutia", "48.1", "17.1"); await expect(page.getByText("Poloha vyzdvihnutia je overená", { exact: false })).toBeVisible();
   expect(errors).toEqual([]); expect(state.external).toEqual([]);
+});
+
+for(const width of [390,768,1440])test("MAP selection, drag, keyboard center, clear and cleanup at "+width,async({page})=>{
+ const state=await fixture(page,true);await page.setViewportSize({width,height:900});await page.goto("/jazda");
+ await expect(page.getByRole("button",{name:"Nástup na mape",exact:true})).toBeVisible();
+ async function clickPoint(lat:number,lng:number){await page.evaluate(({lat,lng})=>{
+  const c=(window as unknown as {__routeGoogle:{instances:{emit:(name:string,event:unknown)=>void}[]}}).__routeGoogle;
+  c.instances[0].emit("click",{latLng:{lat:()=>lat,lng:()=>lng}});
+ },{lat,lng});}
+ await clickPoint(48.1,17.1);await expect(pickup(page)).toHaveValue("Bod vybraný na mape");
+ await page.getByRole("button",{name:"Cieľ na mape",exact:true}).click();await clickPoint(48.2,17.2);
+ await expect(dest(page)).toHaveValue("Bod vybraný na mape");
+ await page.evaluate(()=>{
+  const c=(window as unknown as {__routeGoogle:{markers:{map:unknown;position:{lat:number;lng:number};dispatchEvent:(e:Event)=>void}[]}}).__routeGoogle;
+  const m=c.markers.filter(m=>m.map)[0];m.position={lat:48.3,lng:17.3};m.dispatchEvent(new Event("gmp-dragend"));
+ });
+ await expect(page.getByText("Poloha vyzdvihnutia je overená",{exact:false})).toContainText("48.3, 17.3");
+ await page.getByRole("button",{name:"Použiť stred mapy",exact:true}).focus();await page.keyboard.press("Enter");
+ await page.getByRole("button",{name:"Odstrániť cieľ",exact:true}).click();await expect(dest(page)).toHaveValue("");
+ await page.getByRole("button",{name:"Vyhľadať adresu cieľa",exact:true}).click();
+ const input=page.getByRole("textbox",{name:"Adresa alebo miesto: cieľa"});await input.fill("destination-id");await input.press("Enter");
+ await expect(dest(page)).toHaveValue("48.1234568, 17.1");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);
+ expect(state.mutations.filter(p=>/quotes|bookings|ride-options/.test(p))).toEqual([]);
+ await page.route("**/api/v1/public/ride-options",route=>route.fulfill({json:rideOptionsFixture()}));
+ await page.getByRole("button",{name:"Vybrať jazdu",exact:false}).click();
+ await page.getByRole("button",{name:"Vypočítať cenu",exact:true}).click();
+ for(const name of ["Comfort","Business","First Class","XXL"])await expect(page.getByRole("button",{name:"Vybrať "+name,exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Pokračovať k ponuke",exact:false})).toBeEnabled();
+ expect(state.mutations.filter(p=>p.includes("bookings"))).toEqual([]);
+ await page.getByRole("link",{name:"TAXIDO – úvod",exact:true}).click();await expect(page).toHaveURL("/");
+ expect(await page.evaluate(()=>(window as unknown as {__routeGoogle:{listeners:number}}).__routeGoogle.listeners)).toBe(0);
+});
+
+test("MAP selection invalidates pending Places; timeout cannot publish a late location",async({page})=>{
+ await fixture(page,true);await page.clock.install();await page.goto("/jazda");
+ await page.getByRole("button",{name:"Vyhľadať adresu vyzdvihnutia",exact:true}).click();
+ const input=page.getByRole("textbox",{name:"Adresa alebo miesto: vyzdvihnutia"});await input.fill("slow");await input.press("Enter");
+ await page.clock.runFor(10001);await expect(page.getByText("Google miesto sa nepodarilo overiť.",{exact:false})).toBeVisible();
+ await page.getByRole("button",{name:"Cieľ na mape",exact:true}).click();
+ await page.evaluate(()=>window.dispatchEvent(new Event("resolve-route-place")));
+ await expect(pickup(page)).toHaveValue("");await expect(dest(page)).toHaveValue("");
 });

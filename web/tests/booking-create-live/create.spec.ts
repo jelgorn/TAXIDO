@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { RECOVERY_KEY } from "../../src/features/booking/recovery.ts";
+const googleScript = readFileSync(new URL("../fixtures/google-provider.js", import.meta.url),"utf8");
 const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!,"utf8")) as { publicRides: boolean; control: string; controlKey: string; password: string; accounts: Record<string,string> };
 if (!fixture.publicRides || fixture.control !== "http://127.0.0.1:18161") throw new Error("Isolated real Spring/PostgreSQL fixture required");
 type State = { booking: number; booking_stop: number; booking_transition_audit: number; booking_creation_idempotency: number; pricing_quote: number; createPosts: number; detailGets: number; listGets: number; lostAcknowledgements: number; snapshotParity: boolean; distinctQuotes: number; postgresVersion: string };
@@ -247,4 +248,24 @@ test("REAL PostgreSQL GPS sample expires server-side and customer 204 contains n
   await control("life-release");await login(page);await profile(page);const receipt=await directBooking(page);await control("life-offer");await control("life-accept");await control("track-upload/"+receipt.bookingId);
   const path="/api/v1/bookings/"+receipt.bookingId+"/driver-location";expect((await page.request.get(path)).status()).toBe(200);
   await new Promise(resolve=>setTimeout(resolve,46000));const expired=await page.request.get(path);expect(expired.status()).toBe(204);expect((await expired.body()).length).toBe(0);
+});
+
+test("REAL map-selected coordinates through SDK fixture reach Spring quote and explicit CASH Booking",async({page})=>{
+ await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:true,provider:"google",browserApiKey:"synthetic-browser-key-for-tests",mapId:"1234567890abcdef",language:"sk",region:"SK"}}));
+ await page.route("https://maps.googleapis.com/maps/api/js?*",r=>r.fulfill({contentType:"text/javascript",body:googleScript}));
+ await login(page);await profile(page);const before=await control();await page.goto("/jazda");
+ await expect(page.getByRole("button",{name:"Nástup na mape",exact:true})).toBeVisible();
+ async function pick(lat:number,lng:number){await page.evaluate(({lat,lng})=>{
+  (window as unknown as {__routeGoogle:{instances:{emit:(n:string,e:unknown)=>void}[]}}).__routeGoogle.instances[0].emit("click",{latLng:{lat:()=>lat,lng:()=>lng}});
+ },{lat,lng});}
+ await pick(48.1,17.1);await page.getByRole("button",{name:"Cieľ na mape",exact:true}).click();await pick(48.2,17.2);
+ await page.getByRole("button",{name:"Vybrať jazdu",exact:false}).click();
+ await page.getByRole("button",{name:"Vypočítať cenu",exact:true}).click();
+ await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
+ await page.getByRole("button",{name:"Pokračovať k ponuke",exact:false}).click();
+ await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click();
+ await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click();
+ expect((await control()).booking).toBe(before.booking);
+ await create(page);await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible();
+ expect((await control()).booking-before.booking).toBe(1);
 });

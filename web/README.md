@@ -1,5 +1,9 @@
 # TAXIDO web
 
+WEB-NEXT-05B1 adds [map click, draggable points and keyboard selection](../docs/architecture/web-customer-map-selection.md)
+to the existing memory-only route editor. Address search/GPS/manual tools and real Spring pricing/CASH
+flow are reused. Google configuration stays disabled; REAL_GOOGLE_SMOKE_NOT_RUN. No production map PASS.
+
 WEB-NEXT-05A makes the real backend mandatory for production builds and startup. See the
 [current completeness audit and release gates](../docs/architecture/web-production-completeness.md).
 Landing text enters the validated route builder; active entry discovers owned server bookings.
@@ -167,7 +171,7 @@ The placeholders above are documentation, not valid runtime values. Use a browse
 
 The supported Basic Places UI Kit uses `gmp-select` with `event.place.id`, plus non-bubbling `gmp-error`. Opening a search clears the point; while resolving, the widget is disabled. The app requests only `location` with Place.fetchFields, validates the coordinates and removes the widget after selection. It does not read Shadow DOM or invent a text-change event. Suggestions and attribution remain inside the Google widget; the app stores only coordinates and its own coordinate label, not Google display names/addresses/details. Revision checks and unmount guards discard responses after edits, swap, navigation, timeout or logout. See [Basic autocomplete](https://developers.google.com/maps/documentation/javascript/places-ui-kit/basic-autocomplete), [widget events](https://developers.google.com/maps/documentation/javascript/reference/places-widget#BasicPlaceAutocompleteElement) and [EEA restrictions](https://developers.google.com/maps/comms/eea/places).
 
-The renderer derives two markers from the draft, fits the viewport and disposes markers, listeners, resize observers and owned DOM on unmount. An empty draft also resets the camera. There is no road polyline, synthetic distance/ETA/price or live driver marker. Provider/config/auth/quota errors leave manual entry usable. In real mode, the selection screen can explicitly request an anonymous estimate; confirmation/payment and direct confirmation navigation remain blocked. Preview mode preserves its separately labelled schematic/demo journey and never loads Google configuration/runtime.
+The renderer derives two draggable markers from the draft, supports explicit pickup/destination map clicks and keyboard-center selection, fits the viewport and disposes markers, listeners, resize observers and owned DOM on unmount. An empty draft also resets the camera. There is no road polyline, synthetic distance/ETA/price or live driver marker. Provider/config/auth/quota errors leave manual entry usable. In real mode, the selection screen can explicitly request an anonymous estimate; selected categories proceed through the existing authenticated quote and separate CASH Booking confirmation; direct confirmation without a valid bound intent stays blocked. Card payments remain unavailable. Preview mode preserves its separately labelled schematic/demo journey and never loads Google configuration/runtime.
 
 `tests/backend-contract/route.spec.ts` uses a deterministic Google public-API fixture, blocks unexpected external calls and asserts no quote/booking POST. This verifies integration behavior, not real Google renderer/data/billing access. **REAL_GOOGLE_SMOKE_NOT_RUN**: no authorized enabled provider environment was supplied; paid Google calls and production activation were not performed.
 

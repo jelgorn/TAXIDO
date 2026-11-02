@@ -1,14 +1,14 @@
 import type { Point } from "../../lib/api/contracts.ts";
 
 export type RouteField = "pickup" | "dest";
-export type SelectionSource = "manual" | "gps" | "places";
+export type SelectionSource = "manual" | "gps" | "places" | "map";
 export type RoutePoint = {
   text: string; coordinates: Point | null; source: SelectionSource | null; selectionId: number;
   input: { latitude: string; longitude: string };
 };
-export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; search: RouteField | null; quoteId: string | null };
+export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null };
 const emptyPoint = (selectionId = 0): RoutePoint => ({ text: "", coordinates: null, source: null, selectionId, input: { latitude: "", longitude: "" } });
-export const emptyRoute = (): RouteDraft => ({ pickup: emptyPoint(), dest: emptyPoint(), revision: 0, search: null, quoteId: null });
+export const emptyRoute = (): RouteDraft => ({ pickup: emptyPoint(), dest: emptyPoint(), revision: 0, mapTarget: "pickup", search: null, quoteId: null });
 
 export function coordinatePoint(latitude: number, longitude: number): Point | null {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
@@ -27,6 +27,7 @@ export type RouteAction =
   | { type: "text"; field: RouteField; value: string }
   | { type: "manual"; field: RouteField; axis: "latitude" | "longitude"; value: string }
   | { type: "search"; field: RouteField }
+  | { type: "map-target"; field: RouteField } | { type: "clear"; field: RouteField }
   | { type: "cancel-search" }
   | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number }
   | { type: "swap" } | { type: "reset" };
@@ -36,12 +37,14 @@ export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft
   if (action.type === "reset") return { ...emptyRoute(), revision, pickup: emptyPoint(revision), dest: emptyPoint(revision) };
   if (action.type === "swap") return { ...base, pickup: draft.dest, dest: draft.pickup };
   if (action.type === "cancel-search") return base;
+  if (action.type === "map-target") return { ...base, mapTarget: action.field };
+  if (action.type === "clear") return { ...base, [action.field]: emptyPoint(revision) };
   const previous = draft[action.field];
   if (action.type === "select") {
     if (action.revision !== draft.revision) return draft;
     const point = coordinatePoint(action.point.latitude, action.point.longitude);
     if (!point) return draft;
-    const text = action.source === "gps" ? "Poloha zariadenia" : `${point.latitude}, ${point.longitude}`;
+    const text = action.source === "map" ? "Bod vybraný na mape" : action.source === "gps" ? "Poloha zariadenia" : `${point.latitude}, ${point.longitude}`;
     return { ...base, [action.field]: { text, coordinates: point, source: action.source, selectionId: revision,
       input: { latitude: String(point.latitude), longitude: String(point.longitude) } } };
   }

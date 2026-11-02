@@ -24,10 +24,14 @@ function PointTools({ draft, dispatch, runtime, field }: Props & { field: RouteF
     }, error => { if (request.current === current) setFeedback({ revision, pending: false, message: gpsMessage(error.code) }); }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 });
   }
   return <div className="route-point-tools">
-    <p className="small" role="status">{point.coordinates ? `Poloha ${label} je overená (${point.source === "manual" ? "súradnice" : point.source === "gps" ? "GPS" : "Google"}): ${point.coordinates.latitude}, ${point.coordinates.longitude}.` : `Poloha ${label} nie je overená. Samotný text nestačí.`}</p>
-    {runtime.status === "ready" && runtime.places && runtime.config && <button type="button" className="textbtn" onClick={() => dispatch({ type: "search", field })}>Vyhľadať adresu {label}</button>}
+    <p className="small" role="status">{point.coordinates ? `Poloha ${label} je overená (${point.source === "map" ? "bod na mape, nie overená poštová adresa" : point.source === "manual" ? "súradnice" : point.source === "gps" ? "GPS" : "Google"}): ${point.coordinates.latitude}, ${point.coordinates.longitude}.` : `Poloha ${label} nie je overená. Samotný text nestačí.`}</p>
+    {runtime.status === "ready" && runtime.places && runtime.config && <button type="button" className="btn outline" onClick={() => dispatch({ type: "search", field })}>Vyhľadať adresu {label}</button>}
     {draft.search === field && runtime.status === "ready" && runtime.places && runtime.config && <PlaceSearch key={draft.revision} library={runtime.places} config={runtime.config} label={label} revision={draft.revision}
       onPoint={(selected, revision) => dispatch({ type: "select", field, point: selected, source: "places", revision })} onCancel={() => dispatch({ type: "cancel-search" })} />}
+    {runtime.status === "ready" && <button type="button" className="textbtn" aria-pressed={draft.mapTarget === field}
+      onClick={() => dispatch({ type: "map-target", field })}>Vybrať {field === "pickup" ? "nástup" : "cieľ"} na mape</button>}
+    <button type="button" className="textbtn" disabled={!point.text && !point.coordinates}
+      onClick={() => dispatch({ type: "clear", field })}>Odstrániť {field === "pickup" ? "nástup" : "cieľ"}</button>
     <details>
       <summary>Zadať súradnice {label}</summary>
       <div className="formgrid">

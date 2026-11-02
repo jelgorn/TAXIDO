@@ -68,3 +68,13 @@ test("Places uses opaque event.place.id and fetches only location, rejecting inv
     for (const id of ["", "a b", null]) await assert.rejects(placeLocation(library, id));
   }
 });
+
+test("map point context, target change, clear and stale callbacks use the same revision guard",()=>{
+ let d=emptyRoute();
+ d=routeReducer(d,{type:"select",field:"pickup",source:"map",point:{latitude:48.1,longitude:17.1},revision:d.revision});
+ assert.equal(d.pickup.text,"Bod vybraný na mape");assert.equal(d.pickup.source,"map");
+ const old=d.revision;d=routeReducer(d,{type:"map-target",field:"dest"});assert.equal(d.mapTarget,"dest");
+ assert.equal(routeReducer(d,{type:"select",field:"pickup",source:"map",point:{latitude:49,longitude:18},revision:old}),d);
+ d=routeReducer(d,{type:"select",field:"dest",source:"map",point:{latitude:48.1,longitude:17.1},revision:d.revision});assert.equal(routeReady(d),false);
+ d=routeReducer(d,{type:"clear",field:"pickup"});assert.equal(d.pickup.coordinates,null);assert.equal(d.pickup.text,"");
+});
