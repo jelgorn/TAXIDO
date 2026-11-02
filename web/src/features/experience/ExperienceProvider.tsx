@@ -1,6 +1,8 @@
 "use client";
 import { createContext, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { emptyRoute, routeReducer } from "@/features/route/draft";
+import { emptyRoute, routeReducer, routeReady } from "@/features/route/draft";
+import { RideEstimates, initialEstimate } from "@/features/route/ride-options";
+import type { RideCategory } from "@/lib/api/ride-options";
 import { usePathname, useRouter } from "next/navigation";
 import { session, connectSession, initialSession } from "@/lib/api/session";
 import { vehicles } from "@/components/design/RidePicker";
@@ -45,12 +47,37 @@ function useExperienceState() {
   function setPickup(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "pickup", value }); else setDemoPickup(value); }
   function setDest(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "dest", value }); else setDemoDest(value); }
   const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
+  const [estimates] = useState(() => new RideEstimates());
+  const estimateSnapshot = useSyncExternalStore(estimates.subscribe, estimates.snapshot, () => initialEstimate);
+  const estimateScope = JSON.stringify([routeDraft.revision, pathname, authSession.generation, authSession.status, authSession.identity?.accountId]);
+  const estimate = estimateSnapshot.scope === estimateScope ? estimateSnapshot : initialEstimate;
+  useEffect(() => {
+    estimates.invalidate(estimateScope);
+    window.addEventListener("focus", estimates.expire);
+    document.addEventListener("visibilitychange", estimates.expire);
+    return () => {
+      estimates.invalidate("");
+      window.removeEventListener("focus", estimates.expire);
+      document.removeEventListener("visibilitychange", estimates.expire);
+    };
+  }, [estimates, estimateScope]);
+  function requestPrices() {
+    if (!backendEnabled || pathname !== routes.selection || !routeReady(routeDraft)) return;
+    void estimates.load(estimateScope, { pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: [] });
+  }
+  function selectCategory(category: RideCategory) { estimates.select(estimateScope, category); }
+  function continueEstimate() {
+    if (!routeReady(routeDraft) || !estimates.selected(estimateScope)) return;
+    // Login is an identity handoff only; a future quote must recalculate and reconfirm its price.
+    setAuthNext("account"); setAuth("login"); go(authSession.status === "authenticated" ? "account" : "auth");
+  }
   const logged = backendEnabled ? authSession.status === "authenticated" : demoLogged;
   useEffect(() => {
     if (!backendEnabled) return;
     let previousIdentity = session.snapshot().identity;
     let previousGeneration = session.snapshot().generation;
     const unsubscribe = session.subscribe(() => {
+      estimates.invalidate("");
       if (session.snapshot().generation !== previousGeneration) dispatchRoute({ type: "reset" });
       previousGeneration = session.snapshot().generation;
       if (!session.snapshot().identity) {
@@ -63,7 +90,7 @@ function useExperienceState() {
     });
     const disconnect = connectSession();
     return () => { unsubscribe(); disconnect(); };
-  }, [backendEnabled]);
+  }, [backendEnabled, estimates]);
   const authIntent = useRef<string>("login"),
     legalIntent = useRef("Podmienky používania"),
     detailIntent = useRef(false),
@@ -171,6 +198,10 @@ function useExperienceState() {
     backendEnabled,
     routeDraft,
     dispatchRoute,
+    estimate,
+    requestPrices,
+    selectCategory,
+    continueEstimate,
     router,
     pathname,
     page,

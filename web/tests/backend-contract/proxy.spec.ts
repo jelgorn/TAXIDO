@@ -1,13 +1,24 @@
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
+import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 
 // An isolated HTTP fixture, explicitly NOT a Spring E2E test.
 test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and cross-tab logout", async ({ page, context }) => {
   let authenticated = false;
   let rotation = 0;
+  let publicCalls = 0;
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");
+    if (req.url === "/api/v1/public/ride-options") {
+      publicCalls++; expect(req.method).toBe("POST");
+      for (const header of ["cookie", "authorization", "x-xsrf-token"]) expect(req.headers[header]).toBeUndefined();
+      let body = ""; req.on("data", chunk => { body += chunk; });
+      req.on("end", () => {
+        expect(JSON.parse(body)).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] });
+        res.end(JSON.stringify(rideOptionsFixture()));
+      }); return;
+    }
     const cookie = (name: string, value: string, privateCookie = false) => `${name}=${value}; Path=/; SameSite=Lax${privateCookie ? "; HttpOnly" : ""}`;
     if (req.url?.endsWith("/csrf")) {
       res.setHeader("Set-Cookie", cookie("TAXIDO_DEV_XSRF_TOKEN", `csrf-${rotation}`));
@@ -50,6 +61,15 @@ test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and c
       return (await fetch("/api/v1/web/auth/refresh", { method: "POST", headers: { "X-XSRF-TOKEN": token } })).status;
     });
     expect(refreshed).toBe(204);
+    await page.goto("/jazda");
+    for (const [label, lat, lng] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
+      await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
+      await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lng);
+      await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Vybrať jazdu" }).click(); await page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click();
+    await expect(page.locator(".vehicle-amount").first()).toHaveText("11,37 €"); expect(publicCalls).toBe(1);
+    await page.goto("/ucet");
     const other = await context.newPage(); await other.goto("/ucet");
     await expect(other.locator(".driverblock")).toContainText("proxy@example.test");
     await page.getByRole("button", { name: "Odhlásenie", exact: true }).click();

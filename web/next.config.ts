@@ -22,6 +22,7 @@ const config: NextConfig = {
       "/api/v1/auth/:operation(register|verify-email)",
       "/api/v1/auth/verification/resend",
       "/api/v1/customers/me",
+      "/api/v1/public/ride-options",
     ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:operation\([^)]*\)/, ":operation")}` }));
   },
 };

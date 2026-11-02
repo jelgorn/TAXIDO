@@ -68,7 +68,7 @@ TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081
 NEXT_PUBLIC_BACKEND_ENABLED=true
 ```
 
-Restart dev, or rebuild before `npm run start`: `NEXT_PUBLIC_` values are compiled into the client. Only the reviewed literal auth/profile paths in `next.config.ts` are rewritten to Spring; there is no generic API proxy. Cookie flags, names, paths, session issuance, authorization and CSRF enforcement remain owned by Spring; they are not rewritten. Production requires the existing HTTPS/cookie deployment setup. For local HTTP, use the backend's documented `local` profile, loopback bind and `taxido.identity.web.development-http` configuration; this application does not weaken those settings.
+Restart dev, or rebuild before `npm run start`: `NEXT_PUBLIC_` values are compiled into the client. Only the reviewed literal auth/profile paths and `/api/v1/public/ride-options` in `next.config.ts` are rewritten to Spring; there is no generic API proxy. Cookie flags, names, paths, session issuance, authorization and CSRF enforcement remain owned by Spring; they are not rewritten. Production requires the existing HTTPS/cookie deployment setup. For local HTTP, use the backend's documented `local` profile, loopback bind and `taxido.identity.web.development-http` configuration; this application does not weaken those settings.
 
 | Capability | Implementation/status |
 |---|---|
@@ -78,7 +78,8 @@ Restart dev, or rebuild before `npm run start`: `NEXT_PUBLIC_` values are compil
 | Google login | Opt-in capability check and Spring-owned authorization start; no Google credentials or replacement OAuth implementation in Next. Actual provider/callback deployment is not live-verified. |
 | Customer profile | Existing account form loads, explicitly creates and updates the real profile with strict DTO/input validation and session/CSRF protection. See [WEB-NEXT-02 evidence](../docs/development/web-next-customer-profile.md). |
 | Route selection, Maps and Places | Real mode uses one validated in-memory route draft, explicit manual coordinates/GPS and opt-in Google Maps/Places UI Kit. Provider configuration is disabled by default; see below. |
-| Quotes, booking creation/cancel, prices/history, live tracking | Pending UI integration. Verified coordinates do not constitute coverage, road metrics, an offer or a booking. No quote/booking request is sent by the route editor. |
+| Anonymous ride estimates | Real-mode selection explicitly requests `/api/v1/public/ride-options` with omitted credentials. Four typed category outcomes, server-only prices/metrics, expiry and availability semantics are integrated; see WEB-NEXT-03B1-B below. The backend operation remains disabled by default. |
+| Authenticated quotes, booking creation/cancel, history, live tracking | Pending UI integration. Verified coordinates or an anonymous estimate do not constitute an offer, reservation or booking. No authenticated quote/booking request is sent by the route editor. |
 | Card payment, paid receipts, driver ratings/contact, support delivery, driver onboarding | Source-labelled prototype UI only. Existing booking API accepts `CASH`; this app does not invent card payment endpoints. |
 | “Remember me” | Source preview control only. Disabled in Spring mode because existing session durations are server-owned and the login DTO has no remember-me field. |
 | Cookies and legal content | Source information banner with local preference persistence and SSR-safe hydration. No analytics added. Legal copy is still the approved prototype copy and requires a deployment-specific content review before public launch. |
@@ -103,7 +104,7 @@ The placeholders above are documentation, not valid runtime values. Use a browse
 
 The supported Basic Places UI Kit uses `gmp-select` with `event.place.id`, plus non-bubbling `gmp-error`. Opening a search clears the point; while resolving, the widget is disabled. The app requests only `location` with Place.fetchFields, validates the coordinates and removes the widget after selection. It does not read Shadow DOM or invent a text-change event. Suggestions and attribution remain inside the Google widget; the app stores only coordinates and its own coordinate label, not Google display names/addresses/details. Revision checks and unmount guards discard responses after edits, swap, navigation, timeout or logout. See [Basic autocomplete](https://developers.google.com/maps/documentation/javascript/places-ui-kit/basic-autocomplete), [widget events](https://developers.google.com/maps/documentation/javascript/reference/places-widget#BasicPlaceAutocompleteElement) and [EEA restrictions](https://developers.google.com/maps/comms/eea/places).
 
-The renderer derives two markers from the draft, fits the viewport and disposes markers, listeners, resize observers and owned DOM on unmount. An empty draft also resets the camera. There is no road polyline, synthetic distance/ETA/price or live driver marker. Provider/config/auth/quota errors leave manual entry usable. The selection screen explicitly states that verified pricing is unavailable and blocks confirmation/payment; direct confirmation navigation is also blocked. Preview mode preserves its separately labelled schematic/demo journey and never loads Google configuration/runtime.
+The renderer derives two markers from the draft, fits the viewport and disposes markers, listeners, resize observers and owned DOM on unmount. An empty draft also resets the camera. There is no road polyline, synthetic distance/ETA/price or live driver marker. Provider/config/auth/quota errors leave manual entry usable. In real mode, the selection screen can explicitly request an anonymous estimate; confirmation/payment and direct confirmation navigation remain blocked. Preview mode preserves its separately labelled schematic/demo journey and never loads Google configuration/runtime.
 
 `tests/backend-contract/route.spec.ts` uses a deterministic Google public-API fixture, blocks unexpected external calls and asserts no quote/booking POST. This verifies integration behavior, not real Google renderer/data/billing access. **REAL_GOOGLE_SMOKE_NOT_RUN**: no authorized enabled provider environment was supplied; paid Google calls and production activation were not performed.
 
@@ -143,3 +144,48 @@ npx playwright test --config=playwright.spring.config.ts
 Restore `NEXT_PUBLIC_BACKEND_ENABLED=false` and rebuild for reference/preview tests afterwards. Real Spring/profile and local HTTPS regressions use the isolated fixtures described in [WEB-NEXT-02](../docs/development/web-next-customer-profile.md), [live auth](../docs/development/web-next-live-auth-e2e.md) and [HTTPS gate](../docs/development/web-next-https-deployment-gate.md). Historical baseline results remain in `docs/verification.md`; real Google access is a separate smoke test.
 
 To reproduce source comparisons locally, leave the exact export staging in `.reference`, run `node scripts/reference-server.cjs` on port 4174 alongside the preview build, then `node scripts/compare-browser.cjs` and `node scripts/compare-states.cjs`. If staging is absent after a clone, retrieve the pinned sources using the official MagicPath plugin first. These scripts compare DOM geometry and computed styles; they do not create screenshots or constitute user visual approval.
+
+### WEB-NEXT-03B1-B — anonymous ride options
+
+Implemented against backend checkpoint `29ef991f2d7f962a6a27f6b1b9680a743d08ab92`. The implemented contract remains authoritative in [anonymous pricing and availability](../docs/architecture/anonymous-pricing-and-availability.md). No backend source, feature flag, Google configuration, credentials or deployment was changed.
+
+In real mode, the existing route form first navigates to selection after both coordinates are explicitly verified. **Vypočítať cenu** sends one user-initiated request; **Obnoviť odhad ceny** is also explicit. Editing, expiry, network errors and rate limits never trigger automatic retries. The request contains only pickup/dropoff/stops coordinates. The existing editor has two endpoints and sends `stops: []`; the typed adapter validates up to eight optional intermediate stops, including finite/range/seven-decimal and consecutive-distinct-point policies. No new stop editor was added.
+
+`src/lib/api/ride-options.ts` is an independent fetch adapter with `credentials: omit`, `redirect: error`, `cache: no-store`, an abort signal and a 30-second timeout. It never enters SpringClient's session, CSRF, refresh or mutation queue. The only added Next rewrite is the exact public endpoint. Request projection drops labels, IDs and internal hints. Response validation requires four unique backend categories, positive representable two-decimal EUR prices or consistent UNPRICED/null fields, verified bounded route metrics, valid timestamps with at most five seconds of validity, known availability states and `acceptanceGuaranteed: false`. Malformed success responses fail closed. Server messages, private properties and network details are not displayed.
+
+RidePicker retains the existing components, layout, CSS and artwork. Its real-mode category map is Comfort → ECONOMY, Business → BUSINESS, First Class → FIRST_CLASS, XXL → XX7. First Class reuses existing illustrative artwork; no actual driver, vehicle identity or capacity is claimed. Only validated server prices and route metrics are displayed. Route duration is explicitly labelled as travel time, never driver-arrival ETA. Availability states have separate labels; reserved CANDIDATE_DETECTED describes an observation with no acceptance guarantee and is not evidence of current backend worker health. Price and availability are exposed as accessible card descriptions, with loading/error/expiry announcements. UNPRICED cards cannot be selected.
+
+`src/features/route/ride-options.ts` owns the in-memory request generation, abort controller, expiry timer and explicit category selection. ExperienceProvider scopes that state to the route revision, pathname, session generation/status and account identity. Scope mismatches are masked during render; cleanup and session notifications abort and erase old state. Responses are discarded even if transport ignores abort. Expiry clears prices and selection, and selection/handoff check freshness again at action time. Client validity is capped by both expiresAt and the server-issued validity interval; no route/price data is added to browser storage, URLs or logs. Existing provider/GPS route revision policies remain unchanged.
+
+There is no default category selection in real mode. A fresh priced category must be selected before the existing login handoff (or account navigation if already signed in). Navigation/session changes erase that estimate and selection; login does not resume a booking or retain a binding fare. Confirmation/payment remains blocked, including direct URL navigation. No authenticated quote, booking, dispatch, reservation or payment call is made. A future authenticated quote must be recalculated and any changed price explicitly reconfirmed. The UI states that neither an estimate nor driver availability guarantees acceptance or reservation.
+
+The backend's public operation is still disabled by default. A 503 PUBLIC_ESTIMATES_DISABLED is displayed explicitly. Coverage/route rejection (422), rate exhaustion (429), validation/protocol errors (400/405/413/415), other 503 failures, malformed responses and network failures have safe states without demo-price fallback. The separately labelled preview mode remains unchanged.
+
+Verification on 2026-11-02, Node **24.22.1**:
+
+| Gate | Result / evidence |
+| --- | --- |
+| Typecheck / ESLint | PASS; `npm run typecheck`, `npm run lint` |
+| Unit tests | PASS **41/41**; `npm test` (33 existing + 8 public-adapter/lifecycle tests) |
+| Backend-mode production build | PASS; `NEXT_PUBLIC_BACKEND_ENABLED=true npm run build` (PowerShell uses `$env:NEXT_PUBLIC_BACKEND_ENABLED='true'`) |
+| Backend-contract Chrome browser suite | PASS **40/40**; 17 public scenarios plus 23 existing auth/profile/route/proxy regressions |
+| Default preview production build | PASS; `NEXT_PUBLIC_BACKEND_ENABLED=false npm run build` |
+| Preview Chrome browser regressions | PASS **8/8**; routes, responsive geometry, controls, hydration and accessibility |
+| Real Spring/PostgreSQL public pricing, live auth/profile and HTTPS suites in this checkpoint | NOT RUN; no live-backend evidence claimed |
+| Paid Google smoke / production deployment | NOT RUN |
+
+The browser contract suite uses deterministic intercepted API responses and a real loopback HTTP server through the actual Next rewrite. Both verify cookie/Authorization/CSRF omission. Fixture prices and metrics deliberately differ from preview values so preview fallback cannot satisfy assertions. Tests cover all four categories, UNPRICED/empty results, unknown/reserved availability, explicit login selection, disabled/rate/protocol/coverage/network failures, expiry, delayed responses after editing/navigation/logout/account switch, and no automatic auth recovery on public 401. Mobile card geometry and scoped Axe checks pass. This is not a Spring/PostgreSQL or real Google test.
+
+Run against the backend-mode production server at 127.0.0.1:3001:
+
+```sh
+node node_modules/@playwright/test/cli.js test --config=playwright.spring.config.ts --output=../backend/target/public-web-final-artifacts
+```
+
+Then stop that server, rebuild preview mode, and run:
+
+```sh
+node node_modules/@playwright/test/cli.js test --config=playwright.config.ts --output=../backend/target/public-web-preview-artifacts
+```
+
+Use the project's required Node 24 runtime. All selected browser configurations keep screenshots, video and tracing off. Logs/output are ignored under `backend/target/public-web-*`. An initial browser invocation produced no test output while logs were open inside Playwright's cleanup directory; it was stopped and rerun with the separate output directories above. The initial completed contract run had 37 passes and two test failures (an ambiguous multi-card locator and an inconsistent rate-limit fixture); both were corrected, and the complete final suite passed. No gate was relaxed. Pre-existing generated next-env.d.ts changes and unrelated working-tree modifications were preserved and excluded from the checkpoint.

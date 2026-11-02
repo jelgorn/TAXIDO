@@ -31,6 +31,11 @@ function RideContent({ tools, realMap }: { tools?: React.ReactNode; realMap?: Re
     backendEnabled,
     routeDraft,
     dispatchRoute,
+    estimate,
+    requestPrices,
+    selectCategory,
+    continueEstimate,
+    logged,
   } = useExperience();
   return (
     <RidePicker
@@ -40,7 +45,7 @@ function RideContent({ tools, realMap }: { tools?: React.ReactNode; realMap?: Re
       setDest={setDest}
       car={car}
       setCar={setCar}
-      onContinue={() => go("confirm")}
+      onContinue={backendEnabled ? continueEstimate : () => go("confirm")}
       map={backendEnabled ? realMap : <RouteMap />}
       step={rideStep}
       onStepChange={setRideStep}
@@ -48,6 +53,10 @@ function RideContent({ tools, realMap }: { tools?: React.ReactNode; realMap?: Re
       verifiedRoute={routeReady(routeDraft)}
       routeTools={tools}
       onSwap={backendEnabled ? () => dispatchRoute({ type: "swap" }) : undefined}
+      estimate={estimate}
+      onRequestPrices={requestPrices}
+      onSelectCategory={selectCategory}
+      logged={logged}
     />
   );
 }

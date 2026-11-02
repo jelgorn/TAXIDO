@@ -40,7 +40,7 @@ test("ROUTE disabled provider, text-only rejection, manual 0,0, full swap and no
   await page.getByRole("button", { name: "Vymeniť miesto vyzdvihnutia a cieľ" }).click();
   await expect(page.getByLabel("Dĺžka vyzdvihnutia", { exact: true })).toHaveValue("1");
   await page.getByRole("button", { name: "Vybrať jazdu" }).click(); await expect(page).toHaveURL(/jazda\/vyber$/);
-  await expect(page.locator(".vehicle-amount")).toHaveText(["Cena nie je dostupná", "Cena nie je dostupná", "Cena nie je dostupná"]);
+  await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná"));
   await expect(page.locator(".ride-layout")).not.toContainText(/\d+[,.]\d+\s*(€|km)|\d+\s*min/);
   await expect(page.getByRole("button", { name: "Potvrdenie a platba" }).last()).toBeDisabled();
   await page.goBack(); await expect(page).toHaveURL(/jazda$/);
