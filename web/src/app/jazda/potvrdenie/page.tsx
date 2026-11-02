@@ -1,6 +1,6 @@
 import { ConfirmScreen } from "@/features/screens/ConfirmScreen";
 import { PageHeading } from "@/components/layout/PageHeading";
-export const metadata = { title: "Potvrdenie a platba" };
+export const metadata = { title: process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" ? "Overenie ceny" : "Potvrdenie a platba" };
 export default function Page() {
   return (
     <>

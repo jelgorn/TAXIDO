@@ -32,6 +32,7 @@ type Props = {
   email: string;
   setEmail: (s: string) => void;
   onSuccess: () => void;
+  onLogin?: (email: string, password: string) => Promise<void>;
   onBack: () => void;
   onLegal: () => void;
 };
@@ -41,6 +42,7 @@ export function AuthPanel({
   email,
   setEmail,
   onSuccess,
+  onLogin = (email, password) => session.login(email, password),
   onBack,
   onLegal,
 }: Props) {
@@ -112,7 +114,7 @@ export function AuthPanel({
       setPending(true);
       try {
         if (mode === "login") {
-          await session.login(email, password);
+          await onLogin(email, password);
           setPassword("");
           onSuccess();
         } else if (mode === "register") {

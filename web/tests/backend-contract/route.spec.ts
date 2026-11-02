@@ -42,7 +42,7 @@ test("ROUTE disabled provider, text-only rejection, manual 0,0, full swap and no
   await page.getByRole("button", { name: "Vybrať jazdu" }).click(); await expect(page).toHaveURL(/jazda\/vyber$/);
   await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná"));
   await expect(page.locator(".ride-layout")).not.toContainText(/\d+[,.]\d+\s*(€|km)|\d+\s*min/);
-  await expect(page.getByRole("button", { name: "Potvrdenie a platba" }).last()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Overenie ceny" }).last()).toBeDisabled();
   await page.goBack(); await expect(page).toHaveURL(/jazda$/);
   await expect(page.getByText("Poloha vyzdvihnutia je overená", { exact: false })).toContainText("0, 1");
   await pickup(page).fill("new text"); await expect(page.getByText("Poloha vyzdvihnutia nie je overená", { exact: false })).toBeVisible();
@@ -95,7 +95,7 @@ test("ROUTE landing text remains unverified; direct selection/confirmation canno
   await page.getByRole("button", { name: "Vybrať jazdu", exact: true }).click(); await expect(page).toHaveURL(/jazda$/);
   await expect(pickup(page)).toHaveValue("Hodžovo námestie"); await expect(page.getByText("Poloha vyzdvihnutia nie je overená", { exact: false })).toBeVisible();
   await page.goto("/jazda/vyber"); await expect(pickup(page)).toHaveValue(""); await expect(page.locator(".vehicle-amount")).toHaveCount(0);
-  await page.goto("/jazda/potvrdenie"); await expect(page.locator("main")).toContainText("Overená cena zatiaľ nie je dostupná");
+  await page.goto("/jazda/potvrdenie"); await expect(page.locator("main")).toContainText("Výber jazdy nie je platný");
   await expect(page.getByRole("button", { name: "Potvrdiť objednávku", exact: false })).toHaveCount(0);
   expect(state.external).toEqual([]); expect(state.mutations.filter(path => /quotes|bookings/.test(path))).toEqual([]);
 });

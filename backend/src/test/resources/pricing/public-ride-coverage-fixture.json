@@ -1,0 +1,5 @@
+{"approvalReference":"ISOLATED_BROWSER_FIXTURE_NOT_BRATISLAVA","cells":[
+  {"regionCode":"FIXTURE","municipalityCode":"CITY","minLatitude":48,"maxLatitude":48.29,"minLongitude":17,"maxLongitude":18},
+  {"regionCode":"NEAR","municipalityCode":"CITY","minLatitude":48.29,"maxLatitude":48.31,"minLongitude":17,"maxLongitude":18},
+  {"regionCode":"FIXTURE","municipalityCode":"CITY","minLatitude":48.31,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}
+]}

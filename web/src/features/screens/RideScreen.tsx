@@ -36,9 +36,10 @@ function RideContent({ tools, realMap }: { tools?: React.ReactNode; realMap?: Re
     selectCategory,
     continueEstimate,
     logged,
+    notice,
   } = useExperience();
   return (
-    <RidePicker
+    <>{backendEnabled && notice && <p className="alert" role="alert">{notice}</p>}<RidePicker
       pickup={pickup}
       dest={dest}
       setPickup={setPickup}
@@ -57,6 +58,6 @@ function RideContent({ tools, realMap }: { tools?: React.ReactNode; realMap?: Re
       onRequestPrices={requestPrices}
       onSelectCategory={selectCategory}
       logged={logged}
-    />
+    /></>
   );
 }

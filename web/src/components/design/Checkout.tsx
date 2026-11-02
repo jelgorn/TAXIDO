@@ -2,7 +2,71 @@ import Image from "next/image";
 import { RouteStops } from "./RouteControls";
 import { SculptIcon } from "./PolishUI";
 import { BookingSteps } from "./BookingSteps";
-import { vehicles } from "./RidePicker";
+import { vehicles, publicVehicles } from "./RidePicker";
+import type { PendingRide } from "@/features/route/pending-ride";
+import { quoteMessage } from "@/lib/api/quotes";
+const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
+export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep }: {
+  pickup: string; dest: string; state: ReturnType<PendingRide["snapshot"]>;
+  onCalculate: () => void; onAccept: () => void; onCancel: () => void; onStep: (n: number) => void;
+}) {
+  const intent = state.intent!, quote = state.quote;
+  const vehicle = publicVehicles.find(v => v.category === intent.request.vehicleCategory)!;
+  return <>
+    <BookingSteps step={3} onStep={onStep} />
+    <div className="checkout-layout">
+    <section className="panel checkout-summary">
+      <p className="eyebrow">Krok 3 z 3</p>
+      <div className="row">
+        <h2>Vaša jazda</h2>
+        <button className="textbtn" onClick={() => onStep(1)}>Upraviť trasu</button>
+      </div>
+      <RouteStops from={pickup} to={dest} note="" />
+      <div className="checkout-vehicle">
+        <Image src={vehicle.image} alt={vehicle.name} width={300} height={180} />
+        <div>
+          <span className="pill">{vehicle.name}</span><h3>{vehicle.desc}</h3>
+          <p className="small">Kategória {intent.request.vehicleCategory}. Príchod vodiča nie je overený.</p>
+          <button className="textbtn" onClick={() => onStep(2)}>Zmeniť auto →</button>
+        </div>
+      </div>
+      {quote && <div className="checkout-distance">
+        <span>Overená cestná trasa <b>{new Intl.NumberFormat("sk-SK").format(quote.route.distanceMeters / 1000)} km</b></span>
+        <span>Trvanie trasy <b>{new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 1 }).format(quote.route.durationSeconds / 60)} min</b></span>
+      </div>}
+      <p className="small">Trvanie trasy nie je ETA príchodu vodiča. Cena ani dostupnosť nezaručujú prijatie alebo rezerváciu.</p>
+      <button className="textbtn" onClick={onCancel}>Zrušiť zámer jazdy</button>
+    </section>
+    <section className="panel payment-panel">
+      <p className="eyebrow">Aktuálna serverová ponuka</p>
+      <h2>Overenie a odsúhlasenie ceny</h2>
+      <p className="sub">Nová ponuka sa prepočíta pre váš CUSTOMER účet. Potvrdenie ceny nevytvára objednávku.</p>
+      <div className="payment-total">
+        <div className="row"><span>Pôvodný anonymný odhad · iba na porovnanie</span><span>{euros.format(intent.anonymous.grossTotal)}</span></div>
+        <p className="small">Pôvodná platnosť do {new Date(intent.anonymous.expiresAt).toLocaleTimeString("sk-SK")}. Tento odhad sa nepoužíva na účtovanie.</p>
+        {quote && <>
+          <div className="row payment-grand"><b>Aktuálna cena s DPH</b><strong>{euros.format(quote.breakdown.grossTotal)}</strong></div>
+          <p className="small">Ponuka platí do {new Date(quote.expiresAt).toLocaleTimeString("sk-SK")}.</p>
+          <p className="note">{quote.breakdown.grossTotal !== intent.anonymous.grossTotal ? "Cena sa zmenila. Pred pokračovaním odsúhlaste novú sumu." : "Aj nezmenenú aktuálnu cenu je potrebné explicitne odsúhlasiť."}</p>
+        </>}
+      </div>
+      <div role="status" aria-live="polite">
+        {state.status === "loading" && <p>Overujeme aktuálnu cenu…</p>}
+        {state.status === "expired" && <p>Platnosť ponuky vypršala. Vyžiadajte nový výpočet tlačidlom.</p>}
+        {state.status === "error" && <p>{quoteMessage(state.error)}</p>}
+        {state.status === "accepted" && <p>Cenu ste odsúhlasili. Jazda zatiaľ nie je objednaná.</p>}
+      </div>
+      {/* A double-click must not replay a fast failed paid request. */}
+      <button className="btn wide" disabled={state.status === "loading" || !!quote} aria-busy={state.status === "loading"}
+        onClick={event => { if (event.detail <= 1) onCalculate(); }}>
+        {quote ? "Aktuálna cena je overená" : state.status === "expired" ? "Overiť cenu znova" : "Overiť aktuálnu cenu"}
+      </button>
+      <button className="btn wide" disabled={state.status !== "quoted"} onClick={onAccept}>Odsúhlasiť aktuálnu cenu{quote ? ` ${euros.format(quote.breakdown.grossTotal)}` : ""}</button>
+      <p className="small checkout-demo">Nevzniká Booking ani platba. Hotovosť je jediný plánovaný spôsob platby pre nasledujúcu etapu. Dostupnosť vodiča nie je potvrdená.</p>
+    </section>
+    </div>
+  </>;
+}
 type Props = {
   pickup: string;
   dest: string;

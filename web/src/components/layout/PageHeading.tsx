@@ -8,11 +8,12 @@ export function PageHeading({
   rideStep?: number;
   city?: boolean;
 }) {
+  const quoteOnly = page === "confirm" && process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
   return (
     <>
       <div className="crumb">
         TAXIDO <span aria-hidden="true"> / </span>
-        {names[page]}
+        {quoteOnly ? "Overenie ceny" : names[page]}
       </div>
       <div className="pagehead">
         <div>
@@ -38,7 +39,7 @@ export function PageHeading({
               )
             ) : page === "confirm" ? (
               <>
-                Potvrdenie <span>a platba.</span>
+                {quoteOnly ? <>Overenie <span>aktuálnej ceny.</span></> : <>Potvrdenie <span>a platba.</span></>}
               </>
             ) : page === "active" ? (
               <>
@@ -54,7 +55,7 @@ export function PageHeading({
                 {
                   ride: "Zadajte trasu. Potom si vyberte auto, ktoré vám vyhovuje.",
                   confirm:
-                    "Vaša trasa, zvolené auto a platba. Všetko pred potvrdením.",
+                    quoteOnly ? "Vaša trasa, kategória a aktuálna serverová ponuka. Odsúhlasenie ceny nie je objednávka." : "Vaša trasa, zvolené auto a platba. Všetko pred potvrdením.",
                   active: "Všetky informácie o objednávke na jednom mieste.",
                   rides: "Vaše cesty, naplánované jazdy aj účtenky.",
                   account: "Vaše údaje a nastavenia. Jednoducho pod kontrolou.",

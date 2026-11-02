@@ -9,6 +9,9 @@ import java.util.concurrent.atomic.*;
 import eu.taxido.backend.pricing.domain.*;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.repository.PricingRepository;
+import eu.taxido.backend.pricing.infrastructure.PilotCoverage;
+import java.nio.file.Path;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.*;
@@ -23,6 +26,8 @@ final class PublicRideOptionsBrowserFixture {
     static volatile CountDownLatch release=new CountDownLatch(0);
     static Instant nearExpiry;
     static UUID admin;
+    static final AtomicBoolean unavailable=new AtomicBoolean();
+    static UUID regional;
     static class FixtureClock extends Clock {
         volatile Instant now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         public ZoneId getZone() {return ZoneOffset.UTC;}
@@ -32,14 +37,15 @@ final class PublicRideOptionsBrowserFixture {
     @TestConfiguration(proxyBeanMethods=false)
     static class Configuration {
         @Bean @Primary FixtureClock publicFixtureClock() {return new FixtureClock();}
-        @Bean @Primary RoutingProvider publicFixtureRouting() {return request->{
+        @Bean @Primary RoutingProvider publicFixtureRouting() {
+            var coverage=new PilotCoverage(Path.of("src/test/resources/pricing/public-ride-coverage-fixture.json"),new ObjectMapper());
+            return request->{
             routes.incrementAndGet();
             if(TransactionSynchronizationManager.isActualTransactionActive()) {transactions.incrementAndGet();throw new IllegalStateException("Routing inside transaction");}
-            if(request.orderedPoints().stream().anyMatch(p->p.latitude().compareTo(new BigDecimal("48"))<=0 || p.latitude().compareTo(new BigDecimal("49"))>=0
-                    || p.longitude().compareTo(new BigDecimal("17"))<=0 || p.longitude().compareTo(new BigDecimal("18"))>=0))
-                throw new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTING_OUTSIDE_COVERAGE","Outside isolated fixture coverage.");
-            String region=request.pickup().latitude().compareTo(new BigDecimal("48.3"))==0?"NEAR":"FIXTURE";
-            return new RoutingProvider.VerifiedRoute(request,new BigDecimal("10000"),new BigDecimal("600"),region,"CITY","CITY","isolated_fixture");
+            if(unavailable.compareAndSet(true,false)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Isolated routing failure");
+            request.orderedPoints().forEach(coverage::resolve);
+            var pickup=coverage.resolve(request.pickup());var dropoff=coverage.resolve(request.dropoff());
+            return new RoutingProvider.VerifiedRoute(request,new BigDecimal("10000"),new BigDecimal("600"),pickup.regionCode(),pickup.municipalityCode(),dropoff.municipalityCode(),"isolated_fixture");
         };}
     }
     static void seed(ConfigurableApplicationContext app,JdbcTemplate sql) {
@@ -55,6 +61,7 @@ final class PublicRideOptionsBrowserFixture {
         var tariff=new TariffVersion(UUID.randomUUID(),1,region,"TAXI",category,"EUR",TariffVersion.ALGORITHM,
                 BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,rate,rate,new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(60),until,"DRAFT");
         repository.insertTariff(tariff,admin,now);repository.activate(tariff.id(),admin,now);
+        if("FIXTURE".equals(region) && "ECONOMY".equals(category)) regional=tariff.id();
     }
     static void hold() {
         held.incrementAndGet();
@@ -67,6 +74,16 @@ final class PublicRideOptionsBrowserFixture {
             case "/pricing-advance" -> app.getBean(FixtureClock.class).now=nearExpiry.plusSeconds(1);
             case "/pricing-delay" -> {release=new CountDownLatch(1);delay.set(true);}
             case "/pricing-release" -> release.countDown();
+            case "/pricing-reprice" -> {
+                var repository=app.getBean(PricingRepository.class);var now=app.getBean(FixtureClock.class).instant();
+                repository.retire(regional,admin,now);
+                var replacement=new TariffVersion(UUID.randomUUID(),2,"FIXTURE","TAXI","ECONOMY","EUR",TariffVersion.ALGORITHM,
+                        BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,new BigDecimal("2"),new BigDecimal("2"),new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(60),now.plusSeconds(86400),"DRAFT");
+                repository.insertTariff(replacement,admin,now);repository.activate(replacement.id(),admin,now);regional=replacement.id();
+            }
+            case "/pricing-expire-quotes" -> app.getBean(FixtureClock.class).now=app.getBean(FixtureClock.class).instant().plusSeconds(301);
+            case "/pricing-reset-time" -> app.getBean(FixtureClock.class).now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            case "/pricing-unavailable" -> unavailable.set(true);
             case "/pricing-state" -> { }
             default -> throw new IllegalArgumentException("Unknown pricing fixture control");
         }

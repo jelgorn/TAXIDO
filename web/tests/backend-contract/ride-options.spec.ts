@@ -29,6 +29,7 @@ async function fixture(page: Page, logged = false) {
     }
     if (url.pathname.startsWith("/api/v1/")) {
       state.auth.push(url.pathname);
+      if (url.pathname.endsWith("/csrf")) return route.fulfill({ headers: { "set-cookie": "TAXIDO_DEV_XSRF_TOKEN=fixture; Path=/; SameSite=Lax" }, json: { headerName: "X-XSRF-TOKEN", cookieName: "TAXIDO_DEV_XSRF_TOKEN" } });
       if (url.pathname.endsWith("/me")) return route.fulfill({ status: state.logged ? 200 : 401,
         json: state.logged ? { accountId: state.account, email: "ride@example.test", roles: ["CUSTOMER"] } : { code: "UNAUTHENTICATED" } });
       if (url.pathname.endsWith("/refresh")) return route.fulfill({ status: state.logged ? 204 : 401 });

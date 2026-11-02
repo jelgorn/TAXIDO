@@ -33,7 +33,7 @@ export const vehicles = [
     tag: "Pre celú partiu",
   },
 ];
-const publicVehicles = [
+export const publicVehicles = [
   { category: "ECONOMY", name: "Comfort", desc: vehicles[0].desc, image: vehicles[0].image, tag: vehicles[0].tag },
   { category: "BUSINESS", name: "Business", desc: vehicles[1].desc, image: vehicles[1].image, tag: vehicles[1].tag },
   { category: "FIRST_CLASS", name: "First Class", desc: "Najvyššia trieda vozidla", image: vehicles[1].image, tag: "First Class" },
@@ -233,7 +233,7 @@ export function RidePicker({
                   </b>
                 </div>
                 <button className="btn" disabled={backendEnabled && !selected} onClick={() => changeStep(3)}>
-                  {backendEnabled ? logged ? "Pokračovať na účet" : "Pokračovať na prihlásenie" : "Potvrdenie a platba"} <span>3 →</span>
+                    {backendEnabled ? logged ? "Pokračovať k ponuke" : "Pokračovať na prihlásenie" : "Potvrdenie a platba"} <span>3 →</span>
                 </button>
               </div>
               <p className="small">

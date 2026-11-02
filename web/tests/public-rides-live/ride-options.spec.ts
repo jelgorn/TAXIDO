@@ -76,7 +76,7 @@ test("LIVE Spring rejects invalid payloads, credentials, coverage and protected 
   // Direct to Spring as well: no Next 404 can masquerade as backend authorization evidence.
   for (const protectedPath of ["/api/v1/quotes", "/api/v1/bookings"]) {
     expect((await fetch(fixture.backend + protectedPath, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status).toBe(403);
-    expect((await fetch("http://127.0.0.1:3002" + protectedPath, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status).toBe(404);
+    expect((await fetch("http://127.0.0.1:3002" + protectedPath, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status).toBe(protectedPath === "/api/v1/quotes" ? 403 : 404);
   }
   const after = await control(); expect(after.routeCalls - before.routeCalls).toBe(1); expect(counts(after)).toEqual(counts(before));
 });

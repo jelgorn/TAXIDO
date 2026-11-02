@@ -25,7 +25,7 @@ export function TaxidoFrame({
     >
       <div className="shell">
         <SiteHeader />
-        <main id="main-content">{backendEnabled && ["rides", "active", "confirm"].includes(page) ? <section className="panel" role="status">{page === "confirm" ? "Overená cena zatiaľ nie je dostupná. Objednávku ani platbu nemožno potvrdiť." : authSession.status === "authenticated" ? "Jazdy sú zatiaľ dostupné iba v ukážkovom režime." : sessionMessages[authSession.status]}</section> : children}</main>
+        <main id="main-content">{backendEnabled && ["rides", "active"].includes(page) ? <section className="panel" role="status">{authSession.status === "authenticated" ? "Jazdy sú zatiaľ dostupné iba v ukážkovom režime." : sessionMessages[authSession.status]}</section> : children}</main>
         {footer}
       </div>
     </div>

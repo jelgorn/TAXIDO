@@ -1,5 +1,18 @@
 # TAXIDO web1
 
+WEB-NEXT-03B2 adds [memory-only login handoff and authorized PriceQuote verification](../docs/architecture/web-authenticated-quote-handoff.md).
+In backend mode, a selected anonymous ride can survive one explicit verified CUSTOMER login. The user
+then requests a new quote and explicitly accepts its current price. No Booking/payment/active ride is created.
+Older checkpoint descriptions below are historical; the linked B2 contract describes the current flow.
+
+B2 verification (2026-11-02): typecheck/lint PASS, **77/77** unit, **55/55** contract browser,
+**8/8** preview browser, **6/6** actual HTTPS/nginx/Next/Spring/PostgreSQL quote handoff,
+**6/6** public HTTPS regressions and **4/4** HTTPS auth regressions. Backend security/pricing/booking:
+**249/249**, including 200 real Spring/PostgreSQL cases. Backend/preview production builds pass.
+The real handoff uses test-only coverage, active database tariffs and deterministic routing with the
+actual PriceCalculator; no paid Google calls, production activation, Booking or payment occurs.
+See the linked contract for reproduction, ownership/expiry behavior, exact evidence and NOT RUN gates.
+
 Isolated Next.js App Router implementation of the completed TAXIDO MagicPath project `467263758293696512`. The existing `../web`, Spring Boot backend, mobile applications and their pre-existing working-tree changes were not migrated or modified.
 
 ## Run locally

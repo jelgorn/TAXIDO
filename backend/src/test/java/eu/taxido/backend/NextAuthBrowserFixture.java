@@ -44,7 +44,7 @@ public final class NextAuthBrowserFixture {
                     if(http.getHeader("Cookie")!=null || http.getHeader("Authorization")!=null || http.getHeader("X-XSRF-TOKEN")!=null)
                         PublicRideOptionsBrowserFixture.credentials.incrementAndGet();
                 }
-                boolean holdPrice=pricing && PublicRideOptionsBrowserFixture.delay.compareAndSet(true,false);
+                boolean holdPrice=publicRides && (pricing || path.equals("/api/v1/quotes")) && PublicRideOptionsBrowserFixture.delay.compareAndSet(true,false);
                 if(httpsGate && path.endsWith("/csrf")) {
                     var observed=(jakarta.servlet.http.HttpServletResponse)response;
                     observed.setHeader("X-Fixture-Scheme",http.getScheme());
@@ -132,6 +132,7 @@ public final class NextAuthBrowserFixture {
                 try {
                     String action=exchange.getRequestURI().getPath();
                     if(publicRides && action.startsWith("/pricing-")) {
+                        if(action.equals("/pricing-reset-time")) sql.execute("TRUNCATE taxido.identity_rate_limit");
                         PublicRideOptionsBrowserFixture.control(action,app[0]);
                         byte[] body=mapper.writeValueAsBytes(PublicRideOptionsBrowserFixture.state(app[0],sql));
                         exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;

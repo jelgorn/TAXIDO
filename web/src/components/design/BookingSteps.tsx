@@ -13,10 +13,10 @@ export function BookingSteps({
     <div
       role="navigation"
       className={"journey-steps" + (compact ? " compact" : "")}
-      aria-label="Kroky objednávky"
+      aria-label={process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" ? "Kroky výberu jazdy" : "Kroky objednávky"}
     >
       <ol>
-        {["Trasa", "Výber jazdy", "Potvrdenie a platba"].map((label, i) => (
+        {["Trasa", "Výber jazdy", process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" ? "Overenie ceny" : "Potvrdenie a platba"].map((label, i) => (
           <li
             key={label}
             className={
