@@ -70,6 +70,13 @@ async function checkOwner(accountId: string, current: () => boolean) {
   if (!current() || identity.accountId !== accountId || !identity.roles.includes("CUSTOMER")) throw new ApiError(0,"SESSION_CHANGED");
 }
 export const bookingApi = {
+  cancel: async (id: string, accountId: string, current: () => boolean, signal: AbortSignal) => {
+    if (!uuid(id)) throw invalid();
+    const response = await spring.ownedMutation(`/api/v1/bookings/${id}/cancel`, {}, 200, "POST", accountId, current, signal);
+    const result = bookingFrom(await response.json());
+    if (!current()) throw new ApiError(0,"SESSION_CHANGED");
+    if (result.bookingId !== id) throw invalid(); return result;
+  },
   create: async (quoteId: string, key: string, accountId: string, current: () => boolean, signal: AbortSignal) => {
     if (!uuid(quoteId) || !uuid(key)) throw new ApiError(400,"INVALID_REQUEST");
     const response = await spring.ownedMutation("/api/v1/bookings", { quoteId, paymentMethod: "CASH" }, 201, "POST", accountId, current, signal, key);

@@ -5,7 +5,7 @@ const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!,"utf
 if (!fixture.publicRides || fixture.control !== "http://127.0.0.1:18161") throw new Error("Isolated real Spring/PostgreSQL fixture required");
 type State = { booking: number; booking_stop: number; booking_transition_audit: number; booking_creation_idempotency: number; pricing_quote: number; createPosts: number; detailGets: number; listGets: number; lostAcknowledgements: number; snapshotParity: boolean; distinctQuotes: number; postgresVersion: string };
 async function control(action = "state"): Promise<State> {
-  const r = await fetch(fixture.control+"/booking-"+action,{ method: "POST",headers: { "X-Fixture-Key":fixture.controlKey } }); if(!r.ok) throw new Error("Private booking control failed"); return r.json() as Promise<State>;
+  const r = await fetch(fixture.control+"/booking-"+action,{ method: "POST",headers: { "X-Fixture-Key":fixture.controlKey } }); if(!r.ok) throw new Error("Private booking control failed: "+action); return r.json() as Promise<State>;
 }
 async function pricing(action: string) {
   const r = await fetch(fixture.control+"/pricing-"+action,{ method:"POST",headers:{"X-Fixture-Key":fixture.controlKey} }); if(!r.ok) throw new Error("Private pricing control failed"); return r.json() as Promise<{ fixtureTime: string }>;
@@ -52,6 +52,12 @@ test("REAL CUSTOMER quote → explicit acceptance → one CASH Booking after dou
   await expect(page.locator("main")).not.toContainText("Aktívne hľadáme vodiča"); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
   const after = await control(); expect(after.postgresVersion).toMatch(/^17\./); expect(after.booking-before.booking).toBe(1); expect(after.createPosts-before.createPosts).toBe(1); expect(after.booking_stop-before.booking_stop).toBe(2); expect(after.booking_creation_idempotency-before.booking_creation_idempotency).toBe(1); expect(after.pricing_quote-before.pricing_quote).toBe(1); expect(after.detailGets).toBeGreaterThan(before.detailGets); expect(after.snapshotParity).toBe(true); expect(after.distinctQuotes).toBe(after.booking);
   expect(await page.evaluate(key=>sessionStorage.getItem(key),RECOVERY_KEY)).not.toMatch(/latitude|longitude|phoneNumber|contact|grossTotal|18\.45/);
+  await page.getByRole("link",{name:"Zobraziť stav objednávky"}).click();await expect(page).toHaveURL(new RegExp("/moje-jazdy/"+receipt.bookingId+"$"));
+  await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();await page.reload();await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();
+  const cancelled=page.waitForResponse(r=>r.url().endsWith("/"+receipt.bookingId+"/cancel") && r.request().method()==="POST");
+  await page.getByRole("button",{name:"Áno, požiadať o zrušenie"}).dblclick();expect((await cancelled).status()).toBe(200);
+  await expect(page.getByText("CANCELLED",{exact:true})).toBeVisible();expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId)).status()).toBe(200);
 });
 test("REAL response lost after commit recovers with list quoteId and current GET, without mutation replay",async({page})=>{
   await login(page); await profile(page); await acceptedQuote(page); const before = await control("lose"); await create(page,503);
@@ -87,4 +93,43 @@ test("REAL expired quote, CSRF and DRIVER-only mutations are rejected without a 
 });
 test("REAL disabled CUSTOMER cannot pass profile/ownership preflight or create",async({page})=>{
   await login(page,"outage"); await profile(page); await acceptedQuote(page); const before = await control("disable-outage"); await page.getByRole("button",{name:"Vytvoriť objednávku · CASH",exact:true}).click(); await expect(page.getByText("Výber jazdy nie je platný")).toBeVisible(); expect((await control()).booking).toBe(before.booking);
+});
+
+
+async function directBooking(page:Page) {
+  const quoteId = await page.evaluate(async()=>{
+    const meta=await(await fetch("/api/v1/web/auth/csrf")).json(),csrf=decodeURIComponent(document.cookie.split("; ").find(c=>c.startsWith(meta.cookieName+"="))!.split("=").slice(1).join("="));
+    const headers={"Content-Type":"application/json","X-XSRF-TOKEN":csrf};
+    const q=await fetch("/api/v1/quotes",{method:"POST",headers,body:JSON.stringify({pickup:{latitude:48.1,longitude:17.1},dropoff:{latitude:48.2,longitude:17.2},stops:[],serviceType:"TAXI",vehicleCategory:"ECONOMY"})});
+    if(q.status!==201)throw new Error("Lifecycle fixture quote failed");const quote=await q.json();
+    return quote.quoteId;
+  });
+  const result = await rawPost(page,quoteId,crypto.randomUUID());
+  if(result.status!==201) throw new Error("Lifecycle fixture booking failed: "+result.status+" "+result.body.code);
+  return result.body;
+}
+test("REAL driver transactional lifecycle reaches customer polling without demo data",async({page})=>{
+  test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Explicit isolated lifecycle fixture required");
+  await login(page);await profile(page);const receipt=await directBooking(page);await page.goto("/moje-jazdy/"+receipt.bookingId);await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  await control("life-offer");await control("life-accept");await page.clock.runFor(11000);await expect(page.getByText("ASSIGNED",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Obnoviť stav",exact:true}).click();await expect(page.getByRole("button",{name:"Zrušiť objednávku",exact:true})).toHaveCount(0);
+  const rejected=await page.evaluate(async id=>{const m=await(await fetch("/api/v1/web/auth/csrf")).json(),csrf=decodeURIComponent(document.cookie.split("; ").find(c=>c.startsWith(m.cookieName+"="))!.split("=").slice(1).join("="));return (await fetch("/api/v1/bookings/"+id+"/cancel",{method:"POST",headers:{"X-XSRF-TOKEN":csrf,"Content-Type":"application/json"},body:"{}"})).status;},receipt.bookingId);expect(rejected).toBe(409);
+  for(const [action,status] of [["arrive","ARRIVED"],["start","IN_PROGRESS"],["complete","COMPLETED"]]){await control("life-"+action);await page.clock.runFor(11000);await expect(page.getByText(status,{exact:true})).toBeVisible();}
+  const before=await control();await page.clock.runFor(60000);expect((await control()).detailGets).toBe(before.detailGets);
+});
+test("REAL concurrent ASSIGN and customer CANCEL reconcile to the single server winner",async({page})=>{
+  test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Explicit isolated lifecycle fixture required");
+  await login(page);await profile(page);const receipt=await directBooking(page);await page.goto("/moje-jazdy/"+receipt.bookingId);await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  await control("life-offer");await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();
+  await Promise.all([control("life-accept"),page.getByRole("button",{name:"Áno, požiadať o zrušenie"}).click()]);
+  await expect(page.getByText(/^(CANCELLED|ASSIGNED)$/)).toBeVisible();
+});
+
+
+test("REAL direct detail clears on account switch and cross-tab logout without a recovery journal",async({page,context})=>{
+  test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Explicit isolated lifecycle fixture required");
+  await login(page);const list=await(await page.request.get("/api/v1/bookings?scope=ACTIVE&limit=50")).json();const id=list.items[0].bookingId;
+  await page.goto("/moje-jazdy/"+id);await expect(page.getByText(id,{exact:true})).toBeVisible();expect(await page.evaluate(()=>sessionStorage.getItem("taxido.booking-recovery.v1"))).toBeNull();
+  const other=await context.newPage();await login(other,"two");await expect(page.getByText(id,{exact:true})).toHaveCount(0);expect((await page.request.get("/api/v1/bookings/"+id)).status()).toBe(404);
+  await other.getByRole("button",{name:"Odhlásenie",exact:true}).click();await other.getByRole("button",{name:"Odhlásiť sa",exact:false}).click();await expect(page.getByRole("heading",{name:"Objednávka vyžaduje CUSTOMER prihlásenie"})).toBeVisible();await other.close();
 });

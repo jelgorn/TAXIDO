@@ -122,6 +122,7 @@ public final class NextAuthBrowserFixture {
                 "--server.forward-headers-strategy="+(httpsGate && !publicRides?"framework":"none"),
                 "--taxido.pricing.public.enabled="+publicRides,"--taxido.pricing.public.verified-instance-count="+(publicRides?1:0),
                 "--taxido.pricing.public.client-requests-per-minute="+(publicRides?10:3),
+                "--taxido.dispatch.offers.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE")),"--taxido.dispatch.offers.ttl=PT2M",
                 "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false"};
             Runnable start=()-> {
                 var builder=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class);

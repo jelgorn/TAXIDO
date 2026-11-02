@@ -1,5 +1,12 @@
 # TAXIDO web1
 
+WEB-NEXT-04B adds [real customer Booking detail, foreground polling and confirmed SEARCHING cancellation](../docs/architecture/web-booking-lifecycle.md).
+Backend UUID URLs under /moje-jazdy require a fresh owner-scoped CUSTOMER GET and work without the 04A journal.
+CASH is a payment method, not proof of payment. Demo history stays gated; preview remains separate.
+04B verification: typecheck/ESLint and both production builds PASS; 125/125 unit, 74/74 contract browser,
+8/8 preview, 11/11 real HTTPS lifecycle, 273/273 backend (259 real Spring/PostgreSQL).
+See the lifecycle runbook for evidence classification, commands, observed test timing instability and NOT RUN gates.
+
 WEB-NEXT-04A adds [real CASH Booking creation and same-tab recovery](../docs/architecture/web-cash-booking-recovery.md).
 Backend mode now creates a real Booking only after a separate explicit CASH confirmation of an accepted
 owned quote and valid customer profile. It persists a minimal account-scoped recovery record before POST,

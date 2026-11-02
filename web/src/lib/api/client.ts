@@ -8,6 +8,7 @@ export type Identity = {
 export class ApiError extends Error {
   status: number;
   code: string;
+  retryAfterMs?: number;
   constructor(status: number, code: string) {
     super(code);
     this.name = "ApiError";
@@ -81,7 +82,13 @@ export class SpringClient {
         )
           code = data.code;
       } catch {}
-      throw new ApiError(response.status, code);
+      const error = new ApiError(response.status, code);
+      const retry = response.headers.get("Retry-After");
+      if (retry) {
+        const delay = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+        if (Number.isFinite(delay) && delay >= 0) error.retryAfterMs = delay;
+      }
+      throw error;
     }
     return response;
   }

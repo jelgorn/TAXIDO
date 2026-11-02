@@ -1,5 +1,6 @@
 "use client";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import Link from "next/link";
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
 export function BookingResult() {
   const { bookingState: state, bookingCreation: flow, dispatchRoute, go } = useExperience();
@@ -8,6 +9,7 @@ export function BookingResult() {
     <h2>{state.status === "confirmed" ? "Objednávka overená serverom" : "Overenie výsledku objednávky"}</h2>
     <p role="status" aria-live="polite">{state.message}</p>
     {state.booking && <>
+      <Link className="btn" href={"/moje-jazdy/"+state.booking.bookingId}>Zobraziť stav objednávky</Link>
       <dl><dt>Booking ID</dt><dd style={{ overflowWrap: "anywhere" }}>{state.booking.bookingId}</dd>
         <dt>Serverový stav pri poslednom GET</dt><dd>{state.booking.status}</dd><dt>Konečná cena</dt><dd>{euros.format(state.booking.price.grossTotal)}</dd>
         <dt>Platba</dt><dd>CASH · hotovosť</dd></dl>
