@@ -23,6 +23,8 @@ import eu.taxido.mobile.core.model.Identity
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.ActiveRideScreen
+import eu.taxido.mobile.feature.ride.RideSharingPanel
+import eu.taxido.mobile.feature.ride.canPrepareRide
 import eu.taxido.mobile.core.navigation.*
 import eu.taxido.mobile.core.navigation.google.*
 import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.*
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands,
@@ -121,6 +124,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }
     val location by model.location.state.collectAsStateWithLifecycle()
     val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
+    val rideTracking = model.shift?.location?.rideState?.collectAsStateWithLifecycle()?.value ?: RideTrackingState()
+    var rideStarting by remember(epoch) { mutableStateOf(false) }
     val pushStatus = push?.state?.collectAsStateWithLifecycle()?.value
     fun navigate(target: DriverDestination) {
         if (model.state.value.busy) return
@@ -183,7 +188,21 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             { navigate(DriverDestination.ACTIVE_RIDE) })
     }, activeRide = {
         ActiveRideScreen(state, model::prepareRide, model::confirmRide, model::cancelRideDecision,
-            { navigationOpen = true }, model::refresh, { navigate(DriverDestination.RECOVERY) })
+            { navigationOpen = true }, model::refresh, { navigate(DriverDestination.RECOVERY) }, sharingContent = {
+                if (BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED && activity != null && model.shift != null) {
+                    RideSharingPanel(state, service, rideTracking, rideStarting, permissionState.first, {
+                        val booking = model.state.value.ride?.bookingId
+                        if (!permissions().first) requestPermission()
+                        else if (!rideStarting && booking != null && model.state.value.canPrepareRide()) {
+                            rideStarting = true
+                            navigationScope.launch {
+                                try { DriverLocationService.startRide(activity, requireNotNull(model.shift), booking) }
+                                finally { rideStarting = false }
+                            }
+                        }
+                    }, { model.shift.stop() })
+                }
+            })
     }, recovery = {
         DriverRecoveryScreen(state, identity.accountId, model::reconcile, { original ->
             if (model.state.value.pending == original) model.retryPending()

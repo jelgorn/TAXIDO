@@ -25,6 +25,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     val purpose get() = location.purpose ?: requestedPurpose
     private var rideDriver: java.util.UUID? = null
     private var rideBooking: java.util.UUID? = null
+    private var pendingRideBooking: java.util.UUID? = null
     private var activationGeneration = 0L
     private var rideRevision = 0L
     private var ridePaused = false
@@ -39,6 +40,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private var serviceJob: Job? = null
     private var startup: Job? = null
     private var serviceStarted = false
+    private var startingUntil = 0L
     private var closed = false
     var onStop: () -> Unit = {}
     private val sessionJob = scope.launch {
@@ -135,14 +137,15 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         requestedPurpose = TrackingPurpose.DISPATCH
         verifiedDriver = null; verifiedUntil = 0; serviceStarted = false
         mutable.value = ShiftState(ShiftStatus.STARTING)
+        startingUntil = clock.elapsedNanos() + 4_000_000_000L
         startup = scope.launch { delay(4_000); if (!serviceStarted) stop(ShiftStatus.SERVICE_INTERRUPTED, "Služba sa nespustila včas.") }
         return true
     }
-    /** Future Figma action: separate explicit ride-sharing consent, visible Activity, then same FGS.
-     * Production Application never enables this capability. Tests inject it through the constructor. */
-    suspend fun requestRideStart(resumed: Boolean, explicitRideConsent: Boolean): Boolean {
+    /** Separate explicit consent for the displayed booking, visible Activity, then the same FGS. */
+    suspend fun requestRideStart(resumed: Boolean, explicitRideConsent: Boolean, bookingId: java.util.UUID): Boolean {
         if (!rideTrackingEnabled || !explicitRideConsent || closed || !resumed || !visible || !granted || environment() != null ||
-            (state.value.active && purpose == TrackingPurpose.ACTIVE_RIDE)) return false
+            pendingRideBooking != null || (state.value.active && purpose == TrackingPurpose.ACTIVE_RIDE)) return false
+        pendingRideBooking = bookingId
         val expected = ++activationGeneration
         val revision = repository.auth.state.value.revision
         location.counters.beginHttp { repository.auth.httpRequests }
@@ -154,20 +157,29 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 repository.trackingActive(profile.driverId) ?: throw AuthException(Failure.NOT_FOUND)
             }
             currentCoroutineContext().ensureActive(); repository.checkSession()
-            if (expected != activationGeneration || revision != repository.auth.state.value.revision || !visible || !granted || closed) return false
+            if (expected != activationGeneration) return false
+            if (active.bookingId != bookingId || revision != repository.auth.state.value.revision || !visible || !granted || closed || environment() != null) {
+                stop(ShiftStatus.SERVICE_INTERRUPTED, "Jazda alebo podmienky zdieľania sa zmenili. Overte ich a skúste znovu.")
+                return false
+            }
             // Quiesce dispatch without creating another service. A live FGS is re-promoted with truthful text.
             startup?.cancel(); serviceJob?.cancel(); serviceJob = null; serviceStarted = false
             location.close(); verifiedDriver = null; verifiedUntil = 0
             rideDriver = active.driverId; rideBooking = active.bookingId; rideRevision = revision
             requestedPurpose = TrackingPurpose.ACTIVE_RIDE
             mutable.value = ShiftState(ShiftStatus.STARTING)
+            startingUntil = clock.elapsedNanos() + 4_000_000_000L
             startup = scope.launch { delay(4_000); if (!serviceStarted) stop(ShiftStatus.SERVICE_INTERRUPTED) }
             return true
         } catch (_: TimeoutCancellationException) { if (expected == activationGeneration) stop(ShiftStatus.SERVICE_INTERRUPTED); return false }
-        catch (_: AuthException) { if (expected == activationGeneration) stop(ShiftStatus.SESSION_INVALID); return false }
+        catch (_: AuthException) { if (expected == activationGeneration) stop(ShiftStatus.SESSION_INVALID, "Zdieľanie sa nepodarilo overiť. Skontrolujte pripojenie a jazdu."); return false }
+        finally { pendingRideBooking = null }
     }
     /** Existing successful I21/I22 reads and command receipts share authority; no extra polling. */
     fun observeActive(profile: DriverView?, active: ActiveBooking?) {
+        if (pendingRideBooking != null && (profile?.approvalStatus != Approval.APPROVED || active == null || active.bookingId != pendingRideBooking)) {
+            stop(ShiftStatus.ACTIVE_RIDE)
+        }
         if (purpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) {
             if (profile?.approvalStatus != Approval.APPROVED || active == null || active.driverId != rideDriver || active.bookingId != rideBooking) stop(ShiftStatus.ACTIVE_RIDE)
             else location.reconcileRide(profile.driverId, active.bookingId, true)
@@ -176,13 +188,15 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     /** Only a live in-memory start ticket permits collection, including null-intent/process recreation. */
     fun activate(): Boolean {
         if (closed || state.value.status != ShiftStatus.STARTING || serviceStarted) return false
+        if (clock.elapsedNanos() >= startingUntil) { stop(ShiftStatus.SERVICE_INTERRUPTED); return false }
         if (!visible || !granted || environment() != null) { stop(ShiftStatus.SERVICE_INTERRUPTED); return false }
         startup?.cancel(); serviceStarted = true
         if (requestedPurpose == TrackingPurpose.ACTIVE_RIDE) {
             mutable.value = ShiftState(ShiftStatus.RUNNING)
             location.activateRide(requireNotNull(rideDriver), requireNotNull(rideBooking), ::rideAllowed)
             serviceJob = scope.launch {
-                location.rideState.collect { if (!it.active) stop(ShiftStatus.SERVICE_INTERRUPTED) }
+                location.rideState.collect { if (!it.active) stop(ShiftStatus.SERVICE_INTERRUPTED,
+                    "Zdieľanie bolo prerušené. Overte GPS, oprávnenie, pripojenie a aktuálnu jazdu; potom ho zapnite znovu.") }
             }
             return true
         }

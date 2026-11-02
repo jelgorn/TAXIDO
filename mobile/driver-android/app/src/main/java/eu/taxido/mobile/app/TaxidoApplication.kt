@@ -30,7 +30,8 @@ class TaxidoApplication : Application() {
         currentShift?.close()
         return eu.taxido.mobile.core.location.DriverShift(repository, eu.taxido.mobile.core.location.AndroidLocationSource(this),
             eu.taxido.mobile.core.location.AndroidLocationClock(), driverCommands, locationScope,
-            { eu.taxido.mobile.core.location.DriverLocationService.problem(this) }, pipeline = locationPipeline).also { currentShift = it }
+            { eu.taxido.mobile.core.location.DriverLocationService.problem(this) },
+            rideTrackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, pipeline = locationPipeline).also { currentShift = it }
     }
     val driverCommands by lazy { DriverCommands(EncryptedCommandStore(
         AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))) }

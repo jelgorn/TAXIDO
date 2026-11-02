@@ -44,7 +44,7 @@ class RideTrackingDeviceTest {
         try {
             main {
                 default.configureUi(DriverState(), true, true, false)
-                assertFalse(default.requestRideStart(true, true)); assertFalse(default.activate()); default.close()
+                assertFalse(default.requestRideStart(true, true, h.booking)); assertFalse(default.activate()); default.close()
                 val vehicle = VehicleView(h.vehicle, "TEST26", "Synthetic", "I26", 4, VehicleCategory.ECONOMY,
                     Approval.APPROVED, true, h.clock.now(), h.clock.now())
                 shift.configureUi(DriverState(profile = repo.profile(), vehicle = vehicle, fresh = true,
@@ -52,7 +52,7 @@ class RideTrackingDeviceTest {
                 // Reflection is confined to this test APK, preserving the production Application's private setter.
                 app.currentShift?.close()
                 TaxidoApplication::class.java.getDeclaredField("currentShift").apply { isAccessible = true }.set(app, shift)
-                assertFalse(shift.requestRideStart(false, true)); assertFalse(shift.requestRideStart(true, false))
+                assertFalse(shift.requestRideStart(false, true, h.booking)); assertFalse(shift.requestRideStart(true, false, h.booking))
                 assertEquals(0, h.puts); assertEquals(0, h.starts)
                 // Simulate the already-existing dispatch stream, then explicitly hand off through the same owner.
                 shift.location.configure(true, h.driver, true, false); shift.location.consent(true)
@@ -60,13 +60,15 @@ class RideTrackingDeviceTest {
             waitFor { h.listeners == 1 }
             main { h.emit() }; waitFor { h.puts == 1 }
             main {
-                assertTrue(shift.requestRideStart(true, true))
+                assertTrue(shift.requestRideStart(true, true, h.booking))
                 assertFalse(shift.location.state.value.consent)
                 compose.activity.startForegroundService(Intent(compose.activity, DriverLocationService::class.java).setAction("eu.taxido.mobile.SHIFT_START"))
             }
             waitFor { shift.location.rideState.value.active && h.starts == 2 }
             main { h.advance(1); h.emit() }; waitFor { shift.location.rideState.value.receipt != null }
-            val notification = context.getSystemService(NotificationManager::class.java).activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification
+            val notifications = context.getSystemService(NotificationManager::class.java)
+            waitFor { notifications.activeNotifications.any { it.id == DriverLocationService.NOTIFICATION } }
+            val notification = notifications.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification
             assertEquals(context.getString(eu.taxido.mobile.R.string.ride_tracking_notification_text), notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
             compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             main { shift.configureUi(DriverState(), false, true, false); h.advance(30); h.emit() }
@@ -104,7 +106,7 @@ class RideTrackingDeviceTest {
                 val h = TrackingHarness(); val repo = h.repository()
                 val shift = DriverShift(repo, h.source, h.clock, commands, scope, rideTrackingEnabled = true)
                 withContext(Dispatchers.Main.immediate) {
-                    shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true)); assertTrue(shift.activate())
+                    shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true, h.booking)); assertTrue(shift.activate())
                 }
                 waitFor { h.listeners == 1 }
                 withContext(Dispatchers.Main.immediate) { h.failure = failure; h.emit() }
@@ -155,7 +157,7 @@ class RideTrackingDeviceTest {
             val app = context.applicationContext as TaxidoApplication
             app.currentShift?.close()
             TaxidoApplication::class.java.getDeclaredField("currentShift").apply { isAccessible = true }.set(app, shift)
-            shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true))
+            shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true, h.booking))
             compose.activity.startForegroundService(Intent(compose.activity, DriverLocationService::class.java).setAction("eu.taxido.mobile.SHIFT_START"))
         }
         withTimeout(10_000) { while (!withContext(Dispatchers.Main.immediate) { h.listeners == 1 }) delay(20) }

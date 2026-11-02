@@ -29,6 +29,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.debug.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
@@ -36,6 +37,7 @@ android {
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
             buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.release.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))

@@ -18,7 +18,7 @@ class RideTrackingSessionTest {
     @Test fun put401PausesAndCompletesRotationBeforeResumingExistingConsentWithNewSample() = runTest {
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
-        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true); shift.activate(); runCurrent()
+        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
         var stops = 0; shift.onStop = { stops++ }
         val refresh = CompletableDeferred<Unit>(); h.onRefresh = { refresh.await() }; h.failure = Failure.UNAUTHORIZED
         val old = h.sample(); h.emit(); runCurrent()
@@ -40,7 +40,7 @@ class RideTrackingSessionTest {
         for (boundary in listOf("stop", "permission", "account", "role", "booking", "terminal", "network", "revoked")) {
             val h = TrackingHarness(); val repo = h.repository()
             val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
-            shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true); shift.activate(); runCurrent()
+            shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
             val refresh = CompletableDeferred<Unit>(); h.onRefresh = { refresh.await() }; h.failure = Failure.UNAUTHORIZED
             h.emit(); runCurrent(); assertEquals(SessionStatus.REFRESHING, h.auth.state.value.status)
             when (boundary) {
@@ -62,7 +62,7 @@ class RideTrackingSessionTest {
     @Test fun lateOld200AfterExternalRefreshCannotPublishAndNewOwnerWaitsForCleanup() = runTest {
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
-        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true); shift.activate(); runCurrent()
+        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
         val response = CompletableDeferred<Unit>(); h.onPut = { withContext(NonCancellable) { response.await() } }
         h.emit(); runCurrent(); assertEquals(1, h.flights)
         h.expireMe = true; h.auth.revalidate(); runCurrent()

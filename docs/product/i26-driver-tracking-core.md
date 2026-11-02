@@ -1,5 +1,9 @@
 # I26-DRV01A — adaptive ride location tracking core
 
+Current activation follow-up: [DRV-I26-02](drv-i26-02-active-ride-activation.md) adds an explicit
+debug/UAT-only Activity launcher and sharing UI. Release remains OFF. The core-only activation
+limitations below describe the original 31 October checkpoint.
+
 31. 10. 2026. Baseline `dev` / `a2770afc456502b24b689433d894594798672a48`.
 DRV-QA-01 working files are outside this delivery. No Customer Android/backend changes,
 UI redesign, screenshots, customer renderer or claim of customer-visible live tracking.

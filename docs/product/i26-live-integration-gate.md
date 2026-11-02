@@ -1,5 +1,9 @@
 # I26-INT01 — live HTTP integrácia a kontinuita session
 
+Nadväzujúci [DRV-I26-02](drv-i26-02-active-ride-activation.md) dopĺňa debug/UAT opt-in,
+vedomý Activity START a spoločný Android/Next.js gate. Release zostáva OFF; výsledky nižšie
+opisujú pôvodný I26-INT01 checkpoint.
+
 31. 10. 2026, baseline `dev` / `cc6f385c3ee5bddec06b490c28b9630185041e0f`.
 Produkčný tracking ostáva **default OFF**. Žiadna zmena Android/Customer UI, navigácie,
 Booking lifecycle, backend authorization alebo API. DRV-QA-01 zostáva samostatný a necommitnutý.

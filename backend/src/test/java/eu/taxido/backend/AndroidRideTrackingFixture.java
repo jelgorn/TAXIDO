@@ -131,7 +131,7 @@ final class AndroidRideTrackingFixture extends AndroidActiveRideDeviceFixture {
         if(!"yes".equals(System.getenv("TAXIDO_I26_INT01"))) throw new IllegalStateException("Explicit isolated I26 integration opt-in required");
         Path directory=Path.of("../.cache/i26-int01"),ready=directory.resolve("device-fixture.json");Files.createDirectories(directory);
         try(var fixture=new AndroidRideTrackingFixture(18130,18131)) {
-            Files.writeString(ready,fixture.env.mapper.writeValueAsString(Map.of("email",fixture.driver.email(),"otherEmail",fixture.other.email(),"password",fixture.env.password,"controlKey",fixture.controlKey)));
+            Files.writeString(ready,fixture.env.mapper.writeValueAsString(Map.of("customerEmail",fixture.customerA.call("GET","/web/auth/me",null,200).get("email").asString(),"email",fixture.driver.email(),"otherEmail",fixture.other.email(),"password",fixture.env.password,"controlKey",fixture.controlKey)));
             Runtime.getRuntime().addShutdownHook(new Thread(fixture.stop::countDown));
             System.out.println("ISOLATED_I26_INT01_READY");fixture.stop.await(60,TimeUnit.MINUTES);
             Files.writeString(directory.resolve("server-results.json"),fixture.env.mapper.writeValueAsString(fixture.operation("/i26/results")));

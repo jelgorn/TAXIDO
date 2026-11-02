@@ -15,6 +15,47 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RideTrackingTest {
+    @Test fun rideConsentIsBoundToDisplayedBookingAndSingleStartingTicket() = runTest {
+        val h = TrackingHarness(); val repo = h.repository()
+        val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
+        shift.configureUi(DriverState(), true, true, false)
+        assertFalse(shift.requestRideStart(true, true, UUID.randomUUID()))
+        assertFalse(shift.activate()); assertEquals(0, h.starts)
+        assertTrue(shift.requestRideStart(true, true, h.booking))
+        assertEquals(ShiftStatus.STARTING, shift.state.value.status)
+        assertFalse(shift.requestRideStart(true, true, h.booking))
+        h.advance(5) // A delayed main-thread watchdog must not extend the ticket.
+        assertFalse(shift.activate()); assertEquals(0, h.starts)
+        assertTrue(shift.requestRideStart(true, true, h.booking))
+        advanceTimeBy(4_001); runCurrent()
+        assertFalse(shift.activate()); assertEquals(0, h.puts)
+        shift.close()
+    }
+    @Test fun concurrentStartStopBackgroundPermissionAndTerminalDuringPreflightCannotActivate() = runTest {
+        for (boundary in listOf("stop", "background", "permission", "terminal", "provider", "booking")) {
+            val h = TrackingHarness(); val repo = h.repository()
+            var problem: LocationStatus? = null
+            val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope,
+                { problem }, rideTrackingEnabled = true)
+            shift.configureUi(DriverState(), true, true, false)
+            val held = CompletableDeferred<Unit>()
+            h.onGet = { held.await() }
+            val original = h.booking
+            val start = async { shift.requestRideStart(true, true, original) }; runCurrent()
+            assertFalse(shift.requestRideStart(true, true, original))
+            when (boundary) {
+                "stop" -> shift.stop()
+                "background" -> shift.configureUi(DriverState(), false, true, false)
+                "permission" -> shift.configureUi(DriverState(), true, false, false)
+                "terminal" -> shift.observeActive(null, null)
+                "provider" -> problem = LocationStatus.DISABLED
+                "booking" -> h.booking = UUID.randomUUID()
+            }
+            held.complete(Unit); runCurrent()
+            assertFalse(boundary, start.await()); assertFalse(shift.activate())
+            assertEquals(0, h.starts); assertEquals(0, h.puts); shift.close()
+        }
+    }
     @Test fun policyTenFifteenThirtySecondsAccuracyAndDistance() {
         val h = TrackingHarness(); val p = RideUploadPolicy()
         val first = h.sample(); assertNull(p.select(first, h.clock)); p.attempted(h.clock.elapsedNanos()); p.accepted(first)
@@ -39,13 +80,13 @@ class RideTrackingTest {
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope)
         shift.configureUi(DriverState(), true, true, false)
-        assertFalse(shift.requestRideStart(true, true)); assertFalse(shift.activate())
+        assertFalse(shift.requestRideStart(true, true, h.booking)); assertFalse(shift.activate())
         h.emit(); runCurrent(); assertEquals(0, h.puts); assertEquals(0, h.starts); assertEquals(0, h.gets)
         shift.close()
         val enabled = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
         enabled.configureUi(DriverState(), true, true, false)
-        assertFalse(enabled.requestRideStart(true, false)); assertFalse(enabled.requestRideStart(false, true))
-        assertTrue(enabled.requestRideStart(true, true)); assertEquals(0, h.starts)
+        assertFalse(enabled.requestRideStart(true, false, h.booking)); assertFalse(enabled.requestRideStart(false, true, h.booking))
+        assertTrue(enabled.requestRideStart(true, true, h.booking)); assertEquals(0, h.starts)
         assertTrue(enabled.activate()); runCurrent(); h.emit(); runCurrent(); assertEquals(1, h.puts)
         enabled.configureUi(DriverState(), false, true, false); runCurrent()
         h.advance(30); h.emit(); runCurrent(); assertEquals(2, h.puts)
@@ -120,9 +161,9 @@ class RideTrackingTest {
         }
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
-        shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true)); shift.activate(); runCurrent()
+        shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true, h.booking)); shift.activate(); runCurrent()
         h.events.emit(LocationEvent.Status(LocationStatus.DENIED)); runCurrent(); assertFalse(shift.state.value.active)
-        shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true)); shift.activate(); runCurrent()
+        shift.configureUi(DriverState(), true, true, false); assertTrue(shift.requestRideStart(true, true, h.booking)); shift.activate(); runCurrent()
         h.identity = Identity(UUID.randomUUID(), "other@example.test", setOf(Role.DRIVER))
         h.auth.login("other@example.test", "synthetic"); runCurrent(); assertFalse(shift.state.value.active); assertEquals(0, h.listeners)
         shift.close()
@@ -130,14 +171,14 @@ class RideTrackingTest {
     @Test fun bookingChangeAndCompletionStopButArriveStartKeepSameRide() = runTest {
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
-        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true); shift.activate(); runCurrent()
+        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
         for (status in listOf("ASSIGNED", "ARRIVED", "IN_PROGRESS")) {
             h.status = status; shift.observeActive(repo.profile(), repo.trackingActive(h.driver)); runCurrent()
             assertTrue(shift.state.value.active)
         }
         h.booking = UUID.randomUUID(); shift.observeActive(repo.profile(), repo.trackingActive(h.driver)); runCurrent()
         assertFalse(shift.state.value.active); assertNull(shift.location.rideState.value.receipt)
-        shift.requestRideStart(true, true); shift.activate(); runCurrent(); h.active = false
+        shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent(); h.active = false
         shift.observeActive(repo.profile(), repo.trackingActive(h.driver)); runCurrent(); assertFalse(shift.state.value.active)
         shift.close()
     }
@@ -188,7 +229,7 @@ class RideTrackingTest {
     @Test fun unchangedMeAndSafeCredentialRefreshPreserveActivatedRide() = runTest {
         val h = TrackingHarness(); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
-        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true); shift.activate(); runCurrent()
+        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
         val revision = h.auth.state.value.revision
         h.auth.revalidate(); runCurrent(); assertEquals(revision, h.auth.state.value.revision); assertTrue(shift.state.value.active)
         h.failure = Failure.UNAUTHORIZED; h.emit(); runCurrent()

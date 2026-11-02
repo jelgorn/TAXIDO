@@ -39,13 +39,29 @@ class DriverLocationService : Service() {
         }
         fun start(activity: MainActivity, shift: DriverShift) {
             if (!shift.requestStart(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))) return
+            promote(activity, shift)
+        }
+        suspend fun startRide(activity: MainActivity, shift: DriverShift, bookingId: java.util.UUID): Boolean {
+            if (problem(activity) != null) {
+                shift.stop(ShiftStatus.SERVICE_INTERRUPTED, "Poloha zariadenia nie je dostupná. Skontrolujte GPS a oprávnenie.")
+                return false
+            }
+            if (!shift.requestRideStart(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED), true, bookingId)) return false
+            if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                shift.stop(ShiftStatus.SERVICE_INTERRUPTED); return false
+            }
+            return promote(activity, shift)
+        }
+        private fun promote(activity: MainActivity, shift: DriverShift): Boolean {
             try {
                 activity.startForegroundService(Intent(activity, DriverLocationService::class.java).setAction(START))
+                return true
             } catch (_: SecurityException) {
                 shift.stop(ShiftStatus.SERVICE_INTERRUPTED, "Android nepovolil prístup k polohe.")
             } catch (_: IllegalStateException) { // Includes API 31 ForegroundServiceStartNotAllowedException.
                 shift.stop(ShiftStatus.SERVICE_INTERRUPTED, "Android odmietol štart služby. Skúste nový vedomý štart z aplikácie.")
             }
+            return false
         }
     }
     private var shift: DriverShift? = null

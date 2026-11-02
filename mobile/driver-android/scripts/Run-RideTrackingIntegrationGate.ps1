@@ -2,9 +2,13 @@ param(
     [Parameter(Mandatory)][string]$FixtureFile,
     [string]$Serial = 'emulator-5554',
     [switch]$SkipBuild,
-    [switch]$ProcessDeath
+    [switch]$ProcessDeath,
+    [switch]$CustomerWeb,
+    [string]$Node = 'node',
+    [string]$CustomerWebOrigin = 'http://127.0.0.1:3001'
 )
 $ErrorActionPreference = 'Stop'
+if ($CustomerWeb -and $ProcessDeath) { throw 'Run CustomerWeb and ProcessDeath separately' }
 $android = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path (Split-Path $android -Parent) -Parent
 $output = Join-Path $repo '.cache/i26-int01'
@@ -21,6 +25,7 @@ function Control([string]$Path) {
     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18131/i26/$Path" -Headers @{Authorization="Bearer $($fixture.controlKey)"}
 }
 $instrumentation = $null
+$browser = $null
 try {
     Adb @('reverse','tcp:18130','tcp:18130') | Out-Null
     Adb @('reverse','tcp:18131','tcp:18131') | Out-Null
@@ -73,15 +78,31 @@ try {
             ConvertTo-Json | Set-Content (Join-Path $output 'process-death-results.json')
         'I26 live FGS process death -> no restart/replay: PASS'
     } else {
-        $result = Adb @('shell','am','instrument','-w','-e','class','eu.taxido.mobile.LiveRideTrackingDeviceTest',
-            'eu.taxido.mobile.debug.test/androidx.test.runner.AndroidJUnitRunner')
+        $runner = @('shell','am','instrument','-w','-e','class','eu.taxido.mobile.LiveRideTrackingDeviceTest')
+        if ($CustomerWeb) {
+            $runner += @('-e','i26WebGate','yes')
+            $peer = Join-Path $PSScriptRoot 'i26-customer-web-gate.mjs'
+            $browser = Start-Job -ArgumentList $Node,$peer,(Resolve-Path $FixtureFile).Path,$Serial,$CustomerWebOrigin -ScriptBlock {
+                param($binary,$script,$fixturePath,$device,$origin)
+                & $binary $script $fixturePath $device $origin
+                if ($LASTEXITCODE -ne 0) { throw 'I26 customer web peer failed' }
+            }
+        }
+        $runner += 'eu.taxido.mobile.debug.test/androidx.test.runner.AndroidJUnitRunner'
+        $result = Adb $runner
         $result | Set-Content (Join-Path $output 'device.log')
         if (!(($result -join "`n").Contains('OK (1 test)'))) { throw 'I26 live Android integration failed; inspect sanitized device.log' }
+        if ($browser) {
+            Wait-Job $browser -Timeout 10 | Out-Null
+            Receive-Job $browser -ErrorAction Stop | Set-Content (Join-Path $output 'customer-web-results.log')
+            if ($browser.State -ne 'Completed') { throw 'I26 customer web peer did not complete' }
+        }
         Adb @('shell','run-as','eu.taxido.mobile.debug','cat','no_backup/i26-int01-android-results.json') |
             Set-Content (Join-Path $output 'android-results.json')
         'I26 Android -> Spring -> PostgreSQL -> owner CUSTOMER tracking: PASS'
     }
 } finally {
+    if ($browser) { Stop-Job $browser; Remove-Job $browser }
     if ($instrumentation) { Stop-Job $instrumentation; Remove-Job $instrumentation }
     Adb @('shell','run-as','eu.taxido.mobile.debug','rm','-f','no_backup/i26-int01-fixture.json') | Out-Null
     Adb @('reverse','--remove','tcp:18130') | Out-Null

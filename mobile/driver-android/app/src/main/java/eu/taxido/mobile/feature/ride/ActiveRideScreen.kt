@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import eu.taxido.mobile.core.ui.design.*
+import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.DriverOperation
 import java.time.Instant
@@ -21,7 +22,8 @@ import java.time.format.DateTimeFormatter
 /** Rendering and explicit callbacks only. I22 owns identity, freshness, reads and every mutation. */
 @Composable
 fun ActiveRideScreen(s: DriverState, onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit,
-    onNavigation: () -> Unit = {}, onRefresh: () -> Unit = {}, onRecovery: () -> Unit = {}) {
+    onNavigation: () -> Unit = {}, onRefresh: () -> Unit = {}, onRecovery: () -> Unit = {},
+    sharingContent: @Composable () -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = "Aktívna jazda" }) {
         val pinnedActions = maxHeight >= 480.dp && LocalDensity.current.fontScale < 1.5f && s.ride != null
         Column(Modifier.fillMaxSize()) {
@@ -31,6 +33,7 @@ fun ActiveRideScreen(s: DriverState, onPrepare: (DriverOperation) -> Unit, onCon
                 if (ride != null) RideTask(s)
                 else RideHeading(if (s.completion == null) "Aktívna jazda" else "Výsledok jazdy")
                 RideReadStatus(s, onRecovery)
+                sharingContent()
                 if (s.pending != null && s.fresh && s.rideFresh && s.ride == null)
                     Text("Server nevrátil aktívnu jazdu. Výsledok pôvodného príkazu tým nie je potvrdený.", style = TaxidoType.supporting)
                 if (!pinnedActions && ride != null) RideActions(s, onPrepare, onNavigation)
@@ -61,6 +64,33 @@ fun ActiveRideScreen(s: DriverState, onPrepare: (DriverOperation) -> Unit, onCon
             }
         }
         s.rideDecision?.let { RideConfirmation(it, s.canConfirmRide(), s.busy, onConfirm, onCancel) }
+    }
+}
+
+@Composable
+fun RideSharingPanel(s: DriverState, service: ShiftState, tracking: RideTrackingState, pending: Boolean,
+    permission: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
+    TaxidoSurface(Modifier.fillMaxWidth().testTag("ride-sharing")) {
+        RideHeading("Zdieľanie polohy počas jazdy", small = true)
+        Text("Po zapnutí zdieľate polohu so zákazníkom tejto jazdy. ONLINE ani prijatie ponuky zdieľanie nezapína.", style = TaxidoType.supporting)
+        val running = tracking.active || service.active
+        Text(when {
+            pending || service.status == ShiftStatus.STARTING -> "Overujeme jazdu a spúšťame zdieľanie."
+            !permission -> "Chýba oprávnenie na polohu. Povoľte ho a potom znovu stlačte Zdieľať."
+            service.status == ShiftStatus.NETWORK || tracking.status == LocationStatus.NETWORK -> "Zdieľanie je prerušené pripojením alebo obnovou session."
+            tracking.status in setOf(LocationStatus.DISABLED, LocationStatus.UNAVAILABLE, LocationStatus.DENIED) -> "GPS nie je dostupné; poloha sa nezdieľa."
+            !running -> service.reason ?: "Zdieľanie je vypnuté."
+            tracking.receipt == null -> "Poloha zatiaľ nie je potvrdená serverom. Čakáme na použiteľnú GPS vzorku."
+            else -> "Zdieľanie je zapnuté."
+        }, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = TaxidoType.supporting)
+        tracking.receipt?.let {
+            Text("Server prijal polohu: ${rideTime(it.receivedAt)} · platnosť do ${rideTime(it.expiresAt)}", style = TaxidoType.supporting)
+        }
+        if (running || pending) TaxidoButton("Zastaviť zdieľanie", onStop,
+            variant = TaxidoButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth().testTag("ride-sharing-stop"))
+        else TaxidoButton("Zdieľať polohu počas jazdy", onStart, enabled = s.canPrepareRide(),
+            modifier = Modifier.fillMaxWidth().testTag("ride-sharing-start"))
+        Text("Po zastavení môže posledná poloha zostať dostupná do pôvodnej expirácie. Dokončenie jazdy zdieľanie ukončí.", style = TaxidoType.supporting)
     }
 }
 

@@ -2,9 +2,14 @@ package eu.taxido.mobile
 
 import android.Manifest
 import android.app.NotificationManager
-import android.content.Intent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
+import eu.taxido.mobile.feature.ride.RideSharingPanel
+import eu.taxido.mobile.feature.ride.ActiveRide
+import eu.taxido.mobile.feature.ride.RideStatus
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.app.*
@@ -26,7 +31,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** Real Android HTTP adapter + existing FGS; only the GPS source and explicit consent action are test-injected. */
+/** Real Android HTTP adapter + existing FGS; only the GPS source is test-injected; sharing uses the Compose button and real Activity launcher. */
 class LiveRideTrackingDeviceTest {
     @get:Rule(order = 0) val privacy = RidePrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
@@ -100,19 +105,43 @@ class LiveRideTrackingDeviceTest {
             shift = enabled
             main {
                 val disabled = DriverShift(repo, source, clock, commands, scope)
-                disabled.configureUi(DriverState(), true, true, false); assertFalse(disabled.requestRideStart(true, true)); disabled.close()
+                disabled.configureUi(DriverState(), true, true, false); assertFalse(disabled.requestRideStart(true, true, UUID.fromString(booking.getString("bookingId")))); disabled.close()
                 enabled.configureUi(DriverState(), true, true, false)
                 val app = context.applicationContext as TaxidoApplication; app.currentShift?.close()
                 TaxidoApplication::class.java.getDeclaredField("currentShift").apply { isAccessible = true }.set(app, enabled)
             }
-            suspend fun start() = main {
-                enabled.configureUi(DriverState(), true, true, false)
-                assertTrue(enabled.requestRideStart(true, true))
-                compose.activity.startForegroundService(Intent(compose.activity, DriverLocationService::class.java).setAction("eu.taxido.mobile.SHIFT_START"))
+            suspend fun webCheckpoint(stage: String) {
+                if (InstrumentationRegistry.getArguments().getString("i26WebGate") != "yes") return
+                File(context.noBackupFilesDir, "i26-web-stage.json").writeText(JSONObject(mapOf(
+                    "stage" to stage, "bookingId" to booking.getString("bookingId"))).toString())
+                val resume = File(context.noBackupFilesDir, "i26-web-continue-$stage")
+                withTimeout(90_000) { while (!resume.isFile) delay(100) }
+                resume.delete()
             }
+            suspend fun start() {
+                val result = CompletableDeferred<Boolean>()
+                val displayedBooking = UUID.fromString(booking.getString("bookingId"))
+                main {
+                    val display = DriverState(section = DriverSection.ACTIVE, profile = repo.profile(), fresh = true, rideFresh = true,
+                        ride = ActiveRide(displayedBooking, RideStatus.ASSIGNED, null, null, driver,
+                            UUID.fromString(booking.getString("vehicleId")), emptyList()))
+                    enabled.configureUi(display, true, true, false)
+                    compose.activity.setContent { TaxidoDesignTheme {
+                        val service by enabled.state.collectAsState()
+                        val tracking by enabled.location.rideState.collectAsState()
+                        RideSharingPanel(display, service, tracking, false, true, {
+                            scope.launch { result.complete(DriverLocationService.startRide(compose.activity, enabled, displayedBooking)) }
+                        }, { enabled.stop() })
+                    } }
+                }
+                compose.onNodeWithTag("ride-sharing-start").performClick()
+                assertTrue(withTimeout(15_000) { result.await() })
+            }
+            webCheckpoint("before")
             start(); waitFor { listeners == 1 }; assertEquals(0, sent)
+            val fgsStarted = clock.elapsedNanos()
             control("reset-budget"); emit(); waitFor { enabled.location.counters.acceptedUploads == 1L }
-            control("point"); control("duplicate-order-limit")
+            control("point"); control("duplicate-order-limit"); webCheckpoint("first")
             repo.rideCommand(intent(DriverOperation.ARRIVE)); main { enabled.observeActive(repo.profile(), repo.trackingActive(driver)) }
             val notifications = context.getSystemService(NotificationManager::class.java)
             val promotion = notifications.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.postTime
@@ -126,7 +155,7 @@ class LiveRideTrackingDeviceTest {
             waitFor { auth.state.value.revision > revision && enabled.state.value.status == ShiftStatus.RUNNING && listeners == 1 }
             assertEquals(promotion, notifications.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.postTime)
             main { events.emit(LocationEvent.Sample(old)) }; delay(100); assertEquals(before, sent)
-            emit(1); waitFor { enabled.location.counters.acceptedUploads == 2L }; control("point")
+            emit(1); waitFor { enabled.location.counters.acceptedUploads == 2L }; control("point"); webCheckpoint("second")
             privacy.stage = "i26-real-start-lost-put"
             repo.rideCommand(intent(DriverOperation.START)); main { enabled.observeActive(repo.profile(), repo.trackingActive(driver)) }
             control("lose-put"); delay(15_100); emit(2)
@@ -137,9 +166,13 @@ class LiveRideTrackingDeviceTest {
             delay(10_200); emit(3); delay(300); assertEquals(lostSent, sent) // Recovery read discards this measurement.
             emit(3); waitFor { enabled.location.counters.acceptedUploads == 3L }; control("point")
             privacy.stage = "i26-stop-complete-next-booking"
+            val fgsNanos = clock.elapsedNanos() - fgsStarted
             main { enabled.stop() }; waitFor { listeners == 0 && notifications.activeNotifications.none { it.id == DriverLocationService.NOTIFICATION } }
             control("point") // Local STOP leaves the last point available until original expiry.
-            repo.complete(intent(DriverOperation.COMPLETE)); control("terminal")
+            val stoppedSent = sent
+            webCheckpoint("stopped")
+            assertEquals(stoppedSent, sent)
+            repo.complete(intent(DriverOperation.COMPLETE)); control("terminal"); webCheckpoint("completed")
             booking = control("book"); repo.accept(intent(DriverOperation.ACCEPT)); control("no-point")
             assertEquals(0, listeners); start(); waitFor { listeners == 1 }
             val previous = sent; main { events.emit(LocationEvent.Sample(old)) }; delay(100); assertEquals(previous, sent)
@@ -162,7 +195,7 @@ class LiveRideTrackingDeviceTest {
                 "networkFailures" to enabled.location.counters.networkFailures, "backoffs" to enabled.location.counters.backoffs,
                 "httpRequests" to enabled.location.counters.httpRequests, "sourceActivations" to enabled.location.counters.activations,
                 "sourceDeactivations" to enabled.location.counters.deactivations, "maxListeners" to maxListeners,
-                "maxFlights" to maxFlights, "existingFgsRefreshContinuity" to true, "server" to server)).toString())
+                "maxFlights" to maxFlights, "firstFgsNanos" to fgsNanos, "sourceActiveNanos" to enabled.location.counters.activeNanos, "existingFgsRefreshContinuity" to true, "server" to server)).toString())
         } finally { main { shift?.close(); scope.cancel() } }
     }
 }
