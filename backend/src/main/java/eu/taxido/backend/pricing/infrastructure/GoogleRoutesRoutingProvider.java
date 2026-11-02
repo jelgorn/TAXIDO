@@ -60,6 +60,10 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 }).build();
     }
     public VerifiedRoute route(RouteRequest request) {
+        return route(request,false);
+    }
+    @Override public VerifiedRoute publicRoute(RouteRequest request) {return route(request,true);}
+    private VerifiedRoute route(RouteRequest request,boolean anonymous) {
         if(request==null) throw invalid();
         var points=request.orderedPoints();var cells=points.stream().map(coverage::resolve).toList();
         if(!permits.tryAcquire()) throw limited("ROUTING_BUSY");
@@ -68,7 +72,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                     "intermediates",request.stops().stream().map(this::waypoint).toList(),"travelMode","DRIVE",
                     "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
-                budget();
+                budget(anonymous);
                 HttpResponse<byte[]> response;
                 try {response=send(body);}
                 catch(Retryable failure) {
@@ -163,9 +167,9 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         var value=raw.setScale(3,RoundingMode.HALF_UP).stripTrailingZeros();if(value.signum()<=0) throw invalid();
         return value.scale()<0?value.setScale(0):value;
     }
-    private synchronized void budget() {
+    private synchronized void budget(boolean anonymous) {
         long now=System.nanoTime();if(now-windowStart>=TimeUnit.MINUTES.toNanos(1)) {windowStart=now;attempts=0;}
-        if(attempts>=settings.requestsPerMinute() || !sharedBudget.acquire(true)) throw limited("ROUTING_RATE_LIMITED");attempts++;
+        if(attempts>=settings.requestsPerMinute() || !sharedBudget.acquire(!anonymous)) throw limited("ROUTING_RATE_LIMITED");attempts++;
     }
     private void pause() {
         try {Thread.sleep(50);} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw unavailable("ROUTING_UNAVAILABLE");}

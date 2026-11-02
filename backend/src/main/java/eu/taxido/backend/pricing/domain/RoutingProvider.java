@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 public interface RoutingProvider {
     VerifiedRoute route(RouteRequest request);
+    default VerifiedRoute publicRoute(RouteRequest request) {return route(request);}
     /** Metrics and geography must be resolved by the trusted adapter, never copied from client hints. */
     record VerifiedRoute(RouteRequest request,BigDecimal distanceMeters,BigDecimal durationSeconds,
                          String pickupRegionCode,String pickupMunicipalityCode,String dropoffMunicipalityCode,String provider) {

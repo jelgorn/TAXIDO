@@ -134,6 +134,16 @@ class DispatchAcceptanceIntegrationTest {
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
 
+    @Test void publicCandidateDisappearsAfterCapacityReservation() throws Exception {
+        migration.update("INSERT INTO taxido.driver_current_location VALUES (?,48.1,17.1,10,?,?)",driverId,
+                java.sql.Timestamp.from(clock.now),java.sql.Timestamp.from(clock.now));
+        var discovery=new eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository(runtime);
+        var policy=new eu.taxido.backend.drivers.application.DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5));
+        assertThat(discovery.publicCandidate(48.1,17.1,"ECONOMY",clock.now,policy,20000)).isTrue();
+        assertThat(accept(offer().offerId(),driver).statusCode()).isEqualTo(200);
+        assertThat(discovery.publicCandidate(48.1,17.1,"ECONOMY",clock.now,policy,20000)).isFalse();
+    }
+
     @Test void isolatedPresenceHttpLifecycleUsesOwnLoginAndTrustedDispatchBoundary() throws Exception {
         var candidate=seed("presence@example.test","CUSTOMER",passwords.encode(PASSWORD));
         var created=post("/api/v1/admin/drivers",Map.of("accountId",candidate.id()),admin,null);

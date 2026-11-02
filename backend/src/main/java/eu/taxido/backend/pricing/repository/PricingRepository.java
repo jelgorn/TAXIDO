@@ -28,6 +28,11 @@ public class PricingRepository {
                 ORDER BY CASE WHEN region_code IS NULL THEN 1 ELSE 0 END LIMIT 1 FOR SHARE
                 """,this::mapTariff,category,region,ts(now),ts(now)).stream().findFirst();
     }
+    /** Local to the short public transaction; compatible SHARE locks never block quote readers. */
+    public void boundPublicReads() {
+        jdbc.execute("SET LOCAL lock_timeout='100ms'");
+        jdbc.execute("SET LOCAL statement_timeout='500ms'");
+    }
     public void insertTariff(TariffVersion t,UUID actor,Instant now) {
         jdbc.update("""
                 INSERT INTO taxido.pricing_tariff_version(id,version_number,region_code,service_type,vehicle_category,currency,

@@ -94,7 +94,9 @@ import static org.mockito.Mockito.doAnswer;
 @Testcontainers
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
+        "taxido.pricing.public.enabled=true","taxido.pricing.public.verified-instance-count=1",
+        "taxido.pricing.public.client-requests-per-minute=10"})
 @Import(PricingIntegrationTest.Configuration.class)
 class PricingIntegrationTest {
     private static final String PASSWORD="Pricing-integration-password";
@@ -124,6 +126,7 @@ class PricingIntegrationTest {
     @Autowired private RefreshSessionService refresh;
     @Autowired private TariffService tariffs;
     @Autowired private QuoteService quotes;
+    @Autowired private eu.taxido.backend.pricing.application.PublicRideOptionsService publicOptions;
     @Autowired private ObjectMapper mapper;
     @Autowired private WebCookiePolicy cookiePolicy;
     @Autowired private TestRouting routing;
@@ -145,6 +148,86 @@ class PricingIntegrationTest {
         install(admin);tariff=tariffs.activate(tariffs.createDraft(draft(1,null,"ECONOMY","1","1.5","6","23")).id());
     }
     @AfterEach void clearActor() {SecurityContextHolder.clearContext();}
+
+    @Test void anonymousPricesAllCategoriesWithSnapshotParityAndNoBusinessWrites() throws Exception {
+        for(String category:List.of("BUSINESS","FIRST_CLASS","XX7"))
+            tariffs.activate(tariffs.createDraft(draft(1,null,category,"2","3","6","23")).id());
+        var publicBody=new LinkedHashMap<>(body());publicBody.remove("serviceType");publicBody.remove("vehicleCategory");
+        int bookings=runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class);
+        var result=request("POST","/api/v1/public/ride-options",publicBody,null,null,new LinkedHashMap<>());
+        assertThat(result.statusCode()).isEqualTo(200);assertThat(result.headers().firstValue("cache-control")).contains("no-store");
+        assertThat(result.headers().allValues("set-cookie")).isEmpty();assertThat(routing.calls.get()).isEqualTo(1);assertThat(routing.sawTransaction).isFalse();
+        assertThat(count()).isZero();assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class)).isEqualTo(bookings);
+        var response=tree(result);assertThat(response.get("categories").size()).isEqualTo(4);assertThat(response.get("acceptanceGuaranteed").asBoolean()).isFalse();
+        assertThat(result.body()).doesNotContain("tariff","quoteId","driverId","vehicleId","fleetId","latitude","longitude","provider");
+        for(var option:response.get("categories")) {
+            var quoteBody=new LinkedHashMap<>(body());quoteBody.put("vehicleCategory",option.get("category").asString());
+            var quote=tree(post(quoteBody,customer));
+            assertThat(option.get("grossTotal").asDecimal()).isEqualByComparingTo(quote.get("breakdown").get("grossTotal").asDecimal());
+            assertThat(option.get("availability").asString()).isEqualTo("SERVICE_NOT_READY");
+        }
+    }
+
+    @Test void publicRegionalSelectionAndUnpricedCategoriesUseAuthoritativeTariffs() throws Exception {
+        tariffs.activate(tariffs.createDraft(draft(1,"TEST_REGION","ECONOMY","2","3","6","23")).id());
+        var publicBody=new LinkedHashMap<>(body());publicBody.remove("serviceType");publicBody.remove("vehicleCategory");
+        var result=request("POST","/api/v1/public/ride-options",publicBody,null,null,new LinkedHashMap<>());
+        assertThat(result.statusCode()).isEqualTo(200);var options=tree(result).get("categories");
+        assertThat(options.get(0).get("grossTotal").asDecimal()).isEqualByComparingTo("30.37");
+        for(int i=1;i<4;i++) {assertThat(options.get(i).get("grossTotal").isNull()).isTrue();assertThat(options.get(i).get("availability").asString()).isEqualTo("UNPRICED");}
+        assertThat(count()).isZero();
+    }
+    @Test void laterAuthenticatedQuoteRecalculatesAfterTariffChange() throws Exception {
+        var estimate=publicOptions.estimate(route());assertThat(count()).isZero();
+        tariffs.retire(tariff.id());tariffs.activate(tariffs.createDraft(draft(2,null,"ECONOMY","2","3","6","23")).id());
+        install(customer);var quote=quotes.create(route(),"TAXI","ECONOMY");
+        assertThat(estimate.categories().getFirst().grossTotal()).isEqualByComparingTo("15.19");
+        assertThat(quote.breakdown().grossTotal()).isEqualByComparingTo("30.37");
+    }
+
+    @Test void publicCredentialsAreRejectedAndProtectedPathsRemainProtected() throws Exception {
+        for(var cookies:List.of(Map.of("arbitrary","cookie")))
+            assertThat(request("POST","/api/v1/public/ride-options",body(),null,null,new LinkedHashMap<>(cookies)).statusCode()).isEqualTo(400);
+        assertThat(request("POST","/api/v1/public/ride-options",body(),customer.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(400);
+        assertThat(request("POST",API,body(),null,null,new LinkedHashMap<>()).statusCode()).isIn(401,403);
+        assertThat(request("POST","/api/v1/bookings",Map.of(),null,null,new LinkedHashMap<>()).statusCode()).isIn(401,403);
+        assertThat(request("POST","/api/v1/public/other",Map.of(),null,null,new LinkedHashMap<>()).statusCode()).isIn(401,403);
+        assertThat(routing.calls.get()).isZero();
+    }
+    @Test void publicChunkedMalformedAndUnknownPayloadsFailBeforeRoutingAndInvalidRouteFailsSafely() throws Exception {
+        try(var client=HttpClient.newHttpClient()) {
+            for(String raw:List.of(" ".repeat(4097),"{","{\"tariffId\":1}")) {
+                var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/public/ride-options"))
+                        .header("Content-Type","application/json").timeout(Duration.ofSeconds(10))
+                        .POST(HttpRequest.BodyPublishers.ofInputStream(()->new java.io.ByteArrayInputStream(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)))).build();
+                var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+                assertThat(response.statusCode()).isEqualTo(raw.length()>4096?413:400);
+                assertThat(response.headers().firstValue("cache-control")).contains("no-store");
+            }
+        }
+        assertThat(routing.calls.get()).isZero();routing.mode="INVALID";
+        var publicBody=new LinkedHashMap<>(body());publicBody.remove("serviceType");publicBody.remove("vehicleCategory");
+        var response=request("POST","/api/v1/public/ride-options",publicBody,null,null,new LinkedHashMap<>());
+        assertThat(response.statusCode()).isEqualTo(503);assertThat(tree(response).get("code").asString()).isEqualTo("ESTIMATE_UNAVAILABLE");assertThat(count()).isZero();
+    }
+
+    @Test void publicRoutingCannotJoinCallerTransaction() {
+        assertThatThrownBy(()->transactions.execute(status->{publicOptions.estimate(route());return null;}))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThat(routing.calls.get()).isZero();
+    }
+    @Test void publicTariffLocksShareWithQuotesAndFailQuicklyBehindWriters() throws Exception {
+        try(var connection=observerConnection()) {
+            connection.setAutoCommit(false);var observer=observer(connection);
+            observer.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR SHARE",UUID.class,tariff.id());
+            assertThat(publicOptions.estimate(route()).categories().getFirst().grossTotal()).isEqualByComparingTo("15.19");
+            install(customer);assertThat(quotes.create(route(),"TAXI","ECONOMY").breakdown().grossTotal()).isEqualByComparingTo("15.19");
+            connection.rollback();
+            observer.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR UPDATE",UUID.class,tariff.id());
+            long start=System.nanoTime();assertThatThrownBy(()->publicOptions.estimate(route())).isInstanceOf(DataAccessException.class);
+            assertThat(Duration.ofNanos(System.nanoTime()-start)).isLessThan(Duration.ofSeconds(2));connection.rollback();
+        }
+    }
 
     @Test void customerCreatesAuthoritativeImmutableSnapshotAndReadsSameQuote() throws Exception {
         var response=post(body(),customer);assertThat(response.statusCode()).isEqualTo(201);var q=tree(response);

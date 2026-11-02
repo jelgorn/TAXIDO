@@ -66,6 +66,17 @@ class GoogleRoutesRoutingTest {
             assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class).satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_RATE_LIMITED"));
         }
     }
+    @Test void anonymousRetriesCannotConsumeAuthenticatedPricingReserve() throws Exception {
+        var budget=new eu.taxido.backend.pricing.application.GoogleCallBudget(3,1);
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,60,4),coverage(),mapper,budget)) {
+            mock.mode="HTTP503";
+            assertThatThrownBy(()->provider.publicRoute(request())).isInstanceOf(PricingException.class);
+            assertThat(mock.calls.get()).isEqualTo(2);
+            assertThatThrownBy(()->provider.publicRoute(request())).isInstanceOf(PricingException.class);
+            assertThat(mock.calls.get()).isEqualTo(2);
+            mock.mode="OK";assertThat(provider.route(request()).validFor(request())).isTrue();assertThat(mock.calls.get()).isEqualTo(3);
+        }
+    }
     @ParameterizedTest @ValueSource(strings={"HTTP429","HTTP403","HTTP400","REDIRECT","HTTP503"})
     void onlyTransientServerErrorsRetry(String mode) throws Exception {
         try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,60,4),coverage(),mapper)) {

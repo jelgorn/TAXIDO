@@ -99,6 +99,12 @@ taxido:
       poll-delay: ${TAXIDO_BOOKING_EXPIRATION_POLL_DELAY:PT30S}
   pricing:
     quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
+    public:
+      enabled: ${TAXIDO_PUBLIC_ESTIMATES_ENABLED:false}
+      verified-instance-count: ${TAXIDO_PUBLIC_ESTIMATES_VERIFIED_INSTANCE_COUNT:0}
+      requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_REQUESTS_PER_MINUTE:10}
+      client-requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_CLIENT_REQUESTS_PER_MINUTE:3}
+      max-concurrent: ${TAXIDO_PUBLIC_ESTIMATES_MAX_CONCURRENT:1}
     routing:
       provider: ${TAXIDO_ROUTING_PROVIDER:DISABLED}
     google-routes:

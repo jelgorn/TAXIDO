@@ -37,4 +37,17 @@ public class DispatchDiscoveryRepository {
                 +"NOT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation r WHERE r.driver_id=c.driver_id AND r.status='ACTIVE') "
                 +"AND NOT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation r WHERE r.vehicle_id=c.vehicle_id AND r.status='ACTIVE') ";
     }
+    /** Booking-free existence projection: same eligibility, capacity, GPS and aerial-radius predicates. */
+    public boolean publicCandidate(double lat,double lng,String category,java.time.Instant now,
+            eu.taxido.backend.drivers.application.DriverLocationPolicy policy,int radius) {
+        String sql="SELECT EXISTS (SELECT 1 FROM ("+availableRelationSql()+") c JOIN ("
+                +DriverLocationDiscovery.freshRelationSql()+") l ON l.driver_id=c.driver_id WHERE "
+                +"6371000*2*asin(sqrt(least(1.0,greatest(0.0,power(sin(radians(l.latitude-?)/2),2)"
+                +"+cos(radians(?))*cos(radians(l.latitude))*power(sin(radians(l.longitude-?)/2),2)))))<=?+l.accuracy_meters)";
+        var cutoff=java.sql.Timestamp.from(now.minus(policy.freshness()));
+        Object[] args={category,cutoff,cutoff,java.sql.Timestamp.from(now),java.sql.Timestamp.from(now.plus(policy.futureSkew())),
+                policy.maxAccuracyMeters(),lat,lat,lng,radius};
+        return Boolean.TRUE.equals(jdbc.query(connection->{var statement=connection.prepareStatement(sql);statement.setQueryTimeout(1);
+            for(int i=0;i<args.length;i++) statement.setObject(i+1,args[i]);return statement;},rs->rs.next() && rs.getBoolean(1)));
+    }
 }

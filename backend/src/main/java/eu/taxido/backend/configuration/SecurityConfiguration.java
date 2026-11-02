@@ -25,6 +25,27 @@ import org.springframework.security.web.context.NullSecurityContextRepository;
 class SecurityConfiguration {
 
     @Bean
+    @Order(0)
+    SecurityFilterChain publicRideOptions(HttpSecurity http,
+            eu.taxido.backend.pricing.application.PublicEstimateAdmission admission,
+            tools.jackson.databind.ObjectMapper mapper,org.springframework.core.env.Environment environment) throws Exception {
+        if(environment.getProperty("taxido.pricing.public.enabled",Boolean.class,false)
+                && (!"none".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","none"))
+                || environment.getProperty("taxido.google.pricing-reserve",Integer.class,20)<1))
+            throw new IllegalArgumentException("Public estimates require direct peer addressing and an authenticated pricing reserve");
+        return http.securityMatcher(request -> eu.taxido.backend.pricing.api.PublicRideOptionsFilter.PATH.equals(request.getServletPath()))
+                .authorizeHttpRequests(authorize -> authorize.requestMatchers(HttpMethod.POST,
+                        eu.taxido.backend.pricing.api.PublicRideOptionsFilter.PATH).permitAll().anyRequest().denyAll())
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable).httpBasic(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable)
+                .addFilterBefore(new eu.taxido.backend.pricing.api.PublicRideOptionsFilter(admission,mapper),CsrfFilter.class)
+                .build();
+    }
+
+    @Bean
     @Order(1)
     SecurityFilterChain webSecurity(HttpSecurity http, IdentityRepository identities,
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies,

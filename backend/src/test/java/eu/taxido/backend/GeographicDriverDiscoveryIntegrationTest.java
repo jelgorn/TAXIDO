@@ -77,6 +77,23 @@ class GeographicDriverDiscoveryIntegrationTest {
         owner.update("UPDATE taxido.driver_profile SET online=false WHERE id=?",id(4));
         owner.update("DELETE FROM taxido.identity_account_role WHERE account_id=md5('account5')::uuid");
         assertThat(geo.nearest(pickup(48.123456,17.123456),5000,List.of())).isEmpty();
+        assertThat(publicCandidate()).isFalse();
+    }
+    boolean publicCandidate() {return new eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository(runtime)
+            .publicCandidate(48.123456,17.123456,"ECONOMY",clock.instant(),LOCATION,20000);}
+    @Test void publicAggregateUsesNoBookingAndRejectsStaleOrUnavailableVehicles() {
+        assertThat(publicCandidate()).isTrue();
+        owner.update("UPDATE taxido.vehicle SET active=false");assertThat(publicCandidate()).isFalse();
+        owner.update("UPDATE taxido.vehicle SET active=true");assertThat(publicCandidate()).isTrue();
+        clock.now=NOW.plusSeconds(30);assertThat(publicCandidate()).isFalse();
+    }
+    @Test void publicAggregateRejectsFleetMismatchAndInactiveFleet() {
+        owner.execute("DELETE FROM taxido.driver_current_location");insertLocation(1,48.123456,17.123456,10,NOW);
+        UUID fleet=UUID.randomUUID();owner.update("INSERT INTO taxido.fleet VALUES (?,'Synthetic',true,?,?)",fleet,Timestamp.from(NOW),Timestamp.from(NOW));
+        owner.update("INSERT INTO taxido.fleet_driver_affiliation(id,fleet_id,driver_id,started_by,started_at) VALUES (?,?,?,?,?)",UUID.randomUUID(),fleet,id(1),ADMIN,Timestamp.from(NOW));
+        assertThat(publicCandidate()).isFalse();
+        owner.update("INSERT INTO taxido.fleet_vehicle_affiliation(id,fleet_id,vehicle_id,started_by,started_at) VALUES (?,?,md5('vehicle1')::uuid,?,?)",UUID.randomUUID(),fleet,ADMIN,Timestamp.from(NOW));
+        assertThat(publicCandidate()).isTrue();owner.update("UPDATE taxido.fleet SET active=false WHERE id=?",fleet);assertThat(publicCandidate()).isFalse();
     }
     @Test void expirationWhileSqlRunsIsFilteredAfterQuery() {
         var slowClock=new Clock() {
