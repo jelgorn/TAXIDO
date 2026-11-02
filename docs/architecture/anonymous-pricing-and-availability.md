@@ -1,6 +1,6 @@
 # Anonymous pricing and availability
 
-Status: WEB-NEXT-03B1-A backend implementation, disabled by default. The original pre-implementation audit below is retained as historical context; the implementation contract and verification record follow it. Frontend work and deployment are excluded.
+Status: WEB-NEXT-03B1-C configurable price validity and real Next/Spring/PostgreSQL verification; the public feature remains disabled by default. Earlier audit/checkpoint evidence is retained below; the current TTL policy and C verification supersede the earlier five-second limit. Deployment remains excluded.
 
 ## Checkpoint and audited boundaries
 
@@ -86,7 +86,7 @@ Security chain order 0 matches this exact servlet path, before unchanged cookie 
 
 `estimate` uses Propagation.NEVER: routing and availability orchestration cannot inherit a caller transaction. Routing runs once outside transactions. Tariffs use the existing activeTariff regional-before-global EUR/TAXI selector and FOR SHARE locks in one writable REPEATABLE_READ transaction, bounded by a two-second transaction timeout, 100 ms local lock timeout and 500 ms statement timeout. SHARE locks are compatible with authenticated quote tariff reads; public requests never lock customer accounts, quotes or bookings. Writers may briefly wait on these bounded reads. A retirement race may fail closed with PRICING_UNAVAILABLE (including PostgreSQL serialization failure); no retry holds pricing locks or repeats routing.
 
-The response expires at the earliest selected tariff expiry or calculatedAt + five seconds, and is discarded if already expired after availability checks. The timestamp is the pricing snapshot time after routing. There is no price guarantee: an authenticated quote recalculates against its own later tariff snapshot. Equal deterministic route and tariff snapshots yield exactly equal central-calculator prices; tariff retirement/replacement can legitimately change a later quote. Booking still requires the authenticated owned quote and existing reconfirmation flow.
+The response expires at the earliest selected tariff expiry or calculatedAt + configured public TTL. `taxido.pricing.public.ttl` / `TAXIDO_PUBLIC_ESTIMATES_TTL` defaults to `PT90S`; it must be positive, use microsecond precision and be at most `PT120S`, otherwise application startup fails. A response already expired after availability checks is discarded. The timestamp is the pricing snapshot time after routing. TTL bounds only the estimate, not availability, reservations or a guaranteed fare: an authenticated quote recalculates against its own later tariff snapshot. Equal deterministic route and tariff snapshots yield exactly equal central-calculator prices; tariff retirement/replacement can legitimately change a later quote. Booking still requires the authenticated owned quote and existing reconfirmation flow. Authenticated quote TTL and transaction timeouts are unchanged.
 
 ### Availability semantics
 
@@ -178,3 +178,70 @@ Final focused evidence:
 The full verify additionally passed all 30 WebAuthenticationIntegrationTest cases and cross-module quote, booking, identity, lifecycle, runtime-permission and dispatch regressions. Logs/XML remain ignored under `backend/target/public-verify*` and `backend/target/public-final-serial*`; no secrets or route artifacts were committed. `git diff --check` passed for the scoped changes.
 
 Backend verdict: COMPLETE for this disabled-by-default checkpoint. NOT RUN: real Google paid-provider smoke, production topology/proxy/quota verification, deployment, frontend/browser/HTTPS and mobile application suites. The latter are outside this backend checkpoint. Single-instance admission and absent worker-health evidence remain explicit operational limitations; enabling production or positive live availability requires separate evidence. Do not advance to WEB-NEXT-03B1-B automatically.
+
+## WEB-NEXT-03B1-C — price lifetime and real E2E (2026-11-02)
+
+Baseline: `f73652e56e724c25fbc41278517fff62483e43d6` on dev. This checkpoint replaces the five-second price policy from A/B. No login-handoff implementation, booking, payment, new monitoring, infrastructure service, dependency or migration is added.
+
+### Current lifetime and availability contract
+
+Public TTL is server-controlled: `min(calculatedAt + taxido.pricing.public.ttl, every selected tariff.validUntil)`, default 90 seconds, hard maximum 120 seconds. Even a two-second remaining tariff validity shortens the whole four-category response. No client TTL hint is accepted. Response JSON fields and availability states remain unchanged. The frontend runtime validator accepts a positive server-issued lifetime up to 120 seconds; it does not assume the default. The existing RideEstimates deadline already uses the minimum of absolute expiresAt and the server-issued interval, with action-time freshness checks, timer expiry and request/scope invalidation. Unit coverage includes 2, 90 and 120 seconds and rejection above the maximum.
+
+Price validity is **not** a driver-availability TTL. Dispatch still returns only a transient observation; disabled gates yield SERVICE_NOT_READY, eligible candidates without trustworthy worker health remain AVAILABILITY_UNKNOWN, and CANDIDATE_DETECTED remains reserved and never emitted by the current backend. No health proof, capacity reservation or availability cache is added. Each real-mode card explicitly prefixes availability with “Pri výpočte”; the adjacent copy says the validity period applies only to price. A historical observation must not be presented as current readiness for 90 seconds. No price, ETA or availability is synthesized, and expiry never invokes routing, authenticated quoting or booking. Refresh remains manual; any future binding quote must be recalculated and price changes reconfirmed.
+
+### Actual live fixture, isolation and proxy boundary
+
+`NextAuthBrowserFixture` gains explicit test-only `TAXIDO_NEXT_PUBLIC_RIDES=yes` support. Its additional PublicRideOptionsBrowserFixture configuration supplies a deterministic in-process RoutingProvider, a controllable Clock and supported tariff fixtures. The actual Spring controller, security filters, PublicRideOptionsService, PriceCalculator, transaction manager, PricingRepository and PostgreSQL 17.11 execute normally. Global rates 1/2/3/4 EUR net/km, minimum 6 and VAT 23%, plus the authoritative regional ECONOMY rate 1.5, produce gross prices **18.45 / 24.60 / 36.90 / 49.20 EUR** for the verified 10,000 m route. These are isolated test tariffs, not approved production tariffs or client fallback prices.
+
+The fixture creates a fresh disposable PostgreSQL database and migrates V1–V27. Spring uses taxido_app; administrative seeding/controls remain private and test-only. Controls are keyed on loopback 18161, excluded from Next's allowlist and supplied only to the Node test runner through an ACL-protected ready file. They can create a near-expiry tariff, advance the test clock and delay/release a real serialized Spring response. They do not substitute HTTP response bodies or loosen application authorization. Test route calls assert absence of a DB transaction. Supported admission remains active: 10 aggregate requests/minute, test per-peer limit 10, concurrency 1; the suite fits within the budget without resetting or bypassing it.
+
+Live public topology: Chrome → test HTTPS nginx 127.0.0.1:8443 → Next production server 127.0.0.1:3002 → exact `/api/v1/public/ride-options` rewrite → Spring 127.0.0.1:18160 → PostgreSQL 17.11. One scenario also exercises HTTP directly through Next. No Playwright API interception, mock pricing response or paid provider call is used. Browser time is advanced deterministically to verify UI expiry; the Spring test clock advances to verify actual SQL tariff validity/fallback. A delayed-response filter buffers the actual Spring result after the pricing transaction has completed, then releases it after the route is edited.
+
+The public fixture keeps forwarding strategy **none**, as required by the existing public security boundary, and asserts secure cookie configuration for the HTTPS edge. The existing four-test HTTPS authentication regression runs separately with public pricing disabled and its established **framework** forwarding mode. Both gates run the unchanged nginx staging template, validated with nginx -t. This is not proof that public pricing can be enabled in the current framework-forwarding staging configuration: that configuration remains explicitly rejected. No security boundary is weakened to make a test pass.
+
+The runner uses test-only self-signed TLS with IP SAN 127.0.0.1 and a dedicated browser ignoreHTTPSErrors setting. Public CA trust, certificate renewal, deployment firewall/host sizing, edge quota enforcement and approved production topology remain unverified. Public operation remains disabled by default and restricted to a verified single instance; positive dispatch readiness remains blocked on trustworthy worker-health evidence.
+
+### Reproduction and verification
+
+Use existing Node 24.22.1, Java 21, Docker Desktop Linux engine and the local nginx 1.28.3 binary. Run serially against new protected ASCII directories outside the repo:
+
+```powershell
+.\ops\staging\Run-NextHttpsGate.ps1 -ConfirmIsolated -PublicRideOptions `
+  -PrivateDirectory C:/Temp/taxido-public-pricing-c02 -Node <absolute-Node24-path> -Nginx <absolute-nginx-path>
+.\ops\staging\Run-NextHttpsGate.ps1 -ConfirmIsolated `
+  -PrivateDirectory C:/Temp/taxido-public-pricing-auth-c01 -Node <absolute-Node24-path> -Nginx <absolute-nginx-path>
+```
+
+Directory names above identify the executed runs and must be fresh when reproducing. The public switch compiles test fixtures, builds Next with backend mode enabled and rewrite origin 18160, runs playwright.public-rides.config.ts, then closes only its own nginx/Next/Spring/PostgreSQL and removes the credential-ready file. Screenshots, video and traces remain disabled. Protected logs/certificates remain outside Git for local review.
+
+The backend regression command from backend/ is:
+
+```powershell
+.\mvnw.cmd -B -ntp '-DargLine=-Djdk.net.unixdomain.tmpdir=C:/Temp/taxido-public-ttl-java' '-Dtest=PublicRideOptionsServiceTest,PublicDriverAvailabilityTest,PublicRideOptionsFilterTest,PricingIntegrationTest,WebAuthenticationIntegrationTest,RefreshSessionIntegrationTest,BookingCreationIntegrationTest,ModuleBoundaryTest' test
+```
+
+The private ASCII Java temporary directory avoids the previously documented Windows NIO path issue; no global JVM setting changes.
+
+Final C verification:
+
+| Gate | Result | Evidence boundary |
+| --- | --- | --- |
+| Public live browser gate, public-pricing-c02 | **6/6 PASS** | Actual HTTPS/nginx/Next/Spring/PostgreSQL 17.11; also HTTP Next and direct Spring security negatives; deterministic routing and clock, no intercepted API responses |
+| Original HTTPS auth gate, public-pricing-auth-c01 | **4/4 PASS** | Actual nginx/Next/Spring/PostgreSQL; Secure cookies, refresh, logout, CSRF/origin/forwarding protections; pricing disabled |
+| nginx syntax validation | **PASS in both gates** | Rendered existing template, nginx 1.28.3 |
+| Backend focused Maven command above | **249/249 PASS**, 0 failures/errors/skips | 200 real Spring HTTP/PostgreSQL integration cases; 49 unit/mock/source checks |
+| Frontend unit tests | **42/42 PASS** | Node 24.22.1; `npm test` |
+| Frontend typecheck / lint | **PASS** | `npm run typecheck`, `npm run lint` |
+| Backend-mode and preview Next production builds | **PASS** | Real-gate origin 18160, contract-fixture origin 8081; no persisted environment changes |
+| Contract browser regressions | **40/40 PASS** | Mock API/provider and loopback HTTP fixture; not real Spring/PostgreSQL |
+| Preview browser regressions | **8/8 PASS** | Existing design, navigation, geometry and accessibility; no Spring |
+
+The 200 real backend integration cases are PricingIntegrationTest (90), BookingCreationIntegrationTest (49), WebAuthenticationIntegrationTest (30) and RefreshSessionIntegrationTest (31). The remaining backend checks are PublicRideOptionsServiceTest (6), PublicDriverAvailabilityTest (2), PublicRideOptionsFilterTest (27) and ModuleBoundaryTest (14). The live browser gates are additional runs, not part of that 249 count. The initial public live run c01 also passed 6/6; c02 reran the final snapshot copy/accessibility assertion. One initial TypeScript check found a test-fixture header union typing error; it was corrected before the live gates. No production security boundary, hard aggregate/concurrency budget, provider limit or test assertion was relaxed; the fixture explicitly uses the supported per-peer limit of 10.
+
+Public live assertions verify all four actual prices, regional precedence, default 90-second lifetime, no credential headers reaching Spring despite browser cookies, no Set-Cookie on estimates, no private fields, and no new quote/booking/offer/capacity/customer/account records from estimates. Malformed JSON, forbidden tariff hints, unsupported coverage, query parameters, credentials, raw-size/media/method errors and protected Quotes/Bookings are rejected. Browser-clock advancement proves price survives 31 seconds then expires at 90 with no routing call. A real regional tariff expires after two seconds; manual refresh after advancing the server clock selects the valid global tariff and produces its actual different price. A delayed real response cannot restore the edited route. Routing transaction observations remain zero. The fixture's own tariff/account seeding is separate from these no-write assertions.
+
+For the contract browser regressions, build with NEXT_PUBLIC_BACKEND_ENABLED=true and TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081, start Next on 3001, then run `node node_modules/@playwright/test/cli.js test --config=playwright.spring.config.ts --output=../backend/target/public-ttl-contract-final-artifacts`. Stop the server before rebuilding preview mode (NEXT_PUBLIC_BACKEND_ENABLED=false) and running `node node_modules/@playwright/test/cli.js test --config=playwright.config.ts --output=../backend/target/public-ttl-preview-artifacts`. Ordinary gate logs remain ignored under backend/target/public-ttl-*; live credentials/certificates and browser results remain in the protected external directories. All live fixtures closed their own listeners and deleted ready files.
+
+Changed files: PublicRideOptionsService, application.yaml, PublicRideOptionsServiceTest, PricingIntegrationTest, NextAuthBrowserFixture, new PublicRideOptionsBrowserFixture, frontend API adapter, RidePicker, frontend TTL/unit/contract fixtures, new public-rides-live spec/config, Run-NextHttpsGate.ps1, this document and web README. RideEstimates' generic deadline implementation required no code change. Unrelated local instructions, DRV-QA-01, generated next-env.d.ts and web_old changes are preserved and excluded.
+
+**Verdict: COMPLETE for WEB-NEXT-03B1-C.** NOT RUN: full backend verify, separate existing HTTP live-auth/profile suite, mobile suites, paid Google/provider smoke, public PKI and production deployment/topology/quota checks. Production public activation remains blocked on an approved forwarding/client-address boundary, verified single-instance/edge quotas and deployment evidence; positive dispatch availability additionally requires trustworthy worker health. No progress into WEB-NEXT-03B2 or production activation is authorized or performed.

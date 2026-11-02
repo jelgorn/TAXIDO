@@ -29,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Disposable real HTTP auth fixture. No production policy changes or pre-issued sessions. */
 public final class NextAuthBrowserFixture {
     static boolean httpsGate;
+    static boolean publicRides;
     static final AtomicBoolean delayMe=new AtomicBoolean(), loseLogout=new AtomicBoolean();
     static final AtomicInteger delayed=new AtomicInteger(), loginPosts=new AtomicInteger(), refreshPosts=new AtomicInteger(), logoutPosts=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false)
@@ -37,6 +38,13 @@ public final class NextAuthBrowserFixture {
             Filter filter=(request,response,chain)-> {
                 var http=(jakarta.servlet.http.HttpServletRequest)request;
                 String path=http.getRequestURI();
+                boolean pricing=publicRides && path.equals("/api/v1/public/ride-options");
+                if(pricing) {
+                    PublicRideOptionsBrowserFixture.requests.incrementAndGet();
+                    if(http.getHeader("Cookie")!=null || http.getHeader("Authorization")!=null || http.getHeader("X-XSRF-TOKEN")!=null)
+                        PublicRideOptionsBrowserFixture.credentials.incrementAndGet();
+                }
+                boolean holdPrice=pricing && PublicRideOptionsBrowserFixture.delay.compareAndSet(true,false);
                 if(httpsGate && path.endsWith("/csrf")) {
                     var observed=(jakarta.servlet.http.HttpServletResponse)response;
                     observed.setHeader("X-Fixture-Scheme",http.getScheme());
@@ -51,9 +59,10 @@ public final class NextAuthBrowserFixture {
                 }
                 boolean hold=path.endsWith("/me") && delayMe.compareAndSet(true,false);
                 boolean lose=path.endsWith("/logout") && loseLogout.compareAndSet(true,false);
-                if(!hold && !lose) {chain.doFilter(request,response);return;}
+                if(!hold && !lose && !holdPrice) {chain.doFilter(request,response);return;}
                 var buffered=new ContentCachingResponseWrapper((jakarta.servlet.http.HttpServletResponse)response);
                 chain.doFilter(request,buffered);
+                if(holdPrice) PublicRideOptionsBrowserFixture.hold();
                 if(hold) {
                     delayed.incrementAndGet();
                     try {Thread.sleep(2000);} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();}
@@ -72,6 +81,7 @@ public final class NextAuthBrowserFixture {
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_AUTH_FIXTURE"))) throw new IllegalStateException("Explicit fixture mode required");
         httpsGate="yes".equals(System.getenv("TAXIDO_NEXT_AUTH_HTTPS"));
+        publicRides="yes".equals(System.getenv("TAXIDO_NEXT_PUBLIC_RIDES"));
         Path ready=Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
         String appPassword=UUID.randomUUID().toString(), migrationPassword=UUID.randomUUID().toString();
@@ -96,9 +106,15 @@ public final class NextAuthBrowserFixture {
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
-                "--server.forward-headers-strategy="+(httpsGate?"framework":"none"),
+                "--server.forward-headers-strategy="+(httpsGate && !publicRides?"framework":"none"),
+                "--taxido.pricing.public.enabled="+publicRides,"--taxido.pricing.public.verified-instance-count="+(publicRides?1:0),
+                "--taxido.pricing.public.client-requests-per-minute="+(publicRides?10:3),
                 "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false"};
-            Runnable start=()->app[0]=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class).profiles("local","test").run(runtime);
+            Runnable start=()-> {
+                var builder=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class);
+                if(publicRides) builder.sources(PublicRideOptionsBrowserFixture.Configuration.class);
+                app[0]=builder.profiles("local","test").run(runtime);
+            };
             start.run();
             if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");
             var encoder=app[0].getBean(PasswordEncoder.class);
@@ -110,10 +126,16 @@ public final class NextAuthBrowserFixture {
                 sql.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,name.equals("driver")?"DRIVER":"CUSTOMER");
             }
             var mapper=new ObjectMapper();
+            if(publicRides) PublicRideOptionsBrowserFixture.seed(app[0],sql);
             control.createContext("/",exchange-> {
                 if(!controlKey.equals(exchange.getRequestHeaders().getFirst("X-Fixture-Key")) || !exchange.getRequestMethod().equals("POST")) {exchange.sendResponseHeaders(403,-1);exchange.close();return;}
                 try {
                     String action=exchange.getRequestURI().getPath();
+                    if(publicRides && action.startsWith("/pricing-")) {
+                        PublicRideOptionsBrowserFixture.control(action,app[0]);
+                        byte[] body=mapper.writeValueAsBytes(PublicRideOptionsBrowserFixture.state(app[0],sql));
+                        exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
+                    }
                     switch(action) {
                         case "/expire" -> sql.update("UPDATE taxido.identity_session SET created_at=now()-interval '2 hours', expires_at=now()-interval '1 hour' WHERE account_id IN (?,?,?) AND revoked_at IS NULL",accounts.get("one"),accounts.get("two"),accounts.get("driver"));
                         case "/revoke" -> {sql.update("UPDATE taxido.identity_refresh_family SET revoked_at=now() WHERE account_id IN (?,?,?)",accounts.get("one"),accounts.get("two"),accounts.get("driver"));sql.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id IN (?,?,?)",accounts.get("one"),accounts.get("two"),accounts.get("driver"));}
@@ -129,7 +151,7 @@ public final class NextAuthBrowserFixture {
                     exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);
                 } catch(Exception failure) {exchange.sendResponseHeaders(500,-1);} finally {exchange.close();}
             });control.start();
-            Files.writeString(ready,mapper.writeValueAsString(Map.of("password",password,"controlKey",controlKey,"accounts",accounts,"backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",27)));
+            Files.writeString(ready,mapper.writeValueAsString(Map.of("password",password,"controlKey",controlKey,"accounts",accounts,"backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",27,"publicRides",publicRides)));
             System.out.println("NEXT_AUTH_REAL_SPRING_READY");
             stop.await(Duration.ofMinutes(30).toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS);
             if(app[0]!=null) {app[0].close();app[0]=null;}

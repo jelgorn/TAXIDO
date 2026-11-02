@@ -58,7 +58,7 @@ test("PUBLIC explicit request, four server prices, metrics without driver ETA, e
   await expect(handoff(page)).toBeDisabled(); await calculate(page);
   await expect(page.locator(".vehicle-amount")).toHaveText(["11,37 €", "18,62 €", "24,81 €", "16,43 €"]);
   await expect(page.locator(".vehicle-option[aria-pressed=true]")).toHaveCount(0);
-  await expect(page.getByText("Dostupnosť vodiča nie je overená", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pri výpočte: Dostupnosť vodiča nie je overená", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/11,37.*Dostupnosť vodiča nie je overená/);
   await expect(page.locator(".route-recap-meta")).toContainText("4,87 km");
   await expect(page.locator(".route-recap-meta")).toContainText("14,1 min · nie príchod vodiča");
@@ -90,7 +90,7 @@ test("PUBLIC network and invalid responses never fall back; retry is explicit", 
 test("PUBLIC expiry erases prices and selection and requires another explicit calculation", async ({ page }) => {
   const state = await fixture(page); await routeEntry(page); await page.clock.install(); await calculate(page);
   await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click(); await expect(handoff(page)).toBeEnabled();
-  await page.clock.fastForward(10000);
+  await page.clock.fastForward(91_000);
   await expect(page.getByText("Odhad vypršal.", { exact: false })).toBeVisible(); await expect(handoff(page)).toBeDisabled();
   await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná")); expect(state.calls).toBe(1);
 });

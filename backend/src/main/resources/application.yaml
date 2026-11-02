@@ -100,6 +100,7 @@ taxido:
   pricing:
     quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
     public:
+      ttl: ${TAXIDO_PUBLIC_ESTIMATES_TTL:PT90S}
       enabled: ${TAXIDO_PUBLIC_ESTIMATES_ENABLED:false}
       verified-instance-count: ${TAXIDO_PUBLIC_ESTIMATES_VERIFIED_INSTANCE_COUNT:0}
       requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_REQUESTS_PER_MINUTE:10}

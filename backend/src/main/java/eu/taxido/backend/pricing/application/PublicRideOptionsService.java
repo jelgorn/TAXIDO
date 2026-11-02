@@ -3,6 +3,7 @@ package eu.taxido.backend.pricing.application;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
@@ -10,6 +11,7 @@ import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,9 +29,13 @@ public class PublicRideOptionsService {
     private final PublicAvailability availability;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final Duration ttl;
     private final PriceCalculator calculator=new PriceCalculator();
     public PublicRideOptionsService(PricingRepository repository,RoutingProvider routing,PublicAvailability availability,
-            Clock clock,PlatformTransactionManager manager) {
+            Clock clock,PlatformTransactionManager manager,@Value("${taxido.pricing.public.ttl:PT90S}") Duration ttl) {
+        if(ttl==null || ttl.isZero() || ttl.isNegative() || ttl.compareTo(Duration.ofSeconds(120))>0 || ttl.toNanosPart()%1000!=0)
+            throw new IllegalArgumentException("Public estimate TTL must be positive, at most 120 seconds and use microsecond precision");
+        this.ttl=ttl;
         this.repository=repository;this.routing=routing;this.availability=availability;this.clock=clock;
         transactions=new TransactionTemplate(manager);transactions.setTimeout(2);
         transactions.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -43,7 +49,7 @@ public class PublicRideOptionsService {
         if(route==null || !route.validFor(request)) throw unavailable();
         var priced=transactions.execute(status->{
             repository.boundPublicReads();
-            var now=clock.instant();var expires=now.plusSeconds(5);var options=new ArrayList<Option>();
+            var now=clock.instant();var expires=now.plus(ttl);var options=new ArrayList<Option>();
             for(var category:Category.values()) {
                 var tariff=repository.activeTariff(route.pickupRegionCode(),category.name(),now);
                 BigDecimal gross=null;

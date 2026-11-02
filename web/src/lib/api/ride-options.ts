@@ -2,6 +2,7 @@ import { ApiError } from "./client.ts";
 import type { Point, QuoteRequest } from "./contracts.ts";
 
 export const categories = ["ECONOMY", "BUSINESS", "FIRST_CLASS", "XX7"] as const;
+export const MAX_ESTIMATE_TTL_MS = 120_000;
 export type RideCategory = QuoteRequest["vehicleCategory"];
 export type Availability = "UNPRICED" | "SERVICE_NOT_READY" | "NO_NEARBY_DRIVER" | "AVAILABILITY_UNKNOWN" | "CANDIDATE_DETECTED";
 export type RideOption = { category: RideCategory; grossTotal: number | null; currency: "EUR" | null; availability: Availability };
@@ -20,7 +21,7 @@ export function rideOptionsFrom(value: unknown): RideOptions {
   const data = object(value), route = object(data.route);
   if (typeof data.calculatedAt !== "string" || typeof data.expiresAt !== "string" || data.acceptanceGuaranteed !== false
       || !Number.isFinite(Date.parse(data.calculatedAt)) || !Number.isFinite(Date.parse(data.expiresAt))
-      || Date.parse(data.expiresAt) <= Date.parse(data.calculatedAt) || Date.parse(data.expiresAt) - Date.parse(data.calculatedAt) > 5000
+      || Date.parse(data.expiresAt) <= Date.parse(data.calculatedAt) || Date.parse(data.expiresAt) - Date.parse(data.calculatedAt) > MAX_ESTIMATE_TTL_MS
       || !metric(route.distanceMeters, 10_000_000) || !metric(route.durationSeconds, 604800)
       || !Array.isArray(data.categories) || data.categories.length !== 4) throw invalid();
   const options = data.categories.map(value => {
@@ -78,5 +79,5 @@ export function rideOptionsMessage(error: unknown) {
 }
 export const availabilityLabel: Record<Availability, string> = {
   UNPRICED: "Cena nie je dostupná", SERVICE_NOT_READY: "Služba nie je pripravená", NO_NEARBY_DRIVER: "Nenašiel sa vhodný vodič v okolí",
-  AVAILABILITY_UNKNOWN: "Dostupnosť vodiča nie je overená", CANDIDATE_DETECTED: "Zistený vhodný kandidát · prijatie nie je zaručené",
+  AVAILABILITY_UNKNOWN: "Dostupnosť vodiča nie je overená", CANDIDATE_DETECTED: "Zistený vhodný kandidát · aktuálna dostupnosť nie je potvrdená",
 };

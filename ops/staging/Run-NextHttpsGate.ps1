@@ -1,5 +1,6 @@
 param(
     [switch]$ConfirmIsolated,
+    [switch]$PublicRideOptions,
     [Parameter(Mandatory)][string]$PrivateDirectory,
     [Parameter(Mandatory)][string]$Node,
     [Parameter(Mandatory)][string]$Nginx,
@@ -28,7 +29,7 @@ $ready = Join-Path $privatePath 'ready.json'
 $web = Join-Path $repo 'web'
 $backend = Join-Path $repo 'backend'
 $saved = @{}
-$keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN')
+$keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES')
 foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $spring = $null; $next = $null; $nginxStarted = $false
 function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
@@ -41,6 +42,7 @@ function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
 }
 try {
     $env:TAXIDO_NEXT_AUTH_FIXTURE = 'yes'; $env:TAXIDO_NEXT_AUTH_HTTPS = 'yes'
+    $env:TAXIDO_NEXT_PUBLIC_RIDES = if ($PublicRideOptions) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_AUTH_READY = $ready; $env:TAXIDO_NEXT_AUTH_PRIVATE = $privatePath
     & $OpenSsl req -x509 -newkey rsa:2048 -nodes -keyout (Join-Path $privatePath 'key.pem') -out (Join-Path $privatePath 'cert.pem') -days 2 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' 2> (Join-Path $privatePath 'openssl.log')
     if ($LASTEXITCODE) { throw 'Test-only certificate creation failed.' }
@@ -76,10 +78,12 @@ try {
     }
     Push-Location $web
     try {
-        & $Node node_modules/@playwright/test/cli.js test --config playwright.https-auth.config.ts
+        $browserConfig = if ($PublicRideOptions) { 'playwright.public-rides.config.ts' } else { 'playwright.https-auth.config.ts' }
+        & $Node node_modules/@playwright/test/cli.js test --config $browserConfig
         if ($LASTEXITCODE) { throw 'HTTPS browser gate failed.' }
     } finally { Pop-Location }
-    Write-Output 'HTTPS_NEXT_SPRING_E2E_PASS (self-signed test cert; public PKI not verified)'
+    $marker = if ($PublicRideOptions) { 'HTTPS_PUBLIC_RIDES_SPRING_E2E_PASS' } else { 'HTTPS_NEXT_SPRING_E2E_PASS' }
+    Write-Output "$marker (self-signed test cert; public PKI not verified)"
 } finally {
     if ($nginxStarted) { & $Nginx -p $prefix -c nginx.conf -s quit }
     if (Test-Path $ready) {

@@ -219,7 +219,7 @@ export function RidePicker({
                     </div>
                     <p className="vehicle-description">{vehicle.desc}</p>
                     <div className="vehicle-bottom">
-                      <span id={backendEnabled ? `ride-availability-${category}` : undefined}>{backendEnabled ? option ? availabilityLabel[option.availability] : "Dostupnosť nie je overená" : vehicles[i].seats === 4 ? "4 osoby" : "6 osôb"}</span>
+                      <span id={backendEnabled ? `ride-availability-${category}` : undefined}>{backendEnabled ? option ? `Pri výpočte: ${availabilityLabel[option.availability]}` : "Dostupnosť nie je overená" : vehicles[i].seats === 4 ? "4 osoby" : "6 osôb"}</span>
                       <span>{backendEnabled ? "Príchod vodiča nie je overený" : `Príchod ${vehicles[i].eta} min`}</span>
                     </div>
                   </button>
@@ -237,7 +237,7 @@ export function RidePicker({
                 </button>
               </div>
               <p className="small">
-                {backendEnabled ? "Odhad ceny ani dostupnosť vodiča nezaručujú prijatie jazdy alebo rezerváciu. Pokračovanie nevytvorí objednávku ani platbu. Budúca cenová ponuka sa prepočíta a zmena ceny si vyžiada nové potvrdenie." : "Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku."}
+                {backendEnabled ? "Platnosť odhadu sa týka iba ceny. Dostupnosť je pozorovanie pri výpočte, nie potvrdenie na celé obdobie platnosti ceny. Odhad ceny ani dostupnosť vodiča nezaručujú prijatie jazdy alebo rezerváciu. Pokračovanie nevytvorí objednávku ani platbu. Budúca cenová ponuka sa prepočíta a zmena ceny si vyžiada nové potvrdenie." : "Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku."}
               </p>
             </>
           )}

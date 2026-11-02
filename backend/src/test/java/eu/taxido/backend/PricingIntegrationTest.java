@@ -159,6 +159,7 @@ class PricingIntegrationTest {
         assertThat(result.headers().allValues("set-cookie")).isEmpty();assertThat(routing.calls.get()).isEqualTo(1);assertThat(routing.sawTransaction).isFalse();
         assertThat(count()).isZero();assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class)).isEqualTo(bookings);
         var response=tree(result);assertThat(response.get("categories").size()).isEqualTo(4);assertThat(response.get("acceptanceGuaranteed").asBoolean()).isFalse();
+        assertThat(Duration.between(Instant.parse(response.get("calculatedAt").asString()),Instant.parse(response.get("expiresAt").asString()))).isEqualTo(Duration.ofSeconds(90));
         assertThat(result.body()).doesNotContain("tariff","quoteId","driverId","vehicleId","fleetId","latitude","longitude","provider");
         for(var option:response.get("categories")) {
             var quoteBody=new LinkedHashMap<>(body());quoteBody.put("vehicleCategory",option.get("category").asString());

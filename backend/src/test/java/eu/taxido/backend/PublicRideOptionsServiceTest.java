@@ -25,7 +25,7 @@ class PublicRideOptionsServiceTest {
         var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(routing.publicRoute(request)).thenReturn(new RoutingProvider.VerifiedRoute(request,new BigDecimal("12345.678"),new BigDecimal("780.5"),"REGION","CITY","CITY","fixture"));
         when(repository.activeTariff(anyString(),anyString(),any())).thenReturn(Optional.empty());
-        return new PublicRideOptionsService(repository,routing,availability,clock,manager);
+        return new PublicRideOptionsService(repository,routing,availability,clock,manager,Duration.ofSeconds(90));
     }
     TariffVersion tariff(String category,Instant until) {return new TariffVersion(UUID.randomUUID(),1,"REGION","TAXI",category,"EUR",TariffVersion.ALGORITHM,
             BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ONE,new BigDecimal("1.5"),new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(1),until,"ACTIVE");}
@@ -40,7 +40,7 @@ class PublicRideOptionsServiceTest {
     @Test void missingTariffTakesPrecedenceAndSkipsAvailability() {
         var result=service(Clock.fixed(now,ZoneOffset.UTC)).estimate(request);
         assertThat(result.categories()).allSatisfy(option->{assertThat(option.grossTotal()).isNull();assertThat(option.availability()).isEqualTo(PublicAvailability.State.UNPRICED);});
-        verifyNoInteractions(availability);assertThat(result.expiresAt()).isEqualTo(now.plusSeconds(5));
+        verifyNoInteractions(availability);assertThat(result.expiresAt()).isEqualTo(now.plusSeconds(90));
     }
     @Test void unsupportedTariffDoesNotProduceAnInventedPrice() {
         var service=service(Clock.fixed(now,ZoneOffset.UTC));var t=tariff("ECONOMY",now.plusSeconds(60));
@@ -56,8 +56,16 @@ class PublicRideOptionsServiceTest {
         assertThat(service.estimate(request).categories().getFirst().availability()).isEqualTo(PublicAvailability.State.AVAILABILITY_UNKNOWN);
     }
     @Test void expiredCalculationAndInvalidRoutingAreNotReturned() {
-        var advancing=new Clock() {int reads;public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return this;}public Instant instant(){return reads++==0?now:now.plusSeconds(5);}};
+        var advancing=new Clock() {int reads;public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return this;}public Instant instant(){return reads++==0?now:now.plusSeconds(90);}};
         var service=service(advancing);assertThatThrownBy(()->service.estimate(request)).isInstanceOf(PricingException.class);
         when(routing.publicRoute(request)).thenReturn(null);assertThatThrownBy(()->service.estimate(request)).isInstanceOf(PricingException.class);
+    }
+    @Test void configuredTtlIsBoundedAndDoesNotExtendAvailability() {
+        var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        service(Clock.fixed(now,ZoneOffset.UTC));
+        var configured=new PublicRideOptionsService(repository,routing,availability,Clock.fixed(now,ZoneOffset.UTC),manager,Duration.ofSeconds(120));
+        assertThat(configured.estimate(request).expiresAt()).isEqualTo(now.plusSeconds(120));verifyNoInteractions(availability);
+        for(var ttl:java.util.List.of(Duration.ZERO,Duration.ofSeconds(-1),Duration.ofSeconds(121),Duration.ofNanos(1)))
+            assertThatThrownBy(()->new PublicRideOptionsService(repository,routing,availability,Clock.fixed(now,ZoneOffset.UTC),manager,ttl)).isInstanceOf(IllegalArgumentException.class);
     }
 }
