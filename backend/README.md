@@ -945,6 +945,10 @@ Konzervatívne pokrytie treba pripraviť a nezávisle overiť; žiadne pilotné 
 
 Pilotné sadzby zadáva overený ADMIN cez Bearer alebo cookie + CSRF:
 
+PRICING-01 dodáva [konfigurovateľné interné demo sadzby a offline DRAFT postup](../docs/architecture/pilot-pricing.md).
+Žiadny startup/Flyway seed ani automatická aktivácia nevzniká. Schválený regionálny kód a coverage
+Bratislavy zatiaľ chýbajú; testovacie bunky ich nenahrádzajú. Produkčné anonymné pricing zostáva vypnuté.
+
 | Endpoint | Výsledok |
 |---|---|
 | POST `/api/v1/admin/pricing/tariffs` | Nový immutable DRAFT; 201 |

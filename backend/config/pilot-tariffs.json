@@ -1,0 +1,6 @@
+[
+  {"vehicleCategory":"ECONOMY", "perKmNet":0.8130, "minimumNet":4.0650, "vatPercent":23},
+  {"vehicleCategory":"BUSINESS", "perKmNet":1.0569, "minimumNet":5.6911, "vatPercent":23},
+  {"vehicleCategory":"FIRST_CLASS", "perKmNet":1.4634, "minimumNet":8.1301, "vatPercent":23},
+  {"vehicleCategory":"XX7", "perKmNet":1.2195, "minimumNet":7.3171, "vatPercent":23}
+]

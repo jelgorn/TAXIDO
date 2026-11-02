@@ -1,0 +1,7 @@
+{
+  "approvalReference":"ISOLATED_TEST_FIXTURE_NOT_BRATISLAVA_COVERAGE",
+  "cells":[
+    {"regionCode":"TEST","municipalityCode":"TEST_CITY","minLatitude":48,"maxLatitude":48.3,"minLongitude":17,"maxLongitude":17.5},
+    {"regionCode":"TEST","municipalityCode":"TEST_OTHER","minLatitude":48.3,"maxLatitude":48.5,"minLongitude":17,"maxLongitude":17.5}
+  ]
+}

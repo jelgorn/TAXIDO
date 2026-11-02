@@ -12,7 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Controlled in-process administration only; no tariff editor HTTP endpoint or tariff seed. */
+/** Audited ADMIN tariff lifecycle; no automatic tariff seed or activation. */
 @Service
 public class TariffService {
     private final PricingRepository repository;
