@@ -11,7 +11,7 @@ export default async function Page({
 }) {
   const { rideId } = await params;
   if (uuid(rideId)) return <BookingDetailScreen key={rideId} id={rideId} />;
-  if (!["1", "2", "3"].includes(rideId)) notFound();
+  if (process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" || !["1", "2", "3"].includes(rideId)) notFound();
   return (
     <>
       <PageHeading page="rides" />

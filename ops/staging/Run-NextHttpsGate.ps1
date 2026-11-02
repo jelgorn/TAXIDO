@@ -35,7 +35,7 @@ $ready = Join-Path $privatePath 'ready.json'
 $web = Join-Path $repo 'web'
 $backend = Join-Path $repo 'backend'
 $saved = @{}
-$keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES','TAXIDO_NEXT_BOOKING_LIFECYCLE')
+$keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES','TAXIDO_NEXT_BOOKING_LIFECYCLE','TAXIDO_WEB_PREVIEW')
 foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $spring = $null; $next = $null; $nginxStarted = $false
 function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
@@ -47,6 +47,7 @@ function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
     throw 'Timed out waiting for isolated fixture.'
 }
 try {
+    $env:TAXIDO_WEB_PREVIEW = 'false'
     $env:TAXIDO_NEXT_BOOKING_LIFECYCLE = if ($BookingLifecycle) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_AUTH_FIXTURE = 'yes'; $env:TAXIDO_NEXT_AUTH_HTTPS = 'yes'
     $env:TAXIDO_NEXT_PUBLIC_RIDES = if ($PublicRideOptions) { 'yes' } else { $null }

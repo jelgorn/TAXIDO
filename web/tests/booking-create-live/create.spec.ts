@@ -44,6 +44,37 @@ test.beforeEach(async ({page})=>{
   const state = await pricing("reset-time"); await control("reset"); await page.clock.install({time:new Date(state.fixtureTime)});
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
 });
+test("REAL active entry discovers zero, one and multiple owned bookings without automatic mutations",async({page})=>{
+  await login(page);await profile(page);await page.goto("/aktivna-jazda");
+  await expect(page.getByText("Nemáte žiadne aktuálne objednávky.",{exact:true})).toBeVisible();
+  const first=await directBooking(page);await page.getByRole("button",{name:"Obnoviť zoznam",exact:true}).click();
+  await expect(page).toHaveURL(new RegExp("/moje-jazdy/"+first.bookingId+"$"));
+  await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  const second=await directBooking(page);const mutations:string[]=[];
+  page.on("request",request=>{if(request.method()==="POST" && new URL(request.url()).pathname.startsWith("/api/v1/bookings"))mutations.push(new URL(request.url()).pathname);});
+  await page.goto("/aktivna-jazda");await expect(page.locator(".customer-bookings .rideitem")).toHaveCount(2);
+  await expect(page).toHaveURL(/aktivna-jazda$/);
+  await page.getByRole("link",{name:"Detail objednávky "+first.bookingId,exact:true}).click();
+  await expect(page).toHaveURL(new RegExp("/moje-jazdy/"+first.bookingId+"$"));expect(mutations).toEqual([]);
+  for(const receipt of [first,second]) {
+    await page.goto("/moje-jazdy/"+receipt.bookingId);await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();
+    await page.getByRole("button",{name:"Áno, požiadať o zrušenie",exact:true}).click();
+    await expect(page.getByText("CANCELLED",{exact:true})).toBeVisible();
+  }
+});
+
+test("REAL public pages expose honest support/recruitment/legal states through HTTPS",async({page})=>{
+  for(const path of ["/","/pre-vodicov","/pomoc","/pravne","/pravne/sukromie","/pravne/cookies"]) {
+    await page.goto(path);await expect(page.locator("h1").first()).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/Martin K\.|BA 123 XY|7,50 €|Nevytvára skutočné objednávky|Náhľad beží v MagicPath/);
+    if(["/pre-vodicov","/pomoc"].includes(path)) {
+      await expect(page.locator("main form")).toHaveCount(0);
+      await expect(page.getByRole("heading",{name:/Odosielanie .* zatiaľ nie je dostupné/})).toBeVisible();
+    }
+  }
+});
+
 test("REAL CUSTOMER quote → explicit acceptance → one CASH Booking after double-click and first current GET",async({page})=>{
   await login(page); await profile(page); const before = await control(); const q = await acceptedQuote(page); expect((await control()).booking).toBe(before.booking);
   const reply = await create(page); const receipt = await reply.json(); const saved = await record(page), headers = await reply.request().allHeaders();

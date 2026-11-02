@@ -1,4 +1,5 @@
 "use client";
+import { CustomerBookingScreen } from "@/features/booking/CustomerBookingScreen";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { RouteMap as Map } from "@/components/design/RouteMap";
 import { TripProgress } from "@/components/design/PolishUI";
@@ -10,6 +11,10 @@ function Stops({ from, to }: { from?: string; to?: string }) {
   return <RouteStops from={from || pickup} to={to || dest} />;
 }
 export function ActiveScreen() {
+  const { backendEnabled } = useExperience();
+  return backendEnabled ? <CustomerBookingScreen activeOnly /> : <PreviewActiveScreen />;
+}
+function PreviewActiveScreen() {
   const {
     notice,
     trip,

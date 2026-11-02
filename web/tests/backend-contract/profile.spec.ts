@@ -42,8 +42,8 @@ test("PROFILE real fields, read-only identity, draft across tabs, changed-only P
   await tab(page, "Osobné údaje"); await expect(firstName(page)).toHaveValue("  Peter  "); await save(page).click();
   await expect(page.locator(".status")).toContainText("potvrdený serverom");
   expect(state.writes).toEqual([{ method: "PATCH", body: { firstName: "Peter", phoneNumber: "+421900999999" } }]);
-  await tab(page, "Nastavenia"); await expect(page.getByText("Tieto voľby sa neukladajú", { exact: false })).toBeVisible();
-  await page.getByLabel("Novinky a ponuky").check(); await page.getByLabel("Jazyk aplikácie").selectOption("en");
+  await tab(page, "Nastavenia"); await expect(page.getByText("Rozhranie zostáva v slovenčine.", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Novinky a ponuky")).toHaveCount(0); await page.getByLabel("Preferovaný jazyk").selectOption("en");
   await page.getByRole("button", { name: "Uložiť nastavenia" }).click();
   await expect(page.locator(".status")).toContainText("potvrdený serverom"); expect(state.writes[1].body).toEqual({ preferredLanguage: "en" });
   await page.reload(); await tab(page, "Kontaktné údaje"); await expect(page.getByLabel("Telefónne číslo")).toHaveValue("+421900999999");

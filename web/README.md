@@ -1,4 +1,11 @@
-# TAXIDO web1
+# TAXIDO web
+
+WEB-NEXT-05A makes the real backend mandatory for production builds and startup. See the
+[current completeness audit and release gates](../docs/architecture/web-production-completeness.md).
+Landing text enters the validated route builder; active entry discovers owned server bookings.
+Support/recruitment submissions remain unavailable pending real APIs; legal/operator approval is open.
+Design preview is explicitly **next dev only**, with a visible preview notice. It cannot be built or
+started as a production artifact. Older checkpoint scope/results below remain historical.
 
 WEB-NEXT-04E adds [customer driver location](../docs/architecture/web-driver-location.md) through the existing I26 GET and exact UUID rewrite.
 Explicit **Sledovať vodiča** opts into reads at most every 20 seconds within the existing Booking lifecycle; there is no second polling loop.
@@ -61,8 +68,10 @@ Isolated Next.js App Router implementation of the completed TAXIDO MagicPath pro
 Use **Node 24.15.x or later in Node 24**, npm 10 or 11, and Chrome for the browser tests.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0\web1'
+Set-Location -LiteralPath 'C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0\web'
 npm ci
+$env:NEXT_PUBLIC_BACKEND_ENABLED='true'
+$env:TAXIDO_BACKEND_ORIGIN='http://127.0.0.1:8081' # explicit local Spring origin
 npm run dev
 ```
 
@@ -75,7 +84,7 @@ npm run build
 npm run start
 ```
 
-Do not run dev and start on port 3001 simultaneously. The preview left running by this implementation is a production build; stop it before starting another server on that port.
+Do not run dev and start on port 3001 simultaneously. Design preview runs only with `TAXIDO_WEB_PREVIEW=true`, `NEXT_PUBLIC_BACKEND_ENABLED=false` and `npm run dev`. Stop the owned real server before preview tests; never share a running dev/build tree.
 
 ## Source of truth and architecture
 
@@ -113,7 +122,7 @@ The three detail IDs refer to the **existing illustrative MagicPath records**, n
 
 ## Backend integration boundaries
 
-Default `NEXT_PUBLIC_BACKEND_ENABLED=false` preserves the source's explicitly labelled prototype interactions for design review. Preview login is not production authentication; rides, prices, driver data and receipts remain illustrative. This default does not call Spring or send orders/messages/payments.
+`NEXT_PUBLIC_BACKEND_ENABLED=true` and an explicit `TAXIDO_BACKEND_ORIGIN` are required for real dev, build and startup. Missing/false backend mode fails closed. Design-only `next dev` preview requires both `TAXIDO_WEB_PREVIEW=true` and backend=false; its API rewrites are disabled and its UI is visibly labelled. `next build` and `next start` reject that preview opt-in.
 
 To enable verified Spring **authentication** adapters, copy `.env.example` to `.env.local` (without overwriting an existing file), set:
 
@@ -195,7 +204,7 @@ Opt-in Spring contract browser tests use explicit intercepted responses, not rea
 npx playwright test --config=playwright.spring.config.ts
 ```
 
-Restore `NEXT_PUBLIC_BACKEND_ENABLED=false` and rebuild for reference/preview tests afterwards. Real Spring/profile and local HTTPS regressions use the isolated fixtures described in [WEB-NEXT-02](../docs/development/web-next-customer-profile.md), [live auth](../docs/development/web-next-live-auth-e2e.md) and [HTTPS gate](../docs/development/web-next-https-deployment-gate.md). Historical baseline results remain in `docs/verification.md`; real Google access is a separate smoke test.
+Stop the real server and run `node node_modules/@playwright/test/cli.js test --config=playwright.config.ts` for explicit dev-only preview tests; do not build a preview production artifact. Real Spring/profile and local HTTPS regressions use the isolated fixtures described in [WEB-NEXT-02](../docs/development/web-next-customer-profile.md), [live auth](../docs/development/web-next-live-auth-e2e.md) and [HTTPS gate](../docs/development/web-next-https-deployment-gate.md). Historical baseline results remain in `docs/verification.md`; real Google access is a separate smoke test.
 
 To reproduce source comparisons locally, leave the exact export staging in `.reference`, run `node scripts/reference-server.cjs` on port 4174 alongside the preview build, then `node scripts/compare-browser.cjs` and `node scripts/compare-states.cjs`. If staging is absent after a clone, retrieve the pinned sources using the official MagicPath plugin first. These scripts compare DOM geometry and computed styles; they do not create screenshots or constitute user visual approval.
 

@@ -5,8 +5,8 @@ import { useExperience } from "@/features/experience/ExperienceProvider";
 import { CustomerBookingList, emptyList } from "./customer-booking-list";
 import { statusLabels } from "./booking-detail";
 import { sessionMessages } from "@/lib/api/session";
-export function CustomerBookingScreen() {
-  const { authSession, go }=useExperience();
+export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boolean }) {
+  const { authSession, go, router }=useExperience();
   const [flow]=useState(()=>new CustomerBookingList());
   const state=useSyncExternalStore(flow.subscribe,flow.snapshot,()=>emptyList);
   useEffect(()=>{
@@ -16,11 +16,16 @@ export function CustomerBookingScreen() {
     document.addEventListener("visibilitychange",visibility);window.addEventListener("focus",focus);
     return ()=>{off();document.removeEventListener("visibilitychange",visibility);window.removeEventListener("focus",focus);};
   },[flow]);
+  useEffect(()=>{
+    if (activeOnly && authSession.status === "authenticated" && authSession.identity?.roles.includes("CUSTOMER") &&
+        !state.busy && !state.stale && state.scope === "ACTIVE" && !state.nextCursor && state.items.length === 1)
+      router.replace("/moje-jazdy/" + state.items[0].bookingId);
+  },[activeOnly,authSession,state,router]);
   if(authSession.status!=="authenticated" || !authSession.identity?.roles.includes("CUSTOMER"))return <section className="panel"><h2>Moje jazdy vyžadujú CUSTOMER prihlásenie</h2><p role="status">{sessionMessages[authSession.status] || "Tento účet nemá oprávnenie CUSTOMER."}</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
   return <div className="customer-bookings">
-    <div className="tabs" role="group" aria-label="Rozsah objednávok">
+    {!activeOnly && <div className="tabs" role="group" aria-label="Rozsah objednávok">
       {(["ACTIVE","HISTORY"] as const).map(scope=><button key={scope} className={state.scope===scope?"active":""} aria-pressed={state.scope===scope} onClick={()=>flow.select(scope)}>{scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"}</button>)}
-    </div>
+    </div>}
     <section className="panel" aria-busy={state.busy}>
       <h2>{state.scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"}</h2>
       <p role="status" aria-live="polite">{state.message}</p>

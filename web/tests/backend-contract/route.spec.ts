@@ -90,8 +90,8 @@ test("ROUTE stale and double Places selections after text edit, swap and navigat
 });
 test("ROUTE landing text remains unverified; direct selection/confirmation cannot bypass route or pricing", async ({ page }) => {
   const state = await fixture(page); await page.goto("/");
-  await page.getByRole("combobox", { name: "Miesto vyzdvihnutia", exact: true }).fill("Hodžovo námestie");
-  await page.getByRole("combobox", { name: "Cieľ cesty", exact: true }).fill("Eurovea");
+  await page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }).fill("Hodžovo námestie");
+  await page.getByRole("textbox", { name: "Cieľ cesty", exact: true }).fill("Eurovea");
   await page.getByRole("button", { name: "Vybrať jazdu", exact: true }).click(); await expect(page).toHaveURL(/jazda$/);
   await expect(pickup(page)).toHaveValue("Hodžovo námestie"); await expect(page.getByText("Poloha vyzdvihnutia nie je overená", { exact: false })).toBeVisible();
   await page.goto("/jazda/vyber"); await expect(pickup(page)).toHaveValue(""); await expect(page.locator(".vehicle-amount")).toHaveCount(0);

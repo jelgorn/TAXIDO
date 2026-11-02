@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
 const key = "taxido.privacy-notice.v1";
 const lifetime = 180 * 24 * 60 * 60 * 1000;
 function acknowledged() {
@@ -103,9 +104,7 @@ export function CookieNotice({ onDetails }: { onDetails: () => void }) {
             <div>
               <h2>Vaše súkromie má prednosť.</h2>
               <p>
-                Tento náhľad TAXIDO nepoužíva vlastné analytické ani reklamné
-                cookies. Ukladáme iba zapamätanie tejto informácie v
-                prehliadači.
+                {backendEnabled ? "Web používa technické cookies prihlásenia a ochrany požiadaviek, zapamätanie tejto informácie a obnovu výsledku objednávky v prehliadači. Vlastná analytika ani reklama nie sú pripojené." : "Tento náhľad TAXIDO nepoužíva vlastné analytické ani reklamné cookies. Ukladáme iba zapamätanie tejto informácie v prehliadači."}
               </p>
             </div>
           </div>
@@ -119,8 +118,7 @@ export function CookieNotice({ onDetails }: { onDetails: () => void }) {
                 reklamou ani analytikou.
               </p>
               <p>
-                Náhľad beží v MagicPath. Táto voľba neovláda cookies
-                hostiteľskej platformy.
+                {backendEnabled ? "Podrobnosti opisujú aj session cookies a technickú obnovu CASH objednávky. Zatvorenie bannera nie je súhlas s reklamou ani analytikou." : "Ide o dizajnové preview Next.js. Táto voľba nepredstavuje súhlas s analytikou ani reklamou."}
               </p>
               <button
                 className="privacy-link"
@@ -158,13 +156,20 @@ export function CookieInformation() {
         <span className="pill green">Bez vlastnej analytiky a reklamy</span>
         <h2>Cookies a vaše súkromie</h2>
         <p>
-          Tu nájdete prehľad úložiska používaného kódom tohto náhľadu TAXIDO.
+          Tu nájdete prehľad technického úložiska webu TAXIDO.
           Nastavenie informačného bannera môžete kedykoľvek znovu otvoriť.
         </p>
         <button className="btn outline" onClick={openCookieNotice}>
           Otvoriť cookie banner ↗
         </button>
       </div>
+      {backendEnabled && <>
+        <h2>Prihlásenie a ochrana požiadaviek</h2>
+        <p>Spring nastavuje cookies autentifikačnej session a CSRF ochrany. Ich platnosť a nastavenia riadi server. Toto potvrdenie bannera ich nezapína ani nevypína; odhlásenie musí potvrdiť server.</p>
+        <h2>Obnova výsledku CASH objednávky</h2>
+        <p>sessionStorage obsahuje technický záznam taxido.booking-recovery.v1 pre aktuálnu kartu: identifikátory účtu, zákazníka, ponuky a prípadnej objednávky, pôvodný kľúč požiadavky a jej kontrolný odtlačok. Pomáha overiť neistý výsledok bez vytvorenia druhej objednávky. Záznam neobsahuje heslo, session token, GPS vzorku ani zákaznícky kontakt.</p>
+        <p>Po 24 hodinách sa neoverený záznam zmení na blokujúci údaj, ktorý bráni nebezpečnému opakovaniu. Úložisko je viazané na kartu prehliadača; jeho zmazanie môže znemožniť bezpečnú obnovu pôvodného výsledku.</p>
+      </>}
       <h2>Čo sa ukladá do prehliadača?</h2>
       <div className="privacy-storage">
         <h3>Zapamätanie informačného bannera</h3>
@@ -199,7 +204,7 @@ export function CookieInformation() {
       </div>
       <h2>Analytické a reklamné cookies</h2>
       <p>
-        V kóde náhľadu nie sú pripojené vlastné analytické ani reklamné
+        V kóde webu nie sú pripojené vlastné analytické ani reklamné
         nástroje. Preto neponúkame prepínače pre služby, ktoré sa nepoužívajú.
         Ak budú v budúcnosti doplnené, pred ich aktiváciou musí byť zavedený
         samostatný, odvolateľný súhlas.
@@ -211,11 +216,7 @@ export function CookieInformation() {
       </p>
       <h2>Hostiteľská platforma a externé zdroje</h2>
       <p>
-        Náhľad je hosťovaný v MagicPath a načítava písma a obrázky z externých
-        zdrojov. Ich požiadavky a prípadné úložiská hostiteľskej platformy tento
-        banner neovláda. Pred verejným spustením treba preveriť skutočné
-        nasadenie a doplniť údaje prevádzkovateľa, poskytovateľov a úplné
-        informácie o spracúvaní osobných údajov.
+        {backendEnabled ? "Písma a ilustrácie sú súčasťou assets webu. Google mapa a vyhľadávanie miest závisia od samostatnej konfigurácie a môžu kontaktovať externého poskytovateľa. Úplný zoznam poskytovateľov, ich pravidlá a skutočné nasadenie musí pred spustením preveriť a schváliť prevádzkovateľ. Tento banner nepredstavuje schválenie právnych dokumentov." : "Dizajnové preview nepredstavuje produkčnú prevádzku. Externé zdroje a pravidlá skutočného nasadenia musí preveriť prevádzkovateľ."}
       </p>
     </section>
   );

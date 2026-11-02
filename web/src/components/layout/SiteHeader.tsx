@@ -16,7 +16,7 @@ export function SiteHeader() {
         />
       </Link>
       <nav aria-label="Hlavná navigácia">
-        {(["ride", "rides", "driver", "help"] as const).filter((p) => p !== "rides" || !backendEnabled || (logged && authSession.identity?.roles.includes("CUSTOMER"))).map((p) => (
+        {(["ride", "active", "rides", "driver", "help"] as const).filter((p) => !["active", "rides"].includes(p) || !backendEnabled || (logged && authSession.identity?.roles.includes("CUSTOMER"))).map((p) => (
           <Link
             key={p}
             className={"textbtn " + (page === p ? "selected" : "")}

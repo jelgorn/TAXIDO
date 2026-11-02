@@ -27,9 +27,19 @@ const faqs = [
   ],
 ];
 
+const realFaqs = [
+  ["Ako si objednám jazdu?", "Overte nástup a cieľ, vyžiadajte odhad ceny a vyberte kategóriu. Po CUSTOMER prihlásení a doplnení profilu overte aktuálnu cenu. Jej odsúhlasenie nie je objednávka; tú vytvoríte samostatným potvrdením CASH."],
+  ["Kde nájdem vodiča?", "Otvorte Aktívnu jazdu alebo Moje jazdy. Po prijatí objednávky sa zobrazí vozidlo a evidenčné číslo. Meno, kontakt a čas príchodu vodiča nie sú dostupné. Polohu možno sledovať samostatne, iba pri aktuálnej serverovej vzorke."],
+  ["Ako zmením alebo zruším jazdu?", "Pred vytvorením objednávky môžete upraviť trasu. O storno môžete požiadať v detaile objednávky v stave SEARCHING. Výsledok musí potvrdiť server; po priradení vodiča táto možnosť nie je dostupná."],
+  ["Kde nájdem účtenku?", "História obsahuje skutočné objednávky a cenu. Podporovaná je hotovosť (CASH); tento údaj nepotvrdzuje zaplatenie. Účtenky, daňové doklady, kartové platby a refundácie nie sú dostupné."],
+  ["Zabudol som si niečo vo vozidle.", "V histórii si overte konkrétnu objednávku. Odosielanie požiadaviek podpore zatiaľ nie je dostupné. Overený kontakt a prevádzkové hodiny musí doplniť prevádzkovateľ."],
+  ["Je služba dostupná pre moju trasu?", "Podporu trasy a cenu overuje server po výbere skutočných bodov. Cena ani objednávka nezaručujú dostupnosť alebo prijatie vodičom. Prevádzkové informácie musí potvrdiť prevádzkovateľ."],
+];
+
 export function HelpScreen() {
-  const { notice, setNotice, query, setQuery, support, setSupport, go } =
+  const { backendEnabled, notice, setNotice, query, setQuery, support, setSupport, go } =
     useExperience();
+  const questions = backendEnabled ? realFaqs : faqs;
   return (
     <div className="helpgrid">
       <section>
@@ -41,7 +51,7 @@ export function HelpScreen() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Hľadať otázku, napríklad účtenka…"
         />
-        {faqs
+        {questions
           .filter(([q, a]) =>
             (q + " " + a)
               .toLocaleLowerCase("sk")
@@ -53,18 +63,24 @@ export function HelpScreen() {
               <p>{a}</p>
             </details>
           ))}
-        {!faqs.some(([q, a]) =>
+        {!questions.some(([q, a]) =>
           (q + " " + a)
             .toLocaleLowerCase("sk")
             .includes(query.toLocaleLowerCase("sk")),
         ) && (
           <div className="empty">
             <h3>Takúto otázku sme nenašli.</h3>
-            <p>Skúste iné slovo alebo nám opíšte problém.</p>
+            <p>Skúste iné slovo v častých otázkach.</p>
           </div>
         )}
       </section>
       <aside className="panel">
+        {backendEnabled ? <>
+          <span className="pill">Podpora</span>
+          <h2 className="sectiongap">Odosielanie správ zatiaľ nie je dostupné.</h2>
+          <p className="sub">Požiadavku podpore cez tento web neodošlete. Overený kontakt a prevádzkové hodiny musí doplniť prevádzkovateľ.</p>
+          <button className="btn wide sectiongap" onClick={() => go("rides")}>Zobraziť vlastné jazdy →</button>
+        </> : <>
         <span className="pill">Sme tu pre vás</span>
         <h2
           style={{
@@ -125,6 +141,7 @@ export function HelpScreen() {
             {notice}
           </p>
         )}
+        </>}
         <div className="line" />
         <h3>Kontakt</h3>
         <p

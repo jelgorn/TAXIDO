@@ -116,9 +116,7 @@ test("opt-in registration verifies email without inventing a session, and unavai
 }) => {
   const calls = await fixture(page);
   await page.goto("/registracia");
-  await page
-    .getByRole("textbox", { name: "Meno a priezvisko" })
-    .fill("Fixture");
+  await expect(page.getByRole("textbox", { name: "Meno a priezvisko" })).toHaveCount(0);
   await page
     .getByRole("textbox", { name: "Emailová adresa" })
     .fill("fixture@example.test");
@@ -128,7 +126,7 @@ test("opt-in registration verifies email without inventing a session, and unavai
   await page
     .getByRole("textbox", { name: "Potvrdenie hesla" })
     .fill("ValidPassword123!");
-  await page.locator(".auth-consent input").check();
+  await expect(page.locator(".auth-consent input")).toHaveCount(0);
   await page.getByRole("button", { name: "Vytvoriť účet" }).click();
   await expect(page).toHaveURL(/overenie-emailu$/);
   await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456");

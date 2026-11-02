@@ -3,7 +3,7 @@ import Image from "next/image";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { SculptIcon } from "@/components/design/PolishUI";
 export function DriverScreen() {
-  const { register, setRegister, driverSent, setDriverSent } = useExperience();
+  const { backendEnabled, register, setRegister, driverSent, setDriverSent } = useExperience();
   return (
     <>
       <section className="driverhero">
@@ -18,7 +18,7 @@ export function DriverScreen() {
             Pripravujeme spoluprácu v Bratislave. Pre samostatných vodičov aj
             flotily, s podmienkami, ktoré poznáte ešte pred prvou jazdou.
           </p>
-          <button
+          {backendEnabled ? <a className="btn sectiongap" href="#driver-registration">Informácie o spolupráci →</a> : <button
             className="btn sectiongap"
             onClick={() => {
               setRegister(true);
@@ -34,7 +34,7 @@ export function DriverScreen() {
             }}
           >
             Mám záujem o spoluprácu →
-          </button>
+          </button>}
         </div>
         <Image
           src="/assets/05cba33572d478c9b03c56b5.webp"
@@ -101,7 +101,11 @@ export function DriverScreen() {
           </p>
         </section>
         <aside className="panel" id="driver-registration">
-          <h2>
+          {backendEnabled ? <>
+            <h2>Odosielanie záujmu zatiaľ nie je dostupné.</h2>
+            <p className="sub">Žiadosti vodičov a flotíl cez tento web neprijímame. Podmienky, postup a overený kontakt musí doplniť prevádzkovateľ.</p>
+            <p className="small">Nevkladajte sem osobné údaje ani doklady. Registrácia zákazníckeho účtu nie je žiadosť o spoluprácu vodiča.</p>
+          </> : <><h2>
             {driverSent
               ? "Ďakujeme za záujem."
               : register
@@ -173,6 +177,7 @@ export function DriverScreen() {
               </button>
             </>
           )}
+          </>}
         </aside>
       </div>
     </>

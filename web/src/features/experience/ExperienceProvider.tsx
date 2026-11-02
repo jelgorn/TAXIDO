@@ -197,11 +197,12 @@ function useExperienceState() {
     go(target as Page, option);
   }
   useEffect(() => {
-    if (page !== "active" || trip !== "searching") return;
+    if (backendEnabled || page !== "active" || trip !== "searching") return;
     const timer = setTimeout(() => setTrip("confirmed"), 1800);
     return () => clearTimeout(timer);
-  }, [page, trip]);
+  }, [backendEnabled, page, trip]);
   function downloadReceipt() {
+    if (backendEnabled) return;
     const text =
       "TAXIDO — UKÁŽKA ÚČTENKY\n" +
       selectedTrip.date +

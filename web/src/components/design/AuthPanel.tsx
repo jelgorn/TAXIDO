@@ -229,7 +229,7 @@ export function AuthPanel({
               onInvalid={() => setAttempted(true)}
             >
               <div className="auth-fields">
-                {mode === "register" && (
+                {mode === "register" && !backendEnabled && (
                   <label className="field">
                     <span>Meno a priezvisko</span>
                     <input
@@ -414,7 +414,7 @@ export function AuthPanel({
                 )}
                 {mode === "login" && (
                   <div className="row auth-login-options">
-                    <label className="check">
+                    {!backendEnabled ? <label className="check">
                       <input
                         type="checkbox"
                         disabled={backendEnabled}
@@ -425,7 +425,7 @@ export function AuthPanel({
                         }
                       />
                       Zapamätať si ma
-                    </label>
+                    </label> : <span className="small">Platnosť prihlásenia určuje server.</span>}
                     <button
                       type="button"
                       className="textbtn"
@@ -435,7 +435,7 @@ export function AuthPanel({
                     </button>
                   </div>
                 )}
-                {mode === "register" && (
+                {mode === "register" && (backendEnabled ? <p className="small">Registrácia vytvára skutočný účet. Právne informácie čakajú na schválenie prevádzkovateľom. <button type="button" className="textbtn" onClick={onLegal}>Prečítať právne informácie</button></p> :
                   <label className="check auth-consent">
                     <input required type="checkbox" />
                     <span>

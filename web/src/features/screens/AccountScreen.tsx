@@ -81,12 +81,13 @@ export function AccountScreen() {
         ) : accountTab === "Nastavenia" ? (
           <>
             <label className="field">
-              <span>Jazyk aplikácie</span>
+              <span>{backendEnabled ? "Preferovaný jazyk" : "Jazyk aplikácie"}</span>
               <select {...(backendEnabled ? { value: profile.draft.preferredLanguage, disabled, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => profileStore.edit("preferredLanguage", e.target.value) } : {})}>
                 <option value="sk">Slovenčina</option>
                 <option value="en">English</option>
               </select>
             </label>
+            {backendEnabled ? <p className="small sectiongap">Na server sa ukladá preferovaný jazyk. Rozhranie zostáva v slovenčine. Nastavenia upozornení a noviniek zatiaľ nie sú dostupné.</p> : <>
             <label className="toggle">
               <span>Upozornenia o jazde</span>
               <input type="checkbox" defaultChecked />
@@ -95,7 +96,7 @@ export function AccountScreen() {
               <span>Novinky a ponuky</span>
               <input type="checkbox" />
             </label>
-            {backendEnabled && <p className="small sectiongap">Upozornenia o jazde a novinky sú iba ukážka. Tieto voľby sa neukladajú na server.</p>}
+            </>}
             <button
               className="btn sectiongap"
               disabled={disabled}

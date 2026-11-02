@@ -2,7 +2,7 @@
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { CookieInformation } from "@/components/design/CookieNotice";
 export function LegalScreen() {
-  const { legalTab, setNotice, setLegalTab } = useExperience();
+  const { backendEnabled, legalTab, setNotice, setLegalTab } = useExperience();
   return (
     <div className="legal">
       <aside className="sidemenu">
@@ -22,6 +22,7 @@ export function LegalScreen() {
         )}
       </aside>
       <article>
+        {backendEnabled ? <CurrentLegal tab={legalTab} /> : <>
         <span className="pill">Právne informácie</span>
         {legalTab !== "Cookies" && (
           <>
@@ -69,9 +70,8 @@ export function LegalScreen() {
             </p>
             <h2>3. Externé služby náhľadu</h2>
             <p>
-              Náhľad beží na platforme MagicPath a načítava dizajnové zdroje
-              vrátane písma. Finálne informácie o používaných poskytovateľoch
-              musia vychádzať z auditu skutočného nasadenia.
+              Dizajnové preview Next.js používa ukážkové stavy a lokálne zdroje webu.
+              Finálne informácie o poskytovateľoch musia vychádzať z auditu skutočného nasadenia.
             </p>
           </>
         ) : (
@@ -83,7 +83,31 @@ export function LegalScreen() {
             služby.
           </div>
         )}
+        </>}
       </article>
     </div>
   );
+}
+
+function CurrentLegal({ tab }: { tab: string }) {
+  return <>
+    <span className="pill">Informácie čakajúce na schválenie prevádzkovateľom</span>
+    <h2>{tab}</h2>
+    <p>Nasledujúci text opisuje aktuálne funkcie webu. Nenahrádza schválené právne dokumenty. Údaje prevádzkovateľa a podmienky verejného poskytovania služby musia byť doplnené a schválené pred produkčným spustením.</p>
+    {tab === "Podmienky používania" ? <>
+      <h3>Objednávky a platby</h3>
+      <p>Registrácia a zákaznícky profil sa ukladajú na server. Po overení trasy a odsúhlasení platnej cenovej ponuky vytvorí samostatné potvrdenie CASH skutočnú objednávku až po úspešnej serverovej odpovedi. Neistý výsledok je potrebné overiť.</p>
+      <p>Podporovaná je iba hotovosť. Vytvorenie objednávky ani údaj CASH nepotvrdzujú zaplatenie. Kartové platby, refundácie, účtenky a daňové doklady nie sú dostupné.</p>
+      <p>Cena ani objednávka nezaručujú prijatie vodičom. Stav, priradenie vozidla a dostupná aktuálna poloha vychádzajú zo servera. Meno, kontakt a čas príchodu vodiča nie sú overené.</p>
+      <h3>Otvorené prevádzkové a právne informácie</h3>
+      <p>Prevádzkovateľ musí potvrdiť svoju identifikáciu a kontakty, dostupnosť služby, zmluvné vzťahy, cenové a storno pravidlá, reklamácie a riešenie sporov. Online podpora a náborové žiadosti zatiaľ nie sú dostupné.</p>
+    </> : tab === "Ochrana osobných údajov" ? <>
+      <h3>Údaje používané existujúcimi funkciami</h3>
+      <p>Autentifikácia používa email a serverovú session. Zákaznícky profil obsahuje meno, priezvisko, telefónne číslo a preferovaný jazyk. Overená trasa, ponuka a objednávka sa spracúvajú serverom.</p>
+      <p>Sledovanie vodiča sa zapína osobitne v detaile vlastnej objednávky. Aktuálna GPS vzorka zostáva iba v pamäti stránky a odstráni sa pri expirácii, odhlásení alebo ukončení sledovania. Nejde o históriu pohybu.</p>
+      <p>Verejné formuláre podpory a náboru osobné údaje nezhromažďujú, pretože odosielanie nie je dostupné. Prihlásenie a objednávanie sú skutočné serverové operácie.</p>
+      <h3>Čo musí schváliť prevádzkovateľ</h3>
+      <p>Identifikáciu a kontakt prevádzkovateľa, účely a právne základy spracúvania, príjemcov a poskytovateľov, serverové lehoty uchovávania, prípadné prenosy a postup uplatnenia práv. Bez týchto údajov nie je tento text schváleným oznámením o súkromí.</p>
+    </> : <CookieInformation />}
+  </>;
 }
