@@ -57,7 +57,7 @@ export function PageHeading({
                   confirm:
                     quoteOnly ? "Vaša trasa, kategória a aktuálna serverová ponuka. Odsúhlasenie ceny nie je objednávka." : "Vaša trasa, zvolené auto a platba. Všetko pred potvrdením.",
                   active: "Všetky informácie o objednávke na jednom mieste.",
-                  rides: "Vaše cesty, naplánované jazdy aj účtenky.",
+                  rides: process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" ? "Vaše aktuálne a historické objednávky overené serverom." : "Vaše cesty, naplánované jazdy aj účtenky.",
                   account: "Vaše údaje a nastavenia. Jednoducho pod kontrolou.",
                   driver:
                     "Spoznajte možnosti spolupráce pre vodičov aj flotily.",

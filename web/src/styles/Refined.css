@@ -73,3 +73,8 @@
 @media(max-width:360px){.tx .header-actions .btn:has(>span[aria-hidden="true"]){padding-inline-end:10px}}
 .tx .field input{text-overflow:ellipsis}
 
+
+.tax .customer-bookings .rideitem{grid-template-columns:minmax(0,1fr) auto auto}
+.tax .customer-bookings .rideitem>.btn{grid-column:auto}
+.tax .customer-bookings a:focus-visible{outline:3px solid #a68ba8;outline-offset:4px}
+@media(max-width:760px){.tax .customer-bookings .rideitem{grid-template-columns:minmax(0,1fr) auto}.tax .customer-bookings .rideitem>.btn{grid-column:1/-1}.tax .customer-bookings .tabs{flex-wrap:wrap}}

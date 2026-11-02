@@ -1,5 +1,13 @@
 # TAXIDO web1
 
+WEB-NEXT-04C adds [real customer lists and server discovery](../docs/architecture/web-customer-booking-discovery.md).
+Backend /moje-jazdy now shows owned ACTIVE/HISTORY records, explicit 20-item cursor pages and existing UUID details.
+Discovery works in an independently authenticated browser without local recovery; it never clears an uncertain 04A intent.
+Numeric demo details stay blocked in backend mode. Older checkpoint notes below describe historical scope.
+04C verification: typecheck/ESLint and backend/preview production builds PASS; 140/140 unit, 85/85 HTTP contract browser,
+8/8 preview, 12/12 real HTTPS discovery/lifecycle, 219/219 backend regressions (181 real Spring/PostgreSQL).
+See the discovery runbook for commands, evidence, cross-page consistency limits and NOT RUN gates.
+
 WEB-NEXT-04B adds [real customer Booking detail, foreground polling and confirmed SEARCHING cancellation](../docs/architecture/web-booking-lifecycle.md).
 Backend UUID URLs under /moje-jazdy require a fresh owner-scoped CUSTOMER GET and work without the 04A journal.
 CASH is a payment method, not proof of payment. Demo history stays gated; preview remains separate.

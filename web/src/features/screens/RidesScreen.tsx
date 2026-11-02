@@ -3,6 +3,7 @@ import Image from "next/image";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { vehicles } from "@/components/design/RidePicker";
 import { RouteStops } from "@/components/design/RouteControls";
+import { CustomerBookingScreen } from "@/features/booking/CustomerBookingScreen";
 function Stops({ from, to }: { from?: string; to?: string }) {
   const { pickup, dest } = useExperience();
   return <RouteStops from={from || pickup} to={to || dest} />;
@@ -19,6 +20,10 @@ function Car() {
   );
 }
 export function RidesScreen() {
+  const { backendEnabled } = useExperience();
+  return backendEnabled ? <CustomerBookingScreen /> : <PreviewRidesScreen />;
+}
+function PreviewRidesScreen() {
   const {
     notice,
     setNotice,

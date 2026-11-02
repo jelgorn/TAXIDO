@@ -58,6 +58,8 @@ test("REAL CUSTOMER quote → explicit acceptance → one CASH Booking after dou
   const cancelled=page.waitForResponse(r=>r.url().endsWith("/"+receipt.bookingId+"/cancel") && r.request().method()==="POST");
   await page.getByRole("button",{name:"Áno, požiadať o zrušenie"}).dblclick();expect((await cancelled).status()).toBe(200);
   await expect(page.getByText("CANCELLED",{exact:true})).toBeVisible();expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId)).status()).toBe(200);
+  await page.getByRole("link",{name:"Späť na moje jazdy"}).click();await expect(page.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();
+  await page.getByRole("button",{name:"História jázd",exact:true}).click();await expect(page.getByRole("link",{name:"Detail objednávky "+receipt.bookingId,exact:true})).toBeVisible();
 });
 test("REAL response lost after commit recovers with list quoteId and current GET, without mutation replay",async({page})=>{
   await login(page); await profile(page); await acceptedQuote(page); const before = await control("lose"); await create(page,503);
@@ -116,6 +118,9 @@ test("REAL driver transactional lifecycle reaches customer polling without demo 
   const rejected=await page.evaluate(async id=>{const m=await(await fetch("/api/v1/web/auth/csrf")).json(),csrf=decodeURIComponent(document.cookie.split("; ").find(c=>c.startsWith(m.cookieName+"="))!.split("=").slice(1).join("="));return (await fetch("/api/v1/bookings/"+id+"/cancel",{method:"POST",headers:{"X-XSRF-TOKEN":csrf,"Content-Type":"application/json"},body:"{}"})).status;},receipt.bookingId);expect(rejected).toBe(409);
   for(const [action,status] of [["arrive","ARRIVED"],["start","IN_PROGRESS"],["complete","COMPLETED"]]){await control("life-"+action);await page.clock.runFor(11000);await expect(page.getByText(status,{exact:true})).toBeVisible();}
   const before=await control();await page.clock.runFor(60000);expect((await control()).detailGets).toBe(before.detailGets);
+  await page.getByRole("link",{name:"Späť na moje jazdy"}).click();await expect(page.getByRole("heading",{name:"Aktuálne jazdy",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Detail objednávky "+receipt.bookingId,exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"História jázd",exact:true}).click();await expect(page.getByRole("link",{name:"Detail objednávky "+receipt.bookingId,exact:true})).toBeVisible();
 });
 test("REAL concurrent ASSIGN and customer CANCEL reconcile to the single server winner",async({page})=>{
   test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Explicit isolated lifecycle fixture required");
@@ -132,4 +137,36 @@ test("REAL direct detail clears on account switch and cross-tab logout without a
   await page.goto("/moje-jazdy/"+id);await expect(page.getByText(id,{exact:true})).toBeVisible();expect(await page.evaluate(()=>sessionStorage.getItem("taxido.booking-recovery.v1"))).toBeNull();
   const other=await context.newPage();await login(other,"two");await expect(page.getByText(id,{exact:true})).toHaveCount(0);expect((await page.request.get("/api/v1/bookings/"+id)).status()).toBe(404);
   await other.getByRole("button",{name:"Odhlásenie",exact:true}).click();await other.getByRole("button",{name:"Odhlásiť sa",exact:false}).click();await expect(page.getByRole("heading",{name:"Objednávka vyžaduje CUSTOMER prihlásenie"})).toBeVisible();await other.close();
+});
+test("REAL PostgreSQL discovery across independent browser contexts, owner scopes and tied keyset pages without local recovery",async({page,browser})=>{
+  test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Explicit isolated discovery fixture required");
+  await login(page);await profile(page);
+  const before=await control();await control("list-seed");const after=await control();
+  expect(after.booking-before.booking).toBe(42);expect(after.snapshotParity).toBe(true);
+  const active=await(await page.request.get("/api/v1/bookings?scope=ACTIVE&limit=50")).json(),history=await(await page.request.get("/api/v1/bookings?scope=HISTORY&limit=50")).json();
+  expect(active.items.length).toBeGreaterThan(20);expect(history.items.length).toBeGreaterThan(20);
+  expect(new Set(active.items.slice(0,21).map((i:{createdAt:string})=>i.createdAt)).size).toBe(1);
+  const first=await(await page.request.get("/api/v1/bookings?scope=ACTIVE&limit=20")).json();
+  expect(first.items).toHaveLength(20);expect(first.nextCursor).toBeTruthy();
+  const second=await(await page.request.get("/api/v1/bookings?scope=ACTIVE&limit=20&cursor="+encodeURIComponent(first.nextCursor))).json();
+  expect(new Set([...first.items,...second.items].map((i:{bookingId:string})=>i.bookingId)).size).toBe(active.items.length);
+  const independent=await browser.newContext({ignoreHTTPSErrors:true});
+  try {
+    const fresh=await independent.newPage();await fresh.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
+    await login(fresh);expect(await fresh.evaluate(()=>sessionStorage.getItem("taxido.booking-recovery.v1"))).toBeNull();
+    await fresh.goto("/moje-jazdy");await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(20);
+    await fresh.getByRole("button",{name:"Načítať ďalšie",exact:true}).click();await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(active.items.length);
+    const id=active.items[0].bookingId;
+    await fresh.getByRole("link",{name:"Detail objednávky "+id,exact:true}).click();await expect(fresh.getByText(id,{exact:true})).toBeVisible();await fresh.reload();await expect(fresh.getByText(id,{exact:true})).toBeVisible();
+    await fresh.getByRole("link",{name:"Späť na moje jazdy"}).click();await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(20);
+    await fresh.getByRole("button",{name:"História jázd",exact:true}).click();await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(20);
+    await fresh.getByRole("button",{name:"Načítať ďalšie",exact:true}).click();await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(history.items.length);
+    await fresh.reload();await expect(fresh.getByRole("heading",{name:"Aktuálne jazdy",exact:true})).toBeVisible();await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(20);
+    await login(fresh,"two");await fresh.goto("/moje-jazdy");await expect(fresh.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();await fresh.getByRole("button",{name:"História jázd",exact:true}).click();await expect(fresh.getByText("História objednávok je prázdna.")).toBeVisible();
+    expect((await fresh.request.get("/api/v1/bookings/"+id)).status()).toBe(404);
+    await login(fresh);await fresh.goto("/moje-jazdy");await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(20);
+    const other=await independent.newPage();await login(other);await other.getByRole("button",{name:"Odhlásenie",exact:true}).click();await other.getByRole("button",{name:"Odhlásiť sa",exact:false}).click();
+    await expect(fresh.getByRole("heading",{name:"Moje jazdy vyžadujú CUSTOMER prihlásenie"})).toBeVisible();await expect(fresh.locator(".customer-bookings .rideitem")).toHaveCount(0);await other.close();
+  } finally {await independent.close();}
+  const end=await control();expect(end.booking).toBe(after.booking);expect(end.createPosts).toBe(after.createPosts);
 });

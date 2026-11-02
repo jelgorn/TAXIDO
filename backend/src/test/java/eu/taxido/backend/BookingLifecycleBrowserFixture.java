@@ -50,7 +50,7 @@ final class BookingLifecycleBrowserFixture {
             }return true;
         });
     }
-    private static <T> T actor(ConfigurableApplicationContext app,JdbcTemplate sql,UUID account,Supplier<T> operation) {
+    static <T> T actor(ConfigurableApplicationContext app,JdbcTemplate sql,UUID account,Supplier<T> operation) {
         var now=app.getBean(PublicRideOptionsBrowserFixture.FixtureClock.class).instant();
         var tokens=app.getBean(TokenSecrets.class);byte[] hash=tokens.hash(tokens.generate());
         sql.update("INSERT INTO taxido.identity_session(id,account_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?)",UUID.randomUUID(),account,hash,java.sql.Timestamp.from(now),java.sql.Timestamp.from(now.plusSeconds(3600)));

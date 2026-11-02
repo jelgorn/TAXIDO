@@ -31,7 +31,7 @@ export function TaxidoFrame({
       <div className="shell">
         <SiteHeader />
         {recoveryNotice}
-        <main id="main-content">{backendEnabled && !bookingDetail && ["rides", "active"].includes(page) ? <section className="panel" role="status">{authSession.status === "authenticated" ? "Jazdy sú zatiaľ dostupné iba v ukážkovom režime." : sessionMessages[authSession.status]}</section> : children}</main>
+        <main id="main-content">{backendEnabled && !bookingDetail && pathname !== "/moje-jazdy" && ["rides", "active"].includes(page) ? <section className="panel" role="status">{authSession.status === "authenticated" ? "Jazdy sú zatiaľ dostupné iba v ukážkovom režime." : sessionMessages[authSession.status]}</section> : children}</main>
         {footer}
       </div>
     </div>

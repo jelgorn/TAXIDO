@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { BookingDetail, emptyDetail, statusLabels, terminal } from "./booking-detail";
 export function BookingDetailScreen({ id }: { id: string }) {
@@ -18,6 +19,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
   if (authSession.status !== "authenticated" || !authSession.identity?.roles.includes("CUSTOMER")) return <section className="panel"><h2>Objednávka vyžaduje CUSTOMER prihlásenie</h2><p>Po prihlásení znovu otvorte túto URL. Identifikátor objednávky neposkytuje oprávnenie na prístup.</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
   const b = state.booking;
   return <section className="panel payment-panel">
+    <Link className="textbtn" href="/moje-jazdy">Späť na moje jazdy</Link>
     <h2>Stav objednávky</h2><p role="status" aria-live="polite">{state.message}</p>
     {state.cancelUncertain && <p className="note">Výsledok storna je neistý, kým ho nepotvrdí nový GET. POST sa automaticky neopakuje.</p>}
     {b && <><h3>{statusLabels[b.status]}</h3><p>{state.stale ? "Zastaraný stav — server teraz nie je potvrdený." : "Posledný serverom overený stav."}</p>

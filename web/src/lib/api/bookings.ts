@@ -86,8 +86,10 @@ export const bookingApi = {
     if (!uuid(id)) throw invalid(); await checkOwner(accountId,current);
     const result = bookingFrom(await owner.get(`/api/v1/bookings/${id}`,signal)); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); if (result.bookingId !== id) throw invalid(); return result;
   },
-  list: async (owner: WebSession, scope: "ACTIVE" | "HISTORY", cursor: string | null, accountId: string, current: () => boolean, signal: AbortSignal) => {
-    if (cursor !== null && !/^[A-Za-z0-9_-]{39}$/.test(cursor)) throw invalid(); await checkOwner(accountId,current);
-    const result = bookingPageFrom(await owner.get(`/api/v1/bookings?scope=${scope}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,signal)); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); return result;
+  list: async (owner: WebSession, scope: "ACTIVE" | "HISTORY", cursor: string | null, accountId: string, current: () => boolean, signal: AbortSignal, limit = 50) => {
+    if (!["ACTIVE","HISTORY"].includes(scope) || !Number.isInteger(limit) || limit < 1 || limit > 50 || cursor !== null && !/^[A-Za-z0-9_-]{39}$/.test(cursor)) throw invalid(); await checkOwner(accountId,current);
+    const result = bookingPageFrom(await owner.get(`/api/v1/bookings?scope=${scope}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,signal)); if (!current()) throw new ApiError(0,"SESSION_CHANGED");
+    const statuses = scope === "ACTIVE" ? ["SEARCHING","ASSIGNED","ARRIVED","IN_PROGRESS"] : ["COMPLETED","CANCELLED","EXPIRED","ABORTED"];
+    if (result.items.length > limit || result.items.some(i => !statuses.includes(i.status))) throw invalid(); return result;
   },
 };
