@@ -15,7 +15,7 @@ function BackendConfirm() {
     return <section className="panel"><h2>Výber jazdy nie je platný</h2><p>Začnite výberom trasy a kategórie. Platná CUSTOMER session a nová serverová ponuka sú potrebné na odsúhlasenie ceny.</p><button className="btn" onClick={() => go("ride")}>Vybrať trasu</button></section>;
   return <QuoteCheckout pickup={pickup} dest={dest} state={checkoutState} onCalculate={() => void checkout.calculate()}
     onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
-    onBook={() => { const q = checkout.snapshot().quote; if (q) void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); }); }}
+    onBook={method => { const q = checkout.snapshot().quote; if (q) void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); },method); }}
     profileMessage={bookingState.status === "profile" ? bookingState.message : ""} onProfile={() => go("account")}
     onCancel={() => { dispatchRoute({ type: "reset" }); go("ride"); }} />;
 }

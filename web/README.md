@@ -1,5 +1,9 @@
 # TAXIDO web
 
+WEB-PAY-01 adds [persistent internal demo CASH/CARD payments](../docs/architecture/web-demo-payment-system.md).
+CARD is available only through the backend's isolated demo/UAT capability. Amounts come from Booking
+snapshots, DEMO results never mean real money received, and production profiles reject the simulator.
+
 WEB-NEXT-05B2 adds an [explicitly opened active-driver Google map](../docs/architecture/web-active-driver-map.md)
 to existing CUSTOMER text tracking. It reuses validated Booking stops/GPS and the same map configuration,
 loads only Maps/Marker, and adds no polling. Google remains disabled; REAL_GOOGLE_SMOKE_NOT_RUN.

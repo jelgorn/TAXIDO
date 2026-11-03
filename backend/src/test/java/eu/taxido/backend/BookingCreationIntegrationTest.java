@@ -89,7 +89,7 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -108,6 +108,9 @@ class BookingCreationIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
+    @MockitoSpyBean private eu.taxido.backend.payments.repository.PaymentRepository paymentRepository;
+    @MockitoSpyBean private eu.taxido.backend.payments.application.DemoPaymentPolicy demoPolicy;
+    @MockitoSpyBean private eu.taxido.backend.payments.application.ServerDemoPaymentAdapter demoAdapter;
     @MockitoSpyBean private BookingRepository repository;
     @MockitoSpyBean private CustomerService customers;
     @LocalServerPort private int port;
@@ -278,7 +281,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("27");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("28");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }
@@ -299,6 +302,79 @@ class BookingCreationIntegrationTest {
         assertThat(output.getAll()).doesNotContain(PASSWORD,APP_PASSWORD,customer.token(),customer.email(),key,"+421900123456","Test Customer");
     }
 
+
+    @Test void demoCardPersistsRealMethodSnapshotAndAuthorizationAndOwnerScopedRead() throws Exception {
+        doReturn(true).when(demoPolicy).enabled();
+        var response=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,key());assertThat(response.statusCode()).isEqualTo(201);
+        String id=tree(response).get("bookingId").asString();
+        var payment=getPath(API+"/"+id+"/payment",customer);assertThat(payment.statusCode()).isEqualTo(200);assertThat(payment.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(tree(payment).get("status").asString()).isEqualTo("DEMO_AUTHORIZED");assertThat(tree(payment).get("method").asString()).isEqualTo("CARD");
+        assertThat(tree(payment).get("amount").asDecimal()).isEqualByComparingTo(tree(response).get("price").get("grossTotal").asDecimal());
+        assertThat(getPath(API+"/"+id+"/payment",other).statusCode()).isEqualTo(404);assertThat(getPath(API+"/"+id+"/payment",driver).statusCode()).isEqualTo(403);
+        assertThat(bookings.dispatchRead(UUID.fromString(id)).orElseThrow().paymentAuthorized()).isTrue();
+        assertThat(runtime.queryForObject("SELECT payment_authorized FROM ("+eu.taxido.backend.bookings.application.BookingDispatchDiscovery.relationSql()+") b WHERE id=?",Boolean.class,UUID.fromString(id))).isTrue();
+        assertThat(count("payment_record")).isEqualTo(1);assertThat(count("payment_event")).isEqualTo(2);
+        assertThatThrownBy(()->runtime.execute("UPDATE taxido.payment_record SET amount=999")).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(()->migration.execute("UPDATE taxido.payment_event SET status='DEMO_SUCCEEDED'")).isInstanceOf(DataAccessException.class);
+    }
+    @Test void rejectedCardKeepsSearchingBookingButCannotDispatchAndCanExplicitlyRetry() throws Exception {
+        doReturn(true).when(demoPolicy).enabled();doReturn(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.REJECTED).when(demoAdapter).execute(any(),any());
+        String key=key();var response=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,key);assertThat(response.statusCode()).isEqualTo(201);String id=tree(response).get("bookingId").asString();
+        assertThat(tree(get(id,customer)).get("status").asString()).isEqualTo("SEARCHING");assertThat(tree(getPath(API+"/"+id+"/payment",customer)).get("status").asString()).isEqualTo("DEMO_REJECTED");
+        assertThat(bookings.dispatchRead(UUID.fromString(id)).orElseThrow().paymentAuthorized()).isFalse();
+        assertThat(runtime.queryForObject("SELECT payment_authorized FROM ("+eu.taxido.backend.bookings.application.BookingDispatchDiscovery.relationSql()+") b WHERE id=?",Boolean.class,UUID.fromString(id))).isFalse();
+        assertThat(post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,key).body()).isEqualTo(response.body());assertThat(count("payment_event")).isEqualTo(2);
+        doReturn(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.SUCCESS).when(demoAdapter).execute(any(),any());
+        var retry=post("/api/v1/admin/demo-payments/"+id+"/authorize",Map.of(),admin,key());assertThat(retry.statusCode()).isEqualTo(200);assertThat(tree(retry).get("status").asString()).isEqualTo("DEMO_AUTHORIZED");
+    }
+    @Test void unknownAuthorizationRequiresReconciliationAndNeverExecutesAnotherAuthorization() throws Exception {
+        doReturn(true).when(demoPolicy).enabled();doReturn(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.UNKNOWN).when(demoAdapter).execute(any(),any());
+        var response=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,key());assertThat(response.statusCode()).isEqualTo(201);String id=tree(response).get("bookingId").asString();String path="/api/v1/admin/demo-payments/"+id;
+        assertThat(post(path+"/authorize",Map.of(),admin,key()).statusCode()).isEqualTo(409);
+        assertThat(post(path+"/reconcile",Map.of(),customer,key()).statusCode()).isEqualTo(403);assertThat(post(path+"/reconcile",Map.of(),driver,key()).statusCode()).isEqualTo(403);
+        String key=key();var result=post(path+"/reconcile",Map.of(),admin,key);assertThat(result.statusCode()).isEqualTo(200);assertThat(tree(result).get("status").asString()).isEqualTo("DEMO_AUTHORIZED");
+        assertThat(post(path+"/reconcile",Map.of(),admin,key).body()).isEqualTo(result.body());assertThat(count("payment_event")).isEqualTo(3);
+        assertThat(post(path+"/settle",Map.of(),admin,key()).statusCode()).isEqualTo(409);
+    }
+    @Test void disabledDemoApiCannotSettleCashAndDoesNotAdvertiseCard() throws Exception {
+        String id=tree(create(quote,key(),customer)).get("bookingId").asString();
+        assertThat(tree(getPath("/api/v1/payments/methods",customer)).get("demoCard").asBoolean()).isFalse();
+        assertThat(post("/api/v1/admin/demo-payments/"+id+"/settle",Map.of(),admin,key()).statusCode()).isEqualTo(404);
+        assertThat(count("payment_record")).isZero();assertThat(tree(getPath(API+"/"+id+"/payment",customer)).get("status").asString()).isEqualTo("UNRECORDED");
+    }
+
+    @Test void productionProfileRejectsDemoSettlementEvenWhenPrivateFlagIsTrue() throws Exception {
+        String id=tree(create(quote,key(),customer)).get("bookingId").asString();
+        try(var production=new org.springframework.boot.builder.SpringApplicationBuilder(eu.taxido.backend.TaxidoApplication.class).profiles("prod").run(
+            "--server.port=0","--server.address=127.0.0.1","--spring.datasource.url="+POSTGRES.getJdbcUrl(),"--spring.datasource.password="+APP_PASSWORD,
+            "--taxido.payments.demo.enabled=true","--taxido.identity.delivery-enabled=false","--taxido.identity.web.development-http=false")) {
+            int productionPort=((org.springframework.boot.web.server.context.WebServerApplicationContext)production).getWebServer().getPort();
+            var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+productionPort+"/api/v1/admin/demo-payments/"+id+"/settle"))
+                .header("Authorization","Bearer "+admin.token()).header("Idempotency-Key",key()).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{}"));
+            try(var client=HttpClient.newHttpClient()){assertThat(client.send(request.build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(404);}
+            assertThat(count("payment_record")).isZero();
+        }
+    }
+
+    @Test void demoMutationRejectsClientControlledAmountResultAndMissingWebCsrf() throws Exception {
+        doReturn(true).when(demoPolicy).enabled();String id=tree(create(quote,key(),customer)).get("bookingId").asString();String path="/api/v1/admin/demo-payments/"+id+"/settle";
+        assertThat(post(path,Map.of("amount",0),admin,key()).statusCode()).isEqualTo(400);
+        assertThat(post(path,Map.of("success",true),admin,key()).statusCode()).isEqualTo(400);
+        assertThat(post(path,Map.of(),admin,key()).statusCode()).isEqualTo(409);
+        csrf();assertThat(request("POST","/api/v1/web/auth/login",Map.of("email",admin.email(),"password",PASSWORD),null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(204);
+        assertThat(request("POST",path,Map.of(),null,key(),null,jar).statusCode()).isEqualTo(403);
+        assertThat(count("payment_record")).isEqualTo(1);assertThat(count("payment_event")).isEqualTo(1);
+    }
+    @Test void boundedDemoAdmissionReturns429WithoutCreatingBookingOrPayment() throws Exception {
+        doReturn(true).when(demoPolicy).enabled();doReturn(30).when(paymentRepository).recent(any(),any());
+        assertThat(create(quote,key(),customer).statusCode()).isEqualTo(429);assertThat(count("booking")).isZero();assertThat(count("payment_record")).isZero();
+    }
+
+    @Test void adapterOutageCommitsUnknownWithoutDispatchOrAReplacementBooking() throws Exception {
+        doReturn(true).when(demoPolicy).enabled();org.mockito.Mockito.doThrow(new IllegalStateException("Synthetic adapter outage")).when(demoAdapter).execute(any(),any());
+        var response=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,key());assertThat(response.statusCode()).isEqualTo(201);String id=tree(response).get("bookingId").asString();
+        assertThat(tree(getPath(API+"/"+id+"/payment",customer)).get("status").asString()).isEqualTo("UNKNOWN");assertThat(bookings.dispatchRead(UUID.fromString(id)).orElseThrow().paymentAuthorized()).isFalse();assertThat(count("booking")).isEqualTo(1);assertThat(count("payment_event")).isEqualTo(2);
+    }
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive booking SQL");}
     private void assertCounts(int booking,int stops,int audit,int idem) {assertThat(count("booking")).isEqualTo(booking);assertThat(count("booking_stop")).isEqualTo(stops);assertThat(count("booking_transition_audit")).isEqualTo(audit);assertThat(count("booking_creation_idempotency")).isEqualTo(idem);}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}

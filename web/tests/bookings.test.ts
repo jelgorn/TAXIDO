@@ -14,10 +14,10 @@ for (const status of bookingStatuses) test(`BookingView validates ${status} and 
 for (const field of ["bookingId","customerId","quoteId","status","paymentMethod","createdAt","price","stops"]) test(`BookingView rejects missing ${field}`, () => {
   const d: Record<string,unknown> = bookingFixture(); delete d[field]; assert.throws(() => bookingFrom(d));
 });
-test("BookingView rejects invalid prices, stops, timestamps, lifecycle data and non-CASH currency/payment", () => {
+test("BookingView rejects invalid prices, stops, timestamps, lifecycle data and invalid currency/payment", () => {
   const d = bookingFixture();
   for (const change of [
-    { paymentMethod: "CARD" }, { status: "ARRIVED" }, { status: "COMPLETED" }, { status: "ABORTED" }, { arrivedAt: "invalid" }, { completedAt: d.createdAt }, { abortedAt: d.createdAt }, { startedAt: d.createdAt },
+    { paymentMethod: "WIRE" }, { status: "ARRIVED" }, { status: "COMPLETED" }, { status: "ABORTED" }, { arrivedAt: "invalid" }, { completedAt: d.createdAt }, { abortedAt: d.createdAt }, { startedAt: d.createdAt },
     { price: { ...d.price, currency: "USD" } }, { price: { ...d.price, grossTotal: 0 } }, { price: { ...d.price, vatTotal: 100 } },
     { stops: [{ ...d.stops[0], position: 1 },d.stops[1]] }, { stops: [{ ...d.stops[0], latitude: Infinity },d.stops[1]] },
     { stops: [d.stops[0],{ ...d.stops[1], latitude: d.stops[0].latitude, longitude: d.stops[0].longitude }] },

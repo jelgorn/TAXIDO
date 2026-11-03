@@ -33,6 +33,8 @@ export default function configuration(phase: string): NextConfig {
         "/api/v1/public/ride-options",
         "/api/v1/quotes",
         "/api/v1/bookings",
+        "/api/v1/payments/methods",
+        "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/payment",
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/cancel",
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/assignment",

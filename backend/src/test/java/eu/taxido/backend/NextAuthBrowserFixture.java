@@ -117,7 +117,7 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("27")) throw new IllegalStateException("Expected V27");
+            if(!flyway.info().current().getVersion().getVersion().equals("28")) throw new IllegalStateException("Expected V28");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
@@ -125,11 +125,13 @@ public final class NextAuthBrowserFixture {
                 "--taxido.pricing.public.enabled="+publicRides,"--taxido.pricing.public.verified-instance-count="+(publicRides?1:0),
                 "--taxido.pricing.public.client-requests-per-minute="+(publicRides?10:3),
                 "--taxido.dispatch.offers.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE")),"--taxido.dispatch.offers.ttl=PT2M",
-                "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false"};
+                "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false",
+                "--taxido.payments.demo.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))};
             Runnable start=()-> {
                 var builder=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class);
                 if(publicRides) builder.sources(PublicRideOptionsBrowserFixture.Configuration.class);
-                app[0]=builder.profiles("local","test").run(runtime);
+                if("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")) && !httpsGate) throw new IllegalStateException("Demo payment fixture requires HTTPS");
+                app[0]=builder.profiles("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtime);
             };
             start.run();
             if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");

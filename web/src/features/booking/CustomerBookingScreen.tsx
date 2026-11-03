@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { CustomerBookingList, emptyList } from "./customer-booking-list";
+import { PaymentSummary } from "./PaymentSummary";
 import { statusLabels } from "./booking-detail";
 import { sessionMessages } from "@/lib/api/session";
 export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boolean }) {
@@ -34,7 +35,7 @@ export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boo
       <button className="btn outline" disabled={state.busy} onClick={()=>flow.refresh()}>Obnoviť zoznam</button>
       {!state.busy && !state.stale && !state.items.length && <p>{state.scope==="ACTIVE"?"Nemáte žiadne aktuálne objednávky.":"História objednávok je prázdna."}</p>}
       {state.items.map(item=><article className="rideitem" key={item.bookingId}>
-        <div style={{minWidth:0}}><h3>{statusLabels[item.status]}</h3><p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("sk-SK")}</time> · {item.vehicleCategory}</p><p className="small">CASH · hotovosť; spôsob úhrady nepotvrdzuje zaplatenie.</p></div>
+        <div style={{minWidth:0}}><h3>{statusLabels[item.status]}</h3><p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("sk-SK")}</time> · {item.vehicleCategory}</p><p className="small">{item.paymentMethod === "CARD" ? "Karta (DEMO)" : "CASH · hotovosť"}; spôsob úhrady nepotvrdzuje zaplatenie.</p>{!state.stale && <PaymentSummary bookingId={item.bookingId} paymentMethod={item.paymentMethod} grossTotal={item.grossTotal} currency={item.currency} />}</div>
         <strong>{new Intl.NumberFormat("sk-SK",{style:"currency",currency:item.currency}).format(item.grossTotal)}</strong>
         <Link className="btn outline" href={"/moje-jazdy/"+item.bookingId} aria-label={"Detail objednávky "+item.bookingId}>Detail →</Link>
       </article>)}

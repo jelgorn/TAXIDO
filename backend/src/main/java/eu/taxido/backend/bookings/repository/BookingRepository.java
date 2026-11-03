@@ -31,6 +31,10 @@ public class BookingRepository {
     public boolean quoteUsed(UUID quote) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.booking WHERE quote_id=?)",Boolean.class,quote));
     }
+    public Optional<eu.taxido.backend.bookings.application.BookingPaymentAccess.Snapshot> paymentSnapshot(UUID id,UUID owner,boolean lock) {
+        return jdbc.query("SELECT id,owner_account_id,payment_method,status,quote_id,tariff_version_id,gross_total,currency,created_at,completed_at FROM taxido.booking WHERE id=?"+(owner==null?"":" AND owner_account_id=?")+(lock?" FOR UPDATE":""),
+                (rs,row)->new eu.taxido.backend.bookings.application.BookingPaymentAccess.Snapshot(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),rs.getBigDecimal(7),rs.getString(8),rs.getTimestamp(9).toInstant(),rs.getTimestamp(10)==null?null:rs.getTimestamp(10).toInstant()),owner==null?new Object[]{id}:new Object[]{id,owner}).stream().findFirst();
+    }
     public List<eu.taxido.backend.bookings.application.DispatchBookingSnapshot> dispatchQueue(Instant afterAt,UUID after,int limit) {
         String sql=dispatchReadSql()+" WHERE b.status='SEARCHING'";
         var args=new java.util.ArrayList<Object>();
@@ -120,7 +124,7 @@ public class BookingRepository {
     public Optional<Booking> tryLockForDispatch(UUID id) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? FOR UPDATE SKIP LOCKED",this::map,id).stream().findFirst().map(this::withStops);
     }
-    public static String automaticDispatchRelationSql() {return "SELECT id,status,payment_method,created_at,search_deadline FROM taxido.booking";}
+    public static String automaticDispatchRelationSql() {return "SELECT b.id,b.status,b.payment_method,b.created_at,b.search_deadline,(b.payment_method='CASH' OR EXISTS(SELECT 1 FROM ("+eu.taxido.backend.payments.application.PaymentDispatchEligibility.relationSql()+") p WHERE p.booking_id=b.id)) AS payment_authorized FROM taxido.booking b";}
     public Optional<Booking> lockOwn(UUID id,UUID owner) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? AND owner_account_id=? FOR UPDATE",this::map,id,owner).stream().findFirst().map(this::withStops);
     }

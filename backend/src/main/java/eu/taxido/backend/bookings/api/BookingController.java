@@ -49,5 +49,5 @@ class BookingController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(bookings.cancel(id));
     }
     record CancelRequest() { }
-    record Request(@NotNull UUID quoteId,@NotNull @Pattern(regexp="CASH") String paymentMethod) { }
+    record Request(@NotNull UUID quoteId,@NotNull @Pattern(regexp="CASH|CARD") String paymentMethod) { }
 }

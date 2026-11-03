@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { BookingDetail, emptyDetail, statusLabels, terminal } from "./booking-detail";
 import { assigned } from "../../lib/api/assignment";
+import { PaymentSummary } from "./PaymentSummary";
 import { DriverTrackingMap } from "./DriverTrackingMap";
 export function BookingDetailScreen({ id }: { id: string }) {
   const { authSession, backendEnabled, go } = useExperience();
@@ -27,9 +28,10 @@ export function BookingDetailScreen({ id }: { id: string }) {
     {b && <><h3>{statusLabels[b.status]}</h3><p>{state.stale ? "Zastaraný stav — server teraz nie je potvrdený." : "Posledný serverom overený stav."}</p>
       <dl><dt>Booking ID</dt><dd style={{overflowWrap:"anywhere"}}>{b.bookingId}</dd><dt>Serverový stav</dt><dd>{b.status}</dd>
       <dt>Cena</dt><dd>{new Intl.NumberFormat("sk-SK",{style:"currency",currency:b.price.currency}).format(b.price.grossTotal)}</dd>
-      <dt>Kategória</dt><dd>{b.price.vehicleCategory}</dd><dt>Úhrada</dt><dd>CASH · hotovosť; tento údaj nepotvrdzuje zaplatenie.</dd>
+      <dt>Kategória</dt><dd>{b.price.vehicleCategory}</dd><dt>Úhrada</dt><dd>{b.paymentMethod === "CARD" ? "Karta (DEMO) · bez skutočného prevodu peňazí" : "Hotovosť; tento údaj nepotvrdzuje zaplatenie."}</dd>
       <dt>Vytvorené</dt><dd>{new Date(b.createdAt).toLocaleString("sk-SK")}</dd>
       {(["arrivedAt","startedAt","completedAt","abortedAt"] as const).map(k=>b[k] && <div key={k}><dt>{{arrivedAt:"Príchod",startedAt:"Začiatok",completedAt:"Dokončenie",abortedAt:"Prevádzkové ukončenie"}[k]}</dt><dd>{new Date(b[k]!).toLocaleString("sk-SK")}</dd></div>)}</dl>
+      <PaymentSummary bookingId={b.bookingId} paymentMethod={b.paymentMethod} grossTotal={b.price.grossTotal} currency={b.price.currency} />
       <p>Počet serverových bodov trasy: {b.stops.length}. Adresy ani cestná geometria nie sú v tomto detaile overené.</p>
       <ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stop.latitude}, {stop.longitude}</li>)}</ol>
       {b.status === "SEARCHING" && <p>SEARCHING nepotvrdzuje aktívneho dispatch workera.</p>}

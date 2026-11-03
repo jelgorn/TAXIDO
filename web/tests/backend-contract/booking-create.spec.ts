@@ -5,24 +5,26 @@ import { bookingFixture, bookingCustomer } from "../fixtures/booking.ts";
 import { RECOVERY_KEY, RETENTION_MS } from "../../src/features/booking/recovery.ts";
 import AxeBuilder from "@axe-core/playwright";
 async function fixture(page: Page) {
-  const state = { posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
+  const state = { demo:false, method:"CASH" as "CASH"|"CARD", posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:false}}));
   await page.route("**/api/v1/**",async route=>{
     const req = route.request(), path = new URL(req.url()).pathname;
+    if(path==="/api/v1/payments/methods")return route.fulfill({json:{demoCard:state.demo}});
+    if(path.endsWith("/payment")){const b=bookingFixture();return route.fulfill({json:{paymentId:state.demo?quoteOwner:null,bookingId:b.bookingId,method:state.method,mode:state.demo?"DEMO":"NONE",status:state.demo?(state.method==="CARD"?"DEMO_AUTHORIZED":"UNSETTLED"):"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:state.method==="CARD"?b.createdAt:null,settledAt:null}});}
     if(path.endsWith("/csrf")) return route.fulfill({headers:state.csrfFailure?{}:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:state.csrfFailure?"Missing":"X"}});
     if(path.endsWith("/me") && path.includes("/auth/")) return route.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
     if(path==="/api/v1/customers/me") return route.fulfill({status:state.missingProfile?404:200,json:state.missingProfile?{code:"CUSTOMER_NOT_FOUND"}:{customerId:bookingCustomer,accountId:quoteOwner,firstName:"Fixture",lastName:"Customer",phoneNumber:"+421900123456",preferredLanguage:"sk",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}});
     if(path==="/api/v1/public/ride-options") return route.fulfill({json:rideOptionsFixture()});
     if(path==="/api/v1/quotes") return route.fulfill({status:201,json:quoteFixture()});
     if(path==="/api/v1/bookings" && req.method()==="POST") {
-      state.posts++; expect(req.postDataJSON()).toEqual({quoteId:quoteFixture().quoteId,paymentMethod:"CASH"}); const headers = await req.allHeaders(); expect(headers["x-xsrf-token"]).toBe("token"); expect(headers.authorization).toBeUndefined(); state.keys.push(headers["idempotency-key"]); state.created = true;
-      if(state.lose) return route.abort("failed"); return route.fulfill({status:201,json:bookingFixture()});
+      state.posts++; expect(req.postDataJSON()).toEqual({quoteId:quoteFixture().quoteId,paymentMethod:state.method}); const headers = await req.allHeaders(); expect(headers["x-xsrf-token"]).toBe("token"); expect(headers.authorization).toBeUndefined(); state.keys.push(headers["idempotency-key"]); state.created = true;
+      if(state.lose) return route.abort("failed"); return route.fulfill({status:201,json:{...bookingFixture(),paymentMethod:state.method}});
     }
     if(path.startsWith("/api/v1/bookings") && req.method()==="GET") {
       if(state.hideReads) return route.fulfill({status:503,json:{code:"FIXTURE_UNAVAILABLE"}});
-      const b = {...bookingFixture(),status:state.status};
-      if(path==="/api/v1/bookings") return route.fulfill({json:{items:state.created?[{bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,paymentMethod:"CASH",...b.price}]:[],nextCursor:null}});
+      const b = {...bookingFixture(),status:state.status,paymentMethod:state.method};
+      if(path==="/api/v1/bookings") return route.fulfill({json:{items:state.created?[{bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,paymentMethod:state.method,...b.price}]:[],nextCursor:null}});
       return route.fulfill({json:state.badDetail?{...b,customerId:"99999999-9999-4999-8999-999999999999"}:b});
     }
     return route.fulfill({status:404,json:{code:"UNEXPECTED_ENDPOINT"}});
@@ -72,4 +74,21 @@ for(const kind of ["expired","corrupt"] as const) test(`BOOKING FIXTURE ${kind} 
 });
 test("BOOKING FIXTURE unresolved recovery blocks a replacement intent across navigation",async({page})=>{
   const s=await fixture(page);s.lose=true;s.hideReads=true;await accept(page);await create(page).click();await expect(page.getByText("Výsledok objednávky zostáva neistý.",{exact:false})).toBeVisible();const key=s.keys[0];await page.goto("/");await expect(page.getByRole("button",{name:"Otvoriť overenie objednávky",exact:true})).toBeVisible();await selection(page);await expect(page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true})).toHaveCount(0);expect(s.posts).toBe(1);expect(s.keys).toEqual([key]);
+});
+
+for(const width of [390,768,1440])test('PAYMENT FIXTURE method choice, durable CARD binding and status at '+width,async({page})=>{
+ const s=await fixture(page);s.demo=true;s.method='CARD';await page.setViewportSize({width,height:900});await accept(page);
+ await page.getByRole('radio',{name:/Kartou \(DEMO\)/}).check();await page.getByRole('radio',{name:'Hotovosť',exact:true}).check();await page.getByRole('radio',{name:/Kartou \(DEMO\)/}).check();expect(s.posts).toBe(0);
+ await page.getByRole('button',{name:'Vytvoriť objednávku · CARD (DEMO)',exact:true}).click();await expect(page.getByRole('heading',{name:'Objednávka overená serverom'})).toBeVisible();expect(s.posts).toBe(1);
+ expect(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0].paymentMethod,RECOVERY_KEY)).toBe('CARD');
+ await page.getByRole('link',{name:'Zobraziť stav objednávky',exact:true}).click();await expect(page.getByText('Demo autorizácia karty',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect((await new AxeBuilder({page}).include('main').analyze()).violations).toEqual([]);
+});
+test('PAYMENT FIXTURE lost CARD acknowledgement replays original method and key after reload',async({page})=>{
+ const s=await fixture(page);s.demo=true;s.method='CARD';s.lose=true;s.hideReads=true;await accept(page);await page.getByRole('radio',{name:/Kartou \(DEMO\)/}).check();
+ await page.getByRole('button',{name:'Vytvoriť objednávku · CARD (DEMO)',exact:true}).click();await expect(page.getByText('Výsledok objednávky zostáva neistý.',{exact:false})).toBeVisible();const key=s.keys[0];await page.reload();expect(s.posts).toBe(1);
+ s.lose=false;s.hideReads=false;await page.getByRole('button',{name:'Zopakovať pôvodné potvrdenie CARD',exact:true}).click();await expect(page.getByRole('heading',{name:'Objednávka overená serverom'})).toBeVisible();expect(s.keys).toEqual([key,key]);
+});
+test('PAYMENT FIXTURE private capability off never offers usable CARD',async({page})=>{
+ await fixture(page);await accept(page);await expect(page.getByRole('radio',{name:/Kartou/})).toHaveCount(0);await expect(create(page)).toBeVisible();
 });

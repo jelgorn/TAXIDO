@@ -285,3 +285,19 @@ test("REAL map-selected coordinates through SDK fixture reach Spring quote and e
  await create(page);await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible();
  expect((await control()).booking-before.booking).toBe(1);
 });
+
+for(const method of ['CASH','CARD'] as const)test('REAL DEMO '+method+' persists through lifecycle, settlement, history and a new session',async({page,browser})=>{
+ test.skip(process.env.TAXIDO_NEXT_DEMO_PAYMENTS!=='yes','Explicit isolated HTTPS payment gate required');
+ await control('life-release');await login(page);await profile(page);await acceptedQuote(page);
+ if(method==='CARD')await page.getByRole('radio',{name:/Kartou \(DEMO\)/}).check();
+ const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/bookings' && r.request().method()==='POST');
+ await page.getByRole('button',{name:method==='CARD'?'Vytvoriť objednávku · CARD (DEMO)':'Vytvoriť objednávku · CASH',exact:true}).click();
+ const reply=await created;expect(reply.status()).toBe(201);const booking=await reply.json();expect(booking.paymentMethod).toBe(method);
+ await page.goto('/moje-jazdy/'+booking.bookingId);await expect(page.getByText(method==='CARD'?'Demo autorizácia karty':'Čaká sa na úhradu',{exact:true})).toBeVisible();
+ await control('life-offer');await control('life-accept');await control('life-arrive');await control('life-start');await control('life-complete');await page.reload();
+ await expect(page.getByText('COMPLETED',{exact:true})).toBeVisible();await expect(page.getByText(method==='CARD'?'Demo autorizácia karty':'Čaká sa na úhradu',{exact:true})).toBeVisible();
+ await control('life-payment-settle');await page.getByRole('button',{name:'Obnoviť stav platby',exact:true}).click();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+ await page.reload();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+ const fresh=await browser.newContext({ignoreHTTPSErrors:true});
+ try{const p=await fresh.newPage();await login(p);await p.goto('/moje-jazdy/'+booking.bookingId);await expect(p.getByText('Demo platba úspešná',{exact:true})).toBeVisible();await p.goto('/moje-jazdy');await p.getByRole('button',{name:'História jázd',exact:true}).click();await expect(p.locator('.rideitem').filter({has:p.locator('a[href="/moje-jazdy/'+booking.bookingId+'"]')})).toContainText('Demo platba úspešná');}finally{await fresh.close();}
+});

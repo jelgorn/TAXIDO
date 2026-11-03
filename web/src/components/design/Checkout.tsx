@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { session } from "@/lib/api/session";
+import type { PaymentMethod } from "@/lib/api/payments";
 import Image from "next/image";
 import { RouteStops } from "./RouteControls";
 import { SculptIcon } from "./PolishUI";
@@ -9,9 +12,20 @@ const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR
 export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep, onBook, profileMessage, onProfile }: {
   pickup: string; dest: string; state: ReturnType<PendingRide["snapshot"]>;
   onCalculate: () => void; onAccept: () => void; onCancel: () => void; onStep: (n: number) => void;
-  onBook: () => void; profileMessage: string; onProfile: () => void;
+  onBook: (method: PaymentMethod) => void; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
+  const binding=intent.accountId+":"+intent.generation;
+  const [capability,setCapability]=useState("");
+  const [selection,setSelection]=useState<{binding:string;method:PaymentMethod}>({binding:"",method:"CASH"});
+  const method=selection.binding===binding && capability===binding ? selection.method : "CASH";
+  useEffect(()=>{
+    const abort=new AbortController(),generation=session.snapshot().generation;
+    void session.get("/api/v1/payments/methods",abort.signal).then(value=>{
+      if(!abort.signal.aborted && session.snapshot().generation===generation && value && typeof value==="object" && "demoCard" in value && value.demoCard===true)setCapability(binding);
+    }).catch(()=>{});
+    return()=>abort.abort();
+  },[binding]);
   const vehicle = publicVehicles.find(v => v.category === intent.request.vehicleCategory)!;
   return <>
     <BookingSteps step={3} onStep={onStep} />
@@ -63,9 +77,13 @@ export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCa
         {quote ? "Aktuálna cena je overená" : state.status === "expired" ? "Overiť cenu znova" : "Overiť aktuálnu cenu"}
       </button>
       <button className="btn wide" disabled={state.status !== "quoted"} onClick={onAccept}>Odsúhlasiť aktuálnu cenu{quote ? ` ${euros.format(quote.breakdown.grossTotal)}` : ""}</button>
-      {state.status === "accepted" && <button className="btn wide" onClick={event => { if (event.detail <= 1) onBook(); }}>Vytvoriť objednávku · CASH</button>}
+      <fieldset className="payment-options"><legend>Spôsob platby</legend>
+        <label className="payment-option"><input type="radio" name="real-payment" checked={method==="CASH"} onChange={()=>setSelection({binding,method:"CASH"})} />Hotovosť</label>
+        {capability===binding && <label className="payment-option"><input type="radio" name="real-payment" checked={method==="CARD"} onChange={()=>setSelection({binding,method:"CARD"})} />Kartou (DEMO) · peniaze sa nestrhávajú</label>}
+      </fieldset>
+      {state.status === "accepted" && <button className="btn wide" onClick={event => { if (event.detail <= 1) onBook(method); }}>Vytvoriť objednávku · {method === "CARD" ? "CARD (DEMO)" : "CASH"}</button>}
       {profileMessage && <div role="status"><p>{profileMessage}</p><button className="textbtn" onClick={onProfile}>Doplniť zákaznícky profil v účte</button></div>}
-      <p className="small checkout-demo">Objednávka vznikne až samostatným potvrdením CASH. Kartová platba nie je podporovaná. Dostupnosť vodiča nie je potvrdená.</p>
+      <p className="small checkout-demo">Objednávka vznikne až samostatným potvrdením. Demo karta neprevádza peniaze; neúspešná alebo neistá autorizácia blokuje priradenie vodiča. Dostupnosť vodiča nie je potvrdená.</p>
     </section>
     </div>
   </>;

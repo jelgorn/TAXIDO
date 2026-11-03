@@ -19,7 +19,7 @@ public class AutomaticDispatchRepository {
     public void requireStorage() {if(jdbc.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_quota WHERE id=1",Integer.class)!=1) throw new IllegalStateException("Automatic dispatch storage is not installed");}
     public List<UUID> due(int limit) {
         return jdbc.query("SELECT b.id FROM ("+BookingDispatchDiscovery.relationSql()+") b LEFT JOIN taxido.automatic_dispatch_state s ON s.booking_id=b.id "
-                +"WHERE (s.booking_id IS NULL AND b.status='SEARCHING' AND b.payment_method='CASH' AND b.search_deadline>clock_timestamp()) "
+                +"WHERE (s.booking_id IS NULL AND b.status='SEARCHING' AND b.payment_authorized AND b.search_deadline>clock_timestamp()) "
                 +"OR (s.mode='AUTO' AND s.next_attempt_at<=clock_timestamp() AND (s.lease_until IS NULL OR s.lease_until<=clock_timestamp())) "
                 +"ORDER BY coalesce(s.next_attempt_at,b.created_at),b.search_deadline NULLS LAST,b.created_at,b.id LIMIT ?",(rs,row)->rs.getObject(1,UUID.class),limit);
     }

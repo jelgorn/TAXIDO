@@ -33,12 +33,13 @@ public class BookingService {
     private final Clock clock;
     private final BookingSearchPolicy search;
     private final IdentityAccountAccess accounts;
-    public BookingService(BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts) {
-        this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;
+    private final eu.taxido.backend.payments.application.PaymentService payments;
+    public BookingService(BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments) {
+        this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView create(UUID quoteId,String paymentMethod,String key) {
-        if(quoteId==null || !"CASH".equals(paymentMethod)) throw invalid();
+        if(quoteId==null || !("CASH".equals(paymentMethod) || "CARD".equals(paymentMethod) && payments.demoEnabled())) throw invalid();
         if(key==null || !key.matches("[A-Za-z0-9_-]{16,128}")) throw new BookingException(HttpStatus.BAD_REQUEST,"INVALID_IDEMPOTENCY_KEY","One valid Idempotency-Key is required.");
         UUID owner=customers.lockCurrentAccountForBooking();
         byte[] keyHash=hash(key),requestHash=hash("CREATE_BOOKING_V1\n"+quoteId+"\n"+paymentMethod);
@@ -57,11 +58,12 @@ public class BookingService {
             stops.add(new BookingStop(UUID.randomUUID(),i,kind,point.latitude(),point.longitude()));
         }
         var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson());
-        var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,"CASH",now,
+        var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,paymentMethod,now,
                 contact.firstName()+" "+contact.lastName(),contact.phoneNumber(),price,stops,search.deadline(now));
         repository.insert(booking);
         for(var stop:stops) repository.insertStop(booking.id(),stop);
         repository.audit(booking.id(),owner,now);
+        payments.created(booking.id(),key);
         var result=view(booking);repository.complete(owner,keyHash,requestHash,result);return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -258,8 +260,8 @@ public class BookingService {
     public record DriverBookingContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,List<BookingView.Stop> stops) {
         public DriverBookingContext {stops=List.copyOf(stops);}
     }
-    public List<DispatchBookingSnapshot> dispatchQueue(java.time.Instant afterAt,UUID after,int limit) {return repository.dispatchQueue(afterAt,after,limit);}
-    public Optional<DispatchBookingSnapshot> dispatchRead(UUID id) {return repository.dispatchRead(id);}
+    public List<DispatchBookingSnapshot> dispatchQueue(java.time.Instant afterAt,UUID after,int limit) {return repository.dispatchQueue(afterAt,after,limit).stream().map(this::paymentRead).toList();}
+    public Optional<DispatchBookingSnapshot> dispatchRead(UUID id) {return repository.dispatchRead(id).map(this::paymentRead);}
     /** Narrow tracking reads never hydrate historical contact, price or stops. */
     public Optional<String> ownRideTrackingStatus(UUID id) {return repository.ownRideTrackingStatus(id,customers.currentAccountId());}
     /** Caller holds the driver Account; Booking remains the sole lifecycle owner. */
@@ -276,9 +278,10 @@ public class BookingService {
         if(!confirmedAssignment(id,driver,reservation,acceptedAt)) return Optional.empty();
         return repository.activeContact(id);
     }
+    private DispatchBookingSnapshot paymentRead(DispatchBookingSnapshot b) {return new DispatchBookingSnapshot(b.bookingId(),b.status(),b.createdAt(),b.searchDeadline(),b.vehicleCategory(),b.paymentMethod(),b.activeCustomer(),payments.dispatchAuthorized(b.bookingId(),b.paymentMethod()));}
     private DispatchContext dispatchContext(Booking b) {
         return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stopViews(b),b.searchDeadline(),
-                DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant())==null);
+                DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant(),payments.dispatchAuthorized(b.id(),b.paymentMethod()))==null);
     }
     private void validateContact(BookingCustomerDetails c,UUID owner) {
         if(c==null || c.customerId()==null || !owner.equals(c.accountId()) || !name(c.firstName()) || !name(c.lastName()) || c.phoneNumber()==null || !c.phoneNumber().matches("\\+[1-9][0-9]{6,14}")) {
@@ -295,7 +298,7 @@ public class BookingService {
         try {return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));}
         catch(NoSuchAlgorithmException unavailable) {throw new IllegalStateException("SHA-256 unavailable");}
     }
-    private BookingException invalid() {return new BookingException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Only a quote reference and CASH payment are supported.");}
+    private BookingException invalid() {return new BookingException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","A valid quote reference and supported payment method are required.");}
     private BookingException conflict(String code,String message) {return new BookingException(HttpStatus.CONFLICT,code,message);}
     public record DispatchContext(UUID bookingId,UUID ownerAccountId,String status,String vehicleCategory,List<BookingView.Stop> stops,java.time.Instant searchDeadline,boolean ready) {
         public DispatchContext {stops=List.copyOf(stops);}

@@ -48,10 +48,10 @@ export class BookingCreation {
       && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity?.accountId;
     return { accountId: s.identity.accountId, signal: controller.signal, current };
   }
-  async create(quote: PriceQuote, accepted: () => boolean) {
+  async create(quote: PriceQuote, accepted: () => boolean, paymentMethod: "CASH" | "CARD" = "CASH") {
     if (!["idle","profile"].includes(this.state.status) || !accepted() || Date.parse(quote.expiresAt) <= this.now()) return;
     const b = this.binding(); if (quote.ownerAccountId !== b.accountId) return;
-    this.publish({ ...initialBooking, status: "creating", message: "Overujeme profil a vytvárame CASH objednávku…" });
+    this.publish({ ...initialBooking, status: "creating", message: "Overujeme profil a vytvárame objednávku…" });
     try {
       const existing = this.journal.load(b.accountId);
       if (existing) { this.publish({ ...initialBooking, status: existing.state === "expired" ? "blocked" : "recovery", record: existing.state === "expired" ? null : existing, message: "Najprv overte výsledok pôvodnej objednávky. Nový kľúč nevznikol." }); return; }
@@ -60,7 +60,7 @@ export class BookingCreation {
       if (!profile) { this.publish({ ...initialBooking, status: "profile", message: "Najprv doplňte platný zákaznícky profil v účte. Potom znovu vyberte trasu a overte aktuálnu cenu; bez profilu objednávka nevznikne." }); return; }
       const digest = await priceDigest(quote.quoteId,quotePrice(quote));
       if (!b.current() || !accepted() || Date.parse(quote.expiresAt) <= this.now()) { this.publish({ ...initialBooking, message: "Ponuka už nie je odsúhlasená alebo platná. Vyžiadajte a odsúhlaste novú cenu." }); return; }
-      const record: RecoveryRecord = { accountId: b.accountId, customerId: profile.customerId, quoteId: quote.quoteId, idempotencyKey: crypto.randomUUID(), paymentMethod: "CASH", createdAt: new Date(this.now()).toISOString(), state: "pending", digest };
+      const record: RecoveryRecord = { accountId: b.accountId, customerId: profile.customerId, quoteId: quote.quoteId, idempotencyKey: crypto.randomUUID(), paymentMethod, createdAt: new Date(this.now()).toISOString(), state: "pending", digest };
       this.journal.save(record); // Must be durable in this tab before the first network mutation.
       this.publish({ ...this.state, record });
       await this.send(record,b,() => accepted() && Date.parse(quote.expiresAt) > this.now());
@@ -71,12 +71,12 @@ export class BookingCreation {
     }
   }
   private async validate(booking: Booking, record: RecoveryRecord) {
-    if (booking.quoteId !== record.quoteId || booking.customerId !== record.customerId || record.bookingId && record.bookingId !== booking.bookingId || await priceDigest(booking.quoteId,booking.price) !== record.digest) throw new ApiError(502,"BOOKING_MISMATCH");
+    if (booking.paymentMethod !== record.paymentMethod || booking.quoteId !== record.quoteId || booking.customerId !== record.customerId || record.bookingId && record.bookingId !== booking.bookingId || await priceDigest(booking.quoteId,booking.price) !== record.digest) throw new ApiError(502,"BOOKING_MISMATCH");
   }
   private async send(record: RecoveryRecord, b: ReturnType<BookingCreation["binding"]>, accepted?: () => boolean) {
     if (!this.retained(record)) return;
     try {
-      const receipt = await this.api.create(record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal);
+      const receipt = await this.api.create(record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,record.paymentMethod);
       await this.validate(receipt,record); if (!b.current()) return;
       const known: RecoveryRecord = { ...record, state: "known", bookingId: receipt.bookingId };
       this.journal.save(known); this.publish({ ...this.state, record: known, booking: null, status: "checking", message: "Server potvrdil receipt. Overujeme aktuálny stav…" });
@@ -88,7 +88,7 @@ export class BookingCreation {
   private retained(record: RecoveryRecord) {
     try {
       const saved = this.journal.load(record.accountId);
-      if (!saved || saved.state === "expired" || saved.idempotencyKey !== record.idempotencyKey || saved.quoteId !== record.quoteId || saved.digest !== record.digest) throw new Error();
+      if (!saved || saved.state === "expired" || saved.idempotencyKey !== record.idempotencyKey || saved.quoteId !== record.quoteId || saved.paymentMethod !== record.paymentMethod || saved.digest !== record.digest) throw new Error();
       return true;
     } catch {
       this.publish({ ...initialBooking, status: "blocked", message: "Recovery údaje sú neplatné, nedostupné alebo vypršali. Pôvodný výsledok zostáva neistý; nový POST je zablokovaný." }); return false;
@@ -130,7 +130,7 @@ export class BookingCreation {
   async replay() {
     if (!["recovery","uncertain"].includes(this.state.status) || !this.state.record) return;
     const b = this.binding(), record = this.state.record;
-    this.publish({ ...this.state, status: "creating", booking: null, message: "Explicitne odosielame pôvodný CASH request s pôvodným kľúčom…" }); await this.send(record,b);
+    this.publish({ ...this.state, status: "creating", booking: null, message: "Explicitne odosielame pôvodný request s pôvodným kľúčom…" }); await this.send(record,b);
   }
   finish() {
     if (this.state.status !== "confirmed" || !this.state.record) return false;

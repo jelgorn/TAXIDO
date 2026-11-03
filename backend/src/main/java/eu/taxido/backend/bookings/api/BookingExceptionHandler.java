@@ -23,6 +23,8 @@ class BookingExceptionHandler {
     private static final Logger log=LoggerFactory.getLogger(BookingExceptionHandler.class);
     @ExceptionHandler(BookingException.class)
     ResponseEntity<Error> booking(BookingException e) {return error(e.status().value(),e.code(),e.getMessage());}
+    @ExceptionHandler(eu.taxido.backend.payments.application.PaymentException.class)
+    ResponseEntity<Error> payment(eu.taxido.backend.payments.application.PaymentException e) {return error(e.status().value(),e.code(),e.getMessage());}
     @ExceptionHandler(PricingException.class)
     ResponseEntity<Error> pricing(PricingException e) {return error(e.status().value(),e.code(),e.getMessage());}
     @ExceptionHandler(CustomerException.class)

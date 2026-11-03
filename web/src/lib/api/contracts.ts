@@ -22,5 +22,5 @@ export type QuoteRequest = {
   vehicleCategory: "ECONOMY" | "BUSINESS" | "FIRST_CLASS" | "XX7";
   stops?: Point[];
 };
-export type BookingRequest = { quoteId: string; paymentMethod: "CASH" };
+export type BookingRequest = { quoteId: string; paymentMethod: "CASH" | "CARD" };
 export type BookingScope = "ACTIVE" | "HISTORY";

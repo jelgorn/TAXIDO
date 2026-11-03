@@ -79,7 +79,7 @@ class RideCompletionIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("15").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(12);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(13);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -100,6 +100,8 @@ class RideCompletionIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
+    @MockitoSpyBean private eu.taxido.backend.payments.application.DemoPaymentPolicy demoPolicy;
+    @MockitoSpyBean private eu.taxido.backend.payments.application.ServerDemoPaymentAdapter demoAdapter;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
@@ -292,7 +294,7 @@ class RideCompletionIntegrationTest {
         assertThat(complete(driver).statusCode()).isEqualTo(200);var original=completedTime();clock.now=clock.now.plusSeconds(601);assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(409);assertThat(start(driver).statusCode()).isEqualTo(404);assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(completedTime()).isEqualTo(original);assertCompleted();
     }
     @Test void v16RejectsPartialReleasePartialCompletionAndMutableHistoryAtCommit() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("27");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("28");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='COMPLETED'","UPDATE taxido.booking SET status='COMPLETED',completed_at='infinity'","UPDATE taxido.booking SET status='COMPLETED',completed_at=started_at-interval '1 second'","UPDATE taxido.booking SET status='COMPLETED',completed_at=started_at","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at,release_reason='RIDE_COMPLETED'","UPDATE taxido.booking SET started_at=started_at+interval '1 second'","UPDATE taxido.booking SET arrived_at=arrived_at+interval '1 second'"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->runtime.execute("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot) SELECT gen_random_uuid(),customer_id,owner_account_id,quote_id,'COMPLETED',payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot FROM taxido.booking"))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("Completion requires a server timestamp");
@@ -353,6 +355,31 @@ class RideCompletionIntegrationTest {
         doAnswer(i->BookingReceiptTestFixtures.legacyReleased(i.callRealMethod())).when(offers).ownReservation(any(),any());
         doAnswer(i->BookingReceiptTestFixtures.legacyReleased(i.callRealMethod())).when(offers).lockOwnReservation(any(),any());
         assertThat(complete(driver).statusCode()).isEqualTo(409);assertThat(completedTime()).isNull();assertThat(count("dispatch_capacity_release_audit")).isZero();assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit WHERE operation='COMPLETE'",Integer.class)).isZero();
+    }
+
+    @Test void cashCompleteDoesNotPayAndExplicitUatConfirmationIsDurableIdempotentAndFinal() throws Exception {
+        org.mockito.Mockito.doReturn(true).when(demoPolicy).enabled();
+        assertThat(complete(driver).statusCode()).isEqualTo(200);
+        String read=API+"/"+bookingId+"/payment",settle="/api/v1/admin/demo-payments/"+bookingId+"/settle";
+        assertThat(tree(getPath(read,customer)).get("status").asString()).isEqualTo("UNRECORDED");
+        assertThat(post(settle,Map.of(),customer,key()).statusCode()).isEqualTo(403);assertThat(post(settle,Map.of(),driver,key()).statusCode()).isEqualTo(403);
+        String key=key();var settled=post(settle,Map.of(),admin,key);assertThat(settled.statusCode()).isEqualTo(200);assertThat(tree(settled).get("status").asString()).isEqualTo("DEMO_SUCCEEDED");
+        assertThat(post(settle,Map.of(),admin,key).body()).isEqualTo(settled.body());assertThat(post(settle,Map.of(),admin,key()).statusCode()).isEqualTo(409);
+        assertThat(getPath(read,customer).body()).isEqualTo(settled.body());assertThat(getPath(read,other).statusCode()).isEqualTo(404);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.payment_event WHERE status='DEMO_SUCCEEDED'",Integer.class)).isEqualTo(1);
+        assertThatThrownBy(()->migration.execute("UPDATE taxido.payment_record SET amount=amount+1")).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(()->runtime.execute("DELETE FROM taxido.payment_event")).isInstanceOf(DataAccessException.class);
+    }
+    @Test void unknownCashSettlementRequiresReconciliationAndConcurrentConfirmationHasOneSuccess() throws Exception {
+        org.mockito.Mockito.doReturn(true).when(demoPolicy).enabled();assertThat(complete(driver).statusCode()).isEqualTo(200);
+        org.mockito.Mockito.doReturn(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.UNKNOWN).when(demoAdapter).execute(any(),any());
+        String path="/api/v1/admin/demo-payments/"+bookingId;
+        assertThat(tree(post(path+"/settle",Map.of(),admin,key())).get("status").asString()).isEqualTo("UNKNOWN");
+        assertThat(post(path+"/settle",Map.of(),admin,key()).statusCode()).isEqualTo(409);
+        java.util.List<HttpResponse<String>> responses;
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){var one=pool.submit(()->post(path+"/reconcile",Map.of(),admin,key()));var two=pool.submit(()->post(path+"/reconcile",Map.of(),admin,key()));responses=java.util.List.of(one.get(),two.get());}
+        assertThat(responses.stream().map(HttpResponse::statusCode).sorted().toList()).containsExactly(200,409);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.payment_event WHERE status='DEMO_SUCCEEDED'",Integer.class)).isEqualTo(1);
     }
     private void stubBookingStatus(String status) {
         doAnswer(i->BookingReceiptTestFixtures.status(i.callRealMethod(),status)).when(bookingRepository).lockForDispatch(any());
