@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { RECOVERY_KEY } from "../../src/features/booking/recovery.ts";
 const googleScript = readFileSync(new URL("../fixtures/google-provider.js", import.meta.url),"utf8");
 const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!,"utf8")) as { publicRides: boolean; control: string; controlKey: string; password: string; accounts: Record<string,string> };
@@ -314,4 +314,63 @@ for(const outcome of ["REJECTED","UNKNOWN"] as const)test('REAL DEMO intent '+ou
   expect((await record(page)).idempotencyKey).toBe(saved.idempotencyKey);
   if(outcome==="UNKNOWN") {await page.getByRole("button",{name:"Overiť výsledok autorizácie",exact:true}).click();await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible();expect((await control()).booking-before.booking).toBe(1);expect((await control()).authorizations-before.authorizations).toBe(1);}
  } finally {await control("reset");await control("life-payment-outcome-SUCCESS");}
+});
+
+for(const method of ['CASH','CARD'] as const)test('REAL AUTOMATIC '+method+' customer ride uses worker, DRIVER HTTP and ADMIN settlement',async({page,browser,playwright},testInfo)=>{
+ test.skip(process.env.TAXIDO_NEXT_AUTOMATIC_RIDE!=='yes','Explicit isolated automatic HTTPS demo gate required');
+ type RideEvidence={id:string;status:string;payment_method:string;payment_status:string;completed_at:string|null;settled_at:string|null;offers:number;system_offers:number;admin_offers:number;settlements:number};
+ async function evidence():Promise<{matrixCalls:number;postgresVersion:string;rides:RideEvidence[]}>{
+  const r=await fetch(fixture.control+'/booking-auto-state',{method:'POST',headers:{'X-Fixture-Key':fixture.controlKey}});expect(r.status).toBe(200);return r.json();
+ }
+ async function actor(email:string){
+  const api=await playwright.request.newContext({baseURL:'http://127.0.0.1:18160/api/v1/'});
+  const reply=await api.post('auth/login',{data:{email,password:fixture.password}});expect(reply.status()).toBe(200);
+  const {accessToken}=await reply.json();await api.dispose();
+  return playwright.request.newContext({baseURL:'http://127.0.0.1:18160/api/v1/',extraHTTPHeaders:{Authorization:'Bearer '+accessToken}});
+ }
+ const driver=await actor('driver@next-auth.example.test'),admin=await actor('pricing-admin@next-auth.example.test');
+ try{
+  expect((await driver.patch('drivers/me/presence',{data:{online:false}})).status()).toBe(200);
+  await login(page);await profile(page);const quote=await acceptedQuote(page);
+  if(method==='CARD')await page.getByRole('radio',{name:/Kartou \(DEMO\)/}).check();
+  const created=page.waitForResponse(r=>new URL(r.url()).pathname===(method==='CARD'?'/api/v1/payment-intents':'/api/v1/bookings') && r.request().method()==='POST');
+  await page.getByRole('button',{name:method==='CARD'?'Vytvoriť objednávku · CARD (DEMO)':'Vytvoriť objednávku · CASH',exact:true}).click();
+  const response=await created;expect(response.status()).toBe(method==='CARD'?200:201);const {bookingId}=await response.json();expect(bookingId).toBeTruthy();
+  await page.goto('/moje-jazdy/'+bookingId);await expect(page.getByText('SEARCHING',{exact:true})).toBeVisible();
+  expect((await evidence()).rides.find(r=>r.id===bookingId)?.offers).toBe(0);
+  expect((await driver.patch('drivers/me/presence',{data:{online:true}})).status()).toBe(200);
+  expect((await driver.put('drivers/me/location',{data:{latitude:48.1,longitude:17.1,accuracyMeters:5,observedAt:new Date().toISOString()}})).status()).toBe(200);
+  let offerId='';
+  await expect.poll(async()=>{
+   const reply=await driver.get('drivers/me/offers');expect(reply.status()).toBe(200);
+   const offer=(await reply.json()).items.find((o:{bookingId:string;actionable:boolean})=>o.bookingId===bookingId && o.actionable);offerId=offer?.offerId??'';return !!offer;
+  },{timeout:15000}).toBe(true);
+  const offered=(await evidence()).rides.find(r=>r.id===bookingId)!;expect(offered.system_offers).toBe(1);expect(offered.admin_offers).toBe(0);expect(offered.status).toBe('SEARCHING');
+  expect((await driver.post('drivers/me/offers/'+offerId+'/accept')).status()).toBe(200);
+  // Replay models a lost ACCEPT acknowledgement; it must preserve the same assignment.
+  expect((await driver.post('drivers/me/offers/'+offerId+'/accept')).status()).toBe(200);
+  await page.getByRole('button',{name:'Obnoviť stav',exact:true}).click();await expect(page.getByText('ASSIGNED',{exact:true})).toBeVisible();await expect(page.getByText('AUTO05C',{exact:true})).toBeVisible();
+  expect((await driver.put('drivers/me/bookings/'+bookingId+'/location',{data:{latitude:48.1001,longitude:17.1001,accuracyMeters:5,observedAt:new Date().toISOString()}})).status()).toBe(200);
+  await page.getByRole('button',{name:'Sledovať vodiča',exact:true}).click();await expect(page.getByRole('heading',{name:'Posledná overená poloha vodiča',exact:true})).toBeVisible();
+  for(const [command,status] of [['arrive','ARRIVED'],['start','IN_PROGRESS'],['complete','COMPLETED']]){
+   expect((await driver.post('drivers/me/bookings/'+bookingId+'/'+command)).status()).toBe(200);
+   await page.getByRole('button',{name:'Obnoviť stav',exact:true}).click();await expect(page.getByText(status,{exact:true})).toBeVisible();
+  }
+  const paymentPath='admin/demo-payments/'+bookingId+'/settle',key=crypto.randomUUID();
+  expect((await driver.post(paymentPath,{data:{},headers:{'Idempotency-Key':key}})).status()).toBe(403);
+  const completed=(await evidence()).rides.find(r=>r.id===bookingId)!;expect(completed.payment_status).toBe(method==='CARD'?'DEMO_AUTHORIZED':'UNSETTLED');expect(completed.settled_at).toBeNull();expect(completed.completed_at).toBeTruthy();
+  for(let replay=0;replay<2;replay++)expect((await admin.post(paymentPath,{data:{},headers:{'Idempotency-Key':key}})).status()).toBe(200);
+  await page.getByRole('button',{name:'Obnoviť stav platby',exact:true}).click();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+  await page.reload();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+  const detail=await (await page.request.get('/api/v1/bookings/'+bookingId)).json();expect(detail.price).toMatchObject({tariffVersionId:quote.tariff.id,vehicleCategory:quote.tariff.vehicleCategory,currency:quote.currency,netTotal:quote.breakdown.netTotal,vatTotal:quote.breakdown.vatTotal,grossTotal:quote.breakdown.grossTotal});expect(detail.paymentMethod).toBe(method);
+  const fresh=await browser.newContext({ignoreHTTPSErrors:true});
+  try{
+   const p=await fresh.newPage();await login(p);await p.goto('/moje-jazdy');await p.getByRole('button',{name:'História jázd',exact:true}).click();
+   const card=p.locator('.rideitem').filter({has:p.locator('a[href="/moje-jazdy/'+bookingId+'"]')});await expect(card).toContainText('Demo platba úspešná');await expect(card).toContainText('Prehľad jazdy a platby (DEMO)');
+   await card.getByRole('link').click();await expect(p.getByText('COMPLETED',{exact:true})).toBeVisible();await expect(p.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+  }finally{await fresh.close();}
+  const proof=await evidence(),ride=proof.rides.find(r=>r.id===bookingId)!;expect(proof.matrixCalls).toBeGreaterThan(0);expect(ride).toMatchObject({status:'COMPLETED',payment_method:method,payment_status:'DEMO_SUCCEEDED',offers:1,system_offers:1,admin_offers:0,settlements:1});expect(ride.settled_at).toBeTruthy();
+  const evidencePath=testInfo.outputPath('automatic-ride-evidence.json');writeFileSync(evidencePath,JSON.stringify({postgresVersion:proof.postgresVersion,matrixCalls:proof.matrixCalls,ride},null,2));
+  await testInfo.attach('REAL_SPRING_E2E_SIMULATED_GOOGLE_MATRIX',{path:evidencePath,contentType:'application/json'});
+ }finally{await driver.dispose();await admin.dispose();}
 });

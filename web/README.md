@@ -2,6 +2,13 @@ WEB-PAY-01A: [Payment intent lifecycle](../docs/architecture/web-payment-intent-
 
 # TAXIDO web
 
+WEB-NEXT-05C verifies [complete CASH/CARD customer rides with scheduled automatic dispatch](../docs/architecture/web-customer-full-ride-e2e.md), authorized Driver HTTP lifecycle and explicit ADMIN demo settlement. Run the isolated HTTPS gate with `-AutomaticRide`; no live Google or Android hardware is exercised.
+
+For current browser contracts, first build with `NEXT_PUBLIC_BACKEND_ENABLED=true` and
+`TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081`, stop other port 3001 servers, then run
+`node node_modules/@playwright/test/cli.js test --config=playwright.spring.config.ts`.
+Playwright now starts and stops its own production Next server; do not start one manually.
+
 WEB-PAY-01 adds [persistent internal demo CASH/CARD payments](../docs/architecture/web-demo-payment-system.md).
 CARD is available only through the backend's isolated demo/UAT capability. Amounts come from Booking
 snapshots, DEMO results never mean real money received, and production profiles reject the simulator.

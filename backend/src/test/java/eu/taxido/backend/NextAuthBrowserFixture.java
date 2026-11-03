@@ -110,6 +110,8 @@ public final class NextAuthBrowserFixture {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_AUTH_FIXTURE"))) throw new IllegalStateException("Explicit fixture mode required");
         httpsGate="yes".equals(System.getenv("TAXIDO_NEXT_AUTH_HTTPS"));
         publicRides="yes".equals(System.getenv("TAXIDO_NEXT_PUBLIC_RIDES"));
+        boolean automaticRide="yes".equals(System.getenv("TAXIDO_NEXT_AUTOMATIC_RIDE"));
+        if(automaticRide && (!httpsGate || !publicRides || !"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))) throw new IllegalStateException("Automatic ride requires isolated HTTPS demo gate");
         Path ready=Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
         String appPassword=UUID.randomUUID().toString(), migrationPassword=UUID.randomUUID().toString();
@@ -126,7 +128,7 @@ public final class NextAuthBrowserFixture {
         HttpServer control=HttpServer.create(new InetSocketAddress("127.0.0.1",18161),0);
         var workers=Executors.newVirtualThreadPerTaskExecutor();control.setExecutor(workers);
         var stop=new CountDownLatch(1);Runtime.getRuntime().addShutdownHook(new Thread(()-> {stop.countDown();try {Thread.sleep(1500);} catch(InterruptedException ignored) {Thread.currentThread().interrupt();}}));
-        try(postgres) {
+        try(postgres;var matrix=automaticRide?new MatrixHttpStub():null) {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
@@ -144,7 +146,16 @@ public final class NextAuthBrowserFixture {
                 var builder=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class);
                 if(publicRides) builder.sources(PublicRideOptionsBrowserFixture.Configuration.class);
                 if("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")) && !httpsGate) throw new IllegalStateException("Demo payment fixture requires HTTPS");
-                app[0]=builder.profiles("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtime);
+                var options=new java.util.ArrayList<>(java.util.List.of(runtime));
+                if(automaticRide) options.addAll(java.util.List.of(
+                    "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.worker-enabled=true",
+                    "--taxido.dispatch.automatic.api-key=isolated-no-google-access","--taxido.dispatch.automatic.isolated-test=true",
+                    "--taxido.dispatch.automatic.endpoint="+matrix.endpoint(),"--taxido.dispatch.automatic.poll-delay=PT0.2S",
+                    "--taxido.dispatch.automatic.retry-backoff-min=PT0.2S","--taxido.dispatch.automatic.retry-backoff-max=PT2S",
+                    "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT5M",
+                    "--taxido.bookings.search.worker-enabled=true","--taxido.bookings.search.poll-delay=PT0.2S",
+                    "--taxido.dispatch.offers.worker-enabled=true","--taxido.dispatch.offers.poll-delay=PT0.2S"));
+                app[0]=builder.profiles("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))?new String[]{"demo","test"}:new String[]{"local","test"}).run(options.toArray(String[]::new));
             };
             start.run();
             if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");
@@ -158,10 +169,15 @@ public final class NextAuthBrowserFixture {
             }
             var mapper=new ObjectMapper();
             if(publicRides) PublicRideOptionsBrowserFixture.seed(app[0],sql);
+            if(automaticRide) CustomerFullRideBrowserFixture.seed(app[0],sql,accounts,password);
             control.createContext("/",exchange-> {
                 if(!controlKey.equals(exchange.getRequestHeaders().getFirst("X-Fixture-Key")) || !exchange.getRequestMethod().equals("POST")) {exchange.sendResponseHeaders(403,-1);exchange.close();return;}
                 try {
                     String action=exchange.getRequestURI().getPath();
+                    if(automaticRide && action.equals("/booking-auto-state")) {
+                        byte[] body=mapper.writeValueAsBytes(CustomerFullRideBrowserFixture.evidence(sql,matrix.calls.get()));
+                        exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
+                    }
                     if(publicRides && action.startsWith("/booking-")) {
                         BookingBrowserFixture.control(action,app[0],sql,accounts);
                         byte[] body=mapper.writeValueAsBytes(BookingBrowserFixture.state(sql));exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;

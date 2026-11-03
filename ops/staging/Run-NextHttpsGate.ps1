@@ -5,12 +5,14 @@ param(
     [switch]$BookingCreation,
     [switch]$BookingLifecycle,
     [switch]$DemoPayments,
+    [switch]$AutomaticRide,
     [Parameter(Mandatory)][string]$PrivateDirectory,
     [Parameter(Mandatory)][string]$Node,
     [Parameter(Mandatory)][string]$Nginx,
     [string]$OpenSsl = 'C:\Program Files\Git\usr\bin\openssl.exe'
 )
 $ErrorActionPreference = 'Stop'
+if ($AutomaticRide) { $DemoPayments = $true }
 if ($DemoPayments) { $BookingLifecycle = $true }
 if ($BookingLifecycle) { $BookingCreation = $true; $PublicRideOptions = $true }
 if (!$ConfirmIsolated) { throw 'Explicit -ConfirmIsolated required; no staging deployment is performed.' }
@@ -38,6 +40,7 @@ $web = Join-Path $repo 'web'
 $backend = Join-Path $repo 'backend'
 $saved = @{}
 $keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES','TAXIDO_NEXT_BOOKING_LIFECYCLE','TAXIDO_NEXT_DEMO_PAYMENTS','TAXIDO_WEB_PREVIEW')
+$keys += 'TAXIDO_NEXT_AUTOMATIC_RIDE'
 foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $spring = $null; $next = $null; $nginxStarted = $false
 function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
@@ -50,6 +53,7 @@ function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
 }
 try {
     $env:TAXIDO_WEB_PREVIEW = 'false'
+    $env:TAXIDO_NEXT_AUTOMATIC_RIDE = if ($AutomaticRide) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_DEMO_PAYMENTS = if ($DemoPayments) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_BOOKING_LIFECYCLE = if ($BookingLifecycle) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_AUTH_FIXTURE = 'yes'; $env:TAXIDO_NEXT_AUTH_HTTPS = 'yes'
@@ -90,7 +94,8 @@ try {
     Push-Location $web
     try {
         $browserConfig = if ($BookingCreation) { 'playwright.booking-create.config.ts' } elseif ($RideHandoff) { 'playwright.ride-handoff.config.ts' } elseif ($PublicRideOptions) { 'playwright.public-rides.config.ts' } else { 'playwright.https-auth.config.ts' }
-        if ($DemoPayments) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep 'REAL DEMO' }
+        if ($AutomaticRide) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep 'REAL AUTOMATIC' }
+        elseif ($DemoPayments) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep 'REAL DEMO' }
         elseif ($BookingCreation) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep-invert 'REAL DEMO' }
         else { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig }
         if ($LASTEXITCODE) { throw 'HTTPS browser gate failed.' }

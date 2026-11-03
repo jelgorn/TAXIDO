@@ -32,7 +32,7 @@ final class PublicRideOptionsBrowserFixture {
         volatile Instant now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         public ZoneId getZone() {return ZoneOffset.UTC;}
         public Clock withZone(ZoneId zone) {return Clock.fixed(now,zone);}
-        public Instant instant() {return now;}
+        public Instant instant() {return "yes".equals(System.getenv("TAXIDO_NEXT_AUTOMATIC_RIDE"))?Instant.now():now;}
     }
     @TestConfiguration(proxyBeanMethods=false)
     static class Configuration {
