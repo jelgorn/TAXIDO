@@ -46,8 +46,9 @@ final class BookingBrowserFixture {
         var result=new LinkedHashMap<String,Object>();result.put("createPosts",posts.get());result.put("detailGets",details.get());result.put("listGets",lists.get());result.put("lostAcknowledgements",lost.get());
         result.put("sqlExecutions",AssignmentSqlCounter.sql.get());result.put("httpOperations",AssignmentSqlCounter.http.get());
         result.put("postgresVersion",sql.queryForObject("SHOW server_version",String.class));
-        for(String table:java.util.List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency","pricing_quote"))
+        for(String table:java.util.List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency","pricing_quote","payment_intent","payment_intent_event"))
             result.put(table,sql.queryForObject("SELECT count(*) FROM taxido."+table,Long.class));
+        result.put("authorizations",NextAuthBrowserFixture.authorizations.get());result.put("reconciliations",NextAuthBrowserFixture.reconciliations.get());
         result.put("snapshotParity",sql.queryForObject("SELECT NOT EXISTS(SELECT 1 FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id WHERE b.quote_snapshot<>q.snapshot)",Boolean.class));
         result.put("distinctQuotes",sql.queryForObject("SELECT count(DISTINCT quote_id) FROM taxido.booking",Long.class));return result;
     }

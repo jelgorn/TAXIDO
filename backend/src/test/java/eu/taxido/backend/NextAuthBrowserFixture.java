@@ -32,16 +32,29 @@ public final class NextAuthBrowserFixture {
     static boolean publicRides;
     static final AtomicBoolean delayMe=new AtomicBoolean(), loseLogout=new AtomicBoolean();
     static final AtomicInteger delayed=new AtomicInteger(), loginPosts=new AtomicInteger(), refreshPosts=new AtomicInteger(), logoutPosts=new AtomicInteger();
+    static final java.util.concurrent.atomic.AtomicReference<eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome> paymentOutcome=new java.util.concurrent.atomic.AtomicReference<>(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.SUCCESS);
+    static final AtomicInteger authorizations=new AtomicInteger(),reconciliations=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false)
     static class Faults {
+        @Bean @org.springframework.context.annotation.Primary
+        eu.taxido.backend.payments.application.DemoPaymentAdapter fixturePaymentAdapter(eu.taxido.backend.payments.application.ServerDemoPaymentAdapter delegate) {
+            return new eu.taxido.backend.payments.application.DemoPaymentAdapter() {
+                public Outcome execute(UUID reference,String operation) {
+                    var result=delegate.execute(reference,operation);
+                    if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))return result;
+                    if(operation.equals("AUTHORIZE")) {authorizations.incrementAndGet();return paymentOutcome.get();}return result;
+                }
+                public Outcome reconcile(UUID reference) {reconciliations.incrementAndGet();return delegate.reconcile(reference);}
+            };
+        }
         @Bean static AssignmentSqlCounter assignmentSqlCounter() {return new AssignmentSqlCounter();}
         @Bean FilterRegistrationBean<Filter> authReliabilityFilter() {
             Filter filter=(request,response,chain)-> {
                 var http=(jakarta.servlet.http.HttpServletRequest)request;
                 String path=http.getRequestURI();
                 AssignmentSqlCounter.http.incrementAndGet();
-                boolean bookingCreate=publicRides && path.equals("/api/v1/bookings") && http.getMethod().equals("POST");
-                boolean bookingRead=publicRides && path.startsWith("/api/v1/bookings") && http.getMethod().equals("GET");
+                boolean bookingCreate=publicRides && (path.equals("/api/v1/bookings") || path.equals("/api/v1/payment-intents")) && http.getMethod().equals("POST");
+                boolean bookingRead=publicRides && (path.startsWith("/api/v1/bookings") || path.startsWith("/api/v1/payment-intents/")) && http.getMethod().equals("GET");
                 if(bookingCreate) BookingBrowserFixture.posts.incrementAndGet();
                 if(bookingRead) {
                     if(path.equals("/api/v1/bookings")) BookingBrowserFixture.lists.incrementAndGet();else BookingBrowserFixture.details.incrementAndGet();
@@ -73,7 +86,7 @@ public final class NextAuthBrowserFixture {
                 var buffered=new ContentCachingResponseWrapper((jakarta.servlet.http.HttpServletResponse)response);
                 chain.doFilter(request,buffered);
                 if(loseBooking) {
-                    if(buffered.getStatus()!=201) throw new IllegalStateException("Lost acknowledgement requires a committed creation receipt");
+                    if(buffered.getStatus()!=(path.equals("/api/v1/payment-intents")?200:201)) throw new IllegalStateException("Lost acknowledgement requires a committed creation receipt");
                     BookingBrowserFixture.lost.incrementAndGet();
                     var original=(jakarta.servlet.http.HttpServletResponse)response;original.reset();original.setStatus(503);return;
                 }
@@ -117,7 +130,7 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("28")) throw new IllegalStateException("Expected V28");
+            if(!flyway.info().current().getVersion().getVersion().equals("30")) throw new IllegalStateException("Expected V30");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,

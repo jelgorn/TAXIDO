@@ -8,9 +8,11 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.Ordered;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes=PaymentController.class)
+@RestControllerAdvice(assignableTypes={PaymentController.class,PaymentIntentController.class,PaymentIntentRetentionController.class})
 public class PaymentExceptionHandler {
     @ExceptionHandler(PaymentException.class) ResponseEntity<Error> payment(PaymentException e) {return error(e.status().value(),e.code());}
+    @ExceptionHandler(eu.taxido.backend.pricing.application.PricingException.class) ResponseEntity<Error> pricing(eu.taxido.backend.pricing.application.PricingException e) {return error(e.status().value(),e.code());}
+    @ExceptionHandler(eu.taxido.backend.customers.application.CustomerException.class) ResponseEntity<Error> profile() {return error(404,"CUSTOMER_NOT_FOUND");}
     @ExceptionHandler(BookingException.class) ResponseEntity<Error> booking(BookingException e) {return error(e.status().value(),e.code());}
     @ExceptionHandler(eu.taxido.backend.identity.application.IdentityException.class) ResponseEntity<Error> identity(eu.taxido.backend.identity.application.IdentityException e) {return error(e.status().value(),e.code());}
     @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})

@@ -5,12 +5,22 @@ import { bookingFixture, bookingCustomer } from "../fixtures/booking.ts";
 import { RECOVERY_KEY, RETENTION_MS } from "../../src/features/booking/recovery.ts";
 import AxeBuilder from "@axe-core/playwright";
 async function fixture(page: Page) {
-  const state = { demo:false, method:"CASH" as "CASH"|"CARD", posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
+  const state = { intentId:"", intentStatus:"BOOKING_CREATED", demo:false, method:"CASH" as "CASH"|"CARD", posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:false}}));
   await page.route("**/api/v1/**",async route=>{
     const req = route.request(), path = new URL(req.url()).pathname;
     if(path==="/api/v1/payments/methods")return route.fulfill({json:{demoCard:state.demo}});
+    if(path.startsWith("/api/v1/payment-intents")) {
+      if(req.method()==="POST") {
+        const headers=await req.allHeaders();expect(headers["x-xsrf-token"]).toBe("token");expect(headers.authorization).toBeUndefined();state.posts++;state.keys.push(headers["idempotency-key"]);
+        if(!path.endsWith("/reconcile")) {const body=req.postDataJSON();expect(Object.keys(body).sort()).toEqual(["intentId","quoteId"]);expect(body.quoteId).toBe(quoteFixture().quoteId);state.intentId=body.intentId;}
+        else state.intentStatus="BOOKING_CREATED";
+        state.created=state.intentStatus==="BOOKING_CREATED";if(state.lose)return route.abort("failed");
+      } else if(state.hideReads)return route.fulfill({status:503,json:{code:"FIXTURE_UNAVAILABLE"}});
+      const b=bookingFixture(),q=quoteFixture();
+      return route.fulfill({json:{intentId:state.intentId,quoteId:q.quoteId,method:"CARD",mode:"DEMO",amount:b.price.grossTotal,currency:"EUR",status:state.intentStatus,createdAt:b.createdAt,expiresAt:q.expiresAt,authorizedAt:state.created?b.createdAt:null,bookingId:state.created?b.bookingId:null,revision:state.created?3:2}});
+    }
     if(path.endsWith("/payment")){const b=bookingFixture();return route.fulfill({json:{paymentId:state.demo?quoteOwner:null,bookingId:b.bookingId,method:state.method,mode:state.demo?"DEMO":"NONE",status:state.demo?(state.method==="CARD"?"DEMO_AUTHORIZED":"UNSETTLED"):"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:state.method==="CARD"?b.createdAt:null,settledAt:null}});}
     if(path.endsWith("/csrf")) return route.fulfill({headers:state.csrfFailure?{}:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:state.csrfFailure?"Missing":"X"}});
     if(path.endsWith("/me") && path.includes("/auth/")) return route.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
@@ -91,4 +101,11 @@ test('PAYMENT FIXTURE lost CARD acknowledgement replays original method and key 
 });
 test('PAYMENT FIXTURE private capability off never offers usable CARD',async({page})=>{
  await fixture(page);await accept(page);await expect(page.getByRole('radio',{name:/Kartou/})).toHaveCount(0);await expect(create(page)).toBeVisible();
+});
+
+for(const [status,message] of [["REJECTED","Demo autorizácia bola zamietnutá."],["UNKNOWN","Overujeme výsledok demo autorizácie."],["EXPIRED","Platobný zámer vypršal."]] as const)test('PAYMENT INTENT '+status+' has no Booking or ride history',async({page})=>{
+ const s=await fixture(page);s.demo=true;s.method="CARD";s.intentStatus=status;await accept(page);await page.getByRole("radio",{name:/Kartou \(DEMO\)/}).check();await page.getByRole("button",{name:"Vytvoriť objednávku · CARD (DEMO)",exact:true}).click();
+ await expect(page.getByText(message,{exact:false})).toBeVisible();await expect(page.getByText("Booking ID",{exact:true})).toHaveCount(0);expect(s.created).toBe(false);expect(s.posts).toBe(1);
+ if(status==="UNKNOWN"){await page.getByRole("button",{name:"Overiť výsledok autorizácie",exact:true}).click();await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible();}
+ else await expect(page.getByRole("button",{name:"Začať nový samostatný výber jazdy"})).toBeVisible();
 });

@@ -19,6 +19,10 @@ final class BookingLifecycleBrowserFixture {
     private static UUID administrator,driverId,offer;
     static void control(String action,ConfigurableApplicationContext app,JdbcTemplate sql,Map<String,UUID> accounts) {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE"))) throw new IllegalStateException("Lifecycle gate opt-in required");
+        if(action.startsWith("/booking-life-payment-outcome-")) {
+            if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))throw new IllegalStateException("Demo payment fixture opt-in required");
+            NextAuthBrowserFixture.paymentOutcome.set(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.valueOf(action.substring("/booking-life-payment-outcome-".length())));return;
+        }
         if(action.equals("/booking-life-payment-settle")) {
             if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))throw new IllegalStateException("Demo payment fixture opt-in required");
             UUID booking=sql.queryForObject("SELECT id FROM taxido.booking WHERE owner_account_id=? ORDER BY created_at DESC,id DESC LIMIT 1",UUID.class,accounts.get("one"));

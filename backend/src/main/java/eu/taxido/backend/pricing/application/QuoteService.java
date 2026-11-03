@@ -78,7 +78,7 @@ public class QuoteService {
         var points=quote.route().request().orderedPoints().stream().map(p->new BookingQuoteSnapshot.Point(p.latitude(),p.longitude())).toList();
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),points,
-                repository.ownQuoteJson(id,quote.ownerAccountId()).orElseThrow());
+                repository.ownQuoteJson(id,quote.ownerAccountId()).orElseThrow(),quote.expiresAt());
     }
     private PriceQuote validate(PriceQuote quote,Expectation expected) {
         if(!clock.instant().isBefore(quote.expiresAt())) throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");

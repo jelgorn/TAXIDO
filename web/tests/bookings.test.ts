@@ -48,3 +48,11 @@ test("owned Booking mutation adds one validated Idempotency-Key while retaining 
   for (const invalid of ["bad", "a\r\nHeader: injected", "a".repeat(129)]) await assert.rejects(client.mutate("/api/v1/bookings",{},201,"POST",{ idempotencyKey: invalid }));
   await assert.rejects(client.mutate("/api/v1/quotes",{},201,"POST",{ idempotencyKey: key })); assert.equal(calls.length,before);
 });
+
+test("idempotency headers are accepted only for Booking or exact intent mutation paths",async()=>{
+  const calls: {path:string;init:RequestInit|undefined}[]=[];
+  const client=new SpringClient({cookie:()=>"X=token",fetch:async(input,init)=>{const path=String(input);calls.push({path,init});return new Response(JSON.stringify(path.endsWith("/csrf")?{headerName:"X-XSRF-TOKEN",cookieName:"X"}:{}),{status:200});}});
+  const key=crypto.randomUUID();
+  for(const path of ["/api/v1/payment-intents",`/api/v1/payment-intents/${crypto.randomUUID()}/reconcile`]){await client.mutate(path,{},200,"POST",{idempotencyKey:key});assert.equal((calls.at(-1)!.init!.headers as Record<string,string>)["Idempotency-Key"],key);}
+  const count=calls.length;for(const path of ["/api/v1/payment-intents/foreign/reconcile","/api/v1/payment-intents/cleanup","/api/v1/admin/demo-payment-intents/cleanup"]){await assert.rejects(client.mutate(path,{},200,"POST",{idempotencyKey:key}));}assert.equal(calls.length,count);
+});

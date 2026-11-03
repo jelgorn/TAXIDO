@@ -82,7 +82,7 @@ class RideStartIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("14").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(14);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -232,7 +232,7 @@ class RideStartIntegrationTest {
         invalidate("offline");migration.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?",driver.id());assertThat(start(driver).statusCode()).isEqualTo(401);assertStarted();
     }
     @Test void v15PrivilegesAndTimeConstraintsProtectTheLifecycleWithoutBroadeningCapacityWrites() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("28");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("30");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='IN_PROGRESS'","UPDATE taxido.booking SET status='IN_PROGRESS',started_at='infinity'","UPDATE taxido.booking SET status='IN_PROGRESS',started_at=arrived_at-interval '1 second'","UPDATE taxido.booking SET started_at=arrived_at","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET gross_total=gross_total","UPDATE taxido.booking SET contact_name=contact_name","UPDATE taxido.booking_transition_audit SET reason_code=reason_code","DELETE FROM taxido.booking_transition_audit","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","DELETE FROM taxido.dispatch_capacity_reservation","ALTER TABLE taxido.booking ADD bad integer"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(start(driver).statusCode()).isEqualTo(200);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET started_at=NULL")).isInstanceOf(DataAccessException.class);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET status='ARRIVED'")).isInstanceOf(DataAccessException.class);assertStarted();
     }

@@ -1,3 +1,5 @@
+WEB-PAY-01A: [Payment intent lifecycle](../docs/architecture/web-payment-intent-lifecycle.md) supersedes the original CARD creation flow. New CARD attempts use `/api/v1/payment-intents`; rejected/unknown attempts have no Booking or ride-history row. CASH and legacy Booking recovery remain supported.
+
 # TAXIDO web
 
 WEB-PAY-01 adds [persistent internal demo CASH/CARD payments](../docs/architecture/web-demo-payment-system.md).

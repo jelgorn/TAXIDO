@@ -29,7 +29,17 @@ public class PaymentService {
         var p=new PaymentView(UUID.randomUUID(),booking,b.method(),"DEMO","UNSETTLED",b.amount(),b.currency(),now,null,null);
         if(repository.recent(actor,clock.instant().minusSeconds(60))>=30)throw failure(HttpStatus.TOO_MANY_REQUESTS,"PAYMENT_RATE_LIMITED");
         repository.insert(p,b.quoteId(),b.tariffVersionId());repository.event(p.paymentId(),"CREATE","UNSETTLED",actor,hash("CREATE:"+key),now,UUID.randomUUID());
-        if(b.method().equals("CARD"))apply(p,"AUTHORIZE",actor,hash("AUTHORIZE:"+key),false);
+        if(b.method().equals("CARD"))throw failure(HttpStatus.CONFLICT,"CARD_INTENT_REQUIRED");
+    }
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void bindAuthorized(UUID booking,String key,AuthorizedIntentAccess.Authorization authorization) {
+        policy.requireEnabled();UUID actor=accounts.requireAuthenticatedAccount();var b=bookings.read(booking,actor,false);
+        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var p=new PaymentView(UUID.randomUUID(),booking,"CARD","DEMO","UNSETTLED",b.amount(),b.currency(),now,null,null);
+        repository.insert(p,b.quoteId(),b.tariffVersionId(),authorization.intentId());
+        repository.event(p.paymentId(),"CREATE","UNSETTLED",actor,hash("CREATE:"+key),now,authorization.reference(),"INTENT_BINDING");
+        repository.update(p,"DEMO_AUTHORIZED",now);
+        repository.event(p.paymentId(),"AUTHORIZE","DEMO_AUTHORIZED",actor,hash("AUTHORIZE:"+key),now,authorization.reference(),"INTENT_BINDING");
     }
     public PaymentView own(UUID booking) {
         UUID owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);var b=bookings.read(booking,owner,false);

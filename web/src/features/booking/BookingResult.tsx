@@ -19,10 +19,11 @@ export function BookingResult() {
       <PaymentSummary bookingId={state.booking.bookingId} paymentMethod={state.booking.paymentMethod} grossTotal={state.booking.price.grossTotal} currency={state.booking.price.currency} />
     </>}
     {state.record && <button className="btn wide" disabled={busy} onClick={() => void flow.recover()}>Overiť aktuálny stav cez GET</button>}
-    {["recovery","uncertain"].includes(state.status) && <>
+    {(["recovery","uncertain","authorized"].includes(state.status) || state.intent?.status === "PENDING_AUTHORIZATION") && <>
       <p className="small">Ak čítanie výsledok nepotvrdí, môžete explicitne zopakovať iba pôvodné potvrdenie vybranej metódy s pôvodným kľúčom. Objednávka už mohla vzniknúť, aj keď quote vypršal.</p>
       <button className="btn wide" onClick={event => { if (event.detail <= 1) void flow.replay(); }}>Zopakovať pôvodné potvrdenie {state.record?.paymentMethod ?? "CASH"}</button>
     </>}
-    {state.status === "confirmed" && <button className="textbtn" onClick={event => { if (event.detail <= 1 && flow.finish()) { dispatchRoute({ type: "reset" }); go("ride"); } }}>Začať nový samostatný výber jazdy</button>}
+    {state.status === "verifying" && state.intent?.status === "UNKNOWN" && <button className="btn wide" onClick={() => void flow.reconcile()}>Overiť výsledok autorizácie</button>}
+    {["confirmed","rejected","expired"].includes(state.status) && <button className="textbtn" onClick={event => { if (event.detail <= 1 && flow.finish()) { dispatchRoute({ type: "reset" }); go("ride"); } }}>Začať nový samostatný výber jazdy</button>}
   </section>;
 }

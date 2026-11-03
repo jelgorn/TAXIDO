@@ -34,11 +34,15 @@ public class BookingService {
     private final BookingSearchPolicy search;
     private final IdentityAccountAccess accounts;
     private final eu.taxido.backend.payments.application.PaymentService payments;
-    public BookingService(BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments) {
-        this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;
+    private final eu.taxido.backend.payments.application.AuthorizedIntentAccess intents;
+    public BookingService(BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents) {
+        this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
-    public BookingView create(UUID quoteId,String paymentMethod,String key) {
+    public BookingView create(UUID quoteId,String paymentMethod,String key) {return create(quoteId,paymentMethod,key,null);}
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public BookingView createAuthorizedCard(UUID quoteId,UUID intentId) {return create(quoteId,"CARD",intentId.toString(),intentId);}
+    private BookingView create(UUID quoteId,String paymentMethod,String key,UUID intentId) {
         if(quoteId==null || !("CASH".equals(paymentMethod) || "CARD".equals(paymentMethod) && payments.demoEnabled())) throw invalid();
         if(key==null || !key.matches("[A-Za-z0-9_-]{16,128}")) throw new BookingException(HttpStatus.BAD_REQUEST,"INVALID_IDEMPOTENCY_KEY","One valid Idempotency-Key is required.");
         UUID owner=customers.lockCurrentAccountForBooking();
@@ -48,6 +52,11 @@ public class BookingService {
             if(!MessageDigest.isEqual(completed.get().requestHash(),requestHash)) throw conflict("IDEMPOTENCY_CONFLICT","Idempotency-Key was already used for a different request.");
             return completed.get().response();
         }
+        eu.taxido.backend.payments.application.AuthorizedIntentAccess.Authorization authorization=null;
+        if("CARD".equals(paymentMethod)) {
+            if(intentId==null)throw new BookingException(HttpStatus.CONFLICT,"CARD_INTENT_REQUIRED","Create a payment intent before a CARD Booking.");
+            authorization=intents.require(intentId,owner,quoteId);
+        } else intents.requireCashQuoteAvailable(quoteId);
         var contact=customers.requireActiveCustomer(owner);validateContact(contact,owner);
         var quote=quotes.lockForBookingCreation(quoteId);
         if(!owner.equals(quote.ownerAccountId()) || !"TAXI".equals(quote.serviceType())) throw invalid();
@@ -60,10 +69,11 @@ public class BookingService {
         var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson());
         var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,paymentMethod,now,
                 contact.firstName()+" "+contact.lastName(),contact.phoneNumber(),price,stops,search.deadline(now));
-        repository.insert(booking);
+        repository.insert(booking,intentId);
         for(var stop:stops) repository.insertStop(booking.id(),stop);
         repository.audit(booking.id(),owner,now);
-        payments.created(booking.id(),key);
+        if(authorization==null)payments.created(booking.id(),key);
+        else payments.bindAuthorized(booking.id(),key,authorization);
         var result=view(booking);repository.complete(owner,keyHash,requestHash,result);return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -283,12 +293,12 @@ public class BookingService {
         return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stopViews(b),b.searchDeadline(),
                 DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant(),payments.dispatchAuthorized(b.id(),b.paymentMethod()))==null);
     }
-    private void validateContact(BookingCustomerDetails c,UUID owner) {
+    public static void validateContact(BookingCustomerDetails c,UUID owner) {
         if(c==null || c.customerId()==null || !owner.equals(c.accountId()) || !name(c.firstName()) || !name(c.lastName()) || c.phoneNumber()==null || !c.phoneNumber().matches("\\+[1-9][0-9]{6,14}")) {
             throw new BookingException(HttpStatus.BAD_REQUEST,"INVALID_CUSTOMER_PROFILE","A valid customer contact profile is required.");
         }
     }
-    private boolean name(String name) {return name!=null && !name.isBlank() && name.equals(name.strip()) && name.length()<=100 && name.matches("[^\\p{Cc}]+");}
+    private static boolean name(String name) {return name!=null && !name.isBlank() && name.equals(name.strip()) && name.length()<=100 && name.matches("[^\\p{Cc}]+");}
     private BookingView view(Booking b) {
         var p=b.price();return new BookingView(b.id(),b.customerId(),b.quoteId(),b.status().name(),b.paymentMethod(),b.createdAt(),repository.arrivedAt(b.id()),repository.startedAt(b.id()),repository.completedAt(b.id()),repository.abortedAt(b.id()),
                 new BookingView.Contact(b.contactName(),b.contactPhone()),new BookingView.Price(p.tariffVersionId(),p.vehicleCategory(),p.currency(),p.netTotal(),p.vatTotal(),p.grossTotal()),stopViews(b));

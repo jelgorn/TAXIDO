@@ -16,14 +16,16 @@ public class PaymentRepository {
     public Optional<PaymentView> find(UUID booking,boolean lock) {
         return jdbc.query("SELECT * FROM taxido.payment_record WHERE booking_id=?"+(lock?" FOR UPDATE":""),(rs,row)->new PaymentView(rs.getObject("id",UUID.class),booking,rs.getString("method"),rs.getString("mode"),rs.getString("status"),rs.getBigDecimal("amount"),rs.getString("currency"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("authorized_at")==null?null:rs.getTimestamp("authorized_at").toInstant(),rs.getTimestamp("settled_at")==null?null:rs.getTimestamp("settled_at").toInstant()),booking).stream().findFirst();
     }
-    public void insert(PaymentView p,UUID quote,UUID tariff) {
-        jdbc.update("INSERT INTO taxido.payment_record(id,booking_id,method,mode,quote_id,tariff_version_id,amount,currency,status,created_at) VALUES (?,?,?,'DEMO',?,?,?,?,'UNSETTLED',?)",p.paymentId(),p.bookingId(),p.method(),quote,tariff,p.amount(),p.currency(),Timestamp.from(p.createdAt()));
+    public void insert(PaymentView p,UUID quote,UUID tariff) {insert(p,quote,tariff,null);}
+    public void insert(PaymentView p,UUID quote,UUID tariff,UUID intent) {
+        jdbc.update("INSERT INTO taxido.payment_record(id,booking_id,method,mode,quote_id,tariff_version_id,amount,currency,status,created_at,intent_id) VALUES (?,?,?,'DEMO',?,?,?,?,'UNSETTLED',?,?)",p.paymentId(),p.bookingId(),p.method(),quote,tariff,p.amount(),p.currency(),Timestamp.from(p.createdAt()),intent);
     }
     public void update(PaymentView p,String status,Instant now) {
         jdbc.update("UPDATE taxido.payment_record SET status=?,revision=revision+1,authorized_at=CASE WHEN ?='DEMO_AUTHORIZED' THEN ? ELSE authorized_at END,settled_at=CASE WHEN ?='DEMO_SUCCEEDED' THEN ? ELSE settled_at END WHERE id=?",status,status,Timestamp.from(now),status,Timestamp.from(now),p.paymentId());
     }
-    public void event(UUID payment,String operation,String status,UUID actor,byte[] key,Instant now,UUID reference) {
-        jdbc.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?, ?,?,?,? FROM taxido.payment_record WHERE id=?",UUID.randomUUID(),operation,status,actor,operation.equals("CREATE")?"INTERNAL_UAT":"DEMO_ADAPTER",key,Timestamp.from(now),reference,payment);
+    public void event(UUID payment,String operation,String status,UUID actor,byte[] key,Instant now,UUID reference) {event(payment,operation,status,actor,key,now,reference,operation.equals("CREATE")?"INTERNAL_UAT":"DEMO_ADAPTER");}
+    public void event(UUID payment,String operation,String status,UUID actor,byte[] key,Instant now,UUID reference,String source) {
+        jdbc.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?, ?,?,?,? FROM taxido.payment_record WHERE id=?",UUID.randomUUID(),operation,status,actor,source,key,Timestamp.from(now),reference,payment);
     }
     public record Event(UUID payment,String operation,String status,UUID reference) { }
     public Optional<Event> replay(UUID actor,byte[] key) {

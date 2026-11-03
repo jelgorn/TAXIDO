@@ -74,15 +74,16 @@ public class BookingRepository {
         return jdbc.query(sql,(rs,row)->new BookingListItem(rs.getObject("id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
                 rs.getTimestamp("created_at").toInstant(),rs.getString("payment_method"),rs.getString("vehicle_category"),rs.getString("currency"),rs.getBigDecimal("gross_total")),args.toArray());
     }
-    public void insert(Booking b) {
+    public void insert(Booking b) {insert(b,null);}
+    public void insert(Booking b,UUID intentId) {
         var price=b.price();
         jdbc.update("""
                 INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,
-                    contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),?)
+                    contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline,payment_intent_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),?,?)
                 """,b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),b.status().name(),b.paymentMethod(),Timestamp.from(b.createdAt()),
                 b.contactName(),b.contactPhone(),price.tariffVersionId(),price.vehicleCategory(),price.currency(),price.netTotal(),price.vatTotal(),price.grossTotal(),price.quoteJson(),
-                b.searchDeadline()==null?null:Timestamp.from(b.searchDeadline()));
+                b.searchDeadline()==null?null:Timestamp.from(b.searchDeadline()),intentId);
     }
     public void insertStop(UUID booking,BookingStop stop) {
         jdbc.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",

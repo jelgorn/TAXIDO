@@ -142,7 +142,7 @@ export class SpringClient {
     method: "POST" | "PATCH" = "POST",
     options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string } = {},
   ) {
-    if (options.idempotencyKey !== undefined && (path !== "/api/v1/bookings" || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
+    if (options.idempotencyKey !== undefined && (!["/api/v1/bookings","/api/v1/payment-intents"].includes(path) && !/^\/api\/v1\/payment-intents\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/reconcile$/.test(path) || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
       throw new ApiError(0, "INVALID_IDEMPOTENCY_KEY");
     const headers = await this.csrf();
     if (options.current && !options.current()) throw new ApiError(0, "SESSION_CHANGED");

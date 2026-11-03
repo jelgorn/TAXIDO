@@ -92,7 +92,7 @@ class BookingStateIntegrationTest {
         var upgradeJdbc=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         UUID historical=seedV10(upgradeJdbc);historicalBefore=history(upgradeJdbc,historical,false);
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(20);
         historicalAfter=history(upgradeJdbc,historical,true);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
         historicalClassification=upgradeJdbc.queryForMap("SELECT actor_type,reason_code FROM taxido.booking_transition_audit WHERE booking_id=?",historical);
@@ -218,7 +218,7 @@ class BookingStateIntegrationTest {
     }
     @Test void disabledPolicyDoesNotExpirePreviouslyStampedDeadline() throws Exception {
         String id=created();clock.now=deadline(id);
-        var disabled=new BookingService(repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null);
+        var disabled=new BookingService(repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null);
         assertThat(disabled.expireDueBatch()).isZero();assertThat(state(id)).isEqualTo("SEARCHING");
     }
     @Test void parallelCancellationRequestsProduceOneTransition() throws Exception {
@@ -274,7 +274,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("28");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("30");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }
@@ -316,7 +316,7 @@ class BookingStateIntegrationTest {
         bookings.complete(owner,new byte[32],new byte[32],response);return id;
     }
     private static Map<String,Object> history(JdbcTemplate jdbc,UUID id,boolean upgraded) {
-        String root=upgraded?"(to_jsonb(b)-'search_deadline'-'arrived_at'-'started_at'-'completed_at'-'completion_audit_booking_id'-'completion_audit_operation'-'aborted_at'-'capacity_released_at'-'abort_audit_booking_id'-'abort_audit_operation')":"to_jsonb(b)";
+        String root=upgraded?"(to_jsonb(b)-'search_deadline'-'arrived_at'-'started_at'-'completed_at'-'completion_audit_booking_id'-'completion_audit_operation'-'aborted_at'-'capacity_released_at'-'abort_audit_booking_id'-'abort_audit_operation'-'payment_intent_id')":"to_jsonb(b)";
         String audit=upgraded?"(to_jsonb(a)-'actor_type'-'reason_code'-'actor_driver_id'-'reservation_id'-'customer_actor_account_id'-'completion_reservation_status'-'completion_release_reason'-'driver_actor_account_id'-'note'-'idempotency_key_hash'-'request_hash'-'abort_reservation_status'-'abort_release_reason')":"to_jsonb(a)";
         return jdbc.queryForMap("SELECT "+root+"::text AS root,(SELECT "+audit+"::text FROM taxido.booking_transition_audit a WHERE booking_id=b.id) AS audit,"
                 +"(SELECT jsonb_agg(to_jsonb(s) ORDER BY position)::text FROM taxido.booking_stop s WHERE booking_id=b.id) AS stops,"

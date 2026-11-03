@@ -1,3 +1,5 @@
+> Superseded CARD creation decision: [WEB-PAY-01A](web-payment-intent-lifecycle.md) now requires an authorized PaymentIntent before every new CARD Booking. This document records the original WEB-PAY-01 baseline.
+
 # WEB-PAY-01 — Persistent internal demo payments
 
 2026-11-03, dev. Baseline: 3ba4a3de6f3b8d8fa16759538355d114b523257e.

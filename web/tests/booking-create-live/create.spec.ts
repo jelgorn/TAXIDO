@@ -4,7 +4,7 @@ import { RECOVERY_KEY } from "../../src/features/booking/recovery.ts";
 const googleScript = readFileSync(new URL("../fixtures/google-provider.js", import.meta.url),"utf8");
 const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!,"utf8")) as { publicRides: boolean; control: string; controlKey: string; password: string; accounts: Record<string,string> };
 if (!fixture.publicRides || fixture.control !== "http://127.0.0.1:18161") throw new Error("Isolated real Spring/PostgreSQL fixture required");
-type State = { booking: number; booking_stop: number; booking_transition_audit: number; booking_creation_idempotency: number; pricing_quote: number; createPosts: number; detailGets: number; listGets: number; lostAcknowledgements: number; snapshotParity: boolean; distinctQuotes: number; postgresVersion: string };
+type State = { payment_intent:number;payment_intent_event:number;authorizations:number;reconciliations:number; booking: number; booking_stop: number; booking_transition_audit: number; booking_creation_idempotency: number; pricing_quote: number; createPosts: number; detailGets: number; listGets: number; lostAcknowledgements: number; snapshotParity: boolean; distinctQuotes: number; postgresVersion: string };
 async function control(action = "state"): Promise<State> {
   const r = await fetch(fixture.control+"/booking-"+action,{ method: "POST",headers: { "X-Fixture-Key":fixture.controlKey } }); if(!r.ok) throw new Error("Private booking control failed: "+action); return r.json() as Promise<State>;
 }
@@ -290,9 +290,9 @@ for(const method of ['CASH','CARD'] as const)test('REAL DEMO '+method+' persists
  test.skip(process.env.TAXIDO_NEXT_DEMO_PAYMENTS!=='yes','Explicit isolated HTTPS payment gate required');
  await control('life-release');await login(page);await profile(page);await acceptedQuote(page);
  if(method==='CARD')await page.getByRole('radio',{name:/Kartou \(DEMO\)/}).check();
- const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/bookings' && r.request().method()==='POST');
+ const created=page.waitForResponse(r=>new URL(r.url()).pathname===(method==='CARD'?'/api/v1/payment-intents':'/api/v1/bookings') && r.request().method()==='POST');
  await page.getByRole('button',{name:method==='CARD'?'Vytvoriť objednávku · CARD (DEMO)':'Vytvoriť objednávku · CASH',exact:true}).click();
- const reply=await created;expect(reply.status()).toBe(201);const booking=await reply.json();expect(booking.paymentMethod).toBe(method);
+ const reply=await created;expect(reply.status()).toBe(method==='CARD'?200:201);const booking=await reply.json();expect(method==='CARD'?booking.method:booking.paymentMethod).toBe(method);
  await page.goto('/moje-jazdy/'+booking.bookingId);await expect(page.getByText(method==='CARD'?'Demo autorizácia karty':'Čaká sa na úhradu',{exact:true})).toBeVisible();
  await control('life-offer');await control('life-accept');await control('life-arrive');await control('life-start');await control('life-complete');await page.reload();
  await expect(page.getByText('COMPLETED',{exact:true})).toBeVisible();await expect(page.getByText(method==='CARD'?'Demo autorizácia karty':'Čaká sa na úhradu',{exact:true})).toBeVisible();
@@ -300,4 +300,18 @@ for(const method of ['CASH','CARD'] as const)test('REAL DEMO '+method+' persists
  await page.reload();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
  const fresh=await browser.newContext({ignoreHTTPSErrors:true});
  try{const p=await fresh.newPage();await login(p);await p.goto('/moje-jazdy/'+booking.bookingId);await expect(p.getByText('Demo platba úspešná',{exact:true})).toBeVisible();await p.goto('/moje-jazdy');await p.getByRole('button',{name:'História jázd',exact:true}).click();await expect(p.locator('.rideitem').filter({has:p.locator('a[href="/moje-jazdy/'+booking.bookingId+'"]')})).toContainText('Demo platba úspešná');}finally{await fresh.close();}
+});
+
+for(const outcome of ["REJECTED","UNKNOWN"] as const)test('REAL DEMO intent '+outcome+' persists without Booking and safely recovers',async({page})=>{
+ test.skip(process.env.TAXIDO_NEXT_DEMO_PAYMENTS!=="yes","Explicit isolated HTTPS payment gate required");
+ await control("life-payment-outcome-"+outcome);await login(page);await profile(page);await acceptedQuote(page);const before=await control();
+ try {
+  await page.getByRole("radio",{name:/Kartou \(DEMO\)/}).check();await control("lose-hidden");
+  await page.getByRole("button",{name:"Vytvoriť objednávku · CARD (DEMO)",exact:true}).click();await expect(page.getByText("Výsledok objednávky zostáva neistý.",{exact:false})).toBeVisible();
+  const saved=await record(page);await page.reload();await control("read-on");await page.getByRole("button",{name:"Overiť aktuálny stav cez GET",exact:true}).click();
+  await expect(page.getByText(outcome==="REJECTED"?"Demo autorizácia bola zamietnutá.":"Overujeme výsledok demo autorizácie.",{exact:false})).toBeVisible();
+  await expect(page.getByText("Booking ID",{exact:true})).toHaveCount(0);const after=await control();expect(after.booking).toBe(before.booking);expect(after.payment_intent-before.payment_intent).toBe(1);expect(after.authorizations-before.authorizations).toBe(1);
+  expect((await record(page)).idempotencyKey).toBe(saved.idempotencyKey);
+  if(outcome==="UNKNOWN") {await page.getByRole("button",{name:"Overiť výsledok autorizácie",exact:true}).click();await expect(page.getByRole("heading",{name:"Objednávka overená serverom"})).toBeVisible();expect((await control()).booking-before.booking).toBe(1);expect((await control()).authorizations-before.authorizations).toBe(1);}
+ } finally {await control("reset");await control("life-payment-outcome-SUCCESS");}
 });
