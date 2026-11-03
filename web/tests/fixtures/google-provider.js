@@ -1,7 +1,7 @@
 /* global window, document, HTMLElement, customElements, Event, setTimeout, URL */
 // Deterministic public-API fixture, never a real provider/geographic assertion.
 (() => {
-  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [], instances: [] };
+  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [], instances: [], libraries: [] };
   class Events {
     handlers = new Map();
     addListener(name, callback) {
@@ -21,7 +21,7 @@
       if (window.__routeGoogleFailure === "map") throw Error("map unavailable");
       const content = document.createElement("div"); content.textContent = "GOOGLE API FIXTURE — bez geografického podkladu";
       content.tabIndex = 0; element.append(content);
-      setTimeout(() => { this.emit("idle"); this.emit("mapcapabilities_changed"); }, 0);
+      if (window.__routeGoogleFailure !== "timeout") setTimeout(() => { this.emit("idle"); this.emit("mapcapabilities_changed"); }, 0);
     }
     getMapCapabilities() { return { isAdvancedMarkersAvailable: window.__routeGoogleFailure !== "map-id" }; }
     fitBounds() { calls.bounds++; }
@@ -65,6 +65,7 @@
     target.handlers?.forEach(set => { calls.listeners -= set.size; set.clear(); });
   } };
   window.google.maps.importLibrary = async name => {
+    calls.libraries.push(name);
     if (name === "maps") return { Map: MapView };
     if (name === "marker") return { AdvancedMarkerElement: Marker };
     if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { BasicPlaceAutocompleteElement: Autocomplete, Place }; }

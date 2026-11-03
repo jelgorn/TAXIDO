@@ -215,17 +215,32 @@ test("REAL PostgreSQL discovery across independent browser contexts, owner scope
 });
 test("REAL I26 customer 204/200, real driver PUT, newer sample, expiry privacy and measured tracking load",async({page,browser})=>{
   test.skip(process.env.TAXIDO_NEXT_BOOKING_LIFECYCLE!=="yes","Isolated real lifecycle fixture required");
+  await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:true,provider:"google",browserApiKey:"synthetic-browser-key-for-tests",mapId:"1234567890abcdef",language:"sk",region:"SK"}}));
+  await page.route("https://maps.googleapis.com/maps/api/js?*",r=>r.fulfill({contentType:"text/javascript",body:googleScript}));
+  const mapStats=()=>page.evaluate(()=>{const c=(window as unknown as {__routeGoogle:{maps:number;libraries:string[];markers:{map:unknown;position:unknown;title:string}[]}}).__routeGoogle;return {maps:c?.maps??0,libraries:c?.libraries??[],driver:c?.markers.filter(m=>m.map && m.position && m.title==="Posledná overená poloha vodiča").length??0};});
+  let gpsGets=0;page.on("request",r=>{if(r.method()==="GET" && new URL(r.url()).pathname.endsWith("/driver-location"))gpsGets++;});
   await control("life-release");await login(page);await profile(page);const receipt=await directBooking(page);
   await control("life-offer");await control("life-accept");await page.clock.setSystemTime(new Date());await page.goto("/moje-jazdy/"+receipt.bookingId);
   await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
   await expect(page.getByText("Aktuálna poloha vodiča nie je dostupná.",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Zobraziť vodiča na mape",exact:true}).click();await expect.poll(async()=>(await mapStats()).maps).toBe(1);
+  const initialGps=gpsGets;expect((await mapStats()).driver).toBe(0);
   const start=await control() as State & {httpOperations:number;sqlExecutions:number};
   for(let i=0;i<60;i++){const done=page.waitForResponse(r=>r.url().endsWith("/assignment") && r.status()===200);await page.clock.runFor(10000);await done;await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
   const end=await control() as State & {httpOperations:number;sqlExecutions:number};
   console.log("TRACKING_10_MIN_204 "+JSON.stringify({cycles:60,http:end.httpOperations-start.httpOperations,sql:end.sqlExecutions-start.sqlExecutions}));
+  expect((await mapStats()).maps).toBe(1);expect((await mapStats()).driver).toBe(0);expect((await mapStats()).libraries.sort()).toEqual(["maps","marker"].sort());expect(gpsGets-initialGps).toBe(30);
+  console.log("TRACKING_MAP_FIXTURE_60_CYCLES "+JSON.stringify({initializations:1,remounts:0,gpsGets:gpsGets-initialGps}));
   expect(end.httpOperations-start.httpOperations).toBe(300);expect(end.sqlExecutions-start.sqlExecutions).toBeGreaterThan(0);
+  await page.getByRole("button",{name:"Zavrieť mapu",exact:true}).click();await page.getByRole("button",{name:"Zobraziť vodiča na mape",exact:true}).click();await expect.poll(async()=>(await mapStats()).maps).toBe(2);
+  const hiddenStart=await control() as State & {httpOperations:number;sqlExecutions:number}, hiddenGps=gpsGets;
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});document.dispatchEvent(new Event("visibilitychange"));});await page.clock.runFor(60000);
+  const hiddenEnd=await control() as State & {httpOperations:number;sqlExecutions:number};expect(hiddenEnd.httpOperations-hiddenStart.httpOperations).toBe(0);expect(hiddenEnd.sqlExecutions-hiddenStart.sqlExecutions).toBe(0);expect(gpsGets).toBe(hiddenGps);expect((await mapStats()).maps).toBe(2);
+  console.log("TRACKING_MAP_FIXTURE_HIDDEN "+JSON.stringify({seconds:60,http:0,sql:0,gpsGets:0,initializations:2}));
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"});document.dispatchEvent(new Event("visibilitychange"));});await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();expect((await mapStats()).maps).toBe(2);
   await control("track-upload/"+receipt.bookingId);await page.clock.setSystemTime(new Date());await page.reload();await expect(page.getByText("TEST04B",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("heading",{name:"Posledná overená poloha vodiča",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Zobraziť vodiča na mape",exact:true}).click();await expect.poll(async()=>(await mapStats()).driver).toBe(1);
   await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
   const meter200=await control() as State & {httpOperations:number;sqlExecutions:number};
   expect((await page.request.get("/api/v1/web/auth/me")).status()).toBe(200);expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/driver-location")).status()).toBe(200);
@@ -241,6 +256,7 @@ test("REAL I26 customer 204/200, real driver PUT, newer sample, expiry privacy a
   await control("life-arrive");await page.clock.runFor(11000);await expect(page.getByText("ARRIVED",{exact:true})).toBeVisible();
   await control("life-start");await page.clock.runFor(11000);await expect(page.getByText("IN_PROGRESS",{exact:true})).toBeVisible();
   await control("life-complete");await page.clock.runFor(11000);await expect(page.getByText("COMPLETED",{exact:true})).toBeVisible();await expect(page.locator('[aria-label="Sledovanie vodiča"]')).toHaveCount(0);
+  expect((await mapStats()).maps).toBe(1);expect((await mapStats()).driver).toBe(0);
   expect((await page.request.get("/api/v1/bookings/"+receipt.bookingId+"/driver-location")).status()).toBe(409);
 });
 test("REAL PostgreSQL GPS sample expires server-side and customer 204 contains no body",async({page})=>{

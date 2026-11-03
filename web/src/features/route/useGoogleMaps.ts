@@ -6,8 +6,8 @@ export type GoogleRuntime = {
   places: google.maps.PlacesLibrary | null; placesError: boolean;
 };
 const initial: GoogleRuntime = { status: "loading", config: null, maps: null, marker: null, places: null, placesError: false };
-/** Only mounted by the real route editor. The loader itself is a separate lazy chunk. */
-export function useGoogleMaps() {
+/** Only mounted by explicit real map flows. The loader itself is a separate lazy chunk. */
+export function useGoogleMaps(withPlaces = true) {
   const [runtime, setRuntime] = useState(initial);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -29,13 +29,13 @@ export function useGoogleMaps() {
         const mapTask = Promise.all([googleLibrary(config, "maps"), googleLibrary(config, "marker")]).then(([maps, marker]) => {
           if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, config, maps, marker, status: "ready" }));
         }).catch(failure);
-        const placesTask = googleLibrary(config, "places").then(places => {
+        const placesTask = withPlaces ? googleLibrary(config, "places").then(places => {
           if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, config, places }));
-        }).catch(() => { if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, placesError: true })); });
+        }).catch(() => { if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, placesError: true })); }) : Promise.resolve();
         await Promise.all([mapTask, placesTask]); clearTimeout(deadline);
       } catch { failure(); }
     })();
     return () => { abort.abort(); clearTimeout(deadline); if (target.gm_authFailure === failure) target.gm_authFailure = previous; };
-  }, [attempt]);
+  }, [attempt, withPlaces]);
   return { runtime, retry: () => { setRuntime(initial); setAttempt(value => value + 1); } };
 }

@@ -1,5 +1,9 @@
 # TAXIDO web
 
+WEB-NEXT-05B2 adds an [explicitly opened active-driver Google map](../docs/architecture/web-active-driver-map.md)
+to existing CUSTOMER text tracking. It reuses validated Booking stops/GPS and the same map configuration,
+loads only Maps/Marker, and adds no polling. Google remains disabled; REAL_GOOGLE_SMOKE_NOT_RUN.
+
 WEB-NEXT-05B1 adds [map click, draggable points and keyboard selection](../docs/architecture/web-customer-map-selection.md)
 to the existing memory-only route editor. Address search/GPS/manual tools and real Spring pricing/CASH
 flow are reused. Google configuration stays disabled; REAL_GOOGLE_SMOKE_NOT_RUN. No production map PASS.

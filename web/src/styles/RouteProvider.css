@@ -3,3 +3,5 @@
 
 .tax .map-selection-controls{padding:12px;background:white;display:flex;flex-wrap:wrap;gap:8px;color:var(--mute);font-size:13px}.tax .map-selection-controls button{min-height:44px}.tax .map-selection-controls [aria-pressed=true]{border-color:#664B68;background:#f3edf4}.tax .map-selection-controls p{width:100%;line-height:1.5}
 @media(max-width:768px){.tax .real-route.step-1 .ride-map{order:-1}.tax .real-route.step-1{display:flex;flex-direction:column}.tax .real-route.step-1 .ride-panel{border-radius:18px 18px 0 0}.tax .real-route-map{height:440px;min-height:440px}}
+.tax .driver-tracking-map{margin-top:16px;min-width:0}.tax .driver-map-canvas{width:100%;height:440px;margin:12px 0;border-radius:12px;overflow:hidden}.tax .driver-tracking-map button{min-height:44px}.tax .driver-tracking-map p{line-height:1.6}.tax .driver-tracking-map time{font-variant-numeric:tabular-nums}
+@media(max-width:768px){.tax .driver-map-canvas{height:360px}}
