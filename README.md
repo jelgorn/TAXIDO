@@ -1,18 +1,22 @@
-> **DRV-01:** nový Driver Android shell, Login a stavový Home na DS-01/C2/Lato; serverová presence, GPS/FGS a pôvodné ponuky/I22/MN01 zachované. [Shell](docs/design/drv01-driver-shell.md), [Home](docs/design/drv01-driver-home.md), [mapová hranica](docs/design/drv01-map-sdk-boundary.md), [aktuálne testy a screenshoty](docs/design/drv01-evidence/README.md). DRV-02 prezentácia čaká; **VISUAL_APPROVAL_PENDING**, **LIVE_GOOGLE_BLOCKED**, D2B/D2-LIVE BLOCKED, fyzický TalkBack/OEM NOT RUN.
+> **Historický checkpoint DRV-01:** nový Driver Android shell, Login a stavový Home na DS-01/C2/Lato; serverová presence, GPS/FGS a pôvodné ponuky/I22/MN01 zachované. [Shell](docs/design/drv01-driver-shell.md), [Home](docs/design/drv01-driver-home.md), [mapová hranica](docs/design/drv01-map-sdk-boundary.md), [testy a screenshoty checkpointu](docs/design/drv01-evidence/README.md). DRV-02 prezentácia v tomto checkpointe čaká; **VISUAL_APPROVAL_PENDING**, **LIVE_GOOGLE_BLOCKED**, D2B/D2-LIVE BLOCKED, fyzický TalkBack/OEM NOT RUN.
 
 > **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
 > Samostatné [A/B/C gates a aktuálne výsledky](docs/design/cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 
 # TAXIDO 1.0
 
+[Canonical documentation index](docs/README.md) · [Current verification and gates](docs/STATUS.md) · [Feature matrix](docs/FEATURE_MATRIX.md) · [Documentation governance](docs/GOVERNANCE.md).
+This README retains historical checkpoint notes; their results do not verify the current working tree.
+
 **CUST-AP01:** All implemented Customer Android screens now use C2/Lato: authentication, registration, verification, password recovery, profile onboarding/detail/edit, Home and route/quote. Account/Profile legacy layouts and wrapper are removed. See [Account](docs/design/cust-ap01-account-experience.md), [Profile](docs/design/cust-ap01-profile-experience.md), [security/navigation](docs/design/cust-ap01-security-navigation.md), [references](docs/design/cust-ap01-reference-comparison.md) and [current gates](docs/design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**; physical accessibility open, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
-D1 integrates the existing CUSTOMER React web and DRIVER Android app against one real
+The historical D1 checkpoint integrates the then-current CUSTOMER React web and DRIVER Android app against one real
 Spring/PostgreSQL stack with automatic AD03 dispatch. See the [D1 runbook](docs/product/d1-integrated-demo.md),
-[current readiness](docs/product/d1-readiness-assessment.md) and [live/pilot gates](docs/product/d1-pilot-gates.md).
+[checkpoint readiness](docs/product/d1-readiness-assessment.md) and [live/pilot gates](docs/product/d1-pilot-gates.md).
 D1-TECH uses explicit local provider contracts; it does not approve D1-LIVE or commercial operation.
+Its launcher needs review after the Next.js migration; see [known documentation and tooling gaps](docs/STATUS.md#dlh).
 
-DS-01-A adds an isolated C2/Lato token and Button/Surface foundation for React and both
+The historical DS-01-A checkpoint adds an isolated C2/Lato token and Button/Surface foundation for React and both
 Android apps. CUST-01 replaces Customer shell/Home and CUST-02 replaces route/category/quote; CUST-AP01 replaces authentication/profile; web and Driver await their own screen rebuilds.
 See the [token architecture](docs/design/ds01-token-architecture.md),
 [component contracts](docs/design/ds01-component-contracts.md) and
@@ -23,8 +27,8 @@ Modular monolith backend for a taxi booking workflow. This repository is the fir
 of an existing implementation; it does not reconstruct the project's earlier development history.
 
 The implemented backend uses Java 21, Spring Boot 4.1.2, Maven and PostgreSQL 17. Flyway migrations
-V1–V26 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
-Pricing, Bookings and Dispatch support a controlled synthetic local API demo through completion
+V1–V30 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
+Pricing, Bookings, Dispatch, Notifications and Payments support a controlled synthetic local API demo through completion
 and administrative abort. This is not approval for production taxi operations.
 
 ## Repository layout
@@ -32,9 +36,9 @@ and administrative abort. This is not approval for production taxi operations.
 | Directory | Current purpose |
 |---|---|
 | `backend/` | Implemented Spring Boot application, Maven wrapper, migrations and tests |
-| `web/` | React/TypeScript customer, driver and diagnostic ADMIN client; cookie/CSRF auth |
+| `web/` | Next.js/React/TypeScript customer web; cookie/CSRF auth and explicit Spring proxy paths |
 | `mobile/driver-android/` | **Driver Android** Kotlin/Compose I20–I22, MD01 push, MD02 shift and MN01 Google navigation adapter |
-| `mobile/customer-android/` | **Customer Android** I23 auth/profile + I24 Maps/Places, route builder and server-owned quotes |
+| `mobile/customer-android/` | **Customer Android** auth/profile, route/quotes and I25 booking/history/recovery; current capability/activation details are in the [feature matrix](docs/FEATURE_MATRIX.md) |
 | `infra/` | Infrastructure placeholder; existing local Compose files are in `backend/` |
 | `docs/` | Architecture, migration, stabilization audits and demo instructions |
 
@@ -64,7 +68,9 @@ Mailpit and offline first-ADMIN provisioning, follow the [backend README](backen
 Configuration examples contain empty secrets; supply generated values locally. Never use the
 migration or provisioning principal as the application's runtime datasource.
 
-## Current verification and boundaries
+## Historical verification and boundaries
+
+Current revision-scoped results and uncommitted-work limits are maintained in [STATUS](docs/STATUS.md#overenie).
 
 The full local Maven verify on 25 October 2026 passed **1,354 tests**, with no failures, errors or
 skipped tests. The synthetic demo passed from an empty PostgreSQL database, including real HTTP
@@ -75,7 +81,8 @@ or a production readiness claim; see the [demo readiness report](docs/migration/
 The paragraph above records the original 25 October baseline. Subsequent work added real HTTP driver
 presence/offers/lifecycle, the React client, foreground driver location, pickup ETA and default-off
 automatic dispatch orchestration. These capabilities have separate evidence and operational gates;
-they do not approve a production pilot. CASH does not imply PAID; payment processing is not implemented.
+they do not approve a production pilot. CASH does not imply PAID. Only isolated demo CASH/CARD processing
+is implemented; [payment intents](docs/architecture/web-payment-intent-lifecycle.md) do not move real money or integrate a real PSP.
 MD01 adds an opt-in mobile push transport; physical background delivery remains an independent pilot gate.
 
 Android I20–I22 now implement secure bearer auth, driver profile/vehicle/presence, opt-in foreground GPS,
@@ -127,7 +134,7 @@ setup; the Gradle wrapper builds debug and unsigned release variants. No API or 
 belong in the application. Current I20 checks and device limitations are in the evidence above.
 
 - [Executable demo guide](docs/demo/README.md)
-- [Target architecture](docs/migration/target-architecture.md)
+- [Historical target architecture proposal](docs/migration/target-architecture.md)
 - [Stabilization audit](docs/migration/backend-stabilization-audit.md)
 - [Initial Git baseline audit](docs/migration/git-baseline-f08.md)
 
@@ -152,7 +159,8 @@ unchanged as historical evidence. The initial-baseline audit records the transit
 Commit source, reviewed configuration examples, migrations, wrappers and dependency lockfiles.
 Keep local credentials, signing keys, DB dumps, build output, dependency caches and machine-specific
 IDE state out of Git. Inspect both staged filenames and staged content before every commit.
-Existing migrations must not be rewritten. No CI/CD or deployment is introduced by this baseline.
+Existing migrations must not be rewritten. The initial baseline introduced no CI/CD or deployment;
+the current Git/CI procedure is maintained in the [development workflow](docs/development/workflow.md).
 
 ## I23 Customer Android
 
