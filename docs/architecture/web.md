@@ -1,0 +1,314 @@
+# Architektúra Next.js webu TAXIDO
+
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Web maintainer; Backend maintainer pre integračné hranice |
+| scope | Súčasný Next.js runtime, klientský stav, auth, customer booking a provider hranice |
+| sources | [Web zdroje](../../web/src), [Next konfigurácia](../../web/next.config.ts), [package](../../web/package.json), [backend](backend.md), [matica](../FEATURE_MATRIX.md) |
+| checked_at | 2026-11-05 |
+| checked_ref | 898cfb36de6afd6f011eaf0b1f2ff00c4a875c70 |
+
+## 1. Účel a overený baseline
+
+Toto je referencia aktuálneho projektu web/, nie pôvodného React/Vite návrhu.
+Statická kontrola vychádza z checked_ref na dev. Súčasný web/next-env.d.ts a rozsiahly Driver Android WIP
+boli už pred úlohou dirty; nepredstavujú nové overenie ani autoritu tejto dokumentácie.
+Podľa lokálne známych refs sú nad origin/dev štyri dokumentačné commity od 6c60174 po 898cfb3;
+fetch sa nevykonal. Testy/build ani živé služby sa v DOC-03D1 nespúšťali.
+
+[Overview](overview.md) vlastní systémový kontext, [backend](backend.md) business/security orchestráciu,
+[data-model](data-model.md) konceptuálnu DB architektúru a Flyway fyzickú schému.
+[FEATURE_MATRIX](../FEATURE_MATRIX.md) zostáva autoritou rozsahu/aktivácie,
+[STATUS](../STATUS.md#overenie) vykonaných testov a gates. Testové odkazy nižšie sú definície, nie nový PASS.
+
+## 2. Runtime a štruktúra projektu
+
+[package.json](../../web/package.json), lockfile a lokálne nainštalované package metadata sa zhodujú:
+Next.js 16.4.3, React/react-dom 19.3.1. Node engines vyžaduje >=24.15.0 <25.
+TypeScript má [strict/noEmit/bundler konfiguráciu](../../web/tsconfig.json), alias @/* smeruje do src/*.
+Výsledok build/start je Next server, nie iba priečinok statických Vite assets.
+
+| Koreň | Zodpovednosť |
+|---|---|
+| [src/app](../../web/src/app) | App Router pages/layout, metadata, not-found a dynamický detail |
+| [features/screens](../../web/src/features/screens) | Client screen vstupy; prepínanie backend/preview vetvy |
+| [features/experience](../../web/src/features/experience) | Zdieľaný klientský orchestration context |
+| [features/route](../../web/src/features/route) | RouteDraft, verejné odhady, PendingRide, GPS, Maps/Places |
+| [features/booking](../../web/src/features/booking) | Create/recovery, detail/polling, list, payment summary, tracking mapa |
+| [lib/api](../../web/src/lib/api) | Spring transport, session owner, typed parsers a owning API adaptéry |
+| [components](../../web/src/components), [styles](../../web/src/styles) | Layout, design komponenty a CSS |
+| [public](../../web/public), [tests](../../web/tests) | Assets/map config a samostatné testové scopes |
+
+## 3. Next architektúra a rendering
+
+[Root layout](../../web/src/app/layout.tsx) je Server Component s metadata, font preload a CSS importmi.
+Vkladá client ExperienceProvider okolo layoutu a children; tým sa neprepisuje každý vložený serverový child na Client Component.
+Pages sú prevažne serverové wrappers, interaktívne screens majú use client.
+[ExperienceProvider](../../web/src/features/experience/ExperienceProvider.tsx) vlastní React state a subscribuje WebSession,
+PendingRide, RideEstimates a BookingCreation cez useSyncExternalStore.
+
+Client hranica zahŕňa aj importované interaktívne potomky bez vlastnej direktívy, napríklad mapové hooks.
+Client Components môžu byť predvykreslené Nextom; browser API/fetch efekty sa spúšťajú po mountnutí.
+Súkromné customer dáta tieto pages nenačítavajú server-side do personalizovaného RSC cache.
+
+[Dynamická page](../../web/src/app/moje-jazdy/[rideId]/page.tsx) čaká Promise params, kontroluje UUID a vyberá client BookingDetailScreen.
+UUID kontrola je routing validácia, nie autorizácia. Číselné preview detaily 1–3 sú mimo backend režimu.
+V src/app sa nenachádzajú vlastné API route handlery ani Server Actions pre auth/booking.
+Proxy mechanizmus je rewrite allowlist v next.config.ts.
+
+```mermaid
+flowchart LR
+    B[Browser: client screens a state owners] -->|stránky a assets| N[Next App Router server]
+    N -->|server layout a page wrappers| B
+    B -->|same-origin API allowlist| R[Next rewrites]
+    R --> S[Spring Boot]
+    B -->|credential-free map config| P[public/map-config.json]
+    B -->|Maps a Places SDK pri zapnutí| G[Google browser služby]
+    S --> D[(PostgreSQL)]
+```
+
+Šípka Spring → DB je iba navigácia k owning backendu; web nemá vlastný DB prístup.
+
+## 4. Hlavné cesty a zodpovednosti
+
+Cesty a navigačné mapovanie vlastní [routes.ts](../../web/src/lib/routes.ts), runtime entries sú v src/app.
+Nasleduje funkčná mapa, nie úplný katalóg komponentov.
+
+| Cesta / scope | Hlavný klientský vstup a hranica |
+|---|---|
+| /, /pre-vodicov, /pomoc, /pravne/* | Home/Driver/Help/Legal screens, marketing a informačný obsah. /pre-vodicov nie je Driver operačný workspace |
+| /jazda | RideScreen, RouteDraft a route tools; vyzdvihnutie/cieľ z overených bodov, samotný text nestačí |
+| /jazda/vyber | Verejné RideEstimates a výber kategórie; manuálne vyžiadaný odhad, nie autorizovaný quote |
+| /prihlasenie, /registracia, /overenie-emailu | AuthScreen/[AuthPanel](../../web/src/components/design/AuthPanel.tsx); Spring login, register, verification/resend |
+| /obnova-hesla, /nove-heslo | Request/confirm reset cez Spring; token sa číta z URL do formulárového stavu, nie ako nová web session |
+| /ucet | [AccountScreen](../../web/src/features/screens/AccountScreen.tsx), customer profil cez customerApi; UI gate a backend ownership |
+| /jazda/potvrdenie | [ConfirmScreen](../../web/src/features/screens/ConfirmScreen.tsx), PendingRide → autorizovaný quote → explicitný súhlas → BookingCreation |
+| /moje-jazdy | [RidesScreen](../../web/src/features/screens/RidesScreen.tsx) pripája CustomerBookingScreen: ACTIVE/HISTORY a keyset stránky |
+| /aktivna-jazda | [ActiveScreen](../../web/src/features/screens/ActiveScreen.tsx) v backend režime používa activeOnly customer list, nie simulovaný postup jazdy |
+| /moje-jazdy/UUID | [BookingDetailScreen](../../web/src/features/booking/BookingDetailScreen.tsx): serverový stav, cancellation, assignment, payment summary a opt-in tracking |
+
+API vlastní Spring: profil /customers/me, quote /quotes, booking /bookings, payment-intents a booking-scoped reads.
+Presný request/response kontrakt sa tu nekopíruje. Referenčné testy:
+[customer-profile.test](../../web/tests/customer-profile.test.ts), [pending-ride.test](../../web/tests/pending-ride.test.ts),
+[booking-create.test](../../web/tests/booking-create.test.ts), [booking-detail.test](../../web/tests/booking-detail.test.ts) a [booking-list.test](../../web/tests/booking-list.test.ts).
+
+## 5. Browser, Next a Spring hranice
+
+[next.config.ts](../../web/next.config.ts) validuje TAXIDO_BACKEND_ORIGIN ako HTTP(S) origin bez credentials/path/query/hash.
+Vyžaduje explicitný backend režim; produkcia nemá tichý preview fallback.
+Rewrites preposielajú konkrétne auth/customer/public estimate/quote/booking/payment cesty a UUID podcesty.
+Nie je to všeobecný /api/* passthrough; Driver/Admin API ani Google link/unlink management týmto allowlistom nie sú sprístupnené.
+
+Next nemá vlastný business JSON mapper, login endpoint, token issuer ani cookie rewriter.
+Browser posiela cookies pre same-origin request; rewrite ich dopraví k Springu a jeho Set-Cookie odpoveď späť.
+Konfigurácia nemení Spring doménové chyby na lokálne úspechy. HTTPS ingress/runbook má vlastné podmienky:
+[web HTTPS deployment gate](../development/web-next-https-deployment-gate.md).
+Same-origin proxy sama nepreukazuje bezpečný nasadený TLS endpoint.
+
+[SpringClient](../../web/src/lib/api/client.ts) používa credentials=same-origin, cache=no-store, redirect=error a 15 s deadline.
+Samostatný [requestRideOptions](../../web/src/lib/api/ride-options.ts) tiež ide cez rewrite, ale má credentials=omit,
+vlastný 30 s deadline a nevstupuje do auth/CSRF queue.
+Map config je verejný statický asset; Google SDK, Places a OIDC browser navigácia majú odlišné cesty.
+Neplatí teda, že všetky browser sieťové požiadavky prechádzajú SpringClientom alebo backend proxy.
+
+## 6. Autentifikácia a bezpečnosť
+
+Spring vlastní HttpOnly session/refresh cookies a ich Secure, host-only, SameSite=Lax politiku v HTTPS režime.
+Web ich nečíta ako bearer tokeny a neukladá do localStorage.
+Čitateľná CSRF cookie má iný účel: pred mutáciou SpringClient načíta /web/auth/csrf,
+overí cookie/header metadata, dekóduje presne jednu cookie a odošle X-XSRF-TOKEN.
+Pravidlá transportu a autorizácie vlastní [backend security](backend.md), nie React routing.
+
+[WebSession](../../web/src/lib/api/session.ts) má loading/anonymous/authenticated/refreshing/expired/unavailable/logging-out stavy.
+SpringClient.restore() skúsi najprv /me a refresh použije iba po odpovedi 401.
+WebSession.restore() pri blocked neobnovuje reláciu a prebiehajúci flight zdieľa; inak pri stave authenticated
+volá refresh() priamo a v ostatných stavoch deleguje na SpringClient.restore().
+connectSession() spustí restore pri prvom pripojení a registruje ho aj na focus okna; pri poslednom odpojení listener odstráni.
+Single-flight a serial queue obmedzujú súbeh.
+Pri podporovanom navigator.locks zdieľa auth/mutation lock medzi kartami; BroadcastChannel oznamuje changed/logout bez credentials.
+Bez týchto browser schopností netvrdiť rovnakú koordináciu medzi kartami.
+Generácia a account binding odmietajú zastarané odpovede. Neistý logout neobnoví potichu starého používateľa.
+Bezpečný GET môže po refresh dostať najviac jeden retry; obchodné mutácie sa automaticky neprehrávajú.
+ownedMutation navyše pod auth lockom znovu načíta /me a overí CUSTOMER účet.
+
+AuthPanel validuje formuláre a používa backend odpovede; client validácia nenahrádza serverovú.
+UI podmienky pre účet/detail/confirm nechránia API: Spring znovu kontroluje live session, rolu a vlastníctvo.
+Neexistuje tu Next serverový auth middleware, ktorý by dokazoval oprávnenie na Booking.
+
+Google sign-in najprv overí capability, potom vyžiada /web/auth/google/login.
+[beginGoogle](../../web/src/lib/api/client.ts) prijme iba presný relatívny authorizationUrl s ticketom a AuthPanel vykoná navigáciu.
+Spring vlastní OIDC correlation, PKCE, redirect a vydanie session; konfigurácia ani stub test nie sú live Google dôkaz.
+Bežné vnútorné navigácie používajú mapovanie routes, nie ľubovoľný používateľský returnTo URL.
+Pamäťový checkout sa cez plnú Google navigáciu negarantuje; podporovaný password handoff je osobitná cesta.
+
+Relevantné testy: [api.test](../../web/tests/api.test.ts), [session.test](../../web/tests/session.test.ts),
+[backend-contract auth](../../web/tests/backend-contract/auth.spec.ts), [https-auth](../../web/tests/https-auth/auth.spec.ts).
+Úspešné vykreslenie formulára nepreukazuje tieto integračné gates.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser SpringClient
+    participant N as Next rewrite
+    participant S as Spring Identity
+    B->>N: GET csrf
+    N->>S: forward request
+    S-->>B: CSRF metadata a cookie cez Next
+    B->>N: POST login + CSRF header
+    N->>S: credentials a cookies
+    S-->>B: HttpOnly auth cookies cez Next
+    B->>N: GET me
+    N->>S: session cookie
+    S-->>B: identity cez Next
+    Note over B,S: Spring vlastní session aj authorization, browser len UI stav
+```
+
+## 7. Customer booking journey
+
+1. RouteDraft potrebuje dva odlišné coordinate body. Web tok posiela stops=[]; schopnosť DTO prijať stops
+   neznamená hotový editor viacbodovej trasy.
+2. RideEstimates explicitne vyžiada verejnú cenu pre kategórie. acceptanceGuaranteed=false nie je rezervácia vodiča.
+3. Výber vytvorí [PendingRide](../../web/src/features/route/pending-ride.ts), viazaný na revision/account/session generation.
+   Anonymný password login má kontrolovaný handoff; neočakávaná session zmena ho zničí.
+4. V potvrdení používateľ vyžiada nový autorizovaný quote. Server určuje cenu a expiry;
+   PendingRide obmedzí lokálnu platnosť, kontroluje createdAt a po expiry vyžaduje nový quote.
+5. QuoteCheckout oddelí odsúhlasenie ceny od tlačidla vytvorenia objednávky. Chýbajúci platný customer profil create zastaví;
+   po doplnení používateľ znovu vyberá trasu/cenu.
+6. [BookingCreation](../../web/src/features/booking/create-booking.ts) pred prvou mutáciou uloží recovery journal s pôvodným UUID kľúčom
+   a cenovým digestom. Busy/current/session kontroly dopĺňa backend idempotencia; browser ich nenahrádza.
+7. CASH posiela booking create. CARD (DEMO) je ponúknutý podľa backend payment capability:
+   najprv payment intent, až úspešný serverový binding dá Booking ID. Web nepotvrdzuje strhnutie peňazí ani settlement.
+8. Receipt sa overí GET detailom. Neistý výsledok neznamená, že Booking nevznikol.
+   Recovery používa uložený kľúč/intent a bounded reads; POST replay/reconcile vyžaduje explicitnú akciu.
+9. Detail zobrazuje serverové lifecycle stavy. Cancel je potvrdená SEARCHING operácia; po neistom POST nasleduje GET,
+   nie automatické opakovanie mutácie. Driver ride prechody web zákazník nevykonáva.
+
+Platobný detail a recovery vlastní [payment intent lifecycle](web-payment-intent-lifecycle.md) a backend.md.
+[Payment intent API](../../web/src/lib/api/payment-intents.ts) neimplementuje reálny PSP.
+[Recovery journal](../../web/src/features/booking/recovery.ts) používa sessionStorage na kartu:
+najviac štyri account sloty, 24 h retention s blokujúcou expired/corrupt tombstone politikou.
+Obsahuje identity/kľúče/digest, nie plaintext trasu a customer kontakt; nejde o úložisko auth credentials.
+Nedostupné úložisko blokuje nový POST. Journal neznamená globálnu koordináciu create medzi všetkými kartami.
+
+```mermaid
+flowchart TD
+    R[RouteDraft a výber trasy] --> E[Verejný odhad a kategória]
+    E --> L{CUSTOMER session?}
+    L -->|nie: password handoff| A[Login]
+    A --> Q[Autorizovaný quote]
+    L -->|áno| Q
+    Q --> C[Explicitný súhlas s cenou]
+    C --> J[Profil a durable recovery journal]
+    J --> P{Platba}
+    P -->|CASH| B[Booking POST]
+    P -->|CARD DEMO capability| I[Payment intent a authorization/binding]
+    I --> D[GET overenie Booking detailu]
+    B --> D
+    D --> H[Detail, history a povolené cancel/tracking reads]
+```
+
+Diagram zobrazuje úspešnú vetvu; neistota vedie do explicitného recovery, nie do náhradnej objednávky.
+
+## 8. Stav a freshness
+
+URL vlastní výber page a UUID detailu; [RouteDraft](../../web/src/features/route/draft.ts) a PendingRide sú pamäťové.
+Reload ani nová karta neobnoví rozpracovanú trasu/quote. Account/session prechod invaliduje súvisiace transient dáta.
+Recovery journal je osobitná výnimka z tejto pamäťovej politiky.
+ExperienceProvider obsahuje aj preview stav; jeho ukážkové ceny, receipts a automatické UI prechody sa nepoužívajú ako backend pravda.
+
+[CustomerBookingList](../../web/src/features/booking/customer-booking-list.ts) má ACTIVE/HISTORY cursory, single flight a stale/error stav;
+nemá persistent cache ani polling. Focus po 30 s môže vyžiadať refresh.
+[BookingDetail](../../web/src/features/booking/booking-detail.ts) polluje pri viditeľnom oprávnenom detaile, bežne s odstupom aspoň 10 s.
+Pozastavuje sa mimo foreground a pri terminálnom stave; failures/backoff/Retry-After obmedzujú ďalšie pokusy,
+po piatich chybách sa automatické plánovanie zastaví. Počká aj na dokončenie abortovaného transportu.
+Stará odpoveď sa nesmie priradiť novej session alebo novému detailu.
+
+Tracking je opt-in v detaile. BookingDetail plánuje GPS read s odstupom aspoň 20 s v oprávnenom assignment kontexte;
+bezpečný GET retry po session refresh zostáva osobitnou transportnou cestou. GPS má vlastnú expiry/backoff hranicu;
+204 je absencia bodu, nie dôkaz odpojenia vodiča.
+Expirovaný marker sa odstráni. Nie je to websocket ani plynulá telemetria; nezobrazuje sa odvodená garancia ETA.
+
+## 9. Backend API integrácia
+
+Autoritatívne web adaptéry sú [bookings](../../web/src/lib/api/bookings.ts), [quotes](../../web/src/lib/api/quotes.ts),
+[customer-profile](../../web/src/lib/api/customer-profile.ts), [payment-intents](../../web/src/lib/api/payment-intents.ts),
+[assignment](../../web/src/lib/api/assignment.ts) a [driver-location](../../web/src/lib/api/driver-location.ts).
+Runtime parsers preverujú identifikátory, stavy, sumy a časové údaje; TypeScript typ nie je validácia sieťovej odpovede.
+Chybné dáta sa nesmú zmeniť na potvrdenú cenu/Booking. Starší [services.ts](../../web/src/lib/api/services.ts)
+obsahuje pripravené adaptéry a zastaraný komentár o nezapojených screens; nie je kompletnou mapou dnešného toku.
+
+Serverové no-store a klientské fetch no-store chránia odlišné vrstvy.
+Next pages necacheujú personalizovaný backend výsledok cez serverový fetch; netvrdiť tým globálne vypnutie cache
+pre marketing HTML, assets alebo celý Next runtime.
+
+## 10. Mapy a externí provideri
+
+[public/map-config.json](../../web/public/map-config.json) je verzionovane disabled. Keď je zapnutý,
+obsahuje verejný browser key/Map ID; nie je vhodný na serverové secrets.
+[useGoogleMaps](../../web/src/features/route/useGoogleMaps.ts) načíta config až po mountnutí mapového toku,
+lazy importuje loader a požadované Maps/marker/Places knižnice. Nejde o lazy import celého UI mapového komponentu.
+[google-maps](../../web/src/features/route/google-maps.ts) fixuje jednu konfiguráciu loadera na stránku.
+Zmena konfigurácie vyžaduje reload; API verziu žiada weekly.
+
+[PlaceSearch](../../web/src/features/route/PlaceSearch.tsx) používa BasicPlaceAutocompleteElement pre SK;
+[places](../../web/src/features/route/places.ts) načíta location vybraného place.
+Samotný napísaný názov neoveruje bod. Map click nie je overená poštová adresa.
+[RouteTools](../../web/src/features/route/RouteTools.tsx) poskytuje manuálne súradnice a explicitný jednorazový browser GPS
+s accuracy kontrolou; neposiela priebežnú Customer GPS telemetriu.
+[GoogleRouteMap](../../web/src/features/route/GoogleRouteMap.tsx) slúži na výber bodov,
+[DriverTrackingMap](../../web/src/features/booking/DriverTrackingMap.tsx) zobrazuje backend stops a posledný platný Driver bod.
+Ilustračný [design RouteMap](../../web/src/components/design/RouteMap.tsx) nie je cestný routing provider.
+
+Cestná trasa/cena sa overuje backendom; browser key nedáva právo určovať cenu.
+Disabled/error/timeout stavy ponechávajú manuálny/textový fallback a explicitné opakovanie.
+Oprávnenia, referrer obmedzenia, billing, kvóty a živé Maps/Places/Routes/Matrix sa z renderu ani fixture neodvodzujú.
+Google SDK requesty môžu mať náklad; táto úloha ich neaktivovala ani nespustila.
+Referencie: [route-draft.test](../../web/tests/route-draft.test.ts), [driver-location.test](../../web/tests/driver-location.test.ts)
+a [provider fixture](../../web/tests/fixtures/google-provider.js).
+
+## 11. Chyby, výkon a prístupnosť
+
+ApiError zachová sanitizovaný backend code a prípadný Retry-After; transport chybu odlíši od business potvrdenia.
+Owner classes používajú AbortController, generation/epoch/current kontroly a single-flight podľa konkrétneho toku;
+nejde o všeobecnú request deduplication knižnicu.
+UI má lokálne loading/status/error vetvy, manuálny recovery a textový fallback.
+V src/app nie sú vlastné error.tsx/loading.tsx hranice; nemožno im pripísať existujúcu recovery implementáciu.
+
+Komponenty používajú label/fieldset, role=status/alert, aria-pressed a responsive CSS podľa funkcie.
+[Browser UI test](../../web/tests/browser/ui.spec.ts) je navigácia k layout/accessibility kontrolám, nie potvrdený súlad pre každé zariadenie.
+[Globálne CSS](../../web/src/app/globals.css) a vrstvy styles sú súčasťou aktuálneho layoutu; táto úloha ich nepreusporadúva.
+Široký ExperienceProvider/client screen graph znamená klientský JS aj pri serverových wrappers;
+nemeral sa bundle size ani výkon. Existencia Server Components nepreukazuje minimálny klientský bundle.
+
+## 12. Testy a build
+
+[package scripts](../../web/package.json) definujú typecheck, lint, Node strip-types unit testy, build/start a Playwright.
+[Frontend CI](../../.github/workflows/frontend-ci.yml) robí npm ci, typecheck, lint, unit testy a backend-enabled production build;
+nespúšťa automaticky všetky browser/live suites.
+[Default Playwright](../../web/playwright.config.ts) cieli preview tests/browser. Backend-contract, HTTPS, live-auth a ostatné
+suite majú vlastné konfigurácie/predpoklady; samotné slovo live v názve neznamená živý platený provider.
+Screenshot/video/trace sú v default konfigurácii vypnuté; v DOC-03D1 sa nezachytávali.
+
+NEXT_PUBLIC_BACKEND_ENABLED je build-time verejný prepínač klienta.
+TAXIDO_WEB_PREVIEW=true je dovolené iba v next dev s backend disabled.
+Production build vyžaduje backend enabled a TAXIDO_BACKEND_ORIGIN; konfigurácia sama neoveruje dostupnosť backendu.
+TAXIDO_BACKEND_ORIGIN sa nepoužíva ako verejný browser endpoint a neobsahuje secrets.
+Predchádzajúce hosted výsledky/vulnerability upozornenia vlastní STATUS; nový build/test výsledok sa tu nevytvára.
+
+## 13. Limity a dokumentačný dlh
+
+- Preview simulácie nie sú dôkaz backend funkcionality; starý React/Vite kód a migračné návrhy nie sú dnešné runtime entry points.
+- RouteDraft/PendingRide neprežijú reload; recovery rieši už začatú mutáciu, nie automatické obnovenie celej cesty.
+- No-store, UI guards a browser storage nenahrádzajú Spring authorization. Cross-tab koordinácia má browser capability limity.
+- Reálny PSP, bankové operácie, živé Google a fyzické zariadenia zostávajú mimo tohto statického overenia.
+- [Web README](../../web/README.md) a tematické checkpointy majú historické tvrdenia; [legacy test inventory](../../web/docs/legacy-test-inventory.md)
+  vysvetľuje staré testy. Pôvodné záznamy sa nemenia.
+- Aktuálny stav neznamená všeobecný accessibility/performance/release PASS; neexistuje tu nový runtime výsledok.
+
+## 14. Navigácia a údržba
+
+Vnútornú architektúru webu vlastní tento dokument, presné správanie kód a testové definície.
+[Register](../README.md) určuje kanonickú autoritu a [GOVERNANCE](../GOVERNANCE.md) lifecycle.
+Zmenu klientského state ownera, proxy/auth alebo recovery hranice premietnuť sem;
+backend business pravidlá meniť v owning backend referencii, aktiváciu vo FEATURE_MATRIX a vykonané gates v STATUS.
