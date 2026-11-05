@@ -1,0 +1,335 @@
+# Architektúra Customer Android TAXIDO
+
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Customer Android maintainer, Backend maintainer pre integračné hranice |
+| scope | Vnútorná architektúra Customer APK, mobilná relácia, quote a booking, lokálne recovery a tracking |
+| sources | [Gradle projekt](../../mobile/customer-android/settings.gradle.kts), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/), [backend](backend.md), [dátový model](data-model.md), [matica](../FEATURE_MATRIX.md) |
+| checked_at | 2026-11-05 |
+| checked_ref | b19555746af14826c8c0d56e68f31c274108e013 |
+
+## 1. Rozsah a baseline
+
+Statická kontrola Customer a Spring zdrojov na vetve `dev`. V kontrolovaných zdrojových stromoch
+Customer Android a backendu neboli lokálne zmeny. Rozpracovaný Driver Android, web a design sú
+mimo rozsahu. `checked_ref` identifikuje čítaný kód. Overenie aktuálneho APK, nasadeného backendu
+a providerov má samostatné gates v [STATUS](../STATUS.md#overenie).
+
+## 2. Projekt, závislosti a zostavenie
+
+[settings.gradle.kts](../../mobile/customer-android/settings.gradle.kts) zahŕňa jediný modul `:app`.
+[Gradle wrapper](../../mobile/customer-android/gradle/wrapper/gradle-wrapper.properties) používa
+Gradle 9.6.1. [Katalóg](../../mobile/customer-android/gradle/libs.versions.toml) a
+[build konfigurácia](../../mobile/customer-android/app/build.gradle.kts) definujú AGP 9.4.1,
+Kotlin 2.4.21, JVM target 17, minSdk 26, compileSdk a targetSdk 37 a dependency locking.
+Release má ID `eu.taxido.customer`, debug pridáva `.debug`. Release signing sa rieši mimo Git.
+
+- `app/` vlastní spustenie, zostavenie objektov a shell. `feature/` združuje obrazovky,
+  ViewModels, modely, parsery a aplikačné operácie podľa funkcie. `core/` obsahuje spoločný
+  transport, auth, bezpečné úložiská, platformové adaptéry a UI prvky v rámci tej istej APK.
+- Compose Material 3 a Activity Compose skladajú UI. AndroidX Lifecycle a coroutines spravujú
+  zber StateFlow a životnosť práce. OkHttp prenáša HTTP, kotlinx.serialization JSON sa používa
+  na explicitné skladanie a validáciu payloadov. Maps Compose a Places SDK majú vlastné adaptéry.
+- [CustomerApplication](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerApplication.kt) zostaví ručne jeden procesový graf
+  `MobileHttpApi`, `AuthRepository`, `AccountRepository`, `ProfileRepository`,
+  `QuoteRepository` a `BookingCommands`. Prázdny alebo odmietnutý API origin vedie na
+  konfiguračný panel. Platný origin spustí bootstrap relácie v aplikačnom IO scope.
+
+```mermaid
+flowchart LR
+    App["CustomerApplication"] -->|"zostaví graf"| Repos["Account, Profile, Quote a BookingCommands"]
+    UI["MainActivity a Compose shell"] --> VM["Activity ViewModels a StateFlow"]
+    VM --> Repos
+    VM --> Auth["AuthRepository"]
+    Repos -->|"profil, quote, booking"| Auth
+    Repos -->|"registrácia a obnova hesla"| HTTP["MobileHttpApi"]
+    Auth --> HTTP
+    HTTP -->|"priame JSON API"| Spring["Spring Boot"]
+    Auth --> Session["Šifrovaný refresh záznam"]
+    Repos -->|"BookingCommands"| Intent["Šifrovaný booking zámer"]
+    VM -->|"výber bodu"| Inputs["Places a Android LocationManager"]
+    UI -->|"viewport"| Map["Maps Compose adaptér"]
+```
+
+## 3. Compose, navigácia a stav
+
+[MainActivity](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/MainActivity.kt) používa vlastnú `ViewModelProvider.Factory` a
+`collectAsStateWithLifecycle`. [CustomerAppShell](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerAppShell.kt) vyberá obsah
+podľa aktuálnej relácie a [CustomerShellViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerNavigation.kt) drží vlastný
+enum destinácií, stav Home sheetu, scope zoznamu a UUID detailu. Auth formuláre majú vlastný
+`AccountPage`. Po overení role CUSTOMER je vstupom Home, odkiaľ sa otvára Route, Profile alebo
+aktívne jazdy. Route vedie na Booking Confirmation, zoznamy ACTIVE/HISTORY a potvrdenka na detail.
+Back z detailu vracia do príslušného zoznamu. Shell počas overovania skryje chránený obsah, pri zmene
+epochy/vlastníka resetuje navigáciu a pri rovnakom refreshi ju môže zachovať.
+
+| Vlastník | Stav a životnosť |
+|---|---|
+| Shell a Activity ViewModels | Navigácia, formuláre, profil, draft, quote, zoznam a detail sú v pamäti. Activity ViewModels môžu prežiť rekonfiguráciu, ale opätovná validácia relácie napríklad resetuje profilový formulár a načíta profil znova. Po smrti procesu vznikne nový shell na HOME a najprv rozhodne bootstrap relácie. |
+| Compose | Dialógy a rozpracovaná požiadavka o permission používajú lokálne `remember`. Presná kamera route mapy sa zámerne nedáva do Bundle cez saveable camera helper. |
+| Privátne úložiská | Refresh záznam a booking zámer sú oddelené trvalé záznamy. Zámer neobnovuje draft, quote UI ani poslednú destináciu. |
+| Spring | Identita a roly, profil, quote, objednávka, jej stav, priradenie a dostupný tracking bod. |
+
+Compose volá akcie modelov a renderuje loading, empty, error, stale alebo potvrdený stav podľa toku.
+`SideEffect` synchronizuje shell s reláciou. `LaunchedEffect` po overenej objednávke invaliduje
+zodpovedajúci quote v RouteViewModel. Lifecycle observer pri `ON_RESUME` volá overenie identity,
+route ruší vstupné operácie pri `ON_STOP` a ride screen riadi viditeľnosť read loopu cez lifecycle
+observer a jeho odstránenie pri opustení obrazovky.
+
+## 4. Mobilná autentifikácia a bezpečnosť
+
+[AccountViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication/AccountViewModel.kt) vlastní prihlasovací,
+registračný, verifikačný a reset formulár. [AccountRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication/AccountRepository.kt)
+volá mobilné `/api/v1/auth` operácie registrácie, overenia kódu, resend a resetu hesla.
+Registrácia a reset request používajú generické potvrdenie. Po overení e-mailu alebo dokončení
+resetu používateľ prejde na login. [AuthRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/auth/AuthRepository.kt) pri password
+logine vyčistí predošlý refresh záznam, uloží nový refresh a pred chráneným UI načíta `/auth/me`.
+Prístup vyžaduje serverom vrátenú rolu CUSTOMER. Epochy rušia staré požiadavky a oddeľujú dáta
+účtov aj pri zmene identity alebo rolí.
+
+Access token a identita zostávajú v pamäti. [AndroidSessionStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidSessionStore.kt)
+a [EncryptedSessionStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/SessionStore.kt) zapisujú iba refresh token, expiry
+a recovery marker. Používajú AtomicFile v `noBackupFilesDir`, AES-256-GCM s náhodným IV a
+kľúč Android Keystore. Nečitateľný záznam zlyhá bezpečne a nemôže autorizovať UI.
+[Manifest](../../mobile/customer-android/app/src/main/AndroidManifest.xml) vypína backup a
+Activity nastavuje `FLAG_SECURE`. Kód neposkytuje dôkaz hardvérovej úrovne Keystore.
+
+- Bootstrap z platného READY rotuje refresh priamo a následne overí `/me`. Pred odoslaním
+  jednorazového tokenu musí uložiť ROTATING. Po prerušenej rotácii alebo expirácii bootstrap
+  záznam odstráni a vyžiada obnovu relácie alebo prihlásenie. Čerstvé `/me` pri návrate do
+  popredia môže zopakovať sieťovo zlyhané čítanie raz. Pri 401 použije refresh.
+- Login, refresh a logout zdieľajú mutex. Revision umožní súbežným odpovediam 401 použiť už
+  vymenené credentials. Spring rotuje tokeny v rodine viazanej na MOBILE, ruší staré access
+  sessions a pri zistenom opätovnom použití spotrebovaného refreshu revokuje rodinu.
+  Lokálne markery chránia klienta pri výpadku, serverovú revokáciu vykonáva
+  [RefreshSessionService](../../backend/src/main/java/eu/taxido/backend/identity/application/RefreshSessionService.java).
+- Logout skryje obsah a pred odoslaním refresh-only požiadavky uloží `LOGOUT_PENDING`.
+  Potvrdenie alebo 401 vedie k lokálnemu vyčisteniu s odlišným výsledkom. Pri neukončenom
+  odhlásení stav `LOGOUT_UNCONFIRMED` v aktuálnom procese skryje chránené UI a ponúkne
+  opakovanie odhlásenia alebo výslovné lokálne zabudnutie. Lokálne zabudnutie nevykonáva
+  serverovú revokáciu. Po reštarte rozhoduje uložený stav:
+  - Ak zostal trvalo zapísaný `LOGOUT_PENDING`, bootstrap prejde do `LOGOUT_UNCONFIRMED`
+    bez refreshu.
+  - Ak zápis markera zlyhal, ale náhradné odstránenie pôvodného `READY` uspelo, bootstrap
+    nemá pôvodný refresh záznam a prejde do anonymného stavu.
+  - Ak zlyhal zápis aj odstránenie a pôvodný `READY` zostal čitateľný a neexpirovaný,
+    bootstrap môže skúsiť refresh a obnoviť reláciu, ak ho server prijme a `/me` potvrdí identitu.
+
+  Prihlásenie iného účtu používa novú epochu a nový scope recovery.
+- Android posiela bearer a na login/refresh/logout používa mobilné JSON. Nepoužíva web cookies,
+  CSRF bootstrap ani CSRF header. Spring vynecháva CSRF pre explicitné mobilné auth cesty
+  a požiadavky označené filtrom ako overený bearer. Server nezávisle overuje platnú reláciu,
+  rolu a vlastníctvo profilu, quote a bookingu.
+  [SecurityConfiguration](../../backend/src/main/java/eu/taxido/backend/configuration/SecurityConfiguration.java)
+
+```mermaid
+flowchart TD
+    Start["Bootstrap"] --> Store{"Refresh záznam"}
+    Store -->|"chýba"| Login["Login formulár"]
+    Store -->|"expiruje alebo ROTATING"| Expired["Vyčistiť a vyžiadať prihlásenie"]
+    Store -->|"LOGOUT_PENDING"| Blocked["Opakovať logout alebo lokálne zabudnúť"]
+    Store -->|"platný READY"| Rotate["Uložiť ROTATING a POST refresh"]
+    Login -->|"POST login úspešný"| Save["Uložiť nový refresh ako READY"]
+    Rotate -->|"úspech"| Save
+    Save --> Me["GET auth/me"]
+    Me -->|"platná rola CUSTOMER"| Home["Chránený shell"]
+    Me -->|"iná rola"| Denied["Prístup odmietnutý"]
+    Home -->|"401 pri overení alebo API čítaní"| Rotate
+```
+
+## 5. HTTP, profil a odolnosť
+
+[MobileHttpApi](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/network/MobileHttpApi.kt) volá Spring priamo, s originom z
+`taxido.debug.baseUrl` alebo `taxido.release.baseUrl` v lokálnej konfigurácii zostavenia.
+Origin vyžaduje HTTPS a odmieta credentials, cestu mimo koreňa, query a fragment. Debug
+povoľuje HTTP iba na `10.0.2.2`, `127.0.0.1` a `localhost`, aj cez
+[debug network config](../../mobile/customer-android/app/src/debug/res/xml/network_security_config.xml).
+[Release sieťová politika](../../mobile/customer-android/app/src/main/res/xml/network_security_config.xml)
+cleartext zakazuje. Konfigurácia zostavenia nedokladá funkčný TLS ingress ani podpísané APK.
+
+OkHttp používa timeouty connect/read/write/call 10/15/15/25 s, vypnuté redirecty a
+connection retry, žiadny cookie jar ani logging interceptor. Business POST/PATCH majú
+one-shot body. Špecifický network interceptor upraví 503 na driver-location ceste, aby
+OkHttp nevykonal okamžitý follow-up. Transport ruší call s coroutine alebo pri zmene
+epochy. Auth vrstva môže po 401 a úspešnom refreshi zopakovať iba bezpečný GET raz, pri
+zhodnej identite a epoche. Driver-location GET má vlastný časový rozpočet a okamžitý replay
+je vypnutý. Epochy, generačné kontroly a validácia ID v modeloch blokujú zastarané výsledky.
+
+Transport odlišuje 401, 403, 404, 409, 422, 429, serverovú nedostupnosť, sieťovú a protokolovú
+chybu. Kontroluje očakávané statusy, JSON typ a limit tela 64 KiB. UI dostáva povolené strojové
+kódy a lokálne texty. Do výnimky neprenáša raw server text ani auth payload. Citlivé modely majú
+redigovaný `toString`. Výpadok sa zobrazuje v stave príslušnej obrazovky. Aplikácia nemá lokálnu
+offline kópiu profilov a jázd ani front mutácií na neskoršie odoslanie.
+
+[ProfileScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/profile/ProfileScreen.kt) a [ProfileViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/profile/ProfileViewModel.kt)
+načítajú vlastný profil po prihlásení. [ProfileRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/profile/ProfileRepository.kt)
+volá GET/POST/PATCH `/api/v1/customers/me`, overuje vlastníka a rozlišuje chýbajúci profil
+od výpadku. Pri vybraných neistých výsledkoch uloženia vykoná GET, zobrazené serverové dáta
+označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné uloženie automaticky neopakuje.
+
+## 6. Trasa, kategória a serverový quote
+
+[RouteScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteScreen.kt) vedie cez výber bodov, kategóriu a kontrolu ceny.
+[RouteViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteViewModel.kt) vlastní [RouteDraft](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteDraft.kt)
+s pickup, drop-off, najviac ôsmimi zoraditeľnými via bodmi a kategóriou. Potvrdené súradnice sú
+povinné, susedné body sa musia líšiť. Úprava draftu zvyšuje revision a zahodí väzbu na quote.
+
+Explicitná akcia vyžiada `POST /api/v1/quotes`. [QuoteRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/quote/QuoteRepository.kt)
+podporuje aj GET známeho quote. Overuje account, kategóriu, zhodu a poradie bodov, EUR, súčty,
+tarifu a časové hranice. ViewModel sleduje expiry a blokuje staré výsledky podľa session,
+draft revision a generation. Pri strate odpovede na POST vyžaduje ďalší výpočet novú explicitnú
+akciu. Cestný routing, pokrytie, tarifu, výslednú cenu a platnosť určuje Spring Pricing.
+Platný quote neposkytuje rezerváciu vodiča.
+
+## 7. Booking, idempotencia a recovery
+
+[BookingScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingScreen.kt) ukazuje quote, profilový predpoklad a
+hotovosť. Používateľ explicitne potvrdí objednávku. [BookingViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingViewModel.kt)
+bráni duplicitnému submitu cez busy/ready a epochu. Procesový
+[BookingCommands](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingCommands.kt) odmietne súbežný príkaz, znovu overí
+účet, profil, draft a expiry a blokuje nový zámer, kým má účet nevyriešený záznam.
+
+1. **Durable zámer v APK.** Pred POST sa zapíše náhodný UUID kľúč, account, quote, CASH,
+   čas a stav PENDING. [AndroidBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidBookingStore.kt) a
+   [EncryptedBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/PendingBookingStore.kt) ukladajú po jednom
+   šifrovanom súbore na účet cez AtomicFile v `noBackupFilesDir`. Názov vychádza z hashu
+   účtu, AES-GCM AAD obsahuje účet a booking má samostatný Keystore alias. Záznam neobsahuje
+   trasu ani kontakty. Iný účet nečíta a neopakuje cudzí zámer. Poškodený alebo nedostupný
+   súbor blokuje create. `createdAt` sa ukladá, klient nemá automatické TTL mazanie zámeru.
+2. **Serverová idempotencia.** `POST /api/v1/bookings` pošle quote ID a CASH s
+   `Idempotency-Key`. [BookingService](../../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java)
+   zamkne účet, porovná hash požiadavky pre daný kľúč a pri zhode vráti uložený creation
+   receipt aj po zmene lifecycle. Nový create revaliduje live účet, profil/kontakt, quote
+   a cenu, uloží SEARCHING, stops, audit a receipt v transakcii. Unikátnosť quote chráni aj
+   pri inom kľúči. Presné constrainty vlastní [dátový model](data-model.md).
+3. **Potvrdenie v UI.** Validovaný POST receipt musí patriť k quote, mať SEARCHING a
+   pri prvom pokuse sedieť s customer profilom. APK zapíše RECEIVED s Booking ID. Až
+   autorizovaný GET detailu so zhodným ID/quote a úspešné vyčistenie zámeru publikujú
+   overenú objednávku do stavu modelu. GET môže vrátiť novší stav než pôvodný receipt.
+   Keď je otvorený BookingScreen, vykreslí potvrdenku a odkaz na detail. Automatická
+   obnova po štarte môže skončiť na Home. Home ponúka vstup do recovery pri nevyriešenom
+   zámere alebo chybe obnovy.
+
+Po obnovení relácie model automaticky vykoná iba čítacie recovery. So známym Booking ID
+načíta detail priamo cez GET bez prehľadávania zoznamov. Bez ID prehľadá ACTIVE aj HISTORY
+podľa quote, najviac desať strán po 20 záznamov na scope. Používa rovnaký parser stránok
+ako bežný zoznam jázd. Aj nesúvisiaca CARD objednávka na prehľadávanej stránke spôsobí
+`Failure.PROTOCOL` a môže zabrániť dohľadaniu existujúcej CASH objednávky. Jediný kandidát
+vedie na GET detail. Obmedzené vyhľadávanie nezaručuje úspešnú rekonciliáciu. Prázdne,
+neúplné alebo nejednoznačné čítanie nepreukazuje, že objednávka nevznikla.
+Pri neistote, časovom limite alebo smrti procesu
+ostáva zámer k dispozícii pre ten istý účet. Ak používateľ potvrdí explicitný replay a
+uložený zámer nemá Booking ID, príkaz najprv znovu skúsi GET recovery. Pri stále nevyriešenom
+výsledku môže poslať ten istý quote, CASH a pôvodný kľúč. Pri známom ID zostáva cesta čítacia.
+
+Zámer sa vyčistí po potvrdenom detaile alebo po vybranom jednoznačnom odmietnutí **prvého**
+POST podľa statusu a kódu, napríklad pri expirovanom quote. Neskoršie odmietnutie replay
+nevyvracia predošlý commit. Timeout v modeli je 60 s a prepne UI na opätovné overenie.
+Vymazanie APK alebo lokálneho záznamu neruší serverovú objednávku. Starší detail postupu
+zachytáva [I25-A](../product/android-customer-booking-recovery.md).
+
+```mermaid
+flowchart TD
+    Draft["Body a kategória"] --> Quote["Spring quote"]
+    Quote --> Consent["Výslovné potvrdenie ceny a CASH"]
+    Consent --> Pending["Zapísať PENDING s pôvodným kľúčom"]
+    Pending --> Post["POST booking"]
+    Post -->|"validný receipt"| Received["Uložiť RECEIVED a Booking ID"]
+    Post -->|"neistý výsledok"| Read["GET detail alebo discovery podľa quote"]
+    Received --> Read
+    Restore["Obnova relácie alebo ručná kontrola"] --> Read
+    Read -->|"zhodný detail a vyčistenie záznamu"| Confirmed["Overená objednávka v stave modelu"]
+    Read -->|"nevyriešený výsledok"| Wait["Zámer zostáva uložený"]
+    Wait -->|"explicitný replay bez známeho ID"| Again["Znovu GET recovery"]
+    Again -->|"stále nevyriešené"| Post
+    Again -->|"zhodný detail a vyčistenie záznamu"| Confirmed
+```
+
+## 8. Detail, história a zrušenie
+
+[RideScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/RideScreen.kt) prepína ACTIVE/HISTORY a detail.
+[RideViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/RideViewModel.kt) drží pamäťový zoznam s opaque
+keyset cursorom, odmieta opakované cursory a deduplikuje UUID. Zoznam načíta na vstupe,
+pri návrate do popredia a na vyžiadanie, ďalšie stránky na explicitnú akciu. V detaile
+polluje pri RESUMED a autentifikovanom výbere. Medzi úspešnými cyklami čaká 5 s, pri
+chybách predlžuje odstup najviac na 30 s. Pri známom terminálnom stave, odchode alebo
+zmene relácie/obrazovky sa loop zastaví alebo zruší. Pri ASSIGNED, ARRIVED a IN_PROGRESS
+načítava doplnkové assignment údaje. Server vlastní lifecycle vrátane ukončenia.
+
+Cancel je explicitne potvrdený pre čerstvý SEARCHING detail. Model zastaví súbežné čítanie,
+`BookingCommands` vykoná jeden POST cancel a overí stav GET detailom aj pri nejednoznačnej
+odpovedi. Ak stav nemožno potvrdiť, UI označí neistotu a vyžaduje nové čítanie.
+App neodošle automatický cancel replay. Backend rozhoduje aj pri súbehu s pridelením vodiča.
+
+## 9. Poloha, mapy a tracking
+
+- **Vlastná poloha.** RouteScreen na stlačenie tlačidla požiada o coarse/fine permission
+  a model overí, že výsledok patrí k aktuálnemu výberu. [AndroidCustomerLocationProvider](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/location/CustomerLocationProvider.kt)
+  vykoná jedno zrušiteľné `LocationManagerCompat.getCurrentLocation`. S presným oprávnením
+  preferuje zapnuté GPS, inak môže použiť network provider. ViewModel dáva 12 s, fix
+  musí mať najviac 60 s a accuracy do 200 m pri presnom alebo do 5 km pri približnom
+  oprávnení. Výsledok slúži ako bod draftu. APK neposiela priebežnú polohu cestujúceho
+  a nemá GPS foreground service ani background location permission.
+- **Maps a Places.** [CustomerMapAdapter](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/CustomerMapAdapter.kt) vykresľuje
+  Home viewport, výber bodov a read-only body bookingu. [GooglePlacesProvider](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/places/GooglePlacesProvider.kt)
+  používa Places (New), SK autocomplete a session token pre získanie vybraných súradníc.
+  Pre debug/release je integrácia opt-in cez `taxido.<variant>.google.enabled` a príslušný
+  kľúč. Mapu v editore trasy a detaile otvára používateľ. Bez konfigurácie alebo pri
+  výpadku UI ponúka textový stav a dostupné vstupy, ručné
+  diagnostické súradnice sú debug-only. Klik na mapu vyberá súradnice, neposkytuje reverse
+  geocode ani cestnú trasu. Funkčný kľúč, pokrytie, billing a live kvalita potrebujú vlastné overenie.
+- **Poloha vodiča.** [CustomerTrackingCore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/CustomerTracking.kt)
+  existuje, ale `trackingEnabled` je predvolene false a MainActivity ho nezapína.
+  RideScreen nepripája renderer k `driverLocation`. Pri testovom zapnutí používa core
+  existujúci read loop pre vybraný RESUMED detail v ACTIVE scope, autorizovanú reláciu
+  a priradený stav. Volá booking-scoped GET driver-location. Má jeden let naraz,
+  najmenej 15 s medzi pokusmi a dočasný backoff 15/30/60 s pri sieti, 429 a
+  nedostupnosti. Trvalá chyba zastaví čítanie pre daný výber. HTTP 204 zmaže bod.
+  Parser kontroluje rozsah súradníc, presnosť do 100 m a čas pozorovania od menej
+  než 45 s v minulosti po najviac 2 s v budúcnosti. Lokálna expiry rešpektuje
+  serverovú hranicu, latenciu a monotónny limit 45 s. Bod sa maže aj pri strate
+  viditeľnosti, oprávnenia alebo freshness. Core neuchováva históriu ani nedokladuje
+  spotrebu batérie na fyzickom zariadení. Upload polohy vlastní Driver APK.
+  [I26 core](../product/i26-customer-tracking-core.md)
+
+## 10. Platby a hranice parity
+
+Customer Android vytvára iba CASH objednávky. Potvrdenie zobrazuje jedinú voľbu, hotovosť.
+Request aj recovery používajú CASH.
+Potvrdenie objednávky neznamená potvrdenú úhradu. [BookingJson](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/Booking.kt)
+vyžaduje `paymentMethod: "CASH"`. Detail s `paymentMethod: "CARD"` vždy zlyhá pri parsovaní.
+Aj jediná CARD položka spôsobí odmietnutie celej načítanej stránky zoznamu. Model spracuje
+`Failure.PROTOCOL` a UI zobrazí chybu načítania bez pádu aplikácie. Opakovanie čítania tej istej odpovede
+chybu neodstráni. Customer Android nevolá payment capabilities,
+payment intent, demo autorizáciu/binding, settlement ani payment summary. Tieto webové
+a serverové hranice opisuje [payment intent lifecycle](web-payment-intent-lifecycle.md).
+Reálny PSP a platobné recovery CARD sú mimo tejto APK.
+
+## 11. Testy, evidencia a údržba
+
+| Rozsah | Existujúce definície |
+|---|---|
+| Auth, HTTP a storage | [AuthRepositoryTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/AuthRepositoryTest.kt) pre súbeh 401, rotáciu, logout a zmenu identity, [MobileHttpApiTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/MobileHttpApiTest.kt) a [AccountHttpTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/AccountHttpTest.kt) pre MockWebServer kontrakty a ochranu pred replayom, [SecureStorageDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/SecureStorageDeviceTest.kt) pre Android storage. |
+| Shell, profil a trasa | [CustomerNavigationTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerNavigationTest.kt), [ProfileRepositoryTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/ProfileRepositoryTest.kt), [QuoteTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/QuoteTest.kt), [PlacesAndLocationTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PlacesAndLocationTest.kt) a [RouteE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/RouteE2eDeviceTest.kt). |
+| Create, recovery a lifecycle | [BookingCreateTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt) pre stratu odpovede po commite, nový procesový graf nad uloženým zámerom, rovnaký replay kľúč a oddelenie účtov, [BookingCreateE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingCreateE2eDeviceTest.kt), [RideLifecycleTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/RideLifecycleTest.kt), [CrossAppE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CrossAppE2eDeviceTest.kt) a serverový [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java). |
+| Tracking | [CustomerTrackingTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerTrackingTest.kt) pre freshness, backoff a session race, [CustomerTrackingDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CustomerTrackingDeviceTest.kt) a [LiveCustomerTrackingDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/LiveCustomerTrackingDeviceTest.kt) pre opt-in čítací harness. Názov harnessu sám nepreukazuje živý Google provider ani fyzickú GPS. |
+
+Historické I23/I24 emulator/server checkpointy a I25 cross-app výsledky patria svojim
+revíziám a fixture podmienkam. I26 dokumentuje opt-in core vrátane emulátora a kontrolovaného
+serverového toku. DOC-03D2 vykonal statickú kontrolu. JVM, instrumentácia, build, reálny
+provider, fyzický GPS/OEM/TalkBack, vizuálne schválenie a podpísaný release nemajú nový
+výsledok na `checked_ref`.
+[I23 foundation](../product/android-customer-foundation.md),
+[I24 route](../product/android-customer-route-builder.md),
+[I25 evidencia](../design/cust03-evidence/README.md),
+[I26 evidencia](../product/i26-customer-tracking-core.md),
+[STATUS](../STATUS.md).
+
+Hlavné hranice údržby sú bounded discovery pri neznámom ID, blokujúci poškodený zámer bez
+automatického cleanupu, parser obmedzený na CASH a vypnutá integrácia tracking renderera.
+Pri zmene klientského ownera, transportu alebo recovery aktualizovať túto referenciu.
+Serverové kontrakty a transakcie patria backendu a dátovému modelu, aktivácia do matice
+a výsledky behov do STATUS. [Register](../README.md), [governance](../GOVERNANCE.md),
+[systémový prehľad](overview.md), [backend](backend.md), [dátový model](data-model.md),
+[matica](../FEATURE_MATRIX.md).
