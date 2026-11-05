@@ -26,13 +26,20 @@ public final class FcmHttpProvider implements PushProvider,AutoCloseable {
     private final Supplier<String> accessToken;
     private final HttpClient http;
     private final ObjectMapper mapper=new ObjectMapper();
-    private final ExecutorService execution=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new SynchronousQueue<>(),r->{var t=new Thread(r,"push-provider");t.setDaemon(true);return t;});
+    private final ExecutorService execution;
+    private final Object admission=new Object();
+    private FutureTask<Result> active;
     public FcmHttpProvider(PushSettings settings) throws java.io.IOException {
         this(URI.create("https://fcm.googleapis.com/v1/projects/"+settings.projectId()+"/messages:send"),settings.applicationId(),settings.timeout(),credentials());
     }
     // Package-private seam: test sources alone can supply loopback HTTP and synthetic OAuth.
     FcmHttpProvider(URI endpoint,String applicationId,Duration timeout,Supplier<String> accessToken) {
+        // This slot bridges worker handoff after completion; active still bounds unfinished attempts to one.
+        this(endpoint,applicationId,timeout,accessToken,new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1),r->{var t=new Thread(r,"push-provider");t.setDaemon(true);return t;}));
+    }
+    FcmHttpProvider(URI endpoint,String applicationId,Duration timeout,Supplier<String> accessToken,ExecutorService execution) {
         this.endpoint=endpoint;this.applicationId=applicationId;this.timeout=timeout;this.accessToken=accessToken;
+        this.execution=execution;
         http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
     }
     private static Supplier<String> credentials() throws java.io.IOException {
@@ -44,20 +51,30 @@ public final class FcmHttpProvider implements PushProvider,AutoCloseable {
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("FCM cannot run in a DB transaction");
         if(ttl.toSeconds()<1) return result(Outcome.INVALID_PAYLOAD);
         Duration limit=timeout.compareTo(ttl)<0?timeout:ttl;
-        Future<Result> pending;
-        try {pending=execution.submit(()->attempt(token,data,ttl,limit));}
-        catch(RejectedExecutionException busy) {return result(Outcome.UNAVAILABLE);}
+        FutureTask<Result> pending;
+        synchronized(admission) {
+            // Cancellation completes a Future before its attempt stops; keep that slot until run exits.
+            if(active!=null && (!active.isDone() || active.isCancelled())) return result(Outcome.UNAVAILABLE);
+            pending=new FutureTask<Result>(()->attempt(token,data,ttl,limit)) {
+                @Override public void run() {try {super.run();} finally {release(this);}}
+            };
+            active=pending;
+        }
+        try {execution.execute(pending);}
+        catch(RejectedExecutionException busy) {release(pending);return result(Outcome.UNAVAILABLE);}
         try {return pending.get(limit.toNanos(),TimeUnit.NANOSECONDS);}
         catch(InterruptedException interrupted) {Thread.currentThread().interrupt();return result(Outcome.UNKNOWN);}
         catch(TimeoutException unknown) {return result(Outcome.UNKNOWN);}
+        catch(CancellationException cancelled) {return result(Outcome.UNKNOWN);}
         catch(ExecutionException failure) {return result(failure.getCause() instanceof CredentialUnavailable?Outcome.CREDENTIAL_FAILURE:Outcome.UNKNOWN);}
         finally {if(!pending.isDone()) pending.cancel(true);}
     }
+    private void release(FutureTask<Result> task) {synchronized(admission) {if(active==task) active=null;}}
     private Result attempt(String token,Map<String,String> data,Duration ttl,Duration limit) throws Exception {
         long start=System.nanoTime();String credential=accessToken.get();
         long remaining=limit.toNanos()-(System.nanoTime()-start);
         long seconds=Math.min(ttl.toSeconds(),Duration.between(Instant.now(),Instant.parse(data.get("expiresAt"))).toSeconds());
-        if(remaining<=0 || seconds<1) return result(Outcome.UNKNOWN);
+        if(Thread.currentThread().isInterrupted() || remaining<=0 || seconds<1) return result(Outcome.UNKNOWN);
         byte[] body=mapper.writeValueAsBytes(Map.of("message",Map.of("fid",token,"data",data,
                 "android",Map.of("priority","HIGH","ttl",seconds+"s","restricted_package_name",applicationId))));
         var request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofNanos(remaining)).header("Authorization","Bearer "+credential)
@@ -108,5 +125,11 @@ public final class FcmHttpProvider implements PushProvider,AutoCloseable {
         public void onError(Throwable error) {result.completeExceptionally(new java.io.IOException("Provider unavailable"));}
         public void onComplete() {result.complete(bytes.toByteArray());}
     }
-    @Override public void close() {execution.shutdownNow();http.shutdownNow();}
+    @Override public void close() {
+        for(var task:execution.shutdownNow()) {
+            ((Future<?>)task).cancel(false);
+            task.run(); // A cancelled handoff still needs its admission cleanup, without provider I/O.
+        }
+        http.shutdownNow();
+    }
 }
