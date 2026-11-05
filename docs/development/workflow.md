@@ -49,6 +49,23 @@ gh run list --branch dev --limit 10
 Spúšťaj potrebný workflow podľa zmeny; pri overení celej etapy oba.
 Úspešné existujúce behy netreba opakovať bez novej zmeny.
 
+## Provenance a rozsah CI
+
+Oba workflowy po checkout vypíšu do logu a job summary udalosť, PR head SHA, PR base SHA
+a skutočný `tested_checkout` z `git rev-parse HEAD`. Pri PR môže ísť o merge commit;
+výsledok patrí tomuto checkoutu. Pri manuálnom dispatch sú PR hodnoty `not-applicable`
+a testuje sa checkout zvolenej vetvy/ref. Súhrn nevypisuje obsah environmentu ani secrets.
+
+Názvy kontrol zostávajú `Backend verify (Java 21)` a `Frontend verify (Node 24)`.
+Backend overí sanitizačný nástroj ešte pred Java/Docker setupom; Maven verify,
+Testcontainers a podmienený upload iba úspešne sanitizovaných failure reportov zostávajú zachované.
+
+Aj docs-only PR do `main` spustí oba joby. Nepridávajú sa workflow-level path filtre ani
+podmienené preskakovanie testov. Výkon šetria existujúce cache, rušenie starších behov toho istého PR
+a absencia duplicitných push triggerov. Neoverené required-check pravidlá sa nemenia.
+Android JVM, browser/HTTPS integračné, fyzické zariadenia a live providery zostávajú samostatné
+lokálne/manuálne gates; nový Android hosted job vyžaduje overený JDK/SDK/Gradle setup pre obe APK.
+
 ## Dokončená etapa a PR do main
 
 Po dokončení väčšej ucelenej etapy pushni `dev`, skontroluj diff voči `main`
