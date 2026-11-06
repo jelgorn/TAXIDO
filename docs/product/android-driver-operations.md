@@ -46,7 +46,9 @@ Approval: PENDING/APPROVED/REJECTED/SUSPENDED. Java kategórie: ECONOMY/BUSINESS
 Kapacita vozidla je 1–8. Aktívne vozidlo a jeho approval/activity sa zobrazujú samostatne od
 aktuálneho assignment. Žiadne vymyslené meno vodiča, ETA alebo lokálna dostupná kapacita.
 
-ONLINE vyžaduje serverom schválený profil, ale samo neznamená matchable. Fleet, category, kapacitu
+Redesign Driver Android povolí nový ONLINE príkaz až po načítaní schváleného profilu a
+aktívneho schváleného vozidla s platným priradením. Zmenu priradenia vykonáva správca.
+Server na presence endpointe vyžaduje schválený profil. ONLINE samo neznamená matchable. Fleet, category, kapacitu
 a GPS freshness rozhoduje server. OFFLINE neukončí prijatú jazdu. Po strate PATCH odpovede sa číta
 DriverView; požadovaný stav sa neprepne optimisticky. Nové mutácie vyžadujú dostupné pending úložisko.
 

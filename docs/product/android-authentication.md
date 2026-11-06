@@ -73,6 +73,13 @@ App-private `noBackupFilesDir/refresh.v1`, Android `AtomicFile`, explicitný fd 
 finishWrite. Nový credential aj READY recovery stav sa nahradia jedným zápisom. Pred každým refresh
 HTTP musí byť dokončený samostatný durable ROTATING zápis. Chybné ciphertext/tag, chýbajúci alebo
 invalidovaný kľúč znamenajú zmazanie lokálneho credentialu a nový login; nikdy plaintext fallback.
+`null` pri čítaní znamená potvrdenú neprítomnosť base, `.bak` aj `.new` cesty. Samotná
+`FileNotFoundException` to nedokazuje. Driver na min API 26 používa `Files.notExists` bez nasledovania
+symlinkov: neistota/prístupová chyba nepotvrdí neprítomnosť. Zachovaný AtomicFile backup ani
+nečitateľný súbor sa nesmú zmeniť na `null`; pôvodná I/O príčina prejde do `Failure.STORAGE`.
+Vlastník naďalej serializuje prístup k rovnakému súboru; klasifikácia nič nemaže. Rovnaké potvrdenie
+neprítomnosti kontroluje výsledok mazania. Pri neistom čítaní existujúci encrypted-store cleanup
+skúsi súbor aj samostatný refresh kľúč; logout zachová zachytený token pre pokus o serverovú revokáciu.
 Poškodený súbor má bounded read. Plain byte buffers sa po použití nulujú, JVM String nezaručuje
 okamžitú fyzickú zeroizáciu. Hardware backing/StrongBox sa nepredpokladá a nevyžaduje bez device dôkazu.
 
@@ -90,15 +97,19 @@ okamžitú fyzickú zeroizáciu. Hardware backing/StrongBox sa nepredpokladá a 
 
 ## Pravdivý logout
 
-Logout najprv posunie epoch, zahodí pamäťový access/identity a zruší staré requesty. Pod mutexom uloží
-LOGOUT_PENDING a pošle refresh-only logout. Tento serverový variant funguje aj pri expirovanom access;
-nikdy sa nekombinujú dve credentials. Pri 204 vymaže storage a ukáže potvrdené serverové odhlásenie.
-Pri 401 storage zmaže, ale UI presne hovorí, že server credential už neakceptuje. Network/503/429
-zostávajú nepotvrdené; credential môže slúžiť iba na explicitný logout retry, vrátane po reštarte.
+Logout najprv posunie epoch, zahodí pamäťový access/identity a zruší staré requesty. Pod mutexom sa
+pokúsi uložiť `LOGOUT_PENDING` pred refresh-only logoutom, ktorý funguje aj pri expirovanom access.
+Po 204 a lokálnom vyčistení UI potvrdí odhlásenie. Po 401 a lokálnom vyčistení UI oznámi, že server
+credential už neakceptuje. Pri neistom sieťovom výsledku sa credential s uloženým `LOGOUT_PENDING`
+môže použiť iba na výslovný logout retry, aj po reštarte.
 
-„Vymazať iba lokálne prihlásenie“ zmaže credential bez tvrdenia o serverovej revokácii. Ak zlyhá
-pending-marker zápis, klient sa pokúsi credential odstrániť, aby po reštarte neobnovil READY session;
-pri takej storage chybe nemusí byť retry credential dostupný. Úplná porucha zápisu aj mazania
-filesystemu nie je potvrdená revokácia. UI ostáva skryté a hlási nepotvrdený výsledok.
+Pri zlyhaní zápisu `LOGOUT_PENDING` Driver najprv skúsi zmazať šifrovaný refresh súbor. Ak zlyhá aj
+mazanie, skúsi zneplatniť jeho samostatný Keystore kľúč `taxido.refresh.v1`. Každý úspešný lokálny
+postup zablokuje obnovu pôvodného `READY` záznamu. Driver aj po lokálnom zlyhaní skúsi serverovú revokáciu
+s pôvodným refresh tokenom, ktorý načítal pred zápisom. Ak zlyhajú všetky tri lokálne kroky a revokácia
+zostane nepotvrdená, aktuálny proces skryje chránený obsah a ohlási chybu úložiska. Nový proces však môže
+načítať pôvodný `READY` záznam a obnoviť reláciu, ak credential ostal platný.
+
+„Vymazať iba lokálne prihlásenie“ odstráni lokálnu možnosť obnovy bez tvrdenia o serverovej revokácii.
 Po nepotvrdenom logout nie je dovolený ďalší login, kým používateľ nedokončí retry alebo výslovné
 lokálne zabudnutie. Logout nevytvára žiadny nový auth endpoint či migráciu.

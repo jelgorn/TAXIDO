@@ -47,7 +47,7 @@ send-time kontrole sa stanú STALE. Už odoslaný signál A neprejde klientskou 
 Pri chýbajúcom dôkaze sa transfer odmietne; obnova vyžaduje pôvodný dôkaz alebo revokáciu starej registrácie
 a obnovu Firebase identity. Odstránenie app dát nepredstiera serverovú revokáciu.
 
-Pri logout zostáva I20 durable LOGOUT_PENDING zápis pred akýmkoľvek sieťovým logout krokom. Aplikácia
+Pred sieťovými krokmi Driver vykoná [lokálny postup odhlásenia](android-authentication.md#pravdivý-logout). Aplikácia
 vyčistí notifikácie/context, skúsi jeden bearer DELETE bez refresh replay a následne pôvodný refresh-only
 logout. Nepotvrdený DELETE sa označí REVOCATION_UNCONFIRMED. Úspešný logout revokuje refresh family,
 ktorú worker nezávisle revaliduje. Krátka expirácia access tokenu sama push neodstaví: routing je viazaný

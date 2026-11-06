@@ -48,7 +48,40 @@ Mutácie/reconciliation pozastavia read loop; návrat revaliduje zoznam/detail/a
 page, foreground generácia a session epoch bránia oneskorenému výsledku znovu povoliť akciu.
 Prvý read failure zneplatní fresh detail a confirmation. DRIVER 403 zastaví GPS a overí `/me`.
 
-UI má empty/error/refreshing stav, skutočné stránkovanie, uložený aj efektívny status a expiry countdown.
+Domov otvára zoznam ponúk s reálnym stránkovaním, dostupnosťou, expiráciou a stavmi načítania,
+chyby a prázdnej stránky. Otvorenie dostupnej ponuky vyžiada samostatný GET detailu. Detail sa
+môže otvoriť aj po príchode novej ponuky a umožňuje návrat do zoznamu.
+Aktuálny Driver WIP (`DRV-FINISH-FIX-03`, nad HEAD `94e42986b89db03d917c2e5c218daf92c76352a0`):
+tap na staré oznámenie neprebije načítanú jazdu ASSIGNED/ARRIVED/IN_PROGRESS. Počas prvého čítania
+aj rozbehnutého obnovenia čaká na dokončený stav; po revalidácii relácie sa znovu kontroluje aktuálny
+účet, epoch, pending a aktívna jazda. Bez aktívnej jazdy sa ponuka číta existujúcim autorizovaným GET;
+oznámenie samo nepotvrdzuje dostupnosť a nespúšťa ACCEPT/DECLINE ani lifecycle príkaz.
+FIX-03B viaže odložený tap na účet a epoch pri prijatí. Zmeny stavu pollingu nerušia jeho overenie
+relácie. Pred otvorením sa znova overí vlastníctvo tapu aj aktuálny stav jazdy a pending príkazu.
+Po načítaní aktívnej jazdy sa čítania ponúk preskočia. Ak jazda neexistuje a detail vybranej ponuky
+vráti 404, výber sa zruší a zoznam zobrazí nedostupnosť. Iné chyby detailu zostávajú chybami čítania.
+FIX-03C prijíma otvorenie oznámenia atómovo podľa dvojice `contextId` a `eventId`. Samostatný
+no-backup súbor `push-open.v1` uchováva len SHA-256 dvojice a koniec jej platnosti. Zmena epochu,
+Activity ani nový proces súbor nemažú. Prvé otvorenie sa prijíma najviac 10 minút pred koncom
+platnosti ponuky a menej ako 10 minút po ňom, podľa času zariadenia. Už prijatý event zostáva
+blokovaný do konca tohto okna. Pri ďalšom úspešnom zápise sa vynechajú skončené záznamy.
+Limit je 64 živých záznamov. Pri zaplnení alebo chybe úložiska sa nový tap odmietne bez čítania
+ponuky. Chýbajúce alebo neplatné ID sa odmietne bez náhrady. Prvé doručenie starého oznámenia
+v okne naďalej vyžaduje platný kontext a autorizovaný GET. Pri prechode do ponúk sa sekcia
+a výber nastavia spolu pred jediným pollom.
+FIX-03D zapisuje do toho istého súboru formát v2 s kontrolným súčtom CRC32 a najvyšším časom
+použitým pri úspešnom prepise. Pri prijímaní aj prerezaní platí väčší z aktuálneho času zariadenia
+a uloženej hranice. Platné záznamy v1 prejdú do v2 pri najbližšom úspešnom zápise so svojimi
+pôvodnými hashmi a termínmi. V1 neobsahuje hranicu pre už odstránené záznamy. Poškodený alebo
+nepodporovaný formát prijatie zablokuje. Súbor má najviac 2 573 bajtov.
+Ak sa nesprávne posunutý čas uloží, skoršie oznámenia môžu zostať mimo okna až do dobehnutia
+hranice. Čas zariadenia nie je overený serverový čas. Zaplnenie aplikácia oznámi stručnou
+správou a zoznam ponúk ostáva dostupný. Duplikát sa ignoruje bez hlásenia.
+Opätovný výber tej istej sekcie zachová detail jazdy a opakovaný výber načítavanej/načítanej ponuky
+nevytvára ďalší read loop. Vlastníci zostávajú [Workspace](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverWorkspace.kt)
+a [ViewModel](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverViewModel.kt).
+Unikátnosť ponuky platí pre dvojicu booking a vodič. Rôzne objednávky môžu vytvoriť viac
+ponúk pre toho istého vodiča. Prijatie naďalej podlieha serverovej kontrole kapacity.
 Countdown nič neautorizuje. Príprava ACCEPT/DECLINE načíta detail; samostatný pomenovaný confirmation
 panel uvádza konkrétnu ponuku aj booking. Potvrdenie znovu číta tú istú ponuku a vyžaduje actionable.
 Double tap alebo opačné rozhodnutie nemôže obísť process-wide command mutex. Počas neistoty je
@@ -74,13 +107,23 @@ app dát odstráni aj lokálnu možnosť obnoviť pôvodný zámer, bez tvrdenia
 | Neistý príkaz | Automatická obnova môže vykonať iba tieto reads |
 |---|---|
 | PRESENCE | GET DriverView; iba zhodný driver a požadovaný serverový boolean vyrieši intent |
-| DECLINE | GET pôvodného offeru; iba skutočný DECLINED vyrieši decline, EXPIRED/REVOKED nie |
-| ACCEPT | GET pôvodného offeru + active-booking; ACCEPTED a zhodný booking/driver/vehicle s respondedAt potvrdia pôvodné prijatie |
+| DECLINE | GET profilu a pôvodnej ponuky. Uložený `DECLINED` potvrdí odmietnutie. |
+| ACCEPT | GET profilu, pôvodnej ponuky a podľa potreby aktívnej jazdy. Uložený `ACCEPTED` s `respondedAt` a zhodná aktívna jazda potvrdia prijatie. |
 
-404, iná aktívna jazda alebo iný terminálny stav zostávajú neisté. Uložený intent sa nemení pri
-výbere inej ponuky. Výslovný retry musí byť rovnaký PendingCommand; posiela rovnakú operáciu a offerId.
+Pri oboch rozhodnutiach sa overuje pôvodný účet, vodič, ponuka, booking a vozidlo.
+Nezmeniteľný uložený stav `EXPIRED` alebo `REVOKED` so zhodným `effectiveStatus`, serverovým dôvodom uzavretia,
+`actionable=false` a prázdnym `respondedAt` potvrdí, že rozhodnutie neprebehlo. Klient uvoľní pôvodný
+zámer bez potvrdenia prijatia či odmietnutia. Samotný odvodený stav, 404, iná aktívna jazda alebo
+neúplný dôkaz ponechajú výsledok neistý. Výber inej ponuky nemení uložený zámer.
+Výslovný retry posiela rovnakú operáciu a offerId z pôvodného `PendingCommand`.
 Prvé definitívne HTTP odmietnutie môže intent uvoľniť; odmietnutie retry už neistého intentu ho
 neprehlási za úspech. NETWORK/503/PROTOCOL sa automaticky nereplayujú, iba čítajú.
+V tomto WIP odvodzuje [RecoveryPresentation](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/recovery/RecoveryPresentation.kt)
+protokolové varovanie aj z `decisionOutcome=INCONSISTENT`, pokiaľ zostáva pending intent.
+Úspešné všeobecné čítanie ho preto nezmení na bežné STILL_PENDING. Prechodný sieťový/serverový,
+bezpečnostný alebo storage problém má naďalej vlastnú prioritnú správu; intent aj blokovanie nových
+príkazov zostávajú. Skutočný autoritatívny výsledok môže obnovu vyriešiť. Táto zmena nemení
+klasifikáciu dôkazov ani algoritmus opakovania mutácií a nepreukazuje živé FCM alebo release readiness.
 
 Po reštarte najprv prebehne I20 bootstrap/refresh/`/me`, až potom account-scoped pending restore.
 Samotný bootstrap neposiela business POST/PATCH. Súhlas GPS sa neobnoví. Host gate overuje nový PID,
