@@ -1,10 +1,11 @@
 package eu.taxido.mobile
 
+import eu.taxido.mobile.feature.session.*
 import eu.taxido.mobile.core.auth.*
 import eu.taxido.mobile.core.model.Role
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.driver.*
-import eu.taxido.mobile.feature.home.*
+import eu.taxido.mobile.core.auth.*
 import eu.taxido.mobile.feature.offers.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,26 +36,27 @@ class DriverPresentationTest {
     }
     @Test fun securityAndPendingPrecedeRideAndOffer() {
         val s = ready().copy(pending = f.intent(), active = DriverJson.active(f.active, f.driver), offers = DriverJson.page(f.page(), 0, 20))
-        assertEquals(DriverHomePriority.PENDING, s.homePriority())
+        assertEquals("pending",s.toDriverUiState(DriverDestination.HOME,f.identity,f.time).feedback)
+        assertFalse(s.toDriverUiState(DriverDestination.HOME,f.identity,f.time).enabled)
         for (failure in listOf(Failure.FORBIDDEN, Failure.STORAGE, Failure.STALE, Failure.UNAUTHORIZED))
-            assertEquals(DriverHomePriority.BLOCKED, s.copy(failure = failure).homePriority())
+            assertFalse(s.copy(failure=failure,fresh=false).toDriverUiState(DriverDestination.HOME,f.identity,f.time).enabled)
     }
     @Test fun activeRidePrecedesAvailabilityAndReadinessEvenDuringNetworkFailure() {
         val s = DriverState(active = DriverJson.active(f.active, f.driver), failure = Failure.NETWORK)
-        assertEquals(DriverHomePriority.ACTIVE_RIDE, s.homePriority())
-        assertEquals(DriverHomePriority.ACTIVE_RIDE, ready().copy(active = s.active, offers = DriverJson.page(f.page(), 0, 20)).homePriority())
+        assertEquals(DriverPage.PICKUP,s.toDriverUiState(DriverDestination.HOME,f.identity,f.time).page)
+        assertEquals(DriverPage.PICKUP,ready().copy(active=s.active,offers=DriverJson.page(f.page(),0,20)).toDriverUiState(DriverDestination.HOME,f.identity,f.time).page)
     }
     @Test fun onlyFreshActionableOfferHasOfferPriority() {
         val s = ready().copy(offers = DriverJson.page(f.page(), 0, 20))
-        assertEquals(DriverHomePriority.OFFER, s.homePriority())
-        assertEquals(DriverHomePriority.ONLINE, s.copy(fresh = false, newOffer = true).homePriority())
-        assertEquals(DriverHomePriority.ONLINE, s.copy(offers = DriverJson.page(f.page(status = "EXPIRED"), 0, 20)).homePriority())
-        assertEquals(DriverHomePriority.ONLINE, ready().copy(newOffer = true).homePriority())
+        assertEquals(f.offer,s.incomingOfferId(DriverDestination.HOME))
+        assertNull(s.copy(fresh=false,newOffer=true).incomingOfferId(DriverDestination.HOME))
+        assertNull(s.copy(offers=DriverJson.page(f.page(status="EXPIRED"),0,20)).incomingOfferId(DriverDestination.HOME))
+        assertNull(ready().copy(newOffer=true).incomingOfferId(DriverDestination.HOME))
     }
     @Test fun presenceRemainsServerAuthoritative() {
-        assertEquals(DriverHomePriority.ONLINE, ready().homePriority())
-        assertEquals(DriverHomePriority.OFFLINE, ready().copy(profile = profile.copy(online = false)).homePriority())
-        assertEquals(DriverHomePriority.NOT_READY, DriverState().homePriority())
+        assertEquals(DriverPage.ONLINE,ready().toDriverUiState(DriverDestination.HOME,f.identity,f.time).page)
+        assertEquals(DriverPage.OFFLINE,ready().copy(profile=profile.copy(online=false)).toDriverUiState(DriverDestination.HOME,f.identity,f.time).page)
+        assertFalse(DriverState().toDriverUiState(DriverDestination.HOME,f.identity,f.time).enabled)
     }
     @Test fun pendingBusyAndStaleDisablePresence() {
         assertTrue(ready().canChangePresence())
@@ -65,6 +67,16 @@ class DriverPresentationTest {
         assertFalse(ready().copy(profile = profile.copy(online = false, approvalStatus = Approval.PENDING)).canChangePresence())
         assertTrue(ready().copy(profile = profile.copy(online = true, approvalStatus = Approval.SUSPENDED)).canChangePresence())
     }
+    @Test fun onlineRequiresEligibleVehicleButOfflineRemainsAvailable() {
+        val offline = ready().copy(profile = profile.copy(online = false))
+        assertTrue(offline.canChangePresence())
+        for (state in listOf(offline.copy(vehicle = null), offline.copy(assignments = emptyList()),
+            offline.copy(vehicle = vehicle.copy(active = false)),
+            offline.copy(vehicle = vehicle.copy(approvalStatus = Approval.PENDING)))) {
+            assertFalse(state.canChangePresence())
+            assertTrue(state.copy(profile = profile.copy(online = true)).canChangePresence())
+        }
+    }
     @Test fun shiftRequiresLiveVehicleAssignmentAndNoActiveRide() {
         assertTrue(ready().canStartShift())
         for (s in listOf(ready().copy(active = DriverJson.active(f.active, f.driver)), ready().copy(pending = f.intent()),
@@ -73,11 +85,38 @@ class DriverPresentationTest {
             ready().copy(assignments = emptyList()), ready().copy(profile = profile.copy(online = false))))
             assertFalse(s.canStartShift())
     }
-    @Test fun backChangesPresentationWithoutCommandOrImplicitOffline() {
-        assertNull(DriverDestination.HOME.back())
-        assertEquals(DriverDestination.OFFERS, DriverDestination.OFFERS.back(true))
-        DriverDestination.entries.filter { it != DriverDestination.HOME }.forEach { assertEquals(DriverDestination.HOME, it.back()) }
-        assertEquals(DriverSection.ACTIVE, DriverDestination.ACTIVE_RIDE.section)
-        assertEquals(DriverSection.OFFERS, DriverDestination.OFFERS.section)
+    @Test fun destinationsUseOnlyTheExistingFeatureSections() {
+        assertEquals(DriverSection.ACTIVE,DriverDestination.ACTIVE_RIDE.section)
+        assertEquals(DriverSection.OFFERS,DriverDestination.OFFERS.section)
+        assertEquals(DriverSection.LOCATION,DriverDestination.SETTINGS.section)
+        assertEquals(DriverSection.PROFILE,DriverDestination.RECOVERY.section)
+    }
+    @Test fun onlyFreshActionableOffersInterruptIdleDestinations() {
+        val offer = DriverJson.offer(f.offer(), f.offer)
+        val state = ready().copy(offers = OfferPage(listOf(offer), 0, 20, false))
+        for (destination in listOf(DriverDestination.HOME, DriverDestination.PROFILE, DriverDestination.VEHICLE, DriverDestination.EARNINGS))
+            assertEquals(offer.offerId, state.incomingOfferId(destination))
+        for (destination in listOf(DriverDestination.OFFERS, DriverDestination.ACTIVE_RIDE, DriverDestination.RECOVERY))
+            assertNull(state.incomingOfferId(destination))
+        for (blocked in listOf(state.copy(fresh = false), state.copy(busy = true), state.copy(pending = f.intent()),
+            state.copy(offers = OfferPage(listOf(offer.copy(actionable = false)), 0, 20, false))))
+            assertNull(blocked.incomingOfferId(DriverDestination.HOME))
+    }
+    @Test fun delayedPushNeverTakesPriorityOverAnyActiveRideOrNewerSession() {
+        val epoch = 2L
+        val session = SessionState(SessionStatus.AUTHENTICATED, f.identity, epoch)
+        val idle = ready()
+        assertTrue(idle.canOpenOfferFromPush(session, f.identity, epoch))
+        for (status in listOf("ASSIGNED", "ARRIVED", "IN_PROGRESS")) {
+            val active = DriverJson.active(f.active, f.driver).copy(status = status)
+            assertFalse(idle.copy(active = active).canOpenOfferFromPush(session, f.identity, epoch))
+        }
+        assertFalse(idle.copy(fresh = false).canOpenOfferFromPush(session, f.identity, epoch))
+        assertFalse(idle.copy(refreshing = true).canOpenOfferFromPush(session, f.identity, epoch))
+        assertFalse(idle.copy(pending = f.intent()).canOpenOfferFromPush(session, f.identity, epoch))
+        assertFalse(idle.canOpenOfferFromPush(session.copy(epoch = epoch + 1), f.identity, epoch))
+        assertFalse(idle.canOpenOfferFromPush(session.copy(identity = f.identity.copy(accountId = f.vehicle)), f.identity, epoch))
+        for (status in SessionStatus.entries.filter { it != SessionStatus.AUTHENTICATED })
+            assertFalse(idle.canOpenOfferFromPush(session.copy(status = status), f.identity, epoch))
     }
 }

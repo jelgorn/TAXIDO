@@ -28,6 +28,8 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
     final AtomicBoolean holdContact = new AtomicBoolean();
     volatile boolean blockReads;
     volatile CountDownLatch contactHeld = new CountDownLatch(1), releaseContact = new CountDownLatch(1);
+    volatile CountDownLatch contactDelivered = new CountDownLatch(1);
+    volatile boolean contactExpired;
     volatile UUID current, first, lostComplete, next, contactRide, lateReplacement;
     record Driver(FullRideTestEnvironment.Client client, UUID id, UUID vehicle, String email) { }
 
@@ -79,6 +81,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
     }
     String origin() { return "http://127.0.0.1:" + gateway.getAddress().getPort(); }
     void forward(HttpExchange exchange) {
+        boolean heldContact = false;
         try {
             String path = exchange.getRequestURI().getPath(), method = exchange.getRequestMethod();
             if(path.contains("/offers/") && method.equals("GET")) offerReads.incrementAndGet();
@@ -103,12 +106,14 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
                 blockReads = !loss.equals("complete"); dropped.incrementAndGet(); exchange.close(); return;
             }
             if (path.endsWith("/customer-contact") && response.statusCode() == 200 && holdContact.compareAndSet(true, false)) {
-                contactHeld.countDown(); releaseContact.await(45, TimeUnit.SECONDS);
+                heldContact = true;
+                contactHeld.countDown(); contactExpired = !releaseContact.await(45, TimeUnit.SECONDS);
+                require(!contactExpired);
             }
             response.headers().map().forEach((key, values) -> { if (!Set.of("content-length", "transfer-encoding", "connection").contains(key.toLowerCase())) exchange.getResponseHeaders().put(key, values); });
             exchange.sendResponseHeaders(response.statusCode(), response.statusCode() == 204 ? -1 : response.body().length); exchange.getResponseBody().write(response.body());
         } catch (Exception | AssertionError failure) { exchange.close(); }
-        finally { exchange.close(); }
+        finally { exchange.close(); if (heldContact) contactDelivered.countDown(); }
     }
     UUID book(FullRideTestEnvironment.Client customer) throws Exception {
         var quote = customer.call("POST", "/quotes", Map.of("serviceType", "TAXI", "vehicleCategory", "ECONOMY",
@@ -124,6 +129,13 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         return id;
     }
     UUID assignNext(FullRideTestEnvironment.Client customer) throws Exception {
+        // Another legitimate session supplies a fresh dispatch location after Android stopped its service for the old ride.
+        require(count("dispatch_capacity_reservation", "status='ACTIVE' AND (driver_id=? OR vehicle_id=?)", driver.id(), driver.vehicle()) == 0);
+        driver.client().call("GET", "/drivers/me/active-booking", null, 404);
+        boolean recent = count("driver_current_location", "driver_id=? AND received_at>=CURRENT_TIMESTAMP-interval '2 seconds'", driver.id()) == 1;
+        if (!recent) driver.client().call("PUT", "/drivers/me/location", Map.of("latitude", 48.1235, "longitude", 17.1235,
+            "accuracyMeters", 10, "observedAt", Instant.now()), 200);
+        evidence.put("freshLocationAfterCapacityRelease", "PASS");
         UUID id = book(customer), offer = offered(id);
         driver.client().call("POST", "/drivers/me/offers/" + offer + "/accept", null, 200); return id;
     }
@@ -169,7 +181,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             case "/lose-complete" -> { drop.set("complete"); yield Map.of("armed", true); }
             case "/recover" -> { blockReads = false; yield Map.of("readOnlyRecovery", true); }
             case "/assert-location" -> {
-                require(locationUploads.get() > 0 && count("driver_current_location", "driver_id=?", driver.id()) == 1);
+                await(() -> locationUploads.get() > 0 && count("driver_current_location", "driver_id=?", driver.id()) == 1);
                 evidence.put("androidPlatformGpsAndRealUpload", "PASS"); yield Map.of("verified", true);
             }
             case "/assert-start-loss" -> {
@@ -223,7 +235,8 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
                 evidence.put("suspendedReadWithoutContactOrLifecycle", "PASS"); yield Map.of("verified", true);
             }
             case "/approve" -> { admin.call("POST", "/admin/drivers/" + driver.id() + "/approve", null, 200); yield Map.of("approved", true); }
-            case "/hold-contact" -> { contactHeld = new CountDownLatch(1); releaseContact = new CountDownLatch(1); holdContact.set(true); yield Map.of("armed", true); }
+            case "/hold-contact" -> { contactHeld = new CountDownLatch(1); releaseContact = new CountDownLatch(1);
+                contactDelivered = new CountDownLatch(1); contactExpired = false; holdContact.set(true); yield Map.of("armed", true); }
             case "/contact-held" -> { await(() -> contactHeld.getCount() == 0); yield Map.of("held", true); }
             case "/finish-contact-ride" -> {
                 finishExternally(contactRide); assertContactCapacityReleased();
@@ -234,7 +247,10 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
                 evidence.put("driverAndVehicleCapacityFreeBeforeReplacement", "PASS");
                 lateReplacement = current = assignNext(customerB); yield Map.of("bookingId", current);
             }
-            case "/release-contact" -> { releaseContact.countDown(); evidence.put("oldContactResponseReleasedAfterReplacement", "PASS"); yield Map.of("released", true); }
+            case "/release-contact" -> {
+                releaseContact.countDown(); require(contactDelivered.await(15, TimeUnit.SECONDS)); require(!contactExpired);
+                evidence.put("oldContactResponseReleasedAfterReplacement", "PASS"); yield Map.of("released", true);
+            }
             case "/abort" -> {
                 admin.call("POST", "/admin/bookings/" + lateReplacement + "/abort", Map.of("reasonCode", "DRIVER_UNAVAILABLE"), 200, UUID.randomUUID().toString());
                 driver.client().call("GET", "/drivers/me/active-booking", null, 404);

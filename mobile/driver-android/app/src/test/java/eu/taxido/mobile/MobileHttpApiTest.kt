@@ -3,7 +3,7 @@ package eu.taxido.mobile
 import eu.taxido.mobile.core.network.*
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
@@ -21,7 +21,7 @@ class MobileHttpApiTest {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(reason, error.failure) }
     }
 
-    @Test fun exactMobileTransportNeverMixesCredentialsCookiesOrCsrf() = runTest {
+    @Test fun exactMobileTransportNeverMixesCredentialsCookiesOrCsrf() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             server.enqueue(json(tokens()).newBuilder().addHeader("Set-Cookie", "session=must-not-return; Path=/").build())
@@ -42,7 +42,7 @@ class MobileHttpApiTest {
             assertEquals(AuthJson.body("refreshToken" to refresh), logout.body!!.utf8())
         }
     }
-    @Test fun statusMappingNeverExposesServerErrorBody() = runTest {
+    @Test fun statusMappingNeverExposesServerErrorBody() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             for ((code, reason) in mapOf(400 to Failure.BAD_REQUEST, 401 to Failure.UNAUTHORIZED, 403 to Failure.FORBIDDEN,
@@ -52,7 +52,7 @@ class MobileHttpApiTest {
             }
         }
     }
-    @Test fun malformedSuccessStatusContentTypeAndOversizedBodyAreRejected() = runTest {
+    @Test fun malformedSuccessStatusContentTypeAndOversizedBodyAreRejected() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             for (response in listOf(MockResponse(code = 204), json("{}"), json(tokens(), 201),
@@ -75,7 +75,7 @@ class MobileHttpApiTest {
         }
         assertEquals("test@example.test", AuthJson.identity(me).email)
     }
-    @Test fun refreshResponseLossHasNoTransportRetry() = runTest {
+    @Test fun refreshResponseLossHasNoTransportRetry() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
@@ -83,15 +83,15 @@ class MobileHttpApiTest {
             assertEquals(1, server.requestCount)
         }
     }
-    @Test fun timeoutDoesNotRetryOneUseCredential() = runTest {
+    @Test fun timeoutDoesNotRetryOneUseCredential() = runBlocking {
         MockWebServer().use { server ->
-            server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
+            server.start(); val api = MobileHttpApi(server.url("/").toString(), true, requestTimeoutMillis = 1_000)
             server.enqueue(json(tokens()).newBuilder().headersDelay(30, TimeUnit.SECONDS).build())
             expect(Failure.NETWORK) { api.refresh(refresh, 1) }
             assertEquals(1, server.requestCount)
         }
     }
-    @Test fun retryAfterZeroCannotReplayRefresh() = runTest {
+    @Test fun retryAfterZeroCannotReplayRefresh() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             server.enqueue(json("{}", 503).newBuilder().addHeader("Retry-After", "0").build())
@@ -100,7 +100,7 @@ class MobileHttpApiTest {
             assertEquals(1, server.requestCount)
         }
     }
-    @Test fun retryAfterZeroCannotReplayAnyBusinessMutation() = runTest {
+    @Test fun retryAfterZeroCannotReplayAnyBusinessMutation() = runBlocking {
         for (method in listOf("POST", "PUT", "PATCH", "DELETE")) {
             MockWebServer().use { server ->
                 server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
@@ -111,7 +111,7 @@ class MobileHttpApiTest {
             }
         }
     }
-    @Test fun releaseRequiresHttpsAndExactApiScope() = runTest {
+    @Test fun releaseRequiresHttpsAndExactApiScope() = runBlocking {
         for (url in listOf("http://127.0.0.1/", "https://example.test/path", "https://user:password@example.test/", "https://example.test/?q=1")) {
             try { MobileHttpApi(url, false); fail() } catch (_: IllegalArgumentException) { }
         }

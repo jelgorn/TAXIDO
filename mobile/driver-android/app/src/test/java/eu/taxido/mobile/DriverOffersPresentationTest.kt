@@ -20,13 +20,14 @@ class DriverOffersPresentationTest {
     @Test fun effectiveStatusIsDisplayedWithoutDerivingItFromClockOrStoredStatus() {
         val expired = offer.copy(effectiveStatus = OfferStatus.EXPIRED, actionable = false)
         assertEquals(OfferStatus.OFFERED, expired.status)
-        assertEquals("Platnosť uplynula · EXPIRED", offerStatus(expired.effectiveStatus))
-        OfferStatus.entries.forEach { assertTrue(offerStatus(it).endsWith(it.name)) }
+        assertFalse(ready.copy(detail=expired).canDecideOffer())
+        assertTrue(ready.copy(detail=expired).hasFinishedSelectedOffer())
     }
     @Test fun elapsedCountdownNeverChangesServerAuthority() {
-        assertTrue(offerRemaining(offer.expiresAt, offer.expiresAt.plusSeconds(1)).contains("podľa zariadenia"))
+        val withProfile=ready.copy(profile=DriverJson.driver(f.profile,f.account))
+        assertEquals(0L,withProfile.toDriverUiState(DriverDestination.OFFERS,f.identity,offer.expiresAt.plusSeconds(1)).seconds)
         assertTrue(ready.canDecideOffer()) // Even a historical fixture timestamp is not a command permission.
-        assertTrue(offerRemaining(offer.expiresAt, offer.expiresAt.minusSeconds(5)).contains("5 s"))
+        assertEquals(5L,withProfile.toDriverUiState(DriverDestination.OFFERS,f.identity,offer.expiresAt.minusSeconds(5)).seconds)
     }
     @Test fun allRealVehicleCategoriesHaveLabels() {
         assertEquals(listOf("Economy", "Business", "First Class", "XX7"), VehicleCategory.entries.map(::offerCategory))

@@ -12,9 +12,11 @@ import eu.taxido.mobile.core.security.StoredRefresh
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -72,7 +74,11 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         api.cancelBefore(epoch)
         mutable.value = SessionState(SessionStatus.SESSION_EXPIRED, epoch = epoch, failure = failure)
     }
-    private fun Exception.failure() = if (this is AuthException) failure else Failure.STORAGE
+    private fun Exception.failure() = when (this) {
+        is AuthException -> failure
+        is TimeoutCancellationException -> Failure.NETWORK
+        else -> Failure.STORAGE
+    }
 
     suspend fun bootstrap() {
         val expected = begin(SessionStatus.BOOTSTRAPPING)
@@ -226,32 +232,57 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         }
     }
 
-    suspend fun logout() {
-        val original = synchronized(guard) { active }
-        val expected = begin(SessionStatus.LOGGING_OUT)
+    // Survives owner cancellation, not process death; bound each remote step while holding the mutex.
+    suspend fun logout(): Unit = withContext(NonCancellable) {
+        val (original, expected) = synchronized(guard) { active to begin(SessionStatus.LOGGING_OUT) }
         operations.withLock {
+            var localFailure: Exception? = null
+            var deviceFailure: Exception? = null
             try {
-                val saved = synchronized(guard) { checkEpoch(expected); store.load() }
-                if (saved == null) {
+                var refreshToken = original?.tokens?.refresh
+                val saved = try { synchronized(guard) { checkEpoch(expected); store.load() } }
+                catch (error: Exception) {
+                    update(expected) {
+                        try { store.clear() }
+                        catch (cleanup: Exception) { error.addSuppressed(cleanup); localFailure = error }
+                    }
+                    if (refreshToken == null) throw error
+                    null
+                }
+                if (saved != null) {
+                    refreshToken = saved.token
+                    update(expected) {
+                        try { store.save(saved.withRecovery(Recovery.LOGOUT_PENDING)) }
+                        catch (error: Exception) {
+                            try { store.clear() }
+                            catch (cleanup: Exception) { error.addSuppressed(cleanup); localFailure = error }
+                        }
+                    }
+                }
+                val token = refreshToken
+                if (token == null) {
                     update(expected) { mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, logoutResult = LogoutResult.LOCAL_ONLY) }
                     return@withLock
                 }
-                update(expected) {
-                    try { store.save(saved.withRecovery(Recovery.LOGOUT_PENDING)) }
-                    catch (error: Exception) {
-                        // A failed pending-marker write must not leave a READY credential to
-                        // resurrect protected UI at next boot. Deletion needs no replacement space.
-                        store.clear()
-                        throw error
-                    }
+                try { if (original != null) withTimeout(30_000) { revokeDevice?.invoke(original.tokens.access, expected) } }
+                catch (error: Exception) { deviceFailure = error }
+                val result = try {
+                    withTimeout(30_000) { http { api.logout(token, expected) } }
+                    LogoutResult.CONFIRMED
+                } catch (error: AuthException) {
+                    if (error.failure != Failure.UNAUTHORIZED) throw error
+                    LogoutResult.CREDENTIAL_REJECTED
                 }
-                if (original != null) revokeDevice?.invoke(original.tokens.access, expected)
-                http { api.logout(saved.token, expected) }
-                finishLogout(expected, LogoutResult.CONFIRMED)
+                if (deviceFailure == null) finishLogout(expected, result)
+                else {
+                    update(expected) { store.clear() }
+                    unconfirmed(expected, deviceFailure.failure())
+                }
             } catch (error: Exception) {
-                if (error is AuthException && error.failure == Failure.UNAUTHORIZED) {
-                    try { finishLogout(expected, LogoutResult.CREDENTIAL_REJECTED) } catch (storage: Exception) { unconfirmed(expected, storage.failure()) }
-                } else unconfirmed(expected, error.failure())
+                localFailure?.takeUnless { it === error }?.let { error.addSuppressed(it) }
+                deviceFailure?.takeUnless { it === error }?.let { error.addSuppressed(it) }
+                // If every local mechanism fails and revocation is uncertain, persisted READY can still restore.
+                unconfirmed(expected, if (localFailure != null) Failure.STORAGE else error.failure())
             }
         }
     }

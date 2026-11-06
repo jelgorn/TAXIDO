@@ -10,7 +10,15 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
-def run_gate(serial, product):
+def run_gate(serial, product, capture_screenshots=False):
+    if product == "driver":
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("driver_device_tests", ROOT / "mobile/driver-android/scripts/run_device_tests.py")
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        return runner.main(serial, capture_screenshots)
+    if capture_screenshots:
+        raise ValueError('Use --capture-screenshots with --product driver')
     package = "eu.taxido.customer" if product == "customer" else "eu.taxido.mobile"
     app = package + ".debug"
     cache = ROOT / ".cache/ds01"
@@ -85,5 +93,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
     parser.add_argument("--product", choices=["customer", "driver"], required=True)
+    parser.add_argument("--capture-screenshots", action="store_true", help="Opt-in Driver capture and export")
     args = parser.parse_args()
-    run_gate(args.serial, args.product)
+    run_gate(args.serial, args.product, args.capture_screenshots)

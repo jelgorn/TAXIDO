@@ -6,7 +6,7 @@ import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.offers.DriverOperation
 import java.time.Instant
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,7 +23,7 @@ class DriverHttpTest {
         server.takeRequest(); server.takeRequest()
         return DriverRepository(auth, auth.state.value.identity!!, auth.state.value.epoch)
     }
-    @Test fun exactPathsMethodsBooleanNumericLocationAndEmptyOfferBodies() = runTest {
+    @Test fun exactPathsMethodsBooleanNumericLocationAndEmptyOfferBodies() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val repo = repository(server)
             server.enqueue(json(f.page())); repo.offers(0)
@@ -45,14 +45,14 @@ class DriverHttpTest {
                 assertEquals("no-store", it.headers["Cache-Control"]); assertNull(it.headers["Cookie"]); assertNull(it.headers["X-XSRF-TOKEN"]) }
         }
     }
-    @Test fun validatedQueryNeverWeakensPathBoundary() = runTest {
+    @Test fun validatedQueryNeverWeakensPathBoundary() = runBlocking {
         val api = MobileHttpApi("https://example.test/", false)
         for (path in listOf("/api/v1/drivers/me/offers?page=0", "/api/v1/drivers/me/offers%3Fpage=0", "/api/v1/drivers/me/offers\nX-Header:x")) {
             try { api.request("GET", path, null, "a".repeat(43), 1, OfferQuery(0)); fail() } catch (_: IllegalArgumentException) { }
         }
         try { api.request("GET", "/api/v1/drivers/me", null, "a".repeat(43), 1, OfferQuery(0)); fail() } catch (_: IllegalArgumentException) { }
     }
-    @Test fun malformedReceiptBodyAndFeatureSuccessFailClosed() = runTest {
+    @Test fun malformedReceiptBodyAndFeatureSuccessFailClosed() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val repo = repository(server)
             for (body in listOf("{}", "null", f.profile.replace("APPROVED", "SUPERUSER"), "a".repeat(65537))) {
@@ -67,7 +67,7 @@ class DriverHttpTest {
             }
         }
     }
-    @Test fun retryAfterZeroAndLostResponseNeverReplayDriverCommands() = runTest {
+    @Test fun retryAfterZeroAndLostResponseNeverReplayDriverCommands() = runBlocking {
         for (operation in DriverOperation.entries) MockWebServer().use { server ->
             server.start(); val repo = repository(server)
             server.enqueue(json("sensitive-error-body".repeat(10000), 503).newBuilder().addHeader("Retry-After", "0").build())

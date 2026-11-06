@@ -23,7 +23,7 @@ class NotificationUiDeviceTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                TaxidoTheme(dark = true) { Column(Modifier.verticalScroll(rememberScrollState())) { NotificationSettings(push) } }
+                TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { NotificationSettings(push) } }
             }
         }
         compose.onNodeWithText("Firebase nie je nakonfigurovaný.", substring = true).performScrollTo().assertIsDisplayed()

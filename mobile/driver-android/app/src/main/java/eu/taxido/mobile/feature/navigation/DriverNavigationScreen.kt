@@ -10,7 +10,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.ui.design.*
+import eu.taxido.mobile.core.ui.*
+import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.login.*
+import eu.taxido.mobile.feature.session.*
+import eu.taxido.mobile.feature.settings.*
+import androidx.compose.foundation.background
 import eu.taxido.mobile.feature.ride.RideStatus
 import eu.taxido.mobile.feature.ride.ridePhase
 
@@ -19,60 +24,57 @@ import eu.taxido.mobile.feature.ride.ridePhase
 fun DriverNavigationScreen(state: NavigationState, status: RideStatus?, canStart: Boolean, onStart: () -> Unit,
     onStop: () -> Unit, onAdvance: () -> Unit, onMute: () -> Unit, viewport: @Composable (Modifier) -> Unit) {
     val presentation = navigationPresentation(state.status)
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().semantics { paneTitle = "Navigácia" }) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding().semantics { paneTitle = "Navigácia" }) {
         val showViewport = state.status in setOf(NavigationStatus.GUIDING, NavigationStatus.ARRIVED_AT_WAYPOINT)
         @Composable fun controls(modifier: Modifier) {
-            Column(modifier.verticalScroll(rememberScrollState()).padding(TaxidoSpacing.base),
-                verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-                if (!showViewport) Text("NAVIGÁCIA · GOOGLE MAPS", style = TaxidoType.supporting)
-                Text(presentation.title, Modifier.testTag("navigation-status").semantics {
+            Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!showViewport) DriverText("NAVIGÁCIA · GOOGLE MAPS", color = DriverStyle.muted)
+                DriverText(presentation.title, modifier = Modifier.testTag("navigation-status").semantics {
                     heading(); liveRegion = LiveRegionMode.Polite; stateDescription = state.status.name
-                }, style = TaxidoType.stepHeading, color = when {
-                    presentation.error -> LocalTaxidoColors.current.danger
-                    state.status == NavigationStatus.ARRIVED_AT_WAYPOINT -> LocalTaxidoColors.current.warning
-                    else -> LocalTaxidoColors.current.foreground
+                }, size = 22, bold = true, color = when {
+                    presentation.error -> androidx.compose.ui.graphics.Color(0xFFF2B7B1)
+                    state.status == NavigationStatus.ARRIVED_AT_WAYPOINT -> DriverStyle.accent
+                    else -> DriverStyle.text
                 })
-                if (presentation.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (!showViewport) Text(presentation.message, style = TaxidoType.supporting)
+                if (presentation.loading) LinearProgressIndicator(Modifier.fillMaxWidth(),color=DriverStyle.accent)
+                if (!showViewport) DriverText(presentation.message, color = DriverStyle.muted)
                 val phase = state.plan?.serverStatus ?: status
-                if (!showViewport) Text(phase?.let { "Fáza jazdy: ${ridePhase(it)}" } ?: "Fáza jazdy čaká na aktuálne serverové overenie.",
-                    style = TaxidoType.supporting)
-                if (showViewport) Text("Cieľ: ${navigationTarget(state, phase)}", style = TaxidoType.supporting)
-                else Surface(color = LocalTaxidoColors.current.selected, contentColor = LocalTaxidoColors.current.onSelected,
-                    shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) {
-                        Text(navigationTarget(state, phase), style = TaxidoType.sectionHeading)
-                        Text("Cieľ určuje aktuálna jazda zo servera.", style = TaxidoType.supporting)
-                    }
+                if (!showViewport) DriverText(phase?.let { "Fáza jazdy: ${ridePhase(it)}" } ?: "Fáza jazdy čaká na aktuálne serverové overenie.",
+                    color = DriverStyle.muted)
+                if (showViewport) DriverText("Cieľ: ${navigationTarget(state, phase)}", color = DriverStyle.muted)
+                else DriverPanel {
+                    DriverHeading(navigationTarget(state, phase),18)
+                    DriverText("Cieľ určuje aktuálna jazda zo servera.",14,color=DriverStyle.muted)
                 }
                 if (state.status == NavigationStatus.ARRIVED_AT_WAYPOINT) {
-                    Text(when (state.target?.kind) {
+                    DriverText(when (state.target?.kind) {
                         "DROPOFF" -> "Dorazili ste do cieľa. Dokončenie potvrďte osobitne v aktívnej jazde."
                         "PICKUP" -> "Dosiahli ste miesto vyzdvihnutia. Príchod potvrďte osobitne v aktívnej jazde."
                         else -> "Dosiahli ste medzizastávku. Pokračujte až po bezpečnom zastavení."
                     })
-                    if (state.target?.kind == "VIA") TaxidoButton("Pokračovať na ďalšiu zastávku", onAdvance,
+                    if (state.target?.kind == "VIA") DriverButton("Pokračovať na ďalšiu zastávku", onAdvance,
                         modifier = Modifier.fillMaxWidth())
                 }
-                if (phase == RideStatus.ARRIVED) Text("Čaká sa na začatie jazdy. Začiatok potvrďte v aktívnej jazde; navigácia zatiaľ nemá aktívny plán.")
-                if (state.status == NavigationStatus.GUIDING && state.rerouting) Text("Google prepočítava trasu.",
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = TaxidoType.supporting)
-                if (showViewport) TaxidoButton(if (state.muted) "Zapnúť hlasové pokyny" else "Stíšiť hlasové pokyny",
-                    onMute, variant = TaxidoButtonVariant.SECONDARY, modifier = Modifier.fillMaxWidth())
+                if (phase == RideStatus.ARRIVED) DriverText("Čaká sa na začatie jazdy. Začiatok potvrďte v aktívnej jazde; navigácia zatiaľ nemá aktívny plán.")
+                if (state.status == NavigationStatus.GUIDING && state.rerouting) DriverText("Google prepočítava trasu.",
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = DriverStyle.muted)
+                if (showViewport) DriverButton(if (state.muted) "Zapnúť hlasové pokyny" else "Stíšiť hlasové pokyny",
+                    onMute, secondary = true, modifier = Modifier.fillMaxWidth())
                 if (!showViewport) {
-                    Text("Navigácia potrebuje presnú GPS polohu a zapnutú lokalizáciu. Dostupnosť overíme pri vedomom štarte.", style = TaxidoType.supporting)
-                    Text("Ovládajte iba pri bezpečnom státí. Dodržujte dopravné pravidlá a používajte vlastný úsudok. Za mýto a ďalšie náklady zodpovedá používateľ.", style = TaxidoType.supporting)
-                    Text("Pri skrytí aplikácie alebo zamknutí sa navigácia zastaví. Návrat trasu automaticky neobnoví.", style = TaxidoType.supporting)
-                    TaxidoButton(if (phase == RideStatus.ASSIGNED) "Navigovať k zákazníkovi" else "Navigovať do cieľa", onStart,
+                    DriverText("Navigácia potrebuje presnú GPS polohu a zapnutú lokalizáciu. Dostupnosť overíme pri vedomom štarte.", color = DriverStyle.muted)
+                    DriverText("Ovládajte iba pri bezpečnom státí. Dodržujte dopravné pravidlá a používajte vlastný úsudok. Za mýto a ďalšie náklady zodpovedá používateľ.", color = DriverStyle.muted)
+                    DriverText("Pri skrytí aplikácie alebo zamknutí sa navigácia zastaví. Návrat trasu automaticky neobnoví.", color = DriverStyle.muted)
+                    DriverButton(if (phase == RideStatus.ASSIGNED) "Navigovať k zákazníkovi" else "Navigovať do cieľa", onStart,
                         enabled = canStart && state.canExplicitlyStart(phase), loading = presentation.loading,
                         modifier = Modifier.fillMaxWidth())
-                    if (!canStart) Text("Štart čaká na čerstvé overenie jazdy a vyriešenie prípadného pôvodného príkazu.", style = TaxidoType.supporting)
+                    if (!canStart) DriverText("Štart čaká na čerstvé overenie jazdy a vyriešenie prípadného pôvodného príkazu.", color = DriverStyle.muted)
                 }
-                TaxidoButton("Zastaviť navigáciu a späť", onStop,
-                    variant = if (showViewport && state.target?.kind != "VIA") TaxidoButtonVariant.PRIMARY else TaxidoButtonVariant.SECONDARY,
+                DriverButton("Zastaviť navigáciu a späť", onStop,
+                    secondary = !showViewport || state.target?.kind == "VIA",
                     modifier = Modifier.fillMaxWidth())
-                if (showViewport) Text("Google navigačný odhad je oddelený od odhadu objednávky a nie je garantovaným príchodom.", style = TaxidoType.supporting)
-                Text("Zastavenie navigácie nemení stav jazdy.", style = TaxidoType.supporting)
+                if (showViewport) DriverText("Google navigačný odhad je oddelený od odhadu objednávky a nie je garantovaným príchodom.", color = DriverStyle.muted)
+                DriverText("Zastavenie navigácie nemení stav jazdy.", color = DriverStyle.muted)
                 NavigationInformation()
             }
         }

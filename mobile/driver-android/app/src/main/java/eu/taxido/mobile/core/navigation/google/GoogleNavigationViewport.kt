@@ -12,13 +12,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import eu.taxido.mobile.R
+import eu.taxido.mobile.feature.ride.RideStop
 import com.google.android.libraries.navigation.NavigationView
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
 @Composable
-fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, onLocationUnavailable: () -> Unit = {}) {
-    val view = remember(activity) { NavigationView(activity) }
-    DisposableEffect(view, activity) {
+fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, stops: List<RideStop> = emptyList(), contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, onLocationUnavailable: () -> Unit = {}) {
+    val view = remember(activity, browsing) { NavigationView(activity) }
+    DisposableEffect(view, activity, browsing) {
         var started = false
         var resumed = false
         var destroyed = false
@@ -49,17 +54,17 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             override fun onTrimMemory(level: Int) { if (!destroyed) view.onTrimMemory(level) }
         }
         // Forward the SDK save hook, but intentionally discard route UI after recreation/session change.
-        val saveKey = "mn01.navigation.viewport"
+        val saveKey = if (browsing) "driver.map.viewport" else "mn01.navigation.viewport"
         activity.savedStateRegistry.registerSavedStateProvider(saveKey) { view.onSaveInstanceState(Bundle()); Bundle() }
         activity.registerComponentCallbacks(callbacks)
         activity.lifecycle.addObserver(observer)
-        view.setNavigationUiEnabled(true)
+        view.setNavigationUiEnabled(!browsing)
         view.getMapAsync { map ->
             if (!destroyed) {
                 if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                     try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
                     catch (_: SecurityException) { onLocationUnavailable() }
-                } else onLocationUnavailable()
+                } else if (!browsing) onLocationUnavailable()
             }
         }
         onDispose {
@@ -69,5 +74,39 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             destroy()
         }
     }
+    DisposableEffect(view, stops, browsing) {
+        var disposed = false
+        if(browsing) view.getMapAsync { map ->
+            if (!disposed) {
+            map.clear()
+            stops.forEach { stop -> map.addMarker(MarkerOptions().position(LatLng(stop.latitude,stop.longitude))
+                .icon(BitmapDescriptorFactory.fromBitmap(stopMarker(activity, stop.kind=="PICKUP")))
+                .title(if(stop.kind=="PICKUP") "Vyzdvihnutie" else if(stop.kind=="DROPOFF") "Cieľ" else "Medzizastávka")) }
+            }
+        }
+        onDispose { disposed = true }
+    }
+    DisposableEffect(view, contentBottom, contentRight, recenterToken, browsing) {
+        var disposed = false
+        if (browsing) view.getMapAsync { map ->
+            if (!disposed) {
+                val padding = mapViewportPadding(view.width, view.height, (96 * activity.resources.displayMetrics.density).toInt(), contentRight, contentBottom)
+                map.setPadding(0, padding.top, padding.right, padding.bottom)
+                if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
+                    catch (_: SecurityException) { onLocationUnavailable() }
+                }
+            }
+        }
+        onDispose { disposed = true }
+    }
     AndroidView(factory = { view }, modifier = modifier)
+}
+
+private fun stopMarker(activity: ComponentActivity, pickup: Boolean): android.graphics.Bitmap {
+    val drawable = requireNotNull(activity.getDrawable(if (pickup) R.drawable.pickup_marker else R.drawable.dropoff_marker))
+    val bitmap = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
+    drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+    drawable.draw(android.graphics.Canvas(bitmap))
+    return bitmap
 }

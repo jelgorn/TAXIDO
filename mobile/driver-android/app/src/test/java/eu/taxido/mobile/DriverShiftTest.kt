@@ -31,7 +31,7 @@ class DriverShiftTest {
             override fun now() = DriverFixtures.time.plusMillis(test.testScheduler.currentTime + clockOffsetMillis)
             override fun elapsedNanos() = 100_000_000_000L + (test.testScheduler.currentTime + clockOffsetMillis) * 1_000_000L
         }
-        val shift = DriverShift(repo, source, clock, DriverCommands(store),
+        val shift = DriverShift(repo, source, clock, DriverCommands(store, StandardTestDispatcher(test.testScheduler)),
             if (immediate) CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)) else test.backgroundScope,
             { problem })
         val ready = DriverState(profile = DriverJson.driver(DriverFixtures.profile, DriverFixtures.account),

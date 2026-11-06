@@ -39,29 +39,11 @@ class LiveDriverDeviceTest {
     private fun enabled(text: String) {
         compose.waitUntil(5000) { compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     }
-    private fun click(text: String) {
-        val destination = when (text) {
-            "Dostupnosť" -> "Domov"
-            "Poloha" -> "Prevádzkové detaily"
-            "Ponuky jázd", "Aktívna jazda", "Vozidlo" -> text
-            "Odhlásiť sa" -> "Môj profil"
-            else -> null
-        }
-        if (destination != null) {
-            compose.onNodeWithText("Menu").performClick()
-            compose.onNode(hasText(destination) and hasAnyAncestor(isPopup())).performClick()
-            if (text != "Odhlásiť sa") return
-        }
-        if (text == "Zdieľať polohu počas používania aplikácie" &&
-            compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithText("Rozšírená diagnostika").reveal().performClick()
-        }
- enabled(text); compose.onNodeWithText(text).reveal().performClick() }
     private fun openOffer(id: String) {
-        if (compose.onAllNodesWithText("Späť na ponuky").fetchSemanticsNodes().isNotEmpty()) click("Späť na ponuky")
-        compose.waitUntil(25000) { compose.onAllNodesWithTag("offer-open-$id").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("offer-open-$id").reveal().performClick()
-        waitText("Referencia ponuky: $id")
+        val row = hasTestTag("offer-open-$id") and isEnabled()
+        compose.waitUntil(25000) { compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(row).reveal().performClick()
+        waitText("Nová ponuka jazdy")
     }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 25000) {
         try { compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() } }
@@ -74,65 +56,165 @@ class LiveDriverDeviceTest {
         }
     }
     @Test fun schedulerOffersForegroundGpsDeclineAcceptAndActualResponseLoss() = runBlocking {
-        val credentials = fixture(); assumeTrue("I21 isolated device fixture required", credentials != null); val c = requireNotNull(credentials)
+        val credentials = fixture()
+        assumeTrue("I21 isolated device fixture required", credentials != null)
+        val c = requireNotNull(credentials)
         val auth = (context.applicationContext as TaxidoApplication).auth!!
         withTimeout(10000) { while (auth.state.value.status == SessionStatus.BOOTSTRAPPING) delay(20) }
+        for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS)) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
         auth.login(c.getString("email"), c.getString("password"))
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
-        waitText("DRIVER ·", true)
-        click("Dostupnosť"); waitText("Prejsť ONLINE")
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("Prejsť ONLINE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        click("Prejsť ONLINE"); waitText("Serverová dostupnosť: ONLINE")
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
-        // Refresh permission snapshot without any production debug hook.
-        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        click("Poloha"); click("Rozšírená diagnostika"); waitText("Zdieľať polohu počas používania aplikácie")
-        click("Zdieľať polohu počas používania aplikácie")
-        waitText("Server potvrdil aktuálny sample", timeout = 30000)
+        waitText("Ste offline")
+        control(c, "/suspend")
+        waitText("Účet je pozastavený.")
+        compose.onNodeWithText("Prejsť online").assertIsNotEnabled()
+        control(c, "/approve")
+        compose.waitUntil(15000) { compose.onAllNodes(hasText("Prejsť online") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        press("Prejsť online")
+        waitText("Ste online")
+        press("Zapnúť polohu")
+        press("Súhlasím a začať službu")
         control(c, "/assert-location")
+
+        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
+        press("Môj profil")
+        press("Poloha a upozornenia")
+        press("Ukončiť službu")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         control(c, "/assert-paused")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        waitText("Server potvrdil aktuálny sample", timeout = 30000)
-        click("Vypnúť zdieľanie polohy"); control(c, "/assert-expired")
-        click("Zdieľať polohu počas používania aplikácie"); waitText("Server potvrdil aktuálny sample", timeout = 30000)
-        // A gets the first SYSTEM offer while B is OFFLINE; B joins only after the first offer exists.
-        control(c, "/book"); val declinedOffer = control(c, "/offer").getString("offerId")
-        control(c, "/enable-next"); control(c, "/lose-decline")
+        control(c, "/assert-expired")
+        press("Začať službu a zdieľať polohu")
+        press("Súhlasím a začať službu")
+        control(c, "/assert-location")
+        compose.onNodeWithContentDescription("Späť").performClick()
+        compose.onNodeWithContentDescription("Späť").performClick()
+
+        press("Ponuky jázd")
+        control(c, "/book")
+        val expiredOffer = control(c, "/offer").getString("offerId")
+        control(c, "/assert-offer-expired")
+        waitText("Vypršala · Platnosť do", substring = true)
+        compose.onNodeWithTag("offer-open-$expiredOffer").assertIsNotEnabled()
+
+        control(c, "/book")
+        val declinedOffer = control(c, "/offer").getString("offerId")
+        control(c, "/enable-next")
+        control(c, "/lose-decline")
         val snapshot = eu.taxido.mobile.feature.driver.DriverRepository(auth, auth.state.value.identity!!, auth.state.value.epoch).offers(0)
-        assertTrue("Real offer must be in the driver's first page", snapshot.items.any { it.offerId.toString() == declinedOffer })
-        click("Ponuky jázd"); openOffer(declinedOffer)
-        waitText("Odmietnuť túto ponuku")
-        click("Odmietnuť túto ponuku"); waitText("Potvrdiť odmietnutie")
-        enabled("Áno, odmietnuť ponuku"); compose.onNodeWithText("Áno, odmietnuť ponuku").performClick()
-        waitText("Výsledok príkazu nie je potvrdený")
-        val pendingStore = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
+        assertTrue(snapshot.items.any { it.offerId.toString() == declinedOffer })
+        openOffer(declinedOffer)
+        confirm("Odmietnuť", "Odmietnuť ponuku?")
+        waitText("Overiť pôvodný príkaz")
+        val pendingStore = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
+            AndroidSecretKeyProvider("taxido.driver-command.v1"))
         assertEquals(UUID.fromString(declinedOffer), pendingStore.load()!!.offerId)
         assertEquals(DriverOperation.DECLINE, pendingStore.load()!!.operation)
-        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť výsledok")
-        waitText("Server potvrdil DECLINED pre ponuku $declinedOffer", substring = true)
+        press("Overiť pôvodný príkaz")
+        control(c, "/recover")
+        waitText("Server potvrdil odmietnutie ponuky $declinedOffer.")
+        assertNull(pendingStore.load())
         control(c, "/assert-decline")
-        // Another real CASH booking, now only A eligible. Default 20-second response window remains unchanged.
-        control(c, "/book"); val acceptedOffer = control(c, "/offer").getString("offerId")
+        press("Späť")
+        press("Ponuky jázd")
+
+        control(c, "/book")
+        val acceptedOffer = control(c, "/offer").getString("offerId")
         control(c, "/lose-accept")
-        click("Ponuky jázd"); openOffer(acceptedOffer)
-        waitText("Prijať túto ponuku"); click("Prijať túto ponuku"); waitText("Potvrdiť prijatie")
-        enabled("Áno, prijať ponuku"); compose.onNodeWithText("Áno, prijať ponuku").performClick()
-        waitText("Výsledok príkazu nie je potvrdený")
-        compose.onNodeWithText("Server potvrdil ASSIGNED").assertDoesNotExist()
+        openOffer(acceptedOffer)
+        confirm("Prijať jazdu", "Prijať jazdu?")
+        waitText("Overiť pôvodný príkaz")
+        compose.onNodeWithText("Na ceste k zákazníkovi").assertDoesNotExist()
         assertEquals(UUID.fromString(acceptedOffer), pendingStore.load()!!.offerId)
-        control(c, "/recover"); click("Overiť pôvodný príkaz"); click("Overiť výsledok")
-        waitText("Server potvrdil ASSIGNED"); assertNull(pendingStore.load()); control(c, "/assert-accepted")
-        click("Zobraziť aktívnu jazdu"); waitText("Cesta k zákazníkovi")
-        compose.onNodeWithText("START").assertDoesNotExist()
-        click("Dostupnosť"); waitText("Prejsť OFFLINE")
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("Prejsť OFFLINE") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        click("Prejsť OFFLINE"); waitText("Serverová dostupnosť: OFFLINE"); control(c, "/assert-stopped")
-        auth.logout(); waitText("Server potvrdil odhlásenie.")
-        val result = control(c, "/evidence")
-        File(context.noBackupFilesDir, "i21-device-results.json").writeText(result.toString())
+        control(c, "/recover")
+        waitText("Na ceste k zákazníkovi")
+        assertNull(pendingStore.load())
+        control(c, "/assert-accepted")
+        compose.onNodeWithText("Začať jazdu").assertDoesNotExist()
+        completeSystemRide(c)
+        auth.logout()
+        waitText("Server potvrdil odhlásenie.")
+        File(context.noBackupFilesDir, "i21-device-results.json").writeText(control(c, "/evidence").toString())
+    }
+    private fun press(label: String) {
+        enabled(label)
+        compose.onNode(hasText(label) and hasClickAction()).reveal().performClick()
+    }
+    private fun confirm(action: String, title: String, confirmation: String = "Potvrdiť") {
+        press(action)
+        waitText(title)
+        press(confirmation)
+    }
+    @Test fun redesignedWorkspaceCompletesSystemOfferOnIsolatedBackend() = runBlocking<Unit> {
+        val mode = InstrumentationRegistry.getArguments().getString("drvFinishE2e")
+        assumeTrue("Isolated Driver E2E only", mode == "yes" || mode == "lose-accept")
+        val c = requireNotNull(fixture()) { "Isolated I21 fixture required" }
+        for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS)) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
+        waitText("Prihlásenie vodiča")
+        compose.onAllNodes(hasSetTextAction())[0].reveal().performTextReplacement(c.getString("email"))
+        compose.onAllNodes(hasSetTextAction())[1].reveal().performTextReplacement(c.getString("password"))
+        press("Prihlásiť sa")
+        waitText("Ste offline")
+        press("Prejsť online")
+        waitText("Ste online")
+        press("Zapnúť polohu")
+        press("Súhlasím a začať službu")
+        control(c, "/assert-location")
+        press("Ponuky jázd")
+        control(c, "/book")
+        val offer = UUID.fromString(control(c, "/offer").getString("offerId"))
+        if (mode == "lose-accept") control(c, "/lose-accept")
+        press("Otvoriť ponuku")
+        waitText("Nová ponuka jazdy")
+        confirm("Prijať jazdu", "Prijať jazdu?")
+        if (mode == "lose-accept") {
+            waitText("Overiť pôvodný príkaz")
+            val pending = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
+                AndroidSecretKeyProvider("taxido.driver-command.v1")).load()
+            assertEquals(offer, pending?.offerId)
+            assertEquals(DriverOperation.ACCEPT, pending?.operation)
+            compose.onNodeWithText("Na ceste k zákazníkovi").assertDoesNotExist()
+            File(context.noBackupFilesDir, "drv-finish-pid").writeText(android.os.Process.myPid().toString())
+            return@runBlocking
+        }
+        waitText("Na ceste k zákazníkovi")
+        compose.activityRule.scenario.recreate()
+        completeSystemRide(c)
+    }
+    @Test fun restoredProcessCompletesAssignedSystemRideWithoutReplay() = runBlocking<Unit> {
+        assumeTrue("Host process restart required", InstrumentationRegistry.getArguments().getString("drvFinishE2e") == "restore")
+        val c = requireNotNull(fixture()) { "Isolated I21 fixture required" }
+        val previousProcess = File(context.noBackupFilesDir, "drv-finish-pid")
+        assertNotEquals(previousProcess.readText().toInt(), android.os.Process.myPid())
+        completeSystemRide(c)
+        val transport = control(c, "/transport")
+        assertEquals(1, transport.getInt("dropped"))
+        val commands = transport.getJSONArray("commands")
+        assertEquals(1, commands.length())
+        assertEquals("accept:200", commands.getString(0))
+        assertTrue(previousProcess.delete())
+    }
+    private fun completeSystemRide(c: JSONObject) {
+        waitText("Na ceste k zákazníkovi")
+        control(c, "/assert-invalid-start")
+        confirm("Som na mieste", "Som na mieste?")
+        waitText("Ste na mieste")
+        confirm("Začať jazdu", "Začať jazdu?")
+        waitText("Prebieha jazda")
+        confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+        waitText("Jazda dokončená")
+        control(c, "/assert-completed")
+        press("Späť na mapu")
+        waitText("Ste online")
+        press("Prejsť offline")
+        waitText("Ste offline")
+        control(c, "/assert-stopped")
     }
     @Test fun preparePendingProcessDeath() = runBlocking {
         assumeTrue("Host I21 process-death gate only", InstrumentationRegistry.getArguments().getString("i21Death") == "yes")

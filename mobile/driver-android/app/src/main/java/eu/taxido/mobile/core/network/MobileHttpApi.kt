@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
@@ -18,8 +19,9 @@ import okhttp3.Response
 import okio.BufferedSink
 
 /** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
-class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
+class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi {
     private val base = baseUrl.toHttpUrl().also {
+        require(requestTimeoutMillis > 0)
         require(it.encodedPath == "/" && it.query == null && it.fragment == null && it.username.isEmpty() && it.password.isEmpty())
         require(it.isHttps || (debug && it.scheme == "http" && it.host in setOf("10.0.2.2", "127.0.0.1", "localhost")))
     }
@@ -28,7 +30,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
         .retryOnConnectionFailure(false)
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build()
+        .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
         send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, 200))
@@ -71,7 +73,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
             }
         }
         request.method(method, requestBody)
-        return suspendCancellableCoroutine { continuation ->
+        // A cancelled Call can leave its callback pending on DNS. Bound the coroutine independently.
+        // withTimeoutOrNull consumes only this deadline; parent cancellation still propagates.
+        return withTimeoutOrNull(requestTimeoutMillis) { suspendCancellableCoroutine<String> { continuation ->
             val call = client.newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -79,6 +83,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
                     continuation.resumeWithException(AuthException(Failure.NETWORK))
                 }
                 override fun onResponse(call: Call, response: Response) {
+                    if (!continuation.isActive) { response.close(); return }
                     try {
                         val result = response.use { read(it, expected) }
                         continuation.resume(result)
@@ -87,7 +92,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi {
                     }
                 }
             })
-        }
+        } } ?: throw AuthException(Failure.NETWORK)
     }
 
     private fun read(response: Response, expected: Int?): String {

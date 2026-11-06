@@ -22,7 +22,7 @@ class NavigationViewModelTest {
             val fake = FakeDriverNavigationEngine()
             val navigation = DriverNavigationOwner(fake, backgroundScope,
                 { it.epoch == repo.epoch && it.accountId == repo.identity.accountId }, { testScheduler.currentTime })
-            val model = DriverViewModel(repo, DriverCommands(DriverFixtures.Store()),
+            val model = DriverViewModel(repo, DriverCommands(DriverFixtures.Store(), Dispatchers.Main),
                 object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock(), navigation = navigation)
             model.foreground(true, true, false); model.section(DriverSection.ACTIVE); runCurrent()
             assertEquals(0, fake.requests)

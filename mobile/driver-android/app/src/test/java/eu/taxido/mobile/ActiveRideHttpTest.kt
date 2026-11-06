@@ -6,7 +6,7 @@ import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.offers.DriverOperation
 import eu.taxido.mobile.feature.ride.ActiveRideJson
 import java.time.Instant
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,7 +23,7 @@ class ActiveRideHttpTest {
         auth.login("synthetic@example.test", "synthetic"); server.takeRequest(); server.takeRequest()
         return DriverRepository(auth, auth.state.value.identity!!, auth.state.value.epoch)
     }
-    @Test fun exactActiveContactAndAllLifecyclePathsHaveBearerNoBodyCookieCsrfOrKey() = runTest {
+    @Test fun exactActiveContactAndAllLifecyclePathsHaveBearerNoBodyCookieCsrfOrKey() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val repo = repository(server)
             server.enqueue(json(r.ride())); val ride = repo.ride(f.driver)!!
@@ -44,7 +44,7 @@ class ActiveRideHttpTest {
             }
         }
     }
-    @Test fun retryAfterZeroCannotReplayAnyLifecycleMutation() = runTest {
+    @Test fun retryAfterZeroCannotReplayAnyLifecycleMutation() = runBlocking {
         for (operation in listOf(DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE)) MockWebServer().use { server ->
             server.start(); val repo = repository(server)
             server.enqueue(json("untrusted".repeat(10000), 503).newBuilder().addHeader("Retry-After", "0").build())
@@ -53,7 +53,7 @@ class ActiveRideHttpTest {
             assertEquals(3, server.requestCount)
         }
     }
-    @Test fun unauthorizedLifecycleRefreshesIdentityButNeverRepostsCommand() = runTest {
+    @Test fun unauthorizedLifecycleRefreshesIdentityButNeverRepostsCommand() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val repo = repository(server)
             server.enqueue(json("{}", 401)); server.enqueue(json(tokens())); server.enqueue(json(me))
@@ -63,7 +63,7 @@ class ActiveRideHttpTest {
             assertEquals(5, server.requestCount)
         }
     }
-    @Test fun absentActiveIsDistinctFromUnavailableContactAndMalformedSuccess() = runTest {
+    @Test fun absentActiveIsDistinctFromUnavailableContactAndMalformedSuccess() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val repo = repository(server); val snapshot = ActiveRideJson.ride(r.ride(), f.driver)
             server.enqueue(json("{}", 404)); assertNull(repo.ride(f.driver))

@@ -20,8 +20,9 @@ object DriverFixtures {
     val profile = """{"driverId":"$driver","accountId":"$account","approvalStatus":"APPROVED","online":true,"approvedAt":"$time","createdAt":"$time","updatedAt":"$time"}"""
     val car = """{"vehicleId":"$vehicle","registrationNumber":"TEST21","brand":"Synthetic","model":"I21","passengerCapacity":4,"category":"ECONOMY","approvalStatus":"APPROVED","active":true,"createdAt":"$time","updatedAt":"$time"}"""
     val assignments = """[{"assignmentId":"$offer","vehicle":$car,"assignedAt":"$time","endedAt":null}]"""
-    fun offer(status: String = "OFFERED", actionable: Boolean = status == "OFFERED", expires: Instant = time.plusSeconds(20)) =
-        """{"offerId":"$offer","bookingId":"$booking","vehicleId":"$vehicle","status":"$status","effectiveStatus":"$status","actionable":$actionable,"createdAt":"$time","expiresAt":"$expires","respondedAt":${if (status == "OFFERED") "null" else "\"$time\""},"reasonCode":null,"unavailabilityReason":null,"vehicleCategory":"ECONOMY","routePrecision":"APPROXIMATE_0_01_DEGREE","routePreview":[{"position":0,"kind":"PICKUP","latitude":48.12,"longitude":17.12},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
+    fun offer(status: String = "OFFERED", actionable: Boolean = status == "OFFERED", expires: Instant = time.plusSeconds(20),
+        reasonCode: String? = when (status) { "ACCEPTED" -> "DRIVER_ACCEPTED"; "DECLINED" -> "DRIVER_DECLINED"; "EXPIRED" -> "OFFER_TTL_ELAPSED"; "REVOKED" -> "BOOKING_NOT_READY"; else -> null }) =
+        """{"offerId":"$offer","bookingId":"$booking","vehicleId":"$vehicle","status":"$status","effectiveStatus":"$status","actionable":$actionable,"createdAt":"$time","expiresAt":"$expires","respondedAt":${if (status in setOf("ACCEPTED", "DECLINED")) "\"$time\"" else "null"},"reasonCode":${reasonCode?.let { "\"$it\"" } ?: "null"},"unavailabilityReason":null,"vehicleCategory":"ECONOMY","routePrecision":"APPROXIMATE_0_01_DEGREE","routePreview":[{"position":0,"kind":"PICKUP","latitude":48.12,"longitude":17.12},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
     fun page(page: Int = 0, size: Int = 20, status: String = "OFFERED") = """{"items":[${offer(status)}],"page":$page,"size":$size,"hasNext":true}"""
     val acceptance = """{"bookingId":"$booking","acceptedOfferId":"$offer","status":"ASSIGNED","driverId":"$driver","vehicleId":"$vehicle","confirmedAt":"$time"}"""
     val active = """{"bookingId":"$booking","status":"ASSIGNED","arrivedAt":null,"startedAt":null,"driverId":"$driver","vehicleId":"$vehicle","stops":[]}"""
@@ -47,6 +48,7 @@ object DriverFixtures {
         var identity = DriverFixtures.identity
         var profile = DriverFixtures.profile
         var status = "OFFERED"
+        var offerResponse: String? = null
         var hasActive = false
         var activeBody = active
         var contactBody: String? = null
@@ -84,7 +86,7 @@ object DriverFixtures {
                 path.endsWith("/decline") -> offer("DECLINED")
                 path.endsWith("/offers") -> page(query!!.page, query.size, status)
                 path.endsWith("/location") -> """{"driverId":"$driver","observedAt":"$time","receivedAt":"$time","expiresAt":"${time.plusSeconds(30)}"}"""
-                else -> offer(status)
+                else -> offerResponse ?: offer(status)
             }
         }
     }

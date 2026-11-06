@@ -7,7 +7,7 @@ import java.util.UUID
 
 /** Transient labels over existing state, never a command ledger or a server status. */
 enum class RecoveryPresentation { PENDING, VERIFYING, NETWORK, SERVER_UNAVAILABLE, STORAGE_FAILURE,
-    AUTH_INVALID, ACCOUNT_MISMATCH, PROTOCOL_FAILURE, STILL_PENDING, CONFIRMED_RESULT, EMPTY }
+    AUTH_INVALID, ACCOUNT_MISMATCH, PROTOCOL_FAILURE, STILL_PENDING, CONFIRMED_RESULT, NOT_COMMITTED, EMPTY }
 
 fun DriverState.recoveryPresentation(accountId: UUID): RecoveryPresentation = when {
     pending != null && pending.accountId != accountId -> RecoveryPresentation.ACCOUNT_MISMATCH
@@ -17,9 +17,11 @@ fun DriverState.recoveryPresentation(accountId: UUID): RecoveryPresentation = wh
     busy -> RecoveryPresentation.VERIFYING
     failure == Failure.NETWORK -> RecoveryPresentation.NETWORK
     failure in setOf(Failure.UNAVAILABLE, Failure.RATE_LIMITED) -> RecoveryPresentation.SERVER_UNAVAILABLE
-    failure == Failure.PROTOCOL -> RecoveryPresentation.PROTOCOL_FAILURE
+    failure == Failure.PROTOCOL || pending != null && decisionOutcome == DecisionOutcome.INCONSISTENT -> RecoveryPresentation.PROTOCOL_FAILURE
     pending != null && fresh && !refreshing -> RecoveryPresentation.STILL_PENDING
     pending != null -> RecoveryPresentation.PENDING
+    decisionOutcome == DecisionOutcome.CONFIRMED_NOT_COMMITTED -> RecoveryPresentation.NOT_COMMITTED
+    decisionOutcome == DecisionOutcome.CONFIRMED_COMMITTED -> RecoveryPresentation.CONFIRMED_RESULT
     completion != null || accepted != null || declined != null || lifecycleReceipt != null -> RecoveryPresentation.CONFIRMED_RESULT
     else -> RecoveryPresentation.EMPTY
 }
@@ -50,5 +52,6 @@ fun recoveryMessage(presentation: RecoveryPresentation): String = when (presenta
     RecoveryPresentation.PROTOCOL_FAILURE -> "Odpoveď alebo identitu sa nepodarilo bezpečne overiť. Nejde o potvrdenie výsledku."
     RecoveryPresentation.STILL_PENDING -> "Posledné čítanie zatiaľ nepotvrdilo pôvodný výsledok. Zámer zostáva nezmenený."
     RecoveryPresentation.CONFIRMED_RESULT -> "Server poskytol potvrdenie uvedenej operácie. Aktuálny stav jazdy sa overuje samostatne."
+    RecoveryPresentation.NOT_COMMITTED -> "Serverový dôkaz vylúčil vykonanie pôvodného rozhodnutia. Nejde o úspešné prijatie ani odmietnutie; dostupné akcie overí aktuálny stav."
     RecoveryPresentation.EMPTY -> "Nie je zobrazený žiadny neistý príkaz. Aktuálny stav overte na Domove alebo v aktívnej jazde."
 }

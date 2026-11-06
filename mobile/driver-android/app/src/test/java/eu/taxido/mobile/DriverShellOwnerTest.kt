@@ -2,7 +2,6 @@ package eu.taxido.mobile
 
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.feature.driver.*
-import eu.taxido.mobile.feature.home.*
 import eu.taxido.mobile.feature.offers.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.emptyFlow
@@ -13,7 +12,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DriverShellOwnerTest {
     private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) =
-        DriverViewModel(repo, DriverCommands(store), object : ForegroundLocationSource {
+        DriverViewModel(repo, DriverCommands(store, Dispatchers.Main), object : ForegroundLocationSource {
             override fun events() = emptyFlow<LocationEvent>()
         }, DriverLocationTest.Clock())
     @Test fun repeatedPresenceInputProducesOneMutationAndKeepsConfirmedValueWhileWaiting() = runTest {
@@ -39,10 +38,25 @@ class DriverShellOwnerTest {
             m.foreground(true, false, false); runCurrent()
             for (target in DriverDestination.entries) {
                 m.section(target.section); runCurrent()
-                target.back()?.let { m.section(it.section); runCurrent() }
+                m.section(DriverDestination.HOME.section); runCurrent()
             }
             assertTrue(api.calls.all { it.method == "GET" })
             assertFalse(m.location.state.value.consent)
+            m.foreground(false, false, false)
+        } finally { Dispatchers.resetMain() }
+    }
+    @Test fun onlineWithoutAssignedVehicleNeverSendsPresenceMutation() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = DriverFixtures.repository()
+            api.profile = api.profile.replace("\"online\":true", "\"online\":false")
+            api.onRequest = { if (it.path.endsWith("/active-vehicle")) throw eu.taxido.mobile.core.network.AuthException(eu.taxido.mobile.core.network.Failure.NOT_FOUND) }
+            val m = model(repo)
+            m.foreground(true, false, false); runCurrent()
+            assertTrue(m.state.value.fresh)
+            assertFalse(m.state.value.profile!!.online)
+            m.presence(true); runCurrent()
+            assertTrue(api.calls.none { it.method == "PATCH" })
             m.foreground(false, false, false)
         } finally { Dispatchers.resetMain() }
     }

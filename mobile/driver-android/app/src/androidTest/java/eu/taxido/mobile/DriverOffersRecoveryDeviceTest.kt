@@ -22,27 +22,30 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
     @Test fun prepareLostDecision() = runBlocking<Unit> {
         val operation = operation(); val c = fixture()
         privacy.stage = "drv02a-prepare-${operation.name}"
-        login(c); click("Dostupnosť"); click("Prejsť ONLINE"); waitText("Serverová dostupnosť: ONLINE")
+        login(c); online()
         consent(); control(c, "/assert-location")
+        click("Ponuky jázd")
         val booking = control(c, "/book").getString("bookingId")
         val offer = control(c, "/offer").getString("offerId")
         if (operation == DriverOperation.DECLINE) control(c, "/enable-next")
         control(c, if (operation == DriverOperation.ACCEPT) "/lose-accept" else "/lose-decline")
-        click("Ponuky jázd"); openOffer(offer)
-        click(if (operation == DriverOperation.ACCEPT) "Prijať túto ponuku" else "Odmietnuť túto ponuku")
-        click(if (operation == DriverOperation.ACCEPT) "Áno, prijať ponuku" else "Áno, odmietnuť ponuku")
-        waitText("Výsledok príkazu nie je potvrdený")
+        openOffer(offer)
+        click(if (operation == DriverOperation.ACCEPT) "Prijať jazdu" else "Odmietnuť")
+        click("Potvrdiť")
+        waitText("Overiť pôvodný príkaz")
         val pending = requireNotNull(pendingStore().load())
         assertEquals(operation, pending.operation); assertEquals(offer, pending.offerId.toString())
         assertEquals(booking, pending.bookingId.toString())
-        absent("Server potvrdil ASSIGNED"); absent("Server potvrdil DECLINED")
+        absent("Na ceste k zákazníkovi"); absent("Server potvrdil odmietnutie ponuky $offer.")
         // The original next-driver gate requires B's OFFERED state within its unchanged 20-second window.
         // Assert it before spending time replacing processes; A's committed DECLINED remains reconcilable afterwards.
         privacy.stage = "drv02a-prepare-${operation.name}-sql"
         val declineSqlVerified = operation == DriverOperation.DECLINE && control(c, "/assert-decline").getBoolean("verified")
-        File(context.noBackupFilesDir, "drv02a-offer-recovery.json").writeText(JSONObject(mapOf(
-            "operation" to operation.name, "offerId" to offer, "bookingId" to booking,
-            "declineSqlVerified" to declineSqlVerified)).toString())
+        if (operation == DriverOperation.ACCEPT) control(c, "/assert-accepted")
+        saveProcessContext("drv02a-offer-recovery.json", pending)
+        val saved = JSONObject(File(context.noBackupFilesDir, "drv02a-offer-recovery.json").readText())
+        saved.put("declineSqlVerified", declineSqlVerified)
+        File(context.noBackupFilesDir, "drv02a-offer-recovery.json").writeText(saved.toString())
     }
 
     @Test fun verifyOriginalReceiptAfterHostProcessDeath() = runBlocking<Unit> {
@@ -53,21 +56,38 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "drv02a-recover-${operation.name}-login"
         login(c)
         privacy.stage = "drv02a-recover-${operation.name}-offers"
-        click("Ponuky jázd"); waitText("Výsledok príkazu nie je potvrdený")
+        verifyProcessContext("drv02a-offer-recovery.json")
+        recovery()
         // Release reads only after this Activity's owner is mounted, so an earlier owner cannot consume the receipt.
-        control(c, "/recover"); click("Obnoviť údaje")
+        control(c, "/recover"); click("Overiť výsledok")
         privacy.stage = "drv02a-recover-${operation.name}-receipt"
-        val receipt = if (operation == DriverOperation.ACCEPT) "Server potvrdil ASSIGNED" else "Server potvrdil DECLINED"
-        waitText(receipt)
-        waitText("Referencia ponuky: ${original.getString("offerId")}")
+        val receipt = if (operation == DriverOperation.ACCEPT) "Server potvrdil prijatie ponuky ${original.getString("offerId")}. Jazda: ${original.getString("bookingId")}." else "Server potvrdil odmietnutie ponuky ${original.getString("offerId")}."
+        if (operation == DriverOperation.ACCEPT) {
+            // Authoritative ACCEPT activates the ride automatically; the original references remain server-correlated.
+            current(original.getString("bookingId"), "ASSIGNED")
+            val owned = JSONObject(auth.request("GET", "/api/v1/drivers/me/offers/${original.getString("offerId")}"))
+            assertEquals("ACCEPTED", owned.getString("status"))
+            assertEquals(original.getString("bookingId"), owned.getString("bookingId"))
+            assertEquals(original.getString("vehicleId"), owned.getString("vehicleId"))
+            control(c, "/assert-accepted")
+        } else waitText(receipt)
         privacy.stage = "drv02a-recover-${operation.name}-storage"
         assertNull(pendingStore().load())
         privacy.stage = "drv02a-recover-${operation.name}-next-action"
         if (operation == DriverOperation.ACCEPT) {
-            click("Zobraziť aktívnu jazdu"); current(original.getString("bookingId"), "ASSIGNED")
-        } else assertTrue(original.getBoolean("declineSqlVerified"))
+            current(original.getString("bookingId"), "ASSIGNED")
+        } else {
+            assertTrue(original.getBoolean("declineSqlVerified"))
+            val owned = JSONObject(auth.request("GET", "/api/v1/drivers/me/offers/${original.getString("offerId")}"))
+            assertEquals("DECLINED", owned.getString("status"))
+            assertEquals(original.getString("bookingId"), owned.getString("bookingId"))
+            assertEquals(original.getString("vehicleId"), owned.getString("vehicleId"))
+            click("Späť"); waitText("Ste online")
+            compose.onNodeWithText("Prejsť offline").assertIsEnabled()
+        }
         File(context.noBackupFilesDir, "drv02a-recovery-result.json").writeText(JSONObject(mapOf(
             "status" to "PASS", "operation" to operation.name, "originalReceipt" to true,
-            "activeRideOpened" to (operation == DriverOperation.ACCEPT))).toString())
+            "activeRideOpened" to (operation == DriverOperation.ACCEPT), "identityCorrelated" to true,
+            "inspectorPid" to android.os.Process.myPid())).toString())
     }
 }

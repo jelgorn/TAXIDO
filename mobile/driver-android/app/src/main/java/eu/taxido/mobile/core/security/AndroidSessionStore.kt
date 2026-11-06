@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -21,13 +23,23 @@ class AndroidSecretKeyProvider(private val alias: String = "taxido.refresh.v1") 
                 .setRandomizedEncryptionRequired(true).build())
         }.generateKey()
     }
-    override fun delete() { store().deleteEntry(alias) }
+    override fun delete() {
+        val keyStore = store()
+        keyStore.deleteEntry(alias)
+        check(!keyStore.containsAlias(alias))
+    }
 }
 
 class AndroidAtomicBlob(private val file: File) : AtomicBlob {
     private val atomic = AtomicFile(file)
+    // Callers serialize this file. An inaccessible path or retained atomic backup is not absence.
+    private fun absent() = listOf(file, File(file.path + ".bak"), File(file.path + ".new"))
+        .all { Files.notExists(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
     override fun read(): ByteArray? {
-        val stream = try { atomic.openRead() } catch (_: FileNotFoundException) { return null }
+        val stream = try { atomic.openRead() } catch (error: FileNotFoundException) {
+            if (absent()) return null
+            throw error
+        }
         return stream.use {
             require(it.channel.size() <= 4096)
             it.readBytes()
@@ -45,7 +57,7 @@ class AndroidAtomicBlob(private val file: File) : AtomicBlob {
     }
     override fun delete() {
         atomic.delete()
-        check(!file.exists() && !File(file.path + ".bak").exists() && !File(file.path + ".new").exists())
+        check(absent())
     }
 }
 

@@ -12,6 +12,17 @@ import org.junit.Test
 
 class NavigationRecoveryPresentationTest {
     private val f = DriverFixtures
+    @Test fun nonCommitAndUnknownNeverPresentAnOlderAcceptanceAsTheRecoveredResult() {
+        val old = AcceptanceView(f.booking, f.offer, "ASSIGNED", f.driver, f.vehicle, f.time)
+        val resolved = DriverState(accepted = old, decisionOutcome = DecisionOutcome.CONFIRMED_NOT_COMMITTED)
+        assertEquals(RecoveryPresentation.NOT_COMMITTED, resolved.recoveryPresentation(f.account))
+        assertEquals(RecoveryPresentation.PENDING, resolved.copy(pending = f.intent(),
+            decisionOutcome = DecisionOutcome.UNKNOWN).recoveryPresentation(f.account))
+        assertEquals(RecoveryPresentation.PROTOCOL_FAILURE, resolved.copy(pending = f.intent(), failure = Failure.PROTOCOL,
+            decisionOutcome = DecisionOutcome.INCONSISTENT).recoveryPresentation(f.account))
+        assertEquals(RecoveryPresentation.CONFIRMED_RESULT, DriverState(
+            decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED).recoveryPresentation(f.account))
+    }
     @Test fun everyNavigationStatusHasDistinctHonestPresentationAndOnlyIdleStatesCanStart() {
         assertEquals(NavigationStatus.entries.size, NavigationStatus.entries.map { navigationPresentation(it).title }.toSet().size)
         for (status in NavigationStatus.entries) {

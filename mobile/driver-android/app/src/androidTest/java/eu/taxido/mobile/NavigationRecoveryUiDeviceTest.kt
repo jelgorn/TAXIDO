@@ -13,9 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.core.navigation.*
 import eu.taxido.mobile.core.network.Failure
-import eu.taxido.mobile.core.ui.design.*
+import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
-import eu.taxido.mobile.feature.home.*
 import eu.taxido.mobile.feature.navigation.*
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.recovery.*
@@ -34,6 +33,35 @@ class NavigationRecoveryUiDeviceTest {
     private val b = UUID.fromString("23e4567e-e89b-12d3-a456-426614174001")
     private val time = Instant.parse("2026-10-30T12:00:00Z")
     private val profile = DriverView(a, a, Approval.APPROVED, false, time, time, time)
+    @Test fun inconsistentWarningRemainsAfterTheTransientFailureIsCleared() {
+        var value by mutableStateOf(state(DriverOperation.ACCEPT).copy(
+            decisionOutcome = DecisionOutcome.INCONSISTENT, failure = Failure.PROTOCOL))
+        compose.setContent { TaxidoTheme { DriverRecoveryScreen(value, a, {}, {}) } }
+        compose.onNodeWithText(recoveryMessage(RecoveryPresentation.PROTOCOL_FAILURE)).reveal().assertIsDisplayed()
+        compose.runOnIdle { value = value.copy(failure = null, fresh = true) }
+        compose.onNodeWithText(recoveryMessage(RecoveryPresentation.PROTOCOL_FAILURE)).reveal().assertIsDisplayed()
+        compose.onNodeWithText(recoveryMessage(RecoveryPresentation.STILL_PENDING)).assertDoesNotExist()
+        compose.onNodeWithText("Server potvrdil prijatie ponuky", substring = true).assertDoesNotExist()
+        compose.runOnIdle { value = value.copy(pending = null, decisionOutcome = DecisionOutcome.CONFIRMED_NOT_COMMITTED) }
+        compose.onNodeWithText(recoveryMessage(RecoveryPresentation.NOT_COMMITTED)).reveal().assertIsDisplayed()
+        compose.onNodeWithText(recoveryMessage(RecoveryPresentation.PROTOCOL_FAILURE)).assertDoesNotExist()
+    }
+    @Test fun resolvedDecisionIsDistinctFromUnknownAndNeverShowsAnOlderReceipt() {
+        var value by mutableStateOf(DriverState(profile = profile,
+            accepted = AcceptanceView(a, b, "ASSIGNED", a, a, time), decisionOutcome = DecisionOutcome.CONFIRMED_NOT_COMMITTED))
+        compose.setContent { TaxidoTheme { Surface(Modifier.fillMaxSize()) {
+            DriverRecoveryScreen(value, a, {}, {})
+        } } }
+        compose.onNodeWithText("Serverový dôkaz vylúčil", substring = true).reveal().assertIsDisplayed()
+        compose.onNodeWithText("Server potvrdil prijatie ponuky", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
+        compose.runOnIdle { value = DriverState(profile = profile, decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED) }
+        compose.onNodeWithText("Pôvodné rozhodnutie je potvrdené historickým stavom ponuky.", substring = true)
+            .reveal().assertIsDisplayed()
+        compose.runOnIdle { value = state(DriverOperation.ACCEPT).copy(decisionOutcome = DecisionOutcome.UNKNOWN) }
+        compose.onNodeWithText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.").reveal().assertIsDisplayed()
+        compose.onNodeWithText("Pôvodné rozhodnutie je potvrdené", substring = true).assertDoesNotExist()
+    }
     private fun intent(op: DriverOperation = DriverOperation.COMPLETE) = PendingCommand(a, a, op, time,
         offerId = a.takeIf { op == DriverOperation.ACCEPT || op == DriverOperation.DECLINE },
         bookingId = a.takeUnless { op == DriverOperation.PRESENCE }, vehicleId = a.takeUnless { op == DriverOperation.PRESENCE },
@@ -44,6 +72,7 @@ class NavigationRecoveryUiDeviceTest {
         a, 1, 1, a, a, a)
     private fun capture(name: String, dialog: Boolean = false) {
         compose.waitForIdle()
+        if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
         val c = InstrumentationRegistry.getInstrumentation().targetContext
         val m = c.resources.displayMetrics
         File(c.noBackupFilesDir, "drv02c-${m.widthPixels}x${m.heightPixels}-$name.png").outputStream().use {
@@ -57,15 +86,15 @@ class NavigationRecoveryUiDeviceTest {
         var dark by mutableStateOf(false); var font by mutableFloatStateOf(1f)
         var starts = 0; var stops = 0; var advances = 0; var mutes = 0
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
-            TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) {
+            TaxidoTheme { Surface(Modifier.fillMaxSize()) {
                 DriverNavigationScreen(nav, phase, true, { starts++ }, { stops++ }, { advances++ }, { mutes++ }) {
-                    Surface(it, color = LocalTaxidoColors.current.surfaceAlt) {
+                    Surface(it, color = DriverStyle.raised) {
                         Text("TEST · FAKE ENGINE VIEWPORT\nBez živej mapy, GPS a Google pokynov.", Modifier.padding(16.dp))
                     }
                 }
             } }
         } }
-        for (theme in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+        for (theme in listOf(true)) for (scale in listOf(1f, 2f)) {
             val label = "${if (theme) "dark" else "light"}-${(scale * 100).toInt()}"
             for (status in NavigationStatus.entries) {
                 compose.runOnIdle {
@@ -100,13 +129,13 @@ class NavigationRecoveryUiDeviceTest {
                 }
             }
         }
-        assertEquals(0, starts); assertEquals(0, stops); assertEquals(4, advances); assertEquals(4, mutes)
+        assertEquals(0, starts); assertEquals(0, stops); assertEquals(2, advances); assertEquals(2, mutes)
     }
     @Test fun recoveryMatrixDoesNotExposeForeignOrCorruptIntentAndKeepsAllActionsReachable() {
         var s by mutableStateOf(state()); var dark by mutableStateOf(false); var font by mutableFloatStateOf(1f)
         var account by mutableStateOf(a); var reads = 0; var retries = 0
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
-            TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) { DriverRecoveryScreen(s, account, { reads++ }, { retries++ }) } }
+            TaxidoTheme { Surface(Modifier.fillMaxSize()) { DriverRecoveryScreen(s, account, { reads++ }, { retries++ }) } }
         } }
         val scenes = listOf("pending-accept" to state(DriverOperation.ACCEPT), "pending-complete-a" to state(),
             "still-pending" to state().copy(fresh = true), "verifying" to state().copy(busy = true),
@@ -115,7 +144,7 @@ class NavigationRecoveryUiDeviceTest {
             "auth" to state().copy(failure = Failure.UNAUTHORIZED),
             "confirmed" to DriverState(completion = CompletionView(a, "COMPLETED", time, time, time, a, a, true)),
             "empty" to DriverState())
-        for (theme in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+        for (theme in listOf(true)) for (scale in listOf(1f, 2f)) {
             val label = "${if (theme) "dark" else "light"}-${(scale * 100).toInt()}"
             for ((name, value) in scenes) {
                 compose.runOnIdle { dark = theme; font = scale; account = a; s = value }
@@ -141,7 +170,7 @@ class NavigationRecoveryUiDeviceTest {
     }
     @Test fun allSixRetriesRequireOriginalIdentityConfirmationAndBackNeverSubmits() {
         var s by mutableStateOf(state()); var retries = 0; var reads = 0
-        compose.setContent { TaxidoDesignTheme { Surface(Modifier.fillMaxSize()) {
+        compose.setContent { TaxidoTheme { Surface(Modifier.fillMaxSize()) {
             DriverRecoveryScreen(s, a, { reads++ }, { retries++ })
         } } }
         for (operation in DriverOperation.entries) {
@@ -166,26 +195,11 @@ class NavigationRecoveryUiDeviceTest {
         assertEquals(1, retries)
         assertEquals(b, s.pending!!.bookingId)
     }
-    @Test fun shellRecoveryBackAndRecompositionNeverSubmitAndPreservePendingA() {
-        var destination by mutableStateOf(DriverDestination.RECOVERY)
-        var renders by mutableIntStateOf(0); var commands = 0; var backs = 0
-        val s = state().copy(active = ActiveBooking(b, "ASSIGNED", null, null, a, a))
-        compose.setContent { TaxidoDesignTheme {
-            DriverAppShell(destination, s, { destination = it }, { backs++; destination = DriverDestination.HOME },
-                home = { Text("Domov test $renders") }, profile = {}, operations = {}, legacy = {}, recovery = {
-                    DriverRecoveryScreen(s.copy(refreshing = renders % 2 == 0), a, { commands++ }, { commands++ })
-                })
-        } }
-        repeat(10) { compose.runOnIdle { renders++ } }
-        androidx.test.espresso.Espresso.pressBack()
-        compose.onNodeWithText("Domov test 10").assertExists()
-        assertEquals(1, backs); assertEquals(0, commands); assertEquals(a, s.pending!!.bookingId); assertEquals(b, s.active!!.bookingId)
-    }
     @Test fun retryConfirmationUsesRealSystemFontAndAllContentAndControlsScrollTogether() {
         var dark by mutableStateOf(false)
-        compose.setContent { TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) { DriverRecoveryScreen(state(), a, {}, {}) } } }
+        compose.setContent { TaxidoTheme { Surface(Modifier.fillMaxSize()) { DriverRecoveryScreen(state(), a, {}, {}) } } }
         val scale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
-        for (theme in listOf(false, true)) {
+        for (theme in listOf(true)) {
             compose.runOnIdle { dark = theme }
             compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick()
             val label = "${if (theme) "dark" else "light"}-${(scale * 100).toInt()}-retry-confirmation"

@@ -34,7 +34,8 @@ class TaxidoApplication : Application() {
             rideTrackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, pipeline = locationPipeline).also { currentShift = it }
     }
     val driverCommands by lazy { DriverCommands(EncryptedCommandStore(
-        AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))) }
+        AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")),
+        Dispatchers.IO) }
     override fun onCreate() {
         super.onCreate()
         // Empty/invalid local configuration shows a setup screen, never a production fallback.

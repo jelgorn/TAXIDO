@@ -1,367 +1,196 @@
 package eu.taxido.mobile.feature.driver
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
-import androidx.lifecycle.*
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import eu.taxido.mobile.core.auth.AuthRepository
-import eu.taxido.mobile.core.location.*
-import eu.taxido.mobile.core.model.Identity
-import eu.taxido.mobile.core.network.Failure
-import eu.taxido.mobile.feature.offers.*
-import eu.taxido.mobile.feature.ride.ActiveRideScreen
-import eu.taxido.mobile.feature.ride.RideSharingPanel
-import eu.taxido.mobile.feature.ride.canPrepareRide
-import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.navigation.google.*
-import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
-import eu.taxido.mobile.feature.recovery.DriverRecoveryScreen
-import eu.taxido.mobile.BuildConfig
-import eu.taxido.mobile.feature.home.*
-import eu.taxido.mobile.core.ui.design.*
-import androidx.compose.foundation.layout.*
-import java.time.Duration
-import java.time.Instant
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.*
+import eu.taxido.mobile.core.ui.*
+import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.account.DriverAccountScreen
+import eu.taxido.mobile.feature.vehicle.VehicleSummaryRow
 
 @Composable
-fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands,
-    navigationEngine: DriverNavigationEngine? = null, onLogout: () -> Unit = {}, onRevalidate: () -> Unit = {},
-    navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
-    val activityContext = LocalContext.current
-    val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
-        .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
-    val context = activityContext.applicationContext
-    val push = (context as? eu.taxido.mobile.app.TaxidoApplication)?.push
-    val navigationScope = rememberCoroutineScope()
-    val navigation = remember(activity, epoch) { activity?.let { host ->
-        DriverNavigationOwner(navigationEngine ?: GoogleDriverNavigationEngine(host, BuildConfig.NAVIGATION_API_KEY.isNotBlank()), navigationScope,
-            { plan -> plan.accountId == identity.accountId && plan.epoch == epoch && auth.state.value.let {
-                it.epoch == epoch && it.identity == identity && it.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED } },
-            { android.os.SystemClock.elapsedRealtime() }, {
-                when {
-                    context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED -> NavigationStatus.LOCATION_UNAVAILABLE
-                    (context.getSystemService(android.location.LocationManager::class.java)).isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) != true -> NavigationStatus.LOCATION_UNAVAILABLE
-                    else -> null
-                }
-            })
-    } }
-    DisposableEffect(navigation) { onDispose { navigation?.stop() } }
-    var navigationOpen by remember(epoch) { mutableStateOf(false) }
-    var destination by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
-    // This store belongs to key(epoch), not the Activity's unkeyed global ViewModelStore.
-    val store = remember { ViewModelStore() }
-    val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = store } }
-    val model: DriverViewModel = viewModel(viewModelStoreOwner = owner, factory = object : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            val repository = DriverRepository(auth, identity, epoch)
-            return DriverViewModel(repository, commands, AndroidLocationSource(context), AndroidLocationClock(),
-                shift = (context as? eu.taxido.mobile.app.TaxidoApplication)?.driverShift(repository), navigation = navigation) as T
-        }
-    })
-    DisposableEffect(store) { onDispose { store.clear() } }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-    fun permissions(): Pair<Boolean, Boolean> {
-        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        return (fine || coarse) to (coarse && !fine)
+fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
+    map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m.background(DriverStyle.background)) },
+    auxiliary: @Composable (() -> Unit)? = null) {
+    var drawer by remember { mutableStateOf(false) }
+    var expanded by remember(ui.page) { mutableStateOf(false) }
+    var localDialog by remember(ui.page) { mutableStateOf("") }
+    var backNotice by remember(ui.page) { mutableStateOf("") }
+    val notice = ui.snackbar.ifEmpty { backNotice }
+    var measuredSheet by remember { mutableIntStateOf(0) }
+    val account = ui.page in setOf(DriverPage.PROFILE, DriverPage.VEHICLE, DriverPage.EARNINGS, DriverPage.HISTORY)
+    val home = ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE)
+    LaunchedEffect(ui.page) { drawer = false }
+    BackHandler(drawer || localDialog.isNotEmpty() || expanded || account || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED)) {
+        when { drawer -> drawer = false; localDialog.isNotEmpty() -> localDialog = ""; expanded -> expanded = false; account || ui.page==DriverPage.COMPLETED -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice="Jazda pokračuje"; else -> Unit }
     }
-    var permissionState by remember { mutableStateOf(permissions()) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        permissionState = permissions()
-        val (granted, approximate) = permissionState; model.permission(granted, approximate)
-    }
-    DisposableEffect(model, lifecycle) {
-        fun update(visible: Boolean) { permissionState = permissions(); val (granted, approximate) = permissionState; model.foreground(visible, granted, approximate) }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) update(true)
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) update(false)
-        }
-        lifecycle.addObserver(observer)
-        update(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        onDispose { lifecycle.removeObserver(observer); update(false) }
-    }
-    val state by model.state.collectAsStateWithLifecycle()
-    if (push != null) {
-        val tap by push.tap.collectAsStateWithLifecycle()
-        val signal by push.foregroundSignal.collectAsStateWithLifecycle()
-        LaunchedEffect(tap, lifecycleState, state.busy, state.pending) {
-            val target = tap
-            if (target != null && !state.busy && state.pending == null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                auth.revalidate()
-                if (auth.state.value.epoch == epoch && auth.state.value.identity == identity &&
-                    auth.state.value.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED) {
-                    // Revalidation suspends; recovery may have surfaced a pending command in the meantime.
-                    val current = model.state.value
-                    if (!current.busy && current.pending == null) {
-                        destination = DriverDestination.OFFERS
-                        model.section(DriverSection.OFFERS)
-                        model.selectOffer(target.offerId)
-                        push.consumed(target)
-                    }
-                } else push.consumed(target)
+    BoxWithConstraints(modifier.fillMaxSize().background(DriverStyle.background).semantics { testTagsAsResourceId = true }.testTag("driver-screen")) {
+        val landscape = maxWidth > maxHeight
+        val short = maxHeight < 640.dp
+        if (!account && ui.page != DriverPage.SESSION) map(Modifier.fillMaxSize(), if(landscape) 0 else measuredSheet, if(landscape) with(LocalDensity.current) { 316.dp.roundToPx() } else 0)
+        if (ui.page == DriverPage.OFFER) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 2f/15f)))
+        if (account) DriverAccountScreen(ui, actions)
+        else if (ui.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
+            DriverBrand(28)
+            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                Column(Modifier.fillMaxWidth()) { DriverHeading("Prihlásenie vypršalo",24,heavy=true); Spacer(Modifier.height(24.dp)); DriverButton("Prihlásiť sa", actions.back) }
             }
         }
-        LaunchedEffect(signal) {
-            if (signal != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { auth.revalidate(); model.refresh() }
+        else {
+            if (ui.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
+                Row(Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                    .then(if (landscape) Modifier.width(288.dp) else Modifier.fillMaxWidth())
+                    .heightIn(min = 80.dp).background(DriverStyle.surface, RoundedCornerShape(12.dp)).border(1.dp, DriverStyle.border, RoundedCornerShape(12.dp))
+                    .clickable(onClick = actions.navigation).padding(16.dp, 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DriverIcon(if (ui.page == DriverPage.ARRIVED) "pin" else if (ui.page == DriverPage.ACTIVE) "turn" else "arrow", if (ui.page == DriverPage.ARRIVED) 28 else 36)
+                    Column { DriverText(if (ui.page == DriverPage.ARRIVED) "Čakáte na zákazníka" else ui.instruction ?: "Trasa nie je dostupná", 20, true, height = 1.2f)
+                        DriverText(if (ui.page == DriverPage.ARRIVED) "Miesto vyzdvihnutia" else ui.instructionDetail ?: "Pokyny sa načítavajú", 14, color = DriverStyle.muted) }
+                }
+            }
+            if (home) DriverIconButton("menu", "Otvoriť menu", { drawer = true },
+                Modifier.align(Alignment.TopStart).padding(top = 16.dp, start = 16.dp).background(Color(0xFF25262D), RoundedCornerShape(12.dp)).border(1.dp, DriverStyle.border, RoundedCornerShape(12.dp)), enabled = ui.busy.isEmpty())
+            if (landscape && ui.page != DriverPage.OFFER) actions.recenter?.let {
+                DriverIconButton("target", "Vycentrovať mapu na vozidlo", it,
+                    Modifier.align(Alignment.TopStart).offset(x=(maxWidth-380.dp).coerceAtLeast(16.dp),y=108.dp),filled=true)
+            }
+            Column(Modifier.align(if (landscape) Alignment.TopEnd else Alignment.BottomCenter)
+                .then(if (landscape) Modifier.width(316.dp).fillMaxHeight().padding(top = 12.dp) else Modifier.fillMaxWidth().heightIn(max = (maxHeight - 124.dp).coerceAtLeast(200.dp)))
+                .onSizeChanged { measuredSheet = it.height }) {
+                if (!landscape && (notice.isNotEmpty() || ui.page != DriverPage.OFFER && actions.recenter != null)) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
+                    if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
+                    actions.recenter?.let { DriverIconButton("target", "Vycentrovať mapu na vozidlo", it, filled = true) }
+                }
+                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { localDialog = "call" }, auxiliary,landscape,short)
+            }
         }
+        if (drawer && home) DriverDrawer(ui, { drawer = false }, actions)
+        val dialog = ui.confirmation ?: localDialog.takeIf { it.isNotEmpty() }
+        if (dialog != null) DriverDialog(if (dialog == "call") "Zavolať zákazníkovi" else dialog,
+            if (dialog == "Dokončiť jazdu?") "Potvrďte, že zákazník vystúpil na cieľovom mieste."
+            else if (dialog == "call") "Kontakt je dostupný až po pridelení jazdy." else "Potvrďte vykonanie úkonu.",
+            if (dialog == "call") "Rozumiem" else if (dialog == "Dokončiť jazdu?") "Potvrdiť dokončenie" else "Potvrdiť",
+            { if (dialog == "call") { actions.call(); localDialog = "" } else actions.confirm() },
+            { actions.cancel(); localDialog = "" }, ui.busy)
     }
-    val location by model.location.state.collectAsStateWithLifecycle()
-    val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
-    val rideTracking = model.shift?.location?.rideState?.collectAsStateWithLifecycle()?.value ?: RideTrackingState()
-    var rideStarting by remember(epoch) { mutableStateOf(false) }
-    val pushStatus = push?.state?.collectAsStateWithLifecycle()?.value
-    fun navigate(target: DriverDestination) {
-        if (model.state.value.busy) return
-        destination = target
-        model.section(target.section)
-    }
-    fun back() {
-        val current = model.state.value
-        if (current.busy) return
-        val target = destination.back(current.selectedId != null) ?: return
-        if (target == DriverDestination.OFFERS) model.selectOffer(null) else navigate(target)
-    }
-    val requestPermission = {
-        launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-    }
-    val startShift = {
-        if (!permissions().first) requestPermission()
-        else if (activity != null) model.shift?.let { DriverLocationService.start(activity, it) }
-        Unit
-    }
-    @Composable fun legacy() {
-        DriverScreen(state, location, { section -> navigate(when (section) {
-            DriverSection.ACTIVE -> DriverDestination.ACTIVE_RIDE
-            DriverSection.OFFERS -> DriverDestination.OFFERS
-            DriverSection.VEHICLE -> DriverDestination.VEHICLE
-            DriverSection.LOCATION, DriverSection.PRESENCE -> DriverDestination.OPERATIONS
-            else -> DriverDestination.PROFILE
-        }) }, model::refresh, model::presence, { enabled ->
-            model.shareLocation(enabled)
-            if (enabled && !permissions().first) requestPermission()
-        }, model::selectOffer, model::page, model::prepare, model::confirm, model::cancelDecision,
-            model::prepareRide, model::confirmRide, model::cancelRideDecision, { navigationOpen = true }, showNavigation = false, onRecovery = { navigate(DriverDestination.RECOVERY) })
-    }
-    DriverAppShell(destination, state, ::navigate, ::back, home = {
-        DriverHomeScreen(state, location, service, permissionState.first, permissionState.second,
-            BuildConfig.NAVIGATION_API_KEY.isNotBlank(), pushStatus, model::presence, ::navigate, model::refresh,
-            startShift, { model.shift?.stop() }, model.shift != null && activity != null)
-    }, profile = {
-        DriverReadinessPanel(state) { navigate(DriverDestination.VEHICLE) }
-        TaxidoButton("Vozidlo", { navigate(DriverDestination.VEHICLE) }, variant = TaxidoButtonVariant.SECONDARY)
-        if (destination == DriverDestination.VEHICLE) {
-            state.vehicle?.let { Text("Kategória: ${it.category} · Miest: ${it.passengerCapacity}") }
-            if (state.vehicle == null) Text("Nemáte potvrdené aktívne vozidlo.")
+}
+
+@Composable
+private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boolean, expand: () -> Unit, call: () -> Unit,
+    auxiliary: @Composable (() -> Unit)?, landscape: Boolean, short: Boolean) {
+    val horizontal = if(landscape) 16.dp else 20.dp
+    val shape = RoundedCornerShape(topStart = if(landscape) 16.dp else 20.dp, topEnd = if(landscape) 0.dp else 20.dp)
+    val offer = ui.page == DriverPage.OFFER
+    val entrance = remember(ui.page) { androidx.compose.animation.core.Animatable(if(offer) 0f else 1f) }
+    LaunchedEffect(ui.page) { if(offer) entrance.animateTo(1f, androidx.compose.animation.core.tween(180, easing=androidx.compose.animation.core.CubicBezierEasing(0f,0f,.58f,1f))) }
+    Column(Modifier.fillMaxWidth().graphicsLayer { if(offer) { translationY=(1f-entrance.value)*24.dp.toPx();alpha=.5f+.5f*entrance.value } }.clip(shape)
+        .background(DriverStyle.surface).border(androidx.compose.foundation.BorderStroke(1.dp, if (offer) Color(0xFF57515F) else Color(0xFF42434C)), shape)) {
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.padding(top = 9.dp).size(30.dp, 3.dp).background(Color(0xFF5B5B65), RoundedCornerShape(3.dp)))
         }
-        Text("Session overená serverom. Podrobnosti sú dostupné v prevádzkovom detaile.")
-        TaxidoButton("Overiť session", onRevalidate, variant = TaxidoButtonVariant.SECONDARY)
-        TaxidoButton("Prevádzkové detaily", { navigate(DriverDestination.OPERATIONS) }, variant = TaxidoButtonVariant.TEXT)
-        TaxidoButton("Odhlásiť sa", onLogout, variant = TaxidoButtonVariant.TEXT)
-    }, operations = {
-        DriverPresenceControl(state, model::presence)
-        DriverShiftPanel(state, location, service, permissionState.first, permissionState.second,
-            model.shift != null && activity != null, startShift, { model.shift?.stop() })
-        if (push != null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
-        var diagnostics by remember { mutableStateOf(false) }
-        TaxidoButton(if (diagnostics) "Skryť diagnostiku" else "Rozšírená diagnostika", { diagnostics = !diagnostics }, variant = TaxidoButtonVariant.TEXT)
-        if (diagnostics) legacy()
-    }, legacy = { legacy() }, offers = {
-        DriverOffersScreen(state, model::refresh, model::selectOffer, model::page, model::prepare,
-            model::confirm, model::cancelDecision, { navigate(DriverDestination.RECOVERY) },
-            { navigate(DriverDestination.ACTIVE_RIDE) })
-    }, activeRide = {
-        ActiveRideScreen(state, model::prepareRide, model::confirmRide, model::cancelRideDecision,
-            { navigationOpen = true }, model::refresh, { navigate(DriverDestination.RECOVERY) }, sharingContent = {
-                if (BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED && activity != null && model.shift != null) {
-                    RideSharingPanel(state, service, rideTracking, rideStarting, permissionState.first, {
-                        val booking = model.state.value.ride?.bookingId
-                        if (!permissions().first) requestPermission()
-                        else if (!rideStarting && booking != null && model.state.value.canPrepareRide()) {
-                            rideStarting = true
-                            navigationScope.launch {
-                                try { DriverLocationService.startRide(activity, requireNotNull(model.shift), booking) }
-                                finally { rideStarting = false }
-                            }
+        if (ui.feedback.isNotEmpty()) Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) { DriverFeedback(ui.feedback,ui.feedbackMessage) }
+        if (offer) IncomingOfferContent(ui, a)
+        else {
+            Column(Modifier.weight(1f, false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = horizontal)) {
+                when (ui.page) {
+                    DriverPage.OFFLINE, DriverPage.ONLINE -> {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            DriverHeading(if (ui.page == DriverPage.ONLINE) "Ste online" else "Ste offline", heavy = true)
+                            Box(Modifier.size(10.dp).background(if (ui.page == DriverPage.ONLINE) Color(0xFF9BCEB1) else Color(0xFF90949F), RoundedCornerShape(10.dp)))
                         }
-                    }, { model.shift.stop() })
+                        Spacer(Modifier.height(4.dp)); DriverText(if (ui.page == DriverPage.ONLINE) "Čakáte na nové ponuky jázd." else "Momentálne neprijímate ponuky jázd.", 15)
+                        Spacer(Modifier.height(12.dp)); VehicleSummaryRow(ui.vehicle)
+                        a.offers?.let { DriverTextButton("Ponuky jázd", it) }
+                        if (ui.inlineError.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            DriverText(ui.inlineError, 14, color = DriverStyle.muted, modifier = Modifier.weight(1f)); DriverTextButton(if (ui.inlineError.contains("Poloha")) "Zapnúť polohu" else "Môj profil", { if(ui.inlineError.contains("Poloha")) a.gps() else a.navigate(DriverPage.PROFILE) }, color = DriverStyle.accent, size = 14)
+                        }
+                    }
+                    DriverPage.COMPLETED -> {
+                        Box(Modifier.size(40.dp).background(Color(0xFF2A4035), RoundedCornerShape(40.dp)), contentAlignment = Alignment.Center) { DriverIcon("check", 24, Color(0xFF9BCEB1)) }
+                        Spacer(Modifier.height(12.dp)); DriverHeading("Jazda dokončená", heavy = true); Spacer(Modifier.height(6.dp)); DriverText("Jazda bola úspešne ukončená.", 15)
+                        Spacer(Modifier.height(16.dp)); RouteStopRow("Vyzdvihnutie", ui.pickup,compact=true); Spacer(Modifier.height(12.dp)); RouteStopRow("Cieľ", ui.destination, true,compact=true)
+                        Spacer(Modifier.height(16.dp)); HorizontalDivider(color=DriverStyle.border); Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { DriverText(ui.category, 14, color = DriverStyle.muted); DriverText("Dokončené o ${ui.completedAt}", 14, color = DriverStyle.muted) }
+                    }
+                    DriverPage.CANCELLED -> { Spacer(Modifier.height(8.dp)); DriverHeading("Jazda bola zrušená",heavy=true); Spacer(Modifier.height(8.dp)); DriverText("Zákazník zrušil objednávku.", 15,height=1.5f); Spacer(Modifier.height(12.dp)) }
+                    else -> {
+                        Row(Modifier.fillMaxWidth().heightIn(min=28.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            DriverHeading(when (ui.page) { DriverPage.PICKUP -> "Na ceste k zákazníkovi"; DriverPage.ARRIVED -> "Ste na mieste"; else -> "Prebieha jazda" }, 21, Modifier.weight(1f), heavy = true)
+                            if (ui.page == DriverPage.ACTIVE) RideDetailsButton(expanded,expand)
+                        }
+                        if (ui.page == DriverPage.ARRIVED) { Spacer(Modifier.height(6.dp)); DriverText("Počkajte, kým zákazník nastúpi.", 15) }
+                        Spacer(Modifier.height(12.dp)); RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Cieľ" else "Vyzdvihnutie", if (ui.page == DriverPage.ACTIVE) ui.destination else ui.pickup, ui.page == DriverPage.ACTIVE, compact = true)
+                        if (ui.eta != null && ui.page != DriverPage.ARRIVED) { Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DriverText(ui.eta.substringBefore(" · "),21,true,color = Color(0xFFB4D3C0),modifier = Modifier.alignByBaseline(),height = 1.3f)
+                            if(ui.eta.contains(" · ")) DriverText("· "+ui.eta.substringAfter(" · "),16,color = DriverStyle.muted,modifier = Modifier.alignByBaseline(),height = 1.3f)
+                        } }
+                        if (ui.page != DriverPage.ACTIVE) Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) { DriverText(ui.customer ?: "—", 16, true); DriverText("Zákazníčka", 13, color = DriverStyle.muted) }
+                            DriverIconButton("call", "Zavolať zákazníkovi", call, filled = true, enabled = ui.customer != null, size = 20)
+                            RideDetailsButton(expanded,expand)
+                        }
+                        if (expanded) {
+                            Spacer(Modifier.height(16.dp))
+                            RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) ui.pickup else ui.destination, ui.page != DriverPage.ACTIVE,compact=true)
+                            ui.viaStops.forEachIndexed { index, stop ->
+                                Spacer(Modifier.height(12.dp)); RouteStopRow("Medzizastávka ${index+1}",stop,compact=true)
+                            }
+                            if(ui.page==DriverPage.ACTIVE) Row(verticalAlignment=Alignment.CenterVertically) {
+                                DriverText("Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
+                                if(ui.customer!=null) DriverIconButton("call","Zavolať zákazníkovi",call,filled=true,size=20)
+                            }
+                            DriverText("Kategória: ${ui.category}",14)
+                        }
+                        if (ui.page == DriverPage.ARRIVED) { Spacer(Modifier.height(8.dp)); DriverText("Začnite jazdu po nastúpení zákazníka.", 13, color = DriverStyle.muted) }
+                    }
                 }
-            })
-    }, recovery = {
-        DriverRecoveryScreen(state, identity.accountId, model::reconcile, { original ->
-            if (model.state.value.pending == original) model.retryPending()
-        },
-            { navigate(DriverDestination.ACTIVE_RIDE) })
-    })
-    if (navigationOpen && navigation != null && activity != null) {
-        val navState by navigation.state.collectAsStateWithLifecycle()
-        fun closeNavigation() { navigation.stop(); navigationOpen = false }
-        androidx.compose.ui.window.Dialog(onDismissRequest = ::closeNavigation,
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize()) {
-                DriverNavigationScreen(navState, state.ride?.status, state.fresh && state.rideFresh && !state.busy && state.pending == null,
-                    model::navigate, ::closeNavigation, navigation::advanceWaypoint, navigation::mute) { modifier ->
-                    if (navigationViewport == null) GoogleNavigationViewport(activity, modifier) { navigation.stop(NavigationStatus.LOCATION_UNAVAILABLE) }
-                    else navigationViewport(modifier)
-                }
+                if (expanded && auxiliary != null) auxiliary()
+            }
+            Column(Modifier.fillMaxWidth().padding(start = horizontal, end = horizontal, top = if(short) 8.dp else 10.dp, bottom = if(short) 12.dp else 16.dp)) {
+                RetryAction(ui.feedback,a.retry,a.gps)
+                DriverButton(ui.busy.ifEmpty { when (ui.page) { DriverPage.OFFLINE -> "Prejsť online"; DriverPage.ONLINE -> "Prejsť offline"; DriverPage.PICKUP -> "Som na mieste"; DriverPage.ARRIVED -> "Začať jazdu"; DriverPage.ACTIVE -> "Dokončiť jazdu"; else -> "Späť na mapu" } },
+                    { when (ui.page) { DriverPage.OFFLINE, DriverPage.ONLINE -> a.presence(); DriverPage.PICKUP -> a.arrive(); DriverPage.ARRIVED -> a.start(); DriverPage.ACTIVE -> a.complete(); else -> a.back() } },
+                    enabled = ui.enabled, loading = ui.busy.isNotEmpty(), secondary = ui.page == DriverPage.ONLINE)
             }
         }
     }
 }
 
 @Composable
-fun DriverShiftControls(service: ShiftState, canStart: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
-    Text("Služba vodiča: ${service.status}", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    service.reason?.let { Text(it) }
-    Text("Začatím služby súhlasíte so zdieľaním polohy pre nové jazdy aj pri zamknutej obrazovke. Android zobrazí systémovú notifikáciu. Po prijatí jazdy sa služba skončí.")
-    Text("Bez povolených notifikácií môže Android zobrazovať službu iba v zozname aktívnych aplikácií. Ponukové upozornenia majú samostatné nastavenie.")
-    Button(onClick = onStart, enabled = !service.active && canStart) { Text("Začať službu a zdieľať polohu") }
-    Text("Po prvom povolení polohy počkajte na serverové overenie a zvoľte začatie služby znovu.")
-    if (service.active) Button(onClick = onStop) { Text("Ukončiť službu") }
-    Text("Ukončenie služby zastaví lokálny zber. Posledná prijatá poloha môže platiť do serverovej expirácie. Pre ukončenie dostupnosti použite aj Prejsť OFFLINE; výsledok musí potvrdiť server.")
-}
-
-@Composable
-private fun Heading(text: String) { Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
-
-@Composable
-fun DriverScreen(s: DriverState, location: LocationState, onSection: (DriverSection) -> Unit, onRefresh: () -> Unit,
-    onPresence: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onSelect: (java.util.UUID?) -> Unit, onPage: (Int) -> Unit,
-    onPrepare: (DriverOperation) -> Unit, onConfirm: () -> Unit, onCancel: () -> Unit,
-    onPrepareRide: (DriverOperation) -> Unit = {}, onConfirmRide: () -> Unit = {}, onCancelRide: () -> Unit = {},
-    onNavigation: () -> Unit = {}, showNavigation: Boolean = true, onRecovery: () -> Unit = {}) {
-    if (showNavigation) Heading("Vodič")
-    if (showNavigation) DriverSection.entries.forEach { section -> TextButton(onClick = { onSection(section) }, enabled = !s.busy,
-        modifier = Modifier.semantics { selected = section == s.section }) { Text(section.title) } }
-    if (s.refreshing) { CircularProgressIndicator(); Text("Obnovovanie…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-    if (!s.fresh) Text("Údaje čakajú na aktuálne serverové overenie.")
-    s.failure?.let { Text(driverFailure(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-    Button(onClick = onRefresh, enabled = !s.busy && !s.refreshing) { Text("Obnoviť údaje") }
-    if (s.newOffer) Text("Nová ponuka v Ponukách jázd.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    if (s.pending != null) {
-        Heading("Výsledok príkazu nie je potvrdený")
-        Text("Pôvodný zámer zostáva uložený. Overenie a explicitné opakovanie sú dostupné v bezpečnej obnove.")
-        TaxidoButton("Overiť pôvodný príkaz", onRecovery, enabled = !s.busy)
-    }
-    s.accepted?.let { receipt ->
-        Heading("Server potvrdil ASSIGNED")
-        Text("Ponuka: ${receipt.acceptedOfferId}\nJazda: ${receipt.bookingId}\nPotvrdené: ${receipt.confirmedAt}")
-        Text("Potvrdenie opisuje prijatie v uvedenom čase. Aktuálny stav overte v aktívnej jazde.")
-        Button(onClick = { onSection(DriverSection.ACTIVE) }, enabled = !s.busy) { Text("Zobraziť aktívnu jazdu") }
-    }
-    s.declined?.let { Text("Server potvrdil DECLINED pre ponuku ${it.offerId} (${it.respondedAt}).") }
-    Heading(s.section.title)
-    when (s.section) {
-        DriverSection.PROFILE -> {
-            val d = s.profile
-            if (d == null) Text("Vodičský profil nie je dostupný alebo ešte nebol vytvorený.") else {
-                Text("Vodič: ${d.driverId}\nSchválenie vodiča: ${d.approvalStatus}\nSchválený: ${d.approvedAt ?: "zatiaľ nie"}\nVytvorený: ${d.createdAt}\nZmenený: ${d.updatedAt}")
-                if (d.approvalStatus != Approval.APPROVED) Text("Profil nie je schválený na prijímanie jázd.")
+private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions) {
+    Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) { DriverHeading("Nová ponuka jazdy", 22,bold = true,tracking = -.3f); Spacer(Modifier.height(8.dp)); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { VehicleIllustration(ui.category, 52, 28); DriverText(ui.category, 14, color = Color(0xFFC6BDCE)) } }
+            Box(Modifier.size(72.dp).semantics { contentDescription = "Zostáva ${ui.seconds} sekúnd" }, contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) { val stroke = androidx.compose.ui.graphics.drawscope.Stroke(3.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round); drawArc(Color(0xFF46404D), -90f, 360f, false, topLeft = androidx.compose.ui.geometry.Offset(5.4.dp.toPx(),5.4.dp.toPx()), size = androidx.compose.ui.geometry.Size(61.2.dp.toPx(),61.2.dp.toPx()), style = stroke); drawArc(DriverStyle.accent, -90f, 360f*(ui.seconds.toFloat()/ui.lifetime.coerceAtLeast(1)).coerceIn(0f,1f), false, topLeft = androidx.compose.ui.geometry.Offset(5.4.dp.toPx(),5.4.dp.toPx()), size = androidx.compose.ui.geometry.Size(61.2.dp.toPx(),61.2.dp.toPx()), style = stroke) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { DriverText(ui.seconds.toString(), 30, true, height = 1f); DriverText("sekúnd", 11, color = Color(0xFFBFB8C7)) }
             }
         }
-        DriverSection.VEHICLE -> {
-            val v = s.vehicle
-            if (v == null) Text("Nemáte potvrdené aktívne vozidlo.") else {
-                Text("${v.brand} ${v.model} • ${v.registrationNumber}\nKategória: ${v.category}\nMiest: ${v.passengerCapacity}\nSchválenie vozidla: ${v.approvalStatus}\nAktivované: ${v.active}")
-                Text("Aktuálny assignment: ${s.assignments.any { it.endedAt == null && it.vehicle.vehicleId == v.vehicleId }}")
-            }
-            s.assignments.forEach { Text("Priradenie ${it.assignmentId}: ${it.vehicle.registrationNumber}\nOd ${it.assignedAt}; do ${it.endedAt ?: "trvá"}") }
-        }
-        DriverSection.PRESENCE -> {
-            val d = s.profile
-            Text("Serverová dostupnosť: ${d?.let { if (it.online) "ONLINE" else "OFFLINE" } ?: "neoverená"}")
-            Text("ONLINE samo nepotvrdzuje spôsobilosť na párovanie. Server overuje aj vozidlo, Fleet, kapacitu a čerstvú polohu. OFFLINE neukončí prijatú jazdu.")
-            Button(onClick = { onPresence(true) }, enabled = s.fresh && !s.busy && s.pending == null && d?.online == false && d.approvalStatus == Approval.APPROVED) { Text("Prejsť ONLINE") }
-            Button(onClick = { onPresence(false) }, enabled = s.fresh && !s.busy && s.pending == null && d?.online == true) { Text("Prejsť OFFLINE") }
-        }
-        DriverSection.LOCATION -> {
-            Text("Samostatné zdieľanie nižšie funguje počas viditeľného používania aplikácie. Služba vodiča umožňuje pokračovať aj pri zamknutí obrazovky. Súhlas sa po ukončení procesu neobnoví. GPS história sa v aplikácii neukladá.")
-            Text(locationLabel(location.status), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (location.approximate) Text("Android povolil iba približnú polohu. Vzorka nad 100 m sa neodošle.")
-            location.receipt?.let { Text("Serverový sample: ${it.observedAt}\nPrijatý: ${it.receivedAt}\nPlatný najviac do: ${it.expiresAt}") }
-            Button(onClick = { onShare(!location.consent) }, enabled = location.consent || (s.fresh && s.active == null && s.pending == null && s.profile?.approvalStatus == Approval.APPROVED && s.profile.online)) {
-                Text(if (location.consent) "Vypnúť zdieľanie polohy" else "Zdieľať polohu počas používania aplikácie")
-            }
-            Text("Lokálny fix ani potvrdený upload negarantujú ponuku. Pri zhasnutej obrazovke sa doručovanie negarantuje.")
-        }
-        DriverSection.OFFERS -> {
-            Text("Ponuky sa obnovujú vo foreground. Približná trasa nie je presný pickup, navigácia ani cestný ETA.")
-            if (s.offers?.items?.isEmpty() == true) Text("Zatiaľ nemáte ponuky jázd.")
-            s.offers?.items?.forEach { offer -> Button(onClick = { onSelect(offer.offerId) }, enabled = !s.busy && s.pending == null) {
-                Text("Ponuka ${offer.offerId}\n${offer.effectiveStatus} • ${offer.vehicleCategory}")
-            } }
-            Text("Strana ${s.page + 1}")
-            TextButton(onClick = { onPage(s.page - 1) }, enabled = !s.busy && s.pending == null && s.page > 0) { Text("Predchádzajúca strana") }
-            TextButton(onClick = { onPage(s.page + 1) }, enabled = !s.busy && s.pending == null && s.page < 10000 && s.offers?.hasNext == true) { Text("Ďalšia strana") }
-            s.selectedId?.let { id ->
-                Heading("Detail ponuky $id")
-                val offer = s.detail
-                if (offer == null) Text("Detail čaká na serverové overenie.") else {
-                    Text("Jazda: ${offer.bookingId}\nVozidlo: ${offer.vehicleId}\nStav: ${offer.status}; účinný stav: ${offer.effectiveStatus}\nAkčná: ${offer.actionable}\nVytvorená: ${offer.createdAt}\nExpiruje: ${offer.expiresAt}\nOdpoveď: ${offer.respondedAt ?: "žiadna"}\nDôvod: ${offer.reasonCode ?: "žiadny"}\nNedostupnosť: ${offer.unavailabilityReason ?: "žiadna"}")
-                    OfferCountdown(offer.expiresAt)
-                    Text("Približná trasa (0,01°)")
-                    offer.routePreview.forEach { Text("${it.position + 1}. ${it.kind}: ${it.latitude}, ${it.longitude}") }
-                    Button(onClick = { onPrepare(DriverOperation.ACCEPT) }, enabled = s.fresh && !s.busy && s.pending == null && offer.actionable) { Text("Prijať túto ponuku") }
-                    Button(onClick = { onPrepare(DriverOperation.DECLINE) }, enabled = s.fresh && !s.busy && s.pending == null && offer.actionable) { Text("Odmietnuť túto ponuku") }
-                }
-            }
-        }
-        DriverSection.ACTIVE -> ActiveRideScreen(s, onPrepareRide, onConfirmRide, onCancelRide, onNavigation)
+        RouteStopRow("Vyzdvihnutie", ui.pickup, metric = ui.pickupMetric, modifier = Modifier.drawBehind {
+            drawLine(Color(0xFF504657), androidx.compose.ui.geometry.Offset(13.dp.toPx(),28.dp.toPx()), androidx.compose.ui.geometry.Offset(13.dp.toPx(),size.height+20.dp.toPx()),strokeWidth=1.dp.toPx())
+        }); Spacer(Modifier.height(20.dp)); RouteStopRow("Cieľ", ui.destination, true, ui.tripMetric); Spacer(Modifier.height(4.dp))
     }
-    s.decision?.let { decision ->
-        AlertDialog(onDismissRequest = onCancel, title = { Text(if (decision.operation == DriverOperation.ACCEPT) "Potvrdiť prijatie" else "Potvrdiť odmietnutie") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text("Ponuka: ${decision.offer.offerId}"); Text("Jazda: ${decision.offer.bookingId}"); Text("Rozhodnutie znovu overí server.") } },
-            confirmButton = { TextButton(onClick = onConfirm, enabled = !s.busy) { Text("Potvrdiť ${decision.operation}") } },
-            dismissButton = { TextButton(onClick = onCancel) { Text("Späť") } })
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
+        RetryAction(ui.feedback,a.retry,a.gps)
+        DriverButton(ui.busy.ifEmpty { "Prijať jazdu" }, a.accept, enabled = ui.enabled, loading = ui.busy.isNotEmpty())
+        DriverTextButton("Odmietnuť", a.decline, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = ui.enabled && ui.busy.isEmpty())
+        a.offers?.let { DriverTextButton("Späť na ponuky", it, Modifier.fillMaxWidth()) }
+        Spacer(Modifier.height(2.dp))
+        Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF3D3544), RoundedCornerShape(3.dp)).semantics { contentDescription = "Zostávajúci čas na prijatie"; progressBarRangeInfo = ProgressBarRangeInfo(ui.seconds.toFloat().coerceIn(0f,ui.lifetime.coerceAtLeast(1).toFloat()),0f..ui.lifetime.coerceAtLeast(1).toFloat()) }) {
+            Box(Modifier.fillMaxWidth((ui.seconds.toFloat()/ui.lifetime.coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(DriverStyle.accent))
+        }
     }
-}
-
-@Composable
-private fun OfferCountdown(expires: Instant) {
-    var now by remember(expires) { mutableStateOf(Instant.now()) }
-    LaunchedEffect(expires) { while (true) { delay(1000); now = Instant.now() } }
-    Text("Do expirácie približne ${Duration.between(now, expires).seconds.coerceAtLeast(0)} s. Odpočet nepovoľuje príkaz.")
-}
-
-fun locationLabel(status: LocationStatus): String = when (status) {
-    LocationStatus.OFF -> "Zdieľanie vypnuté"
-    LocationStatus.WAITING_PERMISSION -> "Čaká sa na povolenie"
-    LocationStatus.DENIED -> "Prístup odmietnutý"
-    LocationStatus.DISABLED -> "Lokalizácia zariadenia vypnutá"
-    LocationStatus.UNAVAILABLE -> "Lokalizačný provider nie je dostupný"
-    LocationStatus.NOT_READY -> "Zdieľanie pozastavené; vyžaduje foreground, ONLINE a pripravený profil a vozidlo"
-    LocationStatus.SEARCHING -> "Hľadá sa poloha"
-    LocationStatus.INACCURATE -> "Poloha nepresná"
-    LocationStatus.STALE -> "Poloha zastaraná"
-    LocationStatus.INVALID -> "Poloha alebo čas zariadenia nie sú platné"
-    LocationStatus.UPLOADING -> "Odosielanie"
-    LocationStatus.CONFIRMED -> "Server potvrdil aktuálny sample"
-    LocationStatus.REJECTED -> "Upload zamietnutý"
-    LocationStatus.NETWORK -> "Sieť nedostupná"
-}
-fun driverFailure(failure: Failure) = when (failure) {
-    Failure.NETWORK -> "Sieť je nedostupná. Výsledok príkazu sa nepredpokladá."
-    Failure.STORAGE -> "Pending úložisko nie je dostupné. Nový príkaz sa neodošle."
-    Failure.UNAVAILABLE -> "Server je dočasne nedostupný."
-    Failure.CONFLICT -> "Serverový stav sa zmenil. Obnovte údaje."
-    Failure.FORBIDDEN -> "Vodičské oprávnenie bolo odmietnuté."
-    Failure.RATE_LIMITED -> "Príliš veľa požiadaviek. Počkajte na obnovenie."
-    Failure.NOT_FOUND -> "Požadovaný záznam nie je dostupný."
-    else -> "Údaje alebo výsledok sa nepodarilo bezpečne overiť."
 }

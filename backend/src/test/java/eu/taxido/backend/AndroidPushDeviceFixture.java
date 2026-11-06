@@ -20,6 +20,38 @@ class AndroidPushDeviceFixture extends AndroidActiveRideDeviceFixture {
     }
     @Override Object operation(String path) throws Exception {
         return switch(path) {
+            case "/await-location" -> {
+                await(()->locationUploads.get()>0 && count("driver_current_location", "driver_id=? AND observed_at>clock_timestamp()-interval '30 seconds'",driver.id())==1);
+                yield Map.of("verified",true);
+            }
+            case "/await-other-location" -> {
+                await(()->count("driver_current_location", "driver_id=? AND observed_at>clock_timestamp()-interval '30 seconds'",other.id())==1);
+                yield Map.of("verified",true);
+            }
+            case "/push/read-count" -> Map.of("count",offerReads.get());
+            case "/refresh-other-location" -> {
+                await(()->count("driver_current_location","driver_id=? AND observed_at>clock_timestamp()-interval '2.1 seconds'",other.id())==0);
+                other.client().call("PUT","/drivers/me/location",Map.of("latitude",48.1235,"longitude",17.1235,
+                        "accuracyMeters",10,"observedAt",java.time.Instant.now()),200);
+                yield Map.of("verified",true);
+            }
+            case "/push/cancelled-other" -> {
+                await(()->count("dispatch_offer","booking_id=? AND driver_id=? AND status='REVOKED'",current,other.id())==1);
+                require(count("dispatch_capacity_reservation","booking_id=?",current)==0);
+                evidence.put("cancelledOfferNoReservation","PASS");yield Map.of("verified",true);
+            }
+            case "/push/book-other" -> {
+                driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
+                current=book(customerA);
+                await(()->count("dispatch_offer","booking_id=? AND driver_id=? AND status='OFFERED'",current,other.id())==1);
+                UUID offer=env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",UUID.class,current,other.id());
+                await(()->provider.requests.stream().anyMatch(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())));
+                var data=provider.requests.stream().filter(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())).findFirst().orElseThrow().get("message").get("data");
+                var payload=new LinkedHashMap<String,String>();data.properties().forEach(e->payload.put(e.getKey(),e.getValue().asString()));
+                readsBefore=offerReads.get();postsBefore=offerPosts.get();
+                require(count("dispatch_capacity_reservation","booking_id=?",current)==0);
+                evidence.put("otherOwnerSchedulerOutbox","PASS");yield Map.of("payload",payload);
+            }
             case "/push/registered" -> {
                 require(count("mobile_device_registration","driver_id=? AND revoked_at IS NULL",driver.id())==1);
                 evidence.put("bearerDeviceRegistration","PASS");yield Map.of("registered",true);
@@ -60,6 +92,7 @@ class AndroidPushDeviceFixture extends AndroidActiveRideDeviceFixture {
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_MD01_DEVICE_FIXTURE"))) throw new IllegalStateException("Explicit MD01 isolated fixture opt-in required");
         Path ready=Path.of("../.cache/md01/device-fixture.json");
+        if(Files.exists(ready)) throw new IllegalStateException("Existing MD01 fixture must not be overwritten");
         try(var fixture=new AndroidPushDeviceFixture(18130,18131)) {
             Files.createDirectories(ready.getParent());Files.writeString(ready,fixture.env.mapper.writeValueAsString(Map.of("email",fixture.driver.email(),"otherEmail",fixture.other.email(),
                     "password",fixture.env.password,"controlKey",fixture.controlKey,"driverId",fixture.driver.id())));

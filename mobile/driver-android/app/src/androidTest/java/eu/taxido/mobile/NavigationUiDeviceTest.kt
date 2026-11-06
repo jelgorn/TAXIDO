@@ -9,7 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
+import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.navigation.DriverNavigationScreen
 import eu.taxido.mobile.feature.ride.*
 import eu.taxido.mobile.navigation.FakeDriverNavigationEngine
@@ -28,7 +28,7 @@ class NavigationUiDeviceTest {
         var starts = 0; var stops = 0
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                TaxidoDesignTheme(dark = true) {
+                TaxidoTheme {
                     Column {
                         Text("$redraw")
                         DriverNavigationScreen(NavigationState(NavigationStatus.STOPPED), RideStatus.ASSIGNED, true,
@@ -45,7 +45,7 @@ class NavigationUiDeviceTest {
     }
     @Test fun configurationPermissionsTermsQuotaAndErrorsHaveNoFakeSuccessfulEta() {
         var state by mutableStateOf(NavigationState(NavigationStatus.NOT_CONFIGURED))
-        compose.setContent { TaxidoDesignTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, {}, {}, {}, {}) { Text("Test viewport", it) } } }
+        compose.setContent { TaxidoTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, {}, {}, {}, {}) { Text("Test viewport", it) } } }
         compose.onNodeWithText("Navigovať k zákazníkovi").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Podmienky a licencie navigácie").performScrollTo().performClick()
         compose.onNodeWithText("Google Navigation SDK 8.0.0").assertExists()
@@ -66,7 +66,7 @@ class NavigationUiDeviceTest {
             owner = navigation
             val state by navigation.state.collectAsState()
             DisposableEffect(navigation) { onDispose { navigation.stop() } }
-            TaxidoDesignTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, { navigation.start(plan()) }, navigation::stop,
+            TaxidoTheme { DriverNavigationScreen(state, RideStatus.ASSIGNED, true, { navigation.start(plan()) }, navigation::stop,
                 navigation::advanceWaypoint, navigation::mute) { Text("Test viewport", it) } }
         }
         compose.onNodeWithText("Navigovať k zákazníkovi").performScrollTo().performClick()

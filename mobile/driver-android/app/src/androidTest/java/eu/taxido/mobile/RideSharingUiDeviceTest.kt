@@ -4,7 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import eu.taxido.mobile.core.location.*
-import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
+import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.ride.RideSharingPanel
 import eu.taxido.mobile.feature.ride.ActiveRide
@@ -28,7 +28,7 @@ class RideSharingUiDeviceTest {
         var pending by mutableStateOf(false)
         var service by mutableStateOf(ShiftState())
         var tracking by mutableStateOf(RideTrackingState())
-        compose.setContent { TaxidoDesignTheme {
+        compose.setContent { TaxidoTheme {
             RideSharingPanel(state, service, tracking, pending, false, { starts++; pending = true }, { stops++; pending = false })
         } }
         compose.runOnIdle { assertEquals(0, starts) }
@@ -48,7 +48,7 @@ class RideSharingUiDeviceTest {
     @Test fun staleRideCannotStartAndNetworkHasNoInventedReceipt() {
         var service by mutableStateOf(ShiftState())
         var tracking by mutableStateOf(RideTrackingState())
-        compose.setContent { TaxidoDesignTheme {
+        compose.setContent { TaxidoTheme {
             RideSharingPanel(state.copy(fresh = false), service, tracking, false, true, {}, {})
         } }
         compose.onNodeWithTag("ride-sharing-start").assertIsNotEnabled()

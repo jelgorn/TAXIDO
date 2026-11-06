@@ -48,4 +48,44 @@ class SecureStorageDeviceTest {
         }
         assertTrue(File(context.noBackupFilesDir, "refresh.v1").canonicalPath.startsWith(context.noBackupFilesDir.canonicalPath + File.separator))
     }
+    @Test fun failedFileCleanupInvalidatesOnlyTheRefreshAliasAndOldCiphertext() {
+        val refreshAlias = "taxido.instrumentation.refresh-only"
+        val unrelatedAlias = "taxido.instrumentation.unrelated"
+        val keys = AndroidSecretKeyProvider(refreshAlias)
+        val unrelatedKeys = AndroidSecretKeyProvider(unrelatedAlias)
+        val blob = AndroidAtomicBlob(File(context.noBackupFilesDir, "instrumentation-failed-refresh"))
+        val unrelatedBlob = AndroidAtomicBlob(File(context.noBackupFilesDir, "instrumentation-unrelated"))
+        val unrelated = EncryptedSessionStore(unrelatedBlob, unrelatedKeys)
+        var failKeyRead = false
+        var failDelete = false
+        val wrappedKeys = object : SecretKeyProvider by keys {
+            override fun get(): javax.crypto.SecretKey {
+                if (failKeyRead) { failKeyRead = false; throw java.security.InvalidKeyException() }
+                return keys.get()
+            }
+        }
+        val wrappedBlob = object : AtomicBlob by blob {
+            override fun delete() { check(!failDelete); blob.delete() }
+        }
+        val refresh = StoredRefresh("r".repeat(43), Instant.now().plusSeconds(900), Recovery.READY)
+        try {
+            unrelated.save(refresh)
+            val store = EncryptedSessionStore(wrappedBlob, wrappedKeys)
+            store.save(refresh)
+            failKeyRead = true; failDelete = true
+            try { store.load(); fail("Expected storage failure") } catch (_: AuthException) { }
+            val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            assertFalse(keyStore.containsAlias(refreshAlias))
+            assertTrue(keyStore.containsAlias(unrelatedAlias))
+            assertTrue(unrelated.load()!!.token == refresh.token)
+            assertNotNull(blob.read())
+            failDelete = false
+            try { EncryptedSessionStore(blob, keys).load(); fail("Old ciphertext must be unusable") }
+            catch (_: AuthException) { }
+            assertNull(blob.read())
+        } finally {
+            try { blob.delete() } finally { keys.delete() }
+            try { unrelatedBlob.delete() } finally { unrelatedKeys.delete() }
+        }
+    }
 }

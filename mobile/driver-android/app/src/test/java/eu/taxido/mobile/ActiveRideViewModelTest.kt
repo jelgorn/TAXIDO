@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.RideStatus
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.*
@@ -13,7 +14,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActiveRideViewModelTest {
     private val f = DriverFixtures; private val r = RideFixtures
-    private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) = DriverViewModel(repo, DriverCommands(store),
+    private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
         object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock())
     private suspend fun fixture(): Pair<DriverRepository, DriverFixtures.Api> = f.repository().also {
         it.second.hasActive = true; it.second.activeBody = r.ride(); it.second.contactBody = r.contact()
@@ -81,6 +82,27 @@ class ActiveRideViewModelTest {
             assertFalse(api.calls.any { it.path.endsWith("/customer-contact") })
             m.prepareRide(DriverOperation.ARRIVE); runCurrent(); assertNull(m.state.value.rideDecision)
             assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
+        } finally { Dispatchers.resetMain() }
+    }
+    @Test fun explicitConfirmationDuringPollingRevalidatesAndSendsOnce() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val m = model(repo)
+            m.foreground(true, false, false); m.section(DriverSection.ACTIVE); runCurrent()
+            m.prepareRide(DriverOperation.ARRIVE); runCurrent()
+            assertNotNull(m.state.value.rideDecision)
+            api.onRequest = { if (it.path.endsWith("/me")) awaitCancellation() }
+            m.refresh(); runCurrent()
+            assertTrue(m.state.value.refreshing)
+            assertFalse(m.state.value.rideFresh)
+            api.onRequest = null
+            api.lifecycleBody = r.ride("ARRIVED")
+            api.onMutation = { api.activeBody = r.ride("ARRIVED") }
+            m.confirmRide(); m.confirmRide(); runCurrent()
+            assertEquals(1, api.calls.count { it.method == "POST" && it.path.endsWith("/arrive") })
+            assertEquals(RideStatus.ARRIVED, m.state.value.ride?.status)
+            m.foreground(false, false, false)
         } finally { Dispatchers.resetMain() }
     }
 }

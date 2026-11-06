@@ -9,6 +9,20 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Real-clock scheduler + MOBILE HTTP proof, separately identified from Android instrumentation. */
 class AndroidDriverHttpIntegrationTest {
+    @Test void standaloneAcceptWithOneCommittedResponseLossHasConsistentEvidence() throws Exception {
+        try (var f = new AndroidDriverDeviceFixture(0, 0, AndroidDriverDeviceFixture.Scenario.ACCEPT_RECOVERY)) {
+            String access = AndroidAuthenticationHttpIntegrationTest.login(f.env, f.a.email()).get("accessToken").asString();
+            call(f, "PATCH", "/drivers/me/presence", Map.of("online", true), access, 200);
+            call(f, "PUT", "/drivers/me/location", Map.of("latitude", 48.1235, "longitude", 17.1235,
+                "accuracyMeters", 10, "observedAt", Instant.now()), access, 200);
+            f.operation("/book"); String offer = ((Map<?, ?>) f.operation("/offer")).get("offerId").toString();
+            f.operation("/lose-accept"); dropped(f, "/drivers/me/offers/" + offer + "/accept", access);
+            f.operation("/recover"); f.operation("/assert-accepted");
+            assertThat(f.droppedResponses).isEqualTo(1);
+            assertThat(f.evidence.get("responseLossAfterCommit")).isEqualTo("PASS");
+            assertThat(f.commandTrace).containsExactly("accept:200");
+        }
+    }
     @Test void bearerDriverSchedulerDeclineNextDriverAcceptAndPostCommitLoss() throws Exception {
         try (var f = new AndroidDriverDeviceFixture(0, 0)) {
             var tokens = AndroidAuthenticationHttpIntegrationTest.login(f.env, f.a.email());

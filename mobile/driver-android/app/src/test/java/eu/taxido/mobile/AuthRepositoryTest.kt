@@ -1,5 +1,9 @@
 package eu.taxido.mobile
 
+import eu.taxido.mobile.core.security.AtomicBlob
+import eu.taxido.mobile.core.security.EncryptedSessionStore
+import eu.taxido.mobile.core.security.SecretKeyProvider
+
 import eu.taxido.mobile.core.auth.AuthRepository
 import eu.taxido.mobile.core.auth.LogoutResult
 import eu.taxido.mobile.core.auth.SessionStatus
@@ -15,9 +19,20 @@ import eu.taxido.mobile.core.security.SessionStore
 import eu.taxido.mobile.core.security.StoredRefresh
 import java.time.Instant
 import java.util.UUID
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
+import eu.taxido.mobile.app.AuthViewModel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -27,13 +42,51 @@ class AuthRepositoryTest {
     private class MemoryStore : SessionStore {
         var value: StoredRefresh? = null
         var failSave: ((StoredRefresh) -> Boolean)? = null
+        var failClear = false
         val writes = mutableListOf<Recovery>()
         override fun load() = value
         override fun save(value: StoredRefresh) {
             if (failSave?.invoke(value) == true) throw AuthException(Failure.STORAGE)
             this.value = value; writes += value.recovery
         }
-        override fun clear() { value = null }
+        override fun clear() { if (failClear) throw AuthException(Failure.STORAGE); value = null }
+    }
+    private class EncryptedFixture {
+        var bytes: ByteArray? = null
+        var failReadOnce = false
+        var failDelete = false
+        var failKeyDelete = false
+        var failWrite = false
+        var onRead: (() -> Unit)? = null
+        var onWrite: (() -> Unit)? = null
+        var onDelete: (() -> Unit)? = null
+        var fileDeletes = 0
+        var keyDeletes = 0
+        private fun newKey() = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        private var key = newKey()
+        private val blob = object : AtomicBlob {
+            override fun read(): ByteArray? {
+                onRead?.invoke()
+                if (failReadOnce) { failReadOnce = false; throw IllegalStateException("Injected read failure") }
+                return bytes
+            }
+            override fun replace(bytes: ByteArray) { onWrite?.invoke(); check(!failWrite); this@EncryptedFixture.bytes = bytes }
+            override fun delete() {
+                fileDeletes++
+                onDelete?.invoke()
+                check(!failDelete)
+                bytes = null
+            }
+        }
+        private val keys = object : SecretKeyProvider {
+            override fun get() = key
+            override fun delete() {
+                keyDeletes++
+                check(!failKeyDelete)
+                key = newKey()
+            }
+        }
+        fun store() = EncryptedSessionStore(blob, keys)
     }
     private inner class Api : AuthApi {
         var issued = tokens()
@@ -43,6 +96,7 @@ class AuthRepositoryTest {
         var requests = 0
         val queries = mutableListOf<OfferQuery?>()
         var logoutCalls = 0
+        var logoutToken: String? = null
         var loginCalls = 0
         var meCalls = 0
         var loginFailure: Failure? = null
@@ -53,6 +107,7 @@ class AuthRepositoryTest {
         var onMe: (suspend () -> Unit)? = null
         var onLogin: (suspend () -> Unit)? = null
         var onRequest: (suspend () -> Unit)? = null
+        var onLogout: (suspend () -> Unit)? = null
         override suspend fun login(email: String, password: String, epoch: Long): Tokens {
             loginCalls++; onLogin?.invoke(); loginFailure?.let { throw AuthException(it) }; return issued
         }
@@ -60,7 +115,7 @@ class AuthRepositoryTest {
             refreshes++; onRefresh?.invoke(); refreshFailure?.let { throw AuthException(it) }; issued = tokens(2); return issued
         }
         override suspend fun me(access: String, epoch: Long): Identity { meCalls++; onMe?.invoke(); return currentIdentity }
-        override suspend fun logout(refresh: String, epoch: Long) { logoutCalls++; logoutFailure?.let { throw AuthException(it) } }
+        override suspend fun logout(refresh: String, epoch: Long) { logoutCalls++; logoutToken = refresh; onLogout?.invoke(); logoutFailure?.let { throw AuthException(it) } }
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
             queries += query
             requests++; if (method != "GET") mutations++
@@ -274,8 +329,8 @@ class AuthRepositoryTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "password")
         store.failSave = { it.recovery == Recovery.LOGOUT_PENDING }
         repo.logout()
-        assertNull(store.value); assertEquals(0, api.logoutCalls)
-        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, repo.state.value.status)
+        assertNull(store.value); assertEquals(1, api.logoutCalls)
+        assertEquals(LogoutResult.CONFIRMED, repo.state.value.logoutResult)
         val restarted = AuthRepository(api, store); restarted.bootstrap()
         assertEquals(SessionStatus.ANONYMOUS, restarted.state.value.status); assertEquals(0, api.refreshes)
     }
@@ -287,6 +342,400 @@ class AuthRepositoryTest {
         assertEquals(tokens(2).refresh, store.value!!.token)
         assertNull(repo.state.value.identity); assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status)
     }
+    @Test fun unreadableLogoutMarkerAndUndeletableBlobCannotRestoreAfterKeyInvalidation() = runTest {
+        var ciphertext: ByteArray? = null
+        var failFile = false
+        val blob = object : AtomicBlob {
+            override fun read() = ciphertext
+            override fun replace(bytes: ByteArray) { check(!failFile); ciphertext = bytes }
+            override fun delete() { check(!failFile); ciphertext = null }
+        }
+        fun newKey() = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val keys = object : SecretKeyProvider {
+            private var key = newKey()
+            override fun get() = key
+            override fun delete() { key = newKey() }
+        }
+        val api = Api().apply { logoutFailure = Failure.NETWORK }
+        val auth = AuthRepository(api, EncryptedSessionStore(blob, keys))
+        auth.login(identity.email, "test")
+        val original = requireNotNull(ciphertext).copyOf()
+        failFile = true
+        auth.logout()
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertArrayEquals(original, ciphertext)
+        // The replacement process can read the file, but must be unable to use its token.
+        failFile = false
+        val restarted = AuthRepository(api, EncryptedSessionStore(blob, keys))
+        restarted.bootstrap()
+        assertEquals(0, api.refreshes)
+        assertNull(restarted.state.value.identity)
+        assertEquals(1, api.logoutCalls)
+    }
+    @Test fun totalLocalInvalidationFailureStillAttemptsServerAndReportsStorageIfUnconfirmed() = runTest {
+        val api = Api().apply { logoutFailure = Failure.NETWORK }
+        val store = MemoryStore()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        store.failSave = { it.recovery == Recovery.LOGOUT_PENDING }
+        store.failClear = true
+        auth.logout()
+        assertEquals(1, api.logoutCalls)
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertEquals(Failure.STORAGE, auth.state.value.failure)
+        assertNull(auth.state.value.identity)
+        assertEquals(Recovery.READY, store.value?.recovery)
+    }
+
+    @Test fun transientLoadFailureStillCleansAndRevokesCapturedCredentialWithoutRestartRefresh() = runTest {
+        for (fileFailure in listOf(false, true)) for (networkFailure in listOf(false, true)) {
+            val fixture = EncryptedFixture()
+            val api = Api()
+            val auth = AuthRepository(api, fixture.store())
+            auth.login(identity.email, "test")
+            val original = requireNotNull(fixture.bytes).copyOf()
+            fixture.fileDeletes = 0; fixture.keyDeletes = 0
+            fixture.failReadOnce = true; fixture.failDelete = fileFailure
+            if (networkFailure) api.logoutFailure = Failure.NETWORK
+            auth.logout()
+            assertEquals(1, api.logoutCalls)
+            assertTrue(api.logoutToken == api.issued.refresh)
+            assertTrue(fixture.fileDeletes > 0)
+            assertTrue(fixture.keyDeletes > 0)
+            if (fileFailure) {
+                assertArrayEquals(original, fixture.bytes)
+                assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+                assertEquals(Failure.STORAGE, auth.state.value.failure)
+            } else if (networkFailure) {
+                assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+                assertEquals(Failure.NETWORK, auth.state.value.failure)
+                assertNull(auth.state.value.logoutResult)
+            } else {
+                assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+            }
+            fixture.failDelete = false
+            val restarted = AuthRepository(api, fixture.store())
+            restarted.bootstrap()
+            assertEquals(0, api.refreshes)
+            assertNull(restarted.state.value.identity)
+        }
+    }
+
+    @Test fun loadFailureWithoutCapturedCredentialStillCleansAndNeverInventsServerLogout() = runTest {
+        val fixture = EncryptedFixture()
+        fixture.store().save(StoredRefresh(tokens().refresh, tokens().refreshExpiresAt, Recovery.READY))
+        fixture.failReadOnce = true
+        val api = Api()
+        val auth = AuthRepository(api, fixture.store())
+        auth.logout()
+        assertEquals(0, api.logoutCalls)
+        assertTrue(fixture.keyDeletes > 0)
+        assertNull(fixture.bytes)
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertEquals(Failure.STORAGE, auth.state.value.failure)
+    }
+
+    @Test fun loadFailureOfAnyStoreStillAttemptsClearAndRevokesTheCapturedToken() = runTest {
+        val backing = MemoryStore()
+        var failLoad = false
+        var clears = 0
+        val store = object : SessionStore by backing {
+            override fun load(): StoredRefresh? {
+                check(!failLoad)
+                return backing.load()
+            }
+            override fun clear() { clears++; backing.clear() }
+        }
+        val api = Api()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        clears = 0; failLoad = true
+        auth.logout()
+        assertTrue(clears > 0)
+        assertNull(backing.value)
+        assertEquals(1, api.logoutCalls)
+        assertTrue(api.logoutToken == api.issued.refresh)
+        assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+    }
+
+    @Test fun allLoadCleanupMechanismsFailAndUncertainRevocationRemainAnExplicitResidualRisk() = runTest {
+        val fixture = EncryptedFixture()
+        val api = Api().apply { logoutFailure = Failure.NETWORK }
+        val auth = AuthRepository(api, fixture.store())
+        auth.login(identity.email, "test")
+        val original = requireNotNull(fixture.bytes).copyOf()
+        fixture.fileDeletes = 0; fixture.keyDeletes = 0
+        fixture.failReadOnce = true; fixture.failDelete = true; fixture.failKeyDelete = true
+        auth.logout()
+        assertTrue(fixture.fileDeletes > 0)
+        assertTrue(fixture.keyDeletes > 0)
+        assertEquals(1, api.logoutCalls)
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertEquals(Failure.STORAGE, auth.state.value.failure)
+        assertNull(auth.state.value.identity)
+        assertNull(auth.state.value.logoutResult)
+        assertArrayEquals(original, fixture.bytes)
+        fixture.failDelete = false; fixture.failKeyDelete = false
+        val restarted = AuthRepository(api, fixture.store())
+        restarted.bootstrap()
+        assertEquals(1, api.refreshes)
+        assertEquals(SessionStatus.AUTHENTICATED, restarted.state.value.status)
+    }
+
+    @Test fun failedDeviceRevocationCannotSkipRefreshLogoutOrMasqueradeAsItsRejection() = runTest {
+        for (failure in listOf(Failure.NETWORK, Failure.UNAUTHORIZED)) {
+            val api = Api()
+            val store = MemoryStore()
+            val auth = AuthRepository(api, store)
+            auth.login(identity.email, "test")
+            auth.revokeDevice = { _, _ -> throw AuthException(failure) }
+            auth.logout()
+            assertEquals(1, api.logoutCalls)
+            assertNull(store.value)
+            assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+            assertEquals(failure, auth.state.value.failure)
+            assertNull(auth.state.value.logoutResult)
+        }
+    }
+
+    @Test fun logoutDuringInFlightRefreshRevokesTheOriginalFamilyWithoutRestoringIdentity() = runTest {
+        val api = Api()
+        val store = MemoryStore()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        val originalRefresh = api.issued.refresh
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.onRefresh = { entered.complete(Unit); release.await() }
+        val request = async {
+            try { auth.request("GET", "/api/v1/drivers/me"); fail("Expected stale request") }
+            catch (error: AuthException) { assertEquals(Failure.STALE, error.failure) }
+        }
+        entered.await()
+        val logout = async { auth.logout() }
+        testScheduler.runCurrent()
+        assertEquals(SessionStatus.LOGGING_OUT, auth.state.value.status)
+        assertNull(auth.state.value.identity)
+        release.complete(Unit)
+        request.await(); logout.await()
+        assertEquals(1, api.refreshes)
+        assertEquals(1, api.requests)
+        assertEquals(1, api.logoutCalls)
+        assertTrue(api.logoutToken == originalRefresh)
+        assertNull(store.value)
+        assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+        assertNull(auth.state.value.identity)
+    }
+
+    @Test fun cancelledLogoutWaitingForRotatedReadyStillRevokesAndPreventsBootstrapRefresh() = runTest {
+        val fixture = EncryptedFixture()
+        val api = Api()
+        val auth = AuthRepository(api, fixture.store())
+        auth.login(identity.email, "test")
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.onMe = { entered.complete(Unit); release.await() }
+        val request = async { failure(Failure.STALE) { auth.request("GET", "/api/v1/drivers/me") } }
+        entered.await()
+        assertEquals(Recovery.READY, fixture.store().load()!!.recovery)
+        val rotated = api.issued.refresh
+        val owner = Job()
+        val logout = CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }
+        testScheduler.runCurrent()
+        assertEquals(SessionStatus.LOGGING_OUT, auth.state.value.status)
+        assertFalse(logout.isCompleted)
+        owner.cancel()
+        release.complete(Unit)
+        request.await(); logout.join()
+        val refreshes = api.refreshes
+        val restarted = AuthRepository(api, fixture.store())
+        restarted.bootstrap()
+        assertEquals("Cancelled logout must never refresh persisted READY", refreshes, api.refreshes)
+        assertEquals(SessionStatus.ANONYMOUS, restarted.state.value.status)
+        assertEquals(1, api.logoutCalls)
+        assertTrue(api.logoutToken == rotated)
+        assertTrue(fixture.keyDeletes > 0)
+        assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+        assertNull(auth.state.value.identity)
+    }
+
+    @Test fun cancelledLogoutAtLocalBoundariesStillRevokesCapturedCredential() = runTest {
+        for (point in listOf("accepted", "load", "marker", "cleanup")) {
+            val fixture = EncryptedFixture()
+            val api = Api()
+            val owner = Job()
+            var armed = false
+            val transport = object : AuthApi by api {
+                override fun cancelBefore(epoch: Long) { if (armed && point == "accepted") owner.cancel() }
+            }
+            val auth = AuthRepository(transport, fixture.store())
+            auth.login(identity.email, "test")
+            fixture.onRead = { if (point == "load") owner.cancel() }
+            fixture.onWrite = { if (point == "marker") owner.cancel() }
+            fixture.onDelete = { if (point == "cleanup") owner.cancel() }
+            fixture.failWrite = point == "cleanup"
+            armed = true
+            val logout = CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }
+            logout.join()
+            assertTrue("Cancellation boundary was not exercised: $point", owner.isCancelled)
+            assertEquals(1, api.logoutCalls)
+            assertTrue(api.logoutToken == api.issued.refresh)
+            assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+            assertNull(fixture.bytes)
+            assertNull(auth.state.value.identity)
+            fixture.failWrite = false
+            val restarted = AuthRepository(api, fixture.store())
+            restarted.bootstrap()
+            assertEquals(0, api.refreshes)
+            assertEquals(SessionStatus.ANONYMOUS, restarted.state.value.status)
+        }
+    }
+
+    @Test fun cancelledLogoutDuringRevocationPreservesMarkerAndExactServerOutcome() = runTest {
+        for (serverFailure in listOf(null, Failure.NETWORK, Failure.UNAUTHORIZED)) {
+            val fixture = EncryptedFixture()
+            val api = Api()
+            val auth = AuthRepository(api, fixture.store())
+            auth.login(identity.email, "test")
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            api.onLogout = { entered.complete(Unit); release.await() }
+            api.logoutFailure = serverFailure
+            val owner = Job()
+            val logout = CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }
+            entered.await()
+            assertEquals(Recovery.LOGOUT_PENDING, fixture.store().load()!!.recovery)
+            owner.cancel()
+            auth.login("other@example.test", "test")
+            assertEquals(1, api.loginCalls)
+            release.complete(Unit)
+            logout.join()
+            if (serverFailure == Failure.NETWORK) {
+                assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+                assertEquals(Failure.NETWORK, auth.state.value.failure)
+                assertNull(auth.state.value.logoutResult)
+            } else {
+                assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
+                assertEquals(if (serverFailure == null) LogoutResult.CONFIRMED else LogoutResult.CREDENTIAL_REJECTED,
+                    auth.state.value.logoutResult)
+            }
+            val restarted = AuthRepository(api, fixture.store())
+            restarted.bootstrap()
+            assertEquals(0, api.refreshes)
+            assertNull(restarted.state.value.identity)
+            assertEquals(if (serverFailure == Failure.NETWORK) SessionStatus.LOGOUT_UNCONFIRMED else SessionStatus.ANONYMOUS,
+                restarted.state.value.status)
+            if (serverFailure == null) {
+                val oldEpoch = auth.state.value.epoch
+                api.currentIdentity = identity.copy(accountId = UUID.randomUUID(), email = "other@example.test")
+                auth.login(api.currentIdentity.email, "test")
+                assertEquals(api.currentIdentity, auth.state.value.identity)
+                assertTrue(auth.state.value.epoch > oldEpoch)
+            }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun cancelledLogoutRemoteDeadlinesStillAttemptRefreshRevocation() = runTest {
+        for (deviceTimeout in listOf(false, true)) {
+            val fixture = EncryptedFixture()
+            val api = Api()
+            val auth = AuthRepository(api, fixture.store())
+            auth.login(identity.email, "test")
+            if (deviceTimeout) auth.revokeDevice = { _, _ -> awaitCancellation() }
+            else api.onLogout = { awaitCancellation() }
+            val owner = Job()
+            val logout = CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }
+            testScheduler.runCurrent()
+            owner.cancel()
+            testScheduler.advanceTimeBy(29_999)
+            assertFalse(logout.isCompleted)
+            testScheduler.advanceTimeBy(1)
+            testScheduler.runCurrent()
+            logout.join()
+            assertEquals(1, api.logoutCalls)
+            assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+            assertEquals(Failure.NETWORK, auth.state.value.failure)
+            assertNull(auth.state.value.logoutResult)
+            assertNull(auth.state.value.identity)
+            val restarted = AuthRepository(api, fixture.store())
+            restarted.bootstrap()
+            assertEquals(0, api.refreshes)
+            assertNull(restarted.state.value.identity)
+        }
+    }
+
+    @Test fun cancelledLogoutFallbacksKeepAliasIsolationAndExplicitTotalFailureLimit() = runTest {
+        for (failure in listOf("none", "file", "file-and-key")) {
+            val fixture = EncryptedFixture()
+            val unrelated = EncryptedFixture()
+            unrelated.store().save(StoredRefresh(tokens().refresh, tokens().refreshExpiresAt, Recovery.READY))
+            val untouched = requireNotNull(unrelated.bytes).copyOf()
+            val api = Api().apply { logoutFailure = Failure.NETWORK }
+            val auth = AuthRepository(api, fixture.store())
+            auth.login(identity.email, "test")
+            val owner = Job()
+            fixture.failWrite = true
+            fixture.failDelete = failure != "none"
+            fixture.failKeyDelete = failure == "file-and-key"
+            fixture.onWrite = { owner.cancel() }
+            val fileDeletes = fixture.fileDeletes
+            val keyDeletes = fixture.keyDeletes
+            CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }.join()
+            assertTrue(owner.isCancelled)
+            assertTrue(fixture.fileDeletes > fileDeletes)
+            assertTrue(fixture.keyDeletes > keyDeletes)
+            assertEquals(1, api.logoutCalls)
+            assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+            assertEquals(if (failure == "none") Failure.NETWORK else Failure.STORAGE, auth.state.value.failure)
+            assertNull(auth.state.value.logoutResult)
+            assertNull(auth.state.value.identity)
+            fixture.failWrite = false; fixture.failDelete = false; fixture.failKeyDelete = false
+            val restarted = AuthRepository(api, fixture.store())
+            restarted.bootstrap()
+            if (failure == "file-and-key") {
+                // Total local failure plus uncertain revocation remains outside the cancellation guarantee.
+                assertEquals(1, api.refreshes)
+                assertEquals(SessionStatus.AUTHENTICATED, restarted.state.value.status)
+            } else {
+                assertEquals(0, api.refreshes)
+                assertNull(restarted.state.value.identity)
+            }
+            assertArrayEquals(untouched, unrelated.bytes)
+            assertEquals(0, unrelated.keyDeletes)
+            assertTrue(unrelated.store().load()!!.token == tokens().refresh)
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun clearingViewModelOwnerDoesNotAbandonAcceptedLogout() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val models = ViewModelStore()
+        try {
+            val fixture = EncryptedFixture()
+            val api = Api()
+            val auth = AuthRepository(api, fixture.store())
+            auth.login(identity.email, "test")
+            val model = AuthViewModel(auth)
+            models.put("auth", model)
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            api.onLogout = { entered.complete(Unit); release.await() }
+            val logout = model.viewModelScope.launch(StandardTestDispatcher(testScheduler)) { auth.logout() }
+            entered.await()
+            models.clear()
+            assertTrue(logout.isCancelled)
+            release.complete(Unit)
+            logout.join()
+            assertEquals(1, api.logoutCalls)
+            assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+            val restarted = AuthRepository(api, fixture.store())
+            restarted.bootstrap()
+            assertEquals(0, api.refreshes)
+            assertEquals(SessionStatus.ANONYMOUS, restarted.state.value.status)
+        } finally { models.clear(); Dispatchers.resetMain() }
+    }
+
     @Test fun deviceRevocationRunsAfterDurableLogoutMarkerAndBeforeRefreshLogout() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "password")
         var revoked = false

@@ -1,5 +1,9 @@
 package eu.taxido.mobile.app
 
+import android.widget.Toast
+import eu.taxido.mobile.core.push.PushOpenInbox
+
+import eu.taxido.mobile.feature.session.*
 import android.os.Bundle
 import android.content.Intent
 import android.view.WindowManager
@@ -11,6 +15,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import eu.taxido.mobile.core.ui.*
+import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.login.*
+import eu.taxido.mobile.feature.settings.*
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -20,13 +32,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import eu.taxido.mobile.core.auth.SessionStatus
-import eu.taxido.mobile.core.ui.design.*
-import eu.taxido.mobile.feature.home.DriverSessionPanel
-import eu.taxido.mobile.feature.home.DriverSessionPresentation
-import eu.taxido.mobile.feature.home.driverPresentation
-import eu.taxido.mobile.feature.home.HomeScreen
+import eu.taxido.mobile.feature.session.DriverSessionPresentation
+import eu.taxido.mobile.feature.session.driverPresentation
+import eu.taxido.mobile.feature.session.DriverAccessGate
 import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.feature.login.LoginScreen
 
@@ -39,6 +48,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pushIntent = intent
+        window.decorView.systemUiVisibility = 0
+        @Suppress("DEPRECATION")
+        window.statusBarColor = DriverStyle.background.toArgb()
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = DriverStyle.background.toArgb()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val auth = (application as TaxidoApplication).auth
         val model = auth?.let {
@@ -48,22 +62,25 @@ class MainActivity : ComponentActivity() {
             })[AuthViewModel::class.java]
         }
         setContent {
-            TaxidoDesignTheme {
+            TaxidoTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         if (model == null) {
-                            DriverSessionPanel("Pripojenie nie je nakonfigurované", "Nastavte lokálnu build konfiguráciu podľa android-foundation.md.")
+                            SessionStatusScreen("Pripojenie nie je nakonfigurované", "Nastavte lokálnu build konfiguráciu podľa android-foundation.md.")
                         } else {
                             val state by model.state.collectAsStateWithLifecycle()
                             (application as TaxidoApplication).push?.let { push ->
                                 val pushStatus by push.state.collectAsStateWithLifecycle()
                                 if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
-                                    Text("Revokácia zariadenia nebola potvrdená. Pri ďalšom prihlásení sa registrácia overí znovu.")
+                                    DriverText("Revokácia zariadenia nebola potvrdená. Pri ďalšom prihlásení sa registrácia overí znovu.",14,color=DriverStyle.muted)
                             }
                             LaunchedEffect(pushIntent, state.status, state.epoch) {
                                 if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
-                                    auth.revalidate()
-                                    (application as TaxidoApplication).push?.open(pushIntent)
+                                    if ((application as TaxidoApplication).push?.open(pushIntent) == PushOpenInbox.Admission.CAPACITY_FULL) {
+                                        Toast.makeText(this@MainActivity,
+                                            "Otváranie z upozornení je dočasne nedostupné. Ponuky nájdete v zozname.",
+                                            Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                             DisposableEffect(model) {
@@ -78,26 +95,27 @@ class MainActivity : ComponentActivity() {
                             }
                             // Epoch keys dispose all future role-specific feature state at the account boundary.
                             key(state.epoch) {
+                                var expiredLogin by remember { mutableStateOf(false) }
                                 when (state.driverPresentation()) {
                                     DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
-                                        DriverSessionPanel(when (state.status) {
+                                        SessionStatusScreen(when (state.status) {
                                             SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
                                             SessionStatus.REFRESHING -> "Overovanie session…"
                                             else -> "Obnovovanie session…"
-                                        }, "Chránený obsah čaká na bezpečné overenie.")
+                                        }, "Chránený obsah čaká na bezpečné overenie.", loading = true)
                                     }
-                                    DriverSessionPresentation.AUTHENTICATED, DriverSessionPresentation.ROLE_DENIED -> HomeScreen(requireNotNull(state.identity), model::logout, model::revalidate) {
+                                    DriverSessionPresentation.AUTHENTICATED, DriverSessionPresentation.ROLE_DENIED -> DriverAccessGate(requireNotNull(state.identity), model::logout, model::revalidate) {
                                         DriverWorkspace(requireNotNull(auth), requireNotNull(state.identity), state.epoch,
                                             (application as TaxidoApplication).driverCommands,
                                             onLogout = model::logout, onRevalidate = model::revalidate)
                                     }
                                     DriverSessionPresentation.LOGOUT_UNCONFIRMED -> {
-                                        DriverSessionPanel("Odhlásenie nie je potvrdené", "Serverové odhlásenie nebolo potvrdené. Chránený obsah zostáva skrytý.") {
-                                            TaxidoButton("Zopakovať odhlásenie", model::logout)
-                                            TaxidoButton("Vymazať iba lokálne prihlásenie", model::forgetLocal, variant = TaxidoButtonVariant.SECONDARY)
-                                        }
+                                        SessionStatusScreen("Odhlásenie nie je potvrdené", "Serverové odhlásenie nebolo potvrdené. Chránený obsah zostáva skrytý.",
+                                            "Zopakovať odhlásenie", model::logout, "Vymazať iba lokálne prihlásenie", model::forgetLocal)
                                     }
-                                    else -> LoginScreen(state, model::login)
+                                    DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding().imePadding())
+                                        else DriverScreen(DriverUiState(DriverPage.SESSION), DriverActions(back = { expiredLogin = true }), Modifier.fillMaxSize().safeDrawingPadding())
+                                    else -> LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding().imePadding())
                                 }
                             }
                         }

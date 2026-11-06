@@ -5,7 +5,7 @@ import eu.taxido.mobile.core.location.LocationSample
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import java.time.Instant
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,7 +23,7 @@ class RideTrackingHttpTest {
     }
     private val receipt get() = """{"observedAt":"${f.time}","receivedAt":"${f.time}","expiresAt":"${f.time.plusSeconds(45)}"}"""
     private fun sample() = LocationSample(48.0, 17.0, 5.0, f.time, 100_000_000_000)
-    @Test fun exactBookingPutFourFieldsNoIdempotencyAndStrictReceipt() = runTest {
+    @Test fun exactBookingPutFourFieldsNoIdempotencyAndStrictReceipt() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val repo = repository(server); server.enqueue(json(receipt))
             assertEquals(f.time.plusSeconds(45), repo.rideLocation(f.booking, sample()).expiresAt)
@@ -40,7 +40,7 @@ class RideTrackingHttpTest {
             }
         }
     }
-    @Test fun allHttpFailuresAreSingleAttemptIncludingRetryAfterZero() = runTest {
+    @Test fun allHttpFailuresAreSingleAttemptIncludingRetryAfterZero() = runBlocking {
         for ((code, expected) in mapOf(401 to Failure.UNAUTHORIZED, 403 to Failure.FORBIDDEN, 404 to Failure.NOT_FOUND,
             409 to Failure.CONFLICT, 429 to Failure.RATE_LIMITED, 503 to Failure.UNAVAILABLE)) MockWebServer().use { server ->
             server.start(); val repo = repository(server)

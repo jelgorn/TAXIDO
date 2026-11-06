@@ -14,6 +14,13 @@ import eu.taxido.backend.dispatch.application.MatchableDriverLocations;
 
 /** I21 test-only gateway: loss happens AFTER the real Spring response/transaction commit. */
 final class AndroidDriverDeviceFixture implements AutoCloseable {
+    enum Scenario {
+        I21(2), ACCEPT_RECOVERY(1), DECLINE_RECOVERY(1);
+        final int expectedLosses;
+        Scenario(int expectedLosses) { this.expectedLosses = expectedLosses; }
+        void verifyLosses(int observed) { require(observed == expectedLosses); }
+    }
+    final Scenario scenario;
     final MatrixHttpStub matrix = new MatrixHttpStub();
     final FullRideTestEnvironment env;
     final FullRideTestEnvironment.Client admin, customer;
@@ -32,6 +39,12 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
     record Driver(FullRideTestEnvironment.Client client, UUID id, UUID vehicle, String email) { }
 
     AndroidDriverDeviceFixture(int apiPort, int controlPort) throws Exception {
+        this(apiPort, controlPort, Scenario.I21);
+    }
+    AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario) throws Exception {
+        this.scenario = Objects.requireNonNull(scenario);
+        evidence.put("responseLossScenario", scenario.name());
+        evidence.put("expectedResponseLossCount", scenario.expectedLosses);
         env = new FullRideTestEnvironment("ad03",
             "--taxido.dispatch.automatic.enabled=true", "--taxido.dispatch.automatic.api-key=isolated-i21-no-access",
             "--taxido.dispatch.automatic.endpoint=" + matrix.endpoint(), "--taxido.dispatch.automatic.isolated-test=true",
@@ -101,6 +114,15 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
     }
     synchronized Object operation(String path) throws Exception {
         return switch (path) {
+            case "/suspend" -> {
+                admin.call("POST", "/admin/drivers/" + a.id() + "/suspend", Map.of("reason", "Isolated I21 eligibility gate"), 200);
+                a.client().call("PATCH", "/drivers/me/presence", Map.of("online", true), 409);
+                yield Map.of("verified", true);
+            }
+            case "/approve" -> {
+                admin.call("POST", "/admin/drivers/" + a.id() + "/approve", null, 200);
+                evidence.put("suspendedDriverCannotGoOnline", "PASS"); yield Map.of("verified", true);
+            }
             case "/book" -> {
                 var quote = customer.call("POST", "/quotes", Map.of("serviceType", "TAXI", "vehicleCategory", "ECONOMY",
                     "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456), "dropoff", Map.of("latitude", 48.4, "longitude", 17.4)), 201);
@@ -111,6 +133,13 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
             case "/offer" -> {
                 await(() -> count("dispatch_offer", "booking_id=? AND driver_id=?", booking, a.id()) == 1, 15);
                 UUID id = env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?", UUID.class, booking, a.id());
+                b.client().call("GET", "/drivers/me/offers/" + id, null, 404);
+                b.client().call("POST", "/drivers/me/offers/" + id + "/accept", null, 404);
+                b.client().call("POST", "/drivers/me/offers/" + id + "/decline", null, 404);
+                customer.call("GET", "/drivers/me/offers/" + id, null, 403);
+                admin.call("GET", "/drivers/me/offers/" + id, null, 403);
+                require(count("dispatch_capacity_reservation", "booking_id=?", booking) == 0);
+                evidence.put("foreignOfferAndRoleBoundaries", "PASS");
                 yield Map.of("offerId", id);
             }
             case "/enable-next" -> {
@@ -122,6 +151,8 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
             case "/lose-decline" -> { drop.set("decline"); yield Map.of("armed", true); }
             case "/recover" -> { blockReads = false; yield Map.of("readOnlyRecovery", true); }
             case "/assert-location" -> {
+                await(() -> androidLocationUploads > 0 && env.app.getBean(MatchableDriverLocations.class)
+                    .page("ECONOMY", null, 100).stream().anyMatch(c -> c.driverId().equals(a.id())), 20);
                 require(androidLocationUploads > 0 && count("driver_current_location", "driver_id=?", a.id()) == 1);
                 require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 30);
                 require(env.app.getEnvironment().getProperty("spring.datasource.username", "taxido_app").equals("taxido_app"));
@@ -139,6 +170,7 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
                 evidence.put("serverFreshnessFailClosedWhileOnline", "PASS"); yield Map.of("verified", true);
             }
             case "/assert-decline" -> {
+                if (scenario == Scenario.DECLINE_RECOVERY) scenario.verifyLosses(droppedResponses);
                 await(() -> count("dispatch_offer", "booking_id=? AND driver_id=? AND status='OFFERED'", booking, b.id()) == 1, 15);
                 require(count("dispatch_offer", "booking_id=? AND driver_id=? AND status='DECLINED'", booking, a.id()) == 1);
                 require(count("dispatch_offer", "booking_id=? AND status='OFFERED'", booking) == 1);
@@ -148,13 +180,45 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
                 customer.call("POST", "/bookings/" + booking + "/cancel", null, 200);
                 yield Map.of("verified", true);
             }
+            case "/assert-offer-expired" -> {
+                await(() -> count("dispatch_offer", "booking_id=? AND driver_id=? AND status='EXPIRED'", booking, a.id()) == 1, 25);
+                systemOnly();
+                require(count("dispatch_capacity_reservation", "booking_id=?", booking) == 0);
+                UUID expired = env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?", UUID.class, booking, a.id());
+                a.client().call("POST", "/drivers/me/offers/" + expired + "/accept", null, 409);
+                a.client().call("POST", "/drivers/me/offers/" + expired + "/decline", null, 409);
+                customer.call("POST", "/bookings/" + booking + "/cancel", null, 200);
+                evidence.put("systemOfferExpiredWithoutReservation", "PASS");
+                yield Map.of("verified", true);
+            }
             case "/assert-accepted" -> {
+                UUID accepted = env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=? AND status='ACCEPTED'", UUID.class, booking, a.id());
+                a.client().call("POST", "/drivers/me/offers/" + accepted + "/accept", null, 200);
+                require(count("booking_transition_audit", "booking_id=? AND operation='ASSIGN'", booking) == 1);
                 require(count("dispatch_capacity_reservation", "booking_id=? AND driver_id=? AND status='ACTIVE'", booking, a.id()) == 1);
                 require(count("dispatch_offer", "booking_id=? AND driver_id=? AND status='ACCEPTED'", booking, a.id()) == 1);
                 systemOnly(); evidence.put("androidSchedulerSystemOfferAccepted", "PASS");
                 evidence.put("responseWindowSeconds", 20);
                 evidence.put("acceptedWithinResponseWindow", env.sql.queryForObject("SELECT bool_and(responded_at<expires_at) FROM taxido.dispatch_offer WHERE booking_id=? AND status='ACCEPTED'", Boolean.class, booking));
-                evidence.put("responseLossAfterCommit", droppedResponses == 2 ? "PASS" : "ERROR");
+                evidence.put("explicitSameCommandHasOneReservationAndTransition", "PASS");
+                scenario.verifyLosses(droppedResponses);
+                evidence.put("responseLossAfterCommit", "PASS");
+                yield Map.of("verified", true);
+            }
+            case "/assert-invalid-start" -> {
+                systemOnly();
+                require(count("dispatch_capacity_reservation", "booking_id=? AND driver_id=? AND status='ACTIVE'", booking, a.id()) == 1);
+                a.client().call("POST", "/drivers/me/bookings/" + booking + "/start", null, 409);
+                yield Map.of("verified", true);
+            }
+            case "/assert-completed" -> {
+                if (scenario == Scenario.ACCEPT_RECOVERY) scenario.verifyLosses(droppedResponses);
+                systemOnly();
+                require(customer.call("GET", "/bookings/" + booking, null, 200).get("status").asString().equals("COMPLETED"));
+                require(count("dispatch_capacity_reservation", "booking_id=? AND driver_id=? AND status='RELEASED'", booking, a.id()) == 1);
+                require(count("dispatch_capacity_reservation", "driver_id=? AND status='ACTIVE'", a.id()) == 0);
+                a.client().call("GET", "/drivers/me/active-booking", null, 404);
+                evidence.put("androidSystemOfferThroughCompletionAndCapacityRelease", "PASS");
                 yield Map.of("verified", true);
             }
             case "/assert-stopped" -> {
@@ -199,14 +263,16 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
 
     public static void main(String[] args) throws Exception {
         if (!"yes".equals(System.getenv("TAXIDO_I21_DEVICE_FIXTURE"))) throw new IllegalStateException("Explicit isolated fixture opt-in required");
-        Path ready = Path.of("../.cache/i21/device-fixture.json");
-        try (var fixture = new AndroidDriverDeviceFixture(18130, 18131)) {
+        Path output = args.length == 0 ? Path.of("../.cache/i21") : Path.of(args[0]);
+        Path ready = output.resolve("device-fixture.json");
+        var scenario = Scenario.valueOf(System.getenv().getOrDefault("TAXIDO_I21_FIXTURE_SCENARIO", "I21"));
+        try (var fixture = new AndroidDriverDeviceFixture(18130, 18131, scenario)) {
             Files.createDirectories(ready.getParent());
             Files.writeString(ready, fixture.env.mapper.writeValueAsString(Map.of("email", fixture.a.email(), "otherEmail", fixture.b.email(),
                 "password", fixture.env.password, "controlKey", fixture.controlKey, "driverId", fixture.a.id())));
             Runtime.getRuntime().addShutdownHook(new Thread(fixture.stop::countDown));
             System.out.println("ISOLATED_I21_DEVICE_FIXTURE_READY"); fixture.stop.await(60, TimeUnit.MINUTES);
-            Files.writeString(Path.of("../.cache/i21/real-device-server-results.json"), fixture.env.mapper.writeValueAsString(fixture.evidence));
+            Files.writeString(output.resolve("real-device-server-results.json"), fixture.env.mapper.writeValueAsString(fixture.evidence));
         } finally { Files.deleteIfExists(ready); }
     }
 }

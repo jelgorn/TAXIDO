@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
-import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
+import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.ride.RideSharingPanel
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.RideStatus
@@ -126,7 +126,7 @@ class LiveRideTrackingDeviceTest {
                         ride = ActiveRide(displayedBooking, RideStatus.ASSIGNED, null, null, driver,
                             UUID.fromString(booking.getString("vehicleId")), emptyList()))
                     enabled.configureUi(display, true, true, false)
-                    compose.activity.setContent { TaxidoDesignTheme {
+                    compose.activity.setContent { TaxidoTheme {
                         val service by enabled.state.collectAsState()
                         val tracking by enabled.location.rideState.collectAsState()
                         RideSharingPanel(display, service, tracking, false, true, {

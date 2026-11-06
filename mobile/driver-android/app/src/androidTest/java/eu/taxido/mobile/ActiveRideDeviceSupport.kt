@@ -9,7 +9,7 @@ import eu.taxido.mobile.app.MainActivity
 import eu.taxido.mobile.app.TaxidoApplication
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.security.*
-import eu.taxido.mobile.feature.offers.EncryptedCommandStore
+import eu.taxido.mobile.feature.offers.*
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -45,7 +45,11 @@ abstract class ActiveRideDeviceSupport {
         val email = c.getString(if (other) "otherEmail" else "email")
         if (auth.state.value.status != SessionStatus.AUTHENTICATED || auth.state.value.identity?.email != email) auth.login(email, c.getString("password"))
         check(auth.state.value.status == SessionStatus.AUTHENTICATED)
-        waitText("DRIVER ·", true)
+        assertEquals(email, auth.state.value.identity?.email)
+        compose.waitUntil(25000) {
+            compose.onAllNodesWithTag("driver-screen").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithTag("recovery-status").fetchSemanticsNodes().isNotEmpty()
+        }
         assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
     }
     protected fun waitText(text: String, substring: Boolean = false, timeout: Long = 25000) {
@@ -67,23 +71,6 @@ abstract class ActiveRideDeviceSupport {
     }
     protected fun absent(text: String, substring: Boolean = false) { assertTrue("Sensitive value must be absent", compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isEmpty()) }
     protected fun click(text: String, scroll: Boolean = true) {
-        val destination = when (text) {
-            "Dostupnosť" -> "Domov"
-            "Poloha" -> "Prevádzkové detaily"
-            "Ponuky jázd", "Aktívna jazda", "Vozidlo" -> text
-            "Odhlásiť sa" -> "Môj profil"
-            else -> null
-        }
-        if (destination != null) {
-            compose.onNodeWithText("Menu").performClick()
-            compose.onNode(hasText(destination) and hasAnyAncestor(isPopup())).performClick()
-            if (text != "Odhlásiť sa") return
-        }
-        if (text == "Zdieľať polohu počas používania aplikácie" &&
-            compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithText("Rozšírená diagnostika").reveal().performClick()
-        }
-
         val matcher = hasText(text) and hasClickAction()
         try { compose.waitUntil(10000) { compose.onAllNodes(matcher and isEnabled()).fetchSemanticsNodes().isNotEmpty() } }
         catch (error: ComposeTimeoutException) {
@@ -101,20 +88,21 @@ abstract class ActiveRideDeviceSupport {
             throw error
         }
         val node = compose.onNode(matcher); if (scroll) node.reveal(); node.performClick()
-        if (text == "Začať službu a zdieľať polohu") compose.onNodeWithText("Súhlasím a začať službu").performClick()
     }
     protected fun openOffer(id: String) {
-        if (compose.onAllNodesWithText("Späť na ponuky").fetchSemanticsNodes().isNotEmpty()) click("Späť na ponuky")
-        compose.waitUntil(25000) { compose.onAllNodesWithTag("offer-open-$id").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("offer-open-$id").reveal().performClick()
-        waitText("Referencia ponuky: $id")
+        if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) {
+            compose.waitUntil(25000) { compose.onAllNodesWithTag("offer-open-$id").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("offer-open-$id").reveal().performClick()
+        }
+        waitText("Nová ponuka jazdy")
+        // Current UI omits raw references; correlate the visible offer with its authorized server record.
+        assertEquals(id, runBlocking { JSONObject(auth.request("GET", "/api/v1/drivers/me/offers/$id")).getString("offerId") })
     }
     protected fun pendingStore() = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
     protected fun current(id: String, status: String) {
-        val phase = eu.taxido.mobile.feature.ride.ridePhase(eu.taxido.mobile.feature.ride.RideStatus.valueOf(status))
-        compose.waitUntil(25000) {
-            compose.onAllNodes(hasTestTag("active-ride-$id") and hasStateDescription(phase)).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitText(when (status) { "ASSIGNED" -> "Na ceste k zákazníkovi"; "ARRIVED" -> "Ste na mieste"; else -> "Prebieha jazda" })
+        val active = runBlocking { JSONObject(auth.request("GET", "/api/v1/drivers/me/active-booking")) }
+        assertEquals(id, active.getString("bookingId")); assertEquals(status, active.getString("status"))
     }
     protected fun consent() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -122,23 +110,89 @@ abstract class ActiveRideDeviceSupport {
         automation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        click("Poloha"); click("Zdieľať polohu počas používania aplikácie")
-        waitText("Server potvrdil aktuálny sample", timeout = 30000)
+        online()
+        if (compose.onAllNodesWithText("Zapnúť polohu").fetchSemanticsNodes().isNotEmpty()) click("Zapnúť polohu")
+        else {
+            compose.onNodeWithContentDescription("Otvoriť menu").performClick()
+            click("Môj profil"); click("Poloha a upozornenia"); click("Začať službu a zdieľať polohu")
+        }
+        click("Súhlasím a začať službu")
+        if (compose.onAllNodesWithContentDescription("Späť").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithContentDescription("Späť").performClick()
+            compose.onNodeWithContentDescription("Späť").performClick()
+        }
     }
     protected fun accept(c: JSONObject, bookOperation: String): String {
+        click("Ponuky jázd")
         val booking = control(c, bookOperation).getString("bookingId"); val offer = control(c, "/offer").getString("offerId")
-        click("Ponuky jázd"); openOffer(offer); click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
+        openOffer(offer); action("Prijať jazdu", "Potvrdiť")
         privacy.stage = "accepted_receipt"
-        waitText("Referencia ponuky: $offer"); waitText("Jazda: $booking")
-        privacy.stage = "accepted_open_active"
-        click("Zobraziť aktívnu jazdu")
-        privacy.stage = "accepted_active_snapshot"
         current(booking, "ASSIGNED")
+        val accepted = runBlocking { JSONObject(auth.request("GET", "/api/v1/drivers/me/offers/$offer")) }
+        assertEquals("ACCEPTED", accepted.getString("status")); assertEquals(booking, accepted.getString("bookingId"))
+        privacy.stage = "accepted_open_active"
+        privacy.stage = "accepted_active_snapshot"
         return booking
     }
     protected fun action(action: String, confirmation: String, backFirst: Boolean = false) {
         click(action)
         if (backFirst) { click("Späť", false); click(action) }
         click(confirmation, false)
+    }
+    protected fun online() {
+        if (compose.onAllNodesWithText("Prejsť online").fetchSemanticsNodes().isNotEmpty()) click("Prejsť online")
+        waitText("Ste online")
+    }
+    protected fun recovery() {
+        if (compose.onAllNodesWithTag("recovery-status").fetchSemanticsNodes().isEmpty()) click("Overiť pôvodný príkaz")
+        waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
+    }
+    protected fun active() {
+        if (compose.onAllNodesWithText("Zobraziť aktívnu jazdu").fetchSemanticsNodes().isNotEmpty()) click("Zobraziť aktívnu jazdu")
+    }
+    protected fun refresh() {
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+    protected fun noActive() {
+        try { runBlocking { auth.request("GET", "/api/v1/drivers/me/active-booking") }; fail("Unexpected active ride") }
+        catch (error: eu.taxido.mobile.core.network.AuthException) { assertEquals(eu.taxido.mobile.core.network.Failure.NOT_FOUND, error.failure) }
+        val actions = listOf("Som na mieste", "Začať jazdu", "Dokončiť jazdu")
+        compose.waitUntil(25000) { actions.all { compose.onAllNodes(hasText(it) and hasClickAction()).fetchSemanticsNodes().isEmpty() } }
+        for (action in actions) compose.onAllNodes(hasText(action) and hasClickAction()).assertCountEquals(0)
+    }
+    protected fun afterCompletion() {
+        if (compose.onAllNodesWithText("Späť na mapu").fetchSemanticsNodes().isNotEmpty()) click("Späť na mapu")
+        compose.waitUntil(25000) { compose.onAllNodesWithText("Ste offline").fetchSemanticsNodes().isNotEmpty() ||
+            compose.onAllNodesWithText("Ste online").fetchSemanticsNodes().isNotEmpty() }
+    }
+    protected fun saveProcessContext(name: String, intent: PendingCommand) {
+        val value = JSONObject(mapOf("accountId" to intent.accountId, "driverId" to intent.driverId,
+            "operation" to intent.operation.name, "createdAt" to intent.createdAt.toString(),
+            "offerId" to intent.offerId?.toString(), "bookingId" to intent.bookingId?.toString(),
+            "vehicleId" to intent.vehicleId?.toString(), "phaseAPid" to android.os.Process.myPid(),
+            "ciphertextSha256" to commandHash()))
+        File(context.noBackupFilesDir, name).writeText(value.toString())
+    }
+    protected fun commandHash() = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(File(context.noBackupFilesDir, "driver-command.v1").readBytes()).joinToString("") { "%02x".format(it) }
+    protected fun verifyProcessContext(name: String): JSONObject {
+        val original = JSONObject(File(context.noBackupFilesDir, name).readText())
+        val pending = requireNotNull(pendingStore().load())
+        assertEquals(original.getString("accountId"), auth.state.value.identity!!.accountId.toString())
+        assertEquals(original.getString("accountId"), pending.accountId.toString())
+        assertEquals(original.getString("driverId"), pending.driverId.toString())
+        assertEquals(original.getString("operation"), pending.operation.name)
+        assertEquals(original.getString("createdAt"), pending.createdAt.toString())
+        for ((key, actual) in listOf("offerId" to pending.offerId, "bookingId" to pending.bookingId, "vehicleId" to pending.vehicleId))
+            assertEquals(original.optString(key, "null"), actual?.toString() ?: "null")
+        assertEquals(original.getString("ciphertextSha256"), commandHash())
+        val host = JSONObject(File(context.noBackupFilesDir, "recovery-host.json").readText())
+        assertTrue(host.getBoolean("oldPidConfirmedDead"))
+        assertTrue(host.getBoolean("phaseAPidConfirmedDead"))
+        assertNotEquals(host.getInt("oldPid"), host.getInt("newPid"))
+        assertNotEquals(original.getInt("phaseAPid"), android.os.Process.myPid())
+        assertEquals(original.getString("ciphertextSha256"), host.getString("ciphertextSha256"))
+        return original
     }
 }

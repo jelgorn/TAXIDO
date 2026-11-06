@@ -16,7 +16,7 @@ import eu.taxido.mobile.app.TaxidoApplication
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.ui.design.TaxidoDesignTheme
+import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.navigation.FakeDriverNavigationEngine
 import java.io.File
@@ -47,7 +47,7 @@ class NavigationDeviceTest : ActiveRideDeviceSupport() {
         // Explicit constructor injection; this fake and viewport are compiled only into the test APK.
         instrumentation.runOnMainSync {
             compose.activity.setContent {
-                TaxidoDesignTheme {
+                TaxidoTheme {
                     val session by auth.state.collectAsStateWithLifecycle()
                     key(session.epoch, session.status) {
                         if (session.status == SessionStatus.AUTHENTICATED) {
