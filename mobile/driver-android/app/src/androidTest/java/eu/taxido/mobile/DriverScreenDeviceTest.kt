@@ -84,7 +84,7 @@ class DriverScreenDeviceTest {
             compose.onNodeWithContentDescription("Otvoriť menu").performClick()
             compose.onNodeWithText(when(page) { DriverPage.EARNINGS -> "Zárobky"; DriverPage.PROFILE -> "Môj profil"; else -> "Moje vozidlo" }).performClick()
             if (page == DriverPage.EARNINGS) {
-                compose.onNodeWithText("Údaje zatiaľ nie sú dostupné.").assertIsDisplayed()
+                compose.onNodeWithText("Načítavame zárobky…").assertIsDisplayed()
                 compose.onNodeWithText("Tento týždeň").assertDoesNotExist()
                 compose.onNodeWithText("Dnes").assertDoesNotExist()
             }

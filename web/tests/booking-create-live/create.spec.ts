@@ -374,3 +374,147 @@ for(const method of ['CASH','CARD'] as const)test('REAL AUTOMATIC '+method+' cus
   await testInfo.attach('REAL_SPRING_E2E_SIMULATED_GOOGLE_MATRIX',{path:evidencePath,contentType:'application/json'});
  }finally{await driver.dispose();await admin.dispose();}
 });
+
+// Amounts from PostgreSQL and the quote wire format are compared as integer cents.
+function scaledDecimal(value: string, scale: number): bigint {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!match || (match[2]?.length ?? 0) > scale) throw new Error("Invalid exact decimal");
+  return BigInt(match[1] + (match[2] ?? "").padEnd(scale, "0"));
+}
+
+for (const method of ["CASH", "CARD"] as const) test(`REAL FULL DEMO ${method} via Customer Web and Driver APK`, async ({page, browser, playwright}, testInfo) => {
+  test.skip(process.env.TAXIDO_NEXT_FULL_DEMO !== "yes", "Explicit isolated DEMO-01 gate required");
+  test.setTimeout(240_000);
+  async function demo(path: string) {
+    const reply = await fetch(fixture.control + "/demo01/" + path, {
+      method: "POST", headers: {"X-Fixture-Key": fixture.controlKey}, signal: AbortSignal.timeout(5000),
+    });
+    expect(reply.status).toBe(200);
+    return reply.json();
+  }
+  const phase = (name: string, id?: string) => demo(`phase/${method}/${name}${id ? "/" + id : ""}`);
+  const waitPhase = async (name: string, id: string) => {
+    await expect.poll(async () => (await phase(name)).id, {timeout: 75_000}).toBe(id);
+  };
+  async function actor(name: string) {
+    const api = await playwright.request.newContext({baseURL: "http://127.0.0.1:18160/api/v1/"});
+    try {
+      const response = await api.post("auth/login", {data: {email: name + "@next-auth.example.test", password: fixture.password}});
+      if (response.status() !== 200) throw new Error("Isolated bearer login failed");
+      const {accessToken} = await response.json();
+      return await playwright.request.newContext({baseURL: "http://127.0.0.1:18160/api/v1/", extraHTTPHeaders: {Authorization: "Bearer " + accessToken}});
+    } finally { await api.dispose(); }
+  }
+  async function state(label: string) {
+    await page.getByRole("button", {name: "Obnoviť stav", exact: true}).click();
+    await expect(page.getByText(label, {exact: true})).toBeVisible();
+  }
+  const identity = await demo("identity");
+  expect(identity.migration).toBe(31);
+  await waitPhase("offline", fixture.accounts.driver);
+  const driver = await actor("driver"), foreign = await actor("driver-two"), admin = await actor("pricing-admin");
+  try {
+    const driverProfile = await (await driver.get("drivers/me")).json();
+    expect(driverProfile).toMatchObject({accountId: fixture.accounts.driver, online: false});
+    await login(page);
+    await profile(page);
+    const quoteWire = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/quotes" && r.request().method() === "POST");
+    const quote = await acceptedQuote(page);
+    const wireGross = /"grossTotal"\s*:\s*(\d+(?:\.\d+)?)/.exec(await (await quoteWire).text())?.[1];
+    expect(wireGross).toBeTruthy();
+    if (method === "CARD") await page.getByRole("radio", {name: /Kartou \(DEMO\)/}).check();
+    const created = page.waitForResponse(r => new URL(r.url()).pathname === (method === "CARD" ? "/api/v1/payment-intents" : "/api/v1/bookings") && r.request().method() === "POST");
+    await page.getByRole("button", {name: method === "CARD" ? "Vytvoriť objednávku · CARD (DEMO)" : "Vytvoriť objednávku · CASH", exact: true}).click();
+    const response = await created;
+    expect(response.status()).toBe(method === "CARD" ? 200 : 201);
+    const booking = await response.json(), id: string = booking.bookingId;
+    expect(id).toMatch(/^[a-f0-9-]{36}$/);
+    const ride = () => demo("ride/" + id);
+    const initial = await ride();
+    expect(initial).toMatchObject({status: "SEARCHING", owner_account_id: fixture.accounts.one, quote_id: quote.quoteId,
+      tariff_version_id: quote.tariff.id, payment_method: method, currency: "EUR", offers: 0, earnings: 0,
+      payment_status: method === "CARD" ? "DEMO_AUTHORIZED" : "UNSETTLED"});
+    expect(scaledDecimal(initial.gross, 2)).toBe(scaledDecimal(wireGross!, 2));
+    if (method === "CARD") {
+      expect(initial.payment_intent_id).toBe(booking.intentId);
+      expect(initial.intent_id).toBe(booking.intentId);
+      expect(initial.intent_status).toBe("BOOKING_CREATED");
+      expect(initial.intent_authorized_at).toBeTruthy();
+    } else expect(initial.payment_intent_id).toBeNull();
+    await page.goto("/moje-jazdy/" + id);
+    await expect(page.getByText("SEARCHING", {exact: true})).toBeVisible();
+    const offlineOffers = (await (await driver.get("drivers/me/offers")).json()).items as
+      { bookingId: string; actionable: boolean }[];
+    expect(offlineOffers.every(offer => !offer.actionable && offer.bookingId !== id)).toBe(true);
+    await phase("booking", id);
+    await expect.poll(async () => (await ride()).system_offers, {timeout: 60_000}).toBe(1);
+    const offered = await ride();
+    expect(offered).toMatchObject({status: "SEARCHING", offers: 1, admin_offers: 0, offered_driver_id: driverProfile.driverId});
+    expect(offered.offer_id).toBeTruthy();
+    await phase("offer", offered.offer_id);
+    for (const [status, signal] of [["ASSIGNED", "assigned"], ["ARRIVED", "arrived"], ["IN_PROGRESS", "started"]]) {
+      await expect.poll(async () => (await ride()).status, {timeout: 60_000}).toBe(status);
+      await state(status);
+      if (status === "ASSIGNED") await expect(page.getByText("AUTO05C", {exact: true})).toBeVisible();
+      if (status === "IN_PROGRESS" && method === "CARD") await demo("complete-unavailable/" + id);
+      await phase(signal, id);
+    }
+    await waitPhase("pending", id);
+    await state("COMPLETED");
+    const accrued = await ride();
+    expect(accrued).toMatchObject({status: "COMPLETED", reservation_status: "RELEASED", release_reason: "RIDE_COMPLETED",
+      driver_id: driverProfile.driverId, releases: 1, completions: 1, earnings: 1, earning_events: 1, snapshot_matches: true,
+      payment_status: method === "CARD" ? "DEMO_AUTHORIZED" : "UNSETTLED", settled_at: null, successful_payments: 0,
+      policy_version: "DEMO01_SYNTHETIC", rounding: "HALF_UP"});
+    const gross = scaledDecimal(accrued.gross, 2), fee = scaledDecimal(accrued.commission, 2);
+    const rate = scaledDecimal(process.env.TAXIDO_NEXT_DEMO_RATE!, 8);
+    expect(scaledDecimal(accrued.rate, 8)).toBe(rate);
+    expect(fee).toBe((gross * rate + 50_000_000n) / 100_000_000n);
+    expect(gross).toBe(fee + scaledDecimal(accrued.driver_share, 2));
+    expect(scaledDecimal(accrued.payment_amount, 2)).toBe(gross);
+    expect((await driver.post(`drivers/me/bookings/${id}/complete`)).status()).toBe(200);
+    expect(await ride()).toEqual(accrued);
+    expect((await (await foreign.get("drivers/me/earnings")).json()).items).toEqual([]);
+    expect((await (await foreign.get("drivers/me/earnings/summary")).json()).totalCompletedRides).toBe(0);
+    const settlement = "admin/demo-payments/" + id;
+    const payment = (op: string, key: string) => ({data: {}, headers: {"Idempotency-Key": key}, path: settlement + "/" + op});
+    const denied = payment("settle", crypto.randomUUID());
+    expect((await driver.post(denied.path, denied)).status()).toBe(403);
+    if (method === "CARD") {
+      await demo("unknown-next");
+      const unknown = payment("settle", crypto.randomUUID());
+      expect((await admin.post(unknown.path, unknown)).status()).toBe(200);
+      expect(await ride()).toMatchObject({payment_status: "UNKNOWN", earning_events: 1, successful_payments: 0});
+      await phase("unknown", id);
+      await waitPhase("unknown-checked", id);
+    }
+    const command = payment(method === "CARD" ? "reconcile" : "settle", crypto.randomUUID());
+    for (let i = 0; i < 2; i++) expect((await admin.post(command.path, command)).status()).toBe(200);
+    await page.getByRole("button", {name: "Obnoviť stav platby", exact: true}).click();
+    await expect(page.getByText("Demo platba úspešná", {exact: true})).toBeVisible();
+    await page.goto("/moje-jazdy");
+    await page.getByRole("button", {name: "História jázd", exact: true}).click();
+    const history = page.locator(".rideitem").filter({has: page.locator(`a[href="/moje-jazdy/${id}"]`)});
+    await expect(history).toContainText("Demo platba úspešná");
+    await history.getByRole("link").click();
+    await expect(page.getByText("COMPLETED", {exact: true})).toBeVisible();
+    const other = await browser.newContext({ignoreHTTPSErrors: true});
+    try {
+      const outsider = await other.newPage();
+      await login(outsider, "two");
+      expect((await outsider.request.get("/api/v1/bookings/" + id)).status()).toBe(404);
+    } finally { await other.close(); }
+    await phase("confirmed", id);
+    await waitPhase("android-confirmed", id);
+    const final = await ride();
+    expect(final).toMatchObject({status: "COMPLETED", releases: 1, completions: 1, earnings: 1,
+      earning_id: accrued.earning_id, earning_events: 2, payment_status: "DEMO_SUCCEEDED", successful_payments: 1,
+      payment_events: method === "CARD" ? 4 : 2, snapshot_matches: true});
+    expect(final.settlement_event_id).toBeTruthy();
+    expect(final.settlement_reference).toBeTruthy();
+    expect(await demo("identity")).toEqual(identity);
+    writeFileSync(testInfo.outputPath("demo01-evidence.json"), JSON.stringify({identity, ride: final,
+      web: "PASS", android: "PASS", offlineIsolation: "PASS", otherCustomer: "404", otherDriver: "EMPTY",
+      unknownDidNotConfirm: method === "CARD", syntheticRouting: true}, null, 2));
+  } finally { await driver.dispose(); await foreign.dispose(); await admin.dispose(); }
+});

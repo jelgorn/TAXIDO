@@ -20,11 +20,14 @@ import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.account.DriverAccountScreen
 import eu.taxido.mobile.feature.vehicle.VehicleSummaryRow
+import eu.taxido.mobile.feature.earnings.EarningsScreen
+import eu.taxido.mobile.feature.earnings.EarningsState
 
 @Composable
 fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
     map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m.background(DriverStyle.background)) },
-    auxiliary: @Composable (() -> Unit)? = null) {
+    auxiliary: @Composable (() -> Unit)? = null,
+    earnings: @Composable (() -> Unit) -> Unit = { back -> EarningsScreen(EarningsState.Initial, back, {}, {}) }) {
     var drawer by remember { mutableStateOf(false) }
     var expanded by remember(ui.page) { mutableStateOf(false) }
     var localDialog by remember(ui.page) { mutableStateOf("") }
@@ -42,7 +45,8 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         val short = maxHeight < 640.dp
         if (!account && ui.page != DriverPage.SESSION) map(Modifier.fillMaxSize(), if(landscape) 0 else measuredSheet, if(landscape) with(LocalDensity.current) { 316.dp.roundToPx() } else 0)
         if (ui.page == DriverPage.OFFER) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 2f/15f)))
-        if (account) DriverAccountScreen(ui, actions)
+        if (ui.page == DriverPage.EARNINGS) earnings(actions.back)
+        else if (account) DriverAccountScreen(ui, actions)
         else if (ui.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
             DriverBrand(28)
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {

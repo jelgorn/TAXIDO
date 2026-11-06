@@ -44,7 +44,7 @@ object DriverFixtures {
     }
     class Api : AuthApi {
         data class Call(val method: String, val path: String, val body: String?, val query: OfferQuery?)
-        val calls = mutableListOf<Call>()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<Call>()
         var identity = DriverFixtures.identity
         var profile = DriverFixtures.profile
         var status = "OFFERED"

@@ -42,7 +42,9 @@ public final class NextAuthBrowserFixture {
                 public Outcome execute(UUID reference,String operation) {
                     var result=delegate.execute(reference,operation);
                     if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))return result;
-                    if(operation.equals("AUTHORIZE")) {authorizations.incrementAndGet();return paymentOutcome.get();}return result;
+                    if(operation.equals("AUTHORIZE")) {authorizations.incrementAndGet();return paymentOutcome.get();}
+                    if(operation.equals("SETTLE") && Demo01Fixture.unknownSettlement.compareAndSet(true,false)) return Outcome.UNKNOWN;
+                    return result;
                 }
                 public Outcome reconcile(UUID reference) {reconciliations.incrementAndGet();return delegate.reconcile(reference);}
             };
@@ -52,6 +54,12 @@ public final class NextAuthBrowserFixture {
             Filter filter=(request,response,chain)-> {
                 var http=(jakarta.servlet.http.HttpServletRequest)request;
                 String path=http.getRequestURI();
+                String unavailable=Demo01Fixture.unavailableComplete.get();
+                if(http.getMethod().equals("POST") && path.equals(unavailable)
+                        && Demo01Fixture.unavailableComplete.compareAndSet(unavailable,null)) {
+                    ((jakarta.servlet.http.HttpServletResponse)response).setStatus(503);
+                    return;
+                }
                 AssignmentSqlCounter.http.incrementAndGet();
                 boolean bookingCreate=publicRides && (path.equals("/api/v1/bookings") || path.equals("/api/v1/payment-intents")) && http.getMethod().equals("POST");
                 boolean bookingRead=publicRides && (path.startsWith("/api/v1/bookings") || path.startsWith("/api/v1/payment-intents/")) && http.getMethod().equals("GET");
@@ -111,6 +119,8 @@ public final class NextAuthBrowserFixture {
         httpsGate="yes".equals(System.getenv("TAXIDO_NEXT_AUTH_HTTPS"));
         publicRides="yes".equals(System.getenv("TAXIDO_NEXT_PUBLIC_RIDES"));
         boolean automaticRide="yes".equals(System.getenv("TAXIDO_NEXT_AUTOMATIC_RIDE"));
+        boolean demo01="yes".equals(System.getenv("TAXIDO_NEXT_FULL_DEMO")) || "interactive".equals(System.getenv("TAXIDO_NEXT_FULL_DEMO"));
+        if(demo01 && !automaticRide) throw new IllegalStateException("DEMO-01 requires isolated automatic ride fixture");
         if(automaticRide && (!httpsGate || !publicRides || !"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))) throw new IllegalStateException("Automatic ride requires isolated HTTPS demo gate");
         Path ready=Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
@@ -132,7 +142,7 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("30")) throw new IllegalStateException("Expected V30");
+            if(!flyway.info().current().getVersion().getVersion().equals("31")) throw new IllegalStateException("Expected V31");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
@@ -155,25 +165,36 @@ public final class NextAuthBrowserFixture {
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT5M",
                     "--taxido.bookings.search.worker-enabled=true","--taxido.bookings.search.poll-delay=PT0.2S",
                     "--taxido.dispatch.offers.worker-enabled=true","--taxido.dispatch.offers.poll-delay=PT0.2S"));
+                if(demo01) options.addAll(java.util.List.of("--taxido.earnings.demo.enabled=true",
+                    "--taxido.earnings.demo.policy-version=DEMO01_SYNTHETIC",
+                    "--taxido.earnings.demo.commission-rate="+System.getenv("TAXIDO_NEXT_DEMO_RATE")));
                 app[0]=builder.profiles("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))?new String[]{"demo","test"}:new String[]{"local","test"}).run(options.toArray(String[]::new));
             };
             start.run();
             if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");
             var encoder=app[0].getBean(PasswordEncoder.class);
             var accounts=new java.util.LinkedHashMap<String,UUID>();
-            for(String name:java.util.List.of("one","two","driver","outage","uncertain","profile-one","profile-two")) {
+            var names=new java.util.ArrayList<>(java.util.List.of("one","two","driver","outage","uncertain","profile-one","profile-two"));
+            if(demo01) names.add("driver-two");
+            for(String name:names) {
                 UUID id=UUID.randomUUID();accounts.put(name,id);
                 sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",id,name+"@next-auth.example.test");
                 sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",id,encoder.encode(password));
-                sql.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,name.equals("driver")?"DRIVER":"CUSTOMER");
+                sql.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,name.startsWith("driver")?"DRIVER":"CUSTOMER");
             }
             var mapper=new ObjectMapper();
             if(publicRides) PublicRideOptionsBrowserFixture.seed(app[0],sql);
             if(automaticRide) CustomerFullRideBrowserFixture.seed(app[0],sql,accounts,password);
+            var demo=demo01?new Demo01Fixture(sql,postgres.getContainerId()):null;
             control.createContext("/",exchange-> {
                 if(!controlKey.equals(exchange.getRequestHeaders().getFirst("X-Fixture-Key")) || !exchange.getRequestMethod().equals("POST")) {exchange.sendResponseHeaders(403,-1);exchange.close();return;}
                 try {
                     String action=exchange.getRequestURI().getPath();
+                    if(demo!=null && action.startsWith("/demo01/") &&
+                            ("yes".equals(System.getenv("TAXIDO_NEXT_FULL_DEMO")) || action.equals("/demo01/identity"))) {
+                        byte[] body=mapper.writeValueAsBytes(demo.control(action));
+                        exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
+                    }
                     if(automaticRide && action.equals("/booking-auto-state")) {
                         byte[] body=mapper.writeValueAsBytes(CustomerFullRideBrowserFixture.evidence(sql,matrix.calls.get()));
                         exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
@@ -203,9 +224,16 @@ public final class NextAuthBrowserFixture {
                     exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);
                 } catch(Exception failure) {exchange.sendResponseHeaders(500,-1);} finally {exchange.close();}
             });control.start();
-            Files.writeString(ready,mapper.writeValueAsString(Map.of("password",password,"controlKey",controlKey,"accounts",accounts,"backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",27,"publicRides",publicRides)));
+            var manifest=new java.util.LinkedHashMap<String,Object>(Map.of("password",password,"controlKey",controlKey,"accounts",accounts,
+                "backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",31,"publicRides",publicRides));
+            if(demo01) {
+                manifest.put("email","driver@next-auth.example.test");manifest.put("otherEmail","driver-two@next-auth.example.test");
+                manifest.put("driverId",sql.queryForObject("SELECT id FROM taxido.driver_profile WHERE account_id=?",UUID.class,accounts.get("driver")));
+            }
+            Files.writeString(ready,mapper.writeValueAsString(manifest));
             System.out.println("NEXT_AUTH_REAL_SPRING_READY");
-            stop.await(Duration.ofMinutes(30).toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS);
+            stop.await(Duration.ofMinutes(demo01?120:30).toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS);
+            control.stop(1);
             if(app[0]!=null) {app[0].close();app[0]=null;}
         } finally {
             control.stop(0);workers.close();if(app[0]!=null) app[0].close();Files.deleteIfExists(ready);

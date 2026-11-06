@@ -9,6 +9,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ModuleBoundaryTest {
 
+    @Test void earningsOwnTheirSqlAndUseOnlyForeignApplicationBoundaries() throws Exception {
+        try(var files=Files.walk(Path.of("src/main/java/eu/taxido/backend"))) {
+            for(var file:files.filter(p->p.toString().endsWith(".java")).toList()) {
+                String source=Files.readString(file),path=file.toString().replace('\\','/');
+                if(!path.contains("/earnings/repository/")) assertThat(source).doesNotContain("taxido.earning_account","taxido.earning_commission_policy","taxido.driver_earning","taxido.earning_event");
+                if(path.contains("/earnings/") || path.contains("/payments/") || path.contains("/dispatch/")) {
+                    for(String module:new String[]{"earnings","bookings","drivers","vehicles","payments","identity"})
+                        if(!path.contains("/"+module+"/")) for(String layer:new String[]{"repository","domain","api","infrastructure"})
+                            assertThat(source).doesNotContain("eu.taxido.backend."+module+"."+layer);
+                }
+            }
+        }
+    }
+
     @Test void dispatchOnlyUsesForeignApplicationBoundaries() throws Exception {
         try(var files=Files.walk(Path.of("src/main/java/eu/taxido/backend/dispatch"))) {
             for(var file:files.filter(p->p.toString().endsWith(".java")).toList()) {

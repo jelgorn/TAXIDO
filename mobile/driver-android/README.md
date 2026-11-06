@@ -17,7 +17,24 @@ Prihlásenie/session, profil a priradené vozidlá, ONLINE/OFFLINE, ponuky, ACCE
 
 `DriverCommands` má predvolený kontext `Dispatchers.IO`; aj aplikačný vlastník ho dodáva explicitne. Čítanie, Keystore/šifrovanie, atómový zápis a čistenie ostávajú pod jediným mutexom mimo Main. Pred HTTP musí úspešne skončiť zápis pôvodného intentu, kontrola zrušenia a kontrola session/epochu. Zrušenie počas blokujúceho zápisu ho nemusí prerušiť: zapísaný intent ostáva na obnovu, bez následného HTTP. Návrat do ViewModelu zachováva jeho dispatcher. JVM fixtures s pamäťovým úložiskom a virtuálnym časom dodávajú svoj testovací dispatcher explicitne.
 
-Zápis osobných údajov/dokladov, registrácia vodiča, vlastná zmena priradeného vozidla a finančné údaje zatiaľ nemajú podporovaný kontrakt v tomto klientovi. Sú označené ako nedostupné; UI nepredstiera uloženie ani zárobky.
+Zápis osobných údajov/dokladov, registrácia vodiča a vlastná zmena priradeného vozidla zatiaľ nemajú podporovaný kontrakt v tomto klientovi. UI tieto akcie označuje ako nedostupné.
+
+## Zárobky
+
+Obrazovka číta EARN-01 súhrn a históriu cez existujúci bearer transport. Oba GET používajú aktuálnu identitu a epochu. Sumu uchováva `BigDecimal` a zobrazuje ju v EUR na dve desatinné miesta. Súhrn a história sú dva samostatné serverové čítania.
+
+Stav patrí cieľu Earnings v rámci existujúceho workspace. Vstup, návrat do popredia a tlačidlo obnovy načítajú prvú stránku. Odchod, pozastavenie a zmena session zrušia čítanie a vyčistia stav. História používa veľkosť 20, serverové `hasMore` a poradie podľa času dokončenia a ID. Záznamy sa pri posune stránok deduplikujú. Stav sa neukladá na disk.
+
+`EARNING_RECORDED` je evidovaný zárobok. `PAYMENT_CONFIRMED_DEMO` je simulované potvrdenie platby. Zobrazenie rozlišuje CASH a CARD a označuje internú DEMO evidenciu.
+
+Izolované overenie aktuálneho APK, V31 a serverového DEMO potvrdenia používa existujúci snapshot runner:
+
+```powershell
+$env:TAXIDO_GATE_AVD = 'ScandiTrack_API_37'
+python -B mobile/driver-android/scripts/run_integration_gate.py --gate earn02 --serial emulator-5554
+```
+
+Runner vyžaduje debug loopback na porte 18130, Docker Linux a voľný emulátorový port. Zariadenie aj DB vlastní fixture a po teste ich uprace. Zachováva capture OFF. Aktuálne výsledky eviduje [STATUS](../../docs/STATUS.md#earn02).
 
 ## Kde upravovať UI
 

@@ -45,6 +45,14 @@ class IntegrationGateTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             validate_fixture(dict(valid, driverId='invalid'))
 
+    def test_demo01_allows_only_the_shared_fixture_driver_pair(self):
+        fixture = dict(email='driver@next-auth.example.test', otherEmail='driver-two@next-auth.example.test',
+                       password='test-only', controlKey='test-only', driverId='00000000-0000-0000-0000-000000000001')
+        validate_fixture(fixture, full_demo=True)
+        for other in ('another@next-auth.example.test', 'driver@example.test', 'driver@next-auth.example.test'):
+            with self.subTest(other=other), self.assertRaises(RuntimeError):
+                validate_fixture(dict(fixture, otherEmail=other), full_demo=True)
+
 
 
 # Host-only fixtures. No adb, Gradle, Java, Docker or network process is started.

@@ -1,5 +1,108 @@
 # Kontrolované lokálne backend demo
 
+| Pole | Hodnota |
+|---|---|
+| type | RUNBOOK |
+| status | CURRENT |
+| owner | Maintainer repozitára |
+| scope | Izolovaný lokálny DEMO-01 a pôvodný samostatný API runner; bez staging/live aktivácie |
+| sources | [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md#demo01) |
+| checked_at | 2026-11-07 |
+| checked_ref | 70472235a79f697e645e1405962f8e64b75b093f + WIP EARN-01/EARN-02/DEMO-01; digest v STATUS |
+
+## DEMO-01: Customer Web a Driver APK v jednom prostredí
+
+Launcher používa existujúci HTTPS gate, reálny Next.js production build, jeden Spring na
+`127.0.0.1:18160` a jednu jednorazovú PostgreSQL 17.11 databázu s Flyway V31.
+nginx na `https://127.0.0.1:8443` smeruje do Nextu na porte 3002. Driver debug APK volá
+`http://127.0.0.1:18130` v emulátore. Runner mapuje tento port cez `adb reverse` na hostiteľský
+Spring 18160. `localhost` emulátora je odlišný od hostiteľského localhostu. Docker port DB
+je dostupný iba z hostiteľského loopbacku a APK sa k nemu nepripája.
+
+Potrebujete Windows PowerShell 7, JDK 21, Docker s Linux kontajnermi, Python 3, ADB a existujúci
+izolovaný AVD template API 33+. Reprodukcia používa `ScandiTrack_API_37`. Ďalej potrebujete
+Node 24.15+ (<25), nainštalované závislosti z web lockfile, nginx, OpenSSL a Chrome pre automatický
+beh. Nastavte `ANDROID_HOME`, ak SDK nepoužíva existujúcu lokálnu cestu runnera.
+V Driver `local.properties` nastavte `taxido.debug.baseUrl=http://127.0.0.1:18130`.
+Testované APK nesmie obsahovať aktívne Navigation/Firebase konfigurácie. Nechajte voľné porty
+3002, 8088, 8443, 18160, 18161 a serial zvoleného emulátora.
+
+Z koreňa repozitára spustite v samostatnom termináli:
+
+```powershell
+$env:TAXIDO_GATE_AVD = 'ScandiTrack_API_37'
+$demoDirectory = 'C:/Temp/taxido-demo01-manual-1' # nový ASCII adresár mimo repozitára
+./ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullDemo -Interactive `
+  -CommissionRate '0.12345678' -PrivateDirectory $demoDirectory `
+  -Node '<cesta k Node 24 node.exe>' -Nginx '<cesta k nginx.exe>'
+```
+
+Sadzba v príklade je výslovne syntetický podiel provízie pre izolovaný beh. Launcher použije
+nemennú verziu `DEMO01_SYNTHETIC` v novej DB. Bez `-Interactive` spustí dva automatizované
+Playwright/APK scenáre a overí ich na tej istej inštancii. V oboch režimoch sa build webu pripravuje
+v chránenom adresári z aktuálnych zdrojových súborov. Launcher nevytvára trvalý DB volume.
+
+Keď launcher oznámi pripravený web, otvorte `https://127.0.0.1:8443` a viditeľný emulátor.
+nginx používa krátkodobý self-signed certifikát. Overte lokálnu adresu a certifikát z
+`cert.pem` pred udelením výnimky pre túto lokálnu stránku v samostatnom testovacom profile.
+Globálne kontroly TLS ostávajú zapnuté.
+
+| Účet | Syntetický login |
+|---|---|
+| Customer | `one@next-auth.example.test` |
+| Driver | `driver@next-auth.example.test` |
+| Druhý Driver | `driver-two@next-auth.example.test` |
+| ADMIN | `pricing-admin@next-auth.example.test` |
+
+Jednorazové heslo je v chránenom `ready.json` pod zvoleným adresárom. Otvorte ho lokálne v editore
+a neposielajte do logov. Prvý Driver začína OFFLINE so schváleným vozidlom. Customer prvý raz doplní
+syntetický profil. Druhý Driver ostane OFFLINE.
+
+1. Na webe zadajte súradnice vyzdvihnutia `48.1, 17.1` a cieľa `48.2, 17.2`.
+   Vyberte Comfort, overte a odsúhlaste serverovú cenu. Vyberte CASH alebo CARD (DEMO) a vytvorte objednávku.
+2. V APK sa prihláste ako Driver. Prejdite online, povoľte polohu a potvrďte spustenie zdieľania.
+   Runner dodáva syntetickú GPS polohu pri vyzdvihnutí. Počkajte na SYSTEM ponuku z AD03, otvorte ju a prijmite.
+3. V APK potvrďte príchod, začatie a dokončenie. Web zobrazí stav jazdy a históriu.
+   V APK cez menu **Zárobky** overte evidovanú sumu pred zúčtovaním.
+4. Ako ADMIN vykonajte explicitné zúčtovanie pre UUID z adresy detailu jazdy:
+
+```powershell
+$demoDirectory = 'C:/Temp/taxido-demo01-manual-1' # ten istý adresár ako pri štarte
+$fixture = Get-Content -LiteralPath (Join-Path $demoDirectory 'ready.json') -Raw | ConvertFrom-Json
+$booking = [guid](Read-Host 'Booking UUID z detailu jazdy')
+$origin = 'http://127.0.0.1:18160'
+try {
+    $session = Invoke-RestMethod "$origin/api/v1/auth/login" -Method Post -ContentType 'application/json' `
+        -Body (@{email='pricing-admin@next-auth.example.test'; password=$fixture.password} | ConvertTo-Json)
+    $headers = @{Authorization="Bearer $($session.accessToken)"; 'Idempotency-Key'=[guid]::NewGuid().ToString()}
+    Invoke-RestMethod "$origin/api/v1/admin/demo-payments/$booking/settle" -Method Post `
+        -ContentType 'application/json' -Headers $headers -Body '{}' | Select-Object status
+} finally {
+    Remove-Variable fixture, session, headers -ErrorAction SilentlyContinue
+}
+```
+
+5. Obnovte stav platby na webe aj zárobky v APK. `DEMO_SUCCEEDED` potvrdzuje simulovaný výsledok.
+   COMPLETE samotný platbu nepotvrdzuje. CASH nepreukazuje inkaso hotovosti platformou.
+
+Pre ďalšiu jazdu vytvorte novú objednávku a obnovte zdieľanie polohy, ak bolo vypnuté. Čistý reset
+znamená bezpečne zastaviť beh a zvoliť nový chránený adresár. V druhom termináli zastavte demo:
+
+```powershell
+New-Item -ItemType File -Path (Join-Path 'C:/Temp/taxido-demo01-manual-1' 'stop-demo')
+```
+
+Počkajte na `DEMO01_SHARED_STACK_STOPPED`. Launcher ukončí svoj emulátor a proxy, odstráni adb reverse
+a overí ukončenie svojho Spring procesu a odstránenie jednorazového PostgreSQL kontajnera. Chránené
+logy a dôkazy ostávajú lokálne. Nedotýkajte sa cudzích kontajnerov ani existujúcich AVD dát.
+
+Ak ponuka nepríde, skontrolujte online stav, povolenie polohy, zdieľanie a súradnice. Ak HTTPS alebo
+APK preflight zlyhá, skontrolujte lokálny certifikát, debug loopback, prázdne provider kľúče a voľné porty.
+Po uplynutí vyhľadávania vytvorte novú objednávku. Routing a Matrix sú syntetické a platby ostávajú DEMO.
+Výsledky automatického overenia vlastní [STATUS](../STATUS.md#demo01).
+
+## Pôvodný API demo runner
+
 Používajte len syntetické dáta. Toto je API demonštrácia existujúcich use cases, nie produkčný
 taxi dispečing. Rozhodnutie a dôkazy sú v [readiness reporte](../migration/backend-demo-readiness.md).
 

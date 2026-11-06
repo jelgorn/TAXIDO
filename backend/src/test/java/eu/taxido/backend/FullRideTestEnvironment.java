@@ -53,7 +53,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
         this(stage,TaxidoApplication.class,extra);
     }
     FullRideTestEnvironment(String stage,Class<?> testConfiguration,String... extra) {
-        if(!java.util.Set.of("i19","ad01","ad02","ad03","d1").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
+        if(!java.util.Set.of("i19","ad01","ad02","ad03","d1","earn01").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
         this.stage=stage;
         adminEmail=stage+"-admin-"+suffix+"@example.test";
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
@@ -91,7 +91,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
             var uniqueArguments=new LinkedHashMap<String,String>();
             for(String argument:runtimeArguments) {int split=argument.indexOf('=');uniqueArguments.put(argument.substring(0,split),argument.substring(split+1));}
             runtimeArguments=uniqueArguments.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new);
-            app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration).profiles("local","test").run(runtimeArguments);
+            app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration).profiles(stage.equals("earn01")?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtimeArguments);
             origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
             sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             // The sole offline privileged exception: first ADMIN identity and password, no session or business records.

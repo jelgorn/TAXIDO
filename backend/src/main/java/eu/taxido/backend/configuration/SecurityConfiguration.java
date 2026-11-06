@@ -107,7 +107,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/arrive", "/api/v1/drivers/me/bookings/*/start", "/api/v1/drivers/me/bookings/*/complete").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings", "/api/v1/bookings/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me", "/api/v1/drivers/me/vehicles",
-                                "/api/v1/drivers/me/active-vehicle").hasRole("DRIVER")
+                                "/api/v1/drivers/me/active-vehicle", "/api/v1/drivers/me/earnings", "/api/v1/drivers/me/earnings/summary").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/drivers/me/presence").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/location").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")

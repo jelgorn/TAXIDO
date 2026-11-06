@@ -17,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentService {
     private final PaymentRepository repository;private final BookingPaymentAccess bookings;private final IdentityAccountAccess accounts;
     private final DemoPaymentPolicy policy;private final DemoPaymentAdapter adapter;private final Clock clock;
-    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,DemoPaymentPolicy policy,DemoPaymentAdapter adapter,Clock clock) {
+    private final eu.taxido.backend.earnings.application.EarningsService earnings;
+    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,DemoPaymentPolicy policy,DemoPaymentAdapter adapter,Clock clock,eu.taxido.backend.earnings.application.EarningsService earnings) {
         this.repository=repository;this.bookings=bookings;this.accounts=accounts;this.policy=policy;this.adapter=adapter;this.clock=clock;
+        this.earnings=earnings;
     }
     public boolean demoEnabled() {return policy.enabled();}
     public boolean dispatchAuthorized(UUID booking,String method) {return "CASH".equals(method) || "CARD".equals(method) && policy.enabled() && repository.authorized(booking);}
@@ -60,6 +62,10 @@ public class PaymentService {
         byte[] hash=hash(key);var replay=repository.replay(actor,hash);
         if(replay.isPresent()) {
             if(!replay.get().payment().equals(p.paymentId()) || !replay.get().operation().equals(operation))throw failure(HttpStatus.CONFLICT,"IDEMPOTENCY_CONFLICT");
+            if(p.status().equals("DEMO_SUCCEEDED")) {
+                var settlement=repository.settlement(p.paymentId());
+                earnings.confirmed(booking,p.paymentId(),settlement.eventId(),settlement.occurredAt());
+            }
             return p;
         }
         if(p.status().equals("UNKNOWN") && !operation.equals("RECONCILE"))throw failure(HttpStatus.CONFLICT,"PAYMENT_RECONCILIATION_REQUIRED");
@@ -82,7 +88,9 @@ public class PaymentService {
         if(result==null)result=DemoPaymentAdapter.Outcome.UNKNOWN;
         String status=switch(result){case SUCCESS->operation.equals("AUTHORIZE")?"DEMO_AUTHORIZED":"DEMO_SUCCEEDED";case REJECTED->"DEMO_REJECTED";case UNKNOWN->"UNKNOWN";};
         if(!eu.taxido.backend.payments.domain.PaymentStatus.valueOf(p.status()).permits(eu.taxido.backend.payments.domain.PaymentStatus.valueOf(status),p.method(),p.authorizedAt()!=null))throw failure(HttpStatus.CONFLICT,"PAYMENT_STATE_CONFLICT");
-        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);repository.update(p,status,now);repository.event(p.paymentId(),reconcile?"RECONCILE":operation,status,actor,key,now,reference);
+        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);repository.update(p,status,now);
+        UUID event=repository.event(p.paymentId(),reconcile?"RECONCILE":operation,status,actor,key,now,reference);
+        if(status.equals("DEMO_SUCCEEDED")) earnings.confirmed(p.bookingId(),p.paymentId(),event,now);
     }
     private static byte[] hash(String key) {try{return MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 unavailable");}}
     private PaymentException failure(HttpStatus status,String code) {return new PaymentException(status,code,"Payment operation is not available in its current context.");}

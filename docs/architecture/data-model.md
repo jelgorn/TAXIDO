@@ -20,7 +20,7 @@ Driver WIP nie je súčasťou nového databázového overenia. Tento dokument ne
 
 ## 2. Fyzická schéma ako zdroj pravdy
 
-[Migrácie](../../backend/src/main/resources/db/migration) kumulatívne vytvárajú **53 aplikačných tabuliek v schéme `taxido`**.
+[Migrácie](../../backend/src/main/resources/db/migration) po EARN-01/V31 kumulatívne vytvárajú **57 aplikačných tabuliek v schéme `taxido`**.
 Flyway schema history je technická evidencia nástroja, nie ďalšia doménová tabuľka v tomto počte.
 [Bootstrap](../../backend/docker/postgres/bootstrap.sql) vytvára schému a roly; `public` nie je aplikačný namespace.
 Použitý lokálny/testovací PostgreSQL je podľa [Compose](../../backend/compose.yaml) 17.11; verzia nasadenej DB je UNKNOWN.
@@ -39,10 +39,11 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V20–V23 | Least privilege, Google identita/OAuth, nové email kódy, ADMIN offer actor |
 | V24–V27 | Aktuálna Driver poloha, automatický dispatch, push outbox a ride tracking |
 | V28–V30 | Demo payments, intent pred Bookingom a schvaľovaná retention |
+| V31 | Nemenný Driver DEMO earnings account, commission snapshot, accrual a payment confirmation event |
 
 ## 3. Inventár dátových domén
 
-Každý názov nižšie je skutočná tabuľka `taxido.<názov>`. Zoznam pokrýva všetkých 53 tabuliek vrátane auditov,
+Každý názov nižšie je skutočná tabuľka `taxido.<názov>`. Zoznam pokrýva všetkých 57 tabuliek vrátane auditov,
 koordinačných a retenčných tabuliek. „Vlastník“ znamená backendovú zodpovednosť, nie samostatný DB login.
 
 | Doména / modul | Vlastnené tabuľky | Účel, hlavné invarianty a migrácie |
@@ -58,6 +59,16 @@ koordinačných a retenčných tabuliek. „Vlastník“ znamená backendovú zo
 | Dispatch / dispatch | `dispatch_offer`, `dispatch_offer_audit`, `dispatch_capacity_reservation`, `dispatch_capacity_release_audit`, `automatic_dispatch_state`, `automatic_dispatch_audit`, `automatic_dispatch_quota`, `automatic_dispatch_quota_slot`, `ride_current_location` | Ponuky, rezervovaná kapacita, jej uvoľnenie, workflow lease/generation, spoločná kvóta a aktuálna ride poloha; V12–V19, V23, V25, V27 |
 | Payments / payments | `payment_record`, `payment_event`, `payment_intent`, `payment_intent_event`, `legacy_card_booking`, `payment_intent_retention_policy`, `payment_intent_cleanup_audit` | Demo finančný stav, autorizácia pred Bookingom, immutable receipts, legacy register a schválený cleanup; V28–V30 |
 | Notifications / notifications | `mobile_device_registration`, `push_event`, `push_delivery`, `push_pacing` | Driver device identita, šifrovaný routing, outbox fan-out, delivery lease a globálny pacing; V26 |
+| Driver Earnings / earnings | `earning_account`, `earning_commission_policy`, `driver_earning`, `earning_event` | V31: stabilný účet vodiča, nemenná DEMO policy a pôvodný gross snapshot; UNIQUE Booking/rezervácia, presný completed/released FK a accepted vehicle/offer attribution. Event sequence 1 akruuje, 2 potvrdzuje iba existujúci úspešný DEMO PaymentEvent. Žiadny mutable balance ani delete/retention mechanizmus. |
+
+EARN-01 dodatok (6. 11. 2026, baseline `70472235a79f697e645e1405962f8e64b75b093f` + dirty EARN-01):
+Každá zo štyroch earnings tabuliek má runtime iba SELECT/INSERT. Nemennosť UPDATE/DELETE strážia triggery aj pri prístupe vlastníka schémy.
+FK viažu účet na Driver/account, zárobok na pôvodný booking payment snapshot, completed timestamp a prijatú uvoľnenú rezerváciu.
+Deferred triggery vyžadujú accrual receipt a správny owner/vozidlo/ponuku, pri confirmation presný úspešný settlement event.
+PK/UNIQUE vynucujú jednu akruálnu položku na Booking a eventy 1/2 bez duplikátov; PostgreSQL overí aj HALF_UP províziu a rozklad gross.
+Projekcie sú SELECT nad ledgerom; história ani policy sa neprepisujú. Neexistuje všeobecný runtime UPDATE/DELETE/TRUNCATE/DDL grant
+ani nový SECURITY DEFINER vstup. Podrobné významy/konfiguráciu vlastní [backend](backend.md#17-taxido-earn-01-interný-demo-ledger-vodiča),
+čerstvé migračné/ACL overenie [STATUS](../STATUS.md#earn01). Pôvodný DOC-03B baseline vyššie zostáva historicky rozlíšený.
 
 ## 4. Konceptuálny ERD
 

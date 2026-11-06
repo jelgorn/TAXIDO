@@ -57,6 +57,11 @@ management:
         enabled: false
 
 taxido:
+  earnings:
+    demo:
+      enabled: ${TAXIDO_EARNINGS_DEMO_ENABLED:false}
+      policy-version: ${TAXIDO_EARNINGS_DEMO_POLICY_VERSION:}
+      commission-rate: ${TAXIDO_EARNINGS_DEMO_COMMISSION_RATE:}
   tracking:
     location:
       freshness: ${TAXIDO_RIDE_LOCATION_FRESHNESS:PT45S}

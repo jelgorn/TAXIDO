@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.sp
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.vehicle.DriverVehicleScreen
-import eu.taxido.mobile.feature.earnings.EarningsScreen
 import eu.taxido.mobile.feature.profile.DriverProfileFields
 
 @Composable
@@ -23,7 +22,7 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
     Column(Modifier.fillMaxSize().background(DriverStyle.background).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 12.dp,bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 20.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DriverIconButton("back","Späť",a.back)
-            DriverHeading(when(ui.page) { DriverPage.PROFILE -> "Môj profil"; DriverPage.VEHICLE -> "Moje vozidlo"; DriverPage.EARNINGS -> "Zárobky"; else -> "História jázd" },22,heavy = true)
+            DriverHeading(when(ui.page) { DriverPage.PROFILE -> "Môj profil"; DriverPage.VEHICLE -> "Moje vozidlo"; else -> "História jázd" },22,heavy = true)
         }
         when(ui.page) {
             DriverPage.PROFILE -> {
@@ -40,7 +39,6 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
                 Spacer(Modifier.height(28.dp)); DriverButton("Odhlásiť sa",a.logout,secondary = true)
             }
             DriverPage.VEHICLE -> DriverVehicleScreen(ui)
-            DriverPage.EARNINGS -> EarningsScreen()
             else -> Column(Modifier.fillMaxWidth().padding(top = 72.dp),horizontalAlignment = Alignment.CenterHorizontally) { DriverIcon("car",40); Spacer(Modifier.height(20.dp)); DriverHeading("Zatiaľ žiadne jazdy"); DriverText("História nie je pripojená k zdroju údajov.",15,color = DriverStyle.muted) }
         }
     }

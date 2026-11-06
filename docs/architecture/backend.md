@@ -373,3 +373,70 @@ DDL a presné ERD vzťahy upravovať cez migrácie a data-model, API kontrakt ce
 [Register](../README.md) priraďuje autoritu a [GOVERNANCE](../GOVERNANCE.md) lifecycle.
 Pre overenie zachovať oddelenie implementácie, aktivácie, vykonaného testu a release pripravenosti.
 Nový testový výsledok patrí do STATUS; historický PASS sa nepreberá ako overenie checked_ref.
+
+## 17. TAXIDO-EARN-01: interný DEMO ledger vodiča
+
+Rozšírenie z 6. 11. 2026 nad `70472235a79f697e645e1405962f8e64b75b093f` + necommitnuté EARN-01 zmeny;
+predchádzajúce sekcie uchovávajú svoj pôvodný rozsah kontroly. Aktuálne overenie vlastní [STATUS](../STATUS.md#earn01).
+[Earnings](../../backend/src/main/java/eu/taxido/backend/earnings) vlastní ledger a read API,
+[V31](../../backend/src/main/resources/db/migration/V31__driver_demo_earnings_ledger.sql) jeho fyzické invarianty.
+Dispatch a Payments volajú iba application hranicu EarningsService; Earnings neimportuje Dispatch ani cudzie repositories.
+
+`DispatchService.completeRide()` po overení prijatej rezervácie, dokončení Bookingu a release receipte
+volá `EarningsService.completed()` v rovnakej povinnej transakcii. Cena/metóda/mena pochádzajú z BookingPaymentAccess,
+vodič/vozidlo/ponuka z prijatej rezervácie, nie z dnešného administratívneho priradenia alebo HTTP sumy.
+Chyba ledgeru rollbackne COMPLETE, audit aj release. Rovnaký COMPLETE možno po oprave opakovať;
+úspešný replay existujúcu položku nemení. Jazdy dokončené pri vypnutom flagu ani pred V31 sa spätne neakruujú.
+
+`PaymentService` naďalej jediný vlastní settlement a jeho ADMIN/autorizáciu/idempotenciu.
+COMPLETE nevolá settlement. Iba jeho nový `DEMO_SUCCEEDED` event vytvorí druhý ledger event
+`PAYMENT_CONFIRMED_DEMO` v tej istej transakcii. UNKNOWN, DEMO_REJECTED, UNSETTLED a DEMO_AUTHORIZED
+zostávajú bez potvrdenia. Zlyhanie zápisu potvrdenia rollbackne payment update/event; retry používa pôvodný kľúč.
+Reálny PSP vyžaduje samostatný durable externý efekt/recovery návrh; tento ledger nič také neaktivuje.
+
+Zárobok má stav `EARNING_RECORDED` alebo `PAYMENT_CONFIRMED_DEMO` odvodený z nemenných eventov.
+COMPLETED je stav jazdy, nie finančné potvrdenie. CASH neznamená príjem hotovosti platformou;
+CARD aj CASH DEMO potvrdenie je simulácia, nie prevod do banky, payout ani disponibilný zostatok.
+Driver share = gross booking amount − platform commission; nejde o čistý príjem po dani alebo bankových poplatkoch.
+Ledger nemení pôvodný tarifný net/VAT/gross snapshot a nepridáva daňové ani fleet payout pravidlá.
+
+Pred použitím API musí migračná rola aplikovať V31. Aktivácia zápisu je predvolene OFF.
+Vyžaduje `taxido.earnings.demo.enabled=true`, zapnutú existujúcu DemoPaymentPolicy
+(výlučne `demo` alebo `uat`, voliteľne `test`, bez iných profilov) a explicitné
+`taxido.earnings.demo.policy-version` a `taxido.earnings.demo.commission-rate`.
+YAML mapuje `TAXIDO_EARNINGS_DEMO_ENABLED`, `TAXIDO_EARNINGS_DEMO_POLICY_VERSION`,
+`TAXIDO_EARNINGS_DEMO_COMMISSION_RATE`. Sadzba nemá predvolenú hodnotu; je podiel v intervale 0..1,
+najviac 8 desatinných miest. Neplatná aktivácia odmietne štart. Testy používajú výslovne syntetické sadzby.
+BigDecimal zaokrúhli províziu na EUR centy HALF_UP; driver share je presný zvyšok gross.
+Nemenná verzia policy sa uloží pri prvom použití; rovnaká verzia s inou sadzbou spôsobí konflikt/rollback.
+Nové podmienky vyžadujú novú verziu a nemenia históriu. Obchodná sadzba nie je schválená.
+
+| GET API | Kontrakt |
+|---|---|
+| `/api/v1/drivers/me/earnings/summary` | `currency`, `totalCompletedRides`, `grossRideValue`, `totalPlatformCommission`, `totalDriverEarnings`, `pendingDemoConfirmation`, `confirmedDemoEarnings` |
+| `/api/v1/drivers/me/earnings?page=0&size=20` | `items`, `page`, `size`, `hasMore`; item: `earningId`, `bookingId`, `completedAt`, `paymentMethod`, `currency`, `grossAmount`, `platformCommission`, `driverEarning`, `status` |
+
+API vyžaduje živú session, aktívnu DRIVER rolu a dnešný APPROVED profil; online/aktívne vozidlo nie sú podmienkou čítania histórie.
+ADMIN nemá výnimku. Owner sa berie zo session, `driverId` query ho neprepíše, neexistuje foreign detail endpoint.
+GET nič nezapisuje, všetky odpovede majú no-store a neobsahujú kontakty zákazníka.
+Page je 0..10000, size 1..100, default 0/20; neplatné typy/rozsah vracajú 400.
+Poradie je `completed_at DESC, id DESC`; offset stránky sa pri nových jazdách môžu posunúť.
+Súhrn agreguje iba vlastné uložené zárobky, nie všetky historické COMPLETED jazdy bez ledgeru.
+Prázdny účet má EUR, nulové sumy/count a prázdne items; pri GET sa účet nevytvára.
+Čítanie zostáva dostupné aj pri vypnutom zápise ledgeru.
+Ak bol existujúci zárobok zúčtovaný pri vypnutom zápise potvrdení, po opätovnej izolovanej aktivácii
+ADMIN zopakuje pôvodný settlement príkaz s pôvodným kľúčom. PaymentService použije pôvodný nemenný úspešný
+PaymentEvent a idempotentne doplní chýbajúce potvrdenie bez ďalšieho volania adaptéra. Automatický backfill sa nespúšťa.
+
+Syntetický príklad kontraktu (nie skutočné zúčtovanie ani obchodná sadzba):
+
+```json
+{"currency":"EUR","totalCompletedRides":1,"grossRideValue":10.00,"totalPlatformCommission":1.00,"totalDriverEarnings":9.00,"pendingDemoConfirmation":9.00,"confirmedDemoEarnings":0.00}
+```
+
+```json
+{"items":[{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","paymentMethod":"CASH","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}],"page":0,"size":20,"hasMore":false}
+```
+
+Android integrácia EARN-02 zostáva mimo tejto zmeny. Schválenie komerčnej provízie, právne/daňové účtovanie,
+retencia, viac mien, fleet split a reálne payouts sú samostatné business rozhodnutia.

@@ -16,9 +16,13 @@ final class CustomerFullRideBrowserFixture {
         sql.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",admin,app.getBean(PasswordEncoder.class).encode(password));
         BookingLifecycleBrowserFixture.actor(app,sql,admin,()->{
             var drivers=app.getBean(DriverService.class);var vehicles=app.getBean(VehicleService.class);
-            var driver=drivers.create(accounts.get("driver"));drivers.approve(driver.driverId());
-            var vehicle=vehicles.create("AUTO05C","Fixture","Automatic",6,Vehicle.Category.ECONOMY);
-            vehicles.approve(vehicle.vehicleId());vehicles.setActive(vehicle.vehicleId(),true);drivers.assignVehicle(driver.driverId(),vehicle.vehicleId());return true;
+            for(String name:java.util.List.of("driver","driver-two")) {
+                if(!accounts.containsKey(name)) continue;
+                var driver=drivers.create(accounts.get(name));drivers.approve(driver.driverId());
+                var vehicle=vehicles.create(name.equals("driver")?"AUTO05C":"AUTO05CTWO","Fixture","Automatic",6,Vehicle.Category.ECONOMY);
+                vehicles.approve(vehicle.vehicleId());vehicles.setActive(vehicle.vehicleId(),true);drivers.assignVehicle(driver.driverId(),vehicle.vehicleId());
+            }
+            return true;
         });
     }
     static Map<String,Object> evidence(JdbcTemplate sql,int matrixCalls) {

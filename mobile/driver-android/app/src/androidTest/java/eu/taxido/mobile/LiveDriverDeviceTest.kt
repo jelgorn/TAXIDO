@@ -216,6 +216,164 @@ class LiveDriverDeviceTest {
         waitText("Ste offline")
         control(c, "/assert-stopped")
     }
+
+    private fun demoFixture(): JSONObject {
+        assertEquals("yes", InstrumentationRegistry.getArguments().getString("demo01"))
+        return JSONObject(File(context.noBackupFilesDir, "demo01-test-fixture.json").readText())
+    }
+
+    private fun demo(fixture: JSONObject, path: String): JSONObject {
+        val connection = URL("http://127.0.0.1:18131/demo01/$path").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 2000
+            connection.readTimeout = 5000
+            connection.setRequestProperty("X-Fixture-Key", fixture.getString("controlKey"))
+            assertEquals("Protected DEMO-01 control failed", 200, connection.responseCode)
+            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally { connection.disconnect() }
+    }
+
+    private fun demoPhase(fixture: JSONObject, method: String, phase: String): String {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 85_000
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            val id = demo(fixture, "phase/$method/$phase").optString("id")
+            if (id.isNotEmpty()) return UUID.fromString(id).toString()
+            Thread.sleep(150)
+        }
+        error("DEMO-01 phase timed out: $method/$phase")
+    }
+
+    private fun demoEarnings() {
+        waitText("Ste offline")
+        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
+        press("Zárobky")
+        waitText("Celkové evidované zárobky")
+    }
+
+    private fun demoAmount(tag: String, value: java.math.BigDecimal) {
+        val amount = eu.taxido.mobile.feature.earnings.formatEarnings(value)
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag(tag))
+        val target = hasText(amount) and hasAnyAncestor(hasTestTag(tag))
+        compose.waitUntil(20_000) { compose.onAllNodes(target).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(target).assertIsDisplayed()
+    }
+
+    private fun demoRow(method: String, status: String, amount: java.math.BigDecimal) {
+        val payment = if (method == "CASH") "Hotovosť (CASH)" else "Karta (CARD)"
+        val row = hasTestTag("earnings-entry") and hasAnyDescendant(hasText(payment)) and
+            hasAnyDescendant(hasText(status)) and hasAnyDescendant(hasText(eu.taxido.mobile.feature.earnings.formatEarnings(amount)))
+        compose.onNodeWithTag("earnings-list").performScrollToNode(row)
+        compose.onNode(row).assertIsDisplayed()
+    }
+
+    private fun refreshDemoEarnings() {
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Obnoviť zárobky"))
+        press("Obnoviť zárobky")
+        waitText("Celkové evidované zárobky")
+    }
+
+    @Test fun browserBookingsCompleteAndSettleInActualDriverWorkspace() = runBlocking<Unit> {
+        assumeTrue("Isolated DEMO-01 only", InstrumentationRegistry.getArguments().getString("demo01") == "yes")
+        val fixture = demoFixture()
+        for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
+        waitText("Prihlásenie vodiča")
+        compose.onAllNodes(hasSetTextAction())[0].reveal().performTextReplacement(fixture.getString("email"))
+        compose.onAllNodes(hasSetTextAction())[1].reveal().performTextReplacement(fixture.getString("password"))
+        press("Prihlásiť sa")
+        val auth = (context.applicationContext as TaxidoApplication).auth!!
+        var confirmed = java.math.BigDecimal.ZERO
+        for (method in listOf("CASH", "CARD")) {
+            waitText("Ste offline")
+            val account = requireNotNull(auth.state.value.identity).accountId
+            demo(fixture, "phase/$method/offline/$account")
+            val booking = demoPhase(fixture, method, "booking")
+            press("Prejsť online")
+            waitText("Ste online")
+            press("Zapnúť polohu")
+            press("Súhlasím a začať službu")
+            val offer = demoPhase(fixture, method, "offer")
+            if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) {
+                press("Ponuky jázd")
+                openOffer(offer)
+            }
+            confirm("Prijať jazdu", "Prijať jazdu?")
+            waitText("Na ceste k zákazníkovi")
+            assertEquals(booking, demoPhase(fixture, method, "assigned"))
+            confirm("Som na mieste", "Som na mieste?")
+            waitText("Ste na mieste")
+            assertEquals(booking, demoPhase(fixture, method, "arrived"))
+            confirm("Začať jazdu", "Začať jazdu?")
+            waitText("Prebieha jazda")
+            assertEquals(booking, demoPhase(fixture, method, "started"))
+            confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+            if (method == "CARD") {
+                val store = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
+                    AndroidSecretKeyProvider("taxido.driver-command.v1"))
+                waitText("Overiť pôvodný príkaz")
+                assertEquals(DriverOperation.COMPLETE, store.load()?.operation)
+                assertEquals(UUID.fromString(booking), store.load()?.bookingId)
+                compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
+                val incomplete = demo(fixture, "ride/$booking")
+                assertEquals("IN_PROGRESS", incomplete.getString("status"))
+                assertEquals(0, incomplete.getInt("earnings"))
+                press("Overiť pôvodný príkaz")
+                press("Overiť výsledok")
+                confirm("Zopakovať pôvodný príkaz", "Zopakovať pôvodný príkaz?", "Áno, zopakovať pôvodný príkaz")
+                waitText("Jazda dokončená")
+                assertNull(store.load())
+                compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            } else {
+                waitText("Jazda dokončená")
+                press("Späť na mapu")
+            }
+            waitText("Ste online")
+            press("Prejsť offline")
+            demoEarnings()
+            val amount = demo(fixture, "ride/$booking").getString("driver_share").toBigDecimal()
+            demoAmount("earnings-pending", amount)
+            demoRow(method, "Evidované · čaká na potvrdenie", amount)
+            demo(fixture, "phase/$method/pending/$booking")
+            if (method == "CARD") {
+                assertEquals(booking, demoPhase(fixture, method, "unknown"))
+                refreshDemoEarnings()
+                demoAmount("earnings-pending", amount)
+                demoRow(method, "Evidované · čaká na potvrdenie", amount)
+                demo(fixture, "phase/$method/unknown-checked/$booking")
+            }
+            assertEquals(booking, demoPhase(fixture, method, "confirmed"))
+            refreshDemoEarnings()
+            confirmed += amount
+            demoAmount("earnings-confirmed", confirmed)
+            demoRow(method, "DEMO potvrdené", amount)
+            compose.onNodeWithTag("earnings-list").performScrollToIndex(0)
+            compose.onNodeWithContentDescription("Späť").performClick()
+            demo(fixture, "phase/$method/android-confirmed/$booking")
+        }
+    }
+
+    @Test fun fullDemoRestartAndForeignDriverIsolation() = runBlocking<Unit> {
+        assumeTrue("Isolated DEMO-01 only", InstrumentationRegistry.getArguments().getString("demo01") == "yes")
+        val fixture = demoFixture()
+        val auth = (context.applicationContext as TaxidoApplication).auth!!
+        demoEarnings()
+        val rides = listOf("CASH", "CARD").associateWith { method ->
+            val booking = demoPhase(fixture, method, "confirmed")
+            demo(fixture, "ride/$booking").getString("driver_share").toBigDecimal()
+        }
+        demoAmount("earnings-confirmed", rides.values.reduce(java.math.BigDecimal::add))
+        for ((method, amount) in rides) demoRow(method, "DEMO potvrdené", amount)
+        auth.logout()
+        waitText("Prihlásenie vodiča")
+        compose.onNodeWithTag("earnings-list").assertDoesNotExist()
+        auth.login(fixture.getString("otherEmail"), fixture.getString("password"))
+        demoEarnings()
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ nemáte evidované zárobky."))
+        compose.onNodeWithText("Zatiaľ nemáte evidované zárobky.").assertIsDisplayed()
+    }
+
     @Test fun preparePendingProcessDeath() = runBlocking {
         assumeTrue("Host I21 process-death gate only", InstrumentationRegistry.getArguments().getString("i21Death") == "yes")
         val c = requireNotNull(fixture()); val auth = (context.applicationContext as TaxidoApplication).auth!!

@@ -39,15 +39,17 @@ public class DispatchService {
     private final AutomaticDispatchCoordination claims;
     private final AutomaticOrchestrationSettings orchestration;
     private final eu.taxido.backend.notifications.application.PushEvents pushEvents;
+    private final eu.taxido.backend.earnings.application.EarningsService earnings;
     public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,FleetPolicy fleets,
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
             eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics,
             eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration,
-            eu.taxido.backend.notifications.application.PushEvents pushEvents) {
+            eu.taxido.backend.notifications.application.PushEvents pushEvents,eu.taxido.backend.earnings.application.EarningsService earnings) {
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.fleets=fleets;this.accounts=accounts;this.policy=policy;this.clock=clock;
         this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
         this.coordination=coordination;this.claims=claims;this.orchestration=orchestration;
         this.pushEvents=pushEvents;
+        this.earnings=earnings;
     }
     /** Trusted backend candidate input; SYSTEM audit semantics and eligibility-first retries are retained. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -269,6 +271,7 @@ public class DispatchService {
         }
         if(!reservation.status().equals("RELEASED") || !"RIDE_COMPLETED".equals(reservation.releaseReason())
                 || !result.completedAt().equals(reservation.releasedAt()) || !repository.releaseConfirmed(reservation,actor,result.completedAt())) throw conflict("BOOKING_STATE_CONFLICT","Completion has no consistent release receipt.");
+        if(!retry) earnings.completed(id,driver,actor,reservation.vehicleId(),reservation.id(),reservation.acceptedOfferId());
         return new CompletionView(id,"COMPLETED",result.arrivedAt(),result.startedAt(),result.completedAt(),driver,reservation.vehicleId(),true);
     }
     /** Minimal global ADMIN read of an active reserved ride; no customer contact or internal note. */

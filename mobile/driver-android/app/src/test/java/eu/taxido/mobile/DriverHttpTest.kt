@@ -6,6 +6,10 @@ import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.offers.DriverOperation
 import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.*
 import org.junit.Assert.*
@@ -14,8 +18,8 @@ import org.junit.Test
 class DriverHttpTest {
     private val f = DriverFixtures
     private fun json(body: String, code: Int = 200) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
-    private suspend fun repository(server: MockWebServer): DriverRepository {
-        val api = MobileHttpApi(server.url("/").toString(), true)
+    private suspend fun repository(server: MockWebServer, timeout: Long = 25_000): DriverRepository {
+        val api = MobileHttpApi(server.url("/").toString(), true, requestTimeoutMillis = timeout)
         server.enqueue(json(AuthJson.body("accessToken" to "a".repeat(43), "tokenType" to "Bearer", "expiresAt" to Instant.now().plusSeconds(900).toString(),
             "refreshToken" to "r".repeat(43), "refreshExpiresAt" to Instant.now().plusSeconds(86400).toString())))
         server.enqueue(json("""{"accountId":"${f.account}","email":"synthetic@example.test","roles":["DRIVER"]}"""))
@@ -51,6 +55,81 @@ class DriverHttpTest {
             try { api.request("GET", path, null, "a".repeat(43), 1, OfferQuery(0)); fail() } catch (_: IllegalArgumentException) { }
         }
         try { api.request("GET", "/api/v1/drivers/me", null, "a".repeat(43), 1, OfferQuery(0)); fail() } catch (_: IllegalArgumentException) { }
+        for ((method, path) in listOf("POST" to "/api/v1/drivers/me/earnings", "GET" to "/api/v1/drivers/me/earnings/summary",
+            "GET" to "/api/v1/drivers/me/earnings?driverId=other", "GET" to "/api/v1/drivers/me/earnings/")) {
+            try { api.request(method, path, null, "a".repeat(43), 1, OfferQuery(0)); fail() } catch (_: IllegalArgumentException) { }
+        }
+    }
+
+    @Test fun earningsUsesOnlyPinnedBearerReadsAndNeverConvertsFailuresToZero() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val repo = repository(server)
+            server.enqueue(json(EarningsFixture.summary))
+            server.enqueue(json(EarningsFixture.body(page = 3, size = 10)))
+            assertEquals(1L, repo.earningsSummary().totalCompletedRides)
+            assertEquals(3, repo.earnings(3, 10).page)
+            for (path in listOf("/api/v1/drivers/me/earnings/summary", "/api/v1/drivers/me/earnings?page=3&size=10")) {
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals(path, request.target)
+                assertEquals("Bearer " + "a".repeat(43), request.headers["Authorization"])
+                assertEquals("no-store", request.headers["Cache-Control"])
+                assertEquals(0L, request.bodySize)
+            }
+            for ((code, failure) in listOf(403 to Failure.FORBIDDEN, 503 to Failure.UNAVAILABLE, 200 to Failure.PROTOCOL)) {
+                server.enqueue(json("{}", code))
+                try { repo.earningsSummary(); fail() } catch (error: AuthException) { assertEquals(failure, error.failure) }
+            }
+            val stale = DriverRepository(repo.auth, repo.identity, repo.epoch - 1)
+            try { stale.earningsSummary(); fail() } catch (error: AuthException) { assertEquals(Failure.STALE, error.failure) }
+            assertEquals(7, server.requestCount)
+        }
+    }
+
+    @Test fun earningsDeadlineAndExpiredBearerAreDistinct() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val repo = repository(server, timeout = 1_000)
+            server.enqueue(json(EarningsFixture.summary).newBuilder().headersDelay(30, TimeUnit.SECONDS).build())
+            try { repo.earningsSummary(); fail() } catch (error: AuthException) { assertEquals(Failure.NETWORK, error.failure) }
+            assertEquals(3, server.requestCount)
+            server.enqueue(json("{}", 401))
+            server.enqueue(json("{}", 401))
+            try { repo.earningsSummary(); fail() } catch (error: AuthException) { assertEquals(Failure.UNAUTHORIZED, error.failure) }
+            assertEquals(eu.taxido.mobile.core.auth.SessionStatus.SESSION_EXPIRED, repo.auth.state.value.status)
+            assertEquals(5, server.requestCount)
+        }
+    }
+
+    @Test fun oldEarningsPageCannotCrossLogoutAndAccountSwitch() = runBlocking {
+        val base = DriverFixtures.Api()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val api = object : AuthApi by base {
+            override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
+                assertEquals("GET", method)
+                assertEquals("/api/v1/drivers/me/earnings", path)
+                assertEquals(OfferQuery(1), query)
+                started.complete(Unit)
+                release.await()
+                return EarningsFixture.body(page = 1)
+            }
+        }
+        val auth = AuthRepository(api, DriverFixtures.RefreshStore())
+        val absent = DriverRepository(auth, base.identity, auth.state.value.epoch)
+        try { absent.earningsSummary(); fail() } catch (error: AuthException) { assertEquals(Failure.STALE, error.failure) }
+        assertFalse(started.isCompleted)
+        auth.login("synthetic@example.test", "synthetic")
+        val old = DriverRepository(auth, base.identity, auth.state.value.epoch)
+        val inFlight = async { runCatching { old.earnings(1, 20) } }
+        started.await()
+        try {
+            auth.logout()
+            base.identity = base.identity.copy(accountId = UUID.randomUUID(), email = "another@example.test")
+            auth.login("another@example.test", "synthetic")
+        } finally { release.complete(Unit) }
+        assertEquals(Failure.STALE, (inFlight.await().exceptionOrNull() as AuthException).failure)
     }
     @Test fun malformedReceiptBodyAndFeatureSuccessFailClosed() = runBlocking {
         MockWebServer().use { server ->

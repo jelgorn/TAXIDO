@@ -37,6 +37,7 @@ import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.login.*
 import eu.taxido.mobile.feature.session.*
 import eu.taxido.mobile.feature.settings.*
+import eu.taxido.mobile.feature.earnings.EarningsRoute
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import java.time.Duration
@@ -247,6 +248,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                     stops = if(state.hasVerifiedRide()) state.ride?.stops.orEmpty() else emptyList(),
                     contentBottom = bottom, contentRight = right, recenterToken = recenterToken)
             } else androidx.compose.foundation.layout.Box(modifier.background(DriverStyle.background))
+        }, earnings = { back ->
+            val repository = remember(auth, identity, epoch) { DriverRepository(auth, identity, epoch) }
+            EarningsRoute(repository, back)
         }, auxiliary = {
             if (BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED && activity != null && model.shift != null) {
                 RideSharingPanel(state, service, rideTracking, rideStarting, permissionState.first, {

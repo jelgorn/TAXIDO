@@ -193,9 +193,11 @@ def checked_result(raw, expected=None):
     return int(match[1])
 
 
-def validate_fixture(fixture):
-    if not all(isinstance(fixture.get(k), str) and fixture[k].endswith('@example.test')
-               for k in ('email', 'otherEmail')):
+def validate_fixture(fixture, full_demo=False):
+    emails = (fixture.get('email'), fixture.get('otherEmail'))
+    approved = (emails == ('driver@next-auth.example.test', 'driver-two@next-auth.example.test') if full_demo
+                else all(isinstance(email, str) and email.endswith('@example.test') for email in emails))
+    if not approved:
         raise RuntimeError('Synthetic fixture accounts required')
     if not all(isinstance(fixture.get(k), str) and fixture[k] for k in ('password', 'controlKey', 'driverId')):
         raise RuntimeError('Incomplete isolated fixture schema')
@@ -216,6 +218,13 @@ def main(args):
         raise RuntimeError('An isolated emulator is required')
     if args.fixture_file and not pathlib.Path(args.fixture_file).is_file():
         raise RuntimeError('Required fixture file is missing')
+    full_demo = args.gate == 'demo01'
+    interactive = getattr(args, 'interactive', False)
+    if full_demo and (not args.fixture_file or not getattr(args, 'demo_node', None) or not getattr(args, 'demo_web', None)
+                      or args.test_class or args.recover_lost_accept):
+        raise RuntimeError('Start DEMO-01 through the shared HTTPS launcher')
+    if interactive and not full_demo:
+        raise RuntimeError('Interactive mode requires DEMO-01')
     fixture_group = 'i21' if args.gate == 'drv02c' else args.gate
     output = (ROOT / '.cache' / args.gate / ('gate-' + str(time.time_ns()))).absolute()
     output.mkdir(parents=True)
@@ -233,6 +242,8 @@ def main(args):
                 break
     results = []
     process = None
+    browser = None
+    browser_exit = None
     emulator = None
     emulator_boot = None
     workspace = output / 'private'
@@ -290,8 +301,9 @@ def main(args):
         return ('package:' + package).encode() in rows
 
     def control(path):
-        request = urllib.request.Request('http://127.0.0.1:18131' + path, method='POST',
-                                         headers={'Authorization': 'Bearer ' + fixture['controlKey']})
+        origin = 'http://127.0.0.1:18161' if full_demo else 'http://127.0.0.1:18131'
+        headers = {'X-Fixture-Key': fixture['controlKey']} if full_demo else {'Authorization': 'Bearer ' + fixture['controlKey']}
+        request = urllib.request.Request(origin + path, method='POST', headers=headers)
         with urllib.request.urlopen(request, timeout=45) as response:
             return json.load(response)
 
@@ -417,9 +429,9 @@ def main(args):
         with (output / 'emulator.log').open('wb') as log:
             emulator = subprocess.Popen([str(emulator_exe), '-avd', avd, '-port', args.serial.split('-')[1],
                                          '-datadir', avd_data_arg, '-data', str(pathlib.Path(avd_data_arg) / 'userdata-qemu.img'),
-                                         '-no-snapshot', '-no-window', '-no-audio', '-gpu', 'swiftshader'],
+                                         '-no-snapshot', *([] if interactive else ['-no-window']), '-no-audio', '-gpu', 'swiftshader'],
                                         env=env, stdout=log, stderr=subprocess.STDOUT,
-                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' and not interactive else 0)
 
         def emulator_ready():
             if emulator.poll() is not None:
@@ -472,6 +484,7 @@ def main(args):
                 raise RuntimeError('Generated fixture dependency classpath contains missing files')
             phase = 'fixture-startup'
             fixture_class = {'i21': 'AndroidDriverDeviceFixture', 'md01': 'AndroidPushDeviceFixture',
+                             'earn02': 'AndroidEarningsDeviceFixture',
                              'i22': 'AndroidActiveRideDeviceFixture'}[fixture_group]
             with (output / 'fixture.log').open('wb') as log:
                 process = subprocess.Popen(['java', '-Xmx512m', '-cp', classpath, 'eu.taxido.backend.' + fixture_class],
@@ -484,8 +497,18 @@ def main(args):
             wait_until(fixture_ready, 180, 'Isolated Spring fixture startup timed out')
         phase = 'fixture-contract'
         fixture = json.loads(manifest.read_text(encoding='utf-8-sig'))
-        validate_fixture(fixture)
-        control('/evidence')
+        validate_fixture(fixture, full_demo)
+        if full_demo:
+            if (manifest.resolve() != pathlib.Path(env['TAXIDO_NEXT_AUTH_READY']).resolve()
+                    or fixture.get('backend') != 'http://127.0.0.1:18160'
+                    or fixture.get('control') != 'http://127.0.0.1:18161'
+                    or env.get('TAXIDO_NEXT_FULL_DEMO') != ('interactive' if interactive else 'yes')):
+                raise RuntimeError('Shared DEMO-01 manifest or loopback origin mismatch')
+            shared_identity = control('/demo01/identity')
+            if shared_identity['migration'] != 31:
+                raise RuntimeError('DEMO-01 requires Flyway V31')
+        else:
+            control('/evidence')
         phase = 'install'
         for name, (package, variant) in zip(APK_FILES, APK_IDENTITIES):
             assert_owned_emulator()
@@ -513,28 +536,86 @@ def main(args):
         phase = 'fixture-transfer'
         clear_test_app()
         adb('shell', 'run-as', APP, 'mkdir', '-p', 'no_backup')
-        names = (['md01-test-fixture.json'] if args.gate == 'md01' else
+        names = ([] if interactive else ['demo01-test-fixture.json'] if full_demo else
+                 ['earn02-test-fixture.json'] if args.gate == 'earn02' else
+                 ['md01-test-fixture.json'] if args.gate == 'md01' else
                  ['i22-test-fixture.json', 'i20-test-fixture.json'] if args.gate in ('drv02c', 'i22') else
                  ['i21-test-fixture.json', 'i20-test-fixture.json'])
         for name in names:
             adb('shell', '-T', 'run-as', APP, 'sh', '-c', "'cat > no_backup/" + name + "'",
                 data=json.dumps(fixture).encode())
-        for port in (18130, 18131):
-            adb('reverse', 'tcp:' + str(port), 'tcp:' + str(port))
+        for port, host in ((18130, 18160), (18131, 18161)) if full_demo else ((18130, 18130), (18131, 18131)):
+            if interactive and port == 18131:
+                continue
+            adb('reverse', 'tcp:' + str(port), 'tcp:' + str(host))
             reverses.append(port)
         adb('logcat', '-c')
         def gps():
             try:
                 while not stop.is_set():
-                    adb('emu', 'geo', 'fix', '17.1235', '48.1235', '0', '10')
+                    adb('emu', 'geo', 'fix', *(['17.1', '48.1'] if full_demo else ['17.1235', '48.1235']), '0', '10')
                     stop.wait(3)
             except Exception:
                 gps_errors.append(True)
-        feed = threading.Thread(target=gps, daemon=True)
-        feed.start()
-        if args.test_class:
+        if args.gate != 'earn02':
+            feed = threading.Thread(target=gps, daemon=True)
+            feed.start()
+        if full_demo and interactive:
+            launch('Prihlásenie vodiča')
+            print('Local Customer Web: https://127.0.0.1:8443', flush=True)
+            print('Synthetic accounts and password: ' + str(manifest), flush=True)
+            stop_file = manifest.parent / 'stop-demo'
+            print('Stop: create ' + str(stop_file), flush=True)
+            wait_until(stop_file.is_file, 6600, 'Interactive demo reached its local time limit')
+            results.append({'scenario': 'interactive-local-stack', 'status': 'PASS', 'identity': shared_identity})
+        elif full_demo:
+            phase = 'shared-browser-and-apk'
+            with (manifest.parent / 'demo01-browser.log').open('wb') as log:
+                browser = subprocess.Popen([args.demo_node, 'node_modules/@playwright/test/cli.js', 'test',
+                    '--config', 'playwright.booking-create.config.ts', '--grep', 'REAL FULL DEMO'],
+                    cwd=args.demo_web, env=env, stdout=log, stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            instrument('browser-bookings-on-driver-apk',
+                'eu.taxido.mobile.LiveDriverDeviceTest#browserBookingsCompleteAndSettleInActualDriverWorkspace',
+                1, ('-e', 'demo01', 'yes'))
+            browser_exit = browser.wait(timeout=75)
+            if browser_exit:
+                raise RuntimeError('DEMO-01 browser gate failed; inspect protected browser log')
+            proofs = [json.loads(p.read_text(encoding='utf-8')) for p in
+                      (manifest.parent / 'booking-create-browser-results').rglob('demo01-evidence.json')]
+            if ({p['ride']['payment_method'] for p in proofs} != {'CASH', 'CARD'} or len(proofs) != 2
+                    or any(p['identity'] != shared_identity or p['web'] != 'PASS' or p['android'] != 'PASS' for p in proofs)):
+                raise RuntimeError('Both browser/APK proofs must identify the same Spring and PostgreSQL instance')
+            launch('Ste offline')
+            previous = kill_process()
+            launch('Ste offline')
+            current = pids()
+            if len(current) != 1 or current[0] == previous:
+                raise RuntimeError('Driver process replacement was not verified')
+            instrument('persisted-ledger-and-account-switch',
+                'eu.taxido.mobile.LiveDriverDeviceTest#fullDemoRestartAndForeignDriverIsolation',
+                1, ('-e', 'demo01', 'yes'))
+            results.append({'scenario': 'shared-cash-card', 'status': 'PASS', 'browserExitCode': browser_exit,
+                            'oldPid': int(previous), 'newPid': int(current[0]), 'rides': proofs})
+        elif args.test_class:
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if args.gate == 'drv02c' else ()
             instrument('selected-diagnostic', args.test_class, extra=extra)
+        elif args.gate == 'earn02':
+            instrument('earnings-compose', 'eu.taxido.mobile.EarningsUiDeviceTest', 2)
+            instrument('earnings-navigation', 'eu.taxido.mobile.DriverScreenDeviceTest', 3)
+            instrument('active-ride-and-offer-ui', 'eu.taxido.mobile.ActiveRideUiDeviceTest,eu.taxido.mobile.DriverOffersUiDeviceTest', 8)
+            instrument('earnings-recorded-confirmed', 'eu.taxido.mobile.LiveEarningsDeviceTest#recordedThenConfirmed',
+                       1, ('-e', 'earn02', 'yes'))
+            launch('Ste offline')
+            previous = kill_process()
+            launch('Ste offline')
+            current = pids()
+            if len(current) != 1 or current[0] == previous:
+                raise RuntimeError('Earnings process replacement was not verified')
+            instrument('earnings-restarted-owner', 'eu.taxido.mobile.LiveEarningsDeviceTest#restoredSessionLoadsConfirmedEarnings',
+                       1, ('-e', 'earn02', 'yes'))
+            results.append(dict(scenario='earnings-ledger-and-process', status='PASS',
+                                oldPid=int(previous), newPid=int(current[0]), serverEvidence=control('/earnings-verify')))
         elif args.gate == 'i21':
             instrument('permission-matrix', 'eu.taxido.mobile.AndroidLocationPermissionDeviceTest', 1)
             for test, count in (('DriverUiDeviceTest', 1), ('LoginUiDeviceTest', 2),
@@ -684,6 +765,8 @@ def main(args):
             raise RuntimeError('Synthetic emulator GPS feed failed')
         phase = 'privacy-log-scan'
         logs = adb('logcat', '-d').decode('utf-8', errors='replace')
+        if browser:
+            logs += (manifest.parent / 'demo01-browser.log').read_text(encoding='utf-8', errors='replace')
         if any(fixture[k] in logs for k in ('password', 'controlKey')) or re.search(
                 r'"(?:accessToken|refreshToken|firebaseInstallationId)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|'
                 r'Synthetic I2[12]|\+4219000000(?:01|21|22)|(?<![\d.])(?:48\.123[45]|17\.123[45])\d*', logs):
@@ -708,6 +791,12 @@ def main(args):
                 pass
             (output / 'device-failure-state.json').write_text(json.dumps(diagnostics, indent=2) + '\n', encoding='utf-8')
     finally:
+        if browser and browser.poll() is None:
+            try:
+                command(['taskkill', '/PID', str(browser.pid), '/T', '/F'], timeout=15) if os.name == 'nt' else browser.terminate()
+                browser.wait(timeout=15)
+            except Exception as error:
+                cleanup_errors.append('Browser shutdown failed: ' + type(error).__name__)
         stop.set()
         if feed:
             feed.join(timeout=15)
@@ -774,6 +863,7 @@ def main(args):
               'scenarios': results, 'apkSha256': hashes, 'installedApkSha256': installed,
               'installedApkPaths': installed_paths,
               'configurationPreflight': 'PASS' if preflight_passed else 'FAIL', 'fixtureExitCode': fixture_exit,
+              'browserExitCode': browser_exit,
               'apiLevel': api_level,
               'installationAttempts': attempts, 'instrumentationRunner': TEST_RUNNER,
               'installedArtifactVerification': 'PASS' if installed_verified else 'FAIL' if attempts else 'NOT_RUN',
@@ -789,7 +879,10 @@ def main(args):
 
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22'))
+    parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22', 'earn02', 'demo01'))
+    parser.add_argument('--interactive', action='store_true')
+    parser.add_argument('--demo-node')
+    parser.add_argument('--demo-web')
     parser.add_argument('--operation', choices=('ACCEPT', 'DECLINE'))
     parser.add_argument('--serial', required=True)
     parser.add_argument('--fixture-file', help='Explicit externally owned fresh fixture; caller must shut it down')

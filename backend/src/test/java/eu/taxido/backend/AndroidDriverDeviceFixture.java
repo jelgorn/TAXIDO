@@ -154,7 +154,7 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
                 await(() -> androidLocationUploads > 0 && env.app.getBean(MatchableDriverLocations.class)
                     .page("ECONOMY", null, 100).stream().anyMatch(c -> c.driverId().equals(a.id())), 20);
                 require(androidLocationUploads > 0 && count("driver_current_location", "driver_id=?", a.id()) == 1);
-                require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 30);
+                require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 31);
                 require(env.app.getEnvironment().getProperty("spring.datasource.username", "taxido_app").equals("taxido_app"));
                 require(env.app.getBean(MatchableDriverLocations.class).page("ECONOMY", null, 100).stream().anyMatch(c -> c.driverId().equals(a.id())));
                 evidence.put("androidLocationHttpAndSql", "PASS"); yield Map.of("verified", true);

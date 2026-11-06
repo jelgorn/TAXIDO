@@ -9,7 +9,7 @@ enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, 
 data class OfferQuery(val page: Int, val size: Int = 20) {
     init { require(page in 0..10000 && size in 1..100) }
     fun validate(method: String, path: String) {
-        require(method == "GET" && path == "/api/v1/drivers/me/offers")
+        require(method == "GET" && (path == "/api/v1/drivers/me/offers" || path == "/api/v1/drivers/me/earnings"))
     }
 }
 

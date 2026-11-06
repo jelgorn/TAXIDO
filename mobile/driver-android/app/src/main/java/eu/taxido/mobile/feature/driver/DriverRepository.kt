@@ -9,6 +9,7 @@ import eu.taxido.mobile.core.location.LocationReceipt
 import eu.taxido.mobile.core.location.LocationSample
 import eu.taxido.mobile.core.location.RideLocationReceipt
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.earnings.EarningsJson
 import eu.taxido.mobile.feature.ride.*
 import java.time.Duration
 import java.time.temporal.ChronoUnit
@@ -37,6 +38,16 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     private suspend fun <T> absent(read: suspend () -> T): T? = try { read() }
         catch (error: AuthException) { if (error.failure == Failure.NOT_FOUND) null else throw error }
     suspend fun profile(): DriverView? = absent { DriverJson.driver(request("GET", root), identity.accountId) }
+    suspend fun earningsSummary() = EarningsJson.summary(readEarnings("$root/earnings/summary"))
+    suspend fun earnings(page: Int, size: Int) =
+        EarningsJson.page(readEarnings("$root/earnings", OfferQuery(page, size)), page, size)
+
+    private suspend fun readEarnings(path: String, query: OfferQuery? = null): String {
+        checkSession()
+        val response = auth.request("GET", path, query = query, expectedEpoch = epoch)
+        checkSession()
+        return response
+    }
     suspend fun vehicles() = DriverJson.vehicles(request("GET", "$root/vehicles"))
     suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
     suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
