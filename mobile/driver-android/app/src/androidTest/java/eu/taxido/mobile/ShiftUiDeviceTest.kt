@@ -20,8 +20,8 @@ class ShiftUiDeviceTest {
         compose.setContent {CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,2f)) {
             TaxidoTheme {DriverSettingsScreen(DriverState(busy=true),LocationState(),ShiftState(ShiftStatus.RUNNING),false,false,true,{starts++},{stopped++},{},{})}
         }}
-        compose.onNodeWithText("Ukončiť službu").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1,stopped);assertEquals(0,starts)
-        compose.onNodeWithText("Ukončenie služby zastaví",substring=true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Stop zastaví lokálny zber",substring=true).performScrollTo().assertIsDisplayed()
     }
 }

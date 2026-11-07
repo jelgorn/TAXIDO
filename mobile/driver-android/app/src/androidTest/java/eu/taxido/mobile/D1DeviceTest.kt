@@ -42,8 +42,7 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
         compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
-        click("Dostupnosť"); click("Prejsť ONLINE"); waitText("Serverová dostupnosť: ONLINE")
-        click("Poloha"); click("Začať službu a zdieľať polohu")
+        consent()
         waitText("Server potvrdil aktuálny sample", timeout = 30000); control(c, "/assert-location")
         val application = context.applicationContext as TaxidoApplication
         val registry = PushRegistration(auth,
@@ -64,7 +63,7 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         waitText("Server potvrdil ASSIGNED")
         click("Zobraziť aktívnu jazdu"); current(booking, "ASSIGNED")
         val app = context.applicationContext as TaxidoApplication
-        assertFalse(app.currentShift!!.state.value.active)
+        assertTrue(app.currentShift!!.state.value.active)
         assertFalse(app.currentShift!!.location.state.value.consent)
         privacy.stage = "mn01-real-ui-not-configured"
         click("Otvoriť navigáciu"); waitText("Navigácia nie je nakonfigurovaná")

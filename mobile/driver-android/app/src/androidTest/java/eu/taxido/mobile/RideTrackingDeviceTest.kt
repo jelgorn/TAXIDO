@@ -69,7 +69,7 @@ class RideTrackingDeviceTest {
             val notifications = context.getSystemService(NotificationManager::class.java)
             waitFor { notifications.activeNotifications.any { it.id == DriverLocationService.NOTIFICATION } }
             val notification = notifications.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification
-            assertEquals(context.getString(eu.taxido.mobile.R.string.ride_tracking_notification_text), notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertEquals("Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.", notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
             compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             main { shift.configureUi(DriverState(), false, true, false); h.advance(30); h.emit() }
             waitFor { h.puts == 3 }

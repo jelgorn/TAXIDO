@@ -75,11 +75,10 @@ class ShiftDeviceTest {
 
         compose.waitUntil(15000) { compose.onAllNodes(hasText(value) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         val node = compose.onNodeWithText(value); if (scroll) node.reveal(); node.performClick()
-        if (value == "Začať službu a zdieľať polohu") compose.onNodeWithText("Súhlasím a začať službu").performClick()
     }
     private suspend fun until(timeout: Long = 20000, condition: () -> Boolean) = withTimeout(timeout) { while (!condition()) delay(100) }
     private suspend fun start() {
-        click("Poloha"); click("Začať službu a zdieľať polohu")
+        if (!shift.state.value.active) activateTestShift(compose) { click("Začať ONLINE službu") }
         try {
             until { shift.state.value.status == ShiftStatus.RUNNING }
             until(30000) { shift.location.state.value.status == LocationStatus.CONFIRMED }
@@ -102,7 +101,7 @@ class ShiftDeviceTest {
         for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
         compose.activityRule.scenario.recreate(); text("DRIVER ·", true)
-        click("Dostupnosť"); click("Prejsť ONLINE"); text("Serverová dostupnosť: ONLINE")
+        activateTestShift(compose) { click("Prejsť online") }; text("Ste online")
         val registration = PushRegistration(auth, EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")),
             AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
         registration.synchronize("d" + "m".repeat(21), true)
@@ -131,14 +130,16 @@ class ShiftDeviceTest {
         manager.activeNotifications.single { it.tag == data.getValue("eventId") }.notification.contentIntent.send()
         text("Prijať túto ponuku"); click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
         text("Server potvrdil ASSIGNED"); control(c, "/shift/accepted")
-        until { !shift.state.value.active }; assertFalse(shift.location.state.value.consent)
+        assertTrue(shift.state.value.active); until { !shift.location.state.value.consent }
         privacy.stage = "md02-active-ride"
         click("Zobraziť aktívnu jazdu")
         click("Potvrdiť príchod"); click("Áno, potvrdiť príchod", false)
         click("Začať jazdu"); click("Áno, začať jazdu", false)
         click("Dokončiť jazdu"); click("Áno, dokončiť jazdu", false)
         text("Dokončenie potvrdil server."); control(c, "/shift/completed"); delay(2000)
-        assertFalse(shift.state.value.active); assertFalse(shift.location.state.value.consent)
+        assertTrue(shift.state.value.active)
+        until(30000) { shift.location.state.value.status == LocationStatus.CONFIRMED }
+        instrumentation.runOnMainSync { shift.stop() }
         privacy.stage = "md02-doze-battery-saver"
         start()
         previousStop.send(); delay(500); assertTrue(shift.state.value.active)

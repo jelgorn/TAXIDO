@@ -26,7 +26,6 @@ import eu.taxido.mobile.feature.earnings.EarningsState
 @Composable
 fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
     map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m.background(DriverStyle.background)) },
-    auxiliary: @Composable (() -> Unit)? = null,
     earnings: @Composable (() -> Unit) -> Unit = { back -> EarningsScreen(EarningsState.Initial, back, {}, {}) }) {
     var drawer by remember { mutableStateOf(false) }
     var expanded by remember(ui.page) { mutableStateOf(false) }
@@ -79,7 +78,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
                     actions.recenter?.let { DriverIconButton("target", "Vycentrovať mapu na vozidlo", it, filled = true) }
                 }
-                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { localDialog = "call" }, auxiliary,landscape,short)
+                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { localDialog = "call" },landscape,short)
             }
         }
         if (drawer && home) DriverDrawer(ui, { drawer = false }, actions)
@@ -95,7 +94,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
 
 @Composable
 private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boolean, expand: () -> Unit, call: () -> Unit,
-    auxiliary: @Composable (() -> Unit)?, landscape: Boolean, short: Boolean) {
+    landscape: Boolean, short: Boolean) {
     val horizontal = if(landscape) 16.dp else 20.dp
     val shape = RoundedCornerShape(topStart = if(landscape) 16.dp else 20.dp, topEnd = if(landscape) 0.dp else 20.dp)
     val offer = ui.page == DriverPage.OFFER
@@ -120,7 +119,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         Spacer(Modifier.height(12.dp)); VehicleSummaryRow(ui.vehicle)
                         a.offers?.let { DriverTextButton("Ponuky jázd", it) }
                         if (ui.inlineError.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            DriverText(ui.inlineError, 14, color = DriverStyle.muted, modifier = Modifier.weight(1f)); DriverTextButton(if (ui.inlineError.contains("Poloha")) "Zapnúť polohu" else "Môj profil", { if(ui.inlineError.contains("Poloha")) a.gps() else a.navigate(DriverPage.PROFILE) }, color = DriverStyle.accent, size = 14)
+                            DriverText(ui.inlineError, 14, color = DriverStyle.muted, modifier = Modifier.weight(1f)); DriverTextButton(if (ui.inlineError.contains("poloh", ignoreCase = true)) "Zapnúť polohu" else "Môj profil", { if(ui.inlineError.contains("poloh", ignoreCase = true)) a.gps() else a.navigate(DriverPage.PROFILE) }, color = DriverStyle.accent, size = 14)
                         }
                     }
                     DriverPage.COMPLETED -> {
@@ -161,10 +160,12 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         if (ui.page == DriverPage.ARRIVED) { Spacer(Modifier.height(8.dp)); DriverText("Začnite jazdu po nastúpení zákazníka.", 13, color = DriverStyle.muted) }
                     }
                 }
-                if (expanded && auxiliary != null) auxiliary()
             }
             Column(Modifier.fillMaxWidth().padding(start = horizontal, end = horizontal, top = if(short) 8.dp else 10.dp, bottom = if(short) 12.dp else 16.dp)) {
                 RetryAction(ui.feedback,a.retry,a.gps)
+                if (ui.locationWarning.isNotEmpty()) DriverText(ui.locationWarning, 13, color = DriverStyle.muted,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                if (ui.locationRecovery) DriverTextButton("Obnoviť polohu", a.gps, enabled = ui.enabled)
                 DriverButton(ui.busy.ifEmpty { when (ui.page) { DriverPage.OFFLINE -> "Prejsť online"; DriverPage.ONLINE -> "Prejsť offline"; DriverPage.PICKUP -> "Som na mieste"; DriverPage.ARRIVED -> "Začať jazdu"; DriverPage.ACTIVE -> "Dokončiť jazdu"; else -> "Späť na mapu" } },
                     { when (ui.page) { DriverPage.OFFLINE, DriverPage.ONLINE -> a.presence(); DriverPage.PICKUP -> a.arrive(); DriverPage.ARRIVED -> a.start(); DriverPage.ACTIVE -> a.complete(); else -> a.back() } },
                     enabled = ui.enabled, loading = ui.busy.isNotEmpty(), secondary = ui.page == DriverPage.ONLINE)

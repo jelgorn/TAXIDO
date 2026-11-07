@@ -27,7 +27,7 @@ fun DriverState.canChangePresence(): Boolean = fresh && !busy && pending == null
 fun DriverState.vehicleReady(): Boolean = vehicle?.let { v -> v.active && v.approvalStatus == Approval.APPROVED &&
     assignments.any { it.endedAt == null && it.vehicle.vehicleId == v.vehicleId } } == true
 
-fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null && active == null &&
+fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null &&
     profile?.online == true && profile.approvalStatus == Approval.APPROVED && vehicleReady()
 
 fun DriverState.canOpenOfferFromPush(session: SessionState, identity: Identity, epoch: Long): Boolean =

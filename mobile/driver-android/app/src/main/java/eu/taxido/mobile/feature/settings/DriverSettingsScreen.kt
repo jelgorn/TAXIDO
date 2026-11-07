@@ -17,6 +17,7 @@ import eu.taxido.mobile.feature.driver.canStartShift
 fun DriverSettingsScreen(state: DriverState, location: LocationState, service: ShiftState,
     permission: Boolean, approximate: Boolean, serviceAvailable: Boolean,
     onStart: () -> Unit, onStop: () -> Unit, onBack: () -> Unit, onRevalidate: () -> Unit,
+    onDisclosure: (() -> Unit)? = null, onOffline: (() -> Unit)? = null, tracking: RideTrackingState = RideTrackingState(),
     notifications: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -27,12 +28,18 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
             DriverHeading("Poloha počas služby",18)
             DriverText(locationLabel(location.status),14,color=DriverStyle.muted)
             service.reason?.let { DriverText(it,14,color=DriverStyle.muted) }
+            tracking.receipt?.let {
+                val format = java.time.format.DateTimeFormatter.ofPattern("d. M. yyyy · HH:mm:ss z").withZone(java.time.ZoneId.systemDefault())
+                DriverText("Server prijal polohu: ${format.format(it.receivedAt)} · platnosť do ${format.format(it.expiresAt)}",14,color=DriverStyle.muted)
+            }
             if(approximate) DriverText("Povolená je iba približná poloha. Pre jazdy povoľte presnú polohu.",14,color=DriverStyle.muted)
-            DriverText("ONLINE nezapína zdieľanie polohy. Službu spustíte až po samostatnom súhlase. Android zobrazí systémovú notifikáciu.",14,color=DriverStyle.muted)
-            if(service.active) DriverButton("Ukončiť službu",onStop,secondary=true)
-            else DriverButton(if(permission) "Začať službu a zdieľať polohu" else "Povoliť polohu",onStart,
-                enabled=serviceAvailable && !state.busy && (!permission || state.canStartShift()))
-            DriverText("Ukončenie služby zastaví lokálny zber. Posledná poloha môže platiť do expirácie. Dostupnosť zmeníte na mape tlačidlom Prejsť offline.",14,color=DriverStyle.muted)
+            DriverText("Vedome aktivovaná ONLINE služba používa presnú polohu. Povolenie Androidu a vaše nastavenie zdieľania platia aj pre ďalšie jazdy; prihlásenie službu nespustí.",14,color=DriverStyle.muted)
+            if(service.active) DriverButton("Zastaviť zdieľanie",onStop,secondary=true)
+            else DriverButton(if(permission && !approximate) "Začať ONLINE službu" else "Nastaviť presnú polohu",onStart,
+                enabled=serviceAvailable && !state.busy && (!permission || approximate || state.canChangePresence() || state.canStartShift()))
+            DriverText("Stop zastaví lokálny zber aj rozpracované uploady. Posledná poloha môže platiť do expirácie. OFFLINE zastaví aj dostupnosť pre nové ponuky.",14,color=DriverStyle.muted)
+            onDisclosure?.let { DriverTextButton("Upraviť nastavenie zdieľania", it) }
+            if (state.profile?.online == true && state.canChangePresence()) onOffline?.let { DriverTextButton("Prejsť OFFLINE", it) }
         }
         DriverPanel { DriverHeading("Upozornenia na ponuky",18); notifications() }
         DriverTextButton("Overiť session",onRevalidate,Modifier.fillMaxWidth(),DriverStyle.accent)

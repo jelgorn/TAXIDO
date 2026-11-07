@@ -1,5 +1,10 @@
 # DRV-I26-02 — Android Active Ride activation and Customer Web gate
 
+Current follow-up: [DRV-LOCATION-UX-01](android-driver-shift-service.md#nadväznosť-drv-location-ux-01-2026-11-07)
+consolidates the dispatch/ride setup into one explicit shift with optional customer sharing.
+The separate per-booking start UI below describes the historical checkpoint; release activation
+remains OFF. Current verification belongs to [STATUS](../STATUS.md#drv-location-ux01).
+
 2. 11. 2026. Branch `dev`, baseline `02e0d16420be42a158b31effcd81ed91939a3daf`.
 Delivery SHA: use `git log -1 --format=%H -- docs/product/i26-driver-tracking-core.md
 - docs/product/i26-live-integration-gate.md

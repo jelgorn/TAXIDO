@@ -8,7 +8,7 @@
 | scope | Baseline, rozpracovaná práca, register overení a readiness hranice |
 | sources | [Backend CI](../.github/workflows/backend-ci.yml), [Frontend CI](../.github/workflows/frontend-ci.yml), [runtime config](../backend/src/main/resources/application.yaml), [governance](GOVERNANCE.md) |
 | checked_at | 2026-11-07 |
-| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01, lokálne overenie GOOGLE-DEMO-02; jednotlivé historické revízie nižšie |
+| checked_ref | 1e1e64ed5bcf5fdd4039770bedb703801e4fb52a + WIP DRV-LOCATION-UX-01; historické overenia zachovávajú vlastnú revíziu |
 
 Toto je datovaný stav kontroly, nie živý monitoring. Funkčný rozsah a zdrojové cesty vlastní
 [FEATURE_MATRIX](FEATURE_MATRIX.md), autoritu tém [index](README.md).
@@ -447,13 +447,84 @@ Play services neboli vyriešené; navigácia sa neskúšala. Po zastavení emulo
 vzorky prirodzene stanú stale: ďalšia jazda vyžaduje znova spustený APK location service a
 čerstvú polohu. Úspešná lokálna jazda nepredstavuje trvalú dostupnosť fyzického vodiča.
 
+<a id="drv-location-ux01"></a>
+### DRV-LOCATION-UX-01 — jeden setup polohy pre ONLINE službu (2026-11-07)
+
+Vetva `dev`, HEAD `1e1e64ed5bcf5fdd4039770bedb703801e4fb52a` s necommitnutým DRV-LOCATION-UX-01
+a zachovaným GPS-SIM-01/02 WIP. SHA-256 manifestu Android zdrojov, testov a Gradle súborov
+`0f0464b2833503bd4a9cf2f022983c1931e031b167594681f941abfbe007b0b3`
+(zoradené relatívne cesty a SHA-256 obsahu, kompaktný JSON UTF-8).
+
+Pôvodný flow oddeľoval ONLINE, dispatch consent a consent pre jazdu. ACCEPT ukončil dispatch
+službu a nové zdieľanie vyžadovalo ďalšiu akciu. Teraz explicitný ONLINE zobrazí vysvetlenie
+iba pri chýbajúcom potvrdení pre účet a verziu účelu. Podľa potreby vyžiada FINE a COARSE
+naraz a po overení podmienok spustí existujúci FGS. Potvrdenie je uložená voľba používateľa.
+OS grant a runtime aktiváciu služba overuje samostatne. Prihlásenie ani nový proces GPS
+nespustia. Pri približnej polohe alebo odmietnutí aplikácia ponúkne kontextovú obnovu.
+
+Jeden DriverShift, DriverLocationOwner a FGS prepína dispatch na autorizovanú aktívnu jazdu
+a po COMPLETE späť na dispatch. Zákaznícke zdieľanie je voliteľné a predvolene vypnuté.
+Bez opt-in sa počas jazdy GPS nezbiera. Release tracking gate zostáva OFF. Stop, OFFLINE,
+logout, zmena účtu alebo strata presnosti ukončia zber a zrušia prebiehajúce uploady.
+Karta zdieľania bola odstránená z detailu jazdy. Stop a potvrdená vzorka sú v nastaveniach.
+Stop je aj v notifikácii. Pri výpadku GPS má jazda stručné upozornenie a kontextovú obnovu.
+Manuálne ovládanie jazdy zostáva dostupné. [Kontrakt](product/android-driver-shift-service.md)
+a [ADR-001 DRAFT](architecture/adr-001-driver-shift-location.md).
+
+**Automatické overenie.** Android JVM **290/290 PASS**, 0 failures, errors a skipped.
+Debug/UAT build a test APK PASS. SHA-256 nainštalovaného UAT buildu
+`71acca7837b833afdcf56fb07a580a34c9cec45ec391831da750bef18c88b609`. TAXIDO_API_37 Compose **11/11 PASS** v rozsahu úvodného
+vysvetlenia, neprítomnosti karty, manuálnych ride akcií, obnovy polohy a Stop v nastaveniach.
+Izolovaný full-demo gate **PASS (`gate-1794072855046790000`)** overil syntetické CASH aj CARD od zákazníckeho
+prehliadača cez automatický dispatch a skutočný Driver APK až po ledger, reštart a izoláciu
+cudzieho účtu. Predchádzajúci pokus prešiel CASH a zastavil sa na čakaní na prechodný text
+„Ste online“ pri CARD. Test teraz overuje ONLINE priamym autorizovaným čítaním zo servera.
+Ride, ledger a ownership assertions ostali zachované.
+
+**Manuálne lokálne overenie.** TAXIDO_API_37 so zachovanými GPS-SIM-02 userdata. Používateľ
+osobne potvrdil nové vysvetlenie aj voliteľné zdieľanie. Presné Android povolenie už bolo
+udelené. Google Places Hodžovo námestie → Eurovea a Compute Routes **3 980 m / 578 s**.
+Serverová ponuka **7,38 EUR**. Booking `ac133fef-2d0d-40f3-bdd3-42ffbe5be846` prešiel
+automatickým dispatchom a APK krokmi ACCEPT → ARRIVE → START → COMPLETE bez ďalšieho
+súhlasu. FGS mal rovnakú identitu, notifikáciu 2002 a `startForegroundCount=1`.
+
+Zákaznícky endpoint vrátil HTTP 200 s potvrdenou vzorkou. Ride vzorka v PostgreSQL bola
+pozorovaná o 17:15:15.634 UTC a prijatá o 17:15:16.907672 UTC s presnosťou 5 m.
+Po COMPLETE pribudla dispatch vzorka prijatá o 17:15:56.956211 UTC v rámci tej istej služby.
+Práve jeden zárobok **6,47 EUR**, provízia **0,91 EUR** a rezervácia **RELEASED/RIDE_COMPLETED**.
+Nový záznam sa zobrazil v Customer História jázd aj Driver Earnings. OFFLINE ukončil FGS
+a ďalší ONLINE nepýtal vysvetlenie. Force-stop a následný štart obnovili UI bez FGS.
+
+Manuálny Google CASH beh použil emulované GPS a prebehol pred odstránením karty a poslednými
+ochrannými úpravami. Finálny rozsah overujú samostatné JVM, Compose a syntetické gates vyššie.
+
+| Akceptácia | Rozsah čerstvého dôkazu |
+|---|---|
+| 1–2. Prvý setup, presná poloha | Manuálne potvrdenie vysvetlenia, existujúci FINE/COARSE grant, FGS a DB upload |
+| 3–4. Approximate, denial, ONLY_THIS_TIME | JVM pravidlá obnovy. Jednotlivé dialógy OS NOT_RUN |
+| 5–6. Existujúci grant a ďalší ONLINE | Manuálne bez novej výzvy pri platnom potvrdení |
+| 7–9. ACCEPT/ARRIVE/START, bez popupu, COMPLETE → dispatch | Manuálny Google CASH a rovnaký FGS. JVM dve následné jazdy |
+| 10. Stop | Manuálny OFFLINE a Compose Stop. Akcia notifikácie na finálnom APK NOT_RUN |
+| 11. Revokácia a downgrade | JVM ukončenie listenera a zrušenie rozpracovaného uploadu. OS Settings NOT_RUN |
+| 12. Background/foreground | JVM jeden listener a časovo obmedzené serverové overenie. Fyzické screen-off/OEM/Doze NOT_RUN |
+| 13–14. Reštart, logout a zmena účtu | Manuálny force-stop. JVM session/epoch cleanup a izolácia účtu v syntetickom gate |
+| 15. Ride E2E | Izolované CASH/CARD a samostatný manuálny Google CASH checkpoint |
+
+Perzistentný PostgreSQL volume, GPX a oba pôvodné vylúčené WIP súbory boli zachované.
+Po obnovení dema mala DB 5 účtov, 6 bookings, 6 platobných záznamov, 5 earnings a 0
+aktívnych rezervácií. Nová CASH platba je UNSETTLED. Pracovné GPS-SIM-02 userdata sa použili bez resetu. Pôvodný boot problém staršieho
+userdata adresára zostáva evidovaný pri GPS-SIM-02. Commit, push a deployment NOT_RUN.
+Otvorené zostávajú fyzické zariadenia, úplná OS permission matica, Android Navigation
+a doménové schválenie ADR. Historické I21/MD01/MD02/I22/I25/I26 gates sa celé neopakovali.
+
+
 ## Nezávislé readiness gates
 
 | Gate | Stav a overený rozsah | Podmienka uzavretia / zodpovednosť |
 |---|---|---|
 | Automatická verifikácia commitnutého backendu | PASS: CI-BE-57, iba checkout `c32c1da0a78bd2a347291620de3190d71e7c9e45` | BE-FCM-01 opravené v head `f896fef6085d1afdb6aeedf115e0221d3ed7d529` a overené hosted behom; historický CI-BE FAIL zostáva zachovaný. Žiadny PASS dirty WIP ani live integrácií |
 | Automatická verifikácia commitnutého webu | PASS iba v scope CI-WEB-54, checkout `c32c1da0a78bd2a347291620de3190d71e7c9e45` | Browser/live integrácie majú vlastné výsledky; tento PASS ich nepokrýva |
-| Rozpracovaný Driver strom | EARN-02/DEMO-01 PASS iba v uvedených scope; ostatný WIP NEEDS_REVIEW | Úzke lokálne earnings/full-demo overenie nenahrádza úplné historické I21/MD01/I22, fyzické ani release gates |
+| Rozpracovaný Driver strom | EARN-02/DEMO-01 a [DRV-LOCATION-UX-01](#drv-location-ux01) PASS iba v uvedených scope. Ostatný WIP NEEDS_REVIEW | Úzke lokálne earnings/full-demo overenie nenahrádza úplné historické I21/MD01/I22, fyzické ani release gates |
 | Live Google Routes/Matrix/Maps/Navigation, OIDC a Firebase/SMTP | Maps/Places/Compute Routes lokálny Demo Key PASS podľa [LIVE WEB](#google01-live-web) a [DEMO-02](#google-demo02); Matrix/Navigation a ostatné live gates NOT_RUN; historický D2B/D2-LIVE BLOCKED | [D2 podmienky](product/d2-live-validation.md), [config/IAM](product/d2-provider-configuration.md), [nákladové hranice](product/d2-cost-controls.md); lokálne demo nepotvrdzuje produkčné credentials ani fyzické zariadenie |
 | Fyzické Android zariadenia | NOT_RUN pre tento stav | Obaja Android maintainers: GPS, screen-off/OEM, notifikácie, TalkBack a release varianty; emulátor ani Driver HTTP nie sú náhradou |
 | Vizuálne schválenie | PENDING; nový súhlas v DOC-02 nebol poskytnutý | Výslovný súhlas vlastníka pre konkrétny UI stav; [design hranice](design/README.md) |

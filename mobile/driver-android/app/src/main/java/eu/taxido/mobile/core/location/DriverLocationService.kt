@@ -24,7 +24,7 @@ class DriverLocationService : Service() {
         fun problem(context: Context): LocationStatus? {
             val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (!fine && !coarse) return LocationStatus.DENIED
+            if (!fine) return if (coarse) LocationStatus.INACCURATE else LocationStatus.DENIED
             val manager = context.getSystemService(LocationManager::class.java)
             return try {
                 val providers = listOfNotNull(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER.takeIf { fine })
@@ -37,8 +37,8 @@ class DriverLocationService : Service() {
                 }
             } catch (_: SecurityException) { LocationStatus.DENIED }
         }
-        fun start(activity: MainActivity, shift: DriverShift) {
-            if (!shift.requestStart(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))) return
+        fun start(activity: MainActivity, shift: DriverShift, shareWithCustomer: Boolean = false) {
+            if (!shift.requestStart(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED), shareWithCustomer)) return
             promote(activity, shift)
         }
         suspend fun startRide(activity: MainActivity, shift: DriverShift, bookingId: java.util.UUID): Boolean {
@@ -98,7 +98,7 @@ class DriverLocationService : Service() {
             val ride = current.purpose == TrackingPurpose.ACTIVE_RIDE
             val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
                 .setContentTitle(if (ride) getString(R.string.ride_tracking_notification_title) else "TAXIDO — služba vodiča je aktívna")
-                .setContentText(if (ride) getString(R.string.ride_tracking_notification_text) else "Poloha sa používa na vyhľadávanie jázd.")
+                .setContentText("Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.")
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .addAction(Notification.Action.Builder(null, "Zastaviť zdieľanie", stop).build()).build()
             ServiceCompat.startForeground(this, NOTIFICATION, notification,

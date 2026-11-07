@@ -7,7 +7,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import eu.taxido.mobile.core.ui.TaxidoTheme
-import eu.taxido.mobile.feature.ride.RideSharingPanel
+import androidx.compose.material3.Button
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.RideStatus
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -127,14 +129,12 @@ class LiveRideTrackingDeviceTest {
                             UUID.fromString(booking.getString("vehicleId")), emptyList()))
                     enabled.configureUi(display, true, true, false)
                     compose.activity.setContent { TaxidoTheme {
-                        val service by enabled.state.collectAsState()
-                        val tracking by enabled.location.rideState.collectAsState()
-                        RideSharingPanel(display, service, tracking, false, true, {
+                        Button(onClick = {
                             scope.launch { result.complete(DriverLocationService.startRide(compose.activity, enabled, displayedBooking)) }
-                        }, { enabled.stop() })
+                        }, modifier = Modifier.testTag("test-ride-start")) { Text("Spustiť izolovaný test zdieľania") }
                     } }
                 }
-                compose.onNodeWithTag("ride-sharing-start").performClick()
+                compose.onNodeWithTag("test-ride-start").performClick()
                 assertTrue(withTimeout(15_000) { result.await() })
             }
             webCheckpoint("before")

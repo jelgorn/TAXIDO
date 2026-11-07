@@ -1,5 +1,25 @@
 # MD02 — služba vodiča a vlastníctvo GPS
 
+## Nadväznosť DRV-LOCATION-UX-01 (2026-11-07)
+
+Aktuálny shift setup spája explicitné ONLINE, úvodné vysvetlenie a combined FINE/COARSE request.
+Po grante dokončí pôvodnú aktiváciu bez druhého potvrdenia. Vyžaduje presnú polohu; denial má
+kontextovú obnovu, nie automatické opakovanie. [ADR-001](../architecture/adr-001-driver-shift-location.md)
+zachytáva privacy hranice; [STATUS](../STATUS.md#drv-location-ux01) vlastní aktuálne overenie.
+
+Account/purpose-versioned acknowledgement obsahuje voliteľné customer sharing (default false),
+nie aktívnu GPS autorizáciu. Ďalší vedomý ONLINE neopakuje platné vysvetlenie, ale overí OS grant.
+Login/boot/restart službu nezapínajú. Jeden shift/FGS/owner prechádza dispatch → vlastná aktívna
+jazda → dispatch bez ride consent popupu, iba pri zapnutej voliteľnej voľbe a feature gate.
+Opt-out drží počas jazdy GPS zber vypnutý. Detail jazdy nemá kartu zdieľania polohy. Stop a receipt diagnostika sú v nastaveniach; Stop je dostupný aj v notifikácii.
+Pri prerušenom GPS má jazda iba inline upozornenie a kontextové Obnoviť polohu, bez karty.
+OFFLINE, logout/epoch, odobratie presnej polohy alebo neplatná autorizácia zrušia uploady.
+
+Existujúce UI reads obnovujú ride lease bez druhého foreground pollingu. Background FGS má
+ohraničené serverové overovanie; throttle, freshness, retention a owner API ostávajú zachované.
+Starší text nižšie opisuje pôvodný MD02 checkpoint vrátane opakovaného START; historické
+dôkazy sa spätne nemenia.
+
 Implementácia nad MD01 `f2b1cc13351b89a45a2a992000d85039b7091e66`, existujúci `dev`.
 [Android/policy audit](android-background-location.md), [prevádzka](android-driver-availability-operations.md),
 [výsledky a reprodukcia](android-background-location-evidence/README.md).

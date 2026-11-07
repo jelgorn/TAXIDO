@@ -24,7 +24,6 @@ import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.model.Identity
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
-import eu.taxido.mobile.feature.ride.RideSharingPanel
 import eu.taxido.mobile.feature.ride.hasVerifiedRide
 import eu.taxido.mobile.feature.ride.canPrepareRide
 import eu.taxido.mobile.core.navigation.*
@@ -95,10 +94,24 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         return (fine || coarse) to (coarse && !fine)
     }
     var permissionState by remember { mutableStateOf(permissions()) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val rideAvailable = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED
+    val disclosure = remember(identity.accountId, rideAvailable) { LocationDisclosure(
+        eu.taxido.mobile.core.security.AndroidAtomicBlob(java.io.File(context.noBackupFilesDir, "location-disclosure-${identity.accountId}.json")),
+        identity.accountId, rideAvailable) }
+    var pendingStart by remember(epoch) { mutableStateOf(false) }
+    var awaitingSetupResult by remember(epoch) { mutableStateOf(false) }
+    var setupError by remember(epoch) { mutableStateOf("") }
+    var consentOpen by remember(epoch) { mutableStateOf(false) }
+    fun permissionReturned() {
+        if (!awaitingSetupResult) return
+        awaitingSetupResult = false
         permissionState = permissions()
         val (granted, approximate) = permissionState; model.permission(granted, approximate)
+        pendingStart = granted && !approximate && DriverLocationService.problem(context) == null
+        if (!pendingStart) setupError = "Pre službu potrebujete presnú polohu a zapnuté GPS. Výber v Androide rešpektujeme; môžete ho zmeniť v nastaveniach."
     }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionReturned() }
+    val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionReturned() }
     DisposableEffect(model, lifecycle) {
         fun update(visible: Boolean) { permissionState = permissions(); val (granted, approximate) = permissionState; model.foreground(visible, granted, approximate) }
         val observer = LifecycleEventObserver { _, event ->
@@ -146,7 +159,6 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     val location by model.location.state.collectAsStateWithLifecycle()
     val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
     val rideTracking = model.shift?.location?.rideState?.collectAsStateWithLifecycle()?.value ?: RideTrackingState()
-    var rideStarting by remember(epoch) { mutableStateOf(false) }
     var vehicleOrigin by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
     fun navigate(target: DriverDestination) {
         if (model.state.value.busy || target == destination) return
@@ -174,16 +186,50 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             navigate(DriverDestination.OFFER_LIST)
         }
     }
-    val requestPermission = {
-        launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    fun continueSetup() {
+      try {
+        setupError = ""
+        val permission = permissions()
+        if (!permission.first || permission.second) {
+            val rationale = activity?.let { androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION) } == true
+            if (permissionRecovery(false, disclosure.permissionRequested(), rationale) == PermissionRecovery.SETTINGS) {
+                pendingStart = false
+                awaitingSetupResult = true
+                settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + context.packageName)))
+            } else {
+                disclosure.requested()
+                awaitingSetupResult = true
+                launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+        } else if (DriverLocationService.problem(context) != null) {
+            pendingStart = false
+            setupError = "Zapnite polohu zariadenia a potom službu vedome spustite znovu."
+            awaitingSetupResult = true
+            settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } else pendingStart = true
+      } catch (_: Exception) {
+        pendingStart = false; awaitingSetupResult = false; setupError = "Nastavenie polohy sa nepodarilo dokončiť. Skúste znova."
+      }
     }
-    val startShift = {
-        if (!permissions().first) requestPermission()
-        else if (activity != null) model.shift?.let { DriverLocationService.start(activity, it) }
-        Unit
+    fun beginSetup() {
+        if (disclosure.choice() == null) consentOpen = true else continueSetup()
+    }
+    LaunchedEffect(pendingStart, state.fresh, state.busy, state.pending, state.profile?.online, permissionState, lifecycleState) {
+        if (pendingStart && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && state.fresh && !state.busy && state.pending == null) {
+            val permission = permissions()
+            if (!permission.first || permission.second || DriverLocationService.problem(context) != null) {
+                pendingStart = false; setupError = "Presná poloha nie je dostupná. Overte povolenie a zapnuté GPS."
+            } else if (state.profile?.online == false && state.canChangePresence()) model.presence(true)
+            else if (state.canStartShift() && activity != null && model.shift != null) {
+                pendingStart = false
+                DriverLocationService.start(activity, model.shift, disclosure.choice() == true)
+            } else if (state.profile?.approvalStatus != Approval.APPROVED || !state.vehicleReady()) {
+                pendingStart = false; setupError = "Služba potrebuje schválený profil a aktívne priradené vozidlo."
+            }
+        }
     }
     var now by remember { mutableStateOf(Instant.now()) }
-    var consentOpen by remember { mutableStateOf(false) }
     var recenterToken by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.detail?.expiresAt) { while (true) { now = Instant.now(); delay(1000) } }
     if (state.profile == null && !state.fresh && state.failure == null) {
@@ -202,9 +248,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     } else if (destination == DriverDestination.SETTINGS) {
         BackHandler { navigate(DriverDestination.PROFILE) }
-        DriverSettingsScreen(state,location,service,permissionState.first,permissionState.second,
-            model.shift != null && activity != null,{ consentOpen = true },{ model.shift?.stop() },
-            { navigate(DriverDestination.PROFILE) },onRevalidate) {
+        DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
+            model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stop() },
+            { navigate(DriverDestination.PROFILE) },onRevalidate,
+            onDisclosure = { pendingStart = false; model.shift?.stop(); consentOpen = true },
+            onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking) {
             if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
         }
     } else if (destination == DriverDestination.RECOVERY) {
@@ -216,16 +264,24 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     } else {
         val presentation = state.toDriverUiState(destination, identity, now,rideBookingId).let { ui ->
-            if (ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE) && (!permissionState.first ||
-                (ui.page == DriverPage.ONLINE && !service.active)) && ui.inlineError.isEmpty()) ui.copy(inlineError = "Poloha je vypnutá") else ui
+            if (ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE) && (!permissionState.first || permissionState.second ||
+                (ui.page == DriverPage.ONLINE && !service.active)) && ui.inlineError.isEmpty()) ui.copy(inlineError = setupError.ifEmpty { if (permissionState.second) "Povolená je iba približná poloha" else service.reason ?: "Presná poloha nie je aktívna" }) else if (setupError.isNotEmpty()) ui.copy(inlineError = setupError) else ui
         }
+        val visiblePresentation = if (presentation.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
+            presentation.copy(locationWarning = when {
+                !permissionState.first || permissionState.second -> "Presná poloha nie je dostupná. Jazdu môžete naďalej manuálne ovládať."
+                !service.active -> service.reason ?: "GPS služba je zastavená. Jazdu môžete naďalej manuálne ovládať."
+                service.status == ShiftStatus.NETWORK -> "GPS upload čaká na serverové overenie. Manuálne ovládanie jazdy zostáva dostupné."
+                else -> service.reason.orEmpty()
+            }, locationRecovery = !permissionState.first || permissionState.second || !service.active)
+        } else presentation
         val hasMap = navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
-        DriverScreen(presentation, DriverActions(
+        DriverScreen(visiblePresentation, DriverActions(
             navigate = { page -> navigate(when(page) {
                 DriverPage.PROFILE -> DriverDestination.PROFILE; DriverPage.VEHICLE -> DriverDestination.VEHICLE
                 DriverPage.EARNINGS -> DriverDestination.EARNINGS; else -> DriverDestination.HOME
             }) }, back = { navigate(if (destination == DriverDestination.VEHICLE) vehicleOrigin else DriverDestination.HOME) }, logout = onLogout,
-            presence = { model.presence(state.profile?.online != true) },
+            presence = { if (state.profile?.online == true) { pendingStart = false; model.presence(false) } else beginSetup() },
             accept = { model.prepare(DriverOperation.ACCEPT) }, decline = { model.prepare(DriverOperation.DECLINE) },
             arrive = { model.prepareRide(DriverOperation.ARRIVE) }, start = { model.prepareRide(DriverOperation.START) },
             complete = { model.prepareRide(DriverOperation.COMPLETE) },
@@ -236,7 +292,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                     activityContext.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL,
                         android.net.Uri.fromParts("tel", contact.phoneNumber, null)))
                 }
-            }, gps = { consentOpen = true }, navigation = { if(model.state.value.canPrepareRide()) navigationOpen = true },
+            }, gps = { beginSetup() }, navigation = { if(model.state.value.canPrepareRide()) navigationOpen = true },
             recenter = if (hasMap) ({ recenterToken++ }) else null,
             retry = { if(model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
             settings = { navigate(DriverDestination.SETTINGS) },
@@ -251,23 +307,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }, earnings = { back ->
             val repository = remember(auth, identity, epoch) { DriverRepository(auth, identity, epoch) }
             EarningsRoute(repository, back)
-        }, auxiliary = {
-            if (BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED && activity != null && model.shift != null) {
-                RideSharingPanel(state, service, rideTracking, rideStarting, permissionState.first, {
-                    val booking = model.state.value.ride?.bookingId
-                    if (!permissions().first) requestPermission()
-                    else if (!rideStarting && booking != null && model.state.value.canPrepareRide()) {
-                        rideStarting = true
-                        navigationScope.launch {
-                            try { DriverLocationService.startRide(activity, requireNotNull(model.shift), booking) }
-                            finally { rideStarting = false }
-                        }
-                    }
-                }, { model.shift.stop() })
-            }
         })
     }
-    if (consentOpen) LocationConsentDialog({consentOpen=false;startShift()},{consentOpen=false})
+    if (consentOpen) LocationConsentDialog({ customer ->
+        consentOpen = false
+        try { disclosure.acknowledge(customer); continueSetup() }
+        catch (_: Exception) { pendingStart = false; setupError = "Nastavenie sa nepodarilo bezpečne uložiť. Skúste znova." }
+    }, { consentOpen = false; pendingStart = false }, rideAvailable)
     if (navigationOpen && navigation != null && activity != null) {
         val navState by navigation.state.collectAsStateWithLifecycle()
         fun closeNavigation() { navigation.stop(); navigationOpen = false }

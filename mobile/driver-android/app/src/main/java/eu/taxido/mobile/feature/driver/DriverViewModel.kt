@@ -300,9 +300,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private suspend fun applyResult(result: CommandResult) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
-        if (result.completion != null || ((result.accepted != null || result.active != null || result.ride != null) && shift?.purpose != TrackingPurpose.ACTIVE_RIDE))
-            shift?.stop(ShiftStatus.ACTIVE_RIDE)
-        if (result.ride != null || result.active != null) shift?.observeActive(mutable.value.profile, result.ride?.summary() ?: result.active)
+        if (result.completion != null) shift?.observeActive(mutable.value.profile, null)
+        else if (result.ride != null || result.active != null) shift?.observeActive(mutable.value.profile, result.ride?.summary() ?: result.active)
         mutable.value = mutable.value.copy(pending = result.pending,
             accepted = if (result.decisionOutcome != null) result.accepted else result.accepted ?: mutable.value.accepted,
             declined = if (result.decisionOutcome != null) result.declined else result.declined ?: mutable.value.declined,

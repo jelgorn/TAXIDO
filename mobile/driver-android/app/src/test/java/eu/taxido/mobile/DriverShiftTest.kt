@@ -22,7 +22,7 @@ class DriverShiftTest {
             try { emitAll(events) } finally { listeners-- }
         }
     }
-    private class Harness(val test: TestScope, val repo: DriverRepository, val api: DriverFixtures.Api, immediate: Boolean = false) {
+    private class Harness(val test: TestScope, val repo: DriverRepository, val api: DriverFixtures.Api, immediate: Boolean = false, rideEnabled: Boolean = false) {
         val source = Source()
         val store = DriverFixtures.Store()
         var problem: LocationStatus? = null
@@ -33,7 +33,7 @@ class DriverShiftTest {
         }
         val shift = DriverShift(repo, source, clock, DriverCommands(store, StandardTestDispatcher(test.testScheduler)),
             if (immediate) CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)) else test.backgroundScope,
-            { problem })
+            { problem }, rideTrackingEnabled = rideEnabled)
         val ready = DriverState(profile = DriverJson.driver(DriverFixtures.profile, DriverFixtures.account),
             vehicle = DriverJson.vehicle(DriverFixtures.car), assignments = DriverJson.vehicles(DriverFixtures.assignments), fresh = true)
         fun ui(value: DriverState = ready, visible: Boolean = true, permission: Boolean = true, approximate: Boolean = false) =
@@ -47,6 +47,65 @@ class DriverShiftTest {
     }
     private suspend fun TestScope.harness(): Harness {
         val (repo, api) = f.repository(); return Harness(this, repo, api)
+    }
+    @Test fun freshAuthorizedRideReadsRenewLeaseWithoutAdditionalForegroundPolling() = runTest {
+        val (repo, api) = f.repository(); val h = Harness(this, repo, api, rideEnabled = true)
+        runCurrent(); h.ui(); assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+        api.hasActive = true
+        val active = DriverJson.active(f.active, f.driver)
+        h.shift.observeActive(h.ready.profile, active); runCurrent()
+        advanceTimeBy(10_001); runCurrent(); assertEquals(TrackingPurpose.ACTIVE_RIDE, h.shift.purpose)
+        val reads = api.calls.count { it.method == "GET" }
+        repeat(4) {
+            advanceTimeBy(5_000); runCurrent()
+            h.shift.observeActive(h.ready.profile, active); runCurrent()
+        }
+        assertEquals(reads, api.calls.count { it.method == "GET" })
+        h.ui(h.ready.copy(active = active), visible = false)
+        advanceTimeBy(15_001); runCurrent()
+        assertTrue(api.calls.count { it.method == "GET" } > reads)
+        assertEquals(1, h.source.maximum); h.shift.stop()
+    }
+    @Test fun oneExplicitShiftRoutesTwoRidesAndCompletionBackToDispatchWithOneOwner() = runTest {
+        val (repo, api) = f.repository(); val h = Harness(this, repo, api, rideEnabled = true)
+        var stops = 0; h.shift.onStop = { stops++ }
+        runCurrent(); h.ui(); assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+        val owner = h.shift.location; h.sample(); assertEquals(1, h.uploads())
+        repeat(2) { index ->
+            val booking = java.util.UUID.randomUUID()
+            api.hasActive = true; api.activeBody = f.active.replace(f.booking.toString(), booking.toString())
+            h.shift.observeActive(h.ready.profile, DriverJson.active(api.activeBody, f.driver)); runCurrent()
+            assertEquals(0, h.source.listeners)
+            advanceTimeBy(10_001); runCurrent(); advanceTimeBy(1); runCurrent(); h.sample()
+            assertEquals(TrackingPurpose.ACTIVE_RIDE, h.shift.purpose)
+            assertTrue(api.calls.any { it.method == "PUT" && it.path.contains("/bookings/$booking/location") })
+            api.hasActive = false; h.shift.observeActive(h.ready.profile, null); runCurrent()
+            advanceTimeBy(10_001); runCurrent()
+            assertEquals(TrackingPurpose.DISPATCH, h.shift.purpose); assertTrue(h.shift.state.value.active)
+            assertSame(owner, h.shift.location); assertEquals(1, h.source.maximum); assertEquals(0, stops)
+        }
+        assertTrue(api.calls.none { it.method == "POST" || it.method == "PATCH" })
+        h.shift.stop(); runCurrent(); assertEquals(1, stops); assertEquals(0, h.source.listeners)
+    }
+    @Test fun approximateCannotStartAndPrecisionDowngradeRequiresNewExplicitActivation() = runTest {
+        val h = harness(); runCurrent(); h.ui(approximate = true)
+        assertFalse(h.shift.requestStart(true)); assertEquals(0, h.source.listeners)
+        h.ui(); assertTrue(h.shift.requestStart(true)); assertTrue(h.shift.activate()); runCurrent()
+        h.ui(approximate = true); runCurrent(); assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
+        h.ui(); runCurrent(); assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
+        assertTrue(h.shift.requestStart(true)); assertTrue(h.shift.activate()); runCurrent(); assertEquals(1, h.source.listeners)
+        h.shift.stop()
+    }
+    @Test fun continuousRideAuthorizationFailureStopsServiceWithoutAutomaticRestart() = runTest {
+        val (repo, api) = f.repository(); val h = Harness(this, repo, api, rideEnabled = true)
+        runCurrent(); h.ui(); assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+        api.hasActive = true; h.shift.observeActive(h.ready.profile, DriverJson.active(f.active, f.driver))
+        advanceTimeBy(10_002); runCurrent()
+        api.mutateFailure = Failure.FORBIDDEN; h.sample(); advanceTimeBy(1_001); runCurrent()
+        assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
+        assertNull(h.shift.location.rideState.value.receipt)
+        api.mutateFailure = null; h.ui(); advanceTimeBy(20_000); runCurrent()
+        assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
     }
     @Test fun startRequiresVisibleFreshApprovedOnlineVehicleAndNoPending() = runTest {
         val h = harness(); runCurrent()
@@ -84,8 +143,8 @@ class DriverShiftTest {
     @Test fun approximatePermissionStillRequiresAccuracyAndNeverInventsFix() = runTest {
         val h = harness(); h.start(); h.ui(approximate = true); runCurrent()
         h.source.events.emit(LocationEvent.Sample(LocationSample(48.0, 17.0, 500.0, h.clock.now(), h.clock.elapsedNanos())))
-        runCurrent(); assertEquals(LocationStatus.INACCURATE, h.shift.location.state.value.status)
-        assertTrue(h.shift.location.state.value.approximate); assertEquals(0, h.uploads()); h.shift.stop()
+        runCurrent(); assertEquals(ShiftStatus.SERVICE_INTERRUPTED, h.shift.state.value.status)
+        assertEquals(0, h.source.listeners); assertEquals(0, h.uploads()); h.shift.stop()
     }
     @Test fun startupTimeoutAndFreshProcessNeverAutoStart() = runTest {
         val h = harness(); runCurrent(); assertFalse(h.shift.activate()); h.ui(); assertTrue(h.shift.requestStart(true))
@@ -131,16 +190,21 @@ class DriverShiftTest {
             advanceTimeBy(10_001); runCurrent(); assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
         }
     }
-    @Test fun activeRideStopsCollectionAndCompletionCannotRestartIt() = runTest {
+    @Test fun activeRideWithoutCustomerOptInPausesDispatchAndCompletionRestoresShift() = runTest {
         val h = harness(); h.start(); h.api.hasActive = true
-        advanceTimeBy(10_001); runCurrent(); assertEquals(ShiftStatus.ACTIVE_RIDE, h.shift.state.value.status)
-        h.api.hasActive = false; h.ui(); advanceTimeBy(60_000); runCurrent()
-        assertEquals(0, h.source.listeners); assertFalse(h.shift.location.state.value.consent); assertFalse(h.shift.activate())
+        advanceTimeBy(10_001); runCurrent(); assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+        assertEquals(0, h.source.listeners); assertFalse(h.shift.location.state.value.consent)
+        h.api.hasActive = false; h.ui(); advanceTimeBy(10_001); runCurrent()
+        assertEquals(1, h.source.listeners); assertTrue(h.shift.location.state.value.consent); assertFalse(h.shift.activate())
+        assertEquals(1, h.source.maximum); h.shift.stop()
     }
     @Test fun upload401RefreshIsNotReplayedAnd403Stops() = runTest {
         for (failure in listOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
             val h = harness(); h.start(); h.api.mutateFailure = failure; h.sample(); runCurrent()
-            assertEquals(1, h.uploads()); assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
+            assertEquals(1, h.uploads()); assertEquals(0, h.source.listeners)
+            if (failure == Failure.FORBIDDEN) assertFalse(h.shift.state.value.active)
+            else { assertTrue(h.shift.state.value.active); h.sample(); assertEquals(1, h.uploads()) }
+            h.shift.stop()
         }
     }
     @Test fun stopDoesNotSendOfflineMutationAndNextSampleCannotUpload() = runTest {
@@ -156,9 +220,9 @@ class DriverShiftTest {
     @Test fun immediatePreflightRejectionCancelsAllServiceReads() = runTest {
         val (repo, api) = f.repository(); val h = Harness(this, repo, api, immediate = true)
         api.hasActive = true; h.ui(); assertTrue(h.shift.requestStart(true)); assertTrue(h.shift.activate()); runCurrent()
-        assertEquals(ShiftStatus.ACTIVE_RIDE, h.shift.state.value.status)
-        val reads = api.calls.size; advanceTimeBy(60_000); runCurrent(); assertEquals(reads, api.calls.size)
-        assertEquals(0, h.source.listeners)
+        assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+        val reads = api.calls.size; advanceTimeBy(10_001); runCurrent(); assertTrue(api.calls.size > reads)
+        assertEquals(0, h.source.listeners); assertEquals(0, h.uploads()); h.shift.stop()
     }
     @Test fun backgroundRaceBetweenTicketAndActivationCannotCollect() = runTest {
         val h = harness(); runCurrent(); h.ui(); assertTrue(h.shift.requestStart(true))

@@ -110,17 +110,15 @@ abstract class ActiveRideDeviceSupport {
         automation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        online()
-        if (compose.onAllNodesWithText("Zapnúť polohu").fetchSemanticsNodes().isNotEmpty()) click("Zapnúť polohu")
-        else {
-            compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-            click("Môj profil"); click("Poloha a upozornenia"); click("Začať službu a zdieľať polohu")
+        val shift = (context.applicationContext as TaxidoApplication).currentShift
+        if (shift?.state?.value?.active != true) activateTestShift(compose) {
+            click(when {
+                compose.onAllNodesWithText("Prejsť online").fetchSemanticsNodes().isNotEmpty() -> "Prejsť online"
+                compose.onAllNodesWithText("Obnoviť polohu").fetchSemanticsNodes().isNotEmpty() -> "Obnoviť polohu"
+                else -> "Zapnúť polohu"
+            })
         }
-        click("Súhlasím a začať službu")
-        if (compose.onAllNodesWithContentDescription("Späť").fetchSemanticsNodes().isNotEmpty()) {
-            compose.onNodeWithContentDescription("Späť").performClick()
-            compose.onNodeWithContentDescription("Späť").performClick()
-        }
+        compose.onNodeWithText("Rozumiem, pokračovať ONLINE").assertDoesNotExist()
     }
     protected fun accept(c: JSONObject, bookOperation: String): String {
         click("Ponuky jázd")
@@ -140,7 +138,7 @@ abstract class ActiveRideDeviceSupport {
         click(confirmation, false)
     }
     protected fun online() {
-        if (compose.onAllNodesWithText("Prejsť online").fetchSemanticsNodes().isNotEmpty()) click("Prejsť online")
+        consent()
         waitText("Ste online")
     }
     protected fun recovery() {

@@ -35,7 +35,7 @@ class DriverBindingDeviceTest {
             else DriverScreen(DriverUiState(DriverPage.PROFILE),DriverActions(settings={settings=true}))
         }
         compose.onNodeWithText("Poloha a upozornenia").performScrollTo().performClick()
-        compose.onNodeWithText("Ukončiť službu").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1,stops);assertEquals(0,starts)
         compose.onNodeWithContentDescription("Späť").performScrollTo().performClick()
         compose.onNodeWithText("Môj profil").assertExists()

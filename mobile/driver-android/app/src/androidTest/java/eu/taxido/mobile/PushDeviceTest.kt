@@ -136,12 +136,12 @@ class PushDeviceTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         registry.synchronize(fid, true); assertTrue(push.allowed()); control(c, "/push/registered")
         privacy.stage = "foreground-gps"
-        home(); click("Prejsť online"); text("Ste online")
+        home()
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        click("Zapnúť polohu"); click("Súhlasím a začať službu")
+        activateTestShift(compose) { click("Prejsť online") }; text("Ste online")
         control(c, "/await-location")
         privacy.stage = "background-notification-tap"
         val data = payload(c); val event = data.getValue("eventId")
@@ -200,8 +200,7 @@ class PushDeviceTest {
         val binding = EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")), AndroidSecretKeyProvider("taxido.push.v1")).load()
         assertEquals(auth.state.value.identity!!.accountId, binding.accountId)
         privacy.stage = "prepare-persisted-notifications"
-        click("Prejsť online"); text("Ste online")
-        click("Zapnúť polohu"); click("Súhlasím a začať službu")
+        activateTestShift(compose) { click("Prejsť online") }; text("Ste online")
         control(c, "/await-other-location")
         val currentJson = control(c, "/push/book-other").getJSONObject("payload")
         val current = currentJson.keys().asSequence().associateWith { currentJson.getString(it) }

@@ -13,6 +13,25 @@ import org.junit.Test
 
 class DriverShellUiDeviceTest {
     @get:Rule val compose=createComposeRule()
+    @Test fun missingGpsWarningNeverBlocksManualRideCompletion() {
+        var completed = 0; var recovered = 0
+        compose.setContent { TaxidoTheme { DriverScreen(DriverUiState(DriverPage.ACTIVE, enabled = true,
+            locationWarning = "Presná poloha nie je dostupná. Jazdu môžete naďalej manuálne ovládať.", locationRecovery = true),
+            DriverActions(complete = { completed++ }, gps = { recovered++ })) } }
+        compose.onNodeWithText("Presná poloha nie je dostupná.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Obnoviť polohu").assertIsEnabled().performClick()
+        assertEquals(1, recovered)
+        compose.onNodeWithText("Dokončiť jazdu").assertIsEnabled().performClick()
+        assertEquals(1, completed)
+    }
+    @Test fun initialDisclosureClearlyKeepsCustomerSharingOptional() {
+        var customer: Boolean? = null
+        compose.setContent { TaxidoTheme { LocationConsentDialog({ customer = it }, {}, true) } }
+        val optional = compose.onNodeWithText("Zdieľať polohu aj so zákazníkom aktívnej jazdy (voliteľné)")
+        optional.performScrollTo().assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithText("Rozumiem, pokračovať ONLINE").performScrollTo().performClick()
+        assertEquals(true, customer)
+    }
     @Test fun homeAvailabilityIsExplicitAndStaleControlsCannotWrite() {
         var ui by mutableStateOf(DriverUiState(DriverPage.OFFLINE,enabled=true));var calls=0
         compose.setContent {TaxidoTheme {DriverScreen(ui,DriverActions(presence={calls++}))}}
@@ -24,13 +43,13 @@ class DriverShellUiDeviceTest {
     @Test fun gpsConsentDialogBackNeverStartsAndConfirmationIsExplicit() {
         var show by mutableStateOf(true);var starts=0
         compose.setContent {TaxidoTheme {if(show) LocationConsentDialog({starts++;show=false},{show=false})}}
-        compose.onNodeWithText("Povoliť polohu").assertIsDisplayed()
+        compose.onNodeWithText("Poloha počas vašej služby").assertIsDisplayed()
         androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isRoot())
             .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
             .perform(androidx.test.espresso.action.ViewActions.pressBack())
         assertEquals(0,starts)
         compose.runOnIdle {show=true}
-        compose.onNodeWithText("Súhlasím a začať službu").performScrollTo().performClick();assertEquals(1,starts)
+        compose.onNodeWithText("Rozumiem, pokračovať ONLINE").performScrollTo().performClick();assertEquals(1,starts)
     }
     @Test fun typedMenuAndSystemBackNeverMutateBusinessState() {
         var ui by mutableStateOf(DriverUiState(DriverPage.OFFLINE));var writes=0;var backs=0

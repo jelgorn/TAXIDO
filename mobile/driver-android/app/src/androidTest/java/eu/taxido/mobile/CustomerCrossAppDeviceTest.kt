@@ -56,8 +56,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         val registry = PushRegistration(auth, EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")),
             AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
         registry.synchronize("c" + "d".repeat(21), true)
-        click("Dostupnosť"); click("Prejsť ONLINE"); waitText("Serverová dostupnosť: ONLINE")
-        click("Poloha"); click("Začať službu a zdieľať polohu"); waitText("Server potvrdil aktuálny sample", timeout = 30000)
+        consent(); waitText("Server potvrdil aktuálny sample", timeout = 30000)
         control(c, "/assert-location"); control(c, "/c/ready")
         awaitState(c) { it.getBoolean("booked") }; observed(c, "SEARCHING")
         privacy.stage = "i25-c-driver-accept"
@@ -67,7 +66,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         repeat(2) { click("Dostupnosť"); click("Aktívna jazda"); current(booking, "ASSIGNED") }
         observed(c, "ASSIGNED")
         val app = context.applicationContext as TaxidoApplication
-        assertFalse(app.currentShift!!.state.value.active)
+        assertTrue(app.currentShift!!.state.value.active)
         privacy.stage = "i25-c-driver-arrive"
         action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(booking, "ARRIVED"); observed(c, "ARRIVED")
         privacy.stage = "i25-c-driver-start"
@@ -77,7 +76,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         control(c, "/c/assert-main")
         awaitState(c) { it.getBoolean("history") }
         privacy.stage = "i25-c-driver-race-shift"
-        click("Poloha"); click("Začať službu a zdieľať polohu"); waitText("Server potvrdil aktuálny sample", timeout = 30000)
+        consent(); waitText("Server potvrdil aktuálny sample", timeout = 30000)
         control(c, "/c/race-shift-ready"); awaitState(c) { it.getBoolean("raceBooked") }
         privacy.stage = "i25-c-driver-race-accept"
         val raceBooking = offer(c, notification = false); control(c, "/c/race-driver-ready")

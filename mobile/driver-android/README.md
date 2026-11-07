@@ -19,6 +19,24 @@ Prihlásenie/session, profil a priradené vozidlá, ONLINE/OFFLINE, ponuky, ACCE
 
 Zápis osobných údajov/dokladov, registrácia vodiča a vlastná zmena priradeného vozidla zatiaľ nemajú podporovaný kontrakt v tomto klientovi. UI tieto akcie označuje ako nedostupné.
 
+## Poloha počas ONLINE služby
+
+DRV-LOCATION-UX-01 používa jeden DriverShift, GPS owner a foreground service. Pri prvom
+vedomom ONLINE vodič prečíta účely, voliteľne zvolí customer sharing (default vypnuté) a povolí
+presnú polohu. Po úspešnom Android grante pokračuje ten istý setup; netreba druhé potvrdenie.
+Account/purpose-versioned acknowledgement nie je aktívna session a nenahrádza OS povolenie.
+Prihlásenie, boot a nový proces nikdy samy nezapnú GPS. Ďalší ONLINE s platným nastavením
+neopakuje dialóg. Approximate/denial majú inline vysvetlenie a kontextovú obnovu cez Android.
+
+Po ACCEPT/ARRIVE/START sa nemení consent: opt-in upload sa viaže na aktuálny autorizovaný
+booking pod rovnakou službou; po COMPLETE sa služba vráti k dispatchu. Bez customer opt-in
+sa počas jazdy GPS nezbiera. Stop/OFFLINE/logout/revokácia zber zrušia. Manuálne ride tlačidlá
+zostávajú použiteľné pri chybe GPS; pri prerušenom GPS je dostupná kontextová obnova.
+Detail jazdy nemá kartu zdieľania polohy. Stop a receipt
+diagnostika sú v nastaveniach, Stop aj v notifikácii. Nastavenie možno upraviť v Poloha a upozornenia; zmena
+najprv zastaví službu. Ride gate zostáva existujúci explicitný debug/UAT opt-in, release OFF.
+[Kontrakt](../../docs/product/android-driver-shift-service.md), [testy](../../docs/STATUS.md#drv-location-ux01).
+
 ## Zárobky
 
 Obrazovka číta EARN-01 súhrn a históriu cez existujúci bearer transport. Oba GET používajú aktuálnu identitu a epochu. Sumu uchováva `BigDecimal` a zobrazuje ju v EUR na dve desatinné miesta. Súhrn a história sú dva samostatné serverové čítania.
@@ -55,7 +73,6 @@ Všetky cesty nižšie sú pod `app/src/main/java/eu/taxido/mobile/`:
 | `feature/settings/`, `feature/notifications/` | Poloha, súhlas, služba a upozornenia |
 | `feature/session/SessionStatusScreen.kt`, `feature/recovery/` | Prístup, bezpečnostné stavy a obnova pôvodného príkazu |
 | `feature/navigation/`, `core/navigation/` | Ovládanie navigácie a jediný SDK adaptér/vlastník |
-| `feature/ride/RideSharingPanel.kt` | Existujúce zdieľanie polohy počas jazdy |
 
 Podrobnosti jazdy používajú skutočné zastávky vrátane medzizastávok a existujúci autorizovaný kontakt. Nie je tu druhý renderer, alternatívna téma ani produkčný prepínač testovacieho náhľadu. Testy dodávajú dáta rovnakým komponentom, ktoré používa aplikácia.
 

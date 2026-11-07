@@ -95,9 +95,9 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {
         if (purpose == TrackingPurpose.ACTIVE_RIDE) { if (!granted) close(); return }
         val changed = foreground != visible || readyDriver != driver || permission != granted || mutable.value.approximate != approximate
-        foreground = visible; readyDriver = driver; permission = granted
+        foreground = visible; readyDriver = driver; permission = granted && !approximate
         mutable.value = mutable.value.copy(approximate = approximate)
-        if (!granted && mutable.value.consent) {
+        if ((!granted || approximate) && mutable.value.consent) {
             job?.cancel(); job = null
             mutable.value = mutable.value.copy(status = LocationStatus.DENIED, receipt = null)
         } else if (changed) restart()

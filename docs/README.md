@@ -7,13 +7,16 @@
 | owner | Maintainer repozitára |
 | scope | Navigácia a register autority dokumentácie TAXIDO 1.0 |
 | sources | [Zdrojový strom](../), [workflow](development/workflow.md), [governance](GOVERNANCE.md) |
-| checked_at | 2026-11-05 |
-| checked_ref | b19555746af14826c8c0d56e68f31c274108e013 |
+| checked_at | 2026-11-07 |
+| checked_ref | 1e1e64ed5bcf5fdd4039770bedb703801e4fb52a + WIP TAXIDO-GPS-SIM-01/02 a DRV-LOCATION-UX-01; historické overenia zachovávajú vlastnú revíziu |
 
 Toto je kanonický vstup do dokumentácie. [STATUS](STATUS.md) vlastní výsledky overení a readiness gates;
 [FEATURE_MATRIX](FEATURE_MATRIX.md) vlastní rozsah schopností a navigáciu cez stacky;
 [GOVERNANCE](GOVERNANCE.md) vlastní pravidlá údržby. Žiadny z týchto dokumentov nenahrádza kód,
 migrácie alebo schválené produktové rozhodnutie.
+
+Register ADR: [ADR-001 — jednotná shift poloha](architecture/adr-001-driver-shift-location.md),
+DRAFT pre Driver Android privacy/lifecycle hranice; stav ADR nie je schválenie aktivácie alebo release.
 
 `checked_ref` označuje staticky preskúmaný commit, nie úspešný test celého pracovného stromu.
 Pred DOC-02 existuje rozpracovaný Driver Android a zmenené inštrukcie; podrobnosti a hranice sú v STATUS.

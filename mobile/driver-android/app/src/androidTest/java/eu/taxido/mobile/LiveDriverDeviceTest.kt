@@ -8,6 +8,7 @@ import eu.taxido.mobile.app.MainActivity
 import eu.taxido.mobile.app.TaxidoApplication
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.security.*
+import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.offers.*
 import java.io.File
 import java.net.HttpURLConnection
@@ -73,22 +74,19 @@ class LiveDriverDeviceTest {
         compose.onNodeWithText("Prejsť online").assertIsNotEnabled()
         control(c, "/approve")
         compose.waitUntil(15000) { compose.onAllNodes(hasText("Prejsť online") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        press("Prejsť online")
+        activateTestShift(compose) { press("Prejsť online") }
         waitText("Ste online")
-        press("Zapnúť polohu")
-        press("Súhlasím a začať službu")
         control(c, "/assert-location")
 
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
         press("Môj profil")
         press("Poloha a upozornenia")
-        press("Ukončiť službu")
+        press("Zastaviť zdieľanie")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         control(c, "/assert-paused")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         control(c, "/assert-expired")
-        press("Začať službu a zdieľať polohu")
-        press("Súhlasím a začať službu")
+        activateTestShift(compose) { press("Začať ONLINE službu") }
         control(c, "/assert-location")
         compose.onNodeWithContentDescription("Späť").performClick()
         compose.onNodeWithContentDescription("Späť").performClick()
@@ -161,10 +159,8 @@ class LiveDriverDeviceTest {
         compose.onAllNodes(hasSetTextAction())[1].reveal().performTextReplacement(c.getString("password"))
         press("Prihlásiť sa")
         waitText("Ste offline")
-        press("Prejsť online")
+        activateTestShift(compose) { press("Prejsť online") }
         waitText("Ste online")
-        press("Zapnúť polohu")
-        press("Súhlasím a začať službu")
         control(c, "/assert-location")
         press("Ponuky jázd")
         control(c, "/book")
@@ -290,10 +286,9 @@ class LiveDriverDeviceTest {
             val account = requireNotNull(auth.state.value.identity).accountId
             demo(fixture, "phase/$method/offline/$account")
             val booking = demoPhase(fixture, method, "booking")
-            press("Prejsť online")
-            waitText("Ste online")
-            press("Zapnúť polohu")
-            press("Súhlasím a začať službu")
+            activateTestShift(compose) { press("Prejsť online") }
+            // Automatic dispatch may already have opened the offer screen after the cached setup.
+            assertTrue(DriverRepository(auth, requireNotNull(auth.state.value.identity), auth.state.value.epoch).profile()?.online == true)
             val offer = demoPhase(fixture, method, "offer")
             if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) {
                 press("Ponuky jázd")

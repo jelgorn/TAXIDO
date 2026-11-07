@@ -81,6 +81,13 @@ object DriverFixtures {
                 path.endsWith("/active-vehicle") -> car
                 path.endsWith("/active-booking") -> if (hasActive) activeBody else throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/customer-contact") -> contactBody ?: throw AuthException(Failure.NOT_FOUND)
+                path.contains("/bookings/") && path.endsWith("/location") -> {
+                    val observed = kotlinx.serialization.json.Json.parseToJsonElement(body!!).let {
+                        (it as kotlinx.serialization.json.JsonObject).getValue("observedAt").toString().trim('"')
+                    }
+                    val stamp = Instant.parse(observed)
+                    """{"observedAt":"$stamp","receivedAt":"$stamp","expiresAt":"${stamp.plusSeconds(45)}"}"""
+                }
                 path.contains("/bookings/") -> lifecycleBody
                 path.endsWith("/accept") -> acceptance
                 path.endsWith("/decline") -> offer("DECLINED")
