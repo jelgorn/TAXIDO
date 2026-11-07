@@ -7,6 +7,8 @@ type Props = {
   onChange?: () => void;
   onSwap?: () => void;
   suggestions?: boolean;
+  pickupInput?: React.ReactNode;
+  destInput?: React.ReactNode;
 };
 export function RouteStops({
   from,
@@ -56,6 +58,8 @@ export function RouteFields({
   onChange,
   onSwap,
   suggestions = true,
+  pickupInput,
+  destInput,
 }: Props) {
   const id = useId();
   const [status, setStatus] = useState("");
@@ -81,14 +85,14 @@ export function RouteFields({
           </span>
           <span className="route-input-content">
             <span>Miesto vyzdvihnutia</span>
-            <input
+            {pickupInput ?? <input
               required
               value={pickup}
               onChange={(e) => edit(setPickup, e.target.value)}
-              placeholder="Odkiaľ vyrážate?"
+              placeholder="Odkiaľ vás vyzdvihneme?"
               list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
-            />
+            />}
           </span>
         </label>
         <label className="route-input">
@@ -104,14 +108,14 @@ export function RouteFields({
           </span>
           <span className="route-input-content">
             <span>Cieľ cesty</span>
-            <input
+            {destInput ?? <input
               required
               value={dest}
               onChange={(e) => edit(setDest, e.target.value)}
               placeholder="Kam chcete ísť?"
               list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
-            />
+            />}
           </span>
         </label>
       </div>

@@ -1,5 +1,39 @@
 # MN01 — Google Navigation SDK integrácia a bezpečná konfigurácia
 
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Driver Android maintainer |
+| scope | Navigation SDK ownership, HOME mapa a historický MN01 |
+| sources | [Feature matica](../FEATURE_MATRIX.md), [overenie](../STATUS.md#google01), [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) |
+| checked_at | 2026-11-07 |
+| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01 |
+
+## TAXIDO-GOOGLE-01 — HOME mapa (2026-11-07, WIP)
+
+GoogleNavigationViewport ponecháva NavigationView a existujúci lifecycle/start/stop/destroy,
+saved-state, memory a attribution padding mechanizmus. HOME inicializuje Bratislavu,
+povoľuje mapové gestá a my-location layer iba s aktuálnym OS povolením. Pri udelení/odňatí
+povolenia sa vrstva aktualizuje bez nového Navigatora. Recenter používa aktuálnu SDK myLocation
+cez moveCamera; `followMyLocation` je vyhradené navigačnému viewportu, pretože podľa
+[NavigationView kontraktu](https://developers.google.com/maps/documentation/navigation/android-sdk/reference/com/google/android/libraries/navigation/NavigationView)
+zapína navigačné UI. Prehliadanie mapy teda nevyžaduje navigačnú session.
+
+DriverWorkspace predáva aktuálne permissionState; overené pickup/destination/stops markery,
+bottom sheet a ponuky ostávajú. GoogleDriverNavigationEngine zostáva jediný Navigator owner;
+getNavigator/terms/routing/guidance sa spustia až explicitnou používateľskou akciou cez
+existujúci DriverNavigationOwner. Serverové ARRIVE/START/COMPLETE, foreground GPS consent,
+Keystore, durable commands a dve izolované APK identity sa nemenia. Maps SDK ani Maps Compose
+sa nepridávajú. Kľúč naďalej patrí do ignorovaného taxido.debug.navigation.apiKey.
+
+[Lokálny Google režim](../demo/README.md#voliteľný-google-režim-taxido-google-01) povoľuje kľúč
+v APK gate iba explicitným interaktívnym persistent opt-in a overuje BuildConfig aj manifest.
+Automatizované/disposable gates naďalej odmietajú provider keys. [Čerstvé výsledky a device
+blokátory](../STATUS.md#google01); live Google a vizuálny súhlas zostávajú nevykonané/PENDING.
+
+## Historický checkpoint MN01
+
 Audit 28. 10. 2026. Pin `com.google.android.libraries.navigation:navigation:8.0.0` vo version catalogu
 a Gradle lockfile. Gradle 9.6.1 / AGP 9.4.1 / Kotlin 2.4.21 / compile+target 37 / min 26 zostávajú.
 Skutočný AAR resolution/build vyžaduje core-library desugaring

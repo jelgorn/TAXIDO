@@ -8,7 +8,7 @@
 | scope | Perzistentné lokálne demo, disposable DEMO-01 a pôvodný samostatný API runner |
 | sources | [Perzistentný launcher](../../backend/demo/Run-LocalDemo.ps1), [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md#local-demo-db-01) |
 | checked_at | 2026-11-07 |
-| checked_ref | b556706804b5f051df3d169260288ef7f8383267 + WIP LOCAL-DEMO-DB-01 |
+| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01, lokálne overenie GOOGLE-DEMO-02; staršie dôkazy si ponechávajú pôvodnú revíziu |
 
 ## Perzistentné lokálne demo
 
@@ -59,7 +59,7 @@ Databázové credentials sú v `database.env` v rovnakom ACL chránenom adresár
 Spring aplikuje a overí Flyway V1–V31. Prvý štart registruje účty cez Auth API, overí ich cez lokálny
 Mailpit a použije `LocalAdminBootstrap` pre prvého ADMINa. Driver, vozidlo, fleet, priradenie a tarify
 vznikajú cez existujúce autorizované use cases. Ďalší štart použije existujúce záznamy a rovnaké účty.
-Jazdu a explicitné DEMO zúčtovanie vykonajte podľa postupu nižšie. GPS, routing a Matrix sú syntetické.
+Jazdu a explicitné DEMO zúčtovanie vykonajte podľa postupu nižšie. Predvolené GPS, routing a Matrix sú syntetické.
 Prihlásenie používa štandardné identity limity. Existujúci účet sa pri štarte znovu neprihlasuje.
 Adresár behu obsahuje chránené logy a pracovnú kópiu webu. Časový limit interaktívneho runnera je 110 minút.
 
@@ -84,7 +84,133 @@ chránené konfiguračné súbory. Na nasledujúcom štarte vznikne prázdna DB 
 
 `-VerifyFullJourney` je voliteľná automatizovaná kontrola pre nepoužitú perzistentnú DB.
 Používa existujúce CASH a CARD browser/APK scenáre a zanechá vytvorené jazdy na volume.
+
+### Voliteľný Google režim (TAXIDO-GOOGLE-01)
+
+Google sa aktivuje výhradne `-Action Start -GoogleConfig <absolútna-cesta>` v interaktívnom
+perzistentnom deme. `-VerifyFullJourney`, disposable a automatizované gates zostávajú syntetické;
+Google kombinácia sa odmietne. Default `web/public/map-config.json` sa nemení. Launcher zapíše
+iba verejný browser key a map ID do chráneného pracovného webu konkrétneho behu. Routes key
+zdedí iba Spring; Next/Android procesy ho nedostanú. Existujúce účty, immutable quotes,
+bookingy, platby, ledger, volume a perzistentné Android userdata zostávajú zachované.
+
+1. V používateľskom Google Cloud projekte výslovne pripravte Maps JavaScript API, Places API
+   (New), Routes API a Navigation SDK for Android. Launcher nezapína API ani billing.
+2. Pripravte tri rôzne kľúče podľa [oficiálnych bezpečnostných pravidiel](https://developers.google.com/maps/api-security-best-practices):
+   browser: HTTP referrer origin `https://127.0.0.1:8443` bez obmedzenia na konkrétnu cestu
+   (loader používa authReferrerPolicy=origin), iba Maps JavaScript/Places; Android:
+   `eu.taxido.mobile.debug` + SHA-1 z `./gradlew.bat :app:signingReport`, iba Navigation SDK;
+   server: iba Routes API a verejná výstupná IP servera, kde je stabilná a technicky použiteľná.
+   Nepoužite localhost ako Google server IP restriction. Nastavte nízke Cloud kvóty a
+   [billing alerts](https://developers.google.com/maps/billing-and-pricing/manage-costs);
+   samotný budget alert nie je hard limit výdavkov.
+3. Doplňte `taxido.debug.navigation.apiKey` do existujúceho ignorovaného
+   `mobile/driver-android/local.properties`; ostatné hodnoty zachovajte. Súbor necommitujte.
+   Debug endpoint musí zostať `http://127.0.0.1:18130`. Kľúč sa porovná s BuildConfig aj
+   skutočným manifestom APK pred inštaláciou; Firebase aj ostatné gate kontroly zostávajú.
+4. V existujúcom ACL chránenom `C:/Temp/taxido-persistent-demo` vytvorte `google.json`:
+
+   ```json
+   {"browserApiKey":"<restricted-browser-key>","mapId":"<real-map-id>","routesApiKey":"<restricted-server-key>","coverageFile":"C:/Temp/taxido-persistent-demo/google-coverage.json"}
+   ```
+
+   Placeholdery zámerne neprejdú validáciou. Súbor ani reálne hodnoty nepatria do repozitára,
+   `.env.example`, dokumentácie či testov. Nové súbory musia dediť existujúci user/SYSTEM-only
+   ACL. Rovnaká kontrola ako pri database.env odmieta cudzieho vlastníka, široké práva a reparse point.
+5. `google-coverage.json` musí obsahovať výslovne lokálne zvolenú oblasť. Príklad obmedzeného
+   demo obdĺžnika (nie schválená administratívna hranica Bratislavy):
+
+   ```json
+   {"approvalReference":"LOCAL_DEMO_OPERATOR_SELECTED","cells":[{"regionCode":"DEMO_BA","municipalityCode":"DEMO_CITY","minLatitude":48.10,"maxLatitude":48.18,"minLongitude":17.07,"maxLongitude":17.15}]}
+   ```
+
+   Launcher povoľuje iba `LOCAL_DEMO_` approval a `DEMO_` kódy; Java ďalej overuje geometriu,
+   veľkosť, neprekrývanie a striktné vnútro buniek. Súradnice mimo pokrytia vrátia 422;
+   chýbajúca tarifa 409. Existujúce globálne interné DEMO tarify sa nemenia a nejde o
+   komerčnú cenu. Produkčné Bratislava coverage/tarify týmto nevznikajú.
+6. Keď je existujúce demo riadne zastavené jeho vlastníkom, spustite:
+
+   ```powershell
+   ./backend/demo/Run-LocalDemo.ps1 -Action Start -GoogleConfig 'C:/Temp/taxido-persistent-demo/google.json' `
+     -Node '<Node 24 node.exe>' -Nginx '<nginx.exe>'
+   ```
+
+   `TAXIDO_ROUTING_PROVIDER=GOOGLE`, `TAXIDO_GOOGLE_ROUTES_API_KEY` a coverage sa nastavia iba
+   procesu tohto behu; po ukončení sa prostredie obnoví. Matrix zostáva existujúci loopback stub.
+   Emulátorové GPS zostáva syntetické; mapa a výslovne spustená navigácia používajú Google.
+   Bežné spustenie bez `-GoogleConfig` ostáva offline; pred ním odstráňte iba navigation key
+   z lokálnych properties, pretože automatizovaný offline gate zámerne odmieta provider keys.
+
+Google režim mení iba vygenerovaný lokálny nginx header z `same-origin` na
+`strict-origin-when-cross-origin`, aby Google dostal origin Referer potrebný pre restricted
+browser key. Cesty/query sa Googlu týmto neposielajú. Versionovaná proxy šablóna ostáva zachovaná;
+produkčná aktivácia vyžaduje vlastnú kontrolu tejto [loader podmienky](https://developers.google.com/maps/documentation/javascript/load-maps-js-api).
+
+### Web-only smoke s Maps Demo Key (2026-11-07)
+
+Existujúci `-GoogleConfig` má explicitný `-WebOnly` režim: rovnaký Spring/Next/nginx a persistent
+DB, bez Android runnera, kľúča, APK alebo zásahu do AVD/userdata. Povolený je iba interaktívny
+persistent Start; kombinácia s `-VerifyFullJourney` alebo disposable gate sa odmietne.
+
+Súkromný google.json má `"credentialMode":"MAPS_DEMO"` a používateľom dodaný kľúč iba v
+browserApiKey. routesApiKey môže zostať prázdny: výlučne tento explicitný web-only prototype
+režim použije ten istý Demo Key aj pre podporované Compute Routes. Štandardný režim naďalej
+vyžaduje oddelené restricted kľúče. [Google Demo Key kontrakt](https://developers.google.com/maps/demo-key)
+podporuje uvedené webové služby; žiadne Cloud restriction alebo billing nastavenie sa nemení.
+
+Pre smoke sa použil Google sample map ID `4504f8b37365c3d0`
+([oficiálny marker príklad](https://developers.google.com/maps/documentation/javascript/examples/advanced-markers-simple))
+a vyššie uvedený lokálny DEMO coverage obdĺžnik. Súbory musia zostať mimo repozitára a prejsť
+pôvodnou user/SYSTEM-only ACL/path validáciou. Nejde o produkčný map ID/coverage/tarify.
+
+```powershell
+./backend/demo/Run-LocalDemo.ps1 -Action Start -WebOnly `
+  -GoogleConfig 'C:/Temp/taxido-persistent-demo/google.json' `
+  -Node '<Node 24 node.exe>' -Nginx '<nginx.exe>'
+```
+
+Po riadnom ukončení predchádzajúceho behu čakajte `PERSISTENT_LOCAL_GOOGLE_WEB_READY`.
+Web: `https://127.0.0.1:8443`. STOP zostáva `Run-LocalDemo.ps1 -Action Stop`; volume sa zachová.
+Web-only čaká na stop-demo alebo 110-minútový lokálny limit. Kľúč nikdy nevypisujte do chatu,
+CLI argumentov, raw browser logov, reporta ani verzionovaných súborov. Verejný browser config
+vzniká iba v chránenej pracovnej kópii daného behu.
+
+[Čerstvý LIVE WEB výsledok](../STATUS.md#google01-live-web): Maps/Places/Routes PASS, bez Android
+volania a Booking/payment creation. Demo Key je iba pre prototyp, má meniteľné denné kvóty a
+neposkytuje UGC fotografie/recenzie. Konkrétne Cloud HTTP referrer/IP/API restrictions sa z kľúča
+samotného neoverili a zostávajú UNKNOWN; nesmú sa domyslieť z HTTP 200.
+
+Pôvodný GOOGLE-01 live gate bol **CONFIGURATION_REQUIRED**: pri jeho práci neboli dostupné Google kľúče.
+Novší web-only výsledok je uvedený vyššie; Android live gate ostáva neoverený.
+`TAXIDO_API_37` je bežiaci AOSP `default` API 37 emulátor bez `com.google.android.gms`.
+Existujúca definícia/image ani userdata sa nemenia; Google-kompatibilné zariadenie/image
+potrebuje samostatne vyriešený device gate. Druhý smoke na tom istom AVD bol odmietnutý
+emulátorom pred testami; bežiace demo nebolo zastavené. Výsledky sú v [STATUS](../STATUS.md#google01).
 Pri bežnom štarte používajte príkaz bez tohto prepínača.
+
+### Driver workflow bez plateného Navigation key
+
+TAXIDO-GOOGLE-DEMO-02 overil živý Google Web → existujúci Driver APK na `TAXIDO_API_37`
+v tej istej perzistentnej DB. Web-only launcher sám Android nespúšťa. Pri samostatnom spustení
+existujúceho APK zachovajte súkromné userdata a `adb reverse tcp:18130 tcp:18160`; APK musí
+mať prázdnu Navigation/Firebase konfiguráciu. Navigačné SDK sa tým neaktivuje. Existujúce
+ACCEPT → ARRIVE → START → COMPLETE a Zárobky fungujú aj pri nedostupnej navigačnej trase.
+Nejde o overenie navádzania, fyzickej jazdy ani inkasa hotovosti.
+
+Pri `NO_NEARBY_DRIVER` kontrolujte skutočné pravidlá backendu: aktívny overený účet s DRIVER
+rolou, schválený online vodič, aktívne priradené schválené vozidlo správnej kategórie,
+zodpovedajúce aktívne fleet väzby, voľná kapacita a čerstvá poloha v dosahu. V tomto deme
+chýbal riadok `driver_current_location`, hoci účet, vozidlo aj ONLINE boli v poriadku.
+V APK povoľte systémovú polohu a cez **Zapnúť polohu → Súhlasím a začať službu** aktivujte
+existujúcu foreground službu. Vzorka musí spĺňať freshness 30 s, skew 2 s a presnosť do 100 m.
+Emulované súradnice sú iba lokálny testovací vstup; nevydávajte ich za fyzického vodiča.
+Po obnovení vzoriek verejné API správne vracia `AVAILABILITY_UNKNOWN`, pretože samotný
+kandidát nepotvrdzuje zdravie dispatch workeru. Automatická ponuka má response window
+20 s; prijmite ju v APK aj s potvrdením pred vypršaním. Neoslabujte TTL ani eligibility.
+
+Web používa živé Places a Compute Routes; dispatch Matrix ETA a sadzby tohto lokálneho
+dema zostávajú syntetické. CASH dokončenie vytvorí evidovaný zárobok, nie potvrdenie úhrady.
+Výsledky a limity sú v [STATUS](../STATUS.md#google-demo02).
 
 ## DEMO-01: Customer Web a Driver APK v jednom prostredí
 

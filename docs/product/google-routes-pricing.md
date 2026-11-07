@@ -1,5 +1,40 @@
 # I06 — Google Routes, Pricing a webové quotes
 
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Backend/pricing maintainer; Web maintainer |
+| scope | Google Routes metriky, geometria, quote kontrakt a historický I06 |
+| sources | [Feature matica](../FEATURE_MATRIX.md), [overenie](../STATUS.md#google01), [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) |
+| checked_at | 2026-11-07 |
+| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01 |
+
+## TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)
+
+GoogleRoutesRoutingProvider dopĺňa `routes.polyline.encodedPolyline` k existujúcemu field masku
+pre metriky a legs; žiada HIGH_QUALITY encoded polyline bez traffic extras. Zostáva jediný
+computeRoutes výpočet pre daný odhad/quote. [Oficiálny kontrakt](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes).
+Validácia obmedzí dĺžku na 100 000 znakov, dekóduje varinty, odmietne truncation/overflow,
+neplatné lat/lng a menej než dva body. Konce sa overia existujúcim snap/coverage pravidlom;
+medzizastávky sa musia objaviť v pôvodnom poradí v tolerancii snap + 2 m. Metriky a legs
+ďalej podliehajú všetkým pôvodným kontrolám. Žiadny geometrický cenový fallback nevzniká.
+
+`VerifiedRoute.encodedPolyline` je nullable rozšírenie existujúceho serverového kontraktu;
+public ride-options ho spolu s provider tagom vracia v route. Autentifikovaný PriceQuote
+obsahuje geometriu zo svojho vlastného overeného RouteRequest a uloží ju v existujúcom JSON
+snapshot mechanizme. Staršie snapshoty bez poľa sa naďalej načítajú; žiadna migrácia,
+prepis histórie, zmena PriceCalculator, ownership, audit alebo provízie nevznikla.
+Web prenáša geometriu ako prezentáciu, peniaze preberá iba zo servera.
+
+Timeouty, response-size/concurrency limity, GoogleCallBudget, authenticated reserve a najviac
+jeden existujúci transient retry ostávajú. 429 sa automaticky neopakuje. Live výsledok nebol
+vykonaný; [STATUS](../STATUS.md#google01) odlišuje offline HTTP stub od Google providera.
+[Lokálny Google runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) používa výslovné
+DEMO coverage kódy a existujúce interné DEMO tarify, nie komerčné Bratislava ceny.
+
+## Historický checkpoint I06
+
 26. 10. 2026, `dev`, nad I05.1 `637aedb`. Google Maps Platform zostáva cieľový provider. MapLibre sa nevracia. Google Routes API v2 poskytuje overené cestné metriky, TAXIDO Java Pricing vlastní sadzby, minimum, outsideMunicipality, DPH a cenu. Booking, Payments, Android ani Flyway migrácie sa v tejto etape nemenia.
 
 ## Audit a transakčná hranica

@@ -56,17 +56,28 @@ test("GPS rejects inaccurate, invalid or missing readings and has distinct permi
   assert.equal(devicePoint({ latitude: 91, longitude: 0, accuracy: 5 }), null);
   assert.notEqual(gpsMessage(1), gpsMessage(3)); assert.notEqual(gpsMessage(2), gpsMessage(3));
 });
-test("Places uses opaque event.place.id and fetches only location, rejecting invalid results", async () => {
-  for (const failure of ["none", "missing", "invalid", "denied"]) {
+test("Places keeps the prediction session, fetches address/id/location only and rejects invalid details", async () => {
+  for (const failure of ["none", "missing", "invalid", "denied", "address", "id"]) {
     const fields: unknown[] = [];
-    const library = { Place: class {
-      async fetchFields(options: unknown) { fields.push(options); if (failure === "denied") throw Error("denied"); return { place: { location: failure === "missing" ? null : { lat: () => failure === "invalid" ? NaN : 48.123456789, lng: () => 17 } } }; }
-    } } as unknown as google.maps.PlacesLibrary;
-    if (failure === "none") assert.deepEqual(await placeLocation(library, "opaque-id"), { latitude: 48.1234568, longitude: 17 });
-    else await assert.rejects(placeLocation(library, "opaque-id"));
-    assert.deepEqual(fields, [{ fields: ["location"] }]);
-    for (const id of ["", "a b", null]) await assert.rejects(placeLocation(library, id));
+    const prediction = { toPlace: () => ({ async fetchFields(options: unknown) {
+      fields.push(options); if (failure === "denied") throw Error("denied");
+      return { place: { id: failure === "id" ? "" : "opaque-id", formattedAddress: failure === "address" ? "" : "Hodžovo námestie, Bratislava",
+        location: failure === "missing" ? null : { lat: () => failure === "invalid" ? NaN : 48.123456789, lng: () => 17 } } };
+    } }) } as unknown as google.maps.places.PlacePrediction;
+    if (failure === "none") assert.deepEqual(await placeLocation(prediction), { point: { latitude: 48.1234568, longitude: 17 }, address: "Hodžovo námestie, Bratislava", placeId: "opaque-id" });
+    else await assert.rejects(placeLocation(prediction));
+    assert.deepEqual(fields, [{ fields: ["id", "formattedAddress", "location"] }]);
   }
+});
+
+test("verified address and Place ID survive swap and disappear on text edit", () => {
+  let draft = emptyRoute();
+  draft = routeReducer(draft, { type: "select", field: "pickup", source: "places", point: { latitude: 48.1, longitude: 17.1 }, revision: 0,
+    address: "Hodžovo námestie, Bratislava", placeId: "verified-id" });
+  assert.equal(draft.pickup.text, "Hodžovo námestie, Bratislava"); assert.equal(draft.pickup.placeId, "verified-id");
+  draft = routeReducer(draft, { type: "swap" }); assert.equal(draft.dest.placeId, "verified-id");
+  draft = routeReducer(draft, { type: "text", field: "dest", value: "Edited address" });
+  assert.equal(draft.dest.placeId, undefined); assert.equal(draft.dest.coordinates, null); assert.equal(draft.quoteId, null);
 });
 
 test("map point context, target change, clear and stale callbacks use the same revision guard",()=>{

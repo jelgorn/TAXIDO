@@ -118,6 +118,8 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(q.get("route").get("durationSeconds").asDecimal()).isEqualByComparingTo("60");
         assertThat(q.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");
         assertThat(q.get("route").get("provider").asString()).startsWith("google_");
+        assertThat(q.get("route").get("encodedPolyline").asString()).isNotBlank();
+        assertThat(GOOGLE.calls.get()).isEqualTo(1);
         String id=q.get("quoteId").asString();assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());

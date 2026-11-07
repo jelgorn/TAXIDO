@@ -39,7 +39,7 @@ export default function RootLayout({
       <body>
         <ExperienceProvider>
           <CookieBanner />
-          <TaxidoFrame footer={<SiteFooter />}>{children}</TaxidoFrame>
+          <TaxidoFrame footer={<SiteFooter />}>{process.env.NEXT_PUBLIC_LOCAL_DEMO === "true" && <p className="alert" role="status">Lokálne DEMO: interné syntetické sadzby a platby. Google režim používa skutočné cestné metriky; nejde o komerčnú ponuku.</p>}{children}</TaxidoFrame>
         </ExperienceProvider>
       </body>
     </html>

@@ -54,6 +54,7 @@ type Props = {
   backendEnabled?: boolean;
   verifiedRoute?: boolean;
   routeTools?: React.ReactNode;
+  routeInputs?: { pickup: React.ReactNode; dest: React.ReactNode };
   onSwap?: () => void;
   estimate?: EstimateState;
   onRequestPrices?: () => void;
@@ -74,6 +75,7 @@ export function RidePicker({
   backendEnabled = false,
   verifiedRoute = false,
   routeTools,
+  routeInputs,
   onSwap,
   estimate = initialEstimate,
   onRequestPrices,
@@ -121,6 +123,8 @@ export function RidePicker({
                 }}
               >
                 <RouteFields
+                  pickupInput={routeInputs?.pickup}
+                  destInput={routeInputs?.dest}
                   pickup={pickup}
                   dest={dest}
                   setPickup={setPickup}

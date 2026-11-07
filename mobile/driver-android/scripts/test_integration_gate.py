@@ -9,6 +9,14 @@ from run_integration_gate import checked_result, validate_fixture
 
 
 class IntegrationGateTest(unittest.TestCase):
+    def test_google_key_requires_the_explicit_expected_key_and_preserves_default_rejection(self):
+        values = dict(CONFIG, NAVIGATION_API_KEY='synthetic-navigation-key-no-access')
+        gate.isolated_config(values, 'synthetic-navigation-key-no-access')
+        with self.assertRaises(RuntimeError):
+            gate.isolated_config(values)
+        with self.assertRaises(RuntimeError):
+            gate.isolated_config(values, 'another-synthetic-key-no-access')
+
     def test_missing_fixture_fails_before_contacting_a_device(self):
         with tempfile.TemporaryDirectory() as temporary:
             result = subprocess.run([sys.executable, '-B', str(pathlib.Path(__file__).with_name('run_integration_gate.py')),

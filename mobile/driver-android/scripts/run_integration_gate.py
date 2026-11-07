@@ -71,9 +71,9 @@ def config_fields(text, packaged=False):
     return values
 
 
-def isolated_config(values):
+def isolated_config(values, navigation_key=""):
     expected = dict(DEBUG=True, APPLICATION_ID=APP, BUILD_TYPE='debug', API_BASE_URL=ORIGIN,
-                    NAVIGATION_API_KEY='', PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
+                    NAVIGATION_API_KEY=navigation_key, PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
                     PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False)
     for field, value in expected.items():
         if type(values[field]) is not type(value) or values[field] != value:
@@ -109,7 +109,7 @@ def snapshot_build_outputs(build_root, destination, started_ns):
     return snapshot
 
 
-def inspect_built_apks(destination, sdk, command, snapshot):
+def inspect_built_apks(destination, sdk, command, snapshot, navigation_key=""):
     generated = destination / BUILD_CONFIG
     root = destination / 'outputs/apk'
     apks = [root / name for name in APK_FILES]
@@ -117,13 +117,13 @@ def inspect_built_apks(destination, sdk, command, snapshot):
     if 'package eu.taxido.mobile;' not in source:
         raise RuntimeError('Wrong generated BuildConfig package')
     values = config_fields(source)
-    isolated_config(values)
+    isolated_config(values, navigation_key)
     analyzer = sdk / 'cmdline-tools/latest/bin' / ('apkanalyzer.bat' if os.name == 'nt' else 'apkanalyzer')
     aapt = sdk / 'build-tools/36.0.0' / ('aapt2.exe' if os.name == 'nt' else 'aapt2')
     if not analyzer.is_file() or not aapt.is_file():
         raise RuntimeError('Android SDK APK inspection tools are missing')
     packaged = config_fields(command([str(analyzer), 'dex', 'code', '--class', 'eu.taxido.mobile.BuildConfig', str(apks[0])]).decode('utf-8'), packaged=True)
-    isolated_config(packaged)
+    isolated_config(packaged, navigation_key)
     if values != packaged:
         raise RuntimeError('Generated BuildConfig and packaged APK disagree')
     for apk, (package, variant) in zip(apks, APK_IDENTITIES):
@@ -140,7 +140,7 @@ def inspect_built_apks(destination, sdk, command, snapshot):
             if document.get(ANDROID_ATTR + 'versionCode') != str(values['VERSION_CODE']) or document.get(ANDROID_ATTR + 'versionName') != values['VERSION_NAME']:
                 raise RuntimeError('APK version and BuildConfig disagree')
             entries = applications[0].findall('meta-data')
-            for name, expected in (('com.google.android.geo.API_KEY', ''), ('firebase_messaging_auto_init_enabled', 'false'),
+            for name, expected in (('com.google.android.geo.API_KEY', navigation_key), ('firebase_messaging_auto_init_enabled', 'false'),
                                    ('firebase_analytics_collection_enabled', 'false')):
                 matches = [e for e in entries if e.get(ANDROID_ATTR + 'name') == name]
                 if len(matches) != 1 or matches[0].get(ANDROID_ATTR + 'value') != expected:
@@ -226,6 +226,16 @@ def main(args):
         raise RuntimeError('Start DEMO-01 through the shared HTTPS launcher')
     if interactive and not full_demo:
         raise RuntimeError('Interactive mode requires DEMO-01')
+    google_navigation = getattr(args, 'google_navigation', False)
+    navigation_key = ''
+    if google_navigation:
+        if not full_demo or not interactive or not persistent_userdata or os.environ.get('TAXIDO_LOCAL_GOOGLE_DEMO') != 'confirm-local-google-demo':
+            raise RuntimeError('Live Google requires explicit interactive persistent Local Demo')
+        text = (ANDROID / 'local.properties').read_text(encoding='utf-8')
+        keys = re.findall(r'^taxido\.debug\.navigation\.apiKey=([A-Za-z0-9_-]{20,200})\s*$', text, re.M)
+        if len(keys) != 1:
+            raise RuntimeError('Configure the restricted debug Navigation key in ignored local.properties')
+        navigation_key = keys[0]
     fixture_group = 'i21' if args.gate == 'drv02c' else args.gate
     output = (ROOT / '.cache' / args.gate / ('gate-' + str(time.time_ns()))).absolute()
     output.mkdir(parents=True)
@@ -415,7 +425,7 @@ def main(args):
         phase = 'snapshot-preparation'
         snapshot = snapshot_build_outputs(workspace / 'gradle-app', snapshot_root, started_ns)
         phase = 'apk-preflight'
-        hashes = inspect_built_apks(snapshot_root, pathlib.Path(env['ANDROID_HOME']), command, snapshot)
+        hashes = inspect_built_apks(snapshot_root, pathlib.Path(env['ANDROID_HOME']), command, snapshot, navigation_key)
         preflight_passed = True
         phase = 'emulator-preflight'
         if any(env.get(key) for key in ('ADB_SERVER_SOCKET', 'ANDROID_ADB_SERVER_ADDRESS', 'ANDROID_ADB_SERVER_PORT', 'ADB_SERVER_PORT')):
@@ -897,6 +907,7 @@ def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22', 'earn02', 'demo01'))
     parser.add_argument('--interactive', action='store_true')
+    parser.add_argument('--google-navigation', action='store_true')
     parser.add_argument('--persistent-userdata')
     parser.add_argument('--demo-node')
     parser.add_argument('--demo-web')

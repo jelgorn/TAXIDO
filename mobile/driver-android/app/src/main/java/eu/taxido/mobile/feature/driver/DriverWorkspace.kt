@@ -246,7 +246,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (navigationViewport != null) navigationViewport(modifier)
                 else GoogleNavigationViewport(requireNotNull(activity), modifier, browsing = true,
                     stops = if(state.hasVerifiedRide()) state.ride?.stops.orEmpty() else emptyList(),
-                    contentBottom = bottom, contentRight = right, recenterToken = recenterToken)
+                    contentBottom = bottom, contentRight = right, recenterToken = recenterToken, locationAllowed = permissionState.first)
             } else androidx.compose.foundation.layout.Box(modifier.background(DriverStyle.background))
         }, earnings = { back ->
             val repository = remember(auth, identity, epoch) { DriverRepository(auth, identity, epoch) }

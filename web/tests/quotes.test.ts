@@ -8,7 +8,7 @@ for (const vehicleCategory of categories) test(`quote validates actual ${vehicle
   const request = { ...quoteRequest, vehicleCategory }, fixture = quoteFixture(request);
   const result = quoteFrom(fixture, quoteOwner, request);
   assert.equal(result.tariff.vehicleCategory, vehicleCategory); assert.equal(result.breakdown.grossTotal, 18.45);
-  assert.equal("provider" in result.route, false); assert.equal("perKmNet" in result.tariff, false);
+  assert.equal(result.route.provider, fixture.route.provider); assert.equal("perKmNet" in result.tariff, false);
 });
 const invalid = {
   id: (q: ReturnType<typeof quoteFixture>) => { q.quoteId = "invalid"; },
@@ -27,6 +27,13 @@ const invalid = {
 };
 for (const [name, change] of Object.entries(invalid)) test(`quote rejects ${name} mismatch`, () => {
   const q = structuredClone(quoteFixture()); change(q); assert.throws(() => quoteFrom(q, quoteOwner, quoteRequest));
+});
+
+test("quote geometry belongs to the same validated server quote and rejects malformed Google geometry", () => {
+  const fixture = quoteFixture();
+  const quote = { ...fixture, route: { ...fixture.route, provider: "google_test", encodedPolyline: "_pqdH_zjgB_pR_pR" } };
+  assert.equal(quoteFrom(quote, quoteOwner, quoteRequest).route.encodedPolyline, quote.route.encodedPolyline);
+  for (const encodedPolyline of ["", "~", null]) assert.throws(() => quoteFrom({ ...quote, route: { ...quote.route, encodedPolyline } }, quoteOwner, quoteRequest));
 });
 test("quote preserves ordered stops and does not alias request data", () => {
   const request = { ...quoteRequest, stops: [{ latitude: 48.15, longitude: 17.15 }] };

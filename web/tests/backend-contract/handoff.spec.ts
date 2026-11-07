@@ -83,7 +83,8 @@ test("QUOTE FIXTURE registration and verification return to login without authen
   }
   await page.getByRole("button", { name: "Vybrať jazdu" }).click(); await page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click(); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click(); await page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false }).click();
   await page.getByRole("tab", { name: "Registrácia", exact: true }).click();
-  await page.getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.getByRole("textbox", { name: "Potvrdenie hesla", exact: true }).fill("FixturePassword123!"); await page.getByRole("button", { name: "Vytvoriť účet", exact: false }).click();
+  await expect(page).toHaveURL(/registracia$/);
+  await page.getByRole("tabpanel", { name: "Registrácia", exact: true }).getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.getByRole("textbox", { name: "Potvrdenie hesla", exact: true }).fill("FixturePassword123!"); await page.getByRole("button", { name: "Vytvoriť účet", exact: false }).click();
   await expect(page).toHaveURL(/overenie-emailu$/); await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456"); await page.getByRole("button", { name: "Overiť účet", exact: false }).click(); await expect(page).toHaveURL(/prihlasenie$/);
   expect(state.logged).toBe(false); expect(state.quotePosts).toBe(0);
   await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/); expect(state.quotePosts).toBe(0);

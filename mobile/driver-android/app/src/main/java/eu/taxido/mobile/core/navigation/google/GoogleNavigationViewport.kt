@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MarkerOptions
@@ -21,7 +22,7 @@ import com.google.android.libraries.navigation.NavigationView
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
 @Composable
-fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, stops: List<RideStop> = emptyList(), contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, onLocationUnavailable: () -> Unit = {}) {
+fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, stops: List<RideStop> = emptyList(), contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, locationAllowed: Boolean = false, onLocationUnavailable: () -> Unit = {}) {
     val view = remember(activity, browsing) { NavigationView(activity) }
     DisposableEffect(view, activity, browsing) {
         var started = false
@@ -61,7 +62,10 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         view.setNavigationUiEnabled(!browsing)
         view.getMapAsync { map ->
             if (!destroyed) {
-                if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (browsing) {
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.1486, 17.1077), 13f))
+                    map.uiSettings.isMyLocationButtonEnabled = true
+                } else if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                     try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
                     catch (_: SecurityException) { onLocationUnavailable() }
                 } else if (!browsing) onLocationUnavailable()
@@ -86,16 +90,27 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
         onDispose { disposed = true }
     }
-    DisposableEffect(view, contentBottom, contentRight, recenterToken, browsing) {
+    DisposableEffect(view, contentBottom, contentRight, browsing) {
         var disposed = false
         if (browsing) view.getMapAsync { map ->
             if (!disposed) {
                 val padding = mapViewportPadding(view.width, view.height, (96 * activity.resources.displayMetrics.density).toInt(), contentRight, contentBottom)
                 map.setPadding(0, padding.top, padding.right, padding.bottom)
-                if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
-                    catch (_: SecurityException) { onLocationUnavailable() }
-                }
+            }
+        }
+        onDispose { disposed = true }
+    }
+    DisposableEffect(view, locationAllowed, recenterToken, browsing) {
+        var disposed = false
+        if (browsing) view.getMapAsync { map ->
+            if (!disposed) {
+                try {
+                    map.isMyLocationEnabled = locationAllowed
+                    // followMyLocation enables navigation UI; browsing must stay independent of Navigator.
+                    @Suppress("DEPRECATION")
+                    val location = if (locationAllowed) map.myLocation else null
+                    if (location != null) map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15f))
+                } catch (_: SecurityException) { onLocationUnavailable() }
             }
         }
         onDispose { disposed = true }

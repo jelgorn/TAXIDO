@@ -9,6 +9,8 @@ param(
     [switch]$FullDemo,
     [switch]$Interactive,
     [string]$PersistentDirectory,
+    [string]$GoogleConfig,
+    [switch]$WebOnly,
     [string]$CommissionRate,
     [string]$Serial = 'emulator-5554',
     [Parameter(Mandatory)][string]$PrivateDirectory,
@@ -17,6 +19,10 @@ param(
     [string]$OpenSsl = 'C:\Program Files\Git\usr\bin\openssl.exe'
 )
 $ErrorActionPreference = 'Stop'
+if ($WebOnly -and (!$GoogleConfig -or !$PersistentDirectory -or !$FullDemo -or !$Interactive)) { throw 'Web-only Google requires explicit interactive persistent Local Demo.' }
+if ($GoogleConfig -and (!$PersistentDirectory -or !$FullDemo -or !$Interactive)) {
+    throw 'Google activation is limited to explicit interactive persistent Local Demo.'
+}
 if ($PersistentDirectory -and (!$FullDemo -or $env:TAXIDO_PERSISTENT_DEMO -ne 'confirm-persistent-local-demo')) {
     throw 'Start the persistent database through Run-LocalDemo.ps1.'
 }
@@ -30,6 +36,10 @@ if ($PersistentDirectory) {
     Assert-DemoPrivatePath $PersistentDirectory
     foreach ($file in 'database.env','accounts.json') { Assert-DemoPrivatePath (Join-Path $PersistentDirectory $file) }
     $persistentDocker = Get-DemoDockerArguments $PersistentDirectory
+    if ($GoogleConfig) {
+        . (Join-Path $PSScriptRoot '../../backend/demo/Read-GoogleDemoConfig.ps1')
+        $google = Read-GoogleDemoConfig $GoogleConfig -WebOnly:$WebOnly
+    }
 }
 if ($Interactive -and !$FullDemo) { throw '-Interactive requires -FullDemo.' }
 if ($FullDemo) {
@@ -68,6 +78,7 @@ $saved = @{}
 $keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES','TAXIDO_NEXT_BOOKING_LIFECYCLE','TAXIDO_NEXT_DEMO_PAYMENTS','TAXIDO_WEB_PREVIEW')
 $keys += @('TAXIDO_NEXT_AUTOMATIC_RIDE', 'TAXIDO_GATE_AVD')
 $keys += @('TAXIDO_NEXT_FULL_DEMO', 'TAXIDO_NEXT_DEMO_RATE')
+$keys += @('TAXIDO_ROUTING_PROVIDER','TAXIDO_GOOGLE_ROUTES_API_KEY','TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE','TAXIDO_LOCAL_GOOGLE_DEMO','NEXT_PUBLIC_LOCAL_DEMO')
 foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $spring = $null; $next = $null; $nginxProcess = $null
 $sharedIdentity = $null
@@ -82,6 +93,11 @@ function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
 try {
     if ($FullDemo) { $env:TAXIDO_GATE_AVD = 'TAXIDO_API_37' }
     $env:TAXIDO_WEB_PREVIEW = 'false'
+    $env:TAXIDO_LOCAL_GOOGLE_DEMO = if ($GoogleConfig) { 'confirm-local-google-demo' } else { $null }
+    $env:TAXIDO_ROUTING_PROVIDER = if ($GoogleConfig) { 'GOOGLE' } else { 'DISABLED' }
+    $env:TAXIDO_GOOGLE_ROUTES_API_KEY = $null
+    $env:TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE = if ($GoogleConfig) { $google.coverageFile } else { $null }
+    $env:NEXT_PUBLIC_LOCAL_DEMO = if ($FullDemo) { 'true' } else { $null }
     $env:TAXIDO_NEXT_AUTOMATIC_RIDE = if ($AutomaticRide) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_FULL_DEMO = if ($FullDemo) { if ($Interactive) { 'interactive' } else { 'yes' } } else { $null }
     $env:TAXIDO_NEXT_DEMO_RATE = if ($FullDemo) { $CommissionRate } else { $null }
@@ -98,7 +114,9 @@ try {
         if ($LASTEXITCODE) { throw 'Test fixture compilation failed.' }
         $classpath = 'target/test-classes;target/classes;' + (Get-Content target/next-auth-classpath.txt -Raw).Trim()
         $entry = if ($PersistentDirectory) { 'eu.taxido.backend.PersistentLocalDemo' } else { 'eu.taxido.backend.NextAuthBrowserFixture' }
+        $env:TAXIDO_GOOGLE_ROUTES_API_KEY = if ($GoogleConfig) { $google.routesApiKey } else { $null }
         $spring = Start-Process java -ArgumentList @("-Djdk.net.unixdomain.tmpdir=$privatePath", '-cp', "`"$classpath`"", $entry) -WorkingDirectory $backend -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $privatePath 'spring.log') -RedirectStandardError (Join-Path $privatePath 'spring-error.log')
+        $env:TAXIDO_GOOGLE_ROUTES_API_KEY = $null
     } finally { Pop-Location }
     Wait-Ready { Test-Path $ready } $spring
     if ($FullDemo) {
@@ -108,7 +126,7 @@ try {
         if ($sharedIdentity.springPid -ne $spring.Id -or $sharedIdentity.migration -ne 31) { throw 'Unexpected shared Spring identity or Flyway version.' }
         # Next generates next-env.d.ts and route types. Build the current source bytes away from the working tree.
         $web = Join-Path $privatePath 'web'
-        foreach ($file in (& git -C $repo -c core.quotePath=false ls-files -- web)) {
+        foreach ($file in (& git -C $repo -c core.quotePath=false ls-files --cached --others --exclude-standard -- web)) {
             if ($file -notmatch '^web/' -or $file -match '(^|/)\.env') { continue }
             $source = Join-Path $repo $file
             if (!(Test-Path -LiteralPath $source -PathType Leaf)) { continue }
@@ -118,6 +136,10 @@ try {
         }
         & robocopy (Join-Path $repo 'web/node_modules') (Join-Path $web 'node_modules') /E /XJ /NFL /NDL /NJH /NJS /NP *> (Join-Path $privatePath 'dependencies-copy.log')
         if ($LASTEXITCODE -ge 8) { throw 'Could not copy installed Next dependencies into the protected build directory.' }
+        if ($GoogleConfig) {
+            @{ enabled = $true; provider = 'google'; browserApiKey = $google.browserApiKey; mapId = $google.mapId; language = 'sk'; region = 'SK' } |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $web 'public/map-config.json') -Encoding utf8NoBOM
+        }
     }
     $env:NEXT_PUBLIC_BACKEND_ENABLED='true'; $env:TAXIDO_BACKEND_ORIGIN='http://127.0.0.1:18160'
     Push-Location $web
@@ -132,6 +154,10 @@ try {
     } finally { Pop-Location }
     Wait-Ready { Get-DemoListeningPort 3002 } $next
     $edge = Get-Content (Join-Path $PSScriptRoot 'nginx-next.conf.example') -Raw
+    if ($GoogleConfig) {
+        # Restricted browser keys need an origin Referer on cross-origin Google requests.
+        $edge = $edge.Replace('Referrer-Policy same-origin','Referrer-Policy strict-origin-when-cross-origin')
+    }
     $edge = $edge.Replace('staging.invalid','127.0.0.1').Replace('https://127.0.0.1','https://127.0.0.1:8443')
     $edge = $edge.Replace('listen 80 default_server','listen 127.0.0.1:8088 default_server').Replace('listen 443 ssl default_server','listen 127.0.0.1:8443 ssl default_server')
     $edge = $edge.Replace('http://127.0.0.1:3001','http://127.0.0.1:3002').Replace('/etc/taxido-staging/tls/fullchain.pem', $prefix+'cert.pem').Replace('/etc/taxido-staging/tls/privkey.pem', $prefix+'key.pem')
@@ -144,10 +170,18 @@ try {
         if (Get-DemoListeningPort 8443) { break }
         Start-Sleep -Seconds 1
     }
-    if ($FullDemo) {
+    if ($WebOnly) {
+        Write-Output 'PERSISTENT_LOCAL_GOOGLE_WEB_READY (Android not started)'
+        $deadline = [DateTime]::UtcNow.AddMinutes(110)
+        while (!(Test-Path -LiteralPath (Join-Path $privatePath 'stop-demo')) -and [DateTime]::UtcNow -lt $deadline) {
+            if ($spring.HasExited -or $next.HasExited -or $nginxProcess.HasExited) { throw 'An owned web-only demo process exited.' }
+            Start-Sleep -Seconds 1
+        }
+    } elseif ($FullDemo) {
         $deviceArgs = @('-B', (Join-Path $repo 'mobile/driver-android/scripts/run_integration_gate.py'), '--gate', 'demo01',
                         '--serial', $Serial, '--fixture-file', $ready, '--demo-node', $Node, '--demo-web', $web)
         if ($Interactive) { $deviceArgs += '--interactive' }
+        if ($GoogleConfig) { $deviceArgs += '--google-navigation' }
         if ($Interactive -and $PersistentDirectory) {
             $deviceArgs += @('--persistent-userdata',(Join-Path $PersistentDirectory 'android-TAXIDO_API_37'))
         }

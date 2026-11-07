@@ -6,11 +6,19 @@ param(
     [string]$Nginx,
     [string]$CommissionRate,
     [string]$ResetConfirmation,
-    [switch]$VerifyFullJourney
+    [switch]$VerifyFullJourney,
+    [string]$GoogleConfig,
+    [switch]$WebOnly
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Assert-DemoPrivatePath.ps1')
 . (Join-Path $PSScriptRoot 'DemoHostGuards.ps1')
+. (Join-Path $PSScriptRoot 'Read-GoogleDemoConfig.ps1')
+if ($WebOnly -and (!$GoogleConfig -or $Action -ne 'Start' -or $VerifyFullJourney)) { throw 'Web-only mode requires an explicit GoogleConfig interactive Start.' }
+if ($GoogleConfig) {
+    if ($Action -ne 'Start' -or $VerifyFullJourney) { throw 'Google mode requires an interactive Start; synthetic verification never uses live providers.' }
+    $null = Read-GoogleDemoConfig $GoogleConfig -WebOnly:$WebOnly
+}
 $privatePath = 'C:/Temp/taxido-persistent-demo'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $database = Join-Path $PSScriptRoot 'Local-DemoDatabase.ps1'
@@ -82,7 +90,7 @@ try {
     $accountConfig = Get-Content -LiteralPath $credentials -Raw | ConvertFrom-Json
     if ($CommissionRate -and $CommissionRate -cne $accountConfig.commissionRate) { throw 'Commission rate belongs to the existing immutable demo policy.' }
     $userdata = Join-Path $privatePath 'android-TAXIDO_API_37'
-    if (!$VerifyFullJourney) {
+    if (!$VerifyFullJourney -and !$WebOnly) {
         $binding = Join-Path $userdata 'taxido-demo-owner.txt'
         if (!(Test-Path -LiteralPath $userdata)) {
             New-Item -ItemType Directory -Path $userdata | Out-Null
@@ -111,7 +119,7 @@ try {
     [IO.File]::WriteAllText($activeRun,$runName)
     & (Join-Path $repo 'ops/staging/Run-NextHttpsGate.ps1') -ConfirmIsolated -FullDemo `
         -Interactive:(!$VerifyFullJourney) -PersistentDirectory $privatePath -PrivateDirectory $run `
-        -CommissionRate $accountConfig.commissionRate -Node $Node -Nginx $Nginx
+        -CommissionRate $accountConfig.commissionRate -Node $Node -Nginx $Nginx -GoogleConfig $GoogleConfig -WebOnly:$WebOnly
     $demoFinished = $true
 } finally {
     try {

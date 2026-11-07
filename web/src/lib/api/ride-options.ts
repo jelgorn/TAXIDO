@@ -1,5 +1,6 @@
 import { ApiError } from "./client.ts";
 import type { Point, QuoteRequest } from "./contracts.ts";
+import { routeGeometry } from "../../features/route/polyline.ts";
 
 export const categories = ["ECONOMY", "BUSINESS", "FIRST_CLASS", "XX7"] as const;
 export const MAX_ESTIMATE_TTL_MS = 120_000;
@@ -8,7 +9,7 @@ export type Availability = "UNPRICED" | "SERVICE_NOT_READY" | "NO_NEARBY_DRIVER"
 export type RideOption = { category: RideCategory; grossTotal: number | null; currency: "EUR" | null; availability: Availability };
 export type RideOptions = {
   calculatedAt: string; expiresAt: string; acceptanceGuaranteed: false;
-  route: { distanceMeters: number; durationSeconds: number }; categories: RideOption[];
+  route: { distanceMeters: number; durationSeconds: number; provider?: string; encodedPolyline?: string }; categories: RideOption[];
 };
 export type RideOptionsRequest = Pick<QuoteRequest, "pickup" | "dropoff" | "stops">;
 const invalid = () => new ApiError(502, "INVALID_RIDE_OPTIONS");
@@ -35,7 +36,7 @@ export function rideOptionsFrom(value: unknown): RideOptions {
   });
   if (new Set(options.map(option => option.category)).size !== 4) throw invalid();
   return { calculatedAt: data.calculatedAt, expiresAt: data.expiresAt, acceptanceGuaranteed: false,
-    route: { distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds }, categories: options };
+    route: { distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, ...routeGeometry(route) }, categories: options };
 }
 function point(value: Point): Point {
   if (!value || !Number.isFinite(value.latitude) || !Number.isFinite(value.longitude)

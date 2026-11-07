@@ -8,7 +8,7 @@
 | scope | Baseline, rozpracovaná práca, register overení a readiness hranice |
 | sources | [Backend CI](../.github/workflows/backend-ci.yml), [Frontend CI](../.github/workflows/frontend-ci.yml), [runtime config](../backend/src/main/resources/application.yaml), [governance](GOVERNANCE.md) |
 | checked_at | 2026-11-07 |
-| checked_ref | 70472235a79f697e645e1405962f8e64b75b093f + WIP EARN-01/EARN-02/DEMO-01; digest a rozsah nižšie |
+| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01, lokálne overenie GOOGLE-DEMO-02; jednotlivé historické revízie nižšie |
 
 Toto je datovaný stav kontroly, nie živý monitoring. Funkčný rozsah a zdrojové cesty vlastní
 [FEATURE_MATRIX](FEATURE_MATRIX.md), autoritu tém [index](README.md).
@@ -264,6 +264,189 @@ cleanupom. Všetkých 15 odtlačkov na pôvodnom volume sa zhodovalo pred a po F
 `driver_profile`. Starší manuálny prechod vodiča zostal zachovaný. Rola
 `taxido_demo_provisioner` má po overení `NOLOGIN`.
 
+<a id="google01"></a>
+## TAXIDO-GOOGLE-01 — offline integrácia a live konfigurácia (2026-11-07)
+
+**Verdikt: CONFIGURATION_REQUIRED.** Implementácia používa existujúci Next route editor,
+GoogleRoutesRoutingProvider a Navigation SDK. Nie je to live Google PASS ani vizuálne schválenie.
+[Implementácia](FEATURE_MATRIX.md), [lokálna aktivácia a blokátory](demo/README.md#voliteľný-google-režim-taxido-google-01).
+
+Testovaný checkout: `dev`, `56a912e1db7434bd04697e6a95830e8587fa82fd` + necommitnutý GOOGLE-01.
+PR head/base: NOT_APPLICABLE, žiadny PR/commit/push/deployment sa nevykonal. SHA-256 identity
+34 zmenených kódových/testových/konfiguračných súborov:
+`8d5a035d582a32854b837f7b7d32ff6d9728470a75982f617071d4d3313e3942`.
+Digest vznikol zoradením zmien z `git diff --name-only` a untracked ciest z
+`git ls-files --others --exclude-standard`, bez Markdown a pre-existing `web/next-env.d.ts`;
+pre každý súbor sa hashovalo UTF-8 meno + NUL + presné bytes + NUL. Dokumentácia nie je build vstup.
+Pôvodné WIP sa zachovalo: `web/next-env.d.ts` SHA-256
+`0f70629890b72a0a82e91972cc032c04b658b26c265373cb711cf576bfbf8fcc`,
+`docs/design/drv-qa01-driver-review.md`
+`d1596072a5a0b71aa5d93047b72cbbfd44e708fc5720d55291b93e258bd8340c`.
+
+Čerstvé kontroly (Windows, JDK 21.0.10, Node 24.22.1, PostgreSQL 17.11 Testcontainers):
+
+| Kontrola | Výsledok a presný rozsah |
+|---|---|
+| Google Routes adaptér / HTTP quote | **79/79 PASS**, `GoogleRoutesRoutingTest` 59 + `GoogleRoutesQuoteIntegrationTest` 20. Polyline parsing/invalid/wrong-route, 0–8 stops, field mask, 1 provider call, stored quote geometria, starý snapshot bez poľa, ceny, coverage a provider failures. Loopback stub, nie Google. |
+| Booking/pricing/demo regresia | **89/89 PASS**: `BackendDemoIntegrationTest`, `BookingCreationIntegrationTest`, `PersistentLocalDemoProvisioningTest`, `PriceCalculatorTest`, `PublicRideOptionsServiceTest`. Skutočný Spring/PostgreSQL HTTP, izolované DB, deterministické providery. |
+| Konfigurácia Pricing | **11/11 PASS**, `PricingConfigurationTest`; explicitná aktivácia a odmietnutie neplatnej konfigurácie. |
+| Platby/provízia/ledger | **13/13 PASS**, `DemoCommissionPolicyTest`, `DemoPaymentPolicyTest`, `DriverEarningsIntegrationTest`. Interné CASH/CARD demo invarianty, nie platobný provider alebo payout. Celkom 192 rôznych backend testov v 11 triedach. |
+| Web unit | **203/203 PASS**, `node --experimental-strip-types --test tests/*.test.ts`. Address/Place ID/coordinates, swap/revision, quote/session guards, polyline validácia a server quote projection. |
+| Next.js | `tsc --noEmit`, ESLint `--max-warnings=0` a produkčný backend-enabled `next build`: **PASS**. Generovaný next-env bol po builde obnovený presnými pôvodnými bytes. |
+| Browser kontrakt | **144/144 PASS**, `playwright.spring.config.ts`. Celá sada vrátane 19 route/map scenárov, tri šírky, keyboard/axe, načítania a failures, stale/double Places, geometry disposal, quote handoff a CASH/CARD UI. Google aj API odpovede sú fixtures; nie Spring/live Google. Screenshots/video/trace OFF. |
+| Driver JVM/build | **282/282 PASS**, žiadne test failures/skips; `:app:testDebugUnitTest`, `:app:assembleDebugAndroidTest`, `:app:assembleDebug`. Gradle cez existujúci `R:` alias a C:/Android socket path. Navigation ownership/session/GPS/durable command regresie; native provider render sa tým nepreukazuje. |
+| Host/config/privacy | **35/35** Python integration-gate host testov + **2/2** screenshot-policy testov; `Test-GoogleDemoConfig.ps1` **10 offline checks**, `Test-LocalDemoGuards.ps1` PASS. PowerShell parser a odmietnutie Google pri non-Start/disposable režimoch PASS; žiadne limity/asercie sa neoslabili. |
+| Lokálna proxy | `nginx 1.28.3 -t` **PASS** pre lokálnu kópiu konfigurácie s origin-only cross-origin referrer policy; žiadny reload bežiaceho nginx. Produkčná šablóna nezmenená. |
+| Git | `git diff --check` PASS, staging prázdny, branch/HEAD zachované. |
+
+Reprodukcia backend kontrol: `./mvnw.cmd -B -ntp -Dtest=<triedy v tabuľke> test` po skupinách
+s existujúcim Windows `jdk.net.unixdomain.tmpdir` workaroundom. Browser: po backend-enabled
+builde `node node_modules/@playwright/test/cli.js test --config playwright.spring.config.ts`.
+Android: `R:/mobile/driver-android/gradlew.bat -p R:/mobile/driver-android` s uvedenými tasks,
+`GRADLE_USER_HOME=C:/Android/Gradle/user-home`. Toto nie je úplný Maven verify ani preview/device CI.
+
+Prvé úplné browser behy zachytili dva readiness problémy testov: písanie do dočasného inputu
+pred vytvorením Places widgetu a písanie emailu pred dokončením prechodu na registračný panel.
+Testy teraz čakajú na konkrétny komponent/URL; všetky pôvodné asercie zostali. Nepridali sa retries.
+Prvý Android JVM beh na unicode ceste zlyhal pred vykonaním tried; existujúci ASCII alias vyriešil
+classpath. Nginx parser rovnako potreboval ASCII alias cesty k testovacej konfigurácii.
+
+**Nevykonané/blokované gates:** reálne Maps JavaScript tiles, Places selection, Routes API a
+Android Navigation SDK inicializácia **NOT_RUN — chýbajú kľúče**. Chránený google.json neexistoval,
+Driver local.properties nemal Navigation key; žiadna platená Google požiadavka sa nevykonala.
+Aktuálny `TAXIDO_API_37` default/AOSP nemá `com.google.android.gms`; live device predpoklad je
+nevyriešený. Pokus o disposable device smoke na emulator-5556 skončil **FAIL pred testami**,
+pretože tá istá TAXIDO_API_37 šablóna už beží a emulator vyžadoval read-only druhú inštanciu.
+Runner ani AVD sa kvôli tomu neoslabili/neprestavili. Pôvodný emulator, userdata a ScandiTrack AVD
+sa nemenili. Fyzické zariadenie, GPS accuracy v teréne, live navigation/terms/render: NOT_RUN.
+
+Celý spoločný HTTPS → Driver APK CASH/CARD DEMO-01 sa znovu nespustil, lebo existujúce
+perzistentné demo používalo jeho porty/AVD. Jeho procesy a `taxido-persistent-demo-data` ostali
+zachované; neprebehol reset, nové provisioning volanie ani operácia nad históriou tejto DB.
+Nové testy používali výhradne vlastné Testcontainers DB. Kontrola úplného obsahu perzistentnej
+histórie nebola vykonaná. Google-mode celého launcheru zostáva bez credentials neoverený;
+Cloud restrictions/kvóty/billing musí potvrdiť vlastník projektu. Vizuálny súhlas PENDING,
+produkčné coverage/tarify a release/deployment GO týmto nevznikajú.
+
+<a id="google01-live-web"></a>
+## TAXIDO-GOOGLE-01-LIVE-WEB-SMOKE (2026-11-07)
+
+**Maps LIVE PASS · Places LIVE PASS · Routes LIVE PASS.** Používateľov Maps Demo Key zostal
+v ACL chránenom súbore mimo repozitára; nevypísal sa. [Web-only runbook](demo/README.md#web-only-smoke-s-maps-demo-key-2026-11-07).
+Checkout: `dev`, `56a912e1db7434bd04697e6a95830e8587fa82fd` + pôvodný GOOGLE-01 WIP + explicitný
+web-only launcher. PR head/base NOT_APPLICABLE. Code/test/config SHA-256 podľa algoritmu vyššie:
+`b0378555c453478a79dcc79f070d3ddc46cd17d6df003de482385473981aa28e`.
+Node 24.22.1, JDK 21.0.10, produkčný Next 16.4.3 build v súkromnej kópii, nginx 1.28.3,
+lokálne self-signed HTTPS, existujúci PostgreSQL 17.11/V31, Chrome/Playwright bez API mockov.
+Screenshots/video/trace OFF. Nejde o vizuálne schválenie alebo produkčný GO.
+
+| Gate | Skutočná evidencia |
+|---|---|
+| Maps | Bootstrap/GetViewportInfo/tiles HTTP 200, načítané 256×256 Google img tiles (naturalWidth/height a complete=true), map DOM 776×489.5, bez gm-err-container/auth chyby. Jeden JS bootstrap. |
+| Places | 2× AutocompletePlaces + 2× GetPlace HTTP 200, klávesnicový výber Bratislavy. Pickup `Hodžovo námestie, 811 06 Bratislava-Staré Mesto` (48.1487919,17.1076685); Eurovea → `Pribinova 8, 811 09 Bratislava-Ružinov` (48.1405418,17.1200429). Dva skutočné markery a adresné labels zachované aj v checkout. |
+| Routes/quote | Jeden public estimate HTTP 200 + jeden autentifikovaný CUSTOMER cookie/CSRF quote HTTP 201 cez Next/Spring/Google. Oba **3980 m / 578 s**, identická encoded polyline 526 znakov. RouteRequest zhodný s Places bodmi. Serverová suma **7,38 EUR**, existujúca interná DEMO tarifa, nie komerčný fare. |
+| Geometria/snapshot | Existujúca Google geometry knižnica dekódovala **211 bodov**, konce (48.14878,17.10711) a (48.14091,17.12016) v pôvodnej snap tolerancii. Backend vykonal pôvodné leg/coverage/polyline kontroly. SQL READ ONLY potvrdilo uložený quote snapshot s rovnakými metrikami, geometriou a sumou. |
+| Provider chyby/náklady | Žiadna Google HTTP ≥400 odpoveď ani auth/quota/billing chyba. Dve 401 patrili očakávanému anonymnému TAXIDO auth bootstrapu. Presne dva Routes výpočty, dva autocomplete sessions/details; žiadny provider retry alebo polling. Map tiles/resources sa načítali podľa viewportu. |
+| Regresie launcheru | PowerShell parser PASS, config **14 checks PASS**, LocalDemoGuards PASS, **2** web-only/synthetic rejection checks PASS, Python integration-gate host **35/35 PASS**. Build a nginx -t PASS. Standard key separation, ACL/path/coverage guards zostali. |
+
+`-WebOnly` bolo potrebné, pretože pôvodný launcher vyžadoval Android key a spúšťal APK runner.
+`credentialMode=MAPS_DEMO` je explicitná lokálna prototype voľba iba pre web-only; normálny
+full-stack aj syntetické CASH/CARD zdroje a asercie sa nemenili. Android SDK/AVD/userdata sa
+v tomto smoke nepoužili. Štyri launcher/config-test súbory a tieto tri vlastnícke dokumenty
+dostali súvisiace doplnenia; ostatné pôvodné WIP zostalo byte-identické. Staging prázdny.
+
+DB READ ONLY pred → po: účty **5→5**, vodiči **2→2**, Booking **2→2**, platby **2→2**,
+earnings **2→2**, quotes **2→3** (jediný nový požadovaný quote). Rovnaké volume
+`taxido-persistent-demo-data`; bez resetu alebo Booking/payment mutation. Pôvodný full-stack
+beh ukončil vlastný stop mechanizmus a nahradil ho web-only run. Stop monitor pri rýchlom
+reštarte uvidel nový active-run a oznámil timeout; pôvodné procesy sa preukázateľne ukončili,
+nový run vlastní nové loopback procesy. Historické Booking/payment/ledger dáta sa nemenili.
+
+Podľa [Google Demo Key kontraktu](https://developers.google.com/maps/demo-key) ide iba o test/
+prototyp a podporované Maps JS/Place class/Places New/Compute Routes služby, bez UGC fotografií/
+recenzií. Denné kvóty môže Google meniť; po limite sa čaká do ďalšieho dňa. Presný denný limit
+a konkrétne Cloud HTTP referrer/IP/API restrictions neboli dostupné: **UNKNOWN**, nie tvrdenie
+„unrestricted“. Cloud permissions, restrictions ani billing sa nemenili. Android Navigation
+nebol skúšaný podľa zadania. Produkčné keys/coverage/tarify, fyzický device, vizuálny súhlas
+(PENDING) a release GO sú mimo smoke. NO_NEARBY_DRIVER nie je Maps chyba; jazda sa neobjednala.
+Celý syntetický CASH/CARD browser→APK E2E sa neopakoval; jeho zdroje zostali zachované.
+
+<a id="google-demo02"></a>
+## TAXIDO-GOOGLE-DEMO-02 — živý Google Web → Driver APK CASH (2026-11-07)
+
+**PASS v lokálnom rozsahu:** živý Maps/Places/Compute Routes, serverový quote, CASH Booking,
+automatický dispatch, ACCEPT → ARRIVE → START → COMPLETE v existujúcom APK, Customer história
+a Driver Zárobky. GPS bolo **emulované**, dispatch Matrix ETA a cenová politika **syntetické**.
+Nejde o fyzickú jazdu, Android Navigation PASS, inkaso hotovosti ani produkčnú aktiváciu.
+
+Testovaný checkout: `dev`, `56a912e1db7434bd04697e6a95830e8587fa82fd` + pôvodný GOOGLE-01 WIP.
+Code/test/config digest ostal `b0378555c453478a79dcc79f070d3ddc46cd17d6df003de482385473981aa28e`
+(34 súborov, algoritmus vyššie). Pred novými dokumentačnými doplneniami bolo všetkých 42
+pôvodných WIP súborov byte-identických. Táto úloha nemenila aplikačný kód ani testy.
+PR head/base NOT_APPLICABLE. Screenshots/video/trace OFF; vizuálne schválenie PENDING.
+
+### Príčina NO_NEARBY_DRIVER a náprava
+
+READ ONLY kontrola preukázala ACTIVE overený DRIVER účet, APPROVED online vodiča, aktívne
+priradenie APPROVED aktívneho ECONOMY vozidla, platné fleet väzby a žiadnu ACTIVE kapacitnú
+rezerváciu. **Chýbal riadok `driver_current_location`.** OS fine/coarse povolenia už boli
+udelené, ale obnovená APK relácia nemala spustené foreground zdieľanie polohy. Samotné ONLINE
+pre eligibility nestačí. `DispatchDiscoveryRepository` používa rovnaké pravidlá schválenia,
+kapacity, kategórie, freshness a rádiusu ako automatický výber.
+
+V skutočnom APK sa cez Zapnúť polohu a výslovný consent spustil `DriverLocationService`.
+`TAXIDO_API_37` dostával kontrolované emulované GPS súradnice v Bratislave. DB následne
+obsahovala polohu 48.14879166666667,17.107668333333333 s presnosťou 5 m a v kontrolnom okamihu
+vekom 3,11 s (limit 30 s, skew 2 s, accuracy do 100 m). Public economy dostupnosť sa zmenila
+z `NO_NEARBY_DRIVER` na **`AVAILABILITY_UNKNOWN`**: zámerný kontrakt nevyhlasuje kandidáta
+za dôkaz zdravia workeru. Následná automatická ponuka preukázala skutočné pridelenie kapacity.
+
+### Dokončená jazda a invarianty
+
+- Google Places: Hodžovo námestie → Eurovea/Pribinova 8, rovnaké overené body ako LIVE WEB.
+  Čitateľné adresy a dva markery na webe; Android API poskytuje súradnice, nie adresné labels.
+- Quote `c9cbe4a5-30de-4823-b2bf-53b64ad1111e`: Google Routes **3980 m / 578 s**, uložená
+  road geometry, **7,38 EUR** zo serverovej internej DEMO tarify.
+- Booking `aae3e838-8e94-414b-b696-30469ed592ca`: CREATE 03:44:12.792 UTC, automatická SYSTEM
+  ponuka 03:44:13.034, DRIVER ACCEPT 03:44:20.057, ARRIVE 03:44:40.879,
+  START 03:44:54.546, COMPLETE 03:45:16.958. Audit potvrdil
+  SEARCHING → ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED; žiadny admin manual takeover.
+- APK tlačidlá aj potvrdenia vykonali lifecycle. Navigation key/Firebase zostali prázdne;
+  navigácia hlásila nedostupnú trasu. Navigation SDK sa nenahradilo a nevznikol ďalší mapový owner.
+- Customer detail a História jázd zobrazili COMPLETED. Driver Zárobky zobrazili nový CASH
+  záznam **6,47 EUR čakajúci na potvrdenie**. DB: práve jeden immutable ledger záznam,
+  provízia **0,91 EUR**, 7,38 = 0,91 + 6,47; jediný event `EARNING_RECORDED`.
+  CASH payment `UNSETTLED`, bez `settled_at`; nebolo predstierané inkaso ani DEMO settlement.
+  Kapacitná rezervácia `RELEASED / RIDE_COMPLETED`, po dokončení žiadna ACTIVE rezervácia.
+- Prvý pokus `2d7a92bd-16b7-4d11-ae0e-29dd2b951198` mal ponuku expirovanú počas diagnostiky.
+  Bol zrušený cez Customer UI a zostáva v histórii. Automatický response window je 20 s
+  (`AutomaticOrchestrationSettings`), nezávisle od všeobecného offer TTL 2 min; limity sa nemenili.
+
+Perzistentná DB pred → po: účty **5→5**, Booking **2→4** (jeden cancelled, jeden completed),
+platby **2→4**, earnings **2→3**, quotes **3→5**. Rovnaké volume a privátne Android userdata;
+bez resetu, mazania histórie, SQL business zápisov, commitu, pushu alebo deploymentu.
+Demo credential ostalo v chránenom `google.json`; Cloud restrictions/billing sa nemenili.
+
+| Kontrola | Výsledok a hranica |
+|---|---|
+| Backend, úzky výber | **169/169 PASS**, 0 skipped: PublicDriverAvailability 2, DriverLocationPolicy 2, DriverLocationIntegration 38, AutomaticDispatchConfiguration 16, AutomaticDispatchAd02Integration 24, DriverEarningsIntegration 8, GoogleRoutesRouting 59, GoogleRoutesQuoteIntegration 20. Testcontainers a mock Google; žiadne live calls. |
+| Android JVM/build | **282/282 PASS**, 0 skipped; čerstvý testDebugUnitTest + assembleDebug + assembleDebugAndroidTest s rerun-tasks. APK `d7784aa5e4909be0e0b29c754dbfa8b69c7899179a73eb7b5259ff23fc182fd9`, test APK `3fc6dba67f41d7a660f027d4ea86781316938770dcf7566995fecbd34a0f9b24`; snapshot/config a installed hashes PASS. |
+| Host/config | **35/35** Python host testov, **14** offline Google config checks a LocalDemoGuards PASS. |
+| Existujúci syntetický CASH/CARD gate | **PASS**, `gate-1794023364177115400`: 2 browser scenáre + APK lifecycle/DEMO settlement instrumentation + persisted ledger/account-switch instrumentation. Rovnaký Spring/DB identity v oboch dôkazoch, browser exit 0, cleanupErrors prázdne, screenshots OFF, liveGoogle NOT_RUN. Žiadne zmenené asercie ani fixture dáta. |
+| Izolácia/cleanup | Live stack sa pred syntetickým gate zastavil vlastným STOP mechanizmom. Syntetický Spring a jeho disposable PostgreSQL boli potom preukázateľne odstránené/zastavené, AVD a loopback listeners ukončené. Perzistentné volume a súkromné userdata ostali zachované. |
+
+Po kontrolách bol obnovený pôvodný Google web-only režim cez existujúci `-GoogleConfig`.
+HTTPS GET s `curl --cacert` vrátil **200**, všetky aplikačné porty sú loopback. READ ONLY
+po reštarte potvrdilo počty 5/4/4/3/5 vyššie, pôvodné dve dokončené jazdy s nezmenenou sumou
+18,45 EUR a DEMO_SUCCEEDED platbou, nový dokončený CASH s UNSETTLED a nulovú aktívnu kapacitu.
+Rovnaké volume `taxido-persistent-demo-data`; emulátor a kontrolovaný GPS feed sú zastavené.
+
+Google web zostáva obmedzený Demo Key kontraktom z LIVE WEB; presné Cloud referrer/IP/API
+restrictions a denné kvóty sú UNKNOWN. Platený Navigation credential ani kompatibilita Google
+Play services neboli vyriešené; navigácia sa neskúšala. Po zastavení emulovaného GPS feedu sa
+vzorky prirodzene stanú stale: ďalšia jazda vyžaduje znova spustený APK location service a
+čerstvú polohu. Úspešná lokálna jazda nepredstavuje trvalú dostupnosť fyzického vodiča.
+
 ## Nezávislé readiness gates
 
 | Gate | Stav a overený rozsah | Podmienka uzavretia / zodpovednosť |
@@ -271,7 +454,7 @@ cleanupom. Všetkých 15 odtlačkov na pôvodnom volume sa zhodovalo pred a po F
 | Automatická verifikácia commitnutého backendu | PASS: CI-BE-57, iba checkout `c32c1da0a78bd2a347291620de3190d71e7c9e45` | BE-FCM-01 opravené v head `f896fef6085d1afdb6aeedf115e0221d3ed7d529` a overené hosted behom; historický CI-BE FAIL zostáva zachovaný. Žiadny PASS dirty WIP ani live integrácií |
 | Automatická verifikácia commitnutého webu | PASS iba v scope CI-WEB-54, checkout `c32c1da0a78bd2a347291620de3190d71e7c9e45` | Browser/live integrácie majú vlastné výsledky; tento PASS ich nepokrýva |
 | Rozpracovaný Driver strom | EARN-02/DEMO-01 PASS iba v uvedených scope; ostatný WIP NEEDS_REVIEW | Úzke lokálne earnings/full-demo overenie nenahrádza úplné historické I21/MD01/I22, fyzické ani release gates |
-| Live Google Routes/Matrix/Maps/Navigation, OIDC a Firebase/SMTP | Aktuálne overenie NOT_RUN; historický D2B/D2-LIVE BLOCKED | [D2 podmienky](product/d2-live-validation.md), [config/IAM](product/d2-provider-configuration.md), [nákladové hranice](product/d2-cost-controls.md); prevádzkový vlastník potvrdí aktuálne oprávnenia a obmedzený live scope |
+| Live Google Routes/Matrix/Maps/Navigation, OIDC a Firebase/SMTP | Maps/Places/Compute Routes lokálny Demo Key PASS podľa [LIVE WEB](#google01-live-web) a [DEMO-02](#google-demo02); Matrix/Navigation a ostatné live gates NOT_RUN; historický D2B/D2-LIVE BLOCKED | [D2 podmienky](product/d2-live-validation.md), [config/IAM](product/d2-provider-configuration.md), [nákladové hranice](product/d2-cost-controls.md); lokálne demo nepotvrdzuje produkčné credentials ani fyzické zariadenie |
 | Fyzické Android zariadenia | NOT_RUN pre tento stav | Obaja Android maintainers: GPS, screen-off/OEM, notifikácie, TalkBack a release varianty; emulátor ani Driver HTTP nie sú náhradou |
 | Vizuálne schválenie | PENDING; nový súhlas v DOC-02 nebol poskytnutý | Výslovný súhlas vlastníka pre konkrétny UI stav; [design hranice](design/README.md) |
 | Release readiness | NEEDS_REVIEW, žiadne GO | Technické/live/device/visual gates, signing/distribúcia, operácie a právne/payment schválenia; [pilot gates](product/d1-pilot-gates.md) |

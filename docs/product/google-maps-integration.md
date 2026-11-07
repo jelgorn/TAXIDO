@@ -1,5 +1,42 @@
 # I05.1 — Google Maps & Places
 
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Web maintainer |
+| scope | Aktuálny Next.js route editor a historický I05.1 checkpoint |
+| sources | [Feature matica](../FEATURE_MATRIX.md), [overenie](../STATUS.md#google01), [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) |
+| checked_at | 2026-11-07 |
+| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01 |
+
+## TAXIDO-GOOGLE-01 — aktuálny Next.js editor (2026-11-07, WIP)
+
+`web/src/features/route/PlaceSearch.tsx` teraz tvorí primárne vstupy existujúcich RouteFields;
+nejde o druhý route editor. Podporovaný `PlaceAutocompleteElement` používa slovenský jazyk,
+SK výsledky a 30 km bias okolo Bratislavy. `placePrediction.toPlace().fetchFields()` žiada
+iba id, formattedAddress a location, pričom zachová widgetom spravovanú autocomplete session.
+[Google kontrakt](https://developers.google.com/maps/documentation/javascript/place-autocomplete-new)
+a [session token](https://developers.google.com/maps/documentation/javascript/reference/autocomplete-data).
+
+RouteDraft uchová adresu, Place ID, súradnice a pôvod výberu. Editácia odstráni overenie;
+swap prenesie celý bod. Existujúce revision/session/request guards rušia stale odhady a
+quotes. Súradnice sú v pokročilom details; GPS a výber na mape zostávajú. Bez výsledku Google
+sa voľný text nepovažuje za polohu. Widgety sa pri písaní nereinicializujú; odstránia listeners
+pri unmount. Zachovaný je jeden loader @googlemaps/js-api-loader 2.1.3.
+
+GoogleRouteMap začína v Bratislave, používa existujúce markery, bounds a recenter. Polyline
+pochádza z aktuálneho serverového odhadu, bez druhého browser Routes requestu. Neplatná
+geometria sa odmietne pred mapou; zmena revision/path/session či expiry ju skryje spolu s cenami.
+Samotné body neznamenajú overenú cestnú trasu. Autentifikovaná ponuka nesie vlastnú geometriu
+z rovnakého routingu ako svoje metriky a cena; nie je prebratá zo staršieho odhadu.
+
+Live aktivácia je OFF v commitnutom map-config.json. Bezpečný pracovný config a tri samostatné
+kľúče opisuje [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01).
+Overenie a CONFIGURATION_REQUIRED: [STATUS](../STATUS.md#google01). Vizuálny súhlas PENDING.
+
+## Historický checkpoint I05.1
+
 26. 10. 2026, `dev`. Produktové rozhodnutie: Google Maps Platform je cieľový provider mapy, adresného výberu a budúceho routingu. MapLibre GL JS 6.16.0, jeho worker/CSS, runtime style URL, lokálny OSM fallback a geografický testovací fixture boli odstránené. [Historický I05 záznam](web-route-editor.md) a jeho screenshoty zostávajú zachované.
 
 ## Architektúra

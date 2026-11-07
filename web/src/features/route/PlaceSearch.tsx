@@ -1,37 +1,41 @@
 import { useEffect, useRef, useState } from "react";
 import { placeLocation } from "./places";
-import type { Point } from "@/lib/api/contracts";
 import type { MapConfig } from "./map-config";
-type Props = { library: google.maps.PlacesLibrary; config: MapConfig; label: string; revision: number; onPoint: (point: Point, revision: number) => void; onCancel: () => void };
-export function PlaceSearch({ library, config, label, revision, onPoint, onCancel }: Props) {
-  const container = useRef<HTMLDivElement>(null);
-  const callback = useRef(onPoint);
-  const [message, setMessage] = useState("Vyberte výsledok Google. Bez výberu nie je poloha overená.");
-  useEffect(() => { callback.current = onPoint; }, [onPoint]);
+type Props = { library: google.maps.PlacesLibrary; config: MapConfig; label: string; value: string; revision: number;
+  onPoint: (place: Awaited<ReturnType<typeof placeLocation>>, revision: number) => void; onText: (value: string) => void };
+export function PlaceSearch({ library, config, label, value, revision, onPoint, onText }: Props) {
+  const container = useRef<HTMLDivElement>(null), widgetRef = useRef<google.maps.places.PlaceAutocompleteElement | null>(null);
+  const current = useRef({ onPoint, onText, revision });
+  const [message, setMessage] = useState("");
+  useEffect(() => { current.current = { onPoint, onText, revision }; }, [onPoint, onText, revision]);
   useEffect(() => {
-    let widget: google.maps.places.BasicPlaceAutocompleteElement;
+    let widget: google.maps.places.PlaceAutocompleteElement;
     try {
-      widget = new library.BasicPlaceAutocompleteElement({ includedRegionCodes: ["sk"], requestedLanguage: config.language, requestedRegion: config.region,
-        placeholder: `Adresa alebo miesto: ${label}`, description: `${label}. Vyberte výsledok Google.` });
+      widget = new library.PlaceAutocompleteElement({ includedRegionCodes: ["sk"], requestedLanguage: config.language, requestedRegion: config.region,
+        locationBias: { center: { lat: 48.1486, lng: 17.1077 }, radius: 30_000 },
+        placeholder: label === "Miesto vyzdvihnutia" ? "Odkiaľ vás vyzdvihneme?" : "Kam chcete ísť?", description: `${label}. Vyberte výsledok Google.` });
     } catch {
-      queueMicrotask(() => setMessage("Google miesto sa nepodarilo overiť. Vyberte iný výsledok alebo zadajte súradnice."));
+      queueMicrotask(() => setMessage("Vyhľadávanie nie je dostupné. Použite GPS, mapu alebo pokročilé súradnice."));
       return;
     }
-    widget.setAttribute("aria-label", `Vyhľadať adresu: ${label}`); container.current!.append(widget); widget.tabIndex = 0; widget.focus();
+    widget.setAttribute("aria-label", label); container.current!.append(widget); widgetRef.current = widget;
     let request = 0, disposed = false;
     let deadline: ReturnType<typeof setTimeout> | undefined;
-    const failure = () => { if (disposed) return; request++; clearTimeout(deadline); widget.disabled = false; setMessage("Google miesto sa nepodarilo overiť. Vyberte iný výsledok alebo zadajte súradnice."); };
-    const select = (event: google.maps.places.PlaceSelectEvent) => {
-      if (widget.disabled || disposed) return;
-      const current = ++request; widget.disabled = true;
+    const failure = () => { if (disposed) return; request++; clearTimeout(deadline); setMessage("Google miesto sa nepodarilo overiť. Vyberte iný výsledok alebo použite GPS."); };
+    const input = () => { request++; clearTimeout(deadline); setMessage(""); current.current.onText(widget.value); };
+    const select = (event: google.maps.places.PlacePredictionSelectEvent) => {
+      if (disposed) return;
+      clearTimeout(deadline);
+      const expected = current.current.revision, active = ++request;
       setMessage("Overujeme polohu vybraného miesta…"); deadline = setTimeout(failure, 10_000);
-      void placeLocation(library, event.place?.id).then(point => {
-        if (disposed || request !== current) return;
-        clearTimeout(deadline); callback.current(point, revision);
-      }).catch(() => { if (!disposed && request === current) failure(); });
+      void placeLocation(event.placePrediction).then(place => {
+        if (disposed || request !== active || current.current.revision !== expected) return;
+        clearTimeout(deadline); setMessage(""); current.current.onPoint(place, expected);
+      }).catch(() => { if (!disposed && request === active) failure(); });
     };
-    widget.addEventListener("gmp-select", select); widget.addEventListener("gmp-error", failure);
-    return () => { disposed = true; request++; clearTimeout(deadline); widget.removeEventListener("gmp-select", select); widget.removeEventListener("gmp-error", failure); widget.remove(); };
-  }, [library, config, label, revision]);
-  return <div className="place-search"><div ref={container} /><p className="small" role="status">{message}</p><button type="button" className="textbtn" onClick={onCancel}>Zrušiť vyhľadávanie</button></div>;
+    widget.addEventListener("input", input); widget.addEventListener("gmp-select", select); widget.addEventListener("gmp-error", failure);
+    return () => { disposed = true; request++; clearTimeout(deadline); widget.removeEventListener("input", input); widget.removeEventListener("gmp-select", select); widget.removeEventListener("gmp-error", failure); widget.remove(); widgetRef.current = null; };
+  }, [library, config, label]);
+  useEffect(() => { if (widgetRef.current && widgetRef.current.value !== value) widgetRef.current.value = value; }, [value, library, config]);
+  return <div className="place-search"><div ref={container} />{message && <p className="small" role="status">{message}</p>}</div>;
 }

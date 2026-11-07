@@ -3,7 +3,7 @@ import type { Point } from "../../lib/api/contracts.ts";
 export type RouteField = "pickup" | "dest";
 export type SelectionSource = "manual" | "gps" | "places" | "map";
 export type RoutePoint = {
-  text: string; coordinates: Point | null; source: SelectionSource | null; selectionId: number;
+  text: string; placeId?: string; coordinates: Point | null; source: SelectionSource | null; selectionId: number;
   input: { latitude: string; longitude: string };
 };
 export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null };
@@ -29,7 +29,7 @@ export type RouteAction =
   | { type: "search"; field: RouteField }
   | { type: "map-target"; field: RouteField } | { type: "clear"; field: RouteField }
   | { type: "cancel-search" }
-  | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number }
+  | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number; address?: string; placeId?: string }
   | { type: "swap" } | { type: "reset" };
 export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft {
   const revision = draft.revision + 1;
@@ -44,11 +44,12 @@ export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft
     if (action.revision !== draft.revision) return draft;
     const point = coordinatePoint(action.point.latitude, action.point.longitude);
     if (!point) return draft;
-    const text = action.source === "map" ? "Bod vybraný na mape" : action.source === "gps" ? "Poloha zariadenia" : `${point.latitude}, ${point.longitude}`;
-    return { ...base, [action.field]: { text, coordinates: point, source: action.source, selectionId: revision,
+    if (action.source === "places" && (!action.address?.trim() || !action.placeId?.trim())) return draft;
+    const text = action.source === "places" ? action.address!.trim() : action.source === "map" ? "Bod vybraný na mape" : action.source === "gps" ? "Poloha zariadenia" : `${point.latitude}, ${point.longitude}`;
+    return { ...base, [action.field]: { text, placeId: action.source === "places" ? action.placeId : undefined, coordinates: point, source: action.source, selectionId: revision,
       input: { latitude: String(point.latitude), longitude: String(point.longitude) } } };
   }
-  const point = { ...previous, coordinates: null, source: null, selectionId: revision };
+  const point = { ...previous, placeId: undefined, coordinates: null, source: null, selectionId: revision };
   if (action.type === "text") return { ...base, [action.field]: { ...emptyPoint(revision), text: action.value } };
   if (action.type === "manual") return { ...base, [action.field]: { ...point, input: { ...previous.input, [action.axis]: action.value } } };
   return { ...base, search: action.field, [action.field]: { ...emptyPoint(revision), text: previous.text } };

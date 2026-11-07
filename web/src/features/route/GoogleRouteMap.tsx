@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type Dispatch } from "react";
 import type { RouteDraft, RouteAction } from "./draft";
 import type { GoogleRuntime } from "./useGoogleMaps";
-export function GoogleRouteMap({ runtime, draft, dispatch }: { runtime: GoogleRuntime; draft: RouteDraft; dispatch: Dispatch<RouteAction> }) {
+import { decodePolyline } from "./polyline";
+export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline }: { runtime: GoogleRuntime; draft: RouteDraft; dispatch: Dispatch<RouteAction>; encodedPolyline?: string | null }) {
   const container = useRef<HTMLDivElement>(null), instance = useRef<google.maps.Map | null>(null);
   const current = useRef({ draft, dispatch });
   useEffect(() => { current.current = { draft, dispatch }; }, [draft, dispatch]);
@@ -15,7 +16,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch }: { runtime: GoogleRu
     failed.current = false;
     let map: google.maps.Map;
     try {
-      map = new maps.Map(element, { mapId: config.mapId, center: { lat: 48.7, lng: 19.7 }, zoom: 7, keyboardShortcuts: true, gestureHandling: "cooperative", streetViewControl: false });
+      map = new maps.Map(element, { mapId: config.mapId, center: { lat: 48.1486, lng: 17.1077 }, zoom: 13, keyboardShortcuts: true, gestureHandling: "cooperative", streetViewControl: false });
       instance.current = map;
     } catch { element.replaceChildren(); queueMicrotask(() => setMessage("Mapu sa nepodarilo zobraziť. Súradnice môžete zadať vo formulári.")); return; }
     const timeout = setTimeout(() => { failed.current = true; setMessage("Mapa nie je dostupná. Použite súradnice alebo GPS."); }, 15_000);
@@ -39,7 +40,13 @@ export function GoogleRouteMap({ runtime, draft, dispatch }: { runtime: GoogleRu
     const markers: google.maps.marker.AdvancedMarkerElement[] = [];
     const drags: (() => void)[] = [];
     const bounds = new google.maps.LatLngBounds();
+    let line: google.maps.Polyline | undefined;
     try {
+      if (encodedPolyline) {
+        const path = decodePolyline(encodedPolyline);
+        path.forEach(point => bounds.extend(point));
+        line = new maps!.Polyline({ map, path, strokeColor: "#18a878", strokeWeight: 5, clickable: false });
+      }
       points.forEach((point, index) => {
         if (!point) return;
         const position = { lat: point.latitude, lng: point.longitude }; bounds.extend(position);
@@ -47,6 +54,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch }: { runtime: GoogleRu
         const drag = () => {
           if (failed.current || !item.position) return;
           const point = item.position;
+          const { draft, dispatch } = current.current;
           dispatch({ type: "select", field: index === 0 ? "pickup" : "dest", source: "map", revision: draft.revision,
             point: { latitude: typeof point.lat === "function" ? point.lat() : point.lat, longitude: typeof point.lng === "function" ? point.lng() : point.lng } });
         };
@@ -58,15 +66,16 @@ export function GoogleRouteMap({ runtime, draft, dispatch }: { runtime: GoogleRu
       fit.current = () => {
         if (visible.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
         else if (visible.length > 1) map.fitBounds(bounds, 60);
-        else { map.setCenter({ lat: 48.7, lng: 19.7 }); map.setZoom(7); }
+        else { map.setCenter({ lat: 48.1486, lng: 17.1077 }); map.setZoom(13); }
       };
       fit.current();
     } catch { failed.current = true; queueMicrotask(() => setMessage("Značky sa nepodarilo zobraziť. Overené body zostávajú vo formulári.")); }
-    return () => { drags.forEach(remove => remove()); markers.forEach(item => { google.maps.event.clearInstanceListeners(item); item.map = null; item.remove(); }); fit.current = () => {}; };
-  }, [draft.pickup.coordinates, draft.dest.coordinates, draft.revision, dispatch, maps, marker, config]);
+    return () => { line?.setMap(null); drags.forEach(remove => remove()); markers.forEach(item => { google.maps.event.clearInstanceListeners(item); item.map = null; item.remove(); }); fit.current = () => {}; };
+  }, [draft.pickup.coordinates, draft.dest.coordinates, maps, marker, config, encodedPolyline]);
   return <div className="map real-route-map"><div className="map-selection-controls" role="group" aria-label="Výber bodu na mape">
     {(["pickup", "dest"] as const).map(field => <button key={field} type="button" className="btn outline" aria-pressed={draft.mapTarget === field}
       onClick={() => dispatch({ type: "map-target", field })}>{field === "pickup" ? "Nástup na mape" : "Cieľ na mape"}</button>)}
+    <button type="button" className="textbtn" onClick={() => fit.current()}>Zobraziť celú trasu</button>
     <button type="button" className="textbtn" disabled={!!message} onClick={() => {
       const point = instance.current?.getCenter();
       if (!point || failed.current) return;

@@ -33,7 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Google road metrics only; rates, tax and municipality policy remain owned by TAXIDO. */
 public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCloseable {
     public static final String ENDPOINT="https://routes.googleapis.com/directions/v2:computeRoutes";
-    public static final String FIELD_MASK="routes.distanceMeters,routes.duration,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation";
+    public static final String FIELD_MASK="routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation";
     private final GoogleRoutesSettings settings;
     private final PilotCoverage coverage;
     private final ObjectMapper mapper;
@@ -70,7 +70,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         try {
             var body=mapper.writeValueAsBytes(Map.of("origin",waypoint(request.pickup()),"destination",waypoint(request.dropoff()),
                     "intermediates",request.stops().stream().map(this::waypoint).toList(),"travelMode","DRIVE",
-                    "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false));
+                    "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false,"polylineQuality","HIGH_QUALITY"));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
                 budget(anonymous);
                 HttpResponse<byte[]> response;
@@ -133,10 +133,54 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             }
             if(distance.subtract(legDistance).abs().compareTo(BigDecimal.ONE)>0 || duration.subtract(legDuration).abs().compareTo(BigDecimal.ONE)>0) throw invalid();
             var first=cells.getFirst();var last=cells.getLast();
-            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),coverage.providerTag("google"));
+            var polyline=result.path("polyline").path("encodedPolyline");
+            if(!polyline.isString()) throw invalid();
+            validatePolyline(polyline.asString(),request,cells);
+            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),coverage.providerTag("google"),polyline.asString());
             if(!verified.validFor(request)) throw invalid();return verified;
         } catch(PricingException expected) {throw expected;}
         catch(RuntimeException malformed) {throw invalid();}
+    }
+    private void validatePolyline(String encoded,RouteRequest request,List<PilotCoverage.Cell> cells) {
+        if(encoded.isEmpty() || encoded.length()>100000) throw invalid();
+        var decoded=new java.util.ArrayList<RouteRequest.Point>();
+        int index=0;long latitude=0,longitude=0;
+        while(index<encoded.length()) {
+            long[] delta=new long[2];
+            for(int axis=0;axis<2;axis++) {
+                long value=0;int shift=0,part;
+                do {
+                    if(index>=encoded.length() || shift>25) throw invalid();
+                    part=encoded.charAt(index++)-63;if(part<0 || part>63) throw invalid();
+                    value|=(long)(part&31)<<shift;shift+=5;
+                } while(part>=32);
+                delta[axis]=(value&1)==0?value>>1:~(value>>1);
+            }
+            latitude+=delta[0];longitude+=delta[1];
+            if(Math.abs(latitude)>9000000 || Math.abs(longitude)>18000000) throw invalid();
+            decoded.add(new RouteRequest.Point(BigDecimal.valueOf(latitude,5),BigDecimal.valueOf(longitude,5)));
+        }
+        if(decoded.size()<2) throw invalid();
+        var points=request.orderedPoints();
+        snap(polylineLocation(decoded.getFirst()),points.getFirst(),cells.getFirst());
+        snap(polylineLocation(decoded.getLast()),points.getLast(),cells.getLast());
+        int cursor=0;
+        for(int stop=1;stop<points.size()-1;stop++) {
+            boolean found=false;
+            while(cursor<decoded.size()) {
+                if(separation(points.get(stop),decoded.get(cursor++))<=settings.maxSnapMeters()+2) {found=true;break;}
+            }
+            if(!found) throw invalid();
+        }
+    }
+    private JsonNode polylineLocation(RouteRequest.Point point) {
+        return mapper.valueToTree(Map.of("latLng",Map.of("latitude",point.latitude(),"longitude",point.longitude())));
+    }
+    private double separation(RouteRequest.Point a,RouteRequest.Point b) {
+        double lat1=Math.toRadians(a.latitude().doubleValue()),lat2=Math.toRadians(b.latitude().doubleValue());
+        double dlat=lat2-lat1,dlon=Math.toRadians(b.longitude().subtract(a.longitude()).doubleValue());
+        double h=Math.pow(Math.sin(dlat/2),2)+Math.cos(lat1)*Math.cos(lat2)*Math.pow(Math.sin(dlon/2),2);
+        return 6371000*2*Math.asin(Math.sqrt(Math.min(1,h)));
     }
     private void snap(JsonNode location,RouteRequest.Point requested,PilotCoverage.Cell expected) {
         var coordinates=location==null?null:location.get("latLng");

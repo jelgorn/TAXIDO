@@ -58,27 +58,27 @@ test("ROUTE invalid manual values and same-point rejection; reload clears in-mem
   expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)])).toEqual(["taxido.privacy-notice.v1"]);
   await page.reload(); await expect(pickup(page)).toHaveValue(""); expect(state.external).toEqual([]);
 });
-test("ROUTE lazy Google UI Kit, location-only selection, markers and listener/widget cleanup", async ({ page }) => {
+test("ROUTE lazy Google Places New, verified address selection, markers and listener/widget cleanup", async ({ page }) => {
   const state = await fixture(page, true); await page.goto("/"); expect(state.bootstrap).toBe(0); expect(state.configs).toBe(0);
-  await page.goto("/jazda"); await page.getByRole("button", { name: "Vyhľadať adresu vyzdvihnutia" }).click();
-  const input = page.getByRole("textbox", { name: "Adresa alebo miesto: vyzdvihnutia" });
-  await input.fill("opaque-id"); await input.press("Enter"); await expect(pickup(page)).toHaveValue("48.1234568, 17.1");
+  await page.goto("/jazda");
+  const input = page.locator("gmp-place-autocomplete").first().getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true });
+  await input.fill("opaque-id"); await input.press("Enter"); await expect(pickup(page)).toHaveValue("Hodžovo námestie, Bratislava");
   await manual(page, "cieľa", "48.2", "17.2");
   const calls = await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { maps: number; fields: unknown[]; markers: { map: unknown }[]; bounds: number } }).__routeGoogle; return { maps: c.maps, fields: c.fields, active: c.markers.filter(m => m.map).length, bounds: c.bounds }; });
-  expect(calls.maps).toBe(1); expect(calls.active).toBe(2); expect(calls.fields).toEqual([{ id: "opaque-id", fields: ["location"] }]); expect(calls.bounds).toBeGreaterThan(0);
+  expect(calls.maps).toBe(1); expect(calls.active).toBe(2); expect(calls.fields).toEqual([{ id: "opaque-id", fields: ["id", "formattedAddress", "location"] }]); expect(calls.bounds).toBeGreaterThan(0);
   await broadcast(page, "logout"); await expect(pickup(page)).toHaveValue("");
-  expect(await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { markers: { map: unknown }[]; centers: unknown[] } }).__routeGoogle; return { active: c.markers.filter(m => m.map).length, center: c.centers.at(-1) }; })).toEqual({ active: 0, center: { lat: 48.7, lng: 19.7 } });
+  expect(await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { markers: { map: unknown }[]; centers: unknown[] } }).__routeGoogle; return { active: c.markers.filter(m => m.map).length, center: c.centers.at(-1) }; })).toEqual({ active: 0, center: { lat: 48.1486, lng: 17.1077 } });
   await page.getByRole("link", { name: "TAXIDO – úvod", exact: true }).click(); await expect(page).toHaveURL("/");
-  expect(await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { listeners: number; markers: { map: unknown }[]; widgetsRemoved: number } }).__routeGoogle; return { listeners: c.listeners, active: c.markers.filter(m => m.map).length, removed: c.widgetsRemoved }; })).toEqual({ listeners: 0, active: 0, removed: 1 });
+  expect(await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { listeners: number; markers: { map: unknown }[]; widgetsRemoved: number } }).__routeGoogle; return { listeners: c.listeners, active: c.markers.filter(m => m.map).length, removed: c.widgetsRemoved }; })).toEqual({ listeners: 0, active: 0, removed: 2 });
   expect(state.bootstrap).toBe(1); expect(state.external).toEqual([]); expect(state.mutations.filter(path => /quotes|bookings/.test(path))).toEqual([]);
   expect(await page.evaluate(() => (window as Window & { gm_authFailure?: () => void }).gm_authFailure === undefined)).toBe(true);
 });
 test("ROUTE stale and double Places selections after text edit, swap and navigation are ignored", async ({ page }) => {
   const state = await fixture(page, true); await page.goto("/jazda");
   for (const action of ["edit", "swap", "navigate", "logout"]) {
-    await page.getByRole("button", { name: "Vyhľadať adresu vyzdvihnutia" }).click();
-    const input = page.getByRole("textbox", { name: "Adresa alebo miesto: vyzdvihnutia" }); await input.fill("slow"); await input.press("Enter"); await expect(input).toBeDisabled();
-    await page.locator("gmp-basic-place-autocomplete").evaluate(widget => { const event = new Event("gmp-select"); Object.assign(event, { place: { id: "double" } }); widget.dispatchEvent(event); });
+
+    const input = page.locator("gmp-place-autocomplete").first().getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }); await input.fill("slow"); await input.press("Enter"); await expect(page.getByText("Overujeme polohu vybraného miesta…")).toBeVisible();
+    await page.locator("gmp-place-autocomplete").first().evaluate(widget => { const event = new Event("gmp-select"); Object.assign(event, { placePrediction: { toPlace: () => ({ fetchFields: () => new Promise(() => {}) }) } }); widget.dispatchEvent(event); });
     if (action === "edit") await pickup(page).fill("User text");
     else if (action === "swap") await page.getByRole("button", { name: "Vymeniť miesto vyzdvihnutia a cieľ" }).click();
     else if (action === "navigate") { await page.getByRole("link", { name: "TAXIDO – úvod", exact: true }).click(); await expect(page).toHaveURL("/"); }
@@ -102,10 +102,10 @@ test("ROUTE landing text remains unverified; direct selection/confirmation canno
 });
 test("ROUTE provider auth/quota/widget errors preserve unrelated manual selections", async ({ page }) => {
   const state = await fixture(page, true); await page.goto("/jazda"); await manual(page, "cieľa", "48.2", "17.2");
-  await page.getByRole("button", { name: "Vyhľadať adresu vyzdvihnutia" }).click();
-  const input = page.getByRole("textbox", { name: "Adresa alebo miesto: vyzdvihnutia" }); await input.fill("quota"); await input.press("Enter");
+
+  const input = page.locator("gmp-place-autocomplete").first().getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }); await input.fill("quota"); await input.press("Enter");
   await expect(page.getByText("Google miesto sa nepodarilo overiť", { exact: false })).toBeVisible();
-  await page.locator("gmp-basic-place-autocomplete").evaluate(widget => widget.dispatchEvent(new Event("gmp-error")));
+  await page.locator("gmp-place-autocomplete").first().evaluate(widget => widget.dispatchEvent(new Event("gmp-error")));
   await expect(input).toBeEnabled(); await expect(page.getByText("Poloha cieľa je overená", { exact: false })).toContainText("48.2, 17.2");
   await page.evaluate(() => (window as Window & { gm_authFailure?: () => void }).gm_authFailure?.());
   await expect(page.getByText("Google mapa nie je dostupná", { exact: false }).first()).toBeVisible();
@@ -151,8 +151,7 @@ for (const failure of ["network", "map", "map-id", "places", "widget"]) test(`RO
   if (failure === "map") await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(failure => { (window as Window & { __routeGoogleFailure?: string }).__routeGoogleFailure = failure; }, failure);
   await page.goto("/jazda");
-  if (failure === "widget") await page.getByRole("button", { name: "Vyhľadať adresu vyzdvihnutia" }).click();
-  const message = failure === "map" ? "Mapu sa nepodarilo zobraziť" : failure === "map-id" ? "Značky mapy nie sú dostupné" : failure === "widget" ? "Google miesto sa nepodarilo overiť" : failure === "places" ? "Vyhľadávanie Google nie je dostupné" : "Google mapa nie je dostupná";
+  const message = failure === "map" ? "Mapu sa nepodarilo zobraziť" : failure === "map-id" ? "Značky mapy nie sú dostupné" : failure === "widget" ? "Vyhľadávanie nie je dostupné" : failure === "places" ? "Vyhľadávanie Google nie je dostupné" : "Google mapa nie je dostupná";
   await expect(page.getByText(message, { exact: false }).first()).toBeVisible();
   if (failure === "map") {
     const mapBox = await page.locator(".real-route-map").boundingBox(), feedback = await page.locator(".map-feedback").boundingBox();
@@ -179,9 +178,9 @@ for(const width of [390,768,1440])test("MAP selection, drag, keyboard center, cl
  await expect(page.getByText("Poloha vyzdvihnutia je overená",{exact:false})).toContainText("48.3, 17.3");
  await page.getByRole("button",{name:"Použiť stred mapy",exact:true}).focus();await page.keyboard.press("Enter");
  await page.getByRole("button",{name:"Odstrániť cieľ",exact:true}).click();await expect(dest(page)).toHaveValue("");
- await page.getByRole("button",{name:"Vyhľadať adresu cieľa",exact:true}).click();
- const input=page.getByRole("textbox",{name:"Adresa alebo miesto: cieľa"});await input.fill("destination-id");await input.press("Enter");
- await expect(dest(page)).toHaveValue("48.1234568, 17.1");
+
+ const input=page.locator("gmp-place-autocomplete").nth(1).getByRole("textbox",{name:"Cieľ cesty",exact:true});await input.fill("destination-id");await input.press("Enter");
+ await expect(dest(page)).toHaveValue("Hodžovo námestie, Bratislava");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);
  expect(state.mutations.filter(p=>/quotes|bookings|ride-options/.test(p))).toEqual([]);
@@ -198,10 +197,32 @@ for(const width of [390,768,1440])test("MAP selection, drag, keyboard center, cl
 
 test("MAP selection invalidates pending Places; timeout cannot publish a late location",async({page})=>{
  await fixture(page,true);await page.clock.install();await page.goto("/jazda");
- await page.getByRole("button",{name:"Vyhľadať adresu vyzdvihnutia",exact:true}).click();
- const input=page.getByRole("textbox",{name:"Adresa alebo miesto: vyzdvihnutia"});await input.fill("slow");await input.press("Enter");
+
+ const input=page.locator("gmp-place-autocomplete").first().getByRole("textbox",{name:"Miesto vyzdvihnutia",exact:true});await input.fill("slow");await input.press("Enter");
  await page.clock.runFor(10001);await expect(page.getByText("Google miesto sa nepodarilo overiť.",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Cieľ na mape",exact:true}).click();
  await page.evaluate(()=>window.dispatchEvent(new Event("resolve-route-place")));
- await expect(pickup(page)).toHaveValue("");await expect(dest(page)).toHaveValue("");
+ await expect(pickup(page)).toHaveValue("slow");await expect(dest(page)).toHaveValue("");
+});
+
+test("MAP draws only the current server route, disposes it on edits and never requests browser routing", async ({ page }) => {
+  const state = await fixture(page, true); let computations = 0;
+  await page.route("**/api/v1/public/ride-options", route => {
+    computations++;
+    const result = rideOptionsFixture();
+    result.route = { ...result.route, provider: "google_test", encodedPolyline: "_pqdH_zjgB_pR_pR" };
+    return route.fulfill({ json: result });
+  });
+  await page.goto("/jazda"); await expect(page.locator("gmp-place-autocomplete")).toHaveCount(2);
+  await manual(page, "vyzdvihnutia", "48.1", "17.1"); await manual(page, "cieľa", "48.2", "17.2");
+  await page.getByRole("button", { name: "Vybrať jazdu", exact: false }).click();
+  await page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toBeEnabled();
+  const activeLines = () => page.evaluate(() => (window as unknown as { __routeGoogle: { polylines: { map: unknown }[] } }).__routeGoogle.polylines.filter(line => line.map).length);
+  expect(await activeLines()).toBe(1); expect(computations).toBe(1);
+  await page.getByRole("button", { name: "Upraviť trasu", exact: false }).click();
+  await dest(page).fill("Nový neoverený cieľ");
+  expect(await activeLines()).toBe(0); expect(computations).toBe(1);
+  await expect(page.getByText("Poloha cieľa nie je overená", { exact: false })).toBeVisible();
+  expect(state.bootstrap).toBe(1); expect(state.external).toEqual([]);
 });

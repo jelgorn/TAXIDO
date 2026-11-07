@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PublicRideOptionsService {
     public enum Category { ECONOMY, BUSINESS, FIRST_CLASS, XX7 }
     public record Option(Category category,BigDecimal grossTotal,String currency,PublicAvailability.State availability) { }
-    public record Metrics(BigDecimal distanceMeters,BigDecimal durationSeconds) { }
+    public record Metrics(BigDecimal distanceMeters,BigDecimal durationSeconds,String provider,String encodedPolyline) { }
     public record Result(Instant calculatedAt,Instant expiresAt,Metrics route,List<Option> categories,boolean acceptanceGuaranteed) { }
     private final PricingRepository repository;
     private final RoutingProvider routing;
@@ -62,7 +62,7 @@ public class PublicRideOptionsService {
                 }
                 options.add(new Option(category,gross,gross==null?null:"EUR",PublicAvailability.State.UNPRICED));
             }
-            return new Result(now,expires,new Metrics(route.distanceMeters(),route.durationSeconds()),List.copyOf(options),false);
+            return new Result(now,expires,new Metrics(route.distanceMeters(),route.durationSeconds(),route.provider(),route.encodedPolyline()),List.copyOf(options),false);
         });
         var options=new ArrayList<Option>();
         for(var option:priced.categories()) {

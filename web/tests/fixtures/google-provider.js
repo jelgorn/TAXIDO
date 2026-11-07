@@ -1,7 +1,7 @@
 /* global window, document, HTMLElement, customElements, Event, setTimeout, URL */
 // Deterministic public-API fixture, never a real provider/geographic assertion.
 (() => {
-  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [], instances: [], libraries: [] };
+  const calls = window.__routeGoogle = { maps: 0, fields: [], markers: [], disposed: 0, listeners: 0, bounds: 0, widgetsRemoved: 0, centers: [], instances: [], libraries: [], polylines: [] };
   class Events {
     handlers = new Map();
     addListener(name, callback) {
@@ -39,25 +39,27 @@
     constructor(options) {
       super(); if (window.__routeGoogleFailure === "widget") throw Error("widget unavailable"); this.options = options;
       const root = this.attachShadow({ mode: "open", delegatesFocus: true });
-      const input = this.input = document.createElement("input"); input.setAttribute("aria-label", options.placeholder); root.append(input);
+      const input = this.input = document.createElement("input"); input.setAttribute("aria-label", options.description.split(". ")[0]); root.append(input);
       input.addEventListener("keydown", event => {
         if (event.key !== "Enter" || this.disabled) return;
-        event.preventDefault(); const id = input.value; input.value = "";
-        const selected = new Event("gmp-select"); selected.place = { id }; this.dispatchEvent(selected);
+        event.preventDefault(); const id = input.value;
+        const selected = new Event("gmp-select"); selected.placePrediction = { toPlace: () => new Place({ id }) }; this.dispatchEvent(selected);
       });
     }
+    set value(value) { this.input.value = value; }
+    get value() { return this.input.value; }
     set disabled(value) { this.input.disabled = value; }
     get disabled() { return this.input.disabled; }
     remove() { calls.widgetsRemoved++; super.remove(); }
   }
-  customElements.define("gmp-basic-place-autocomplete", Autocomplete);
+  customElements.define("gmp-place-autocomplete", Autocomplete);
   class Place {
     constructor({ id }) { this.id = id; }
     async fetchFields(options) {
       calls.fields.push({ id: this.id, fields: options.fields });
       if (this.id === "quota" || this.id === "denied") throw Error("provider denied");
       if (this.id === "slow") await new Promise(resolve => window.addEventListener("resolve-route-place", resolve, { once: true }));
-      return { place: { location: this.id === "missing" ? null : { lat: () => this.id === "invalid" ? NaN : this.id === "slow" ? 49.5 : 48.123456789, lng: () => 17.1 } } };
+      return { place: { id: this.id, formattedAddress: "Hodžovo námestie, Bratislava", location: this.id === "missing" ? null : { lat: () => this.id === "invalid" ? NaN : this.id === "slow" ? 49.5 : 48.123456789, lng: () => 17.1 } } };
     }
   }
   window.google.maps.LatLngBounds = Bounds;
@@ -66,9 +68,9 @@
   } };
   window.google.maps.importLibrary = async name => {
     calls.libraries.push(name);
-    if (name === "maps") return { Map: MapView };
+    if (name === "maps") return { Map: MapView, Polyline: class { constructor(options) { this.map = options.map; this.path = options.path; calls.polylines.push(this); } setMap(map) { this.map = map; } } };
     if (name === "marker") return { AdvancedMarkerElement: Marker };
-    if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { BasicPlaceAutocompleteElement: Autocomplete, Place }; }
+    if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { PlaceAutocompleteElement: Autocomplete, Place }; }
     throw Error("Unexpected library");
   };
   new URL(document.currentScript.src).searchParams.get("callback").split(".").reduce((value, key) => value[key], window)();

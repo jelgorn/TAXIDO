@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type Dispatch } from "react";
 import { manualPoint, type RouteAction, type RouteDraft, type RouteField } from "./draft";
 import { devicePoint, gpsMessage } from "./geolocation";
 import type { GoogleRuntime } from "./useGoogleMaps";
-import { PlaceSearch } from "./PlaceSearch";
 type Props = { draft: RouteDraft; dispatch: Dispatch<RouteAction>; runtime: GoogleRuntime };
 function PointTools({ draft, dispatch, runtime, field }: Props & { field: RouteField }) {
   const label = field === "pickup" ? "vyzdvihnutia" : "cieľa", point = draft[field];
@@ -25,9 +24,6 @@ function PointTools({ draft, dispatch, runtime, field }: Props & { field: RouteF
   }
   return <div className="route-point-tools">
     <p className="small" role="status">{point.coordinates ? `Poloha ${label} je overená (${point.source === "map" ? "bod na mape, nie overená poštová adresa" : point.source === "manual" ? "súradnice" : point.source === "gps" ? "GPS" : "Google"}): ${point.coordinates.latitude}, ${point.coordinates.longitude}.` : `Poloha ${label} nie je overená. Samotný text nestačí.`}</p>
-    {runtime.status === "ready" && runtime.places && runtime.config && <button type="button" className="btn outline" onClick={() => dispatch({ type: "search", field })}>Vyhľadať adresu {label}</button>}
-    {draft.search === field && runtime.status === "ready" && runtime.places && runtime.config && <PlaceSearch key={draft.revision} library={runtime.places} config={runtime.config} label={label} revision={draft.revision}
-      onPoint={(selected, revision) => dispatch({ type: "select", field, point: selected, source: "places", revision })} onCancel={() => dispatch({ type: "cancel-search" })} />}
     {runtime.status === "ready" && <button type="button" className="textbtn" aria-pressed={draft.mapTarget === field}
       onClick={() => dispatch({ type: "map-target", field })}>Vybrať {field === "pickup" ? "nástup" : "cieľ"} na mape</button>}
     <button type="button" className="textbtn" disabled={!point.text && !point.coordinates}

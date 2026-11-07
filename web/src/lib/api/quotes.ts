@@ -1,11 +1,12 @@
 import { ApiError, spring } from "./client.ts";
 import type { QuoteRequest } from "./contracts.ts";
 import { rideOptionsRequest } from "./ride-options.ts";
+import { routeGeometry } from "../../features/route/polyline.ts";
 
 /** Validated projection of Spring PriceQuote; financial tariff snapshots stay on the server. */
 export type PriceQuote = {
   quoteId: string; ownerAccountId: string; currency: "EUR";
-  route: { request: ReturnType<typeof rideOptionsRequest>; distanceMeters: number; durationSeconds: number };
+  route: { request: ReturnType<typeof rideOptionsRequest>; distanceMeters: number; durationSeconds: number; provider?: string; encodedPolyline?: string };
   tariff: { id: string; vehicleCategory: QuoteRequest["vehicleCategory"]; serviceType: "TAXI" };
   breakdown: { grossTotal: number; netTotal: number; vatTotal: number };
   createdAt: string; expiresAt: string;
@@ -29,7 +30,7 @@ export function quoteFrom(value: unknown, accountId: string, expected: QuoteRequ
       || Math.round(breakdown.netTotal * 100) + Math.round(breakdown.vatTotal * 100) !== Math.round(breakdown.grossTotal * 100)
       || !instant(d.createdAt) || !instant(d.expiresAt) || Date.parse(d.expiresAt) <= Date.parse(d.createdAt)
       || Date.parse(d.expiresAt) - Date.parse(d.createdAt) > 86_400_000) throw invalid();
-    return { quoteId: d.quoteId, ownerAccountId: d.ownerAccountId, currency: "EUR", route: { request, distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds },
+    return { quoteId: d.quoteId, ownerAccountId: d.ownerAccountId, currency: "EUR", route: { request, distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, ...routeGeometry(route) },
       tariff: { id: tariff.id, vehicleCategory: expected.vehicleCategory, serviceType: "TAXI" },
       breakdown: { grossTotal: breakdown.grossTotal, netTotal: breakdown.netTotal, vatTotal: breakdown.vatTotal }, createdAt: d.createdAt, expiresAt: d.expiresAt };
   } catch { throw invalid(); }

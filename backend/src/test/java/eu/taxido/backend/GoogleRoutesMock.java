@@ -82,6 +82,16 @@ final class GoogleRoutesMock implements AutoCloseable {
         var route=new HashMap<String,Object>();route.put("distanceMeters",1000*(points.size()-1));
         route.put("duration",mode.equals("FRACTION")?new java.math.BigDecimal("60.123456789").multiply(java.math.BigDecimal.valueOf(points.size()-1)).toPlainString()+"s":60*(points.size()-1)+"s");
         route.put("legs",legs);
+        var encoded=new StringBuilder();long lat=0,lng=0;
+        for(var point:points) {
+            long nextLat=Math.round(point.get("latLng").get("latitude").asDouble()*100000);
+            long nextLng=Math.round(point.get("latLng").get("longitude").asDouble()*100000);
+            encode(encoded,nextLat-lat);encode(encoded,nextLng-lng);lat=nextLat;lng=nextLng;
+        }
+        route.put("polyline",Map.of("encodedPolyline",encoded.toString()));
+        if(mode.equals("POLYLINE_MISSING")) route.remove("polyline");
+        if(mode.equals("POLYLINE_INVALID")) route.put("polyline",Map.of("encodedPolyline","~"));
+        if(mode.equals("POLYLINE_WRONG_ROUTE")) route.put("polyline",Map.of("encodedPolyline","_p~iF~ps|U_ulLnnqC_mqNvxq`@"));
         switch(mode) {
             case "ZERO"->route.put("distanceMeters",0);
             case "NEGATIVE"->route.put("distanceMeters",-1);
@@ -96,6 +106,11 @@ final class GoogleRoutesMock implements AutoCloseable {
             case "MISSING_METRIC"->route.remove("duration");
         }
         return mapper.writeValueAsString(Map.of("routes",mode.equals("MULTIPLE")?List.of(route,route):List.of(route)));
+    }
+    private void encode(StringBuilder output,long delta) {
+        long value=delta<0?~(delta<<1):delta<<1;
+        while(value>=32) {output.append((char)((32|(value&31))+63));value>>=5;}
+        output.append((char)(value+63));
     }
     public void close() {server.stop(0);executor.shutdownNow();}
 }
