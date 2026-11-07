@@ -220,6 +220,7 @@ def main(args):
         raise RuntimeError('Required fixture file is missing')
     full_demo = args.gate == 'demo01'
     interactive = getattr(args, 'interactive', False)
+    persistent_userdata = getattr(args, 'persistent_userdata', None)
     if full_demo and (not args.fixture_file or not getattr(args, 'demo_node', None) or not getattr(args, 'demo_web', None)
                       or args.test_class or args.recover_lost_accept):
         raise RuntimeError('Start DEMO-01 through the shared HTTPS launcher')
@@ -280,8 +281,8 @@ def main(args):
 
     def console_owner():
         port = int(args.serial.split('-')[1])
-        script = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-                  f"$ids=@(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue "
+        script = ("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                  f"$ids=@(Get-NetTCPConnection -ErrorAction Stop | Where-Object {{ $_.LocalPort -eq {port} -and $_.State -eq 'Listen' }} "
                   "| Select-Object -ExpandProperty OwningProcess -Unique); "
                   "if ($ids.Count -gt 1) { throw 'Ambiguous emulator console owner' }; "
                   "if ($ids.Count -eq 1) { Get-CimInstance Win32_Process -Filter ('ProcessId='+$ids[0]) "
@@ -345,13 +346,15 @@ def main(args):
             return []
         return list(ET.fromstring(adb('shell', 'cat', '/sdcard/taxido-gate-window.xml')).iter('node'))
 
-    def wait_ui(expected):
-        wait_until(lambda: any(n.get('package') == APP and n.get('text') == expected for n in ui_nodes()),
+    def wait_ui(expected, allow_restored_session=False):
+        wait_until(lambda: any(n.get('package') == APP and (
+                       n.get('text') == expected or (allow_restored_session and n.get('resource-id') == 'driver-screen'))
+                   for n in ui_nodes()),
                    40, 'Current workspace did not reach the expected recovery state')
 
-    def launch(expected):
+    def launch(expected, allow_restored_session=False):
         adb('shell', 'am', 'start', '-W', '-n', APP + '/eu.taxido.mobile.app.MainActivity')
-        wait_ui(expected)
+        wait_ui(expected, allow_restored_session)
 
     def tap_notification(title):
         adb('shell', 'cmd', 'statusbar', 'expand-notifications')
@@ -417,14 +420,25 @@ def main(args):
         phase = 'emulator-preflight'
         if any(env.get(key) for key in ('ADB_SERVER_SOCKET', 'ANDROID_ADB_SERVER_ADDRESS', 'ANDROID_ADB_SERVER_PORT', 'ADB_SERVER_PORT')):
             raise RuntimeError('Disposable emulator requires the default local ADB server')
-        avd = env.get('TAXIDO_GATE_AVD', '')
-        if not re.fullmatch(r'[A-Za-z0-9_.-]+', avd):
-            raise RuntimeError('Set TAXIDO_GATE_AVD to the template AVD for a disposable emulator')
+        avd = env.get('TAXIDO_GATE_AVD', 'TAXIDO_API_37')
+        if avd != 'TAXIDO_API_37':
+            raise RuntimeError('TAXIDO_GATE_AVD must name the dedicated TAXIDO_API_37 template')
         if any(row.split()[:1] == [args.serial.encode()] for row in command(['adb', 'devices']).splitlines()):
             raise RuntimeError('Emulator serial already in use; manual isolation required')
-        avd_data = workspace / 'avd-data'
-        avd_data.mkdir()
-        avd_data_arg = str(build_workspace / avd_data.name)
+        if persistent_userdata:
+            private = env.get('TAXIDO_LOCAL_DEMO_PRIVATE')
+            avd_data = pathlib.Path(persistent_userdata)
+            if (not interactive or not full_demo or not private or
+                    env.get('TAXIDO_PERSISTENT_DEMO') != 'confirm-persistent-local-demo' or
+                    avd_data.resolve() != pathlib.Path(private).resolve() / 'android-TAXIDO_API_37' or
+                    (avd_data / 'taxido-demo-owner.txt').read_text(encoding='utf-8') !=
+                    'TAXIDO_API_37|taxido_demo_local|127.0.0.1:18160'):
+                raise RuntimeError('Persistent userdata requires the owned interactive Local Demo directory')
+            avd_data_arg = str(avd_data.resolve())
+        else:
+            avd_data = workspace / 'avd-data'
+            avd_data.mkdir()
+            avd_data_arg = str(build_workspace / avd_data.name)
         emulator_exe = pathlib.Path(env['ANDROID_HOME']) / 'emulator' / ('emulator.exe' if os.name == 'nt' else 'emulator')
         with (output / 'emulator.log').open('wb') as log:
             emulator = subprocess.Popen([str(emulator_exe), '-avd', avd, '-port', args.serial.split('-')[1],
@@ -452,13 +466,12 @@ def main(args):
         emulator_boot = boot
         assert_owned_emulator()
         api_level = int(adb('shell', 'getprop', 'ro.build.version.sdk'))
-        if args.gate in ('drv02c', 'i22') and api_level != 37:
-            raise RuntimeError('Historical recovery requires API 37')
-        if api_level < 33:
-            raise RuntimeError('Notification permission gate requires API 33 or later')
+        avd_identity = adb('emu', 'avd', 'name').decode('ascii').split()
+        if avd_identity != [avd, 'OK'] or api_level != 37:
+            raise RuntimeError('ADB target must be TAXIDO_API_37 on API 37')
         if adb('reverse', '--list').strip():
             raise RuntimeError('Use a dedicated emulator without existing reverse mappings')
-        if any(package_present(package) for package, _ in APK_IDENTITIES):
+        if not persistent_userdata and any(package_present(package) for package, _ in APK_IDENTITIES):
             raise RuntimeError('Test packages already present; manual isolation required')
         if args.fixture_file:
             manifest = pathlib.Path(args.fixture_file)
@@ -505,6 +518,8 @@ def main(args):
                     or env.get('TAXIDO_NEXT_FULL_DEMO') != ('interactive' if interactive else 'yes')):
                 raise RuntimeError('Shared DEMO-01 manifest or loopback origin mismatch')
             shared_identity = control('/demo01/identity')
+            if persistent_userdata and shared_identity['database'] != 'taxido_demo_local':
+                raise RuntimeError('Persistent userdata cannot use a disposable database')
             if shared_identity['migration'] != 31:
                 raise RuntimeError('DEMO-01 requires Flyway V31')
         else:
@@ -512,12 +527,12 @@ def main(args):
         phase = 'install'
         for name, (package, variant) in zip(APK_FILES, APK_IDENTITIES):
             assert_owned_emulator()
-            if package_present(package):
+            if not persistent_userdata and package_present(package):
                 raise RuntimeError('Test package appeared before installation; manual isolation required')
             unchanged_artifacts(snapshot)
             path = snapshot_root / 'outputs/apk' / name
             attempts.append({'path': str(path), 'sha256': hashes[name], 'package': package, 'variant': variant})
-            adb('install', '-t', str(path))
+            adb('install', '-t', *(['-r'] if persistent_userdata else []), str(path))
         phase = 'installed-artifact-check'
         assert_owned_emulator()
         for name, (package, _) in zip(APK_FILES, APK_IDENTITIES):
@@ -532,9 +547,10 @@ def main(args):
             installed_paths[package] = installed_path
         unchanged_artifacts(snapshot)
         installed_verified = True
-        cleanup_required = True
+        cleanup_required = not persistent_userdata
         phase = 'fixture-transfer'
-        clear_test_app()
+        if not persistent_userdata:
+            clear_test_app()
         adb('shell', 'run-as', APP, 'mkdir', '-p', 'no_backup')
         names = ([] if interactive else ['demo01-test-fixture.json'] if full_demo else
                  ['earn02-test-fixture.json'] if args.gate == 'earn02' else
@@ -561,7 +577,7 @@ def main(args):
             feed = threading.Thread(target=gps, daemon=True)
             feed.start()
         if full_demo and interactive:
-            launch('Prihlásenie vodiča')
+            launch('Prihlásenie vodiča', allow_restored_session=bool(persistent_userdata))
             print('Local Customer Web: https://127.0.0.1:8443', flush=True)
             print('Synthetic accounts and password: ' + str(manifest), flush=True)
             stop_file = manifest.parent / 'stop-demo'
@@ -800,7 +816,7 @@ def main(args):
         stop.set()
         if feed:
             feed.join(timeout=15)
-        if attempts and not installed_verified:
+        if attempts and not installed_verified and not persistent_userdata:
             for attempt in reversed(attempts):
                 package = attempt['package']
                 try:
@@ -864,7 +880,7 @@ def main(args):
               'installedApkPaths': installed_paths,
               'configurationPreflight': 'PASS' if preflight_passed else 'FAIL', 'fixtureExitCode': fixture_exit,
               'browserExitCode': browser_exit,
-              'apiLevel': api_level,
+              'apiLevel': api_level, 'avd': avd if api_level is not None else None, 'adbSerial': args.serial,
               'installationAttempts': attempts, 'instrumentationRunner': TEST_RUNNER,
               'installedArtifactVerification': 'PASS' if installed_verified else 'FAIL' if attempts else 'NOT_RUN',
               'quarantine': quarantine,
@@ -881,6 +897,7 @@ def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22', 'earn02', 'demo01'))
     parser.add_argument('--interactive', action='store_true')
+    parser.add_argument('--persistent-userdata')
     parser.add_argument('--demo-node')
     parser.add_argument('--demo-web')
     parser.add_argument('--operation', choices=('ACCEPT', 'DECLINE'))

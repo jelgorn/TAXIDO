@@ -66,14 +66,14 @@ Prvý beh potrebuje Maven/Gradle/npm balíky a Docker images. Neotvárať produk
 3. Ignorovaný `mobile/driver-android/local.properties`: `sdk.dir=C\:/Android/Sdk`,
    `taxido.debug.baseUrl=http://127.0.0.1:18130`; všetky Firebase a Navigation keys pre oba varianty prázdne.
    Existujúce live nastavenie neprepisovať, použiť schválenú oddelenú lokálnu konfiguráciu.
-4. Spustiť vlastný `ScandiTrack_API_37` emulátor, počkať na boot, odomknúť. D1 runner vymaže
+4. Spustiť vlastný `TAXIDO_API_37` emulátor, počkať na boot, odomknúť. D1 runner vymaže
    dáta **eu.taxido.mobile.debug** na uvedenom emulátore; nepoužiť zariadenie s potrebnými dátami.
 5. Spustiť launcher. Porty 18130/18131/4192 musia byť voľné; cudzie procesy sa nezastavujú.
 
 ```powershell
 # Z koreňa checkoutu, s Node24 na PATH. U: vytvoriť iba ak je voľné.
 subst U: (Get-Location).Path
-& C:\Android\Sdk\emulator\emulator.exe -avd ScandiTrack_API_37 -no-snapshot-load
+& C:\Android\Sdk\emulator\emulator.exe -avd TAXIDO_API_37 -no-snapshot-load
 # V druhom shelli:
 & U:\backend\demo\Run-D1.ps1 -Serial emulator-5554
 # Viditeľný browser pre moderovanú prezentáciu: pridať -Headed.

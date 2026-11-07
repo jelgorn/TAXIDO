@@ -10,9 +10,12 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 $fixture = Get-Content -LiteralPath $FixtureFile -Raw | ConvertFrom-Json
 if (!$fixture.email.EndsWith('@example.test') -or !$fixture.otherEmail.EndsWith('@example.test')) { throw 'Synthetic D1 fixture required' }
 if (!(Get-Content -LiteralPath (Join-Path $android 'local.properties') | Where-Object { $_ -eq 'taxido.debug.baseUrl=http://127.0.0.1:18130' })) { throw 'Exact isolated debug origin required' }
+. (Join-Path $PSScriptRoot 'Assert-TaxidoDevice.ps1')
+$transport = Get-TaxidoTransport $Serial
 function Adb {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
-    $result = & adb.exe -s $Serial @Arguments 2>&1
+    Assert-TaxidoTransport $Serial $transport
+    $result = & adb.exe -t $transport @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw "ADB D1 command failed: $($Arguments[0]) (output redacted)" }
     return $result
 }
@@ -30,25 +33,25 @@ try {
     $start = [Diagnostics.ProcessStartInfo]::new(); $start.FileName = (Get-Command adb.exe).Source
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
-    foreach ($arg in @('-s',$Serial,'shell','-T','run-as','eu.taxido.mobile.debug','sh','-c',"'cat > no_backup/i22-test-fixture.json'")) { $start.ArgumentList.Add($arg) }
+    foreach ($arg in @('-t',$transport,'shell','-T','run-as','eu.taxido.mobile.debug','sh','-c',"'cat > no_backup/i22-test-fixture.json'")) { $start.ArgumentList.Add($arg) }
+    Assert-TaxidoTransport $Serial $transport
     $process = [Diagnostics.Process]::Start($start)
     $process.StandardInput.Write(($fixture | ConvertTo-Json -Compress)); $process.StandardInput.Close(); $process.WaitForExit()
     if ($process.ExitCode -ne 0) { throw 'D1 private stdin transfer failed' }; $process.Dispose()
     Adb @('logcat','-c') | Out-Null
-    $gpsJob = Start-Job -ArgumentList $Serial, (Join-Path $output 'gps-feed-status.json') -ScriptBlock {
-        param($device, $statusFile)
+    $gpsJob = Start-Job -ArgumentList (Join-Path $PSScriptRoot 'Assert-TaxidoDevice.ps1'),$Serial,$transport, (Join-Path $output 'gps-feed-status.json') -ScriptBlock {
+        param($guard, $serial, $device, $statusFile)
+        . $guard
         $attempts = 0
         while ($true) {
-            $result = & adb.exe -s $device emu geo fix 17.1235 48.1235 0 10 2>&1
+            Assert-TaxidoTransport $serial $device
+            $result = & adb.exe -t $device emu geo fix 17.1235 48.1235 0 10 2>&1
             @{attempts=++$attempts;exitCode=$LASTEXITCODE;accepted=(($result -join '').Contains('OK'));at=[DateTime]::UtcNow.ToString('O')} |
                 ConvertTo-Json | Set-Content -LiteralPath $statusFile
             Start-Sleep -Seconds 5
         }
     }
-    & (Join-Path $android 'gradlew.bat') -p $android :app:connectedDebugAndroidTest `
-        '-Pandroid.testInstrumentationRunnerArguments.class=eu.taxido.mobile.D1DeviceTest' `
-        '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true' *> (Join-Path $output 'device-connected.log')
-    if ($LASTEXITCODE -ne 0) { throw 'D1 Android/Spring instrumentation failed; inspect private diagnostics' }
+    Invoke-TaxidoInstrumentation $Serial $transport 'eu.taxido.mobile.D1DeviceTest' *> (Join-Path $output 'device-connected.log')
     $results = ((Adb @('shell','run-as','eu.taxido.mobile.debug','cat','no_backup/d1-device-results.json')) -join '') | ConvertFrom-Json
     if ($results.status -ne 'PASS' -or !$results.realSpring -or !$results.realMd02Shift -or $results.fakeRouteRequests -ne 2 -or $results.googleRoutes -ne 0) { throw 'Incomplete D1 evidence' }
     $results | ConvertTo-Json | Set-Content (Join-Path $output 'device-results.json')
@@ -60,8 +63,8 @@ try {
     Write-Output 'D1 Android/Spring fake-adapter gate PASS; Google live gate NEOVERENE'
 } finally {
     if ($gpsJob) { Stop-Job $gpsJob; Remove-Job $gpsJob }
-    & adb.exe -s $Serial shell run-as eu.taxido.mobile.debug rm -f no_backup/i22-test-fixture.json *> $null
-    & adb.exe -s $Serial reverse --remove tcp:18130 *> $null
-    & adb.exe -s $Serial reverse --remove tcp:18131 *> $null
+    Adb @('shell','run-as','eu.taxido.mobile.debug','rm','-f','no_backup/i22-test-fixture.json') *> $null
+    Adb @('reverse','--remove','tcp:18130') *> $null
+    Adb @('reverse','--remove','tcp:18131') *> $null
 
 }

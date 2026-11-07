@@ -30,7 +30,7 @@ Stav patrí cieľu Earnings v rámci existujúceho workspace. Vstup, návrat do 
 Izolované overenie aktuálneho APK, V31 a serverového DEMO potvrdenia používa existujúci snapshot runner:
 
 ```powershell
-$env:TAXIDO_GATE_AVD = 'ScandiTrack_API_37'
+$env:TAXIDO_GATE_AVD = 'TAXIDO_API_37'
 python -B mobile/driver-android/scripts/run_integration_gate.py --gate earn02 --serial emulator-5554
 ```
 
@@ -65,6 +65,8 @@ Base URL sa načítava z `local.properties` cez `taxido.debug.baseUrl`; nie je u
 
 Pri URL `http://127.0.0.1:<port>` v emulátore nastav `adb -s <serial> reverse tcp:<port> tcp:<port>`. Pre priamy prístup na hostiteľa môže debug konfigurácia použiť `10.0.2.2` s príslušným portom. Release naďalej vyžaduje HTTPS; nastavenia TLS sa nemenili.
 
+Pri ručnom výbere serialu over `adb -s <serial> emu avd name`. Na TAXIDO testy používaj `TAXIDO_API_37`.
+
 ## Overenie
 
 ```powershell
@@ -83,7 +85,7 @@ Rovnaký opt-in podporuje kompatibilný vstup `python docs/design/run_ds01_devic
 Používajú rovnaký snapshot, BuildConfig/DEX preflight, kontrolu nainštalovaných APK a cleanup ako I21/MD01 nižšie. Vyžadujú samostatný API 37 emulátor zo zadanej AVD šablóny, JDK 21 a Docker Linux engine; runner vlastní jeho jednorazové dáta aj Spring/PostgreSQL fixture. Capture/export zostáva OFF.
 
 ```powershell
-$env:TAXIDO_GATE_AVD = 'ScandiTrack_API_37'
+$env:TAXIDO_GATE_AVD = 'TAXIDO_API_37'
 python -B mobile/driver-android/scripts/run_drv02c_offers_recovery.py --serial emulator-5554 --operation DECLINE
 python -B mobile/driver-android/scripts/run_drv02c_offers_recovery.py --serial emulator-5554 --operation ACCEPT
 python -B mobile/driver-android/scripts/run_drv02c_recovery.py --serial emulator-5554
@@ -110,11 +112,11 @@ Normálny bootstrap sa overí pred Phase B: UID-scoped SIGKILL, zánik PID, nov�
 
 ### I21 a MD01 nad aktuálnym UI
 
-Z koreňa repozitára, s JDK 21, Maven, Python 3, Docker Linux engine a šablónou AVD s API 33+.
+Z koreňa repozitára, s JDK 21, Maven, Python 3, Docker Linux engine a šablónou `TAXIDO_API_37`.
 Port emulátora musí byť voľný. Runner spustí vlastnú inštanciu s jednorazovými dátami:
 
 ```powershell
-$env:TAXIDO_GATE_AVD = 'ScandiTrack_API_37' # Názov lokálnej AVD šablóny.
+$env:TAXIDO_GATE_AVD = 'TAXIDO_API_37' # Názov lokálnej AVD šablóny.
 mobile/driver-android/scripts/Run-DriverDeviceGate.ps1 -Serial emulator-5554
 mobile/driver-android/scripts/Run-PushDeviceGate.ps1 -Serial emulator-5554
 ```

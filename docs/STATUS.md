@@ -185,6 +185,85 @@ Vytvorenie zdokumentovaného `stop-demo` ukončilo runner aj launcher s exit **0
 `DEMO01_SHARED_STACK_STOPPED`: Spring exit 0, kontajner odstránený, loopback porty zatvorené,
 cleanupErrors prázdne. Toto je smoke manuálneho režimu; celý lifecycle bol automaticky vykonaný vyššie.
 
+<a id="local-demo-db-01"></a>
+### TAXIDO-LOCAL-DEMO-DB-01 — perzistentné lokálne demo, 7. 11. 2026
+
+Lokálny checkout `b556706804b5f051df3d169260288ef7f8383267` + WIP LOCAL-DEMO-DB-01.
+[Runbook](demo/README.md#perzistentné-lokálne-demo) vlastní príkazy a lokálne predpoklady.
+
+- Prvý štart aplikoval a validoval Flyway V1–V31 v PostgreSQL 17.11. Existujúce Auth API,
+  lokálny Mailpit, `LocalAdminBootstrap` a autorizované ADMIN use cases pripravili účty a demo konfiguráciu.
+  Hlavný Driver a vozidlo `AUTO05C` sú APPROVED s aktívnym fleetom a priradením.
+- Perzistentný beh `gate-1794010609943491500` overil dva browser testy a dve Android instrumentačné
+  metódy. CASH `93622892-4b2d-4554-960a-12f9a4471ea9` a CARD `bb33f4ba-8240-464b-b632-6fad66b19d9f`
+  skončili COMPLETED / DEMO_SUCCEEDED. Na rovnakom Spring procese a v DB `taxido_demo_local` vznikli
+  dva zárobky a štyri Earnings eventy. Každá jazda mala gross 18,45 EUR a Driver podiel 16,17 EUR.
+- Reštart odhalil nadbytočné bootstrap loginy v existujúcom rate limit okne. Finálna verzia vytvára
+  ADMIN session až pred chýbajúcim zápisom. Pri opakovanom štarte Flyway hlásil aktuálnu V31.
+  Porovnanie počtov a SHA-256 obsahu 15 tabuliek pred STOP a po pripravenom Spring štarte prešlo bez zmeny.
+  Zahrnuté sú účty, credentials, konfigurácia, Bookings, platby a ledger. Docker mal nový `StartedAt`
+  a rovnaké volume `taxido-persistent-demo-data`. Aplikačný Spring PID sa zmenil z `10332` na `40056`.
+- Finálny interaktívny smoke `gate-1794011003350970100` overil buildy, APK preflight a nainštalované
+  hashe, štart prihlasovacej obrazovky Driver APK a HTTPS 200 s lokálnym certifikátom.
+  Automatizované fault controls boli v manuálnom režime nedostupné. STOP skončil s exit 0 a zachoval
+  volume. RESET bez potvrdenia bol odmietnutý. Destruktívny RESET sa nevykonal.
+- Host testy 34/34 PASS. GPS, routing, Matrix aj platobný výsledok sú lokálne syntetické.
+  Screenshoty ostali OFF a živé provider/device/release gates sú mimo tohto overenia.
+- Samostatná regresia disposable DEMO-01 `gate-1794011190288642100` prešla s dvoma browser testami,
+  dvoma Android metódami a markerom `DEMO01_SHARED_STACK_STOPPED`. Po odstránení jej dočasnej DB
+  perzistentný volume znovu poskytol rovnaké odtlačky všetkých 15 tabuliek. Runtime `psql` overil
+  predvolené read-only transakcie a bootstrap rola bola NOLOGIN. Oba stacky sú zastavené.
+
+<a id="taxido-avd-01"></a>
+### TAXIDO-AVD-01 — samostatný Android emulátor, 7. 11. 2026
+
+Lokálny checkout `b556706804b5f051df3d169260288ef7f8383267` + WIP LOCAL-DEMO-DB-01 a AVD-01.
+`TAXIDO_API_37` vznikol cez `avdmanager` s profilom Pixel 10 a existujúcim image API 37 `default/x86_64`.
+Pri štarte runner použije čistý pracovný dátový adresár a overí ADB názov, API aj vlastníctvo procesu.
+Interaktívny beh `gate-1794012132132793300` overil `emulator-5554`, nainštalovaný APK hash, štart
+Driver UI a prihlásenie existujúceho vodiča cez reverse `tcp:18130 → tcp:18160`. Lokálne HTTPS vrátilo 200.
+Opakovaný štart bez nastavenia AVD v prostredí (`gate-1794012588597166600`) vybral ten istý AVD
+a overil prihlásenie druhého existujúceho vodiča cez rovnaký reverse. Odtlačky a počty riadkov
+15 sledovaných tabuliek vrátane účtov, jázd a účtovnej knihy sa pred a po behoch zhodovali.
+STOP zachoval definíciu AVD aj perzistentný volume. Pôvodný formát ADB konzoly na Windows obsahoval
+dvojité CR. Po normalizácii bielych znakov identitná kontrola prešla s povinným presným názvom a API.
+
+Disposable DEMO-01 `gate-1794012335478731200` prešiel s `TAXIDO_API_37`, dvoma browser testami,
+dvoma Android metódami a štandardným cleanupom. Host testy 35/35 vrátane odmietnutia nesprávneho AVD
+pred inštaláciou. Screenshoty OFF. Aktuálne príkazy sú v [runbooku](demo/README.md#perzistentné-lokálne-demo).
+
+<a id="taxido-local-env-fix-01"></a>
+### TAXIDO-LOCAL-ENV-FIX-01 — opravy lokálneho dema, 7. 11. 2026
+
+Checkout `b556706804b5f051df3d169260288ef7f8383267` + lokálny demo WIP a FIX-01.
+Testcontainers overil dokončenie rozpracovaného vozidla, flotily a tarify cez ADMIN API,
+opakovaný provisioning bez duplikátov a odmietnutie konfliktnej tarify. PowerShell kontroly
+overili odmietnutie cudzieho AVD, chybného API, nebezpečných ACL, Docker kontextu a štítkov
+volume aj zlyhanie podmienok STOP. Host testy 35/35.
+
+Interaktívny beh `gate-1794013979938881400` obnovil reláciu Driver bez hesla na rovnakom Android ID.
+Overené boli `TAXIDO_API_37`, ADB reverse, HTTPS 200 a úspešný STOP s ponechaním userdata.
+Disposable beh `gate-1794014215756670400` prešiel s čistým userdata, dvoma webovými a dvoma
+Android testami. Dočasná DB bola odstránená štandardným cleanupom.
+Po všetkých behoch sa zhodovalo 14 z 15 odtlačkov tabuliek vrátane účtov, jázd, platieb a zárobkov.
+Rozdiel v `driver_profile` sprevádzal jeden auditovaný prechod vodiča z OFFLINE na ONLINE počas
+interaktívneho testu. Po reštarte a disposable behu sa odtlačky už nezmenili. Perzistentný volume ostal zachovaný.
+
+<a id="taxido-local-env-fix-02"></a>
+### TAXIDO-LOCAL-ENV-FIX-02 — obnova a kontroly lokálneho dema
+
+Checkout `b556706804b5f051df3d169260288ef7f8383267` s lokálnym demo WIP a FIX-02.
+Dva cielené Testcontainers testy prešli vrátane uzamknutia bootstrap roly a obnovy účtu
+po expirácii kódu a reštarte Springu. PowerShell regresie pokryli výmenu ADB transportu,
+pripnutie Docker kontextu, priamy HTTPS vstup s nebezpečným ACL a zlyhanie zisťovania portu.
+Host testy prešli 36/36 vrátane zlyhania kontroly portu pri cleanupe emulátora.
+
+Perzistentný START/STOP `gate-1794015452861638100` obnovil Driver reláciu na pôvodnom userdata.
+Disposable `gate-1794015729796036900` prešiel s CASH/CARD, dvoma Android metódami a čistým
+cleanupom. Všetkých 15 odtlačkov na pôvodnom volume sa zhodovalo pred a po FIX-02 vrátane
+`driver_profile`. Starší manuálny prechod vodiča zostal zachovaný. Rola
+`taxido_demo_provisioner` má po overení `NOLOGIN`.
+
 ## Nezávislé readiness gates
 
 | Gate | Stav a overený rozsah | Podmienka uzavretia / zodpovednosť |

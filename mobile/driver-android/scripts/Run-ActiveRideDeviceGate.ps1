@@ -12,9 +12,12 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 $fixture = Get-Content -LiteralPath $FixtureFile -Raw | ConvertFrom-Json
 if (!$fixture.email.EndsWith('@example.test') -or !$fixture.otherEmail.EndsWith('@example.test')) { throw 'Synthetic I22 fixture required' }
 if (!(Get-Content -LiteralPath (Join-Path $android 'local.properties') | Where-Object { $_ -eq 'taxido.debug.baseUrl=http://127.0.0.1:18130' })) { throw 'Exact isolated debug origin required' }
+. (Join-Path $PSScriptRoot 'Assert-TaxidoDevice.ps1')
+$transport = Get-TaxidoTransport $Serial
 function Adb {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
-    $result = & adb.exe -s $Serial @Arguments 2>&1
+    Assert-TaxidoTransport $Serial $transport
+    $result = & adb.exe -t $transport @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw "ADB I22 command failed: $($Arguments[0]) $($Arguments[1]) (output redacted)" }
     return $result
 }
@@ -24,7 +27,8 @@ function Transfer {
     $start = [Diagnostics.ProcessStartInfo]::new(); $start.FileName = (Get-Command adb.exe).Source
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
-    foreach ($arg in @('-s', $Serial, 'shell', '-T', 'run-as', 'eu.taxido.mobile.debug', 'sh', '-c', "'cat > no_backup/i22-test-fixture.json'")) { $start.ArgumentList.Add($arg) }
+    foreach ($arg in @('-t', $transport, 'shell', '-T', 'run-as', 'eu.taxido.mobile.debug', 'sh', '-c', "'cat > no_backup/i22-test-fixture.json'")) { $start.ArgumentList.Add($arg) }
+    Assert-TaxidoTransport $Serial $transport
     $process = [Diagnostics.Process]::Start($start)
     $process.StandardInput.Write(($fixture | ConvertTo-Json -Compress)); $process.StandardInput.Close(); $process.WaitForExit()
     if ($process.ExitCode -ne 0) { throw 'Private I22 stdin transfer failed' }; $process.Dispose()
@@ -55,18 +59,13 @@ try {
         Adb @('shell', 'pm', 'clear', 'eu.taxido.mobile.debug') | Out-Null
     }
     Transfer
-    $gpsJob = Start-Job -ArgumentList $Serial -ScriptBlock {
-        param($device)
-        while ($true) { & adb.exe -s $device emu geo fix 17.1235 48.1235 0 10 *> $null; Start-Sleep -Seconds 5 }
+    $gpsJob = Start-Job -ArgumentList (Join-Path $PSScriptRoot 'Assert-TaxidoDevice.ps1'),$Serial,$transport -ScriptBlock {
+        param($guard, $serial, $device)
+        . $guard
+        while ($true) { Assert-TaxidoTransport $serial $device; & adb.exe -t $device emu geo fix 17.1235 48.1235 0 10 *> $null; Start-Sleep -Seconds 5 }
     }
     if ($Phase -ne 'Recover') {
-        & (Join-Path $android 'gradlew.bat') -p $android :app:connectedDebugAndroidTest `
-            '-Pandroid.testInstrumentationRunnerArguments.class=eu.taxido.mobile.I22DeviceSuite' `
-            '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true' *> (Join-Path $output 'device-prepare.log')
-        if ($LASTEXITCODE -ne 0) { throw 'I22 UI/prepare instrumentation failed; diagnostics are sanitized' }
-        $reports = Get-ChildItem (Join-Path $android 'app/build/outputs/androidTest-results/connected') -Recurse -Filter '*.xml'
-        $report = $reports | Select-Object -First 1; [xml]$tests = Get-Content -LiteralPath $report.FullName -Raw
-        if ([int]$tests.testsuites.failures -or [int]$tests.testsuites.errors -or [int]$tests.testsuites.skipped -or [int]$tests.testsuites.tests -ne 7) { throw 'Incomplete I22 prepare suite' }
+        Invoke-TaxidoInstrumentation $Serial $transport 'eu.taxido.mobile.I22DeviceSuite' 7 *> (Join-Path $output 'device-prepare.log')
         @{status='PASS';tests=7;failures=0;errors=0;skipped=0} | ConvertTo-Json | Set-Content (Join-Path $output 'prepare-results.json')
     }
     if ($Phase -ne 'Prepare') {
@@ -98,7 +97,6 @@ try {
         @{status='PASS';tests=1;failures=0;errors=0;skipped=0} | ConvertTo-Json | Set-Content (Join-Path $output 'recovery-results.json')
     }
     $log = (Adb @('logcat', '-d')) -join "`n"
-    foreach ($file in Get-ChildItem (Join-Path $android 'app/build/outputs/androidTest-results/connected') -Recurse -Filter 'logcat-*.txt') { $log += [IO.File]::ReadAllText($file.FullName) }
     if ($log.Contains($fixture.password) -or $log.Contains($fixture.controlKey) -or
         $log -match '"(accessToken|refreshToken)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|Synthetic I22[AB]|\+42190000002[12]|(?<![\d.])(48\.1234|48\.1235|17\.1234|17\.1235)\d*') {
         throw 'I22 credentials/customer/GPS log gate failed (content redacted)'

@@ -1,6 +1,7 @@
 param([string]$Serial = 'emulator-5554', [switch]$Headed)
 $ErrorActionPreference = 'Stop'
 if ($Serial -notmatch '^emulator-[0-9]+$') { throw 'D1-TECH accepts only an isolated emulator serial' }
+if ((& adb -s $Serial emu avd name | Select-Object -First 1) -cne 'TAXIDO_API_37') { throw 'Boot the dedicated TAXIDO_API_37 emulator first.' }
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $output = Join-Path $repo '.cache/d1'
 New-Item -ItemType Directory -Force $output | Out-Null

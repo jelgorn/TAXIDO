@@ -140,6 +140,7 @@ class GateHost:
         self.resource_app_id = False; self.swap_apk = False; self.swap_before_install = False
         self.bad_installed_hash = False; self.terminated = False; self.killed = False
         self.occupied_serial = False; self.preexisting_package = None; self.lose_ownership = False
+        self.avd_name = 'TAXIDO_API_37'
         self.fail_uninstall = None
         self.build_root = self.android / 'app/build'
         self.emulator = EmulatorProcess(); self.avd_data = None
@@ -211,6 +212,7 @@ class GateHost:
             if a[1:]==['devices']: out=b'emulator-5554\tdevice\n' if self.occupied_serial else b''
             elif '/proc/sys/kernel/random/boot_id' in a:
                 out=b'wrong' if self.lose_ownership and self.installs else b'00000000-0000-0000-0000-000000000001'
+            elif a[-3:]==['emu','avd','name']: out=(self.avd_name+'\r\r\nOK\r\n').encode()
             elif 'ro.kernel.qemu' in a: out=b'1\n'
             elif 'sys.boot_completed' in a: out=b'1\n'
             elif 'ro.build.version.sdk' in a: out=b'37\n'
@@ -281,7 +283,7 @@ class GateHost:
             def wait(self, delay): self.host.clock += delay; return self.stopped
         (self.android/'local.properties').write_text(self.props,encoding='utf-8')
         with patch.object(gate,'ROOT',self.root),patch.object(gate,'ANDROID',self.android), \
-             patch.dict(os.environ, {'ANDROID_HOME': str(self.sdk), 'TAXIDO_GATE_AVD': 'host-test-avd'}), \
+             patch.dict(os.environ, {'ANDROID_HOME': str(self.sdk), 'TAXIDO_GATE_AVD': 'TAXIDO_API_37'}), \
              patch.object(gate.subprocess,'run',self.run),patch.object(gate.subprocess,'Popen',self.popen), \
              patch.object(gate.urllib.request,'urlopen',self.urlopen), \
              patch.object(gate.socket,'socket',NoSocket),patch.object(gate.threading,'Thread',NoThread),patch.object(gate.threading,'Event',lambda: ClockEvent(self)), \
@@ -547,6 +549,20 @@ class SecureGateRegressionTest(unittest.TestCase):
         self.assertEqual('UNVERIFIED', result['quarantine'][gate.APP])
         self.assertEqual('ABSENT', result['quarantine'][gate.APP + '.test'])
 
+    def test_console_port_inspection_error_blocks_cleanup_success(self):
+        h = self.host()
+        original_run = h.run
+
+        def fail_after_emulator_stops(argv, **kwargs):
+            if argv[0] == 'powershell.exe' and h.emulator.returncode is not None:
+                self.assertIn('Get-NetTCPConnection -ErrorAction Stop', argv[-1])
+                return subprocess.CompletedProcess(argv, 1, b'', b'Port inspection failed')
+            return original_run(argv, **kwargs)
+
+        h.run = fail_after_emulator_stops
+        self.assertEqual(1, h.execute(cli=True))
+        self.assertIn('Private workspace cleanup failed: RuntimeError', h.result()['cleanupErrors'])
+
     def test_unowned_or_preexisting_device_is_never_uninstalled(self):
         for fault in ({'occupied_serial': True}, {'preexisting_package': gate.APP}, {'lose_ownership': True}):
             with self.subTest(fault=fault):
@@ -559,6 +575,13 @@ class SecureGateRegressionTest(unittest.TestCase):
         with patch.dict(os.environ, {'ADB_SERVER_SOCKET': 'tcp:untrusted.invalid:5037'}):
             self.assertEqual(1, h.execute(cli=True))
         self.assertFalse(any(command[0] == 'adb' for command in h.commands))
+
+    def test_wrong_avd_identity_prevents_apk_install(self):
+        h = self.host(avd_name='OtherProject_API_37')
+        self.assertEqual(1, h.execute(cli=True))
+        self.assertFalse(h.installs)
+        self.assertFalse(h.instrumented)
+        self.assertEqual('emulator-preflight', h.result()['errors'][0]['phase'])
 
     def test_unreadable_installed_identity_quarantines_both_packages(self):
         h = self.host()

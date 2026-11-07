@@ -12,9 +12,12 @@ if (!$fixture.email.EndsWith('@example.test') -or !$fixture.otherEmail.EndsWith(
 if (!(Get-Content -LiteralPath (Join-Path $android 'local.properties') | Where-Object { $_ -eq 'taxido.debug.baseUrl=http://127.0.0.1:18130' })) {
     throw 'Device gate requires the documented exact isolated debug URL'
 }
+. (Join-Path $PSScriptRoot 'Assert-TaxidoDevice.ps1')
+$transport = Get-TaxidoTransport $Serial
 function Adb {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
-    $result = & adb.exe -s $Serial @Arguments 2>&1
+    Assert-TaxidoTransport $Serial $transport
+    $result = & adb.exe -t $transport @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw "ADB device gate command failed: $($Arguments[0]) (output redacted)" }
     return $result
 }
@@ -29,7 +32,7 @@ function Wait-Screen([string]$Expected) {
     throw 'Expected device screen did not appear (content redacted)'
 }
 function Restart-App {
-    $previous = (& adb.exe -s $Serial shell pidof eu.taxido.mobile.debug) -join ''
+    $previous = (& adb.exe -t $transport shell pidof eu.taxido.mobile.debug) -join ''
     Adb @('shell', 'am', 'force-stop', 'eu.taxido.mobile.debug') | Out-Null
     Adb @('shell', 'am', 'start', '-W', '-n', 'eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity') | Out-Null
     $next = (Adb @('shell', 'pidof', 'eu.taxido.mobile.debug')) -join ''
@@ -48,6 +51,7 @@ $gradle = Join-Path $android 'gradlew.bat'
 & $gradle -p $android :app:assembleDebug :app:assembleDebugAndroidTest --write-locks *> (Join-Path $output 'device-gate-assemble.log')
 if ($LASTEXITCODE -ne 0) { throw 'Device APK assembly failed' }
 Adb @('install', '-r', (Join-Path $android 'app/build/outputs/apk/debug/app-debug.apk')) | Out-Null
+Adb @('install', '-r', (Join-Path $android 'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')) | Out-Null
 Adb @('shell', 'pm', 'clear', 'eu.taxido.mobile.debug') | Out-Null
 Adb @('shell', 'run-as', 'eu.taxido.mobile.debug', 'mkdir', '-p', 'no_backup') | Out-Null
 # adbd logs shell arguments: feed the synthetic secret through stdin instead.
@@ -58,18 +62,15 @@ $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
 $start.RedirectStandardError = $true
-foreach ($arg in @('-s', $Serial, 'shell', '-T', 'run-as', 'eu.taxido.mobile.debug', 'sh', '-c', "'cat > no_backup/i20-test-fixture.json'")) { $start.ArgumentList.Add($arg) }
+foreach ($arg in @('-t', $transport, 'shell', '-T', 'run-as', 'eu.taxido.mobile.debug', 'sh', '-c', "'cat > no_backup/i20-test-fixture.json'")) { $start.ArgumentList.Add($arg) }
+Assert-TaxidoTransport $Serial $transport
 $process = [Diagnostics.Process]::Start($start)
 $process.StandardInput.Write(($fixture | ConvertTo-Json -Compress))
 $process.StandardInput.Close()
 $process.WaitForExit()
 if ($process.ExitCode -ne 0) { throw 'Private synthetic fixture transfer failed' }
 $process.Dispose()
-& $gradle -p $android :app:connectedDebugAndroidTest `
-    '-Pandroid.testInstrumentationRunnerArguments.class=eu.taxido.mobile.I20DeviceSuite' `
-    '-Pandroid.testInstrumentationRunnerArguments.prepareDeath=yes' `
-    '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true' --write-locks *> (Join-Path $output 'device-gate-gradle.log')
-if ($LASTEXITCODE -ne 0) { throw 'Connected instrumentation failed; inspect local device-gate-gradle.log' }
+Invoke-TaxidoInstrumentation $Serial $transport 'eu.taxido.mobile.I20DeviceSuite' 0 @('-e','prepareDeath','yes') *> (Join-Path $output 'device-gate-gradle.log')
 # prepareProcessDeath leaves a genuine server-issued credential in the application's Keystore store.
 $before = (Adb @('shell', 'run-as', 'eu.taxido.mobile.debug', 'sha256sum', 'no_backup/refresh.v1')) -join ''
 Restart-App

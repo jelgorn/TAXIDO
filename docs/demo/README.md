@@ -5,10 +5,86 @@
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | Maintainer repozitára |
-| scope | Izolovaný lokálny DEMO-01 a pôvodný samostatný API runner; bez staging/live aktivácie |
-| sources | [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md#demo01) |
+| scope | Perzistentné lokálne demo, disposable DEMO-01 a pôvodný samostatný API runner |
+| sources | [Perzistentný launcher](../../backend/demo/Run-LocalDemo.ps1), [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md#local-demo-db-01) |
 | checked_at | 2026-11-07 |
-| checked_ref | 70472235a79f697e645e1405962f8e64b75b093f + WIP EARN-01/EARN-02/DEMO-01; digest v STATUS |
+| checked_ref | b556706804b5f051df3d169260288ef7f8383267 + WIP LOCAL-DEMO-DB-01 |
+
+## Perzistentné lokálne demo
+
+TAXIDO-LOCAL-DEMO-DB-01 používa samostatný Compose projekt `taxido-persistent-demo`, PostgreSQL
+17.11 na `127.0.0.1:55433`, databázu `taxido_demo_local` a volume `taxido-persistent-demo-data`.
+Spring, Next, lokálny HTTPS proxy a Driver APK používajú rovnaké porty ako DEMO-01 nižšie.
+Spúšťajte vždy iba jeden z týchto režimov. Predpoklady Java, Docker, Node, nginx a AVD sú spoločné.
+Perzistentný režim potrebuje aj voľné loopback porty 55433, 11026 a 18026.
+Pri prvom START sa v súkromnom adresári uloží Docker kontext, jeho lokálny endpoint a identita
+enginu. STOP používa uložený kontext aj po zmene predvoleného kontextu. Pri zmene identity
+uloženého enginu launcher skončí chybou.
+
+Oba režimy používajú výhradne `TAXIDO_API_37`, profil Pixel 10 a image API 37 `default/x86_64`.
+Ak šablóna chýba a image je nainštalovaný, vytvorte ju raz:
+
+```powershell
+'no' | & "$env:ANDROID_HOME/cmdline-tools/latest/bin/avdmanager.bat" create avd `
+  -n TAXIDO_API_37 -k 'system-images;android-37.0;default;x86_64' -d pixel_10
+```
+
+Runner pred inštaláciou APK overuje názov cez ADB aj API 37. Interaktívne perzistentné Local Demo
+zachováva userdata, nastavenia a Keystore v chránenom `C:/Temp/taxido-persistent-demo/android-TAXIDO_API_37`.
+Prihlásenie sa obnovuje podľa bežných pravidiel platnosti relácie. Automatizované overenie aj disposable
+DEMO-01 používajú čisté userdata pre každý beh. STOP zachováva perzistentné userdata aj definíciu AVD.
+
+Prvý štart z koreňa repozitára v samostatnom PowerShell 7 termináli:
+
+```powershell
+$env:TAXIDO_GATE_AVD = 'TAXIDO_API_37'
+./backend/demo/Run-LocalDemo.ps1 -Action Start -CommissionRate '0.12345678' `
+  -Node '<cesta k Node 24 node.exe>' -Nginx '<cesta k nginx.exe>'
+```
+
+Príklad sadzby je výslovne syntetická politika `DEMO01_SYNTHETIC` v tejto DB. Po prvom štarte
+ju launcher číta z chráneného konfiguračného súboru. Pri ďalšom štarte môžete `-CommissionRate` vynechať.
+Otvorte `https://127.0.0.1:8443` a prihláste sa v zobrazenom Driver emulátore. Pre lokálnu TLS
+výnimku použite `cert.pem` z vypísaného adresára behu podľa postupu DEMO-01 nižšie.
+
+| Účet | Syntetický login |
+|---|---|
+| Customer | `one@next-auth.example.test` |
+| Driver s vozidlom | `driver@next-auth.example.test` |
+| Druhý schválený Driver bez priradeného vozidla | `driver-two@next-auth.example.test` |
+| ADMIN | `pricing-admin@next-auth.example.test` |
+
+Spoločné lokálne heslo nájdete v `C:/Temp/taxido-persistent-demo/accounts.json` v poli `password`.
+Databázové credentials sú v `database.env` v rovnakom ACL chránenom adresári mimo repozitára.
+Spring aplikuje a overí Flyway V1–V31. Prvý štart registruje účty cez Auth API, overí ich cez lokálny
+Mailpit a použije `LocalAdminBootstrap` pre prvého ADMINa. Driver, vozidlo, fleet, priradenie a tarify
+vznikajú cez existujúce autorizované use cases. Ďalší štart použije existujúce záznamy a rovnaké účty.
+Jazdu a explicitné DEMO zúčtovanie vykonajte podľa postupu nižšie. GPS, routing a Matrix sú syntetické.
+Prihlásenie používa štandardné identity limity. Existujúci účet sa pri štarte znovu neprihlasuje.
+Adresár behu obsahuje chránené logy a pracovnú kópiu webu. Časový limit interaktívneho runnera je 110 minút.
+
+Z druhého terminálu počas manuálneho behu:
+
+```powershell
+./backend/demo/Run-LocalDemo.ps1 -Action Inspect
+./backend/demo/Run-LocalDemo.ps1 -Action Stop
+```
+
+`Inspect` otvorí `psql` s runtime rolou a predvolenými read-only transakciami. Príklady dotazov
+sú `SELECT id,status,payment_method FROM taxido.booking;` a
+`SELECT booking_id,driver_earning,currency FROM taxido.driver_earning;`. Ukončite `\q`.
+STOP ukončí aplikácie a zastaví Compose. Dáta ostávajú na named volume.
+
+RESET vykonajte iba po zastavení. Odstráni celú históriu tohto lokálneho demo volume a ponechá
+chránené konfiguračné súbory. Na nasledujúcom štarte vznikne prázdna DB a nové demo záznamy.
+
+```powershell
+./backend/demo/Run-LocalDemo.ps1 -Action Reset -ResetConfirmation 'DELETE taxido-persistent-demo-data'
+```
+
+`-VerifyFullJourney` je voliteľná automatizovaná kontrola pre nepoužitú perzistentnú DB.
+Používa existujúce CASH a CARD browser/APK scenáre a zanechá vytvorené jazdy na volume.
+Pri bežnom štarte používajte príkaz bez tohto prepínača.
 
 ## DEMO-01: Customer Web a Driver APK v jednom prostredí
 
@@ -19,8 +95,8 @@ nginx na `https://127.0.0.1:8443` smeruje do Nextu na porte 3002. Driver debug A
 Spring 18160. `localhost` emulátora je odlišný od hostiteľského localhostu. Docker port DB
 je dostupný iba z hostiteľského loopbacku a APK sa k nemu nepripája.
 
-Potrebujete Windows PowerShell 7, JDK 21, Docker s Linux kontajnermi, Python 3, ADB a existujúci
-izolovaný AVD template API 33+. Reprodukcia používa `ScandiTrack_API_37`. Ďalej potrebujete
+Potrebujete Windows PowerShell 7, JDK 21, Docker s Linux kontajnermi, Python 3, ADB a existujúcu
+šablónu `TAXIDO_API_37`. Ďalej potrebujete
 Node 24.15+ (<25), nainštalované závislosti z web lockfile, nginx, OpenSSL a Chrome pre automatický
 beh. Nastavte `ANDROID_HOME`, ak SDK nepoužíva existujúcu lokálnu cestu runnera.
 V Driver `local.properties` nastavte `taxido.debug.baseUrl=http://127.0.0.1:18130`.
@@ -30,7 +106,7 @@ Testované APK nesmie obsahovať aktívne Navigation/Firebase konfigurácie. Nec
 Z koreňa repozitára spustite v samostatnom termináli:
 
 ```powershell
-$env:TAXIDO_GATE_AVD = 'ScandiTrack_API_37'
+$env:TAXIDO_GATE_AVD = 'TAXIDO_API_37'
 $demoDirectory = 'C:/Temp/taxido-demo01-manual-1' # nový ASCII adresár mimo repozitára
 ./ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullDemo -Interactive `
   -CommissionRate '0.12345678' -PrivateDirectory $demoDirectory `

@@ -1,0 +1,29 @@
+name: taxido-persistent-demo
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_DB: taxido_demo_local
+      POSTGRES_USER: taxido_bootstrap
+      POSTGRES_PASSWORD: ${TAXIDO_DEMO_ADMIN_PASSWORD:?Use the local demo launcher}
+      TAXIDO_DB_APP_PASSWORD: ${TAXIDO_DEMO_APP_PASSWORD:?Use the local demo launcher}
+      TAXIDO_DB_MIGRATION_PASSWORD: ${TAXIDO_DEMO_MIGRATION_PASSWORD:?Use the local demo launcher}
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - demo-data:/var/lib/postgresql/data
+      - ./docker/postgres/00-bootstrap.sh:/docker-entrypoint-initdb.d/00-bootstrap.sh:ro
+      - ./docker/postgres/bootstrap.sql:/opt/taxido/bootstrap.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U taxido_bootstrap -d taxido_demo_local"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    ports:
+      - "127.0.0.1:11026:1025"
+      - "127.0.0.1:18026:8025"
+volumes:
+  demo-data:
+    name: taxido-persistent-demo-data

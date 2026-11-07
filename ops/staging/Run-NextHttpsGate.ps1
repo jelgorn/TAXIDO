@@ -8,6 +8,7 @@ param(
     [switch]$AutomaticRide,
     [switch]$FullDemo,
     [switch]$Interactive,
+    [string]$PersistentDirectory,
     [string]$CommissionRate,
     [string]$Serial = 'emulator-5554',
     [Parameter(Mandatory)][string]$PrivateDirectory,
@@ -16,6 +17,20 @@ param(
     [string]$OpenSsl = 'C:\Program Files\Git\usr\bin\openssl.exe'
 )
 $ErrorActionPreference = 'Stop'
+if ($PersistentDirectory -and (!$FullDemo -or $env:TAXIDO_PERSISTENT_DEMO -ne 'confirm-persistent-local-demo')) {
+    throw 'Start the persistent database through Run-LocalDemo.ps1.'
+}
+. (Join-Path $PSScriptRoot '../../backend/demo/DemoHostGuards.ps1')
+if ($PersistentDirectory) {
+    . (Join-Path $PSScriptRoot '../../backend/demo/Assert-DemoPrivatePath.ps1')
+    $PersistentDirectory = [IO.Path]::GetFullPath($PersistentDirectory)
+    if (!$env:TAXIDO_LOCAL_DEMO_PRIVATE -or $PersistentDirectory -ine [IO.Path]::GetFullPath($env:TAXIDO_LOCAL_DEMO_PRIVATE)) {
+        throw 'Persistent directory does not match the Java fixture directory.'
+    }
+    Assert-DemoPrivatePath $PersistentDirectory
+    foreach ($file in 'database.env','accounts.json') { Assert-DemoPrivatePath (Join-Path $PersistentDirectory $file) }
+    $persistentDocker = Get-DemoDockerArguments $PersistentDirectory
+}
 if ($Interactive -and !$FullDemo) { throw '-Interactive requires -FullDemo.' }
 if ($FullDemo) {
     if ($CommissionRate -notmatch '^(0(\.[0-9]{1,8})?|1(\.0{1,8})?)$') {
@@ -37,7 +52,7 @@ if ($privatePath.StartsWith($repo, [StringComparison]::OrdinalIgnoreCase) -or $p
 foreach ($binary in @($Node, $Nginx, $OpenSsl)) { if (!(Test-Path -LiteralPath $binary)) { throw 'Required local binary missing.' } }
 if ((& $Node --version) -notmatch '^v24\.(1[5-9]|[2-9][0-9])\.') { throw 'Use Node 24.15+ (<25).' }
 foreach ($port in @(3001,3002,8088,8443,18160,18161)) {
-    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { throw "Stop existing process on port $port first; never share a dev/build tree." }
+    if (Get-DemoListeningPort $port) { throw "Stop existing process on port $port first; never share a dev/build tree." }
 }
 New-Item -ItemType Directory -Path $privatePath | Out-Null
 $taskUser = $env:USERDOMAIN + '\' + $env:USERNAME
@@ -51,10 +66,10 @@ $web = Join-Path $repo 'web'
 $backend = Join-Path $repo 'backend'
 $saved = @{}
 $keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES','TAXIDO_NEXT_BOOKING_LIFECYCLE','TAXIDO_NEXT_DEMO_PAYMENTS','TAXIDO_WEB_PREVIEW')
-$keys += 'TAXIDO_NEXT_AUTOMATIC_RIDE'
+$keys += @('TAXIDO_NEXT_AUTOMATIC_RIDE', 'TAXIDO_GATE_AVD')
 $keys += @('TAXIDO_NEXT_FULL_DEMO', 'TAXIDO_NEXT_DEMO_RATE')
 foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
-$spring = $null; $next = $null; $nginxStarted = $false
+$spring = $null; $next = $null; $nginxProcess = $null
 $sharedIdentity = $null
 function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
     for ($attempt=0; $attempt -lt 180; $attempt++) {
@@ -65,6 +80,7 @@ function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
     throw 'Timed out waiting for isolated fixture.'
 }
 try {
+    if ($FullDemo) { $env:TAXIDO_GATE_AVD = 'TAXIDO_API_37' }
     $env:TAXIDO_WEB_PREVIEW = 'false'
     $env:TAXIDO_NEXT_AUTOMATIC_RIDE = if ($AutomaticRide) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_FULL_DEMO = if ($FullDemo) { if ($Interactive) { 'interactive' } else { 'yes' } } else { $null }
@@ -81,10 +97,12 @@ try {
         & .\mvnw.cmd -q -DskipTests test-compile dependency:build-classpath '-Dmdep.outputFile=target/next-auth-classpath.txt' *> (Join-Path $privatePath 'compile.log')
         if ($LASTEXITCODE) { throw 'Test fixture compilation failed.' }
         $classpath = 'target/test-classes;target/classes;' + (Get-Content target/next-auth-classpath.txt -Raw).Trim()
-        $spring = Start-Process java -ArgumentList @("-Djdk.net.unixdomain.tmpdir=$privatePath", '-cp', "`"$classpath`"", 'eu.taxido.backend.NextAuthBrowserFixture') -WorkingDirectory $backend -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $privatePath 'spring.log') -RedirectStandardError (Join-Path $privatePath 'spring-error.log')
+        $entry = if ($PersistentDirectory) { 'eu.taxido.backend.PersistentLocalDemo' } else { 'eu.taxido.backend.NextAuthBrowserFixture' }
+        $spring = Start-Process java -ArgumentList @("-Djdk.net.unixdomain.tmpdir=$privatePath", '-cp', "`"$classpath`"", $entry) -WorkingDirectory $backend -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $privatePath 'spring.log') -RedirectStandardError (Join-Path $privatePath 'spring-error.log')
     } finally { Pop-Location }
     Wait-Ready { Test-Path $ready } $spring
     if ($FullDemo) {
+        if ($PersistentDirectory) { Assert-DemoPrivatePath $privatePath; Assert-DemoPrivatePath $ready }
         $fixture = Get-Content -LiteralPath $ready -Raw | ConvertFrom-Json
         $sharedIdentity = Invoke-RestMethod -Uri 'http://127.0.0.1:18161/demo01/identity' -Method Post -Headers @{'X-Fixture-Key'=$fixture.controlKey}
         if ($sharedIdentity.springPid -ne $spring.Id -or $sharedIdentity.migration -ne 31) { throw 'Unexpected shared Spring identity or Flyway version.' }
@@ -112,7 +130,7 @@ try {
         }
         $next = Start-Process $Node -ArgumentList @('node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3002') -WorkingDirectory $web -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $privatePath 'next.log') -RedirectStandardError (Join-Path $privatePath 'next-error.log')
     } finally { Pop-Location }
-    Wait-Ready { Get-NetTCPConnection -LocalPort 3002 -State Listen -ErrorAction SilentlyContinue } $next
+    Wait-Ready { Get-DemoListeningPort 3002 } $next
     $edge = Get-Content (Join-Path $PSScriptRoot 'nginx-next.conf.example') -Raw
     $edge = $edge.Replace('staging.invalid','127.0.0.1').Replace('https://127.0.0.1','https://127.0.0.1:8443')
     $edge = $edge.Replace('listen 80 default_server','listen 127.0.0.1:8088 default_server').Replace('listen 443 ssl default_server','listen 127.0.0.1:8443 ssl default_server')
@@ -121,16 +139,18 @@ try {
     [IO.File]::WriteAllText((Join-Path $privatePath 'nginx.conf'), "pid nginx.pid;`nerror_log logs/startup.log emerg;`nevents {}`nhttp {`n$edge`n}")
     & $Nginx -p $prefix -c nginx.conf -t
     if ($LASTEXITCODE) { throw 'nginx syntax validation failed.' }
-    Start-Process $Nginx -ArgumentList @('-p',$prefix,'-c','nginx.conf') -WorkingDirectory $privatePath -WindowStyle Hidden | Out-Null
-    $nginxStarted=$true
+    $nginxProcess = Start-Process $Nginx -ArgumentList @('-p',$prefix,'-c','nginx.conf') -WorkingDirectory $privatePath -WindowStyle Hidden -PassThru
     for ($attempt=0; $attempt -lt 20; $attempt++) {
-        if (Get-NetTCPConnection -LocalPort 8443 -State Listen -ErrorAction SilentlyContinue) { break }
+        if (Get-DemoListeningPort 8443) { break }
         Start-Sleep -Seconds 1
     }
     if ($FullDemo) {
         $deviceArgs = @('-B', (Join-Path $repo 'mobile/driver-android/scripts/run_integration_gate.py'), '--gate', 'demo01',
                         '--serial', $Serial, '--fixture-file', $ready, '--demo-node', $Node, '--demo-web', $web)
         if ($Interactive) { $deviceArgs += '--interactive' }
+        if ($Interactive -and $PersistentDirectory) {
+            $deviceArgs += @('--persistent-userdata',(Join-Path $PersistentDirectory 'android-TAXIDO_API_37'))
+        }
         & python @deviceArgs
         if ($LASTEXITCODE) { throw 'Shared browser/Driver demo failed.' }
     } else {
@@ -147,26 +167,33 @@ try {
       Write-Output "$marker (self-signed test cert; public PKI not verified)"
     }
 } finally {
-    if ($nginxStarted) { & $Nginx -p $prefix -c nginx.conf -s quit }
+    if ($nginxProcess) { & $Nginx -p $prefix -c nginx.conf -s quit }
     if (Test-Path $ready) {
-        $fixture = Get-Content $ready -Raw | ConvertFrom-Json
-        try { Invoke-RestMethod -Uri ($fixture.control+'/stop') -Method Post -Headers @{'X-Fixture-Key'=$fixture.controlKey} | Out-Null } catch { Write-Warning 'Graceful Spring stop failed; terminating only this runner process.' }
+        try {
+            if ($PersistentDirectory) { Assert-DemoPrivatePath $privatePath; Assert-DemoPrivatePath $ready }
+            $fixture = Get-Content -LiteralPath $ready -Raw | ConvertFrom-Json
+            Invoke-RestMethod -Uri ($fixture.control+'/stop') -Method Post -Headers @{'X-Fixture-Key'=$fixture.controlKey} | Out-Null } catch { Write-Warning 'Graceful Spring stop failed; terminating only this runner process.' }
     }
-    if ($spring -and !$spring.HasExited -and !$spring.WaitForExit(30000)) { Stop-Process -Id $spring.Id }
-    if ($next -and !$next.HasExited) { Stop-Process -Id $next.Id }
+    if ($spring -and !$spring.HasExited -and !$spring.WaitForExit(30000)) { $spring.Kill(); $spring.WaitForExit() }
+    if ($next -and !$next.HasExited) { $next.Kill(); $next.WaitForExit() }
     foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
     # Certificates, logs and failure artifacts remain ACL-protected for review; never stage them.
 }
 if ($FullDemo) {
-    $remaining = & docker ps -aq --filter "id=$($sharedIdentity.postgresContainer)"
-    if ($LASTEXITCODE -ne 0 -or $remaining -or $spring.ExitCode -ne 0 -or (Test-Path -LiteralPath $ready)) {
+    $dbFilter = if ($PersistentDirectory) { 'name=^/taxido-persistent-demo-postgres-1$' } else { "id=$($sharedIdentity.postgresContainer)" }
+    $remaining = & docker @persistentDocker ps -aq --filter $dbFilter
+    $expectedDatabaseState = if ($PersistentDirectory) { [bool]$remaining } else { !$remaining }
+    if ($LASTEXITCODE -ne 0 -or !$expectedDatabaseState -or $spring.ExitCode -ne 0 -or (Test-Path -LiteralPath $ready)) {
         throw 'Shared Spring/PostgreSQL fixture cleanup was not verified.'
     }
+    if ($nginxProcess -and !$nginxProcess.WaitForExit(15000)) { throw 'Owned nginx process did not stop.' }
     foreach ($port in @(3002,8088,8443,18160,18161)) {
-        for ($attempt=0; $attempt -lt 15 -and (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue); $attempt++) {
+        for ($attempt=0; $attempt -lt 15 -and (Get-DemoListeningPort $port); $attempt++) {
             Start-Sleep -Seconds 1
         }
-        if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { throw "Loopback port $port is still listening." }
+        if (Get-DemoListeningPort $port) { throw "Loopback port $port is still listening." }
     }
-    Write-Output 'DEMO01_SHARED_STACK_STOPPED (Spring exit 0, PostgreSQL removed, loopback listeners stopped)'
+    if (!$PersistentDirectory) {
+        Write-Output 'DEMO01_SHARED_STACK_STOPPED (Spring exit 0, PostgreSQL removed, loopback listeners stopped)'
+    }
 }
