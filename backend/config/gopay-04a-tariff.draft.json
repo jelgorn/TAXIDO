@@ -1,0 +1,13 @@
+{
+  "versionNumber": 2026111501,
+  "regionCode": "BRATISLAVA",
+  "serviceType": "TAXI",
+  "vehicleCategory": "ECONOMY",
+  "currency": "EUR",
+  "perKmNet": 1.00,
+  "outsidePerKmNet": 1.00,
+  "minimumNet": 2.00,
+  "vatPercent": 0.00,
+  "validFrom": "2026-11-15T00:00:00Z",
+  "validUntil": "2026-11-16T00:00:00Z"
+}

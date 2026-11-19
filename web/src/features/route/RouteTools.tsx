@@ -46,5 +46,5 @@ function PointTools({ draft, dispatch, runtime, field }: Props & { field: RouteF
   </div>;
 }
 export function RouteTools(props: Props) {
-  return <div className="route-tools"><PointTools {...props} field="pickup" /><PointTools {...props} field="dest" /></div>;
+  return <details className="route-advanced"><summary>Ďalšie možnosti</summary><div className="route-tools"><PointTools {...props} field="pickup" /><PointTools {...props} field="dest" /></div></details>;
 }

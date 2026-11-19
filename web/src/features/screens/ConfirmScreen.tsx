@@ -12,7 +12,7 @@ function BackendConfirm() {
   const intent = checkoutState.intent;
   if (!intent?.accountId || authSession.status !== "authenticated" || !authSession.identity?.roles.includes("CUSTOMER")
     || intent.accountId !== authSession.identity.accountId || intent.generation !== authSession.generation || intent.revision !== routeDraft.revision)
-    return <section className="panel"><h2>Výber jazdy nie je platný</h2><p>Začnite výberom trasy a kategórie. Platná CUSTOMER session a nová serverová ponuka sú potrebné na odsúhlasenie ceny.</p><button className="btn" onClick={() => go("ride")}>Vybrať trasu</button></section>;
+    return <section className="panel"><h1>Výber jazdy nie je platný</h1><p>Vyberte trasu a kategóriu jazdy znova.</p><button className="btn" onClick={() => go("ride")}>Vybrať trasu</button></section>;
   return <QuoteCheckout pickup={pickup} dest={dest} state={checkoutState} onCalculate={() => void checkout.calculate()}
     onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
     onBook={method => { const q = checkout.snapshot().quote; if (q) void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); },method); }}

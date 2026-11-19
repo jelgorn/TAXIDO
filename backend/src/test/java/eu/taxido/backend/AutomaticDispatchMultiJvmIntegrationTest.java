@@ -42,7 +42,7 @@ class AutomaticDispatchMultiJvmIntegrationTest {
         }
     }
     @Test void hardProcessCrashAfterOfferCommitRecoversOriginalActiveOffer() throws Exception {
-        try(var f=new Ad03TestEnvironment(false,"--taxido.dispatch.automatic.response-window=PT30S")) {
+        try(var f=new Ad03TestEnvironment(false)) {
             UUID id=f.booking(),original;
             try(var peer=new Ad03Peer(f.env)) {
                 peer.invoke(Map.of("operation","CRASH_AFTER_COMMIT","bookingId",id));assertThat(peer.process.isAlive()).isFalse();

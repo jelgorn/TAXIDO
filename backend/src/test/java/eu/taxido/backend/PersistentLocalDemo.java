@@ -50,8 +50,8 @@ public final class PersistentLocalDemo {
         secrets.putAll(saved);
         var migrations=Flyway.configure().dataSource(JDBC,"taxido_migration",secrets.get("TAXIDO_DEMO_MIGRATION_PASSWORD"))
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        migrations.migrate(); migrations.validate();
-        require(migrations.info().current().getVersion().toString().equals("31"),"Expected Flyway V31");
+        require(migrations.info().current()!=null && migrations.info().current().getVersion().toString().equals("35"),"PostGIS V35 required: separately approve backup/restore and migration first; this harness never upgrades a persistent DB");
+        migrations.validate();
         reads=new JdbcTemplate(new DriverManagerDataSource(JDBC,"taxido_app",secrets.get("TAXIDO_DEMO_APP_PASSWORD")));
     }
 
@@ -252,9 +252,9 @@ public final class PersistentLocalDemo {
                     "--spring.mail.properties.mail.smtp.ssl.enable=false","--spring.mail.properties.mail.smtp.starttls.enable=false",
                     "--taxido.identity.verification.hmac-secret="+demo.secrets.get("hmacSecret"),
                     "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1","--taxido.pricing.public.client-requests-per-minute=10",
-                    "--taxido.payments.demo.enabled=true","--taxido.earnings.demo.enabled=true",
+                    "--taxido.earnings.demo.enabled=false",
                     "--taxido.earnings.demo.policy-version=DEMO01_SYNTHETIC","--taxido.earnings.demo.commission-rate="+demo.secrets.get("commissionRate"),
-                    "--taxido.dispatch.offers.enabled=true","--taxido.dispatch.offers.worker-enabled=true","--taxido.dispatch.offers.ttl=PT2M",
+                    "--taxido.dispatch.offers.enabled=true","--taxido.dispatch.offers.worker-enabled=true",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.worker-enabled=true","--taxido.bookings.search.timeout=PT10M",
                     "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.worker-enabled=true",
                     "--taxido.dispatch.automatic.isolated-test=true","--taxido.dispatch.automatic.api-key=isolated-no-google-access",
@@ -281,9 +281,10 @@ public final class PersistentLocalDemo {
                     exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
                 } catch(Exception failure) {exchange.sendResponseHeaders(500,-1);} finally {exchange.close();}
             });control.start();
+            var databaseIdentity=(Map<?,?>)evidence.control("/demo01/identity");
             Files.writeString(ready,demo.mapper.writeValueAsString(Map.of("password",demo.secrets.get("password"),
                 "controlKey",demo.secrets.get("controlKey"),"accounts",accounts,"backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161",
-                "migration",31,"publicRides",true,"email","driver@next-auth.example.test","otherEmail","driver-two@next-auth.example.test","driverId",driver)));
+                "migration",databaseIdentity.get("migration"),"publicRides",true,"email","driver@next-auth.example.test","otherEmail","driver-two@next-auth.example.test","driverId",driver)));
             System.out.println("PERSISTENT_LOCAL_DEMO_READY");stop.await();
         } finally {control.stop(1);if(demo.app!=null)demo.app.close();demo.http.close();Files.deleteIfExists(ready);}
     }

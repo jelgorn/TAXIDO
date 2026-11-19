@@ -2,7 +2,7 @@ import { ApiError } from "../../lib/api/client.ts";
 import { session, type WebSession } from "../../lib/api/session.ts";
 import { bookingApi, type BookingItem } from "../../lib/api/bookings.ts";
 export type BookingScope = "ACTIVE" | "HISTORY";
-export const emptyList = { scope: "ACTIVE" as BookingScope, items: [] as BookingItem[], nextCursor: null as string | null, loadedAt: null as number | null, busy: false, stale: true, message: "Overujeme zákaznícku session…" };
+export const emptyList = { scope: "ACTIVE" as BookingScope, items: [] as BookingItem[], nextCursor: null as string | null, loadedAt: null as number | null, busy: false, stale: true, message: "Overujeme prihlásenie…" };
 /** Mounted read-only list. Tabs invalidate rather than share cursors; no persistent cache or polling. */
 export class CustomerBookingList {
   private state = emptyList;
@@ -19,7 +19,7 @@ export class CustomerBookingList {
   private eligible() {const s=this.owner.snapshot();return this.mounted && this.visible && s.status==="authenticated" && !!s.identity?.roles.includes("CUSTOMER");}
   private invalidate() {
     this.controller?.abort();this.epoch++;this.seen.clear();this.pending=true;
-    this.state={...emptyList,scope:this.state.scope};this.publish({message:"Načítavame vlastné objednávky…"});
+    this.state={...emptyList,scope:this.state.scope};this.publish({message:"Načítavame jazdy…"});
     void this.request(true);
   }
   connect() {
@@ -31,7 +31,7 @@ export class CustomerBookingList {
       if(s.status==="refreshing" && this.flight){this.failures++;this.notBefore=Math.max(this.notBefore,this.now()+Math.min(120_000,10_000*2**Math.min(4,this.failures-1)));}
       if(s.status==="authenticated" && s.identity?.accountId!==this.accountId) {this.accountId=s.identity!.accountId;this.failures=0;this.notBefore=0;}
       this.invalidate();
-      if(!this.eligible())this.publish({message:"Zoznam vyžaduje aktuálne CUSTOMER prihlásenie."});
+      if(!this.eligible())this.publish({message:"Na zobrazenie jázd sa prihláste."});
     };
     const off=this.owner.subscribe(sync);sync();
     return ()=>{this.mounted=false;this.controller?.abort();this.epoch++;this.pending=false;this.key="";off();this.state=emptyList;};
@@ -53,7 +53,7 @@ export class CustomerBookingList {
     this.pending=false;this.flight=true;
     const s=this.owner.snapshot(), epoch=this.epoch, scope=this.state.scope, controller=new AbortController();this.controller=controller;
     const current=()=>this.eligible() && this.epoch===epoch && this.owner.snapshot().generation===s.generation && this.owner.snapshot().identity?.accountId===s.identity!.accountId;
-    this.publish({busy:true,...(reset?{stale:true}:{}),message:"Načítavame vlastné objednávky…"});
+    this.publish({busy:true,...(reset?{stale:true}:{}),message:"Načítavame jazdy…"});
     try {
       const page=await this.api.list(this.owner,scope,cursor,s.identity!.accountId,current,controller.signal,20);
       if(!current())return;
@@ -62,13 +62,13 @@ export class CustomerBookingList {
       for(const item of page.items)items.set(item.bookingId,item);
       if(reset)this.seen.clear();if(cursor)this.seen.add(cursor);
       this.failures=0;this.notBefore=0;
-      this.publish({items:[...items.values()],nextCursor:page.nextCursor,loadedAt:this.now(),stale:false,message:"Zoznam overený serverom. Zmeny objednávok medzi stránkami overíte obnovením zoznamu."});
+      this.publish({items:[...items.values()],nextCursor:page.nextCursor,loadedAt:this.now(),stale:false,message:""});
     } catch(error) {
       if(!current())return;
       if(error instanceof ApiError && error.code==="SESSION_CHANGED"){this.owner.external("changed");return;}
       this.failures++;this.notBefore=this.now()+Math.max(Math.min(120_000,10_000*2**Math.min(4,this.failures-1)),error instanceof ApiError?error.retryAfterMs??0:0);
       const denied=error instanceof ApiError && [401,403,404].includes(error.status);
-      this.publish({...(denied?{items:[],nextCursor:null,loadedAt:null}:{}),stale:true,message:error instanceof ApiError && error.status===401?"Platnosť prihlásenia vypršala. Prihláste sa znova.":denied?"Objednávky nie sú dostupné pre túto session. Prihláste sa ako oprávnený CUSTOMER.":"Zoznam sa nepodarilo overiť. Posledné výsledky môžu byť zastarané. Obnovte ich manuálne po chvíli."});
+      this.publish({...(denied?{items:[],nextCursor:null,loadedAt:null}:{}),stale:true,message:error instanceof ApiError && error.status===401?"Platnosť prihlásenia vypršala. Prihláste sa znova.":denied?"Jazdy nie sú dostupné. Prihláste sa znova.":"Jazdy sa nepodarilo načítať. Skúste zoznam obnoviť."});
     } finally {
       this.flight=false;if(current())this.publish({busy:false});
       if(this.pending && this.eligible())void this.request(true);

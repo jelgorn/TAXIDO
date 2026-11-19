@@ -5,7 +5,7 @@ import java.util.UUID;
 import eu.taxido.backend.dispatch.domain.DispatchOffer.AreaPoint;
 public record OfferView(UUID offerId,UUID bookingId,UUID vehicleId,String status,String effectiveStatus,boolean actionable,
         Instant createdAt,Instant expiresAt,Instant respondedAt,String reasonCode,String unavailabilityReason,String vehicleCategory,
-        String routePrecision,List<AreaPoint> routePreview) {
+        String routePrecision,List<AreaPoint> routePreview,Instant serverNow) {
     public OfferView {routePreview=List.copyOf(routePreview);}
     @Override public String toString() {return "OfferView[offerId="+offerId+"]";}
 }

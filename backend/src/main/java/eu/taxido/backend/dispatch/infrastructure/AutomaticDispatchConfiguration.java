@@ -14,12 +14,14 @@ import org.springframework.core.env.Profiles;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods=false)
-@EnableConfigurationProperties({AutomaticDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class})
+@EnableConfigurationProperties({AutomaticDispatchSettings.class,OsrmDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class,
+        eu.taxido.backend.dispatch.application.GeographicDiscoverySettings.class})
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
-            GoogleCallBudget budget,MeterRegistry metrics) {
+            GoogleCallBudget budget,MeterRegistry metrics,OsrmDispatchSettings osrm) {
         if(settings.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test"))) throw new IllegalArgumentException("Matrix stub requires the test profile");
         if(!settings.enabled() || settings.provider().equals("DISABLED")) return (pickup,candidates,deadline)->new DriverPickupEtaProvider.EtaBatch(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED,List.of());
+        if(settings.provider().equals("OSRM")) return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
         return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics);
     }
 }

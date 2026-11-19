@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
-import eu.taxido.backend.dispatch.application.MatchableDriverLocations;
+import eu.taxido.backend.dispatch.application.GeographicDriverDiscovery;
 import eu.taxido.backend.drivers.application.DriverLocationService;
 import eu.taxido.backend.drivers.repository.DriverLocationRepository;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
@@ -44,12 +44,12 @@ import static org.mockito.ArgumentMatchers.any;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles({"local","test"})
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(DriverLocationIntegrationTest.Configuration.class)
+@Import({DriverLocationIntegrationTest.Configuration.class,GoPayTestConfiguration.class})
 class DriverLocationIntegrationTest {
     private static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString(),PASSWORD=UUID.randomUUID()+"-AD01";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
     private static Path coverage;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_ad01_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -62,17 +62,18 @@ class DriverLocationIntegrationTest {
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP);
         registry.add("taxido.identity.web.development-http",()->true);registry.add("taxido.drivers.location.cleanup-enabled",()->false);
         registry.add("taxido.identity.delivery-enabled",()->false);
-        registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.offers.ttl",()->"PT2M");
+        registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("taxido.pricing.routing.provider",()->"GOOGLE");registry.add("taxido.pricing.google-routes.endpoint",ROUTING::endpoint);
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);registry.add("taxido.pricing.google-routes.api-key",()->"isolated-test-server-key-no-access");
         registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
     }
+    @Autowired private org.springframework.context.ApplicationContext app;
     @Autowired ObjectMapper mapper;
     @Autowired PasswordEncoder passwords;
     @Autowired TokenSecrets tokens;
     @Autowired MutableClock clock;
-    @Autowired MatchableDriverLocations matchable;
+    @Autowired GeographicDriverDiscovery geographic;
     @Autowired DriverLocationService locations;
     @Autowired JdbcTemplate runtime;
     @MockitoSpyBean DriverLocationRepository repository;
@@ -81,7 +82,10 @@ class DriverLocationIntegrationTest {
     Actor admin,driver,customer,other;
     UUID driverId,vehicleId;
     record Actor(UUID id,String email,String token) { @Override public String toString() {return "Actor[redacted]";} }
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository offerClock;
     @BeforeEach void setup() throws Exception {
+        org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         owner=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION));
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");owner.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");owner.execute("TRUNCATE taxido.identity_rate_limit");
         clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
@@ -93,17 +97,21 @@ class DriverLocationIntegrationTest {
         call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),201);call(driver,"PATCH","/drivers/me/presence",Map.of("online",true),200);
     }
     @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) Files.deleteIfExists(coverage);}
+    java.util.List<eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.LocationSnapshot> nearby(String category,UUID excluded) {
+        var pickup=new eu.taxido.backend.bookings.application.DispatchPickup(UUID.randomUUID(),category,0,java.math.BigDecimal.valueOf(48.123456),java.math.BigDecimal.valueOf(17.123456),clock.instant().plusSeconds(600));
+        return geographic.nearest(pickup,20000,excluded==null?java.util.List.of():java.util.List.of(excluded));
+    }
     Map<String,Object> sample(Instant at) {return Map.of("latitude",48.123456,"longitude",17.123456,"accuracyMeters",12.5,"observedAt",at.toString());}
-    @Test void ownsOneLocationFreshnessExpiryRetentionAndPostgresWithoutPostgis() throws Exception {
-        assertThat(matchable.page("ECONOMY",null,20)).isEmpty();
+    @Test void ownsOneLocationFreshnessExpiryRetentionAndMandatoryPostgis() throws Exception {
+        assertThat(nearby("ECONOMY",null)).isEmpty();
         var receipt=call(driver,"PUT","/drivers/me/location",sample(clock.now),200);
         assertThat(receipt.get("driverId").asString()).isEqualTo(driverId.toString());assertThat(receipt.toString()).doesNotContain("latitude","longitude","accuracyMeters");
-        assertThat(matchable.page("ECONOMY",null,20)).extracting(MatchableDriverLocations.Candidate::driverId).containsExactly(driverId);
-        assertThat(matchable.page("BUSINESS",null,20)).isEmpty();assertThat(matchable.page("ECONOMY",driverId,20)).isEmpty();
+        assertThat(nearby("ECONOMY",null)).extracting(eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.LocationSnapshot::driverId).containsExactly(driverId);
+        assertThat(nearby("BUSINESS",null)).isEmpty();assertThat(nearby("ECONOMY",driverId)).isEmpty();
         assertThat(call(driver,"PUT","/drivers/me/location",sample(clock.now),200)).isEqualTo(receipt);
-        clock.now=clock.now.plusSeconds(30);assertThat(matchable.page("ECONOMY",null,20)).isEmpty();assertThat(count()).isEqualTo(1);
+        clock.now=clock.now.plusSeconds(30);assertThat(nearby("ECONOMY",null)).isEmpty();assertThat(count()).isEqualTo(1);
         clock.now=clock.now.plusSeconds(271);assertThat(locations.removeExpiredBatch()).isEqualTo(1);assertThat(count()).isZero();assertThat(locations.removeExpiredBatch()).isZero();
-        assertThat(runtime.queryForObject("SELECT count(*) FROM pg_extension WHERE extname='postgis'",Integer.class)).isZero();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM pg_extension WHERE extname='postgis'",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
     }
     @Test void roleOwnershipAndCookieCsrfAreRealHttpBoundaries() throws Exception {
@@ -165,7 +173,7 @@ class DriverLocationIntegrationTest {
                 if(condition.equals("fleetInactive")) {call(admin,"POST","/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicleId),201);call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),201);call(admin,"POST","/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Synthetic AD01 deactivation"),200);}
             }
         }
-        assertThat(matchable.page("ECONOMY",null,20)).isEmpty();
+        assertThat(nearby("ECONOMY",null)).isEmpty();
         if(List.of("offline","suspended","role","account").contains(condition)) {
             int status=condition.equals("role")?403:condition.equals("account")?401:409;
             call(driver,"PUT","/drivers/me/location",sample(clock.now.plusMillis(1)),status);
@@ -173,8 +181,8 @@ class DriverLocationIntegrationTest {
     }
     @Test void realReservationExcludesCapacityAndGpsDoesNotCancelAnAcceptedRide() throws Exception {
         call(driver,"PUT","/drivers/me/location",sample(clock.now),200);
-        String id=assignedRide();assertThat(matchable.page("ECONOMY",null,20)).isEmpty();
-        var queue=call(admin,"GET","/admin/dispatch/queue",null,200);assertThat(queue.toString()).doesNotContain("latitude","longitude","accuracyMeters");
+        String id=assignedRide();assertThat(nearby("ECONOMY",null)).isEmpty();
+        call(admin,"GET","/admin/dispatch/queue",null,404);
         call(driver,"PATCH","/drivers/me/presence",Map.of("online",false),200);clock.now=clock.now.plusSeconds(31);
         assertThat(call(driver,"GET","/drivers/me/active-booking",null,200).get("bookingId").asString()).isEqualTo(id);
         call(driver,"POST","/drivers/me/bookings/"+id+"/arrive",null,200);
@@ -191,7 +199,7 @@ class DriverLocationIntegrationTest {
         double latitude=kind.equals("latitudeNaN")?Double.NaN:kind.equals("latitudeRange")?91:48;
         double longitude=kind.equals("longitudeInfinity")?Double.POSITIVE_INFINITY:kind.equals("longitudeRange")?181:17;
         double accuracy=kind.equals("accuracyNaN")?Double.NaN:kind.equals("accuracyInfinity")?Double.POSITIVE_INFINITY:kind.equals("accuracyZero")?0:10;
-        assertThatThrownBy(()->runtime.update("INSERT INTO taxido.driver_current_location VALUES (?,?,?,?,?,?)",driverId,latitude,longitude,accuracy,java.sql.Timestamp.from(clock.now),java.sql.Timestamp.from(clock.now))).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(()->runtime.update("INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at) VALUES (?,?,?,?,?,?)",driverId,latitude,longitude,accuracy,java.sql.Timestamp.from(clock.now),java.sql.Timestamp.from(clock.now))).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(count()).isZero();
     }
     String assignedRide() throws Exception {
@@ -199,8 +207,8 @@ class DriverLocationIntegrationTest {
         var tariff=call(admin,"POST","/admin/pricing/tariffs",Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",clock.now.minusSeconds(60)),Map.entry("validUntil",clock.now.plusSeconds(3600))),201).get("id").asString();
         call(admin,"POST","/admin/pricing/tariffs/"+tariff+"/activate",null,200);
         var quote=call(customer,"POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
-        var created=request("POST","/bookings",mapper.writeValueAsString(Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CASH")),customer,new LinkedHashMap<>(),null,UUID.randomUUID().toString());assertThat(created.statusCode()).isEqualTo(201);
-        String id=mapper.readTree(created.body()).get("bookingId").asString();var offer=call(admin,"POST","/admin/dispatch/offers",Map.of("bookingId",id,"driverId",driverId),201);
+        var created=GoPayCardFixture.create(quote.get("quoteId").asString(),UUID.randomUUID().toString(),customer.id(),(path,body,key)->request("POST",path.substring("/api/v1".length()),mapper.writeValueAsString(body),customer,new LinkedHashMap<>(),null,key),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);assertThat(created.statusCode()).isEqualTo(201);
+        String id=mapper.readTree(created.body()).get("bookingId").asString();var offer=mapper.valueToTree(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(id),driverId));
         call(driver,"POST","/drivers/me/offers/"+offer.get("offerId").asString()+"/accept",null,200);return id;
     }
     int count() {return runtime.queryForObject("SELECT count(*) FROM taxido.driver_current_location",Integer.class);}

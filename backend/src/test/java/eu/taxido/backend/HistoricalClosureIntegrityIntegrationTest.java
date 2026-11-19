@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.fail;
 class HistoricalClosureIntegrityIntegrationTest {
     private static final String APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final Instant CREATED=Instant.parse("2026-10-24T10:00:00Z");
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_history_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -45,7 +45,7 @@ class HistoricalClosureIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(31);
+        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -60,7 +60,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         driver=driver(driverAccount);otherDriver=driver(secondAccount);vehicle=vehicle("AUDIT01");otherVehicle=vehicle("AUDIT02");assignment=UUID.randomUUID();
         owner.update("INSERT INTO taxido.driver_vehicle_assignment(id,driver_id,vehicle_id,assigned_by,assigned_at) VALUES (?,?,?,?,?)",assignment,driver,vehicle,admin,ts(CREATED));
         tariff=UUID.randomUUID();owner.update("INSERT INTO taxido.pricing_tariff_version(id,version_number,service_type,vehicle_category,currency,algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,valid_from,valid_until,status,created_by,created_at,activated_by,activated_at) VALUES (?,1,'TAXI','ECONOMY','EUR','LEGACY_KM_MIN_V1',0,0,0,1,2,0,23,?,?,'ACTIVE',?,?,?,?)",tariff,ts(CREATED),ts(CREATED.plusSeconds(86400)),admin,ts(CREATED),admin,ts(CREATED));
-        try(var c=runtime()){c.setAutoCommit(false);ride=create(c);c.commit();}
+        try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)){c.setAutoCommit(false);ride=create(c);c.commit();}
     }
     private UUID account(String role) {
         UUID id=UUID.randomUUID();owner.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",id,id+"@example.test",ts(CREATED),ts(CREATED));
@@ -81,10 +81,12 @@ class HistoricalClosureIntegrityIntegrationTest {
                 {"quoteId":"%s","ownerAccountId":"%s","tariff":{"id":"%s","vehicleCategory":"ECONOMY","serviceType":"TAXI"},"currency":"EUR","createdAt":"2026-10-24T10:00:00Z","expiresAt":"2026-10-24T10:05:00Z","breakdown":{"netTotal":1,"vatTotal":0.23,"grossTotal":1.23}}
                 """.formatted(b.quote(),customer,tariff);
         sql(c,"INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,'EUR',1,.23,1.23,?::jsonb)",b.quote(),customer,tariff,ts(CREATED),ts(CREATED.plusSeconds(300)),snapshot);
-        sql(c,"INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline) VALUES (?,?,?,?,'SEARCHING','CASH',?,'Receipt Fixture','+421900000000',?,'ECONOMY','EUR',1,.23,1.23,?::jsonb,?)",b.id(),profile,customer,b.quote(),ts(CREATED),tariff,snapshot,ts(CREATED.plusSeconds(600)));
+        var paymentDb=new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(c,true));
+        UUID intent=GoPaySqlFixture.current(paymentDb)?GoPaySqlFixture.authorize(paymentDb,b.quote(),CREATED):null;
+        if(intent!=null) sql(c,"INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline,payment_intent_id) VALUES (?,?,?,?,'SEARCHING','CARD',?,'Receipt Fixture','+421900000000',?,'ECONOMY','EUR',1,.23,1.23,?::jsonb,?,?)",b.id(),profile,customer,b.quote(),ts(CREATED),tariff,snapshot,ts(CREATED.plusSeconds(600)),intent); else sql(c,"INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline) VALUES (?,?,?,?,'SEARCHING','CASH',?,'Receipt Fixture','+421900000000',?,'ECONOMY','EUR',1,.23,1.23,?::jsonb,?)",b.id(),profile,customer,b.quote(),ts(CREATED),tariff,snapshot,ts(CREATED.plusSeconds(600)));
         sql(c,"INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at) VALUES (?,?,'CREATE',NULL,'SEARCHING',?,?)",UUID.randomUUID(),b.id(),customer,ts(CREATED));
         sql(c,"INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,'[{},{}]','ECONOMY')",b.offer(),b.id(),driver,vehicle,assignment,ts(CREATED),ts(CREATED.plusSeconds(120)));
-        sql(c,"INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,occurred_at,reason_code) VALUES (?,?,?,NULL,'OFFERED','SYSTEM',?,'OFFER_CREATED')",UUID.randomUUID(),b.offer(),driver,ts(CREATED));return b;
+        sql(c,"INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,occurred_at,reason_code) VALUES (?,?,?,NULL,'OFFERED','SYSTEM',?,'OFFER_CREATED')",UUID.randomUUID(),b.offer(),driver,ts(CREATED));if(intent!=null)GoPaySqlFixture.bind(paymentDb,intent,b.id(),CREATED);return b;
     }
     private void reserve(Connection c,Ride b,UUID reservedDriver,UUID reservedVehicle,boolean offerAudit) throws SQLException {
         sql(c,"INSERT INTO taxido.dispatch_capacity_reservation(id,booking_id,driver_id,vehicle_id,accepted_offer_id,status,created_at) VALUES (?,?,?,?,?,'ACTIVE',?)",b.reservation(),b.id(),reservedDriver,reservedVehicle,b.offer(),ts(CREATED.plusSeconds(1)));
@@ -116,7 +118,11 @@ class HistoricalClosureIntegrityIntegrationTest {
         sql(c,"UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=?,release_reason='RIDE_ABORTED' WHERE id=?",ts(CREATED.plusSeconds(seconds)),b.reservation());
         sql(c,"INSERT INTO taxido.dispatch_capacity_release_audit(id,reservation_id,booking_id,driver_id,actor_account_id,occurred_at,reason_code,decision_id) VALUES (?,?,?,?,?,?,'RIDE_ABORTED',?)",UUID.randomUUID(),b.reservation(),b.id(),driver,admin,ts(CREATED.plusSeconds(seconds)),decision);
     }
-    private void advance(String status) throws SQLException {try(var c=runtime()){c.setAutoCommit(false);advance(c,ride,status);c.commit();}}
+    private void advance(String status) throws SQLException {
+        try(var c=status.equals("ABORTED")?DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD):runtime()){
+            c.setAutoCommit(false);advance(c,ride,status);c.commit();
+        }
+    }
     private String snapshot() {return owner.queryForObject("SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM taxido.booking b),(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM taxido.dispatch_capacity_reservation r),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM taxido.booking_transition_audit a),(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM taxido.dispatch_offer o))::text",String.class);}
     @FunctionalInterface interface Write {void run(Connection c)throws SQLException;}
     private void rejected(boolean immediate,Write action) throws Exception {rejected(immediate,"23514",action);}
@@ -208,7 +214,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         rejected(false,c->sql(c,"UPDATE taxido.dispatch_offer SET last_checked_at=created_at-interval '1 second' WHERE id=?",ride.offer()));
         try(var c=runtime()){assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.dispatch_offer DISABLE TRIGGER dispatch_offer_history_guard")).isInstanceOf(SQLException.class);}
         assertThat(owner.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND proname IN ('guard_historical_interval_closure','guard_dispatch_offer_history') AND prosecdef",Integer.class)).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"})
     void rejectedAcceptedRewriteKeepsV18ReceiptsAndSnapshotsValid(String phase)throws Exception {
@@ -251,8 +257,9 @@ class HistoricalClosureIntegrityIntegrationTest {
         for(String table:INTERVALS)end(table,interval(table));
         withV18Copy(state,(url,old)->{
             migration(url,"19").migrate();String before=history(old);
-            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(12);
-            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("31");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
+            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(22);
+            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("41");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
+            for(String table:List.of("dispatch_ride_snapshot","driver_profile_image","booking_driver_rating"))assertThat(old.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class)).isZero();
             assertThat(history(old)).isEqualTo(before);assertThat(old.queryForObject("SELECT count(*) FROM taxido.booking WHERE payment_intent_id IS NOT NULL",Integer.class)).isZero();assertThat(upgrade.migrate().migrationsExecuted).isZero();
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)){
                 assertThatThrownBy(()->sql(c,"INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",customer)).isInstanceOf(SQLException.class);
@@ -289,7 +296,10 @@ class HistoricalClosureIntegrityIntegrationTest {
         // V23 adds only NULL to historical offer audits; every pre-existing value and any non-null backfill remain compared.
         String row=t.equals("dispatch_offer_audit")?"CASE WHEN to_jsonb(t)->'actor_account_id'='null'::jsonb THEN to_jsonb(t)-'actor_account_id' ELSE to_jsonb(t) END":"to_jsonb(t)";
         if(t.equals("booking"))row="CASE WHEN to_jsonb(t)->'payment_intent_id'='null'::jsonb THEN to_jsonb(t)-'payment_intent_id' ELSE to_jsonb(t) END";
-        return db.queryForObject("SELECT jsonb_agg("+row+" ORDER BY to_jsonb(t)::text)::text FROM taxido."+t+" t",String.class);
+        if(t.equals("driver_profile"))row="CASE WHEN to_jsonb(t)->'display_name'='null'::jsonb AND to_jsonb(t)->'image_id'='null'::jsonb THEN to_jsonb(t)-'display_name'-'image_id' ELSE to_jsonb(t) END";
+        if(t.equals("vehicle"))row="CASE WHEN to_jsonb(t)->'color'='null'::jsonb THEN to_jsonb(t)-'color' ELSE to_jsonb(t) END";
+        if(t.equals("dispatch_offer"))row="CASE WHEN to_jsonb(t)->'automatic'='false'::jsonb THEN to_jsonb(t)-'automatic' ELSE to_jsonb(t) END";
+        return db.queryForObject("SELECT jsonb_agg("+row+" ORDER BY ("+row+")::text)::text FROM taxido."+t+" t",String.class);
     }).toList().toString();}
     private String schemaContract(JdbcTemplate db){return db.queryForObject("SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)::text) FROM information_schema.column_privileges p WHERE table_schema='taxido' AND grantee='taxido_app'),(SELECT jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)::text) FROM information_schema.table_privileges p WHERE table_schema='taxido' AND grantee='taxido_app'),(SELECT jsonb_agg(to_jsonb(i) ORDER BY indexname) FROM pg_indexes i WHERE schemaname='taxido'))::text",String.class);}
     @FunctionalInterface interface Historical {void run(String url,JdbcTemplate old)throws Exception;}
@@ -297,10 +307,13 @@ class HistoricalClosureIntegrityIntegrationTest {
         String name="receipt_upgrade_"+UUID.randomUUID().toString().replace("-","");
         try(var bootstrap=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())){
             sql(bootstrap,"CREATE DATABASE "+name+" OWNER taxido_migration");String url="jdbc:postgresql://"+POSTGRES.getHost()+":"+POSTGRES.getMappedPort(5432)+"/"+name;
+            PostgisTestContainer.provision(POSTGRES,name);
             try(var c=DriverManager.getConnection(url,"taxido_migration",MIGRATION_PASSWORD)){
                 var old=new JdbcTemplate(new SingleConnectionDataSource(c,true));old.execute("CREATE SCHEMA taxido AUTHORIZATION taxido_migration");old.execute("GRANT USAGE ON SCHEMA taxido TO taxido_app");migration(url,legacy.equals("legacyReleased")?"15":"17").migrate();c.setAutoCommit(false);
                 for(String table:HISTORY){
                     String rows=owner.queryForObject("SELECT json_agg(t)::text FROM taxido."+table+" t",String.class);if(rows==null)continue;
+                    // New disposable pre-card fixtures; the current source records remain untouched.
+                    rows=rows.replaceAll("(\"(?:payment_method|paymentMethod)\"\\s*:\\s*)\"CARD\"","$1\"CASH\"");
                     String columns=String.join(",",old.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema='taxido' AND table_name=? AND is_generated='NEVER' ORDER BY ordinal_position",String.class,table));
                     String projection=table.equals("dispatch_capacity_reservation")?columns.replace("status","'ACTIVE'").replace("released_at","NULL::timestamptz").replace("release_reason","NULL::varchar"):columns;
                     old.update("INSERT INTO taxido."+table+"("+columns+") SELECT "+projection+" FROM json_populate_recordset(NULL::taxido."+table+",?::json)",rows);

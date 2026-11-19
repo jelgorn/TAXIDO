@@ -33,7 +33,7 @@ public final class DriverWebBrowserFixture {
         if(!"yes".equals(System.getenv("TAXIDO_I17_BROWSER_FIXTURE"))) throw new IllegalStateException("Explicit isolated browser fixture mode required.");
         String suffix=UUID.randomUUID().toString().substring(0,8);
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
-        var postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_i17_browser_"+suffix)
+        var postgres=new PostgisTestContainer().withDatabaseName("taxido_i17_browser_"+suffix)
                 .withCreateContainerCmdModifier(command->command.withName("taxido-i17-postgres-"+suffix))
                 .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
                 .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
@@ -49,7 +49,7 @@ public final class DriverWebBrowserFixture {
             try(var app=new SpringApplicationBuilder(TaxidoApplication.class).profiles("local","test").run(
                     "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                     "--server.address=127.0.0.1","--server.port=18107","--taxido.identity.web.development-http=true","--taxido.identity.delivery-enabled=false",
-                    "--taxido.dispatch.offers.enabled=true","--taxido.dispatch.offers.ttl=PT10M",
+                    "--taxido.dispatch.offers.enabled=true",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
                     "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-server-key-no-access",
                     "--taxido.pricing.google-routes.endpoint="+google.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",

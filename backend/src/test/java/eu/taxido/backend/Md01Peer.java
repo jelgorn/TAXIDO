@@ -15,6 +15,8 @@ final class Md01Peer implements AutoCloseable {
         values.put("--taxido.dispatch.automatic.worker-enabled","false");values.put("--md01.crash-after-accept",Boolean.toString(crash));
         Files.writeString(config,env.mapper.writeValueAsString(values.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new)));
         var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx384m","-cp",System.getProperty("java.class.path"),Md01PeerProcess.class.getName(),config.toString(),ready.toString());
+        String unixSocketTemp=System.getProperty("jdk.net.unixdomain.tmpdir");
+        if(unixSocketTemp!=null)builder.command().add(1,"-Djdk.net.unixdomain.tmpdir="+unixSocketTemp);
         builder.environment().put("TAXIDO_MD01_PEER","yes");builder.redirectErrorStream(true).redirectOutput(log.toFile());process=builder.start();
         long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(35);
         while(System.nanoTime()<end && process.isAlive() && !Files.exists(ready)) Thread.sleep(40);
@@ -31,6 +33,6 @@ final class Md01Peer implements AutoCloseable {
     }
     public void close() throws Exception {
         if(process.isAlive()) {process.destroy();if(!process.waitFor(5,TimeUnit.SECONDS)) {process.destroyForcibly();process.waitFor(5,TimeUnit.SECONDS);}}
-        Files.deleteIfExists(config);Files.deleteIfExists(ready);for(String suffix:List.of(".command",".result",".tmp")) Files.deleteIfExists(Path.of(ready+suffix));
+        Files.deleteIfExists(config);Files.deleteIfExists(ready);for(String suffix:List.of(".command",".result",".tmp",".result.tmp")) Files.deleteIfExists(Path.of(ready+suffix));
     }
 }

@@ -1,0 +1,11 @@
+{
+  "approvalReference": "PENDING_TAXIDO_GOPAY_05B_OWNER_APPROVAL",
+  "cells": [{
+    "regionCode": "BRATISLAVA",
+    "municipalityCode": "528595",
+    "minLatitude": 48.145,
+    "maxLatitude": 48.153,
+    "minLongitude": 17.108,
+    "maxLongitude": 17.120
+  }]
+}

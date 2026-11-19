@@ -11,16 +11,16 @@ export function TaxidoFrame({
   footer: React.ReactNode;
 }) {
   const { backendEnabled, bookingState, go } = useExperience();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "/";
   const page = pageForPath(pathname);
   const recoveryNotice = backendEnabled && page !== "confirm" && !["idle","profile"].includes(bookingState.status)
-    ? <section className="note" role="status">Existuje rozpracované overenie objednávky. Pred ďalšou objednávkou overte jeho výsledok. <button className="textbtn" onClick={() => go("confirm")}>Otvoriť overenie objednávky</button></section> : null;
-  const previewNotice = !backendEnabled ? <section className="note" role="status">Dizajnové preview · testovací režim. Údaje, jazdy a platby sú ukážkové; nič sa neodosiela.</section> : null;
+    ? <section className="note" role="status">Overenie predchádzajúcej objednávky ešte nie je dokončené. <button className="textbtn" onClick={() => go("confirm")}>Skontrolovať objednávku</button></section> : null;
+  const previewNotice = !backendEnabled ? <section className="note" role="status">Demo režim – bez skutočných platieb.</section> : null;
   if (page === "home") return <>{previewNotice}{recoveryNotice}{children}</>;
   return (
     <div
       className={
-        "tax" +
+        "tax" + (backendEnabled && ["ride", "confirm", "active", "rides"].includes(page) ? " customer-experience" : "") +
         (["ride", "confirm", "active", "rides", "driver"].includes(page)
           ? " polished"
           : "")

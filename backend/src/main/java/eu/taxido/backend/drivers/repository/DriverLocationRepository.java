@@ -40,4 +40,5 @@ public class DriverLocationRepository {
     public static String freshRelationSql() {
         return "SELECT * FROM taxido.driver_current_location WHERE observed_at>? AND received_at>? AND received_at<=? AND observed_at<=? AND accuracy_meters<=?";
     }
+    public static String currentRelationSql() {return "SELECT driver_id,latitude,longitude FROM taxido.driver_current_location";}
 }

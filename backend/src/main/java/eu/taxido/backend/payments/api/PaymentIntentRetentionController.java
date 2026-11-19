@@ -6,7 +6,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/admin/demo-payment-intents")
+@RequestMapping("/api/v1/admin/payment-intents")
 public class PaymentIntentRetentionController {
     private final PaymentIntentService intents;
     public PaymentIntentRetentionController(PaymentIntentService intents) {this.intents=intents;}

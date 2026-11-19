@@ -1,9 +1,11 @@
+import { openRouteOptions } from "../fixtures/route-ui";
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 
 // An isolated HTTP fixture, explicitly NOT a Spring E2E test.
 test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and cross-tab logout", async ({ page, context }) => {
+  await page.route("**/map-config.json", route => route.fulfill({ json: { enabled: false } }));
   let authenticated = false;
   let rotation = 0;
   let publicCalls = 0;
@@ -63,11 +65,11 @@ test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and c
     expect(refreshed).toBe(204);
     await page.goto("/jazda");
     for (const [label, lat, lng] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
-      await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
+      await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
       await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lng);
       await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
     }
-    await page.getByRole("button", { name: "Vybrať jazdu" }).click(); await page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click();
+    await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
     await expect(page.locator(".vehicle-amount").first()).toHaveText("11,37 €"); expect(publicCalls).toBe(1);
     await page.goto("/ucet");
     const other = await context.newPage(); await other.goto("/ucet");

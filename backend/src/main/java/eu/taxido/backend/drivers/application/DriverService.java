@@ -230,19 +230,6 @@ public class DriverService {
         entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
         if(driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_ELIGIBLE","An approved driver is required for this booking action.");
     }
-    /** Trusted recovery lookup; no current assignment, role or approval is inferred. */
-    public UUID recoveryAccountId(UUID id) {
-        accounts.requireAdministrator();
-        return drivers.accountIdFor(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
-    }
-    /** ADMIN recovery holds sorted Accounts and Booking; suspension does not block resource locking. */
-    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public UUID lockForRecovery(UUID id) {
-        accounts.requireAdministrator();
-        var driver=drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
-        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
-        return driver.accountId();
-    }
     private Driver lock(UUID id) {
         UUID accountId=drivers.accountIdFor(id).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver was not found."));
         accounts.lockExistingAccount(accountId);

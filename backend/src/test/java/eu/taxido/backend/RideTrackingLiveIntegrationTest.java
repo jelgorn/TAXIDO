@@ -19,8 +19,8 @@ class RideTrackingLiveIntegrationTest {
             for(var driver:drivers) {
                 driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
                 UUID booking=f.book(f.customerA);bookings.add(booking);
-                var offer=f.admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",booking,"driverId",driver.id()),201);
-                driver.client().call("POST","/drivers/me/offers/"+offer.get("offerId").asString()+"/accept",null,200);
+                var offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(f.env.app,booking,driver.id());
+                driver.client().call("POST","/drivers/me/offers/"+offer.offerId().toString()+"/accept",null,200);
             }
             f.env.sql.update("DELETE FROM taxido.identity_rate_limit");
             var bearers=new ArrayList<String>();for(var driver:drivers) bearers.add(login(f,driver.email()));

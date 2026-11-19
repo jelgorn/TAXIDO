@@ -86,7 +86,7 @@ class GoogleOidcIntegrationTest {
     static final Simulator PROVIDER = new Simulator();
     @Container static final PostgreSQLContainer POSTGRES = database("taxido_google_test");
     static PostgreSQLContainer database(String name) {
-        return new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName(name).withUsername("test_bootstrap")
+        return new PostgisTestContainer().withDatabaseName(name).withUsername("test_bootstrap")
                 .withPassword(UUID.randomUUID().toString()).withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)
                 .withEnv("TAXIDO_DB_MIGRATION_PASSWORD", MIGRATION_PASSWORD)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()), "/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -340,7 +340,7 @@ class GoogleOidcIntegrationTest {
             jdbc.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())", id, "upgrade@example.test");
             jdbc.update("INSERT INTO taxido.identity_credentials VALUES (?,?)", id, hash);
             var current = Flyway.configure().dataSource(db.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-            assertThat(current.migrate().migrationsExecuted).isEqualTo(11);
+            assertThat(current.migrate().migrationsExecuted).isEqualTo(21);
             assertThat(current.migrate().migrationsExecuted).isZero(); assertThat(current.validateWithResult().validationSuccessful).isTrue();
             assertThat(jdbc.queryForObject("SELECT password_hash FROM taxido.identity_credentials WHERE account_id=?", String.class, id)).isEqualTo(hash);
         }

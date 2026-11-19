@@ -20,7 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes={DriverController.class,DriverAdministrationController.class,DriverLocationController.class})
+@RestControllerAdvice(assignableTypes={DriverController.class,DriverAdministrationController.class,DriverCustomerProfileController.class,DriverLocationController.class})
 class DriverExceptionHandler {
     private static final Logger log=LoggerFactory.getLogger(DriverExceptionHandler.class);
     @ExceptionHandler(DriverException.class)

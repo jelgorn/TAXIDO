@@ -56,7 +56,7 @@ class WebAuthenticationIntegrationTest {
     private static final String PROBE = "/api/v1/admin/security-test";
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgisTestContainer()
             .withDatabaseName("taxido_web_test").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)

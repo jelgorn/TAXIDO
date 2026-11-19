@@ -8,16 +8,19 @@ param(
     [string]$ResetConfirmation,
     [switch]$VerifyFullJourney,
     [string]$GoogleConfig,
-    [switch]$WebOnly
+    [switch]$WebOnly,
+    [switch]$DriverDemoMap
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Assert-DemoPrivatePath.ps1')
 . (Join-Path $PSScriptRoot 'DemoHostGuards.ps1')
 . (Join-Path $PSScriptRoot 'Read-GoogleDemoConfig.ps1')
+if ($DriverDemoMap) { $WebOnly = $true }
 if ($WebOnly -and (!$GoogleConfig -or $Action -ne 'Start' -or $VerifyFullJourney)) { throw 'Web-only mode requires an explicit GoogleConfig interactive Start.' }
 if ($GoogleConfig) {
     if ($Action -ne 'Start' -or $VerifyFullJourney) { throw 'Google mode requires an interactive Start; synthetic verification never uses live providers.' }
-    $null = Read-GoogleDemoConfig $GoogleConfig -WebOnly:$WebOnly
+    $validatedGoogle = Read-GoogleDemoConfig $GoogleConfig -WebOnly:$WebOnly
+    if ($DriverDemoMap -and $validatedGoogle.credentialMode -cne 'MAPS_DEMO') { throw 'DriverDemoMap requires a Maps Demo Key configuration.' }
 }
 $privatePath = 'C:/Temp/taxido-persistent-demo'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -119,7 +122,7 @@ try {
     [IO.File]::WriteAllText($activeRun,$runName)
     & (Join-Path $repo 'ops/staging/Run-NextHttpsGate.ps1') -ConfirmIsolated -FullDemo `
         -Interactive:(!$VerifyFullJourney) -PersistentDirectory $privatePath -PrivateDirectory $run `
-        -CommissionRate $accountConfig.commissionRate -Node $Node -Nginx $Nginx -GoogleConfig $GoogleConfig -WebOnly:$WebOnly
+        -CommissionRate $accountConfig.commissionRate -Node $Node -Nginx $Nginx -GoogleConfig $GoogleConfig -WebOnly:$WebOnly -DriverDemoMap:$DriverDemoMap
     $demoFinished = $true
 } finally {
     try {

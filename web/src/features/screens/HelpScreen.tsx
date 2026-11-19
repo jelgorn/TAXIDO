@@ -28,12 +28,12 @@ const faqs = [
 ];
 
 const realFaqs = [
-  ["Ako si objednám jazdu?", "Overte nástup a cieľ, vyžiadajte odhad ceny a vyberte kategóriu. Po CUSTOMER prihlásení a doplnení profilu overte aktuálnu cenu. Jej odsúhlasenie nie je objednávka; tú vytvoríte samostatným potvrdením CASH."],
-  ["Kde nájdem vodiča?", "Otvorte Aktívnu jazdu alebo Moje jazdy. Po prijatí objednávky sa zobrazí vozidlo a evidenčné číslo. Meno, kontakt a čas príchodu vodiča nie sú dostupné. Polohu možno sledovať samostatne, iba pri aktuálnej serverovej vzorke."],
-  ["Ako zmením alebo zruším jazdu?", "Pred vytvorením objednávky môžete upraviť trasu. O storno môžete požiadať v detaile objednávky v stave SEARCHING. Výsledok musí potvrdiť server; po priradení vodiča táto možnosť nie je dostupná."],
-  ["Kde nájdem účtenku?", "História obsahuje skutočné objednávky a cenu. Podporovaná je hotovosť (CASH); tento údaj nepotvrdzuje zaplatenie. Účtenky, daňové doklady, kartové platby a refundácie nie sú dostupné."],
-  ["Zabudol som si niečo vo vozidle.", "V histórii si overte konkrétnu objednávku. Odosielanie požiadaviek podpore zatiaľ nie je dostupné. Overený kontakt a prevádzkové hodiny musí doplniť prevádzkovateľ."],
-  ["Je služba dostupná pre moju trasu?", "Podporu trasy a cenu overuje server po výbere skutočných bodov. Cena ani objednávka nezaručujú dostupnosť alebo prijatie vodičom. Prevádzkové informácie musí potvrdiť prevádzkovateľ."],
+  ["Ako si objednám jazdu?", "Vyberte trasu a kategóriu, prihláste sa a potvrďte cenu. Potom pokračujte k platbe kartou."],
+  ["Kde nájdem vodiča?", "V Aktívnej jazde nájdete priradené vozidlo, evidenčné číslo a dostupnú polohu vodiča."],
+  ["Ako zmením alebo zruším jazdu?", "Pred objednaním môžete upraviť trasu. Objednávku môžete zrušiť v jej detaile, kým nemá priradeného vodiča. Po zrušení skontrolujte výsledok."],
+  ["Kde nájdem účtenku?", "Cenu a stav platby nájdete v detaile jazdy. Účtenky a daňové doklady zatiaľ nie sú dostupné."],
+  ["Zabudol som si niečo vo vozidle.", "Nájdite jazdu v histórii. Odosielanie požiadaviek podpore zatiaľ nie je dostupné; overený kontakt ešte musí doplniť prevádzkovateľ."],
+  ["Je služba dostupná pre moju trasu?", "Dostupnosť a cenu zistíte po výbere nástupu a cieľa. Objednávka je prijatá vodičom až po jej potvrdení."],
 ];
 
 export function HelpScreen() {

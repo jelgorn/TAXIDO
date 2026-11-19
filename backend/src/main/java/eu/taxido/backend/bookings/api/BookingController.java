@@ -37,6 +37,17 @@ class BookingController {
         var booking=bookings.create(request.quoteId(),request.paymentMethod(),keys.getFirst());
         return ResponseEntity.created(URI.create("/api/v1/bookings/"+booking.bookingId())).cacheControl(CacheControl.noStore()).body(booking);
     }
+    @PostMapping(value="/{id}/rating",consumes=MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<BookingView> rate(@PathVariable UUID id,@Valid @RequestBody Rating request){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(bookings.rate(id,request.stars()));}
+    record Rating(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(5) @tools.jackson.databind.annotation.JsonDeserialize(using=StrictStars.class) Integer stars) { }
+    static class StrictStars extends tools.jackson.databind.ValueDeserializer<Integer> {
+        @Override public Integer deserialize(tools.jackson.core.JsonParser parser,tools.jackson.databind.DeserializationContext context){
+            if(parser.currentToken()==tools.jackson.core.JsonToken.VALUE_NUMBER_INT)return parser.getIntValue();
+            return context.reportInputMismatch(Integer.class,"stars must be a JSON integer.");
+        }
+    }
+    @GetMapping(value="/{id}/driver-image",produces="image/png")
+    ResponseEntity<byte[]> image(@PathVariable UUID id){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Content-Type-Options","nosniff").body(bookings.driverImage(id));}
     @GetMapping("/{id}") ResponseEntity<BookingView> get(@PathVariable UUID id) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(bookings.get(id));}
     @GetMapping
     ResponseEntity<BookingListPage> list(@RequestParam MultiValueMap<String,String> parameters) {

@@ -66,7 +66,7 @@ class IdentityIntegrationTest {
     private static final String MIGRATION_PASSWORD = UUID.randomUUID().toString();
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgisTestContainer()
             .withDatabaseName("taxido_identity_test").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)
@@ -542,7 +542,7 @@ class IdentityIntegrationTest {
     }
 
     @Test void v21UpgradeInvalidatesLegacyChallengesWithoutChangingAccountsPasswordsOrRoles() {
-        try(var db=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_otp_upgrade_test").withUsername("test_bootstrap")
+        try(var db=new PostgisTestContainer().withDatabaseName("taxido_otp_upgrade_test").withUsername("test_bootstrap")
                 .withPassword(UUID.randomUUID().toString()).withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql")) {
@@ -555,7 +555,7 @@ class IdentityIntegrationTest {
             owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",id);
             owner.update("INSERT INTO taxido.identity_email_verification(id,account_id,token_hash,created_at,expires_at,next_attempt_at) VALUES (?,?,?,now(),now()+interval '15 minutes',now())",UUID.randomUUID(),id,tokens.hash(tokens.generate()));
             var latest=Flyway.configure().dataSource(db.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(10); assertThat(latest.migrate().migrationsExecuted).isZero(); latest.validate();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(20); assertThat(latest.migrate().migrationsExecuted).isZero(); latest.validate();
             assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_email_verification",Integer.class)).isZero();
             assertThat(owner.queryForObject("SELECT password_hash FROM taxido.identity_credentials",String.class)).isEqualTo(hash);
             assertThat(owner.queryForObject("SELECT role FROM taxido.identity_account_role",String.class)).isEqualTo("CUSTOMER");

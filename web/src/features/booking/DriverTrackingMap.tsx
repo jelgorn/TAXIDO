@@ -79,6 +79,6 @@ function TrackingCanvas({ runtime, stops, location }: Points & { runtime: Google
     }}>Vycentrovať vodiča</button>
     <div ref={container} className="driver-map-canvas" role="region" aria-label="Google mapa poslednej overenej polohy vodiča" />
     {message && <p role="status">{message}</p>}
-    <p>Marker je posledná overená GPS vzorka, nie garantovaná okamžitá poloha. Bez odhadu príchodu a cestnej geometrie.</p>
+    <p>Poloha môže byť oneskorená.</p>
   </section>;
 }

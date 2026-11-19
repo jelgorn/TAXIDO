@@ -104,7 +104,7 @@ export function CookieNotice({ onDetails }: { onDetails: () => void }) {
             <div>
               <h2>Vaše súkromie má prednosť.</h2>
               <p>
-                {backendEnabled ? "Web používa technické cookies prihlásenia a ochrany požiadaviek, zapamätanie tejto informácie a obnovu výsledku objednávky v prehliadači. Vlastná analytika ani reklama nie sú pripojené." : "Tento náhľad TAXIDO nepoužíva vlastné analytické ani reklamné cookies. Ukladáme iba zapamätanie tejto informácie v prehliadači."}
+                {backendEnabled ? "Na prihlásenie a dokončenie objednávky používame technické cookies a úložisko prehliadača. Vlastnú analytiku ani reklamu nepoužívame." : "Tento náhľad TAXIDO nepoužíva vlastné analytické ani reklamné cookies. Ukladáme iba zapamätanie tejto informácie v prehliadači."}
               </p>
             </div>
           </div>
@@ -118,7 +118,7 @@ export function CookieNotice({ onDetails }: { onDetails: () => void }) {
                 reklamou ani analytikou.
               </p>
               <p>
-                {backendEnabled ? "Podrobnosti opisujú aj session cookies a technickú obnovu CASH objednávky. Zatvorenie bannera nie je súhlas s reklamou ani analytikou." : "Ide o dizajnové preview Next.js. Táto voľba nepredstavuje súhlas s analytikou ani reklamou."}
+                {backendEnabled ? "Podrobnosti opisujú aj session cookies a technickú obnovu objednávky a platobného zámeru. Zatvorenie bannera nie je súhlas s reklamou ani analytikou." : "Ide o dizajnové preview Next.js. Táto voľba nepredstavuje súhlas s analytikou ani reklamou."}
               </p>
               <button
                 className="privacy-link"
@@ -166,7 +166,7 @@ export function CookieInformation() {
       {backendEnabled && <>
         <h2>Prihlásenie a ochrana požiadaviek</h2>
         <p>Spring nastavuje cookies autentifikačnej session a CSRF ochrany. Ich platnosť a nastavenia riadi server. Toto potvrdenie bannera ich nezapína ani nevypína; odhlásenie musí potvrdiť server.</p>
-        <h2>Obnova výsledku CASH objednávky</h2>
+        <h2>Obnova výsledku objednávky a platobného zámeru</h2>
         <p>sessionStorage obsahuje technický záznam taxido.booking-recovery.v1 pre aktuálnu kartu: identifikátory účtu, zákazníka, ponuky a prípadnej objednávky, pôvodný kľúč požiadavky a jej kontrolný odtlačok. Pomáha overiť neistý výsledok bez vytvorenia druhej objednávky. Záznam neobsahuje heslo, session token, GPS vzorku ani zákaznícky kontakt.</p>
         <p>Po 24 hodinách sa neoverený záznam zmení na blokujúci údaj, ktorý bráni nebezpečnému opakovaniu. Úložisko je viazané na kartu prehliadača; jeho zmazanie môže znemožniť bezpečnú obnovu pôvodného výsledku.</p>
       </>}

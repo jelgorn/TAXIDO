@@ -425,7 +425,7 @@ export function AuthPanel({
                         }
                       />
                       Zapamätať si ma
-                    </label> : <span className="small">Platnosť prihlásenia určuje server.</span>}
+                    </label> : null}
                     <button
                       type="button"
                       className="textbtn"

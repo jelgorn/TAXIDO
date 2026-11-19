@@ -5,6 +5,7 @@ import java.net.URI;
 import java.util.UUID;
 import java.util.List;
 import eu.taxido.backend.pricing.application.QuoteService;
+import eu.taxido.backend.pricing.application.PlaceLabel;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import jakarta.validation.Valid;
@@ -33,7 +34,7 @@ class QuoteController {
     ResponseEntity<PriceQuote> create(@Valid @RequestBody Request request) {
         var route=new RouteRequest(request.pickup().point(),request.dropoff().point(),
                 request.stops()==null?List.of():request.stops().stream().map(Point::point).toList());
-        var quote=quotes.create(route,request.serviceType(),request.vehicleCategory());
+        var quote=quotes.create(route,request.serviceType(),request.vehicleCategory(),request.labels()==null?List.of():request.labels());
         return ResponseEntity.created(URI.create("/api/v1/quotes/"+quote.quoteId())).cacheControl(CacheControl.noStore()).body(quote);
     }
     @GetMapping("/{id}")
@@ -41,7 +42,8 @@ class QuoteController {
     record Request(@Valid @NotNull Point pickup,@Valid @NotNull Point dropoff,
                    @NotNull @Pattern(regexp="TAXI") String serviceType,
                    @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String vehicleCategory,
-                   @Size(max=8) List<@NotNull @Valid Point> stops) {
+                   @Size(max=8) List<@NotNull @Valid Point> stops,
+                   @Size(max=10) List<@NotNull PlaceLabel> labels) {
         @Override public String toString() {return "QuoteRequest[redacted]";}
     }
     record Point(@NotNull @DecimalMin("-90") @DecimalMax("90") @Digits(integer=3,fraction=7) BigDecimal latitude,

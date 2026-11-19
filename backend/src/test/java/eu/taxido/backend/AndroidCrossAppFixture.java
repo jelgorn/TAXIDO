@@ -24,7 +24,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     AndroidCrossAppFixture() throws Exception { this(new FcmHttpStub()); }
     private AndroidCrossAppFixture(FcmHttpStub provider) throws Exception {
         super(18230,18131,"d1",D1ProviderConfiguration.class,
-            "--taxido.dispatch.automatic.response-window=PT2M",
             "--taxido.notifications.push.enabled=true","--taxido.notifications.push.registration-enabled=true",
             "--taxido.notifications.push.project-id=md01-isolated","--taxido.notifications.push.poll-delay=PT0.1S",
             "--taxido.notifications.push.encryption-key="+Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32)),

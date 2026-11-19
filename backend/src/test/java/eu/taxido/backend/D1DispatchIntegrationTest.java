@@ -28,8 +28,8 @@ class D1DispatchIntegrationTest {
             };
             gps(f.driver,48.1235);gps(f.other,48.13);
             UUID a=f.book(f.customerA),first=offer(f,a,f.driver);
-            f.admin.call("POST","/admin/dispatch/queue/"+a+"/manual-takeover",null,409);
-            f.admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",a,"driverId",f.other.id()),409);
+            f.admin.call("POST","/admin/dispatch/queue/"+a+"/manual-takeover",null,404);
+            f.admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",a,"driverId",f.other.id()),404);
             require(f.count("dispatch_offer","booking_id=?",a)==1);
             f.driver.client().call("POST","/drivers/me/offers/"+first+"/decline",null,200);
             UUID second=offer(f,a,f.other);

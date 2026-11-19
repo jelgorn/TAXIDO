@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (Get-ChildItem Env:TAXIDO_DEMO_*_PASSWORD -ErrorAction SilentlyContinue)) {
     throw 'Use the local Docker context and the protected demo env file.'
 }
-$volume = 'taxido-persistent-demo-data'
+$volume = if ($env:TAXIDO_DEMO_POSTGIS_VOLUME) { $env:TAXIDO_DEMO_POSTGIS_VOLUME } else { 'taxido-persistent-demo-data' }
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $privatePath = [IO.Path]::GetFullPath($PrivateDirectory)
 if ($privatePath.StartsWith($repo,[StringComparison]::OrdinalIgnoreCase) -or
@@ -44,8 +44,14 @@ function Get-DemoVolume {
 }
 $compose = @('compose','--project-name','taxido-persistent-demo','--env-file',$config,
     '-f',(Join-Path $repo 'backend/compose.demo.yaml'))
+if ($Action -ne 'Start' -and !$env:TAXIDO_DEMO_POSTGIS_VOLUME) { $env:TAXIDO_DEMO_POSTGIS_VOLUME = $volume }
 switch ($Action) {
-    Start { $null = Get-DemoVolume; & docker @docker @compose up -d --wait }
+    Start {
+        if (!$env:TAXIDO_DEMO_POSTGIS_VOLUME -or $volume -eq 'taxido-persistent-demo-data') {
+            throw 'PostGIS requires a separately approved fresh/restored volume in TAXIDO_DEMO_POSTGIS_VOLUME. The original Alpine demo volume must remain untouched.'
+        }
+        $null = Get-DemoVolume; & docker @docker @compose up -d --wait
+    }
     Stop { & docker @docker @compose stop }
     VerifyStopped {
         if (!(Get-DemoVolume)) { throw 'The persistent demo volume is missing.' }
@@ -57,8 +63,8 @@ switch ($Action) {
     }
     Inspect { & docker @docker @compose exec -e 'PGOPTIONS=-c default_transaction_read_only=on' postgres psql -U taxido_app -d taxido_demo_local }
     Reset {
-        if ($ResetConfirmation -cne 'DELETE taxido-persistent-demo-data') {
-            throw 'RESET deletes local demo history. Supply -ResetConfirmation ''DELETE taxido-persistent-demo-data'' explicitly.'
+        if ($ResetConfirmation -cne "DELETE $volume") {
+            throw "RESET deletes local demo history. Supply -ResetConfirmation 'DELETE $volume' explicitly."
         }
         if (Get-DemoListeningPort @(18160,18161)) {
             throw 'Stop the demo launcher before resetting its database.'

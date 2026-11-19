@@ -32,7 +32,7 @@ public final class GoogleRoutesBrowserFixture {
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_I06_BROWSER_FIXTURE"))) throw new IllegalStateException("Explicit isolated browser fixture mode required.");
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
-        var postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_i06_browser_test")
+        var postgres=new PostgisTestContainer().withDatabaseName("taxido_i06_browser_test")
                 .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
                 .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")

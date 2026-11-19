@@ -6,10 +6,11 @@ import { bookingApi, uuid, type Booking, type BookingStatus } from "../../lib/ap
 export const statusLabels: Record<BookingStatus,string> = {
   SEARCHING: "Objednávka prijatá; vodič zatiaľ nepriradený", ASSIGNED: "Vodič bol priradený", ARRIVED: "Vodič dorazil",
   IN_PROGRESS: "Jazda prebieha", COMPLETED: "Jazda dokončená", CANCELLED: "Objednávka zrušená",
-  EXPIRED: "Objednávke vypršal čas na pridelenie", ABORTED: "Jazda bola ukončená prevádzkovým zásahom", WAITING_PAYMENT: "Nepodporovaný stav CASH objednávky",
+  EXPIRED: "Objednávke vypršal čas na pridelenie", ABORTED: "Jazda bola ukončená prevádzkovým zásahom", WAITING_PAYMENT: "Čaká sa na overenie platby",
 };
 export const terminal = (status: BookingStatus) => ["COMPLETED","CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"].includes(status);
-export const emptyDetail = { tracking: false, location: null as DriverLocation | null, locationMessage: "Aktuálna poloha vodiča nie je dostupná.", assignment: null as Assignment | null, booking: null as Booking | null, loadedAt: null as number | null, stale: true, busy: false, confirming: false, cancelUncertain: false, message: "Overujeme zákaznícku session…" };
+export type RatingState = "idle"|"sending"|"error"|"uncertain"|"saved";
+export const emptyDetail = { ratingState:"idle" as RatingState, tracking: false, location: null as DriverLocation | null, locationMessage: "Aktuálna poloha vodiča nie je dostupná.", assignment: null as Assignment | null, booking: null as Booking | null, loadedAt: null as number | null, stale: true, busy: false, confirming: false, cancelUncertain: false, message: "Overujeme prihlásenie…" };
 /** One mounted detail owns one flight; even aborted transports must settle before another starts. */
 export class BookingDetail {
   private state = emptyDetail;
@@ -56,7 +57,7 @@ export class BookingDetail {
       if (s.status === "authenticated" && s.identity && s.identity.accountId !== this.accountId) {
         this.accountId = s.identity.accountId; this.failures = 0; this.notBefore = 0;this.gpsFailures=0;this.gpsNotBefore=0;
       }
-      this.state = emptyDetail; this.publish({ message: "Detail vyžaduje aktuálnu CUSTOMER session." });
+      this.state = emptyDetail; this.publish({ message: "Na zobrazenie jazdy sa prihláste." });
       if (this.eligible()) void this.refresh();
     };
     const off = this.owner.subscribe(sync); sync();
@@ -99,6 +100,7 @@ export class BookingDetail {
           throw failure;
         }
         if(!current())return;
+        if(booking.driver && (booking.driver.driverId!==assignment.driverId || booking.vehicle?.vehicleId!==assignment.vehicle.vehicleId))throw new ApiError(502,"INVALID_ASSIGNMENT");
       }
       if(!assignment){this.clearLocation();this.publish({tracking:false});this.locationBinding="";}
       else {
@@ -130,7 +132,7 @@ export class BookingDetail {
         }
       }
       this.failures = 0; this.notBefore = 0;
-      this.publish({ assignment, booking, loadedAt: this.now(), stale: false, cancelUncertain: false, message: booking.status === "WAITING_PAYMENT" ? "CASH objednávka je v nepodporovanom stave. Kontaktujte podporu." : "Stav potvrdený serverom." });
+      this.publish({ assignment, booking, loadedAt: this.now(), stale: false, cancelUncertain: false, ...(this.state.ratingState === "uncertain" ? {ratingState: booking.rating ? "saved" as const : "error" as const} : {}), message: booking.status === "WAITING_PAYMENT" ? "Platba zatiaľ nie je overená. Kontaktujte podporu, ak stav pretrváva." : "" });
     } catch (error) {
       if (!current()) return;
       this.clearLocation();
@@ -138,8 +140,23 @@ export class BookingDetail {
       const denied = error instanceof ApiError && [401,403,404].includes(error.status);
       this.failures = denied ? 5 : this.failures + 1;
       this.notBefore = this.now() + Math.max(Math.min(120_000,10_000 * 2 ** (this.failures - 1)),error instanceof ApiError ? error.retryAfterMs ?? 0 : 0);
-      this.publish({ ...(denied ? { booking: null, loadedAt: null } : {}), assignment: null, stale: true, message: denied ? "Objednávka nie je dostupná pre túto session." : "Server sa nepodarilo overiť. Posledný stav môže byť zastaraný. Po piatich chybách obnovte stav manuálne." });
+      this.publish({ ...(denied ? { booking: null, loadedAt: null } : {}), assignment: null, stale: true, message: denied ? "Táto jazda nie je dostupná." : "Stav jazdy sa nepodarilo načítať. Skúste ho obnoviť." });
     } finally { this.flight = false; if (current()) this.publish({ busy: false }); if (this.eligible()) { if (this.epoch !== epoch) void this.refresh(); else this.schedule(); } }
+  }
+  async rate(stars: number) {
+    if (!this.eligible() || this.flight || this.state.stale || this.state.booking?.status !== "COMPLETED" || this.state.booking.rating || !this.state.booking.driver) return;
+    this.stop(); const s=this.owner.snapshot(), epoch=this.epoch, controller=new AbortController();this.controller=controller;this.flight=true;
+    const current=()=>this.eligible() && this.epoch===epoch && this.owner.snapshot().generation===s.generation && this.owner.snapshot().identity?.accountId===s.identity!.accountId;
+    this.publish({busy:true,ratingState:"sending"});
+    try { await this.api.rate(this.id,stars,s.identity!.accountId,current,controller.signal); }
+    catch { /* Reconcile even a lost response before allowing an explicit new attempt. */ }
+    finally {
+      this.flight=false;
+      if(current()){
+        await this.refresh();
+        if(current())this.publish({ratingState:this.state.booking?.rating?"saved":this.state.stale?"uncertain":"error"});
+      }else if(this.eligible())void this.refresh();
+    }
   }
   confirmCancel() { if (this.eligible() && !this.flight && !this.state.stale && this.state.booking?.status === "SEARCHING") this.publish({ confirming: true }); }
   dismissCancel() { this.publish({ confirming: false }); }
@@ -147,7 +164,7 @@ export class BookingDetail {
     if (!this.eligible() || this.flight || !this.state.confirming || this.state.stale || this.state.booking?.status !== "SEARCHING") return;
     this.stop(); const epoch = this.epoch, s = this.owner.snapshot(), controller = new AbortController(); this.controller = controller; this.flight = true;
     const current = () => this.eligible() && this.epoch === epoch && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity!.accountId;
-    this.publish({ assignment: null, busy: true, stale: true, confirming: false, cancelUncertain: true, message: "Žiadame o zrušenie. Výsledok musí potvrdiť GET." });
+    this.publish({ assignment: null, busy: true, stale: true, confirming: false, cancelUncertain: true, message: "Rušíme objednávku…" });
     try { await this.api.cancel(this.id,s.identity!.accountId,current,controller.signal); } catch { /* Lost receipts require GET, never mutation replay. */ }
     finally { this.flight = false; if (current()) { this.publish({ busy: false }); await this.refresh(); } else if (this.eligible()) void this.refresh(); }
   }

@@ -10,24 +10,31 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class PaymentRepository {
-    public static String authorizedBookingsSql() {return "SELECT booking_id FROM taxido.payment_record WHERE method='CARD' AND authorized_at IS NOT NULL";}
+    public static String authorizedBookingsSql() {return "SELECT p.booking_id FROM taxido.payment_record p JOIN taxido.gopay_payment g ON g.intent_id=p.intent_id WHERE p.method='CARD' AND p.mode='GOPAY' AND p.status='AUTHORIZED' AND g.provider_state='AUTHORIZED' AND g.authorized_at IS NOT NULL AND g.captured_at IS NULL AND g.voided_at IS NULL AND g.disposition='OPEN'";}
     private final JdbcTemplate jdbc;
     public PaymentRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
     public Optional<PaymentView> find(UUID booking,boolean lock) {
-        return jdbc.query("SELECT * FROM taxido.payment_record WHERE booking_id=?"+(lock?" FOR UPDATE":""),(rs,row)->new PaymentView(rs.getObject("id",UUID.class),booking,rs.getString("method"),rs.getString("mode"),rs.getString("status"),rs.getBigDecimal("amount"),rs.getString("currency"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("authorized_at")==null?null:rs.getTimestamp("authorized_at").toInstant(),rs.getTimestamp("settled_at")==null?null:rs.getTimestamp("settled_at").toInstant()),booking).stream().findFirst();
+        return jdbc.query("SELECT p.*,g.environment FROM taxido.payment_record p LEFT JOIN taxido.gopay_payment g ON g.intent_id=p.intent_id WHERE p.booking_id=?"+(lock?" FOR UPDATE OF p":""),(rs,row)->new PaymentView(rs.getObject("id",UUID.class),booking,rs.getString("method"),rs.getString("mode"),rs.getString("status"),rs.getBigDecimal("amount"),rs.getString("currency"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("authorized_at")==null?null:rs.getTimestamp("authorized_at").toInstant(),rs.getTimestamp("settled_at")==null?null:rs.getTimestamp("settled_at").toInstant(),rs.getString("environment")),booking).stream().findFirst();
     }
-    public void insert(PaymentView p,UUID quote,UUID tariff) {insert(p,quote,tariff,null);}
-    public void insert(PaymentView p,UUID quote,UUID tariff,UUID intent) {
-        jdbc.update("INSERT INTO taxido.payment_record(id,booking_id,method,mode,quote_id,tariff_version_id,amount,currency,status,created_at,intent_id) VALUES (?,?,?,'DEMO',?,?,?,?,'UNSETTLED',?,?)",p.paymentId(),p.bookingId(),p.method(),quote,tariff,p.amount(),p.currency(),Timestamp.from(p.createdAt()),intent);
+    public Optional<UUID> boundIntent(UUID booking) {return jdbc.query("SELECT intent_id FROM taxido.payment_record WHERE booking_id=? AND mode='GOPAY'",(r,n)->r.getObject(1,UUID.class),booking).stream().findFirst();}
+    public void bind(eu.taxido.backend.bookings.application.BookingPaymentAccess.Snapshot b,eu.taxido.backend.payments.application.AuthorizedIntentAccess.Authorization authorization,Instant now) {
+        UUID payment=UUID.randomUUID();
+        jdbc.update("INSERT INTO taxido.payment_record(id,booking_id,method,mode,quote_id,tariff_version_id,amount,currency,status,created_at,intent_id) VALUES (?,?,'CARD','GOPAY',?,?,?,?,'UNSETTLED',?,?)",payment,b.id(),b.quoteId(),b.tariffVersionId(),b.amount(),b.currency(),Timestamp.from(now),authorization.intentId());
+        event(payment,"CREATE","UNSETTLED",b.owner(),authorization.reference(),now);
+        jdbc.update("UPDATE taxido.payment_record SET status='AUTHORIZED',authorized_at=?,revision=1 WHERE id=?",Timestamp.from(now),payment);
+        event(payment,"AUTHORIZE","AUTHORIZED",b.owner(),authorization.reference(),now);
     }
-    public void update(PaymentView p,String status,Instant now) {
-        jdbc.update("UPDATE taxido.payment_record SET status=?,revision=revision+1,authorized_at=CASE WHEN ?='DEMO_AUTHORIZED' THEN ? ELSE authorized_at END,settled_at=CASE WHEN ?='DEMO_SUCCEEDED' THEN ? ELSE settled_at END WHERE id=?",status,status,Timestamp.from(now),status,Timestamp.from(now),p.paymentId());
+    public void financial(UUID booking,String status,UUID owner,UUID reference,Instant at) {
+        var payment=find(booking,true).orElseThrow();
+        if(payment.status().equals(status))return;
+        jdbc.update("UPDATE taxido.payment_record SET status=?,settled_at=CASE WHEN ?='CAPTURED' AND settled_at IS NULL THEN ? ELSE settled_at END,revision=revision+1 WHERE id=? AND mode='GOPAY'",status,status,Timestamp.from(at),payment.paymentId());
+        event(payment.paymentId(),status.equals("CAPTURED")?"CAPTURE":status.equals("VOIDED")?"VOID":status.equals("REFUNDED")?"REFUND":"RECONCILE",status,owner,reference,at);
     }
-    public UUID event(UUID payment,String operation,String status,UUID actor,byte[] key,Instant now,UUID reference) {return event(payment,operation,status,actor,key,now,reference,operation.equals("CREATE")?"INTERNAL_UAT":"DEMO_ADAPTER");}
-    public UUID event(UUID payment,String operation,String status,UUID actor,byte[] key,Instant now,UUID reference,String source) {
-        UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?, ?,?,?,? FROM taxido.payment_record WHERE id=?",id,operation,status,actor,source,key,Timestamp.from(now),reference,payment);
-        return id;
+    private void event(UUID payment,String operation,String status,UUID owner,UUID reference,Instant at) {
+        byte[] key;
+        try {key=java.security.MessageDigest.getInstance("SHA-256").digest((operation+":"+reference).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        catch(java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
+        jdbc.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?,'GOPAY',?,?,? FROM taxido.payment_record WHERE id=?",UUID.randomUUID(),operation,status,owner,key,Timestamp.from(at),reference,payment);
     }
     public record Event(UUID payment,String operation,String status,UUID reference) { }
     public Optional<Event> replay(UUID actor,byte[] key) {
@@ -39,5 +46,5 @@ public class PaymentRepository {
         return jdbc.queryForObject("SELECT id,occurred_at FROM taxido.payment_event WHERE payment_id=? AND status='DEMO_SUCCEEDED'",(rs,row)->new Settlement(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant()),payment);
     }
     public int recent(UUID actor,Instant since) {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_event WHERE actor_account_id=? AND occurred_at>=?",Integer.class,actor,Timestamp.from(since));}
-    public boolean authorized(UUID booking) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.payment_record WHERE booking_id=? AND method='CARD' AND authorized_at IS NOT NULL)",Boolean.class,booking));}
+    public boolean authorized(UUID booking) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM ("+authorizedBookingsSql()+") p WHERE booking_id=?)",Boolean.class,booking));}
 }

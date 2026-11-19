@@ -11,9 +11,10 @@ public final class AutomaticDispatchLoadBenchmark {
         if(!"yes".equals(System.getenv("TAXIDO_AD03_BENCHMARK"))) throw new IllegalStateException("Isolated benchmark opt-in required");
         var results=new ArrayList<Map<String,Object>>();
         for(int size:List.of(10,100,1000)) try(var f=new Ad03TestEnvironment(false,
-                "--taxido.google.calls-per-minute=600","--taxido.pricing.google-routes.requests-per-minute=600","--taxido.dispatch.automatic.max-booking-attempts=2",
-                "--taxido.dispatch.automatic.response-window=PT30S")) {
-            if(size>=100) for(var d:List.of(f.a,f.b)) d.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
+                "--taxido.google.calls-per-minute=600","--taxido.pricing.google-routes.requests-per-minute=600","--taxido.dispatch.automatic.max-booking-attempts=2")) {
+            var drivers=new ArrayList<>(List.of(f.a,f.b));
+            if(size==10) for(int i=2;i<size;i++) drivers.add(f.driver("LOAD"+i));
+            else for(var driver:drivers) driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
             var ids=new ArrayList<UUID>();for(int i=0;i<size;i++) {
                 if(i>0 && i%500==0) Thread.sleep(60_000); // Respect the existing 600/minute localhost Pricing guard.
                 ids.add(f.booking());
@@ -30,15 +31,18 @@ public final class AutomaticDispatchLoadBenchmark {
             try(var barrier=f.env.sql.getDataSource().getConnection()) {
                 barrier.setAutoCommit(false);try(var statement=barrier.createStatement()) {statement.executeQuery("SELECT id FROM taxido.booking FOR UPDATE").close();}
                 try(var one=new Ad03Peer(f.env,"--taxido.dispatch.automatic.worker-enabled=true");var two=new Ad03Peer(f.env,"--taxido.dispatch.automatic.worker-enabled=true")) {
-                if(size==10) {f.gps(f.a,48.13,17.13);f.gps(f.b,48.1235,17.1235);}
+                if(size==10) for(var driver:drivers) f.gps(driver,48.13,17.13);
                 barrier.commit();long nextGps=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
                 long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
                 while(System.nanoTime()<end) {
-                    if(size==10 && System.nanoTime()>=nextGps) {f.gps(f.a,48.13,17.13);f.gps(f.b,48.1235,17.1235);nextGps=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);}
+                    if(size==10 && System.nanoTime()>=nextGps) {
+                        for(var driver:drivers) f.gps(driver,48.13,17.13);
+                        nextGps=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                    }
                     int done=f.env.sql.queryForObject(size==10?"SELECT count(*) FROM taxido.automatic_dispatch_state WHERE active_offer_id IS NOT NULL":"SELECT count(*) FROM taxido.automatic_dispatch_state WHERE evaluations>=2",Integer.class);
                     if(done==size) break;Thread.sleep(200);
                 }
-                var result=new LinkedHashMap<String,Object>();result.put("bookings",size);result.put("schedulerJvms",2);result.put("approvedDrivers",2);result.put("driversOnline",size==10);
+                var result=new LinkedHashMap<String,Object>();result.put("bookings",size);result.put("schedulerJvms",2);result.put("approvedDrivers",drivers.size());result.put("driversOnline",size==10);
                 result.put("elapsedMsIncludingTwoJvmStartup",(System.nanoTime()-start)/1e6);Collections.sort(claimMillis);
                 result.put("claimMsP50",claimMillis.get(size/2));result.put("claimMsP95",claimMillis.get((int)(size*.95)-1));
                 result.put("observedLockWaitSamples",waits.get());result.put("dbActivitySamples",samples.get());result.put("maxActiveDbSessions",maxActive.get());

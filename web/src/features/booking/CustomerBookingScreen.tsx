@@ -3,9 +3,11 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { CustomerBookingList, emptyList } from "./customer-booking-list";
-import { PaymentSummary } from "./PaymentSummary";
-import { statusLabels } from "./booking-detail";
+import { stopLabel } from "../../lib/api/ride-detail-fields";
+import type {BookingStatus} from "../../lib/api/bookings";
+import { publicVehicles } from "@/components/design/RidePicker";
 import { sessionMessages } from "@/lib/api/session";
+const cardStatus:Record<BookingStatus,string>={SEARCHING:"Hľadáme vodiča",ASSIGNED:"Vodič priradený",ARRIVED:"Vodič na mieste",IN_PROGRESS:"Prebieha",COMPLETED:"Dokončená",CANCELLED:"Zrušená",EXPIRED:"Vypršala",ABORTED:"Ukončená",WAITING_PAYMENT:"Overujeme platbu"};
 export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boolean }) {
   const { authSession, go, router }=useExperience();
   const [flow]=useState(()=>new CustomerBookingList());
@@ -22,25 +24,23 @@ export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boo
         !state.busy && !state.stale && state.scope === "ACTIVE" && !state.nextCursor && state.items.length === 1)
       router.replace("/moje-jazdy/" + state.items[0].bookingId);
   },[activeOnly,authSession,state,router]);
-  if(authSession.status!=="authenticated" || !authSession.identity?.roles.includes("CUSTOMER"))return <section className="panel"><h2>Moje jazdy vyžadujú CUSTOMER prihlásenie</h2><p role="status">{sessionMessages[authSession.status] || "Tento účet nemá oprávnenie CUSTOMER."}</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
+  if(authSession.status!=="authenticated" || !authSession.identity?.roles.includes("CUSTOMER"))return <section className="panel"><h2>Prihláste sa a pozrite si svoje jazdy</h2><p role="status">{sessionMessages[authSession.status] || "Prepnite na zákaznícky účet."}</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
   return <div className="customer-bookings">
-    {!activeOnly && <div className="tabs" role="group" aria-label="Rozsah objednávok">
+    <div className="booking-toolbar">{!activeOnly && <div className="tabs" role="group" aria-label="Rozsah objednávok">
       {(["ACTIVE","HISTORY"] as const).map(scope=><button key={scope} className={state.scope===scope?"active":""} aria-pressed={state.scope===scope} onClick={()=>flow.select(scope)}>{scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"}</button>)}
-    </div>}
-    <section className="panel" aria-busy={state.busy}>
-      <h2>{state.scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"}</h2>
+    </div>}<button className="textbtn booking-list-refresh" aria-label="Obnoviť zoznam" disabled={state.busy} onClick={()=>flow.refresh()}><span aria-hidden="true">↻</span><span>Obnoviť zoznam</span></button></div>
+    <section className="panel" aria-label={state.scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"} aria-busy={state.busy}>
       <p role="status" aria-live="polite">{state.message}</p>
-      {state.stale && state.items.length>0 && <p className="note">Zastarané výsledky — posledný zoznam teraz nie je potvrdený serverom.</p>}
-      {state.loadedAt!==null && <p className="small">Posledné úspešné načítanie: <time dateTime={new Date(state.loadedAt).toISOString()}>{new Date(state.loadedAt).toLocaleString("sk-SK")}</time></p>}
-      <button className="btn outline" disabled={state.busy} onClick={()=>flow.refresh()}>Obnoviť zoznam</button>
-      {!state.busy && !state.stale && !state.items.length && <p>{state.scope==="ACTIVE"?"Nemáte žiadne aktuálne objednávky.":"História objednávok je prázdna."}</p>}
-      {state.items.map(item=><article className="rideitem" key={item.bookingId}>
-        <div style={{minWidth:0}}><h3>{statusLabels[item.status]}</h3><p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("sk-SK")}</time> · {item.vehicleCategory}</p><p className="small">{item.paymentMethod === "CARD" ? "Karta (DEMO)" : "CASH · hotovosť"}; spôsob úhrady nepotvrdzuje zaplatenie.</p>{!state.stale && <PaymentSummary bookingId={item.bookingId} paymentMethod={item.paymentMethod} grossTotal={item.grossTotal} currency={item.currency} />}</div>
-        <strong>{new Intl.NumberFormat("sk-SK",{style:"currency",currency:item.currency}).format(item.grossTotal)}</strong>
-        <Link className="btn outline" href={"/moje-jazdy/"+item.bookingId} aria-label={"Detail objednávky "+item.bookingId}>Detail →</Link>
-      </article>)}
+      {state.stale && state.items.length>0 && <p className="note">Zobrazené jazdy nemusia byť aktuálne.</p>}
+
+      {!state.busy && !state.stale && !state.items.length && <div className="ride-empty"><h3>{state.scope==="ACTIVE"?"Momentálne nemáte aktívnu jazdu.":"História objednávok je prázdna."}</h3><Link className="btn" href="/jazda">Objednať jazdu</Link></div>}
+      <div className="ride-list">{state.items.map(item=><article className="rideitem" data-active={state.scope==="ACTIVE"} key={item.bookingId}>
+        <h2 className="ride-card-route"><span>{stopLabel(item.stops?.[0])}</span><span className="sr-only"> → </span><span>{stopLabel(item.stops?.at(-1))}</span></h2>
+        <strong className="ride-price">{new Intl.NumberFormat("sk-SK",{style:"currency",currency:item.currency}).format(item.grossTotal)}</strong>
+        <p className="ride-card-meta"><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("sk-SK")}</time> · {publicVehicles.find(v=>v.category===item.vehicleCategory)?.name}</p>
+        <div className="ride-card-footer"><span className="pill">{cardStatus[item.status]}</span><Link className="textbtn" href={"/moje-jazdy/"+item.bookingId} aria-label={"Detail objednávky "+item.bookingId}>Detail <span aria-hidden="true">→</span></Link></div>
+      </article>)}</div>
       {state.nextCursor && <button className="btn" disabled={state.busy || state.stale} onClick={()=>flow.more()}>Načítať ďalšie</button>}
-      {!state.stale && state.items.length>0 && !state.nextCursor && <p className="small">Koniec výsledkov tohto načítania. Zmeny medzi stránkami overíte obnovením zoznamu.</p>}
     </section>
   </div>;
 }

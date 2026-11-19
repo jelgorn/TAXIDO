@@ -8,6 +8,8 @@ export function PageHeading({
   rideStep?: number;
   city?: boolean;
 }) {
+  if (process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" && ["ride", "confirm"].includes(page)) return null;
+  if (process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true" && page === "rides") return <div className="pagehead customer-rides-heading"><h1>Moje jazdy</h1></div>;
   const quoteOnly = page === "confirm" && process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
   return (
     <>
@@ -43,7 +45,7 @@ export function PageHeading({
               </>
             ) : page === "active" ? (
               <>
-                Vaša jazda. <span>V reálnom prehľade.</span>
+                Vaša jazda
               </>
             ) : (
               names[page]

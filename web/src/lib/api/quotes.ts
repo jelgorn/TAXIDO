@@ -36,7 +36,7 @@ export function quoteFrom(value: unknown, accountId: string, expected: QuoteRequ
   } catch { throw invalid(); }
 }
 export async function requestQuote(request: QuoteRequest, accountId: string, current: () => boolean, signal: AbortSignal): Promise<PriceQuote> {
-  const body = { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory };
+  const body = { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory, ...(request.labels ? {labels: request.labels} : {}) };
   const response = await spring.ownedMutation("/api/v1/quotes", body, 201, "POST", accountId, current, signal);
   const quote = quoteFrom(await response.json(), accountId, request);
   if (!current()) throw new ApiError(0, "SESSION_CHANGED");

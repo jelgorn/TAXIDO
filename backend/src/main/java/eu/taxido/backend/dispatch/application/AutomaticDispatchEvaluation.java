@@ -47,7 +47,8 @@ public class AutomaticDispatchEvaluation {
         for(int radius:settings.radiiMeters()) {
             Instant deadline=clock.instant().plus(settings.roundDeadline());
             long hardEnd=System.nanoTime()+settings.roundDeadline().toNanos();
-            var candidates=discovery.nearest(pickup.get(),radius,visited);
+            var candidates=metrics.timer("taxido.dispatch.discovery").record(()->discovery.nearest(pickup.get(),radius,visited));
+            metrics.summary("taxido.dispatch.discovery.candidates").record(candidates.size());
             if(!clock.instant().isBefore(deadline) || System.nanoTime()>=hardEnd) return result(Status.STALE_SNAPSHOT);
             if(candidates.isEmpty()) continue;
             if(elements+candidates.size()>settings.bookingElements()) return result(Status.BUDGET_EXHAUSTED);
@@ -87,6 +88,6 @@ public class AutomaticDispatchEvaluation {
         return result(last);
     }
     static Comparator<Eta> ranking() {return Comparator.comparing(Eta::durationSeconds).thenComparingLong(Eta::distanceMeters)
-            .thenComparing(e->e.origin().observedAt(),Comparator.reverseOrder()).thenComparing(e->e.origin().driverId().toString());}
+            .thenComparing(e->e.origin().driverId().toString());}
     private Result result(Status status) {metrics.counter("taxido.dispatch.evaluations","outcome",status.name()).increment();return new Result(status,null);}
 }

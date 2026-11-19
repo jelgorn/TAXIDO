@@ -62,7 +62,7 @@ class BookingListIntegrationTest {
     private static final Instant CREATED=Instant.now().minusSeconds(1800).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     private static final UUID LEGACY_OWNER=UUID.randomUUID(),TARIFF=UUID.randomUUID();
     private static JdbcTemplate owner;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_i08_discovery_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -102,7 +102,7 @@ class BookingListIntegrationTest {
         UUID id=insertCurrent(a.id(),CREATED);var response=list("",a);var item=tree(response).get("items").get(0);
         assertThat(item.get("bookingId").asString()).isEqualTo(id.toString());assertThat(item.get("status").asString()).isEqualTo("SEARCHING");
         assertThat(item.get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");
-        assertThat(mapper.convertValue(item,Map.class).keySet()).containsExactlyInAnyOrder("bookingId","quoteId","status","createdAt","paymentMethod","vehicleCategory","currency","grossTotal");
+        assertThat(mapper.convertValue(item,Map.class).keySet()).containsExactlyInAnyOrder("bookingId","quoteId","status","createdAt","paymentMethod","vehicleCategory","currency","grossTotal","stops");
         assertThat(response.body()).doesNotContain("contact","phone","latitude","longitude","snapshot","driverId");
         owner.update("DELETE FROM taxido.customer_profile WHERE account_id=?",b.id());
         assertThat(tree(list("",b)).get("items").size()).isZero();
@@ -160,14 +160,14 @@ class BookingListIntegrationTest {
         try {var response=listRaw("",a,null);error(response,503,"BOOKINGS_UNAVAILABLE");assertThat(response.body()).doesNotContain("permission denied","SELECT","taxido_app",APP_PASSWORD,a.token());}
         finally {owner.execute("GRANT SELECT ON taxido.booking TO taxido_app");}
     }
-    @Test void oneBoundedReadOnlyQueryDoesNotLoadStopsSnapshotsReceiptsOrWrite() throws Exception {
+    @Test void oneBoundedReadOnlyQueryLoadsOnlyAddressSummariesAndNoSnapshotsReceiptsOrWrites() throws Exception {
         for(int i=0;i<4;i++)insertCurrent(a.id(),CREATED);String before=databaseSnapshot();
         doAnswer(i->{assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isTrue();return i.callRealMethod();}).when(repository).listOwn(any(),any());
         clearInvocations(runtime);list("?limit=2",a);
         // Count RowMapper query entries; JdbcTemplate internally delegates to another query overload.
         var reads=mockingDetails(runtime).getInvocations().stream().filter(i->i.getArguments().length>1 && i.getArgument(1) instanceof org.springframework.jdbc.core.RowMapper<?> && i.getArgument(0) instanceof String sql && sql.contains("taxido.booking")).toList();
         assertThat(reads).hasSize(1);String sql=reads.getFirst().getArgument(0);
-        assertThat(sql).contains("owner_account_id=?","ORDER BY created_at DESC,id DESC LIMIT ?").doesNotContain("SELECT *","JOIN","booking_stop","idempotency","snapshot","FOR UPDATE","OFFSET");
+        assertThat(sql).contains("owner_account_id=?","ORDER BY created_at DESC,id DESC LIMIT ?").contains("booking_stop","formattedAddress").doesNotContain("SELECT *","JOIN","latitude","longitude","idempotency","snapshot","FOR UPDATE","OFFSET");
         assertThat((Object[])reads.getFirst().getRawArguments()[2]).containsExactly(a.id(),3);
         assertThat(databaseSnapshot()).isEqualTo(before);
     }
@@ -217,9 +217,11 @@ class BookingListIntegrationTest {
                 {"quoteId":"%s","ownerAccountId":"%s","tariff":{"id":"%s","vehicleCategory":"ECONOMY","serviceType":"TAXI"},"currency":"EUR","createdAt":"%s","expiresAt":"%s","breakdown":{"netTotal":1,"vatTotal":0.23,"grossTotal":1.23}}
                 """.formatted(quote,account,TARIFF,at,at.plusSeconds(300));
         owner.update("INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,'EUR',1,.23,1.23,?::jsonb)",quote,account,TARIFF,ts(at),ts(at.plusSeconds(300)),snapshot);
-        owner.update("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot) VALUES (?,(SELECT id FROM taxido.customer_profile WHERE account_id=?),?,?,'SEARCHING','CASH',?,'Synthetic I08','+421900000000',?,'ECONOMY','EUR',1,.23,1.23,?::jsonb)",id,account,account,quote,ts(at),TARIFF,snapshot);
+        UUID intent=GoPaySqlFixture.current(owner)?GoPaySqlFixture.authorize(owner,quote,at):null;
+        if(intent!=null) owner.update("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,payment_intent_id) VALUES (?,(SELECT id FROM taxido.customer_profile WHERE account_id=?),?,?,'SEARCHING','CARD',?,'Synthetic I08','+421900000000',?,'ECONOMY','EUR',1,.23,1.23,?::jsonb,?)",id,account,account,quote,ts(at),TARIFF,snapshot,intent); else owner.update("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot) VALUES (?,(SELECT id FROM taxido.customer_profile WHERE account_id=?),?,?,'SEARCHING','CASH',?,'Synthetic I08','+421900000000',?,'ECONOMY','EUR',1,.23,1.23,?::jsonb)",id,account,account,quote,ts(at),TARIFF,snapshot);
         new BookingRepository(owner,new ObjectMapper()).audit(id,account,at);
         for(int i=0;i<2;i++)owner.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",UUID.randomUUID(),id,i,i==0?"PICKUP":"DROPOFF",48.1+i*.1,17.1+i*.1);
+        if(intent!=null)GoPaySqlFixture.bind(owner,intent,id,at);
         return id;
     }
     private UUID insertCurrent(UUID account,Instant at) {return new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(owner.getDataSource())).execute(tx->insert(account,at));}
@@ -232,15 +234,15 @@ class BookingListIntegrationTest {
         owner.update("INSERT INTO taxido.driver_profile(id,account_id,approval_status,online,approved_by,approved_at,created_at,updated_at) VALUES (?,?,'APPROVED',true,?,?,?,?)",driver,driverAccount,admin,ts(CREATED),ts(CREATED),ts(CREATED));
         owner.update("INSERT INTO taxido.vehicle(id,registration_number,brand,model,passenger_capacity,category,approval_status,active,approved_by,approved_at,created_at,updated_at) VALUES (?,?,'Synthetic','I08',4,'ECONOMY','APPROVED',true,?,?,?,?)",vehicle,"I08"+vehicle.toString().substring(0,7).toUpperCase(java.util.Locale.ROOT),admin,ts(CREATED),ts(CREATED),ts(CREATED));
         owner.update("INSERT INTO taxido.driver_vehicle_assignment(id,driver_id,vehicle_id,assigned_by,assigned_at) VALUES (?,?,?,?,?)",assignment,driver,vehicle,admin,ts(CREATED));
-        transactions.executeWithoutResult(tx->{
-            runtime.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,'[{},{}]','ECONOMY')",offer,id,driver,vehicle,assignment,ts(CREATED),ts(CREATED.plusSeconds(120)));
-            runtime.update("INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,occurred_at,reason_code) VALUES (?,?,?,NULL,'OFFERED','SYSTEM',?,'OFFER_CREATED')",UUID.randomUUID(),offer,driver,ts(CREATED));
-            runtime.update("INSERT INTO taxido.dispatch_capacity_reservation(id,booking_id,driver_id,vehicle_id,accepted_offer_id,status,created_at) VALUES (?,?,?,?,?,'ACTIVE',?)",reservation,id,driver,vehicle,offer,ts(CREATED.plusSeconds(1)));
-            runtime.update("UPDATE taxido.dispatch_offer SET status='ACCEPTED',responded_at=?,closed_at=?,reason_code='DRIVER_ACCEPTED' WHERE id=?",ts(CREATED.plusSeconds(1)),ts(CREATED.plusSeconds(1)),offer);
-            runtime.update("INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,actor_driver_id,occurred_at,reason_code) VALUES (?,?,?,'OFFERED','ACCEPTED','DRIVER',?,?,'DRIVER_ACCEPTED')",UUID.randomUUID(),offer,driver,driver,ts(CREATED.plusSeconds(1)));
-            runtime.update("UPDATE taxido.booking SET status='ASSIGNED' WHERE id=?",id);new BookingRepository(runtime,mapper).assignmentAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(1));
-            if(!status.equals("ASSIGNED")) {runtime.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=?",ts(CREATED.plusSeconds(2)),id);new BookingRepository(runtime,mapper).arrivalAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(2));}
-            if(status.equals("IN_PROGRESS")) {runtime.update("UPDATE taxido.booking SET status='IN_PROGRESS',started_at=? WHERE id=?",ts(CREATED.plusSeconds(3)),id);new BookingRepository(runtime,mapper).startAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(3));}
+        new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(owner.getDataSource())).executeWithoutResult(tx->{
+            owner.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,'[{},{}]','ECONOMY')",offer,id,driver,vehicle,assignment,ts(CREATED),ts(CREATED.plusSeconds(120)));
+            owner.update("INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,occurred_at,reason_code) VALUES (?,?,?,NULL,'OFFERED','SYSTEM',?,'OFFER_CREATED')",UUID.randomUUID(),offer,driver,ts(CREATED));
+            owner.update("INSERT INTO taxido.dispatch_capacity_reservation(id,booking_id,driver_id,vehicle_id,accepted_offer_id,status,created_at) VALUES (?,?,?,?,?,'ACTIVE',?)",reservation,id,driver,vehicle,offer,ts(CREATED.plusSeconds(1)));
+            owner.update("UPDATE taxido.dispatch_offer SET status='ACCEPTED',responded_at=?,closed_at=?,reason_code='DRIVER_ACCEPTED' WHERE id=?",ts(CREATED.plusSeconds(1)),ts(CREATED.plusSeconds(1)),offer);
+            owner.update("INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,actor_driver_id,occurred_at,reason_code) VALUES (?,?,?,'OFFERED','ACCEPTED','DRIVER',?,?,'DRIVER_ACCEPTED')",UUID.randomUUID(),offer,driver,driver,ts(CREATED.plusSeconds(1)));
+            owner.update("UPDATE taxido.booking SET status='ASSIGNED' WHERE id=?",id);new BookingRepository(owner,mapper).assignmentAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(1));
+            if(!status.equals("ASSIGNED")) {owner.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=?",ts(CREATED.plusSeconds(2)),id);new BookingRepository(owner,mapper).arrivalAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(2));}
+            if(status.equals("IN_PROGRESS")) {owner.update("UPDATE taxido.booking SET status='IN_PROGRESS',started_at=? WHERE id=?",ts(CREATED.plusSeconds(3)),id);new BookingRepository(owner,mapper).startAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(3));}
         });
     }
     private List<String> statuses(JsonNode page) {var result=new ArrayList<String>();page.get("items").forEach(item->result.add(item.get("status").asString()));return result;}

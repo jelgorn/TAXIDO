@@ -82,7 +82,7 @@ final class AndroidRideTrackingFixture extends AndroidActiveRideDeviceFixture {
         return switch(path) {
             case "/i26/book" -> {
                 current=book(customerA);
-                offer=UUID.fromString(admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",current,"driverId",driver.id()),201).get("offerId").asString());
+                offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,current,driver.id()).offerId();
                 yield Map.of("bookingId",current,"offerId",offer,"driverId",driver.id(),"vehicleId",driver.vehicle());
             }
             case "/i26/point" -> {
@@ -116,7 +116,7 @@ final class AndroidRideTrackingFixture extends AndroidActiveRideDeviceFixture {
                 yield Map.of("duplicate",true,"outOfOrder",true,"rateLimited",true);
             }
             case "/i26/terminal" -> {customerA.call("GET",readPath(),null,409);require(bearer("PUT",writePath(),lastBody,lastBearer).statusCode()==409);yield Map.of("verified",true);}
-            case "/i26/abort" -> {admin.call("POST","/admin/bookings/"+current+"/abort",Map.of("reasonCode","DRIVER_UNAVAILABLE"),200,UUID.randomUUID().toString());customerA.call("GET",readPath(),null,409);yield Map.of("verified",true);}
+            case "/i26/abort" -> {HistoricalRideFixture.abort(env.sql,current,env.adminId);customerA.call("GET",readPath(),null,409);yield Map.of("verified",true);}
             case "/i26/revoked" -> {require(bearer("GET","/drivers/me/active-booking",null,lastBearer).statusCode()==401);customerA.call("GET",readPath(),null,204);yield Map.of("verified",true);}
             case "/i26/reset-budget" -> {queries.reset();yield Map.of("reset",true);}
             case "/i26/results" -> {

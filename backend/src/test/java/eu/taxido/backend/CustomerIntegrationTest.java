@@ -69,7 +69,7 @@ class CustomerIntegrationTest {
     private static final String MIGRATION_PASSWORD = UUID.randomUUID().toString();
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgisTestContainer()
             .withDatabaseName("taxido_customer_test").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)
@@ -87,7 +87,7 @@ class CustomerIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("4").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(27);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(37);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }
@@ -420,7 +420,7 @@ class CustomerIntegrationTest {
     void v5UpgradeRepeatValidateAndRuntimePrivileges() throws Exception {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         call("POST", profile(), bearer(EMAIL));
         for (String sql : List.of("CREATE TABLE taxido.bad_customer(id integer)",
                 "ALTER TABLE taxido.customer_profile ADD bad integer", "DROP TABLE taxido.customer_profile",

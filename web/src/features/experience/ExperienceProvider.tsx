@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { emptyRoute, routeReducer, routeReady, type RouteAction } from "@/features/route/draft";
+import { emptyRoute, routeReducer, routeLabels, routeReady, type RouteAction } from "@/features/route/draft";
 import { PendingRide, emptyCheckout } from "@/features/route/pending-ride";
 import { BookingCreation, initialBooking } from "@/features/booking/create-booking";
 import { RideEstimates, initialEstimate } from "@/features/route/ride-options";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/routes";
 function useExperienceState() {
   const router = useRouter(),
-    pathname = usePathname(),
+    pathname = usePathname() ?? "/",
     page = pageForPath(pathname),
     auth = authForPath(pathname),
     legalTab = legalForPath(pathname),
@@ -40,7 +40,7 @@ function useExperienceState() {
     [driverSent, setDriverSent] = useState(false),
     [cancel, setCancel] = useState(false),
     [authNext, setAuthNext] = useState<Page>("account"),
-    [payment, setPayment] = useState("Platobná karta · ukážka"),
+    [payment, setPayment] = useState("Platobná karta"),
     [pickupNote, setPickupNote] = useState("Hlavný vstup pri námestí");
   const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
   const [routeDraft, reduceRoute] = useReducer(routeReducer, undefined, emptyRoute);
@@ -62,11 +62,16 @@ function useExperienceState() {
   function setDest(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "dest", value }); else setDemoDest(value); }
   const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
   const [estimates] = useState(() => new RideEstimates());
+  const priceOnEntry = useRef<number | null>(null);
   const estimateSnapshot = useSyncExternalStore(estimates.subscribe, estimates.snapshot, () => initialEstimate);
   const estimateScope = JSON.stringify([routeDraft.revision, pathname, authSession.generation, authSession.status, authSession.identity?.accountId]);
   const estimate = estimateSnapshot.scope === estimateScope ? estimateSnapshot : initialEstimate;
   useEffect(() => {
     estimates.invalidate(estimateScope);
+    if (backendEnabled && pathname === routes.selection && priceOnEntry.current === routeDraft.revision && routeReady(routeDraft)) {
+      priceOnEntry.current = null;
+      void estimates.load(estimateScope, { pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: [] });
+    }
     window.addEventListener("focus", estimates.expire);
     document.addEventListener("visibilitychange", estimates.expire);
     return () => {
@@ -74,7 +79,7 @@ function useExperienceState() {
       window.removeEventListener("focus", estimates.expire);
       document.removeEventListener("visibilitychange", estimates.expire);
     };
-  }, [estimates, estimateScope]);
+  }, [backendEnabled, estimates, estimateScope, pathname, routeDraft]);
   function requestPrices() {
     if (!backendEnabled || pathname !== routes.selection || !routeReady(routeDraft)) return;
     void estimates.load(estimateScope, { pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: [] });
@@ -84,7 +89,7 @@ function useExperienceState() {
     const option = estimates.selected(estimateScope), result = estimates.snapshot().result;
     if (!routeReady(routeDraft) || !option || !result) return;
     try {
-      checkout.start({ pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: [], serviceType: "TAXI", vehicleCategory: option.category }, routeDraft.revision, option, result);
+      checkout.start({ labels: routeLabels(routeDraft), pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: [], serviceType: "TAXI", vehicleCategory: option.category }, routeDraft.revision, option, result);
       setAuthNext("confirm"); setAuth("login"); go(authSession.status === "authenticated" ? "confirm" : "auth");
     } catch { setNotice("Pokračovanie vyžaduje platnú session s oprávnením CUSTOMER alebo anonymné prihlásenie."); }
   }
@@ -159,6 +164,10 @@ function useExperienceState() {
     router.push(authPath(value));
   }
   function setRideStep(value: number) {
+    if (backendEnabled && value === 2 && routeReady(routeDraft)) {
+      if (pathname === routes.selection) { requestPrices(); return; }
+      priceOnEntry.current = routeDraft.revision;
+    } else priceOnEntry.current = null;
     router.push(value === 2 ? routes.selection : routes.ride);
   }
   function setLegalTab(value: string) {
@@ -188,6 +197,7 @@ function useExperienceState() {
         ? routes.rides + "/" + (rideIntent.current + 1)
         : routes.rides;
     else target = routes[next];
+    if (backendEnabled && next === "ride" && option === "2" && routeReady(routeDraft)) priceOnEntry.current = routeDraft.revision;
     if (backendEnabled && target !== pathname) checkout.navigate(target);
     setNotice("");
     if (target !== pathname) router.push(target);

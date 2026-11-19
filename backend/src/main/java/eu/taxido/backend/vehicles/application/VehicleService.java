@@ -30,6 +30,12 @@ public class VehicleService {
     }
 
     @Transactional
+    public VehicleView create(String plate,String brand,String model,int capacity,Vehicle.Category category,String color){
+        var vehicle=create(plate,brand,model,capacity,category);
+        if(color!=null)color(vehicle.vehicleId(),color);
+        return get(vehicle.vehicleId());
+    }
+    @Transactional
     public VehicleView create(String plate, String brand, String model, int capacity, Vehicle.Category category) {
         UUID actor=accounts.requireAdministrator();
         var vehicle=new Vehicle(plate, brand, model, capacity, category, clock.instant());
@@ -84,6 +90,12 @@ public class VehicleService {
     public java.util.Optional<VehicleIdentification> fulfillmentIdentification(UUID id) {
         return vehicles.findById(id).map(v->new VehicleIdentification(v.id(),v.registrationNumber(),v.brand(),v.model(),v.category().name()));
     }
+    @Transactional
+    public void color(UUID id,String color){
+        accounts.requireAdministrator();
+        if(color==null || color.isBlank() || color.strip().length()>80 || color.codePoints().anyMatch(Character::isISOControl))throw new VehicleException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","A valid vehicle color is required.");
+        lock(id).color(color.strip(),clock.instant());vehicles.flush();
+    }
     public VehicleView administration(UUID id) { accounts.requireAdministrator(); return get(id); }
     public List<VehicleAuditView> administrationHistory(UUID id) { administration(id); return audit.history(id); }
     public VehicleEligibility eligibility(UUID id) {
@@ -106,7 +118,7 @@ public class VehicleService {
     private VehicleException missing() { return new VehicleException(HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Vehicle was not found."); }
     private VehicleView view(Vehicle v) {
         return new VehicleView(v.id(), v.registrationNumber(), v.brand(), v.model(), v.passengerCapacity(),
-                v.category().name(), v.approval().name(), v.active(), v.createdAt(), v.updatedAt());
+                v.category().name(), v.approval().name(), v.active(), v.createdAt(), v.updatedAt(),v.color());
     }
     private void record(Vehicle v,String operation,String before,boolean oldActive,UUID actor,String reason) {
         audit.append(v.id(),operation,before,v.approval().name(),oldActive,v.active(),actor,clock.instant(),reason);

@@ -81,7 +81,7 @@ class DriversVehiclesIntegrationTest {
     private static final String BASE="/api/v1/drivers/me";
 
     @Container
-    static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_driver_vehicle_test").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD", MIGRATION_PASSWORD)
@@ -96,7 +96,7 @@ class DriversVehiclesIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("5").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(26);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(36);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }
@@ -512,7 +512,7 @@ class DriversVehiclesIntegrationTest {
     void v6UpgradeRepeatValidateAndRuntimeDdlHistoryProtection() {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         for (String table:List.of("driver_profile", "vehicle", "driver_vehicle_assignment")) {
             for (String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer", "DROP TABLE taxido."+table,
                     "TRUNCATE taxido."+table, "DELETE FROM taxido."+table)) {

@@ -26,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
+import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,17 +48,31 @@ final class FullRideTestEnvironment implements AutoCloseable {
     String origin;
     String[] runtimeArguments;
 
+    boolean hasMatchableLocation(UUID driver) {
+        var rows=sql.queryForList("SELECT latitude,longitude FROM taxido.driver_current_location WHERE driver_id=?",driver);
+        if(rows.isEmpty()) return false;
+        var point=rows.getFirst();
+        var pickup=new eu.taxido.backend.bookings.application.DispatchPickup(UUID.randomUUID(),"ECONOMY",0,
+                java.math.BigDecimal.valueOf(((Number)point.get("latitude")).doubleValue()),
+                java.math.BigDecimal.valueOf(((Number)point.get("longitude")).doubleValue()),Instant.now().plusSeconds(60));
+        return app.getBean(eu.taxido.backend.dispatch.application.GeographicDriverDiscovery.class)
+                .nearest(pickup,5000,java.util.List.of()).stream().anyMatch(candidate->candidate.driverId().equals(driver));
+    }
+
     FullRideTestEnvironment() {this("i19");}
     FullRideTestEnvironment(String stage) {this(stage,new String[0]);}
     FullRideTestEnvironment(String stage,String... extra) {
         this(stage,TaxidoApplication.class,extra);
     }
     FullRideTestEnvironment(String stage,Class<?> testConfiguration,String... extra) {
+        this(stage,testConfiguration,null,extra);
+    }
+    FullRideTestEnvironment(String stage,Class<?> testConfiguration,java.util.function.Consumer<JdbcTemplate> historicalSeed,String... extra) {
         if(!java.util.Set.of("i19","ad01","ad02","ad03","d1","earn01").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
         this.stage=stage;
         adminEmail=stage+"-admin-"+suffix+"@example.test";
         String appPassword=UUID.randomUUID().toString(),migrationPassword=UUID.randomUUID().toString();
-        postgres=new PostgreSQLContainer("postgres:17.11-alpine").withDatabaseName("taxido_"+stage+"_"+suffix+(stage.equals("d1")?"_local":""))
+        postgres=new PostgisTestContainer().withDatabaseName("taxido_"+stage+"_"+suffix+(stage.equals("d1")?"_local":""))
                 .withCreateContainerCmdModifier(command->command.withName("taxido-"+stage+"-postgres-"+suffix))
                 .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
                 .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
@@ -70,11 +85,17 @@ final class FullRideTestEnvironment implements AutoCloseable {
                 mailpit.withCreateContainerCmdModifier(command->command.getHostConfig().withPortBindings(loopback(1025),loopback(8025)));
             }
             postgres.start();mailpit.start();
+            if(historicalSeed!=null) {
+                Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).target("35").load().migrate();
+                historicalSeed.accept(new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword)));
+            }
             Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();
             Files.writeString(coverage,"""
                     {"approvalReference":"ISOLATED_BROWSER_STUB_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
                     "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                     """);
+            if(java.util.Arrays.stream(extra).noneMatch(value->value.startsWith("--taxido.dispatch.automatic.enabled=")))
+                extra=java.util.stream.Stream.concat(java.util.Arrays.stream(extra),java.util.stream.Stream.of("--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.provider=DISABLED")).toArray(String[]::new);
             runtimeArguments=java.util.stream.Stream.concat(java.util.stream.Stream.of(
                     "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                     "--server.address=127.0.0.1","--server.port=0","--taxido.identity.web.development-http=true",
@@ -83,7 +104,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
                     "--spring.mail.username=","--spring.mail.password=","--spring.mail.properties.mail.smtp.auth=false",
                     "--spring.mail.properties.mail.smtp.starttls.enable=false","--spring.mail.properties.mail.smtp.starttls.required=false",
                     "--spring.mail.properties.mail.smtp.ssl.enable=false","--taxido.identity.google.enabled=false",
-                    "--taxido.dispatch.offers.enabled=true","--taxido.dispatch.offers.ttl=PT10M",
+                    "--taxido.dispatch.offers.enabled=true",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
                     "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-no-access",
                     "--taxido.pricing.google-routes.endpoint="+routing.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",
@@ -91,7 +112,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
             var uniqueArguments=new LinkedHashMap<String,String>();
             for(String argument:runtimeArguments) {int split=argument.indexOf('=');uniqueArguments.put(argument.substring(0,split),argument.substring(split+1));}
             runtimeArguments=uniqueArguments.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new);
-            app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration).profiles(stage.equals("earn01")?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtimeArguments);
+            app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration,GoPayTestConfiguration.class).profiles(stage.equals("earn01")?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtimeArguments);
             origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
             sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             // The sole offline privileged exception: first ADMIN identity and password, no session or business records.
@@ -153,6 +174,9 @@ final class FullRideTestEnvironment implements AutoCloseable {
     }
     final class Client {
         final Map<String,String> cookies=new LinkedHashMap<>();
+        final String peerOrigin;
+        Client() {this(null);}
+        Client(String peerOrigin) {this.peerOrigin=peerOrigin;}
         void login(String email) throws Exception {call("POST","/web/auth/login",Map.of("email",email,"password",password),204);}
         JsonNode call(String method,String path,Object body,int expected) throws Exception {return call(method,path,body,expected,null);}
         JsonNode call(String method,String path,Object body,int expected,String key) throws Exception {
@@ -162,7 +186,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
         }
         HttpResponse<String> send(String method,String path,Object body,String key,boolean wrongCsrf) throws Exception {
             if(!method.equals("GET") && !path.startsWith("/auth/")) send("GET","/web/auth/csrf",null,null,false);
-            var builder=HttpRequest.newBuilder(URI.create(origin+"/api/v1"+path)).timeout(java.time.Duration.ofSeconds(20));
+            var builder=HttpRequest.newBuilder(URI.create((peerOrigin==null?origin:peerOrigin)+"/api/v1"+path)).timeout(java.time.Duration.ofSeconds(20));
             if(!cookies.isEmpty()) builder.header("Cookie",cookies.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).collect(java.util.stream.Collectors.joining("; ")));
             if(!method.equals("GET") && !path.startsWith("/auth/")) builder.header("X-XSRF-TOKEN",wrongCsrf?"invalid":cookies.get(app.getBean(WebCookiePolicy.class).csrfCookieName()));
             if(key!=null) builder.header("Idempotency-Key",key);
@@ -170,6 +194,12 @@ final class FullRideTestEnvironment implements AutoCloseable {
             var response=http.send(builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
             response.headers().allValues("set-cookie").forEach(header->HttpCookie.parse(header).forEach(cookie->{if(cookie.getMaxAge()==0) cookies.remove(cookie.getName());else cookies.put(cookie.getName(),cookie.getValue());}));
             return response;
+        }
+        JsonNode cardBooking(String quote,String key) throws Exception {
+            UUID owner=UUID.fromString(call("GET","/web/auth/me",null,200).get("accountId").asString());
+            var receipt=GoPayCardFixture.create(quote,key,owner,(path,body,requestKey)->send("POST",path.substring("/api/v1".length()),body,requestKey,false),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);
+            if(receipt.statusCode()!=201)throw new AssertionError("Verified CARD fixture receipt: expected 201, got "+receipt.statusCode());
+            return mapper.readTree(receipt.body());
         }
         UUID register(String email) throws Exception {
             call("POST","/auth/register",Map.of("email",email,"password",password),202);

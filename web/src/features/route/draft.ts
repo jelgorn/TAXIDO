@@ -3,7 +3,7 @@ import type { Point } from "../../lib/api/contracts.ts";
 export type RouteField = "pickup" | "dest";
 export type SelectionSource = "manual" | "gps" | "places" | "map";
 export type RoutePoint = {
-  text: string; placeId?: string; coordinates: Point | null; source: SelectionSource | null; selectionId: number;
+  text: string; name?: string; placeId?: string; coordinates: Point | null; source: SelectionSource | null; selectionId: number;
   input: { latitude: string; longitude: string };
 };
 export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null };
@@ -19,6 +19,9 @@ export function manualPoint(input: RoutePoint["input"]): Point | null {
   if (!decimal.test(input.latitude.trim()) || !decimal.test(input.longitude.trim())) return null;
   return coordinatePoint(Number(input.latitude), Number(input.longitude));
 }
+export function routeLabels(draft: RouteDraft) {
+  return [draft.pickup,draft.dest].map(p => ({name:p.source === "places" ? p.name ?? null : null,formattedAddress:p.source === "places" ? p.text : null,placeId:p.placeId ?? null,source:p.source?.toUpperCase() ?? "UNKNOWN"}));
+}
 export function routeReady(draft: RouteDraft) {
   const a = draft.pickup.coordinates, b = draft.dest.coordinates;
   return !!a && !!b && (a.latitude !== b.latitude || a.longitude !== b.longitude);
@@ -29,7 +32,7 @@ export type RouteAction =
   | { type: "search"; field: RouteField }
   | { type: "map-target"; field: RouteField } | { type: "clear"; field: RouteField }
   | { type: "cancel-search" }
-  | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number; address?: string; placeId?: string }
+  | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number; address?: string; name?: string; placeId?: string }
   | { type: "swap" } | { type: "reset" };
 export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft {
   const revision = draft.revision + 1;
@@ -45,11 +48,11 @@ export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft
     const point = coordinatePoint(action.point.latitude, action.point.longitude);
     if (!point) return draft;
     if (action.source === "places" && (!action.address?.trim() || !action.placeId?.trim())) return draft;
-    const text = action.source === "places" ? action.address!.trim() : action.source === "map" ? "Bod vybraný na mape" : action.source === "gps" ? "Poloha zariadenia" : `${point.latitude}, ${point.longitude}`;
-    return { ...base, [action.field]: { text, placeId: action.source === "places" ? action.placeId : undefined, coordinates: point, source: action.source, selectionId: revision,
+    const text = action.source === "places" ? action.address!.trim() : action.source === "map" ? "Bod vybraný na mape" : action.source === "gps" ? "Poloha zariadenia" : "Poloha zo súradníc";
+    return { ...base, mapTarget: action.field, [action.field]: { text, name: action.source === "places" ? action.name : undefined, placeId: action.source === "places" ? action.placeId : undefined, coordinates: point, source: action.source, selectionId: revision,
       input: { latitude: String(point.latitude), longitude: String(point.longitude) } } };
   }
-  const point = { ...previous, placeId: undefined, coordinates: null, source: null, selectionId: revision };
+  const point = { ...previous, name: undefined, placeId: undefined, coordinates: null, source: null, selectionId: revision };
   if (action.type === "text") return { ...base, [action.field]: { ...emptyPoint(revision), text: action.value } };
   if (action.type === "manual") return { ...base, [action.field]: { ...point, input: { ...previous.input, [action.axis]: action.value } } };
   return { ...base, search: action.field, [action.field]: { ...emptyPoint(revision), text: previous.text } };

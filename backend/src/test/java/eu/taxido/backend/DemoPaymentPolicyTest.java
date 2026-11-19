@@ -8,12 +8,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DemoPaymentPolicyTest {
-    @Test void requiresIndependentServerFlagAndExplicitIsolatedProfile() {
+    @Test void retiredDemoCannotBeEnabledEvenWithTheOldFlagAndIsolatedProfiles() {
         for(String profile:new String[]{"demo","uat"}) {
             var env=new MockEnvironment();env.setActiveProfiles(profile);
             assertThat(new DemoPaymentPolicy(env).enabled()).isFalse();
             env.setProperty("taxido.payments.demo.enabled","true");
-            assertThat(new DemoPaymentPolicy(env).enabled()).isTrue();
+            assertThat(new DemoPaymentPolicy(env).enabled()).isFalse();
+            assertThatThrownBy(new DemoPaymentPolicy(env)::requireEnabled).isInstanceOf(PaymentException.class);
         }
     }
     @Test void productionAndMixedProfilesCannotEnableDemoEvenWithFlag() {

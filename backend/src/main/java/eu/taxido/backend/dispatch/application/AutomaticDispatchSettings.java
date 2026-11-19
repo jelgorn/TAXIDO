@@ -28,7 +28,7 @@ public record AutomaticDispatchSettings(@DefaultValue("false") boolean enabled,
                 || retries<0 || retries>1 || maxResponseBytes<1024 || maxResponseBytes>262144
                 || breakerSamples<2 || breakerSamples>100 || !duration(breakerWindow,Duration.ofSeconds(1),Duration.ofMinutes(1))
                 || !duration(breakerOpen,Duration.ofSeconds(1),Duration.ofMinutes(1)) || trackedBookings<1 || trackedBookings>100000
-                || !List.of("GOOGLE","DISABLED").contains(provider) || !List.of("TRAFFIC_AWARE","TRAFFIC_UNAWARE").contains(routingPreference))
+                || !List.of("GOOGLE","OSRM","DISABLED").contains(provider) || !List.of("TRAFFIC_AWARE","TRAFFIC_UNAWARE").contains(routingPreference))
             throw new IllegalArgumentException("Invalid automatic dispatch limits");
         int previous=0;
         for(Integer radius:radiiMeters) {if(radius==null || radius<=previous || radius>20000) throw new IllegalArgumentException("Invalid dispatch radii");previous=radius;}

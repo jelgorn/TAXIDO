@@ -15,7 +15,6 @@ final class D1IntegratedDeviceFixture extends AndroidActiveRideDeviceFixture {
     D1IntegratedDeviceFixture(int apiPort,int controlPort) throws Exception {this(apiPort,controlPort,new FcmHttpStub());}
     private D1IntegratedDeviceFixture(int apiPort,int controlPort,FcmHttpStub provider) throws Exception {
         super(apiPort,controlPort,"d1",D1ProviderConfiguration.class,
-            "--taxido.dispatch.automatic.response-window=PT2M",
             "--taxido.notifications.push.enabled=true","--taxido.notifications.push.registration-enabled=true",
             "--taxido.notifications.push.project-id=md01-isolated","--taxido.notifications.push.poll-delay=PT0.1S",
             "--taxido.notifications.push.encryption-key="+Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32)),

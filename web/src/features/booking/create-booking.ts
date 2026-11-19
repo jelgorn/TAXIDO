@@ -36,9 +36,9 @@ export class BookingCreation {
       this.accountId = s.identity.accountId;
       try {
         const r = this.journal.load(s.identity.accountId);
-        if (r?.state === "expired") this.publish({ ...initialBooking, status: "blocked", message: "Recovery údaje vypršali. Výsledok objednávky zostáva neistý. Overte ho so zákazníckou podporou; nový create v tejto karte je zablokovaný." });
+        if (r?.state === "expired") this.publish({ ...initialBooking, status: "blocked", message: "Výsledok staršej objednávky nevieme overiť. Pred novou objednávkou kontaktujte podporu." });
         else if (r) this.publish({ ...initialBooking, record: r, status: "recovery", message: "Predchádzajúci pokus môže byť dokončený. Najprv overte aktuálny stav objednávky." });
-      } catch { this.publish({ ...initialBooking, status: "blocked", message: "Recovery úložisko nie je bezpečne dostupné alebo má neplatné údaje. Objednávku nemožno odoslať; prípadný starší výsledok nie je známy." }); }
+      } catch { this.publish({ ...initialBooking, status: "blocked", message: "Údaje objednávky sa nepodarilo obnoviť. Pred ďalším pokusom kontaktujte podporu." }); }
     };
     const off = this.owner.subscribe(sync); sync();
     return () => { off(); this.clear(); this.generation = -1; };
@@ -51,16 +51,17 @@ export class BookingCreation {
       && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity?.accountId;
     return { accountId: s.identity.accountId, signal: controller.signal, current };
   }
-  async create(quote: PriceQuote, accepted: () => boolean, paymentMethod: "CASH" | "CARD" = "CASH") {
+  async create(quote: PriceQuote, accepted: () => boolean, paymentMethod: "CASH" | "CARD" = "CARD") {
+    if (paymentMethod != "CARD") return;
     if (!["idle","profile"].includes(this.state.status) || !accepted() || Date.parse(quote.expiresAt) <= this.now()) return;
     const b = this.binding(); if (quote.ownerAccountId !== b.accountId) return;
-    this.publish({ ...initialBooking, status: "creating", message: "Overujeme profil a vytvárame objednávku…" });
+    this.publish({ ...initialBooking, status: "creating", message: "Pripravujeme platbu a overujeme profil…" });
     try {
       const existing = this.journal.load(b.accountId);
-      if (existing) { this.publish({ ...initialBooking, status: existing.state === "expired" ? "blocked" : "recovery", record: existing.state === "expired" ? null : existing, message: "Najprv overte výsledok pôvodnej objednávky. Nový kľúč nevznikol." }); return; }
+      if (existing) { this.publish({ ...initialBooking, status: existing.state === "expired" ? "blocked" : "recovery", record: existing.state === "expired" ? null : existing, message: "Najprv skontrolujte predchádzajúcu objednávku." }); return; }
       const profile = await this.profiles.get(this.owner,b.accountId,b.signal);
       if (!b.current()) return;
-      if (!profile) { this.publish({ ...initialBooking, status: "profile", message: "Najprv doplňte platný zákaznícky profil v účte. Potom znovu vyberte trasu a overte aktuálnu cenu; bez profilu objednávka nevznikne." }); return; }
+      if (!profile) { this.publish({ ...initialBooking, status: "profile", message: "Doplňte svoje údaje v účte a potom znova overte cenu jazdy." }); return; }
       const digest = await priceDigest(quote.quoteId,quotePrice(quote));
       if (!b.current() || !accepted() || Date.parse(quote.expiresAt) <= this.now()) { this.publish({ ...initialBooking, message: "Ponuka už nie je odsúhlasená alebo platná. Vyžiadajte a odsúhlaste novú cenu." }); return; }
       const record: RecoveryRecord = { accountId: b.accountId, customerId: profile.customerId, quoteId: quote.quoteId, idempotencyKey: crypto.randomUUID(), paymentMethod, ...(paymentMethod === "CARD" ? { intentId: crypto.randomUUID() } : {}), createdAt: new Date(this.now()).toISOString(), state: "pending", digest };
@@ -70,7 +71,7 @@ export class BookingCreation {
     } catch (error) {
       if (!b.current()) return;
       if (this.state.record) await this.discover(this.state.record,b);
-      else this.publish({ ...initialBooking, status: "blocked", message: error instanceof ApiError && error.code === "BOOKING_RECOVERY_BLOCKED" ? "Kľúč sa nepodarilo bezpečne uložiť. POST objednávky sa neodoslal." : "Profil alebo účet sa nepodarilo overiť. Objednávka sa neodoslala." });
+      else this.publish({ ...initialBooking, status: "blocked", message: error instanceof ApiError && error.code === "BOOKING_RECOVERY_BLOCKED" ? "Objednávku sa nepodarilo bezpečne uložiť. Nebola odoslaná." : "Profil alebo účet sa nepodarilo overiť. Objednávka sa neodoslala." });
     }
   }
   private async validate(booking: Booking, record: RecoveryRecord) {
@@ -87,7 +88,7 @@ export class BookingCreation {
       const receipt = await this.api.create(record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,record.paymentMethod);
       await this.validate(receipt,record); if (!b.current()) return;
       const known: RecoveryRecord = { ...record, state: "known", bookingId: receipt.bookingId };
-      this.journal.save(known); this.publish({ ...this.state, record: known, booking: null, status: "checking", message: "Server potvrdil receipt. Overujeme aktuálny stav…" });
+      this.journal.save(known); this.publish({ ...this.state, record: known, booking: null, status: "checking", message: "Overujeme objednávku…" });
       await this.discover(known,b);
     } catch {
       if (b.current()) await this.discover(record,b);
@@ -99,7 +100,7 @@ export class BookingCreation {
       if (!saved || saved.state === "expired" || saved.idempotencyKey !== record.idempotencyKey || saved.quoteId !== record.quoteId || saved.intentId !== record.intentId || saved.paymentMethod !== record.paymentMethod || saved.digest !== record.digest) throw new Error();
       return true;
     } catch {
-      this.publish({ ...initialBooking, status: "blocked", message: "Recovery údaje sú neplatné, nedostupné alebo vypršali. Pôvodný výsledok zostáva neistý; nový POST je zablokovaný." }); return false;
+      this.publish({ ...initialBooking, status: "blocked", message: "Údaje objednávky sa nedajú obnoviť. Pred ďalším pokusom kontaktujte podporu." }); return false;
     }
   }
   private async discover(record: RecoveryRecord, b: ReturnType<BookingCreation["binding"]>) {
@@ -127,24 +128,26 @@ export class BookingCreation {
       const booking = await this.api.detail(this.owner,id,b.accountId,b.current,b.signal);
       await this.validate(booking,record); if (!b.current()) return;
       const known: RecoveryRecord = { ...record, state: "known", bookingId: booking.bookingId }; this.journal.save(known);
-      this.publish({ status: "confirmed", record: known, booking, message: "Objednávka bola overená GET detailom. Zobrazený stav nie je priebežne obnovovaný." });
+      this.publish({ status: "confirmed", record: known, booking, message: "" });
     } catch (error) {
       if (!b.current()) return;
       if (error instanceof ApiError && error.code === "SESSION_CHANGED") { this.owner.external("changed"); return; }
-      this.publish({ ...initialBooking, status: "uncertain", record, message: "Výsledok objednávky zostáva neistý. Ohraničené GET overenie ju nepotvrdilo; to neznamená, že nevznikla. Nezakladajte náhradnú objednávku." });
+      this.publish({ ...initialBooking, status: "uncertain", record, message: "Výsledok objednávky zatiaľ nepoznáme. Skontrolujte stav; nevytvárajte ďalšiu objednávku." });
     }
   }
   private async acceptIntent(intent: PaymentIntent, record: RecoveryRecord, b: ReturnType<BookingCreation["binding"]>) {
     if (intent.intentId !== record.intentId || intent.quoteId !== record.quoteId || record.bookingId && intent.bookingId !== record.bookingId) throw new ApiError(502,"BOOKING_MISMATCH");
     if (intent.status === "BOOKING_CREATED" && intent.bookingId) {
+      record = { ...record, state: "known", bookingId: intent.bookingId };
+      this.journal.save(record);
       const booking = await this.api.detail(this.owner,intent.bookingId,b.accountId,b.current,b.signal);
       await this.validate(booking,record); if (!b.current()) return;
       if (booking.price.grossTotal !== intent.amount || booking.price.currency !== intent.currency) throw new ApiError(502,"BOOKING_MISMATCH");
       const known: RecoveryRecord = { ...record,state:"known",bookingId:booking.bookingId };this.journal.save(known);
-      this.publish({status:"confirmed",record:known,booking,intent,message:"Objednávka bola overená GET detailom."});return;
+      this.publish({status:"confirmed",record:known,booking,intent,message:""});return;
     }
     const status = intent.status === "REJECTED" ? "rejected" : intent.status === "EXPIRED" ? "expired" : intent.status === "AUTHORIZED" ? "authorized" : "verifying";
-    const message = {rejected:"Demo autorizácia bola zamietnutá. Objednávka nevznikla.",expired:"Platobný zámer vypršal. Objednávka nevznikla. Vyberte a potvrďte novú cenu.",authorized:"Demo autorizácia je uložená. Objednávka ešte nevznikla; môžete zopakovať iba jej vytvorenie.",verifying:"Overujeme výsledok demo autorizácie. Objednávka zatiaľ nevznikla; vodiča nehľadáme."}[status];
+    const message = {rejected:"Platba neprešla. Objednávka nevznikla. Skúste to znova.",expired:"Platba vypršala. Objednávka nevznikla. Overte cenu znova.",authorized:intent.mode === "DEMO" ? "Ukážková autorizácia bez skutočnej úhrady. Čakáme na potvrdenie objednávky." : "Suma je rezervovaná na karte. Čakáme na potvrdenie objednávky.",verifying:"Čakáme na potvrdenie platby. Objednávka zatiaľ nie je potvrdená."}[status];
     if (intent.status === "UNKNOWN" && record.reconcileKey) {record={...record};delete record.reconcileKey;this.journal.save(record);}
     this.publish({status,record,booking:null,intent,message});
   }
@@ -153,7 +156,7 @@ export class BookingCreation {
     const b=this.binding(), record={...this.state.record,reconcileKey:this.state.record.reconcileKey ?? crypto.randomUUID()};
     if (!this.retained(record)) return;
     try {
-      this.journal.save(record);this.publish({...this.state,record,status:"checking",message:"Overujeme výsledok u demo adaptéra…"});
+      this.journal.save(record);this.publish({...this.state,record,status:"checking",message:"Overujeme platbu…"});
       const intent=await this.intents.reconcile(record.intentId!,record.quoteId,record.reconcileKey,b.accountId,b.current,b.signal);
       if(b.current()) await this.acceptIntent(intent,record,b);
     } catch {if(b.current())await this.discover(record,b);}
@@ -162,16 +165,16 @@ export class BookingCreation {
     if (!["recovery","uncertain","confirmed","verifying","authorized","rejected","expired"].includes(this.state.status) || !this.state.record) return;
     const b = this.binding(), record = this.state.record;
     if (!this.retained(record)) return;
-    this.publish({ ...this.state, status: "checking", booking: null, message: "Overujeme výsledok čítaním zo servera…" }); await this.discover(record,b);
+    this.publish({ ...this.state, status: "checking", booking: null, message: "Overujeme aktuálny stav…" }); await this.discover(record,b);
   }
   async replay() {
     if ((!["recovery","uncertain","authorized"].includes(this.state.status) && !(this.state.status === "verifying" && this.state.intent?.status === "PENDING_AUTHORIZATION")) || !this.state.record) return;
     const b = this.binding(), record = this.state.record;
-    this.publish({ ...this.state, status: "creating", booking: null, message: "Explicitne odosielame pôvodný request s pôvodným kľúčom…" }); await this.send(record,b);
+    this.publish({ ...this.state, status: "creating", booking: null, message: "Opakujeme pôvodný pokus…" }); await this.send(record,b);
   }
   finish() {
     if (!["confirmed","rejected","expired"].includes(this.state.status) || !this.state.record) return false;
     try { this.journal.finish(this.state.record.accountId); this.clear(); return true; }
-    catch { this.publish({ ...this.state, message: "Recovery záznam sa nepodarilo odstrániť. Nový zámer sa nezačal." }); return false; }
+    catch { this.publish({ ...this.state, message: "Predchádzajúcu objednávku sa nepodarilo uzavrieť. Nový výber sa nezačal." }); return false; }
   }
 }

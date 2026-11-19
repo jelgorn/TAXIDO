@@ -1,3 +1,4 @@
+import { openRouteOptions } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!, "utf8")) as { publicRides: boolean; control: string; controlKey: string; password: string; accounts: Record<string, string> };
@@ -15,13 +16,12 @@ async function choose(page: Page, logged = false) {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   await page.clock.setSystemTime(new Date((await control()).fixtureTime));
   for (const [label, lat, lng] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
-    await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click(); await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat);
+    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click(); await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat);
     await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lng); await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
   }
-  await page.getByRole("button", { name: "Vybrať jazdu" }).click();
-  await page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click();
+  await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
   await expect(page.locator(".vehicle-amount").first()).toContainText("€"); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
-  await page.getByRole("button", { name: logged ? "Pokračovať k ponuke" : "Pokračovať na prihlásenie", exact: false }).click();
+  await page.getByRole("button", { name: logged ? "Pokračovať" : "Pokračovať na prihlásenie", exact: false }).click();
   await expect(page).toHaveURL(logged ? /jazda\/potvrdenie$/ : /prihlasenie$/);
 }
 async function calculate(page: Page) {

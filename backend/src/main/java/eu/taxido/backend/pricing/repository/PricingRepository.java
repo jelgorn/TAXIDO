@@ -17,6 +17,13 @@ public class PricingRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     public PricingRepository(JdbcTemplate jdbc,ObjectMapper mapper) {this.jdbc=jdbc;this.mapper=mapper;}
+    public void insertPlace(UUID quote,int position,eu.taxido.backend.pricing.application.PlaceLabel p) {
+        if(p==null)return;
+        jdbc.update("INSERT INTO taxido.pricing_quote_place VALUES (?,?,?,?,?,?, 'UNVERIFIED')",quote,position,p.name(),p.formattedAddress(),p.placeId(),p.source());
+    }
+    public eu.taxido.backend.pricing.application.PlaceLabel place(UUID quote,int position) {
+        return jdbc.query("SELECT * FROM taxido.pricing_quote_place WHERE quote_id=? AND position=?",(rs,row)->new eu.taxido.backend.pricing.application.PlaceLabel(rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source")),quote,position).stream().findFirst().orElse(null);
+    }
     public void lockTariffs() {jdbc.query("SELECT pg_advisory_xact_lock(?)",(rs,row)->0,912774382015L);}
     public Optional<TariffVersion> tariff(UUID id) {
         return jdbc.query("SELECT * FROM taxido.pricing_tariff_version WHERE id=?",this::mapTariff,id).stream().findFirst();

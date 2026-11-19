@@ -41,12 +41,12 @@ import static org.mockito.ArgumentMatchers.any;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles({"local","test"})
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(RideLocationIntegrationTest.Configuration.class)
+@Import({RideLocationIntegrationTest.Configuration.class,GoPayTestConfiguration.class})
 class RideLocationIntegrationTest {
     private static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString(),PASSWORD=UUID.randomUUID()+"-I26";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
     private static Path coverage;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_i26_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -60,7 +60,7 @@ class RideLocationIntegrationTest {
         registry.add("taxido.tracking.location.cleanup-enabled",()->false);
         registry.add("taxido.identity.delivery-enabled",()->false);
         registry.add("taxido.identity.web.development-http",()->true);registry.add("taxido.drivers.location.cleanup-enabled",()->false);
-        registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.offers.ttl",()->"PT2M");
+        registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("taxido.pricing.routing.provider",()->"GOOGLE");registry.add("taxido.pricing.google-routes.endpoint",ROUTING::endpoint);
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);registry.add("taxido.pricing.google-routes.api-key",()->"isolated-test-server-key-no-access");
@@ -68,6 +68,7 @@ class RideLocationIntegrationTest {
         // Quotes provision isolated rides; this is not a test of the provider's 60/min default.
         registry.add("taxido.pricing.google-routes.requests-per-minute",()->120);
     }
+    @Autowired private org.springframework.context.ApplicationContext app;
     @Autowired ObjectMapper mapper;
     @Autowired PasswordEncoder passwords;
     @Autowired TokenSecrets tokens;
@@ -84,7 +85,10 @@ class RideLocationIntegrationTest {
     String booking;
     Actor foreign;
     record Actor(UUID id,String email,String token) { @Override public String toString() {return "Actor[redacted]";} }
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository offerClock;
     @BeforeEach void setup() throws Exception {
+        org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         owner=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION));
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");owner.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");owner.execute("TRUNCATE taxido.identity_rate_limit");
         clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
@@ -112,6 +116,7 @@ class RideLocationIntegrationTest {
         if(!status.equals("ASSIGNED")) call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",null,200);
         if(status.equals("IN_PROGRESS")) call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);
         assertThat(get(customer).statusCode()).isEqualTo(204);
+        String dispatchLocation=runtime.queryForObject("SELECT to_jsonb(l)::text FROM taxido.driver_current_location l WHERE driver_id=?",String.class,driverId);
         var receipt=call(driver,"PUT",writePath(),sample(now()),200);
         assertThat(mapper.convertValue(receipt,Map.class).keySet()).containsExactlyInAnyOrder("observedAt","receivedAt","expiresAt");
         var response=get(customer);assertThat(response.statusCode()).isEqualTo(200);
@@ -120,7 +125,7 @@ class RideLocationIntegrationTest {
         assertThat(Instant.parse(point.get("expiresAt").asString())).isEqualTo(Instant.parse(receipt.get("expiresAt").asString()));
         assertThat(count()).isEqualTo(1);
         assertThat(call(customer,"GET","/bookings/"+booking,null,200).toString()).doesNotContain("driverLocation","accuracyMeters");
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.driver_current_location",Integer.class)).isZero();
+        assertThat(runtime.queryForObject("SELECT to_jsonb(l)::text FROM taxido.driver_current_location l WHERE driver_id=?",String.class,driverId)).isEqualTo(dispatchLocation);
     }
     @Test void foreignMissingRolesAndSpoofedIdentitiesAreDeniedWithoutDisclosure() throws Exception {
         call(driver,"PUT",writePath(),sample(now()),200);
@@ -148,14 +153,13 @@ class RideLocationIntegrationTest {
             call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",null,200);call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);
             call(driver,"POST","/drivers/me/bookings/"+booking+"/complete",null,200);
         } else {
-            var result=request("POST","/admin/bookings/"+booking+"/abort",mapper.writeValueAsString(Map.of("reasonCode","OPERATIONAL_FAILURE")),admin,new LinkedHashMap<>(),null,UUID.randomUUID().toString());
-            assertThat(result.statusCode()).isEqualTo(200);
+            HistoricalRideFixture.abort(owner,UUID.fromString(booking),admin.id());
         }
     }
     @ParameterizedTest @ValueSource(strings={"SEARCHING","CANCELLED","EXPIRED"})
     void unassignedAndSearchTerminalStatesAreDistinctFromMissingOwnership(String status) throws Exception {
         var quote=call(customer,"POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
-        var created=request("POST","/bookings",mapper.writeValueAsString(Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CASH")),customer,new LinkedHashMap<>(),null,UUID.randomUUID().toString());
+        var created=GoPayCardFixture.create(quote.get("quoteId").asString(),UUID.randomUUID().toString(),customer.id(),(path,body,key)->request("POST",path.substring("/api/v1".length()),mapper.writeValueAsString(body),customer,new LinkedHashMap<>(),null,key),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);
         assertThat(created.statusCode()).isEqualTo(201);booking=mapper.readTree(created.body()).get("bookingId").asString();
         if(status.equals("CANCELLED")) call(customer,"POST","/bookings/"+booking+"/cancel",null,200);
         if(status.equals("EXPIRED")) {clock.now=clock.now.plusSeconds(601);assertThat(bookings.expireDueBatch()).isEqualTo(1);}
@@ -230,9 +234,10 @@ class RideLocationIntegrationTest {
         var start=new CountDownLatch(1);
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
             var upload=pool.submit(()->{start.await();return put(driver,now());});
-            var end=pool.submit(()->{start.await();return terminal.equals("COMPLETED")?
-                    request("POST","/drivers/me/bookings/"+booking+"/complete",null,driver,new LinkedHashMap<>(),null):
-                    request("POST","/admin/bookings/"+booking+"/abort",mapper.writeValueAsString(Map.of("reasonCode","OPERATIONAL_FAILURE")),admin,new LinkedHashMap<>(),null,UUID.randomUUID().toString());});
+            var end=pool.submit(()->{start.await();if(terminal.equals("COMPLETED"))
+                    return request("POST","/drivers/me/bookings/"+booking+"/complete",null,driver,new LinkedHashMap<>(),null);
+                    HistoricalRideFixture.abort(owner,UUID.fromString(booking),admin.id());
+                    return request("GET","/bookings/"+booking,null,customer,new LinkedHashMap<>(),null);});
             start.countDown();assertThat(upload.get(30,TimeUnit.SECONDS).statusCode()).isIn(200,409);assertThat(end.get(30,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
         }
         assertThat(get(customer).statusCode()).isEqualTo(409);assertThat(put(driver,now()).statusCode()).isEqualTo(409);
@@ -357,8 +362,8 @@ class RideLocationIntegrationTest {
     }
     String newRide() throws Exception {
         var quote=call(customer,"POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
-        var created=request("POST","/bookings",mapper.writeValueAsString(Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CASH")),customer,new LinkedHashMap<>(),null,UUID.randomUUID().toString());assertThat(created.statusCode()).isEqualTo(201);
-        String id=mapper.readTree(created.body()).get("bookingId").asString();var offer=call(admin,"POST","/admin/dispatch/offers",Map.of("bookingId",id,"driverId",driverId),201);
+        var created=GoPayCardFixture.create(quote.get("quoteId").asString(),UUID.randomUUID().toString(),customer.id(),(path,body,key)->request("POST",path.substring("/api/v1".length()),mapper.writeValueAsString(body),customer,new LinkedHashMap<>(),null,key),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);assertThat(created.statusCode()).isEqualTo(201);
+        String id=mapper.readTree(created.body()).get("bookingId").asString();var offer=mapper.valueToTree(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(id),driverId));
         call(driver,"POST","/drivers/me/offers/"+offer.get("offerId").asString()+"/accept",null,200);return id;
     }
     int count() {return runtime.queryForObject("SELECT count(*) FROM taxido.ride_current_location",Integer.class);}

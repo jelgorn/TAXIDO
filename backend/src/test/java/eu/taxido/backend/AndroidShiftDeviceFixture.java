@@ -3,7 +3,6 @@ package eu.taxido.backend;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import eu.taxido.backend.dispatch.application.MatchableDriverLocations;
 
 /** MD02 isolated V26 fixture. Reuses real HTTP provisioning, AD03 scheduler and local MD01 provider. */
 final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
@@ -18,7 +17,7 @@ final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
             """,Integer.class,driver.id())==1;
     }
     private boolean matchable() {
-        return env.app.getBean(MatchableDriverLocations.class).page("ECONOMY",null,100).stream().anyMatch(c->c.driverId().equals(driver.id()));
+        return env.hasMatchableLocation(driver.id());
     }
     @Override Object operation(String path) throws Exception {
         return switch(path) {

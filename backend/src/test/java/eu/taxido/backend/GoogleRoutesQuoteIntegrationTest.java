@@ -68,7 +68,7 @@ class GoogleRoutesQuoteIntegrationTest {
     private static final String QUOTES="/api/v1/quotes",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock GOOGLE=new GoogleRoutesMock();
     private static Path coverage;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_google_routes_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")

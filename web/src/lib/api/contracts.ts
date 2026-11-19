@@ -21,6 +21,7 @@ export type QuoteRequest = {
   serviceType: "TAXI";
   vehicleCategory: "ECONOMY" | "BUSINESS" | "FIRST_CLASS" | "XX7";
   stops?: Point[];
+  labels?: {name: string | null; formattedAddress: string | null; placeId: string | null; source: string}[];
 };
 export type BookingRequest = { quoteId: string; paymentMethod: "CASH" | "CARD" };
 export type BookingScope = "ACTIVE" | "HISTORY";

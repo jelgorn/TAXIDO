@@ -41,6 +41,13 @@ public class DriverLocationService {
     /** Caller already holds Account -> Driver -> Vehicle; retention only locks Location and uses SKIP LOCKED. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.Optional<DriverLocationRepository.Sample> lockForDispatch(UUID driver) {return locations.lockCurrent(driver);}
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean hasMatchableLocation(UUID driver,boolean lock) {
+        var sample=lock?lockForDispatch(driver):locations.current(driver);
+        Instant now=clock.instant();
+        return sample.filter(s->s.accuracyMeters()<=policy.maxAccuracyMeters() && !s.receivedAt().isAfter(now)
+                && !s.observedAt().isAfter(now.plus(policy.futureSkew())) && now.isBefore(policy.expiresAt(s.observedAt(),s.receivedAt()))).isPresent();
+    }
     private Receipt receipt(DriverLocationRepository.Sample sample) {return new Receipt(sample.driverId(),sample.observedAt(),sample.receivedAt(),policy.expiresAt(sample.observedAt(),sample.receivedAt()));}
     public record Receipt(UUID driverId,Instant observedAt,Instant receivedAt,Instant expiresAt) { }
 }

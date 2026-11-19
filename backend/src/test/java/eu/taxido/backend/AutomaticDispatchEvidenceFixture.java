@@ -20,7 +20,7 @@ public final class AutomaticDispatchEvidenceFixture {
             fixture.restore();fixture.reservedCapacityAfterEtaIsDeniedAndOriginalRideIsUnaffected();scenarios.put("C_capacity_reserved_after_eta","PASS");
             fixture.restore();fixture.permanentPairReplaySurvivesDeclineAndGpsExpiryWithoutNewAudit();scenarios.put("D_terminal_pair_replay","PASS");
             fixture.restore();fixture.twoSystemCreatesSerializeToOneImmutablePair();scenarios.put("D_parallel_system_pair","PASS");
-            fixture.restore();fixture.systemAndAdminCreateSerializeWithoutDuplicateCreationAudit();scenarios.put("D_system_admin_pair","PASS");
+            fixture.restore();fixture.removedAdminCreateCannotRaceAutomaticOfferCreation();scenarios.put("D_removed_admin_create","PASS");
             fixture.restore();fixture.acceptAgainstNewCreateKeepsCapacityUniqueAcrossBookings();scenarios.put("D_accept_create_capacity","PASS");
             fixture.restore();fixture.matrix.status=503;
             assertThat(fixture.evaluation.evaluate(fixture.booking()).status()).isEqualTo(AutomaticDispatchEvaluation.Status.ETA_PROVIDER_UNAVAILABLE);scenarios.put("provider_503_bounded_retry","PASS");

@@ -57,6 +57,29 @@ management:
         enabled: false
 
 taxido:
+  payments:
+    gopay:
+      enabled: ${TAXIDO_GOPAY_ENABLED:false}
+      environment: ${TAXIDO_GOPAY_ENVIRONMENT:SANDBOX}
+      worker-enabled: ${TAXIDO_GOPAY_WORKER_ENABLED:false}
+      checkout-enabled: ${TAXIDO_GOPAY_CHECKOUT_ENABLED:false}
+      approved-quote-id: ${TAXIDO_GOPAY_APPROVED_QUOTE_ID:}
+      scenario-a-journal: ${TAXIDO_GOPAY_SCENARIO_A_JOURNAL:}
+      scenario-b-journal: ${TAXIDO_GOPAY_SCENARIO_B_JOURNAL:}
+      verification-reference: ${TAXIDO_GOPAY_VERIFICATION_REFERENCE:}
+      poll-delay: ${TAXIDO_GOPAY_POLL_DELAY:PT1S}
+      v3-preauthorization-confirmed: ${TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED:false}
+      production-approved: ${TAXIDO_GOPAY_PRODUCTION_APPROVED:false}
+      sandbox:
+        goid: ${TAXIDO_GOPAY_SANDBOX_GOID:}
+        client-id: ${TAXIDO_GOPAY_SANDBOX_CLIENT_ID:}
+        client-secret: ${TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET:}
+      production:
+        goid: ${TAXIDO_GOPAY_PRODUCTION_GOID:}
+        client-id: ${TAXIDO_GOPAY_PRODUCTION_CLIENT_ID:}
+        client-secret: ${TAXIDO_GOPAY_PRODUCTION_CLIENT_SECRET:}
+      return-url: ${TAXIDO_GOPAY_RETURN_URL:}
+      notification-url: ${TAXIDO_GOPAY_NOTIFICATION_URL:}
   earnings:
     demo:
       enabled: ${TAXIDO_EARNINGS_DEMO_ENABLED:false}
@@ -89,9 +112,20 @@ taxido:
       application-id: ${TAXIDO_PUSH_APPLICATION_ID:eu.taxido.mobile.debug}
       environment: ${TAXIDO_PUSH_ENVIRONMENT:test}
   dispatch:
+    automatic:
+      enabled: ${TAXIDO_DISPATCH_AUTOMATIC_ENABLED:false}
+      provider: ${TAXIDO_DISPATCH_AUTOMATIC_PROVIDER:GOOGLE}
+      worker-enabled: ${TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED:false}
+      api-key: ${TAXIDO_DISPATCH_AUTOMATIC_APIKEY:}
+      osrm:
+        base-url: ${TAXIDO_DISPATCH_OSRM_BASE_URL:}
+        allowed-addresses: ${TAXIDO_DISPATCH_OSRM_ALLOWED_ADDRESSES:}
+        allow-loopback: ${TAXIDO_DISPATCH_OSRM_ALLOW_LOOPBACK:false}
+        max-snap-meters: ${TAXIDO_DISPATCH_OSRM_MAX_SNAP_METERS:100}
+    geography:
+      zones-enabled: ${TAXIDO_DISPATCH_ZONES_ENABLED:false}
     offers:
       enabled: ${TAXIDO_DISPATCH_OFFERS_ENABLED:false}
-      ttl: ${TAXIDO_DISPATCH_OFFER_TTL:}
       worker-enabled: ${TAXIDO_DISPATCH_WORKER_ENABLED:false}
       batch-size: ${TAXIDO_DISPATCH_BATCH_SIZE:100}
       poll-delay: ${TAXIDO_DISPATCH_POLL_DELAY:PT30S}

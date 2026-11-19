@@ -47,7 +47,7 @@ class StagingConfigurationContractTest {
         assertThat(worker.workerEnabled()).isFalse();
         assertThat(worker.maxBookingAttempts()).isEqualTo(2);
         assertThat(worker.maxBookingsPerBatch()).isEqualTo(1);
-        assertThat(worker.responseWindow()).isEqualTo(java.time.Duration.ofSeconds(60));
+        assertThat(worker.responseWindow()).isEqualTo(java.time.Duration.ofSeconds(15));
         var push = binder.bind("taxido.notifications.push", PushSettings.class).get();
         assertThat(push.batchSize()).isEqualTo(1);
         assertThat(push.maxAttempts()).isEqualTo(1);

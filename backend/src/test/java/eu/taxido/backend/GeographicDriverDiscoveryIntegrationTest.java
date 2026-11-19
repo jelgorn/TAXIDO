@@ -29,7 +29,7 @@ class GeographicDriverDiscoveryIntegrationTest {
     static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString();
     static final Instant NOW=Instant.parse("2026-10-26T12:00:00Z");
     static final UUID ADMIN=UUID.fromString("ffffffff-ffff-ffff-ffff-000000000001");
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("ad02_geo_benchmark").withUsername("bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -43,7 +43,8 @@ class GeographicDriverDiscoveryIntegrationTest {
     }
     @BeforeEach void prepare() {
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");clock=new MutableClock();
-        geo=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),clock);seed(100);
+        geo=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),clock,new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(
+                false));seed(100);
     }
     DispatchPickup pickup(double lat,double lng) {return new DispatchPickup(UUID.randomUUID(),"ECONOMY",0,BigDecimal.valueOf(lat),BigDecimal.valueOf(lng),NOW.plusSeconds(600));}
     @Test void fullRelationTopKIncludesClosestUuidAtEndAndDoesNotUseUuidPage() {
@@ -51,7 +52,7 @@ class GeographicDriverDiscoveryIntegrationTest {
         var rows=geo.nearest(pickup(48.123456,17.123456),20000,List.of());assertThat(rows).hasSize(20);assertThat(rows.getFirst().driverId()).isEqualTo(id(100));
         var excludes=rows.stream().map(LocationSnapshot::driverId).toList();assertThat(geo.nearest(pickup(48.123456,17.123456),20000,excludes)).hasSize(20).noneMatch(c->excludes.contains(c.driverId()));
         assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
-        assertThat(runtime.queryForObject("SELECT count(*) FROM pg_extension WHERE extname='postgis'",Integer.class)).isZero();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM pg_extension WHERE extname='postgis'",Integer.class)).isEqualTo(1);
     }
     @ParameterizedTest @ValueSource(ints={5000,10000,20000})
     void radiusIncludesAccuracyEnvelopeAndRejectsOutsideBoundary(int radius) {
@@ -80,7 +81,7 @@ class GeographicDriverDiscoveryIntegrationTest {
         assertThat(publicCandidate()).isFalse();
     }
     boolean publicCandidate() {return new eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository(runtime)
-            .publicCandidate(48.123456,17.123456,"ECONOMY",clock.instant(),LOCATION,20000);}
+            .publicCandidate(48.123456,17.123456,"ECONOMY",clock.instant(),LOCATION,20000,false);}
     @Test void publicAggregateUsesNoBookingAndRejectsStaleOrUnavailableVehicles() {
         assertThat(publicCandidate()).isTrue();
         owner.update("UPDATE taxido.vehicle SET active=false");assertThat(publicCandidate()).isFalse();
@@ -100,14 +101,15 @@ class GeographicDriverDiscoveryIntegrationTest {
             int reads;public ZoneId getZone() {return ZoneOffset.UTC;}public Clock withZone(ZoneId zone) {return this;}
             public Instant instant() {return reads++==0?NOW:NOW.plusSeconds(30);}
         };
-        var slow=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),slowClock);
+        var slow=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),slowClock,new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(
+                false));
         assertThat(slow.nearest(pickup(48.123456,17.123456),20000,List.of())).isEmpty();
     }
     @Test void reproducibleBenchmarkReportsActualPlansRowsMemoryAndLatency() throws Exception {
         var results=new ArrayList<Map<String,Object>>();var mapper=new ObjectMapper();
-        for(int population:List.of(100,1000,10000)) {
+        for(int population:List.of(100,200,1000,10000)) {
             owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");seed(population);owner.execute("ANALYZE");
-            String plan=runtime.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository.geographicSql(0),String.class,arguments(pickup(48.123456,17.123456),20000));
+            String plan=runtime.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository.geographicSql(0,false),String.class,arguments(pickup(48.123456,17.123456),20000));
             var root=mapper.readTree(plan).get(0);var rows=geo.nearest(pickup(48.123456,17.123456),20000,List.of());assertThat(rows).hasSize(20);
             results.add(Map.of("population",population,"returned",rows.size(),"executionMs",root.get("Execution Time").asDouble(),"planningMs",root.get("Planning Time").asDouble(),"plan",sanitize(root.get("Plan"))));
         }
@@ -119,9 +121,9 @@ class GeographicDriverDiscoveryIntegrationTest {
             if(node.has(key)) result.put(key,node.get(key).isString()?node.get(key).asString():node.get(key).asDouble());
         if(node.has("Plans")) {var children=new ArrayList<Map<String,Object>>();for(var child:node.get("Plans")) children.add(sanitize(child));result.put("Plans",children);}return result;
     }
-    static Object[] arguments(DispatchPickup p,int radius) {return new Object[]{p.latitude().doubleValue(),p.longitude().doubleValue(),"ECONOMY",Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW),Timestamp.from(NOW.plusSeconds(2)),100,p.bookingId(),48.123456-Math.toDegrees((radius+100)/6371000.0),48.123456+Math.toDegrees((radius+100)/6371000.0),radius,20};}
+    static Object[] arguments(DispatchPickup p,int radius) {return new Object[]{p.longitude().doubleValue(),p.latitude().doubleValue(),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW),Timestamp.from(NOW.plusSeconds(2)),100,radius+100,"ECONOMY",p.bookingId(),radius,20};}
     static UUID id(int i) {return new UUID(0,i);}
-    static void insertLocation(int id,double lat,double lng,double accuracy,Instant at) {owner.update("INSERT INTO taxido.driver_current_location VALUES (?,?,?,?,?,?)",id(id),lat,lng,accuracy,Timestamp.from(at),Timestamp.from(at));}
+    static void insertLocation(int id,double lat,double lng,double accuracy,Instant at) {owner.update("INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at) VALUES (?,?,?,?,?,?)",id(id),lat,lng,accuracy,Timestamp.from(at),Timestamp.from(at));}
     static void seed(int count) {
         owner.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",ADMIN,"synthetic-admin@example.test",Timestamp.from(NOW),Timestamp.from(NOW));
         owner.update("INSERT INTO taxido.identity_account SELECT md5('account'||i)::uuid,'synthetic-'||i||'@example.test','ACTIVE',?,? FROM generate_series(1,?) i",Timestamp.from(NOW),Timestamp.from(NOW),count);
@@ -129,7 +131,7 @@ class GeographicDriverDiscoveryIntegrationTest {
         owner.update("INSERT INTO taxido.driver_profile(id,account_id,approval_status,online,approved_by,approved_at,created_at,updated_at) SELECT ('00000000-0000-0000-0000-'||lpad(to_hex(i),12,'0'))::uuid,md5('account'||i)::uuid,'APPROVED',true,?,?,?,? FROM generate_series(1,?) i",ADMIN,Timestamp.from(NOW),Timestamp.from(NOW),Timestamp.from(NOW),count);
         owner.update("INSERT INTO taxido.vehicle(id,registration_number,brand,model,passenger_capacity,category,approval_status,active,approved_by,approved_at,created_at,updated_at) SELECT md5('vehicle'||i)::uuid,'S'||lpad(i::text,8,'0'),'Synthetic','Benchmark',4,'ECONOMY','APPROVED',true,?,?,?,? FROM generate_series(1,?) i",ADMIN,Timestamp.from(NOW),Timestamp.from(NOW),Timestamp.from(NOW),count);
         owner.update("INSERT INTO taxido.driver_vehicle_assignment(id,driver_id,vehicle_id,assigned_by,assigned_at) SELECT md5('assignment'||i)::uuid,('00000000-0000-0000-0000-'||lpad(to_hex(i),12,'0'))::uuid,md5('vehicle'||i)::uuid,?,? FROM generate_series(1,?) i",ADMIN,Timestamp.from(NOW),count);
-        owner.update("INSERT INTO taxido.driver_current_location SELECT ('00000000-0000-0000-0000-'||lpad(to_hex(i),12,'0'))::uuid,48.123456+(i%100)*0.0001,17.2,10,?,? FROM generate_series(1,?) i",Timestamp.from(NOW),Timestamp.from(NOW),count);
+        owner.update("INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at) SELECT ('00000000-0000-0000-0000-'||lpad(to_hex(i),12,'0'))::uuid,48.123456+(i%100)*0.0001,17.2,10,?,? FROM generate_series(1,?) i",Timestamp.from(NOW),Timestamp.from(NOW),count);
     }
     static final class MutableClock extends Clock {Instant now=NOW;public ZoneId getZone() {return ZoneOffset.UTC;}public Clock withZone(ZoneId zone) {return this;}public Instant instant() {return now;}}
 }

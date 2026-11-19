@@ -1,8 +1,70 @@
-WEB-PAY-01A: [Payment intent lifecycle](../docs/architecture/web-payment-intent-lifecycle.md) supersedes the original CARD creation flow. New CARD attempts use `/api/v1/payment-intents`; rejected/unknown attempts have no Booking or ride-history row. CASH and legacy Booking recovery remain supported.
+> TAXIDO-GOPAY-03: New bookings are CARD-only; CASH is rejected by the application and V36. Durable GoPay v3 create/status/bind/capture/void/restricted refund and client recovery are implemented. Transport, worker and checkout defaults remain OFF pending real Sandbox verification and approved public HTTPS callbacks; the owner confirmed Sandbox v3/preauthorization/capture/void capability on 2026-11-14. Historical CASH/DEMO reads and exact receipt replay remain; earlier CASH/demo examples below describe old checkpoints. See the [current lifecycle/API](../docs/architecture/web-payment-intent-lifecycle.md), [Sandbox runner/runbook](../docs/operations/gopay-sandbox.md) and [verification](../docs/STATUS.md#gopay03). No production activation or new synthetic earnings/payouts.
+
 
 # TAXIDO web
 
-WEB-NEXT-05C verifies [complete CASH/CARD customer rides with scheduled automatic dispatch](../docs/architecture/web-customer-full-ride-e2e.md), authorized Driver HTTP lifecycle and explicit ADMIN demo settlement. Run the isolated HTTPS gate with `-AutomaticRide`; no live Google or Android hardware is exercised.
+## FULL-APP-E2E-01: Web CARD → native Driver → Customer history
+
+Run from the repository root with Docker Linux, Chrome, Node 24.15+ (<25), the prepared
+`slovakia-261113.osrm.*` directory and the `TAXIDO_API_37` AVD template:
+
+```powershell
+$env:TAXIDO_WEB_SEC_OSRM_DATA = '<absolute-prepared-OSRM-directory>'
+ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullAppE2e `
+  -PrivateDirectory '<new-ASCII-private-directory>' -Serial emulator-5554 `
+  -Node '<absolute-Node24-executable>' -Nginx '<absolute-nginx-executable>'
+```
+
+This mode provisions one disposable Spring/PostGIS/OSRM runtime for the actual browser and
+Driver APK. The browser creates a new owned CARD intent through the existing UI, reloads
+and explicitly replays the original request, then reads the controlled authorization and
+server-created Booking. The SYSTEM worker and native Driver perform the lifecycle; the
+browser reads every state and the final history. ACCEPT response loss, process SIGKILL,
+encrypted pending recovery and exact lifecycle replays are included.
+
+An optional `TAXIDO_FULL_APP_PLAN` points to a private absolute JSON file with status
+`APPROVED_SIMULATED_ONLY`, an `approvalReference`, an absolute `coverageFile`, two `route`
+points (`latitude`/`longitude`), a `tariff` body for the existing admin tariff API and an
+`expectedGrossTotal`. Use only explicitly approved values and validity. The existing fixture
+validates coverage, creates/activates that tariff through the admin API, then shares the route
+with the browser and emulator. The emulator injects a 15-second simulated move before COMPLETE;
+the default gate keeps its original route when no plan is supplied. FullApp builds a private
+copy of the current web sources to preserve WIP. This is never a physical-device result.
+[DRV-DEVICE-04 simulated verification](../docs/STATUS.md#drv-device-04-sim).
+
+The provider and authorization control exist only in backend test classes. Production UI
+and checkout validation are unchanged; no hosted GoPay URL is opened. The controlled result
+is AUTHORIZED with CAPTURE queued, never real PAID/CAPTURED. CASH, live GoPay, paid Google,
+screenshots/video/trace and public deployment remain OFF. The runner owns its emulator,
+DB/router and loopback processes; it does not connect to the original financial DB/journals.
+[Verification and exact source identity](../docs/STATUS.md#full-app-e2e-01).
+
+## WEB-SEC-01: security patch and isolated HTTPS browser gate
+
+Next.js and eslint-config-next are pinned to **16.4.6**, with React/react-dom unchanged at
+19.3.1. The built-in security assessment remains enabled. Use an explicit Node 24.15+ (<25)
+binary: the ambient Windows npm.cmd may otherwise select its bundled Node 22.
+
+The existing HTTPS runner has a dedicated read/pricing mode, with screenshots/video/trace OFF:
+
+```powershell
+$env:TAXIDO_WEB_SEC_OSRM_DATA = '<absolute-prepared-OSRM-directory>'
+ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -WebSecurity `
+  -PrivateDirectory '<new-ASCII-private-directory>' `
+  -Node '<absolute-Node24-executable>' -Nginx '<absolute-nginx-executable>'
+```
+
+Run from the repository root with Docker Linux and Chrome available. The prepared directory
+must contain `slovakia-261113.osrm.*`; the pinned disposable OSRM router mounts it read-only.
+The runner creates its own PostgreSQL/PostGIS/Mailpit and loopback HTTPS/Next/Spring stack,
+with GoPay transport/worker/checkout, Google and dispatch disabled. It verifies real OSRM
+prices/owned quotes, login/cookies/CSRF, imported pre-V36 history/detail, controlled HTTP 503
+recovery and three viewport widths. Historical rows are read fixtures, not new CASH rides.
+New CASH must return `CASH_NOT_SUPPORTED`; the UI button remains disabled. The preserved V40
+financial DB and journals are not opened. See [verification](../docs/STATUS.md#web-sec-01)
+and the [proposed CASH-LOCAL-01 scope](../docs/architecture/web-payment-intent-lifecycle.md#web-sec-01-proposed-isolated-cash-workflow-not-activated).
+
+WEB-NEXT-05C is historical evidence for [synthetic CASH/CARD settlement](../docs/architecture/web-customer-full-ride-e2e.md). The old `-DemoPayments` and automated `-AutomaticRide` gates are retired; they are not real PSP E2E.
 
 For current browser contracts, first build with `NEXT_PUBLIC_BACKEND_ENABLED=true` and
 `TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081`, stop other port 3001 servers, then run
@@ -10,8 +72,7 @@ For current browser contracts, first build with `NEXT_PUBLIC_BACKEND_ENABLED=tru
 Playwright now starts and stops its own production Next server; do not start one manually.
 
 WEB-PAY-01 adds [persistent internal demo CASH/CARD payments](../docs/architecture/web-demo-payment-system.md).
-CARD is available only through the backend's isolated demo/UAT capability. Amounts come from Booking
-snapshots, DEMO results never mean real money received, and production profiles reject the simulator.
+That runtime capability is now retired. DEMO summaries are historical only; no profile or flag can restore synthetic payment outcomes.
 
 WEB-NEXT-05B2 adds an [explicitly opened active-driver Google map](../docs/architecture/web-active-driver-map.md)
 to existing CUSTOMER text tracking. It reuses validated Booking stops/GPS and the same map configuration,
@@ -186,11 +247,11 @@ GPS is one explicit `getCurrentPosition` request per button click, with a 10-sec
 
 The placeholders above are documentation, not valid runtime values. Use a browser key restricted to approved website origins/referrers and only Maps JavaScript API, Places UI Kit API and Places API (New), with quotas/billing monitoring. Use a separate project/key for authorized testing. Never add the real key to Git, permit arbitrary referrers, expose a server Google Routes key, or enable an automatic fallback provider. The browser key is public by design; a Next server action does not make it secret. A real hex JavaScript Map ID is required; `DEMO_MAP_ID` is rejected. Deploy the configuration separately from tracked source, keep the provider disabled until approved and reload the page after changing an initialized configuration. See [Google API security guidance](https://developers.google.com/maps/api-security-best-practices) and [official loader](https://github.com/googlemaps/js-api-loader).
 
-The supported Basic Places UI Kit uses `gmp-select` with `event.place.id`, plus non-bubbling `gmp-error`. Opening a search clears the point; while resolving, the widget is disabled. The app requests only `location` with Place.fetchFields, validates the coordinates and removes the widget after selection. It does not read Shadow DOM or invent a text-change event. Suggestions and attribution remain inside the Google widget; the app stores only coordinates and its own coordinate label, not Google display names/addresses/details. Revision checks and unmount guards discard responses after edits, swap, navigation, timeout or logout. See [Basic autocomplete](https://developers.google.com/maps/documentation/javascript/places-ui-kit/basic-autocomplete), [widget events](https://developers.google.com/maps/documentation/javascript/reference/places-widget#BasicPlaceAutocompleteElement) and [EEA restrictions](https://developers.google.com/maps/comms/eea/places).
+The current PlaceAutocompleteElement uses gmp-select with event.placePrediction and fetchFields for id, formattedAddress and location. Input edits invalidate the verified point; revision/request/unmount guards reject delayed results after edits, swap, navigation, timeout and session changes. The widget remains mounted, owns its predictions/attribution, and is not inspected through Shadow DOM. A Places address label remains distinct from a raw map/GPS/manual point.
 
-The renderer derives two draggable markers from the draft, supports explicit pickup/destination map clicks and keyboard-center selection, fits the viewport and disposes markers, listeners, resize observers and owned DOM on unmount. An empty draft also resets the camera. There is no road polyline, synthetic distance/ETA/price or live driver marker. Provider/config/auth/quota errors leave manual entry usable. In real mode, the selection screen can explicitly request an anonymous estimate; selected categories proceed through the existing authenticated quote and separate CASH Booking confirmation; direct confirmation without a valid bound intent stays blocked. Card payments remain unavailable. Preview mode preserves its separately labelled schematic/demo journey and never loads Google configuration/runtime.
+The renderer derives labelled A/B draggable markers from the draft, supports pickup/destination clicks and keyboard-center selection, fits server-provided Google geometry and disposes owned resources on unmount. Raw map points are not reverse-geocoded into invented addresses. Expanded-map selection stages a point until confirmation and supports Escape/cancel with focus return. The desktop layout keeps a compact form beside a large map; below 1024 px the form comes first. Advanced coordinates and one-shot GPS remain under “Ďalšie možnosti”. “Zobraziť jazdy” explicitly navigates and requests one estimate; errors/expiry require explicit retry. Category selection hands off through PendingRide, login, an owned quote and price acceptance. New bookings remain CARD/PaymentIntent-only and require the existing private GoPay capability; historical CASH is read-only. No provider or checkout is enabled by these presentation changes.
 
-`tests/backend-contract/route.spec.ts` uses a deterministic Google public-API fixture, blocks unexpected external calls and asserts no quote/booking POST. This verifies integration behavior, not real Google renderer/data/billing access. **REAL_GOOGLE_SMOKE_NOT_RUN**: no authorized enabled provider environment was supplied; paid Google calls and production activation were not performed.
+`tests/backend-contract/route.spec.ts` uses a deterministic Google public-API fixture, blocks unexpected external calls and asserts no quote/booking POST. This verifies integration behavior, not real Google renderer/data/billing access. The original WEB-NEXT-03A checkpoint below did not run live Google. Newer opt-in Demo Key evidence is recorded separately in [WEB-MAP-REVIEW-01](../docs/STATUS.md#web-map-review-01) and [WEB UX/UI refactor](../docs/STATUS.md#web-ux01); none authorizes paid APIs or production activation.
 
 WEB-NEXT-03A verification on 2026-11-01, Node 24.22.1:
 

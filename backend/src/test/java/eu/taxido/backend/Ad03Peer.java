@@ -16,7 +16,10 @@ final class Ad03Peer implements AutoCloseable {
         for(String arg:overrides) {int split=arg.indexOf('=');values.put(arg.substring(0,split),arg.substring(split+1));}
         Files.writeString(config,env.mapper.writeValueAsString(values.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new)));
         var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx384m","-cp",System.getProperty("java.class.path"),Ad03PeerProcess.class.getName(),config.toString(),ready.toString());
+        String unixSocketTemp=System.getProperty("jdk.net.unixdomain.tmpdir");
+        if(unixSocketTemp!=null)builder.command().add(1,"-Djdk.net.unixdomain.tmpdir="+unixSocketTemp);
         builder.environment().put("TAXIDO_AD03_PEER","yes");if(pause!=null) builder.environment().put("TAXIDO_AD03_PAUSE_BEFORE_CREATE",pause.toString());
+        builder.environment().put("TAXIDO_AD03_PROFILES",String.join(",",env.app.getEnvironment().getActiveProfiles()));
         builder.redirectErrorStream(true).redirectOutput(log.toFile());process=builder.start();
         long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(35);
         while(System.nanoTime()<until && process.isAlive() && !Files.exists(ready)) Thread.sleep(50);
@@ -38,6 +41,6 @@ final class Ad03Peer implements AutoCloseable {
     public void close() throws Exception {
         if(process.isAlive()) {process.destroy();if(!process.waitFor(10,TimeUnit.SECONDS)) crash();}
         Files.deleteIfExists(config);Files.deleteIfExists(ready);
-        for(String suffix:List.of(".command",".result",".tmp")) Files.deleteIfExists(Path.of(ready+suffix));
+        for(String suffix:List.of(".command",".result",".tmp",".result.tmp")) Files.deleteIfExists(Path.of(ready+suffix));
     }
 }

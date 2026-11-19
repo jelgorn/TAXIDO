@@ -31,7 +31,7 @@ class PersistentLocalDemoProvisioningTest {
     @Container static final GenericContainer<?> MAIL = new GenericContainer<>("axllent/mailpit:v1.32.0")
         .withExposedPorts(1025,8025).waitingFor(Wait.forHttp("/api/v1/messages").forPort(8025));
 
-    @Container static final PostgreSQLContainer DB = new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer DB = new PostgisTestContainer()
         .withDatabaseName("taxido_provisioning_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
         .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
         .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")

@@ -32,7 +32,7 @@ public class AutomaticDispatchCoordination {
         offers.commandLockTimeout();
         if(bookings.tryLockForDispatch(id).isEmpty()) {count("CLAIM_SKIPPED",1);return Optional.empty();}
         if(repository.state(id,false,false).isEmpty()) {
-            int previous=offers.countBookingOffers(id);repository.initialize(id,previous>0,previous,null);
+            int previous=offers.countBookingOffers(id);repository.initialize(id,previous>0,previous);
         }
         var state=repository.state(id,true,true);if(state.isEmpty()) return Optional.empty();
         boolean takeover=state.get().owner()!=null;

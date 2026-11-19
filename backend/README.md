@@ -1,10 +1,14 @@
+> TAXIDO-GOPAY-03: New bookings are CARD-only; CASH is rejected by the application and V36. Durable GoPay v3 create/status/bind/capture/void/restricted refund and client recovery are implemented. Transport, worker and checkout defaults remain OFF pending real Sandbox verification and approved public HTTPS callbacks; the owner confirmed Sandbox v3/preauthorization/capture/void capability on 2026-11-14. Historical CASH/DEMO reads and exact receipt replay remain; earlier CASH/demo examples below describe old checkpoints. See the [current lifecycle/API](../docs/architecture/web-payment-intent-lifecycle.md), [Sandbox runner/runbook](../docs/operations/gopay-sandbox.md) and [verification](../docs/STATUS.md#gopay03). No production activation or new synthetic earnings/payouts.
+
+
 # TAXIDO 1.0 – backend, etapy 1 až 3D.4
 
 Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.1.2**.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
-Aktuálna schéma je V23; historické výsledky starších etáp nižšie opisujú vtedajší stav.
+Aktuálna schéma je V35. Aktívne spustenie a upgrade opisuje [PostGIS runbook](#postgis-only).
+Manuálne dispatch a admin recovery kontrakty nižšie dokumentujú historické etapy.
 I15 pridáva [bezpečné fulfillment detaily](../docs/product/booking-fulfillment-details.md):
 `GET /api/v1/bookings/{bookingId}/assignment` pre vlastníka CUSTOMER a
 `GET /api/v1/drivers/me/active-booking/customer-contact` pre priradeného schváleného DRIVER.
@@ -70,7 +74,7 @@ Etapa 3D.2: [ride-start-implementation.md](../docs/migration/ride-start-implemen
 - Internet pri prvom stiahnutí Maven/závislostí a Docker image.
 
 Maven nemusí byť globálne nainštalovaný. Wrapper 3.3.4 stiahne Maven **3.9.12** z Maven Central.
-PostgreSQL image je **17.11-alpine**, rovnaký v Compose aj Testcontainers.
+Compose a Testcontainers používajú PostgreSQL **17.11** s **PostGIS 3.6.4**, pripnuté digestom.
 Lokálny e-mailový sink je **Mailpit 1.32.0**, bez SMTP forwarding/relay konfigurácie.
 Verzie Spring/Hibernate/Flyway/JDBC/JUnit/Testcontainers spravuje Boot parent; neprepisovať ich jednotlivo.
 Boot 4 používa `spring-boot-starter-webmvc` a `spring-boot-starter-flyway`;
@@ -1034,6 +1038,8 @@ SEARCHING → ASSIGNED vykonáva autorizovaný acceptance flow 3C.2; zákazníck
 
 ## Dispatch Offers (etapa 3C.1)
 
+Pôvodný kontrakt 3C.1. Aktuálnu tvorbu ponúk a lehoty vlastní [PostGIS runbook](#postgis-only).
+
 Ponuky vytvára iba interná DispatchService.offer(bookingId,driverId) z dôveryhodného kandidáta.
 Nevzniká matching, automatický fan-out ani verejné CUSTOMER určenie vodiča. Pred tvorbou zamyká
 Fleet shared context → zoradené Accounts FOR NO KEY UPDATE → Booking → Driver → Vehicle; znovu overí SEARCHING/readiness,
@@ -1423,6 +1429,8 @@ Log: `target/ride-completion-verify.log`; dôkazy: `target/ride-completion-verif
 
 ## Administrative Ride Recovery (3D.4)
 
+Pôvodný kontrakt 3D.4. Od V35 sú oba HTTP endpointy odstránené a existujúce dáta ABORTED zostávajú čitateľné.
+
 Pilotná politika: globálny ADMIN môže ukončiť nedokončenú službu z ASSIGNED, ARRIVED alebo IN_PROGRESS
 ako ABORTED. Pred produkciou potvrdiť rozšírený význam oproti pôvodnému domain-modules návrhu.
 SEARCHING zostáva CANCELLED/EXPIRED, COMPLETED je nemenné a ABORTED sa nereaktivuje.
@@ -1539,3 +1547,72 @@ Testcontainers odstráni svoje dočasné kontajnery automaticky. Lokálny Compos
 
 Zdrojové `.sh` a `mvnw` majú LF cez koreňový `.gitattributes`; Windows wrapper používa CRLF.
 Žiadny príkaz v tomto README nevyžaduje legacy DB, produkčné API ani bankové/SMTP služby.
+
+<a id="taxido-db-geo-01"></a>
+<a id="postgis-only"></a>
+## PostGIS a automatický dispatch
+
+PostgreSQL 17 s PostGIS v schéme `taxido_geo` je povinný. Compose a Testcontainers používajú
+rovnaký PostGIS image pripnutý digestom. Bootstrap owner provisionuje extension a roly.
+Flyway beží explicitne ako `taxido_migration`. Spring sa pripája ako `taxido_app` a pri
+chýbajúcej extension, tabuľke zón alebo platnom GiST indexe odmietne štart.
+
+### Čisté lokálne prostredie
+
+V lokálnom `.env` nastavte tri odlišné heslá a `TAXIDO_POSTGIS_DB_VOLUME` na nové, vyhradené
+PostGIS volume. `compose.spatial.yaml` je jednorazová alternatíva s tmpfs a oddeleným projektom.
+Pre ňu nastavte `TAXIDO_DB_NAME=taxido_spatial_isolated` a `TAXIDO_DB_PORT=55433` pre Maven.
+Port musí byť voľný. Voliteľnú hodnotu `TAXIDO_SPATIAL_DB_PORT` zosúlaďte s JDBC portom.
+
+```powershell
+docker compose --env-file .env up -d --wait
+.\mvnw.cmd -Pmigration flyway:migrate
+.\mvnw.cmd -Pmigration flyway:validate
+```
+
+Maven číta DB premenné z prostredia procesu. Pred Flyway načítajte lokálnu konfiguráciu podľa
+postupu vyššie a overte host, port, DB meno a rolu. Aktuálna core schéma končí V35.
+Automatický worker a prevádzkové zóny majú default OFF. Reconciliation, expirácia a recovery
+zostávajú súčasťou automatického workflow. Ponuka má presne 15 sekúnd podľa databázového času.
+
+### Upgrade a rollback
+
+1. Zastavte zápisy a zaznamenajte core a prípadné optional Flyway histórie. Pred zásahom vytvorte
+   chránený `pg_dump -Fc` a zálohu rolí. Overte obnovu na oddelenej DB vrátane počtov, histórie,
+   vlastníctva, posledných GPS vzoriek, bookingov a auditov.
+2. Pri prechode z Alpine použite logickú obnovu do nového PostGIS PGDATA. Originálne volume
+   uchovajte na návrat k predošlému aplikačnému artefaktu. Bootstrap owner provisionuje PostGIS
+   v cieľovej databáze pred V34. Overte prístup roly migration a oddelené runtime prihlasovanie.
+3. Overte core a prítomné optional checksumy. Pre už aplikovanú spatial históriu použite iba
+   `-Pmigration -Dtaxido.migration.location=db/spatial -Dtaxido.migration.table=flyway_spatial_schema_history flyway:validate`.
+   Obdobne overte prítomnú H3 históriu pomocou `db/h3` a `flyway_h3_schema_history`. Historické
+   migrácie ostávajú v repozitári na validáciu. Cieľom aktuálneho migrate je výlučne core history.
+4. V33 zostáva historickým krokom. V34 vytvorí alebo preberie existujúci spatial model a odstráni
+   H3 odvodenia. V35 zakáže nové manuálne ponuky a takeover pre runtime a odoberie zápis
+   `aborted_at`. Historické záznamy zostávajú čitateľné. Použite údržbové okno pre DDL a index.
+5. Zopakujte `flyway:validate` a `flyway:migrate` na overenej kópii. Druhý migrate má aplikovať
+   nula migrácií. Skontrolujte PostGIS/GiST, oprávnenia, nemennosť dát a syntetické lifecycle testy.
+   Riadený cutover vyžaduje samostatné schválenie. Demo launcher vyžaduje explicitný
+   `TAXIDO_DEMO_POSTGIS_VOLUME` a už pripravenú V35 DB.
+
+Pri zlyhaní ponechajte zápisy pozastavené a najprv overte stav histórie. Rollback používa
+kompatibilný predošlý artefakt a overenú databázu pred cutoverom. Zápisy po cutovere vyžadujú
+samostatný plán obnovy. Žiadna aplikačná fallback stratégia ani spätné prepisovanie checksumov
+nie sú podporované.
+
+### Zóny a overenie
+
+`TAXIDO_DISPATCH_ZONES_ENABLED=false` je predvolené. CUSTOMER a DRIVER hranice majú nezávislé
+schválenie. Import cez `docker/postgres/import-operating-zone.sql` vytvára iba neaktívny DRAFT.
+Syntetický návrh Bratislavy sa automaticky neimportuje. Nový rozsah vyžaduje schválený polygón,
+`approval_reference`, aktívny riadok a výslovné zapnutie flagu.
+
+```powershell
+.\mvnw.cmd -B -ntp verify
+$env:TAXIDO_GEO_BENCHMARK='yes'
+.\mvnw.cmd -B -ntp '-Dtest=GeographicDatabaseBenchmarkTest' test
+Remove-Item Env:TAXIDO_GEO_BENCHMARK
+```
+
+Benchmark používa izolovanú DB a syntetické údaje. Zapisuje `target/postgis-only-benchmark.json`.
+Výsledky a rozsah overenia vlastní [STATUS](../docs/STATUS.md#postgis-only).

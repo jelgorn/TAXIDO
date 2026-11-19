@@ -96,8 +96,8 @@ function CurrentLegal({ tab }: { tab: string }) {
     <p>Nasledujúci text opisuje aktuálne funkcie webu. Nenahrádza schválené právne dokumenty. Údaje prevádzkovateľa a podmienky verejného poskytovania služby musia byť doplnené a schválené pred produkčným spustením.</p>
     {tab === "Podmienky používania" ? <>
       <h3>Objednávky a platby</h3>
-      <p>Registrácia a zákaznícky profil sa ukladajú na server. Po overení trasy a odsúhlasení platnej cenovej ponuky vytvorí samostatné potvrdenie CASH skutočnú objednávku až po úspešnej serverovej odpovedi. Neistý výsledok je potrebné overiť.</p>
-      <p>Podporovaná je iba hotovosť. Vytvorenie objednávky ani údaj CASH nepotvrdzujú zaplatenie. Kartové platby, refundácie, účtenky a daňové doklady nie sú dostupné.</p>
+      <p>Registrácia a zákaznícky profil sa ukladajú na server. Po overení trasy a odsúhlasení platnej cenovej ponuky vytvorí samostatné overenie karty cez GoPay skutočnú objednávku až po úspešnej serverovej odpovedi. Neistý výsledok je potrebné overiť.</p>
+      <p>Nové jazdy podporujú iba kartu cez GoPay, ak je checkout dostupný. Autorizácia karty ešte nepotvrdzuje inkaso. Účtenky a daňové doklady nie sú dostupné; vrátenie platby rieši podpora.</p>
       <p>Cena ani objednávka nezaručujú prijatie vodičom. Stav, priradenie vozidla a dostupná aktuálna poloha vychádzajú zo servera. Meno, kontakt a čas príchodu vodiča nie sú overené.</p>
       <h3>Otvorené prevádzkové a právne informácie</h3>
       <p>Prevádzkovateľ musí potvrdiť svoju identifikáciu a kontakty, dostupnosť služby, zmluvné vzťahy, cenové a storno pravidlá, reklamácie a riešenie sporov. Online podpora a náborové žiadosti zatiaľ nie sú dostupné.</p>

@@ -16,16 +16,18 @@ public class PublicDriverAvailability implements PublicAvailability {
     private final DispatchDiscoveryRepository repository;
     private final DriverLocationPolicy locations;
     private final Clock clock;
+    private final GeographicDiscoverySettings geography;
     public PublicDriverAvailability(DispatchPolicy offers,AutomaticDispatchSettings automatic,AutomaticOrchestrationSettings worker,
-            DispatchDiscoveryRepository repository,DriverLocationPolicy locations,Clock clock) {
+            DispatchDiscoveryRepository repository,DriverLocationPolicy locations,Clock clock,GeographicDiscoverySettings geography) {
         this.offers=offers;this.automatic=automatic;this.worker=worker;this.repository=repository;this.locations=locations;this.clock=clock;
+        this.geography=geography;
     }
     @Override @Transactional(readOnly=true,timeout=1)
     public State inspect(BigDecimal latitude,BigDecimal longitude,String category) {
         if(!offers.enabled() || !automatic.enabled() || !worker.workerEnabled() || "DISABLED".equals(automatic.provider())) return State.SERVICE_NOT_READY;
         var now=clock.instant();
         boolean candidate=repository.publicCandidate(latitude.doubleValue(),longitude.doubleValue(),category,now,locations,
-                automatic.radiiMeters().getLast());
+                automatic.radiiMeters().getLast(),geography.zonesEnabled());
         // shortcut: no authoritative worker-health signal exists; add one before returning CANDIDATE_DETECTED.
         return candidate?State.AVAILABILITY_UNKNOWN:State.NO_NEARBY_DRIVER;
     }

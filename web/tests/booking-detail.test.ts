@@ -86,3 +86,38 @@ test("late Booking reply after logout is discarded and cannot revive private sta
   const s=await setup(t,{detail:async()=>new Promise(r=>{resolve=r;})});
   await s.owner.logout();resolve(bookingFrom(bookingFixture()));await tick();assert.equal(s.flow.snapshot().booking,null);
 });
+
+function ratedFixture(rating?:number){
+ const b=bookingFixture();return bookingFrom({...b,status:"COMPLETED",arrivedAt:b.createdAt,startedAt:b.createdAt,completedAt:b.createdAt,rating,
+  driver:{driverId:quoteOwner,displayName:"Testovací vodič",profileImageReference:null,ratingAverage:null,ratingCount:0},
+  vehicle:{vehicleId:quoteOwner,brand:"Fixture",model:"Vehicle",registrationNumber:"TEST003",color:null,category:"ECONOMY"}});
+}
+test("rating uses the existing owned API once and reconciles the stored value",async t=>{
+ let rating:number|undefined,posts=0;let release!:()=>void;const pending=new Promise<void>(r=>{release=r;});
+ const s=await setup(t,{detail:async()=>ratedFixture(rating),rate:async(id,stars,account,current,signal)=>{posts++;assert.equal(id,bookingFixture().bookingId);assert.equal(account,quoteOwner);assert.equal(current(),true);assert.equal(signal.aborted,false);await pending;rating=stars;}});
+ const first=s.flow.rate(4);await s.flow.rate(2);assert.equal(posts,1);assert.equal(s.flow.snapshot().ratingState,"sending");
+ release();await first;assert.equal(s.flow.snapshot().booking?.rating,4);assert.equal(s.flow.snapshot().ratingState,"saved");await s.flow.rate(5);assert.equal(posts,1);
+});
+test("failed rating keeps a fresh unrated booking and needs an explicit retry",async t=>{
+ let rating:number|undefined,posts=0;
+ const s=await setup(t,{detail:async()=>ratedFixture(rating),rate:async(_id,stars)=>{posts++;if(posts===1)throw new ApiError(503,"UNAVAILABLE");rating=stars;}});
+ await s.flow.rate(3);assert.equal(s.flow.snapshot().ratingState,"error");assert.equal(s.flow.snapshot().stale,false);assert.equal(s.flow.snapshot().booking?.rating,undefined);assert.equal(posts,1);
+ await s.flow.refresh();assert.equal(posts,1);await s.flow.rate(3);assert.equal(posts,2);assert.equal(s.flow.snapshot().booking?.rating,3);
+});
+test("lost rating response is reconciled without replaying the POST",async t=>{
+ let rating:number|undefined,posts=0;
+ const s=await setup(t,{detail:async()=>ratedFixture(rating),rate:async(_id,stars)=>{posts++;rating=stars;throw new ApiError(0,"NETWORK_UNAVAILABLE");}});
+ await s.flow.rate(5);assert.equal(posts,1);assert.equal(s.flow.snapshot().ratingState,"saved");assert.equal(s.flow.snapshot().booking?.rating,5);await s.flow.rate(2);assert.equal(posts,1);
+});
+test("unverified rating outcome blocks another POST until an explicit safe GET succeeds",async t=>{
+ t.mock.timers.enable({apis:["setTimeout","Date"],now:100000});let outage=false,posts=0;
+ const s=await setup(t,{detail:async()=>{if(outage)throw new ApiError(503,"UNAVAILABLE");return ratedFixture();},rate:async()=>{posts++;outage=true;throw new ApiError(0,"NETWORK_UNAVAILABLE");}});
+ await s.flow.rate(4);assert.equal(s.flow.snapshot().ratingState,"uncertain");assert.equal(s.flow.snapshot().stale,true);await s.flow.rate(4);assert.equal(posts,1);
+ outage=false;t.mock.timers.tick(11000);await s.flow.refresh();assert.equal(s.flow.snapshot().stale,false);assert.equal(s.flow.snapshot().ratingState,"error");assert.equal(posts,1);
+});
+test("rating guards searching/legacy rides and erases a late old-owner result",async t=>{
+ let posts=0;const searching=await setup(t,{rate:async()=>{posts++;}});await searching.flow.rate(4);assert.equal(posts,0);
+ let resolve!:()=>void;const pending=new Promise<void>(r=>{resolve=r;});
+ const s=await setup(t,{detail:async()=>ratedFixture(),rate:async()=>{posts++;await pending;}});
+ const flight=s.flow.rate(4);await s.owner.logout();resolve();await flight;assert.equal(s.flow.snapshot().booking,null);assert.equal(s.flow.snapshot().ratingState,"idle");assert.equal(posts,1);
+});

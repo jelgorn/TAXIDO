@@ -34,7 +34,7 @@ class MobilePushIntegrationTest {
     @BeforeAll void start() throws Exception {
         provider=new FcmHttpStub();
         fixture=new Ad03TestEnvironment(true,Md01ProviderConfiguration.class,
-                "--taxido.dispatch.automatic.response-window=PT20S","--taxido.notifications.push.enabled=true",
+                "--taxido.notifications.push.enabled=true",
                 "--taxido.notifications.push.registration-enabled=true","--taxido.notifications.push.project-id=md01-isolated",
                 "--taxido.notifications.push.encryption-key="+Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32)),
                 "--taxido.notifications.push.poll-delay=PT1H","--md01.provider.endpoint="+provider.endpoint());

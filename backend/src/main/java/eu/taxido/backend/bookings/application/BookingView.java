@@ -11,10 +11,22 @@ public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String sta
                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant startedAt,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant completedAt,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant abortedAt,
-                          Contact contact,Price price,List<Stop> stops) {
+                          Contact contact,Price price,List<Stop> stops,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Driver driver,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) BookingRideData.Vehicle vehicle,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) eu.taxido.backend.payments.application.PaymentView payment,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Integer rating) {
     public BookingView {stops=List.copyOf(stops);}
+    public BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,String paymentMethod,Instant createdAt,Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt,Contact contact,Price price,List<Stop> stops){
+        this(bookingId,customerId,quoteId,status,paymentMethod,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null);
+    }
+    public record Driver(UUID driverId,String displayName,String profileImageReference,BigDecimal ratingAverage,long ratingCount){
+        @Override public String toString(){return "Driver[redacted]";}
+    }
     public record Contact(String name,String phoneNumber) {@Override public String toString() {return "Contact[redacted]";}}
     public record Price(UUID tariffVersionId,String vehicleCategory,String currency,BigDecimal netTotal,BigDecimal vatTotal,BigDecimal grossTotal) { }
-    public record Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude) {@Override public String toString() {return "Stop[position="+position+"]";}}
+    public record Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude,String name,String formattedAddress,String placeId,String source,String verification) {
+        public Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude){this(position,kind,latitude,longitude,null,null,null,"UNKNOWN","UNVERIFIED");}
+        @Override public String toString() {return "Stop[position="+position+"]";}}
     @Override public String toString() {return "BookingView[bookingId="+bookingId+"]";}
 }

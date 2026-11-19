@@ -29,6 +29,13 @@ public class IdentityAccountAccess {
         return identities.isActiveCustomer(accountId);
     }
 
+    /** Minimal payer contact for server-owned payment creation; never supplied by a client payload. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String paymentEmail(UUID accountId) {
+        requireActiveCustomer(accountId);
+        return identities.lockAccount(accountId).orElseThrow(this::forbidden).email();
+    }
+
     public void requireActiveCustomer(UUID accountId) {
         if (!isActiveCustomer(accountId)) throw forbidden();
     }

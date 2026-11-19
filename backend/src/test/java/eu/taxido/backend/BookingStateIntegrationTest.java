@@ -73,7 +73,7 @@ import static org.mockito.Mockito.doAnswer;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(BookingStateIntegrationTest.Configuration.class)
+@Import({BookingStateIntegrationTest.Configuration.class,GoPayTestConfiguration.class})
 class BookingStateIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
@@ -82,7 +82,7 @@ class BookingStateIntegrationTest {
     private static Flyway flyway;
     private static Map<String,Object> historicalBefore,historicalAfter;
     private static Map<String,Object> historicalClassification;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_booking_state_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -92,8 +92,9 @@ class BookingStateIntegrationTest {
         var upgradeJdbc=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         UUID historical=seedV10(upgradeJdbc);historicalBefore=history(upgradeJdbc,historical,false);
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(31);
         historicalAfter=history(upgradeJdbc,historical,true);
+        assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
         historicalClassification=upgradeJdbc.queryForMap("SELECT actor_type,reason_code FROM taxido.booking_transition_audit WHERE booking_id=?",historical);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
@@ -108,6 +109,7 @@ class BookingStateIntegrationTest {
         registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
         registry.add("taxido.pricing.osrm.coverage-file",()->coverage.toString());registry.add("taxido.pricing.osrm.requests-per-minute",()->600);
     }
+    @Autowired private eu.taxido.backend.payments.application.GoPayLifecycle goPayWorker;
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
     @Autowired private TokenSecrets tokens;
@@ -218,7 +220,7 @@ class BookingStateIntegrationTest {
     }
     @Test void disabledPolicyDoesNotExpirePreviouslyStampedDeadline() throws Exception {
         String id=created();clock.now=deadline(id);
-        var disabled=new BookingService(repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null);
+        var disabled=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null);
         assertThat(disabled.expireDueBatch()).isZero();assertThat(state(id)).isEqualTo("SEARCHING");
     }
     @Test void parallelCancellationRequestsProduceOneTransition() throws Exception {
@@ -274,7 +276,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }
@@ -317,9 +319,10 @@ class BookingStateIntegrationTest {
     }
     private static Map<String,Object> history(JdbcTemplate jdbc,UUID id,boolean upgraded) {
         String root=upgraded?"(to_jsonb(b)-'search_deadline'-'arrived_at'-'started_at'-'completed_at'-'completion_audit_booking_id'-'completion_audit_operation'-'aborted_at'-'capacity_released_at'-'abort_audit_booking_id'-'abort_audit_operation'-'payment_intent_id')":"to_jsonb(b)";
+        String stop=upgraded?"(to_jsonb(s)-'name'-'formatted_address'-'place_id'-'source'-'verification')":"to_jsonb(s)";
         String audit=upgraded?"(to_jsonb(a)-'actor_type'-'reason_code'-'actor_driver_id'-'reservation_id'-'customer_actor_account_id'-'completion_reservation_status'-'completion_release_reason'-'driver_actor_account_id'-'note'-'idempotency_key_hash'-'request_hash'-'abort_reservation_status'-'abort_release_reason')":"to_jsonb(a)";
         return jdbc.queryForMap("SELECT "+root+"::text AS root,(SELECT "+audit+"::text FROM taxido.booking_transition_audit a WHERE booking_id=b.id) AS audit,"
-                +"(SELECT jsonb_agg(to_jsonb(s) ORDER BY position)::text FROM taxido.booking_stop s WHERE booking_id=b.id) AS stops,"
+                +"(SELECT jsonb_agg("+stop+" ORDER BY position)::text FROM taxido.booking_stop s WHERE booking_id=b.id) AS stops,"
                 +"(SELECT to_jsonb(i)::text FROM taxido.booking_creation_idempotency i WHERE booking_id=b.id) AS idem FROM taxido.booking b WHERE id=?",id);
     }
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive booking SQL");}
@@ -338,7 +341,7 @@ class BookingStateIntegrationTest {
     }
     private <T> List<T> race(Callable<T> a,Callable<T> b) throws Exception {var start=new CountDownLatch(1);try(var pool=Executors.newFixedThreadPool(2)) {var one=pool.submit(()->{start.await();return a.call();});var two=pool.submit(()->{start.await();return b.call();});start.countDown();return List.of(one.get(20,TimeUnit.SECONDS),two.get(20,TimeUnit.SECONDS));}}
     private JsonNode tree(HttpResponse<String> response) {return mapper.readTree(response.body());}
-    private HttpResponse<String> create(String q,String key,Actor actor) throws Exception {return post(API,body(q),actor,key);}
+    private HttpResponse<String> create(String q,String key,Actor actor) throws Exception {return GoPayCardFixture.create(q,key,actor.id(),(path,body,requestKey)->post(path,body,actor,requestKey),goPayWorker,mapper);}
     private HttpResponse<String> post(String path,Object body,Actor actor,String key) throws Exception {return request("POST",path,body,actor.token(),key,null,new LinkedHashMap<>());}
     private HttpResponse<String> get(String id,Actor actor) throws Exception {return getPath(API+"/"+id,actor);}
     private HttpResponse<String> getPath(String path,Actor actor) throws Exception {return request("GET",path,null,actor==null?null:actor.token(),null,null,new LinkedHashMap<>());}

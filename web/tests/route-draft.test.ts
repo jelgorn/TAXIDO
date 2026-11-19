@@ -13,7 +13,8 @@ test("text and manual inputs are unverified until explicit selection; coordinate
   assert.equal(routeReady(draft), false); assert.equal(draft.pickup.coordinates, null);
   draft = select(draft, "pickup", 0, 0); draft = select(draft, "dest", 0, 1);
   assert.equal(routeReady(draft), true); assert.equal(draft.pickup.source, "manual");
-  assert.equal(draft.pickup.text, "0, 0"); // User text is not a verified address label.
+  assert.equal(draft.pickup.text, "Poloha zo súradníc"); // A coordinate selection is not a verified postal address.
+  assert.deepEqual(draft.pickup.coordinates, { latitude: 0, longitude: 0 });
   draft = routeReducer(draft, { type: "manual", field: "pickup", axis: "latitude", value: "48.1" });
   assert.equal(draft.pickup.coordinates, null); assert.equal(routeReady(draft), false);
 });
@@ -56,7 +57,7 @@ test("GPS rejects inaccurate, invalid or missing readings and has distinct permi
   assert.equal(devicePoint({ latitude: 91, longitude: 0, accuracy: 5 }), null);
   assert.notEqual(gpsMessage(1), gpsMessage(3)); assert.notEqual(gpsMessage(2), gpsMessage(3));
 });
-test("Places keeps the prediction session, fetches address/id/location only and rejects invalid details", async () => {
+test("Places keeps the prediction session, fetches display name/address/id/location and rejects invalid details", async () => {
   for (const failure of ["none", "missing", "invalid", "denied", "address", "id"]) {
     const fields: unknown[] = [];
     const prediction = { toPlace: () => ({ async fetchFields(options: unknown) {
@@ -64,9 +65,9 @@ test("Places keeps the prediction session, fetches address/id/location only and 
       return { place: { id: failure === "id" ? "" : "opaque-id", formattedAddress: failure === "address" ? "" : "Hodžovo námestie, Bratislava",
         location: failure === "missing" ? null : { lat: () => failure === "invalid" ? NaN : 48.123456789, lng: () => 17 } } };
     } }) } as unknown as google.maps.places.PlacePrediction;
-    if (failure === "none") assert.deepEqual(await placeLocation(prediction), { point: { latitude: 48.1234568, longitude: 17 }, address: "Hodžovo námestie, Bratislava", placeId: "opaque-id" });
+    if (failure === "none") assert.deepEqual(await placeLocation(prediction), { point: { latitude: 48.1234568, longitude: 17 }, name: undefined, address: "Hodžovo námestie, Bratislava", placeId: "opaque-id" });
     else await assert.rejects(placeLocation(prediction));
-    assert.deepEqual(fields, [{ fields: ["id", "formattedAddress", "location"] }]);
+    assert.deepEqual(fields, [{ fields: ["id", "displayName", "formattedAddress", "location"] }]);
   }
 });
 
@@ -88,4 +89,13 @@ test("map point context, target change, clear and stale callbacks use the same r
  assert.equal(routeReducer(d,{type:"select",field:"pickup",source:"map",point:{latitude:49,longitude:18},revision:old}),d);
  d=routeReducer(d,{type:"select",field:"dest",source:"map",point:{latitude:48.1,longitude:17.1},revision:d.revision});assert.equal(routeReady(d),false);
  d=routeReducer(d,{type:"clear",field:"pickup"});assert.equal(d.pickup.coordinates,null);assert.equal(d.pickup.text,"");
+});
+
+test("verified selection targets the same pickup/dropoff field for the next map action",()=>{
+ let draft=select(emptyRoute(),"pickup",48.1,17.1);
+ assert.equal(draft.mapTarget,"pickup");
+ draft=select(draft,"dest",48.2,17.2);
+ assert.equal(draft.mapTarget,"dest");
+ const revision=draft.revision;
+ assert.equal(routeReducer(draft,{type:"select",field:"pickup",source:"map",point:{latitude:49,longitude:18},revision:revision-1}),draft);
 });

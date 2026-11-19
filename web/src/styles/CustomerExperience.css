@@ -1,0 +1,285 @@
+/* Customer task layout; brand tokens and provider/security owners stay unchanged. */
+.tax.customer-experience { --ride-panel-width: 420px; }
+.tax.customer-experience .shell { width:calc(100% - 48px);max-width:1440px; }
+.tax.customer-experience main { min-width:0; }
+.tax.customer-experience .journey-steps { margin:24px 0;max-width:620px; }
+.tax.customer-experience .journey-steps ol { justify-content:flex-start;gap:32px; }
+.tax.customer-experience .journey-steps li { flex:1; }
+.tax.customer-experience .journey-steps li:not(:last-child)::after { min-width:16px; }
+.tax.customer-experience .journey-node { width:28px;height:28px;font-size:12px; }
+.tax.customer-experience .journey-steps b { font-size:13px;white-space:nowrap; }
+.tax.customer-experience .journey-steps button { display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px;padding:0; }
+.tax.customer-experience .journey-steps li { display:flex;align-items:center;gap:12px; }
+.tax.customer-experience .ride-layout { display:grid;grid-template-columns:minmax(0,var(--ride-panel-width)) minmax(0,1fr);align-items:start;gap:24px; }
+.tax.customer-experience .ride-panel { width:auto;max-width:none;padding:24px;min-width:0;border:1px solid var(--line);border-radius:18px;background:#fff; }
+.tax.customer-experience .ride-panel h1,.tax.customer-experience .checkout-summary h1,.tax.customer-experience .ride-detail h1 { font-size:28px;line-height:1.2;letter-spacing:-.035em;margin:6px 0 10px; }
+.tax.customer-experience .ride-panel h1:focus { outline:none; }
+.tax.customer-experience .ride-panel .sub { font-size:14px;line-height:1.55;margin:8px 0 20px; }
+.tax.customer-experience .eyebrow { font-size:11px;letter-spacing:.08em; }
+.tax.customer-experience .route-editor { display:block;margin:0 0 12px;padding:12px;position:relative; }
+.tax.customer-experience .route-inputs { gap:12px;padding-right:0; }
+.tax.customer-experience .route-input { padding:0 28px 0 0;min-height:80px;gap:10px;overflow:visible; }
+.tax.customer-experience .route-input-content { width:100%;min-width:0; }
+.tax.customer-experience .route-input-content>span { font-size:12px; }
+.tax.customer-experience .route-input input { min-width:0;width:100%;font-size:16px; }
+.tax.customer-experience .route-swap { position:absolute;left:auto;bottom:auto;right:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;background:#fff;box-shadow:0 0 0 4px #fff; }
+.tax.customer-experience .route-swap>span { display:none; }
+.tax.customer-experience .place-search { position:relative;margin:0;width:100%; }
+.tax.customer-experience .place-search>div { min-height:44px; }
+.tax.customer-experience gmp-place-autocomplete { width:100%;min-width:0; }
+.tax.customer-experience .place-feedback { height:32px;line-height:16px;font-size:11px;margin:0;overflow:auto; }
+.tax.customer-experience .route-advanced { border:0;margin:8px 0;padding:0; }
+.tax.customer-experience summary { cursor:pointer;min-height:44px;display:list-item;align-content:center;color:var(--p);font-size:13px; }
+.tax.customer-experience .route-tools { margin:8px 0 16px;gap:16px; }
+.tax.customer-experience .route-point-tools { padding:12px;background:#faf8fb;border:1px solid var(--line);border-radius:12px; }
+.tax.customer-experience .route-point-tools .textbtn { min-height:44px; }
+.tax.customer-experience .departure-choice { border-top:1px solid var(--line);padding:14px 0;margin:4px 0 8px;gap:10px; }
+.tax.customer-experience .departure-choice p { font-size:12px; }
+.tax.customer-experience .departure-choice .clock-icon { width:32px;height:32px;font-size:19px; }
+.tax.customer-experience .ride-map { display:block;min-width:0;position:sticky;top:20px; }
+.tax.customer-experience .real-route-map { height:clamp(540px,calc(100dvh - 190px),820px);min-height:540px;overflow:hidden;border:1px solid var(--line);border-radius:18px; }
+.tax.customer-experience .map-view-actions { display:flex;justify-content:flex-end;gap:12px;padding:8px 12px 0;background:#fff; }
+.tax.customer-experience .map-selection-controls { padding:8px 12px 12px;gap:6px 12px; }
+.tax.customer-experience .map-selection-controls .btn { min-height:44px;padding:10px 14px;font-size:13px; }
+.tax.customer-experience .map-selection-controls p { margin:0;font-size:12px; }
+.tax.customer-experience .google-map-canvas { flex:1;min-height:300px; }
+.tax.customer-experience .map-expanded { position:fixed;inset:16px;z-index:1000;height:auto;min-height:0;max-height:none;box-shadow:0 0 0 100vmax #28232b80; }
+.tax.customer-experience .map-expanded .google-map-canvas { min-height:0; }
+.tax.customer-experience .ride-choice-heading { display:block; }
+.tax.customer-experience .ride-choice-heading>.textbtn { margin:0 0 8px;min-height:44px; }
+.tax.customer-experience .route-recap { margin:0 0 8px; }
+.tax.customer-experience .route-stops { margin:16px 0;gap:12px; }
+.tax.customer-experience .route-stop { min-width:0;gap:10px; }
+.tax.customer-experience .route-stop b { font-size:14px;white-space:normal;overflow-wrap:anywhere; }
+.tax.customer-experience .route-recap-meta { display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;line-height:1.5; }
+.tax.customer-experience .price-refresh { min-height:44px;padding-left:0; }
+.tax.customer-experience .ride-panel p.small { line-height:1.5;font-size:12px; }
+.tax.customer-experience .vehicle-options { display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:16px 0; }
+.tax.customer-experience .vehicle-option { display:grid;grid-template-columns:82px minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;align-items:center;min-height:80px;padding:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden; }
+.tax.customer-experience .vehicle-option.chosen { padding:9px;border:2px solid var(--p);background:#f6f1f7; }
+.tax.customer-experience .vehicle-option>img { grid-column:1;grid-row:1/3;width:82px;max-width:100%;height:60px;margin:0;object-fit:contain;transform:none; }
+.tax.customer-experience .vehicle-option .vehicle-top { grid-column:2;display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:0;padding-right:18px; }
+.tax.customer-experience .vehicle-name { font-size:16px;line-height:1.3;letter-spacing:-.02em; }
+.tax.customer-experience .vehicle-amount { font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.tax.customer-experience .vehicle-option .vehicle-description { grid-column:2;font-size:12px;line-height:1.4;min-height:0;margin:4px 0 0;color:var(--mute); }
+.tax.customer-experience .vehicle-option .selection-dot { right:9px;top:12px;width:14px;height:14px;font-size:9px;line-height:12px; }
+.tax.customer-experience .vehicle-option .vehicle-bottom { margin:0;padding:0;border:0; }
+.tax.customer-experience .vehicle-option:disabled { opacity:.65;cursor:not-allowed; }
+.tax.customer-experience .ride-choice-footer { display:grid;gap:8px;margin-top:16px;padding-top:12px; }
+ .tax.customer-experience .ride-choice-footer>div { display:flex;justify-content:space-between;gap:8px;align-items:baseline; }
+.tax.customer-experience .ride-choice-footer b { font-size:15px; }
+.tax.customer-experience .ride-choice-footer .btn { width:100%;justify-content:space-between; }
+.tax.customer-experience .checkout-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start; }
+.tax.customer-experience .checkout-summary,.tax.customer-experience .payment-panel { padding:28px;border-radius:18px;min-width:0; }
+.tax.customer-experience .checkout-vehicle { gap:16px;grid-template-columns:120px minmax(0,1fr); }
+.tax.customer-experience .checkout-vehicle img { width:120px;height:80px;object-fit:contain; }
+.tax.customer-experience .checkout-vehicle h3 { font-size:16px; }
+.tax.customer-experience .payment-panel h2 { font-size:22px;line-height:1.3; }
+.tax.customer-experience .payment-grand strong { font-size:32px;font-variant-numeric:tabular-nums; }
+.tax.customer-experience .quote-verified { margin-top:12px; }
+.tax.customer-experience .payment-options { margin:16px 0; }
+.tax.customer-experience .ride-empty { padding:40px 16px;text-align:center;max-width:520px;margin:auto; }
+.tax.customer-experience .ride-empty h3 { font-size:24px;line-height:1.3; }
+.tax.customer-experience .ride-empty p { margin:12px 0 24px;color:var(--mute); }
+.tax.customer-experience .customer-bookings>.panel { border:0;padding:16px 0; }
+.tax.customer-experience .customer-bookings .rideitem { display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:20px;padding:16px 20px;border:1px solid var(--line);border-radius:14px;margin:10px 0; }
+.tax.customer-experience .rideitem h3 { font-size:18px; }
+.tax.customer-experience .rideitem p { font-size:14px;margin:6px 0; }
+.tax.customer-experience .ride-price { font-size:23px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.tax.customer-experience .payment-compact { margin-top:8px;font-size:12px;color:var(--mute); }
+.tax.customer-experience .payment-compact p { font-size:12px; }
+.tax.customer-experience .payment-compact details { padding:0;border:0; }
+.tax.customer-experience .payment-compact summary { min-height:44px;font-size:12px; }
+.tax.customer-experience .payment-badge { font-weight:700;color:var(--p); }
+.tax.customer-experience .assigned-driver { margin-top:24px; }
+.tax.customer-experience time { font-variant-numeric:tabular-nums; }
+.tax.customer-experience .btn,.tax.customer-experience .textbtn { min-height:44px; }
+.tax.customer-experience :is(button,a,input,summary):focus-visible { outline:3px solid var(--p);outline-offset:3px; }
+.tax.customer-experience :is(.btn,.vehicle-option):active:not(:disabled) { transform:none; }
+@media(min-width:1280px) { .tax.customer-experience { --ride-panel-width:440px; } }
+@media(max-width:1023px) {
+ .tax.customer-experience .ride-layout { display:flex;flex-direction:column;gap:24px; }
+ .tax.customer-experience .ride-panel,.tax.customer-experience .ride-map { width:100%;max-width:none; }
+ .tax.customer-experience .ride-layout.real-route .ride-map { order:initial;position:static; }
+ .tax.customer-experience .real-route-map { height:500px;min-height:500px; }
+ .tax.customer-experience .vehicle-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .tax.customer-experience .map-expanded { position:fixed;height:auto;min-height:0; }
+}
+@media(max-width:767px) {
+ .tax.customer-experience .shell { width:calc(100% - 32px); }
+ .tax.customer-experience header { gap:16px; }
+ .tax.customer-experience .journey-steps { margin:16px 0; }
+ .tax.customer-experience .journey-steps ol { gap:10px; }
+ .tax.customer-experience .journey-steps b { font-size:11px;white-space:normal; }
+ .tax.customer-experience .journey-node { width:24px;height:24px; }
+ .tax.customer-experience .ride-panel { padding:20px 16px;border-radius:14px; }
+ .tax.customer-experience .ride-panel h1 { font-size:26px; }
+ .tax.customer-experience .ride-panel .sub { margin-bottom:16px; }
+ .tax.customer-experience .route-input { padding-right:36px; }
+ .tax.customer-experience .vehicle-options { grid-template-columns:minmax(0,1fr); }
+ .tax.customer-experience .vehicle-option { min-height:80px; }
+ .tax.customer-experience .real-route-map { height:400px;min-height:400px;border-radius:14px; }
+ .tax.customer-experience .google-map-canvas { min-height:0; }
+ .tax.customer-experience .map-expanded { inset:0;height:100dvh;min-height:0;border-radius:0; }
+ .tax.customer-experience .map-expanded .google-map-canvas { min-height:0; }
+ .tax.customer-experience .checkout-layout,.tax.customer-experience .ride-detail-grid { grid-template-columns:minmax(0,1fr);gap:24px; }
+ .tax.customer-experience .checkout-summary,.tax.customer-experience .payment-panel { padding:20px 16px; }
+ .tax.customer-experience .customer-bookings .rideitem { grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:16px; }
+ .tax.customer-experience .rideitem>.btn { grid-column:1/-1;justify-self:start; }
+}
+@media(prefers-reduced-motion:reduce) { .tax.customer-experience * { scroll-behavior:auto!important;transition:none!important;animation:none!important; } }
+
+.tax.customer-experience .price-unavailable { font-size:12px;white-space:normal;text-align:right; }
+.tax.customer-experience .crumb { margin:20px 0;font-size:12px; }
+.tax.customer-experience .pagehead { margin:24px 0; }
+.tax.customer-experience .pagehead .eyebrow { display:none; }
+.tax.customer-experience .pagehead h1 { font-size:32px; }
+
+.tax.customer-experience .btn { transition:none; }
+.tax.customer-experience .checkout-vehicle-description { font-size:16px;font-weight:700; }
+
+.tax.customer-experience .ride-panel .eyebrow { display:none; }
+
+.tax.customer-experience .route-input:has(gmp-place-autocomplete) .route-input-content>span { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap; }
+
+.tax.customer-experience .step-2 .ride-choice-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
+.tax.customer-experience .step-2 .ride-choice-heading h1 { font-size:24px; }
+.tax.customer-experience .step-2 .ride-choice-heading .sub { display:none; }
+.tax.customer-experience .step-2 .ride-choice-heading>.textbtn { margin:0;font-size:12px; }
+.tax.customer-experience .step-2 .route-stops { padding:12px;margin:12px 0; }
+
+
+.tax.customer-experience .payment-total details { padding:0;border:0;margin:0; }
+.tax.customer-experience .quote-verified { min-height:44px;margin:0;align-content:center; }
+
+/* Shared customer chrome uses the existing brand tokens. */
+.demo-notice { margin:12px 0;color:#635968;background:#f7f4f8;padding:8px 12px;border-radius:8px;font-size:12px;line-height:1.5; }
+.tax .site-menu { display:contents; }
+.tax .site-menu-toggle { display:none; }
+.tax .site-menu nav a { min-height:44px;display:flex;align-items:center; }
+.tax .site-menu :is(a,button):focus-visible { outline:3px solid var(--p);outline-offset:3px; }
+.tax .card-payment-method { display:flex;align-items:center;gap:12px;padding:16px 0;color:var(--ink); }
+.tax .card-payment-method>svg { flex:none;color:var(--p); }
+.tax .card-payment-method>span { display:grid;gap:4px; }
+.tax .card-payment-method b { font-size:15px; }
+.tax .card-payment-method small { font-size:12px;color:var(--mute); }
+.tax .card-payment-method>img { margin-left:auto;width:68px;height:16px;object-fit:contain; }
+.tax .payment-summary>p { margin:8px 0;line-height:1.5; }
+.tax.customer-experience .previous-price { font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums; }
+.tax.customer-experience .payment-panel .payment-options { border-top:1px solid var(--line);padding-top:4px; }
+.tax.customer-experience .payment-panel .payment-options>p { font-size:14px;line-height:1.5; }
+.tax.customer-experience .map-view-actions { align-items:center;justify-content:space-between;padding:6px 12px;flex-wrap:wrap; }
+.tax.customer-experience :is(.vehicle-option,.btn.outline):hover:not(:disabled) { background:#faf7fa;border-color:var(--p); }
+.tax.customer-experience .vehicle-option.chosen:hover { background:#f6f1f7; }
+.tax.customer-experience .ride-empty .btn { margin-top:20px; }
+.tax.customer-experience p[role=status]:empty { display:none; }
+@media(max-width:1023px) {
+ .tax header { height:auto;min-height:76px;flex-wrap:wrap;gap:0;padding:14px 0; }
+ .tax .site-menu-toggle { display:grid;place-items:center;margin-left:auto;width:44px;min-height:44px;padding:0; }
+ .tax .site-menu { display:none; }
+ .tax .site-menu.open { display:flex;flex-direction:column;width:100%;gap:8px;padding-top:12px; }
+ .tax .site-menu nav { display:flex;flex-direction:column;align-items:stretch;gap:0;order:initial;overflow:visible;width:100%; }
+ .tax .site-menu nav a { padding:12px 0;font-size:14px;white-space:normal; }
+ .tax .site-menu .nav-account { margin:0;padding:12px 0 4px;border-top:1px solid var(--line);gap:24px; }
+ .tax .site-menu .nav-account a { min-height:44px;font-size:14px; }
+}
+
+/* Persistent customer ride details share the existing customer brand tokens. */
+
+/* RIDE-DETAIL-03: compact receipt and API-backed MagicPath participant/rating patterns. */
+.tax.customer-experience .customer-rides-heading,.tax.customer-experience .customer-bookings{max-width:1040px;margin-inline:auto}
+.tax.customer-experience .customer-rides-heading{margin-block:28px 20px}
+.tax.customer-experience .customer-rides-heading h1{font-size:30px;letter-spacing:-.035em}
+.tax.customer-experience .booking-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tax.customer-experience .booking-toolbar .tabs{margin:0;flex:1;gap:4px;min-width:0}
+.tax.customer-experience .booking-toolbar .tabs button{min-height:44px;padding:10px 12px;font-size:14px;white-space:nowrap}
+.tax.customer-experience .booking-list-refresh{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;padding:8px}
+.tax.customer-experience .booking-list-refresh>span:first-child{font-size:23px;line-height:1}
+.tax.customer-experience .ride-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tax.customer-experience .customer-bookings .rideitem{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;padding:16px;margin:0;border-radius:16px;min-width:0}
+.tax.customer-experience .rideitem[data-active=true]{background:#faf7fb}
+.tax.customer-experience .rideitem .ride-card-route{display:grid;gap:10px;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.tax.customer-experience .ride-card-route>span:not(.sr-only){position:relative;padding-left:20px}
+.tax.customer-experience .ride-card-route>span:not(.sr-only):before{content:"";position:absolute;left:1px;top:5px;width:8px;height:8px;border:2px solid var(--p);border-radius:50%}
+.tax.customer-experience .ride-card-route>span:first-child{font-size:14px;font-weight:400;color:var(--mute)}
+.tax.customer-experience .ride-card-route>span:last-child:before{border-radius:2px;background:var(--p)}
+.tax.customer-experience .rideitem .ride-price{font-size:22px;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tax.customer-experience .rideitem .ride-card-meta{grid-column:1/-1;font-size:12px;margin:0;color:var(--mute)}
+.tax.customer-experience .ride-card-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:6px}
+.tax.customer-experience .ride-card-footer .textbtn{display:inline-flex;align-items:center;gap:8px;min-width:44px;padding:8px 0}
+.tax.customer-experience .ride-detail{max-width:1040px;margin:24px auto;padding:24px;border-radius:18px}
+.tax.customer-experience .ride-detail>a.textbtn{display:inline-flex;align-items:center}
+.tax.customer-experience .ride-detail>h1{margin:4px 0 6px;font-size:28px;line-height:1.2;text-wrap:balance}
+.tax.customer-experience .ride-detail>time{font-size:14px;color:var(--mute)}
+.tax.customer-experience .ride-detail h2{font-size:16px;line-height:1.3;margin:0 0 12px}
+.tax.customer-experience .ride-state-description{font-size:14px;margin:12px 0 0}
+.tax.customer-experience .ride-detail-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;margin:20px 0;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.tax.customer-experience .ride-stop-list{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.tax.customer-experience .ride-stop-list li{position:relative;display:grid;gap:3px;min-width:0;padding:0 0 16px 22px;border-left:1px solid var(--line);margin-left:5px}
+.tax.customer-experience .ride-stop-list li:last-child{border-left-color:transparent;padding-bottom:0}
+.tax.customer-experience .ride-stop-list li:before{content:"";position:absolute;left:-5px;top:4px;width:9px;height:9px;border:2px solid var(--p);border-radius:50%;background:white}
+.tax.customer-experience .ride-stop-list li:last-child:before{border-radius:2px;background:var(--p)}
+.tax.customer-experience .ride-stop-list strong{font-size:12px;font-weight:400;color:var(--mute)}
+.tax.customer-experience .ride-stop-list span{font-size:15px;font-weight:700;overflow-wrap:anywhere;line-height:1.35}
+.tax.customer-experience .ride-stop-list small{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.tax.customer-experience .ride-detail-price{margin:0 0 8px;font-variant-numeric:tabular-nums}
+.tax.customer-experience .ride-detail-price strong{font-size:30px;line-height:1.2}
+.tax.customer-experience .ride-detail .payment-compact{margin:0;font-size:13px;color:var(--mute)}
+.tax.customer-experience .ride-detail .payment-compact p{margin:4px 0;font-size:13px}
+.tax.customer-experience .ride-detail .payment-compact summary{font-size:12px}
+.tax.customer-experience .ride-category{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;margin:8px 0 0}
+.tax.customer-experience .ride-category>span{color:var(--mute)}
+.tax.customer-experience .ride-people{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px;margin:0;padding:0 0 20px;min-width:0}
+.tax.customer-experience .ride-people .detail-driver{display:flex;align-items:center;gap:10px;min-width:0;margin:0}
+.tax.customer-experience .ride-people .avatar{width:48px;height:48px;flex:0 0 48px;overflow:hidden;box-shadow:inset 0 0 0 1px oklch(0 0 0 / .1)}
+.tax.customer-experience .ride-people .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.tax.customer-experience .ride-driver-identity{min-width:0}
+.tax.customer-experience .ride-driver-identity h2{font-size:16px;margin:0 0 5px;overflow-wrap:anywhere}
+.tax.customer-experience .ride-driver-rating{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin:0;font-variant-numeric:tabular-nums}
+.tax.customer-experience .ride-driver-rating>span{display:inline-flex;align-items:center;gap:3px;font-size:12px}
+.tax.customer-experience .ride-driver-rating svg{width:17px;height:17px}
+.tax.customer-experience .ride-driver-rating .ride-rating-star-fill{opacity:1;transform:none}
+.tax.customer-experience .ride-driver-rating small,.tax.customer-experience .ride-driver-unrated{font-size:12px;line-height:1.35;color:var(--mute);margin:0}
+.tax.customer-experience .ride-driver-vehicle{display:grid;justify-items:end;gap:5px;text-align:right;min-width:0}
+.tax.customer-experience .vehicle-registration{display:inline-flex;align-items:stretch;border:1px solid #b7acbf;border-radius:5px;background:white;overflow:hidden;white-space:nowrap}
+.tax.customer-experience .ride-plate-country{display:grid;place-items:center;width:20px;background:#384e8a;color:white;font-size:9px;font-weight:900;letter-spacing:.02em}
+.tax.customer-experience .vehicle-registration>strong{padding:5px 7px;font:700 17px/1.15 Arial,sans-serif;letter-spacing:.035em;font-variant-numeric:tabular-nums}
+.tax.customer-experience .ride-driver-vehicle p{display:grid;gap:2px;min-width:0;margin:0;font-size:12px;line-height:1.35;color:var(--mute);overflow-wrap:anywhere}
+.tax.customer-experience .ride-rating-panel{padding:16px 0;border-top:1px solid var(--line)}
+.tax.customer-experience .ride-rating-panel h2{margin-bottom:8px}
+.tax.customer-experience .ride-rating-control{max-width:280px}
+.tax.customer-experience .ride-rating-stars{display:flex;flex-wrap:nowrap;gap:0;width:100%}
+.tax.customer-experience .ride-rating-stars button{display:grid;place-items:center;flex:1 1 0;min-width:44px;min-height:48px;padding:2px;border:0;border-radius:10px;background:transparent;touch-action:manipulation;transition:background-color 150ms ease}
+.tax.customer-experience .ride-rating-stars button:hover:not(:disabled){background:#f3edf6}
+.tax.customer-experience .ride-rating-stars button:disabled{opacity:.6;cursor:default}
+.tax.customer-experience .ride-rating-stars svg{width:44px;height:44px;overflow:visible}
+.tax.customer-experience .ride-rating-star-base{fill:#f3edf6;stroke:#947b9f;stroke-width:1.35;stroke-linejoin:round}
+.tax.customer-experience .ride-rating-star-fill{opacity:0;transform:scale(.86);transform-origin:24px 24px;transition:opacity 150ms ease,transform 150ms ease}
+.tax.customer-experience .ride-rating-star-edge{fill:none;stroke:#6e4b7d;stroke-width:1.1;stroke-linejoin:round}
+.tax.customer-experience .ride-rating-star-glint{fill:none;stroke:white;stroke-width:1.5;stroke-linecap:round;opacity:.48}
+.tax.customer-experience [data-filled=true] .ride-rating-star-fill{opacity:1;transform:scale(1)}
+.tax.customer-experience .ride-rating-value{min-height:20px;font-size:13px;color:var(--mute);margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.tax.customer-experience .ride-rating-message{font-size:13px;margin:8px 0 0}
+.tax.customer-experience .ride-rating-saved{font-size:13px;margin:0;color:var(--p)}
+.tax.customer-experience .ride-detail-grid:has(+ .ride-detail-help){border-bottom:0;margin-bottom:0}
+.tax.customer-experience .ride-detail>a.ride-detail-help{display:flex;justify-content:space-between;width:100%;gap:12px;min-height:44px;margin:0;padding:8px 0;border-top:1px solid var(--line)}
+.tax.customer-experience .ride-technical{margin:0;padding:0;border-top:1px solid var(--line);border-bottom:0;overflow-wrap:anywhere;font-size:13px}
+.tax.customer-experience .ride-technical summary{min-height:44px;font-size:13px}
+.tax.customer-experience .ride-technical dl{margin:12px 0}
+.tax.customer-experience .ride-technical dt{font-weight:700}
+.tax.customer-experience .ride-technical dd{margin:0 0 10px}
+.tax.customer-experience .ride-timeline ol{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.tax.customer-experience .ride-timeline li{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.tax.customer-experience .ride-detail-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0 0}
+@media(max-width:767px){
+ .tax.customer-experience .ride-detail{margin:16px auto;padding:16px;border-radius:16px}
+ .tax.customer-experience .ride-detail>h1{font-size:25px}
+ .tax.customer-experience .ride-detail-grid{grid-template-columns:minmax(0,1fr);gap:20px;margin:16px 0}
+ .tax.customer-experience .ride-detail-grid>section+section{padding-top:16px;border-top:1px solid var(--line)}
+ .tax.customer-experience .ride-list{grid-template-columns:minmax(0,1fr)}
+ .tax.customer-experience .booking-list-refresh>span:last-child{display:none}
+ .tax.customer-experience .booking-list-refresh{min-width:44px;justify-content:center}
+ .tax.customer-experience .booking-toolbar .tabs button{font-size:13px;padding-inline:10px}
+ .tax.customer-experience .ride-timeline li{flex-direction:column;gap:2px}
+}
+@media(prefers-reduced-motion:reduce){.tax.customer-experience .ride-rating-star-fill{transition:none}}

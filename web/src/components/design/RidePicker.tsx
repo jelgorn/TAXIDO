@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { RouteFields, RouteStops } from "./RouteControls";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookingSteps } from "./BookingSteps";
 import { availabilityLabel, rideOptionsMessage, type RideCategory } from "@/lib/api/ride-options";
 import { initialEstimate, type EstimateState } from "@/features/route/ride-options";
@@ -84,18 +84,21 @@ export function RidePicker({
 }: Props) {
   const step = backendEnabled && !verifiedRoute ? 1 : requestedStep;
   const [error, setError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
   const v = vehicles[car];
   const result = estimate.status === "ready" ? estimate.result : null;
   const selected = result?.categories.find(option => option.category === estimate.selected && option.grossTotal !== null);
   const choices = backendEnabled ? publicVehicles : vehicles;
   function changeStep(n: number) {
+    if (n === step) return;
     if (
       n > 1 &&
       (backendEnabled ? !verifiedRoute : !pickup.trim() ||
         !dest.trim() ||
         pickup.trim().toLowerCase() === dest.trim().toLowerCase())
     ) {
-      setError(backendEnabled ? "Vyberte alebo overte dve rozdielne polohy. Samotný text nie je overená poloha." : "Zadajte dve rozdielne miesta vyzdvihnutia a cieľa.");
+      setError(backendEnabled ? "Vyberte dve rozdielne miesta z výsledkov vyhľadávania alebo na mape." : "Zadajte dve rozdielne miesta vyzdvihnutia a cieľa.");
       onStepChange(1);
       return;
     }
@@ -112,10 +115,8 @@ export function RidePicker({
           {step === 1 ? (
             <>
               <p className="eyebrow">Krok 1 z 3</p>
-              <h2>Kam sa dnes vyberiete?</h2>
-              <p className="sub">
-                Najprv miesto nástupu a cieľ. Auto si vyberiete hneď potom.
-              </p>
+              <h1 ref={heading} tabIndex={-1}>Kam vás odvezieme?</h1>
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -140,7 +141,7 @@ export function RidePicker({
                   </span>
                   <div>
                     <b>Odchod teraz</b>
-                    <p>{backendEnabled ? "Dostupnosť jazdy zatiaľ nie je overená" : "Bratislava · ukážková trasa"}</p>
+                    {!backendEnabled && <p>Bratislava · ukážková trasa</p>}
                   </div>
                 </div>
                 {error && (
@@ -148,8 +149,8 @@ export function RidePicker({
                     {error}
                   </p>
                 )}
-                <button className="btn wide" type="submit">
-                  Vybrať jazdu <span>2 →</span>
+                <button className="btn wide" type="submit" disabled={backendEnabled && !verifiedRoute}>
+                  Zobraziť jazdy <span aria-hidden="true">→</span>
                 </button>
               </form>
             </>
@@ -158,9 +159,9 @@ export function RidePicker({
               <div className="ride-choice-heading">
                 <div>
                   <p className="eyebrow">Krok 2 z 3</p>
-                  <h2>{backendEnabled ? "Comfort, Business, First Class alebo XXL?" : "Comfort, Business alebo XXL?"}</h2>
+                  <h1 ref={heading} tabIndex={-1}>Vyberte si jazdu</h1>
                   <p className="sub">
-                    {backendEnabled ? "Vyžiadajte si odhad ceny a potom vyberte kategóriu vozidla." : "Vyberte si auto, ktoré vám dnes vyhovuje."}
+                    {backendEnabled ? "Vyberte vozidlo, ktoré vám vyhovuje." : "Vyberte si auto, ktoré vám dnes vyhovuje."}
                   </p>
                 </div>
                 <button className="textbtn" onClick={() => changeStep(1)}>
@@ -170,19 +171,19 @@ export function RidePicker({
               <div className="route-recap">
                 <RouteStops from={pickup} to={dest} />
                 <div className="route-recap-meta">
-                  <span>{backendEnabled ? result ? `Overená trasa · ${(result.route.distanceMeters / 1000).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} km` : "Vzdialenosť nie je overená" : "Odhad trasy · 3,2 km"}</span>
-                  <span>{backendEnabled ? result ? `Čas jazdy · ${(result.route.durationSeconds / 60).toLocaleString("sk-SK", { maximumFractionDigits: 1 })} min · nie príchod vodiča` : "Čas jazdy nie je overený" : "Odhad času · 12 min"}</span>
+                  <span>{backendEnabled ? result ? `Trasa · ${(result.route.distanceMeters / 1000).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} km` : "Vzdialenosť nie je overená" : "Odhad trasy · 3,2 km"}</span>
+                  <span>{backendEnabled ? result ? `Dĺžka jazdy · ${(result.route.durationSeconds / 60).toLocaleString("sk-SK", { maximumFractionDigits: 1 })} min` : "Čas jazdy nie je overený" : "Odhad času · 12 min"}</span>
                 </div>
               </div>
               {backendEnabled && <div>
-                <button type="button" className="btn" disabled={estimate.status === "loading"} onClick={onRequestPrices}>
+                <button type="button" className="textbtn price-refresh" disabled={estimate.status === "loading"} onClick={onRequestPrices}>
                   {estimate.status === "loading" ? "Počítame ceny…" : result ? "Obnoviť odhad ceny" : "Vypočítať cenu"}
                 </button>
                 <p className="small" role={estimate.status === "error" ? "alert" : "status"}>
                   {estimate.status === "error" ? rideOptionsMessage(estimate.error) : estimate.status === "expired" ? "Odhad vypršal. Na nový výpočet kliknite na Vypočítať cenu."
-                    : estimate.status === "loading" ? "Čakáme na overenú trasu a ceny zo servera."
-                    : result ? `Odhad platí do ${new Date(result.expiresAt).toLocaleTimeString("sk-SK")}. ${result.categories.every(option => option.grossTotal === null) ? "Pre túto trasu nie je dostupná cena žiadnej kategórie." : "Vyberte kategóriu pred pokračovaním."}`
-                    : "Ceny sa načítajú iba na vašu žiadosť."}
+                    : estimate.status === "loading" ? "Počítame cenu jazdy…"
+                    : result ? `Odhad platí do ${new Date(result.expiresAt).toLocaleTimeString("sk-SK")}. ${result.categories.every(option => option.grossTotal === null) ? "Pre túto trasu nie je dostupná cena." : ""}`
+                    : "Zobrazte jazdy alebo vypočítajte ceny tlačidlom."}
                 </p>
               </div>}
               <div
@@ -208,27 +209,28 @@ export function RidePicker({
                     <span className="selection-dot" aria-hidden="true">
                       {chosen ? "✓" : ""}
                     </span>
-                    <span className="vehicle-tag">{vehicle.tag}</span>
+
                     <Image
                       src={vehicle.image}
                       loading="eager"
                       decoding="sync"
-                      alt={"3D auto " + vehicle.name}
+                      alt=""
                       width={360}
                       height={230}
                     />
                     <div className="vehicle-top">
                       <span className="vehicle-name">{vehicle.name}</span>
-                      <span className="vehicle-amount" id={backendEnabled ? `ride-price-${category}` : undefined}>{backendEnabled ? option?.grossTotal != null ? euros.format(option.grossTotal) : "Cena nie je dostupná" : `${vehicles[i].price} €`}</span>
+                      <span className={"vehicle-amount" + (backendEnabled && option?.grossTotal == null ? " price-unavailable" : "")} id={backendEnabled ? `ride-price-${category}` : undefined}>{backendEnabled ? option?.grossTotal != null ? euros.format(option.grossTotal) : estimate.status === "loading" ? "Načítava sa…" : "Cena nie je dostupná" : `${vehicles[i].price} €`}</span>
                     </div>
                     <p className="vehicle-description">{vehicle.desc}</p>
-                    <div className="vehicle-bottom">
+                    <div className="vehicle-bottom sr-only">
                       <span id={backendEnabled ? `ride-availability-${category}` : undefined}>{backendEnabled ? option ? `Pri výpočte: ${availabilityLabel[option.availability]}` : "Dostupnosť nie je overená" : vehicles[i].seats === 4 ? "4 osoby" : "6 osôb"}</span>
                       <span>{backendEnabled ? "Príchod vodiča nie je overený" : `Príchod ${vehicles[i].eta} min`}</span>
                     </div>
                   </button>
                 ); })}
               </div>
+              {backendEnabled && selected && <p className="small" role="status">{availabilityLabel[selected.availability]}</p>}
               <div className="ride-choice-footer">
                 <div>
                   <span className="small">Vybraná jazda</span>
@@ -237,16 +239,16 @@ export function RidePicker({
                   </b>
                 </div>
                 <button className="btn" disabled={backendEnabled && !selected} onClick={() => changeStep(3)}>
-                    {backendEnabled ? logged ? "Pokračovať k ponuke" : "Pokračovať na prihlásenie" : "Potvrdenie a platba"} <span>3 →</span>
+                    {backendEnabled ? logged ? "Pokračovať" : "Pokračovať na prihlásenie" : "Potvrdenie a platba"} <span>3 →</span>
                 </button>
               </div>
               <p className="small">
-                {backendEnabled ? "Platnosť odhadu sa týka iba ceny. Dostupnosť je pozorovanie pri výpočte, nie potvrdenie na celé obdobie platnosti ceny. Odhad ceny ani dostupnosť vodiča nezaručujú prijatie jazdy alebo rezerváciu. Pokračovanie nevytvorí objednávku ani platbu. Budúca cenová ponuka sa prepočíta a zmena ceny si vyžiada nové potvrdenie." : "Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku."}
+                {backendEnabled ? "Odhad ceny. Objednávku potvrdíte v ďalšom kroku." : "Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku."}
               </p>
             </>
           )}
         </section>
-        <div className="ride-map">{map}</div>
+        <div className="ride-map" id="route-map">{map}</div>
       </div>
     </>
   );

@@ -17,7 +17,7 @@ final class AndroidCustomerTrackingFixture extends AndroidActiveRideDeviceFixtur
         return switch(path) {
             case "/customer/prepare" -> {
                 current=book(customerA);
-                String offer=admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",current,"driverId",driver.id()),201).get("offerId").asString();
+                String offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,current,driver.id()).offerId().toString();
                 driver.client().call("POST","/drivers/me/offers/"+offer+"/accept",null,200);
                 customerA.call("GET","/bookings/"+current+"/driver-location",null,204);
                 yield Map.of("bookingId",current);

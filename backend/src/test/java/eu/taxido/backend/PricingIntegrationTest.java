@@ -103,7 +103,7 @@ class PricingIntegrationTest {
     private static final String APP_PASSWORD=UUID.randomUUID().toString();
     private static final String MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/quotes";
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_pricing_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -114,7 +114,7 @@ class PricingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("8").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(23);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(33);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
     }
     @Autowired private JdbcTemplate runtime;
@@ -160,7 +160,9 @@ class PricingIntegrationTest {
         assertThat(count()).isZero();assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class)).isEqualTo(bookings);
         var response=tree(result);assertThat(response.get("categories").size()).isEqualTo(4);assertThat(response.get("acceptanceGuaranteed").asBoolean()).isFalse();
         assertThat(Duration.between(Instant.parse(response.get("calculatedAt").asString()),Instant.parse(response.get("expiresAt").asString()))).isEqualTo(Duration.ofSeconds(90));
-        assertThat(result.body()).doesNotContain("tariff","quoteId","driverId","vehicleId","fleetId","latitude","longitude","provider");
+        assertThat(result.body()).doesNotContain("tariff","quoteId","driverId","vehicleId","fleetId","latitude","longitude");
+        assertThat(response.get("route").get("provider").asString()).isEqualTo("deterministic_test");
+        assertThat(response.get("provider")).isNull();
         for(var option:response.get("categories")) {
             var quoteBody=new LinkedHashMap<>(body());quoteBody.put("vehicleCategory",option.get("category").asString());
             var quote=tree(post(quoteBody,customer));
@@ -628,7 +630,7 @@ class PricingIntegrationTest {
 
     @Test void v9IsRepeatableAndRuntimeCannotMutateSnapshotsTariffRulesOrDdl() throws Exception {
         created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         for(String table:List.of("pricing_quote","pricing_tariff_version")) {
             for(String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer","DROP TABLE taxido."+table,"DELETE FROM taxido."+table,"TRUNCATE taxido."+table)) {
                 assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);

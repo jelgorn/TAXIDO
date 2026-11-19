@@ -68,6 +68,10 @@ class AutomaticDispatchAd02IntegrationTest {
             for(var client:List.of(admin,customer,near.client(),far.client())) client.call("POST","/web/auth/refresh",null,204);
             refreshAt=clock.now.plusSeconds(600);
         }
+        for(UUID id:env.sql.queryForList("SELECT booking_id FROM taxido.dispatch_offer WHERE automatic AND status='OFFERED'",UUID.class)) {
+            if(bookings.dispatchContext(id).orElseThrow().ready()) customer.call("POST","/bookings/"+id+"/cancel",null,200);
+        }
+        dispatch.reconcileBatch();
         for(var driver:List.of(near,far)) {admin.call("POST","/admin/drivers/"+driver.id()+"/approve",null,200);
             driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);}
         gps(near,48.1235,17.1235,10);gps(far,48.13,17.13,10);
@@ -84,7 +88,7 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(31);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(41);
         complete(far,booking);
     }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {
@@ -137,7 +141,8 @@ class AutomaticDispatchAd02IntegrationTest {
     @ParameterizedTest @ValueSource(strings={"EXPIRED","REVOKED"})
     void terminalSystemPairCannotBecomeANewOffer(String terminal) throws Exception {
         UUID booking=booking();var decision=decision(booking,near);var first=dispatch.createAutomaticOffer(decision);
-        if(terminal.equals("EXPIRED")) clock.now=clock.now.plusSeconds(601);
+        if(terminal.equals("EXPIRED")) AutomaticOrchestrationIntegrationTest.until(18,()->Boolean.TRUE.equals(
+                env.sql.queryForObject("SELECT clock_timestamp()>=expires_at FROM taxido.dispatch_offer WHERE id=?",Boolean.class,first.offerId())));
         else near.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
         dispatch.reconcileBatch();assertThat(env.sql.queryForObject("SELECT status FROM taxido.dispatch_offer WHERE id=?",String.class,first.offerId())).isEqualTo(terminal);
         var replay=dispatch.createAutomaticOffer(decision);assertThat(replay.offerId()).isEqualTo(first.offerId());assertThat(replay.created()).isFalse();
@@ -146,8 +151,10 @@ class AutomaticDispatchAd02IntegrationTest {
         assertThat(count("dispatch_offer",booking,"true")).isEqualTo(1);assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
     }
     @Test void acceptAgainstNewCreateKeepsCapacityUniqueAcrossBookings() throws Exception {
+        var time=useFixtureOfferClock();
+        try {
         UUID target=booking();var decision=decision(target,near);UUID busy=booking();
-        String offered=admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",busy,"driverId",near.id()),201).get("offerId").asString();
+        String offered=dispatch.createAutomaticOffer(decision(busy,near)).offerId().toString();
         var start=new CountDownLatch(1);
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
             var create=pool.submit(()->{start.await();try {return dispatch.createAutomaticOffer(decision).created();} catch(DispatchException conflict) {assertThat(conflict.code()).isEqualTo("CAPACITY_UNAVAILABLE");return false;}});
@@ -156,13 +163,50 @@ class AutomaticDispatchAd02IntegrationTest {
             assertThat(count("dispatch_offer",target,"true")).isEqualTo(created?1:0);assertThat(count("dispatch_capacity_reservation",target,"true")).isZero();
         }
         assertThat(count("dispatch_capacity_reservation",busy,"status='ACTIVE'")).isEqualTo(1);complete(near,busy);
+        } finally {org.mockito.Mockito.doCallRealMethod().when(time).now();}
     }
     @Test void reservedCapacityAfterEtaIsDeniedAndOriginalRideIsUnaffected() throws Exception {
+        var time=useFixtureOfferClock();
+        try {
         UUID target=booking();var old=decision(target,near);UUID busy=booking();
-        var offer=admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",busy,"driverId",near.id()),201);
-        near.client().call("POST","/drivers/me/offers/"+offer.get("offerId").asString()+"/accept",null,200);
+        var offer=dispatch.createAutomaticOffer(decision(busy,near));
+        near.client().call("POST","/drivers/me/offers/"+offer.offerId()+"/accept",null,200);
         assertThatThrownBy(()->dispatch.createAutomaticOffer(old)).isInstanceOf(DispatchException.class).extracting(e->((DispatchException)e).code()).isEqualTo("CAPACITY_UNAVAILABLE");
         assertThat(count("dispatch_offer",target,"true")).isZero();assertThat(count("dispatch_capacity_reservation",busy,"status='ACTIVE'")).isEqualTo(1);complete(near,busy);
+        } finally {org.mockito.Mockito.doCallRealMethod().when(time).now();}
+    }
+    private eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository useFixtureOfferClock() {
+        var time=org.springframework.test.util.AopTestUtils.<eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository>getUltimateTargetObject(
+                env.app.getBean(eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository.class));
+        org.mockito.Mockito.doAnswer(invocation->clock.instant()).when(time).now();
+        return time;
+    }
+    @Test void historicalManualOfferIsReadableButCannotBeCreatedByRuntimeAcceptedOrReenrolled() throws Exception {
+        UUID booking=booking();
+        var candidate=env.app.getBean(eu.taxido.backend.drivers.application.DriverService.class).dispatchCandidate(near.id());
+        var runtime=env.app.getBean(JdbcTemplate.class);
+        assertThatThrownBy(()->HistoricalRideFixture.offer(runtime,booking,candidate,clock.now))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+                .satisfies(failure->assertThat(failure.getCause()).hasMessageContaining("Manual dispatch has been retired"));
+        UUID offer=HistoricalRideFixture.offer(env.sql,booking,candidate,clock.now);
+        var path="/drivers/me/offers/"+offer;
+        assertThat(near.client().call("GET",path,null,200).get("actionable").asBoolean()).isFalse();
+        near.client().call("POST",path+"/accept",null,409);
+        near.client().call("POST",path+"/decline",null,409);
+        assertThat(env.app.getBean(AutomaticDispatchCoordination.class).claim(booking)).isEmpty();
+        assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
+        assertThat(count("dispatch_offer",booking,"NOT automatic")).isEqualTo(1);
+    }
+    @Test void pendingAutomaticOfferHoldsCapacityUntilDecline() throws Exception {
+        UUID first=booking(),next=booking();
+        var decision=decision(next,near);
+        var held=dispatch.createAutomaticOffer(decision(first,near));
+        assertThat(geo.nearest(bookings.pickupForDispatch(next).orElseThrow(),5000,List.of())).extracting(LocationSnapshot::driverId).doesNotContain(near.id());
+        assertThatThrownBy(()->dispatch.createAutomaticOffer(decision)).isInstanceOf(DispatchException.class)
+                .extracting(e->((DispatchException)e).code()).isEqualTo("CAPACITY_UNAVAILABLE");
+        near.client().call("POST","/drivers/me/offers/"+held.offerId()+"/decline",null,200);
+        assertThat(dispatch.createAutomaticOffer(decision).created()).isTrue();
+        assertThat(count("dispatch_capacity_reservation",next,"true")).isZero();
     }
     @Test void permanentPairReplaySurvivesDeclineAndGpsExpiryWithoutNewAudit() throws Exception {
         UUID booking=booking();var decision=decision(booking,near);var first=dispatch.createAutomaticOffer(decision);
@@ -181,14 +225,13 @@ class AutomaticDispatchAd02IntegrationTest {
         }
         assertThat(count("dispatch_offer",booking,"true")).isEqualTo(1);assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
     }
-    @Test void systemAndAdminCreateSerializeWithoutDuplicateCreationAudit() throws Exception {
+    @Test void removedAdminCreateCannotRaceAutomaticOfferCreation() throws Exception {
         UUID booking=booking();var decision=decision(booking,near);var start=new CountDownLatch(1);
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
             var a=pool.submit(()->{start.await();return dispatch.createAutomaticOffer(decision);});
             var b=pool.submit(()->{start.await();return admin.send("POST","/admin/dispatch/offers",Map.of("bookingId",booking,"driverId",near.id()),null,false);});start.countDown();
-            var first=a.get(10,TimeUnit.SECONDS);var response=b.get(10,TimeUnit.SECONDS);assertThat(response.statusCode()).isIn(200,201);
-            JsonNode other=env.mapper.readTree(response.body());
-            assertThat(other.get("offerId").asString()).isEqualTo(first.offerId().toString());
+            var first=a.get(10,TimeUnit.SECONDS);var response=b.get(10,TimeUnit.SECONDS);assertThat(response.statusCode()).isEqualTo(404);
+            assertThat(first.created()).isTrue();
         }
         assertThat(count("dispatch_offer",booking,"true")).isEqualTo(1);assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit a JOIN taxido.dispatch_offer o ON o.id=a.offer_id WHERE o.booking_id=? AND a.previous_state IS NULL",Integer.class,booking)).isEqualTo(1);
@@ -266,8 +309,13 @@ class AutomaticDispatchAd02IntegrationTest {
     void gps(Driver driver,double lat,double lng,double accuracy) throws Exception {driver.client().call("PUT","/drivers/me/location",Map.of("latitude",lat,"longitude",lng,"accuracyMeters",accuracy,"observedAt",clock.now),200);}
     UUID booking() throws Exception {
         var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.123456,"longitude",17.123456),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
-        return UUID.fromString(customer.call("POST","/bookings",Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CASH"),201,UUID.randomUUID().toString()).get("bookingId").asString());
+        return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
     }
-    void complete(Driver driver,UUID booking) throws Exception {for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,null,200);}
+    void complete(Driver driver,UUID booking) throws Exception {
+        Instant acceptedAt=env.sql.queryForObject("SELECT created_at FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",
+                java.sql.Timestamp.class,booking).toInstant();
+        if(clock.now.isBefore(acceptedAt)) clock.now=acceptedAt;
+        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,null,200);
+    }
     int count(String table,UUID booking,String where) {return env.sql.queryForObject("SELECT count(*) FROM taxido."+table+" WHERE booking_id=? AND "+where,Integer.class,booking);}
 }

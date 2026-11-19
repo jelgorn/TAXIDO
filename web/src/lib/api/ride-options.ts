@@ -79,6 +79,6 @@ export function rideOptionsMessage(error: unknown) {
   return "Spojenie so serverom zlyhalo. Ceny sa automaticky nenačítajú znova.";
 }
 export const availabilityLabel: Record<Availability, string> = {
-  UNPRICED: "Cena nie je dostupná", SERVICE_NOT_READY: "Služba nie je pripravená", NO_NEARBY_DRIVER: "Nenašiel sa vhodný vodič v okolí",
-  AVAILABILITY_UNKNOWN: "Dostupnosť vodiča nie je overená", CANDIDATE_DETECTED: "Zistený vhodný kandidát · aktuálna dostupnosť nie je potvrdená",
+  UNPRICED: "Cena nie je dostupná", SERVICE_NOT_READY: "Objednávky momentálne nie sú dostupné", NO_NEARBY_DRIVER: "Nenašiel sa vhodný vodič v okolí",
+  AVAILABILITY_UNKNOWN: "Dostupnosť vodiča zatiaľ nepoznáme", CANDIDATE_DETECTED: "Vodič v okolí",
 };

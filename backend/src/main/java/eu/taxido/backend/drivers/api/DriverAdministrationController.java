@@ -21,10 +21,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/admin/drivers")
 class DriverAdministrationController {
     private final DriverService drivers;
-    DriverAdministrationController(DriverService drivers) { this.drivers=drivers; }
+    private final eu.taxido.backend.drivers.application.DriverCustomerProfile profiles;
+    DriverAdministrationController(DriverService drivers,eu.taxido.backend.drivers.application.DriverCustomerProfile profiles) { this.drivers=drivers;this.profiles=profiles; }
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<DriverView> create(@Valid @RequestBody OnboardingRequest request) {
-        var driver=drivers.onboard(request.accountId());
+        var driver=profiles.onboard(request.accountId(),request.displayName());
         return ResponseEntity.created(URI.create("/api/v1/admin/drivers/"+driver.driverId())).cacheControl(CacheControl.noStore()).body(driver);
     }
     @GetMapping("/{id}")
@@ -52,7 +53,7 @@ class DriverAdministrationController {
         drivers.endAssignment(id); return ResponseEntity.noContent().header("Cache-Control","no-store").build();
     }
     private ResponseEntity<DriverView> ok(DriverView driver) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(driver); }
-    record OnboardingRequest(@NotNull UUID accountId) { }
+    record OnboardingRequest(@NotNull UUID accountId,String displayName) {@Override public String toString(){return "OnboardingRequest[redacted]";} }
     record AssignmentRequest(@NotNull UUID vehicleId) { }
     record ReasonRequest(@NotBlank @Size(max=500) @Pattern(regexp="[^\\p{Cc}]+") String reason) {
         ReasonRequest { reason=reason==null?null:reason.strip(); }

@@ -27,6 +27,8 @@ class AutomaticSystemOfferTest {
     final DriverService drivers=mock(DriverService.class);final VehicleService vehicles=mock(VehicleService.class);
     final FleetPolicy fleets=mock(FleetPolicy.class);final IdentityAccountAccess accounts=mock(IdentityAccountAccess.class);
     final DriverLocationService locations=mock(DriverLocationService.class);
+    final GeographicDriverDiscovery geography=mock(GeographicDriverDiscovery.class);
+    final eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination=mock(eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository.class);
     final Instant now=Instant.parse("2026-10-26T12:00:00Z");final UUID booking=UUID.randomUUID(),driver=UUID.randomUUID(),vehicle=UUID.randomUUID(),assignment=UUID.randomUUID(),owner=UUID.randomUUID(),account=UUID.randomUUID();
     final DispatchPickup pickup=new DispatchPickup(booking,"ECONOMY",0,BigDecimal.valueOf(48),BigDecimal.valueOf(17),now.plusSeconds(600));
     final LocationSnapshot origin=new LocationSnapshot(driver,vehicle,assignment,48.001,17.001,10,now,now,now.plusSeconds(30));
@@ -38,11 +40,13 @@ class AutomaticSystemOfferTest {
         var candidate=new DriverService.DispatchCandidate(driver,account,vehicle,assignment,"ECONOMY",true);
         when(drivers.dispatchCandidate(driver)).thenReturn(candidate);when(drivers.lockForDispatch(driver,"ECONOMY")).thenReturn(candidate);
         when(repository.pair(booking,driver)).thenReturn(Optional.empty());
+        when(coordination.now()).thenReturn(now);
+        when(geography.zonesAllow(any(),anyDouble(),anyDouble())).thenReturn(true);
         when(locations.lockForDispatch(driver)).thenReturn(Optional.of(new DriverLocationRepository.Sample(driver,origin.latitude(),origin.longitude(),10,now,now)));
-        command=service(new DispatchPolicy(true,"PT2M",100));
+        command=service(new DispatchPolicy(true,100));
     }
     DispatchService service(DispatchPolicy policy) {return new DispatchService(repository,bookings,drivers,vehicles,fleets,accounts,policy,Clock.fixed(now,ZoneOffset.UTC),locations,
-            new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5)),Ad02Settings.settings(Map.of()),new SimpleMeterRegistry(),mock(eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository.class),mock(AutomaticDispatchCoordination.class),null,mock(eu.taxido.backend.notifications.application.PushEvents.class),mock(eu.taxido.backend.earnings.application.EarningsService.class));}
+            new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5)),Ad02Settings.settings(Map.of()),new SimpleMeterRegistry(),coordination,mock(AutomaticDispatchCoordination.class),null,mock(eu.taxido.backend.notifications.application.PushEvents.class),mock(eu.taxido.backend.earnings.application.EarningsService.class),geography);}
     @ParameterizedTest @ValueSource(strings={"DRIVER_ROLE_REVOKED","DRIVER_ACCOUNT_INACTIVE","OFFLINE","SUSPENDED","FLEET_INVALID","VEHICLE_INVALID","CATEGORY_INVALID"})
     void owningDriverBoundaryDenialNeverWrites(String reason) {
         when(drivers.lockForDispatch(driver,"ECONOMY")).thenThrow(new DriverException(HttpStatus.CONFLICT,"DRIVER_NOT_ELIGIBLE",reason));
@@ -56,14 +60,15 @@ class AutomaticSystemOfferTest {
         verify(repository,never()).insert(any());
     }
     @Test void disabledOfferPolicyAndOccupiedCapacityBothDenyCreation() {
-        assertThatThrownBy(()->service(new DispatchPolicy(false,"",100)).createAutomaticOffer(decision)).isInstanceOf(DispatchException.class);
+        assertThatThrownBy(()->service(new DispatchPolicy(false,100)).createAutomaticOffer(decision)).isInstanceOf(DispatchException.class);
         when(repository.occupied(driver,vehicle)).thenReturn(true);
         assertThatThrownBy(()->command.createAutomaticOffer(decision)).isInstanceOf(DispatchException.class).extracting(e->((DispatchException)e).code()).isEqualTo("CAPACITY_UNAVAILABLE");
         verify(repository,never()).insert(any());verify(repository,never()).reserve(any(),any(),any());
     }
     @Test void validSystemCreateUsesSystemAuditAndNeverReservesOrAssigns() {
         var receipt=command.createAutomaticOffer(decision);assertThat(receipt.created()).isTrue();
-        verify(repository).audit(any(),eq("OFFERED"),eq("OFFER_CREATED"),eq(now));verify(repository,never()).adminCreationAudit(any(),any(),any());
+        assertThat(receipt.expiresAt()).isEqualTo(receipt.createdAt().plusSeconds(15));
+        verify(repository).audit(any(),eq("OFFERED"),eq("OFFER_CREATED"),eq(now));
         verify(repository,never()).reserve(any(),any(),any());verify(bookings,never()).assignDriver(any(),any(),any(),any(),any());
         var order=inOrder(fleets,accounts,bookings,drivers,locations,repository);order.verify(fleets).lockDispatchContext();
         for(UUID id:java.util.stream.Stream.of(owner,account).sorted().toList()) order.verify(accounts).lockExistingAccountForDispatch(id);

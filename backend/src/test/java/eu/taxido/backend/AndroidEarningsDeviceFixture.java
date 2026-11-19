@@ -27,9 +27,8 @@ final class AndroidEarningsDeviceFixture extends AndroidActiveRideDeviceFixture 
                 require(booking == null);
                 driver.client().call("PATCH", "/drivers/me/presence", Map.of("online", true), 200);
                 booking = book(customerA);
-                var offer = admin.call("POST", "/admin/dispatch/offers",
-                        Map.of("bookingId", booking, "driverId", driver.id()), 201);
-                driver.client().call("POST", "/drivers/me/offers/" + offer.get("offerId").asString() + "/accept", null, 200);
+                var offer = eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,booking,driver.id());
+                driver.client().call("POST", "/drivers/me/offers/" + offer.offerId().toString() + "/accept", null, 200);
                 finishExternally(booking);
                 assertCompleted(booking, customerA);
                 driver.client().call("PATCH", "/drivers/me/presence", Map.of("online", false), 200);

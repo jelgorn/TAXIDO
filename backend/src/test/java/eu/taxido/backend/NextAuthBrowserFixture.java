@@ -36,19 +36,6 @@ public final class NextAuthBrowserFixture {
     static final AtomicInteger authorizations=new AtomicInteger(),reconciliations=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false)
     static class Faults {
-        @Bean @org.springframework.context.annotation.Primary
-        eu.taxido.backend.payments.application.DemoPaymentAdapter fixturePaymentAdapter(eu.taxido.backend.payments.application.ServerDemoPaymentAdapter delegate) {
-            return new eu.taxido.backend.payments.application.DemoPaymentAdapter() {
-                public Outcome execute(UUID reference,String operation) {
-                    var result=delegate.execute(reference,operation);
-                    if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))return result;
-                    if(operation.equals("AUTHORIZE")) {authorizations.incrementAndGet();return paymentOutcome.get();}
-                    if(operation.equals("SETTLE") && Demo01Fixture.unknownSettlement.compareAndSet(true,false)) return Outcome.UNKNOWN;
-                    return result;
-                }
-                public Outcome reconcile(UUID reference) {reconciliations.incrementAndGet();return delegate.reconcile(reference);}
-            };
-        }
         @Bean static AssignmentSqlCounter assignmentSqlCounter() {return new AssignmentSqlCounter();}
         @Bean FilterRegistrationBean<Filter> authReliabilityFilter() {
             Filter filter=(request,response,chain)-> {
@@ -126,7 +113,7 @@ public final class NextAuthBrowserFixture {
         if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
         String appPassword=UUID.randomUUID().toString(), migrationPassword=UUID.randomUUID().toString();
         String password=UUID.randomUUID()+"-Auth1!", controlKey=UUID.randomUUID().toString();
-        var postgres=new PostgreSQLContainer("postgres:17.11-alpine")
+        var postgres=new PostgisTestContainer()
             .withDatabaseName("taxido_next_auth_"+UUID.randomUUID().toString().substring(0,8))
             .withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
@@ -142,21 +129,24 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("31")) throw new IllegalStateException("Expected V31");
+            if(!flyway.info().current().getVersion().getVersion().equals("35")) throw new IllegalStateException("Expected V35");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
                 "--server.forward-headers-strategy="+(httpsGate && !publicRides?"framework":"none"),
                 "--taxido.pricing.public.enabled="+publicRides,"--taxido.pricing.public.verified-instance-count="+(publicRides?1:0),
                 "--taxido.pricing.public.client-requests-per-minute="+(publicRides?10:3),
-                "--taxido.dispatch.offers.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE")),"--taxido.dispatch.offers.ttl=PT2M",
+                "--taxido.dispatch.offers.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE")),
                 "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false",
-                "--taxido.payments.demo.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))};
+                "--taxido.payments.gopay.enabled=false"};
             Runnable start=()-> {
                 var builder=new SpringApplicationBuilder(TaxidoApplication.class).sources(Faults.class);
                 if(publicRides) builder.sources(PublicRideOptionsBrowserFixture.Configuration.class);
                 if("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")) && !httpsGate) throw new IllegalStateException("Demo payment fixture requires HTTPS");
                 var options=new java.util.ArrayList<>(java.util.List.of(runtime));
+                if(!automaticRide && "yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE"))) options.addAll(java.util.List.of(
+                    "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.provider=DISABLED",
+                    "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT5M"));
                 if(automaticRide) options.addAll(java.util.List.of(
                     "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.worker-enabled=true",
                     "--taxido.dispatch.automatic.api-key=isolated-no-google-access","--taxido.dispatch.automatic.isolated-test=true",
@@ -225,7 +215,7 @@ public final class NextAuthBrowserFixture {
                 } catch(Exception failure) {exchange.sendResponseHeaders(500,-1);} finally {exchange.close();}
             });control.start();
             var manifest=new java.util.LinkedHashMap<String,Object>(Map.of("password",password,"controlKey",controlKey,"accounts",accounts,
-                "backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",31,"publicRides",publicRides));
+                "backend","http://127.0.0.1:18160","control","http://127.0.0.1:18161","migration",sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class),"publicRides",publicRides));
             if(demo01) {
                 manifest.put("email","driver@next-auth.example.test");manifest.put("otherEmail","driver-two@next-auth.example.test");
                 manifest.put("driverId",sql.queryForObject("SELECT id FROM taxido.driver_profile WHERE account_id=?",UUID.class,accounts.get("driver")));

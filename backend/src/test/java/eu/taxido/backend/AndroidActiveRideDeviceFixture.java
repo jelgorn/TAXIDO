@@ -44,7 +44,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             "--taxido.dispatch.automatic.enabled=true", "--taxido.dispatch.automatic.api-key=isolated-i22-no-access",
             "--taxido.dispatch.automatic.endpoint=" + matrix.endpoint(), "--taxido.dispatch.automatic.isolated-test=true",
             "--taxido.dispatch.automatic.worker-enabled=true", "--taxido.dispatch.automatic.poll-delay=PT0.2S",
-            "--taxido.dispatch.automatic.response-window=PT20S", "--taxido.dispatch.automatic.round-deadline=PT2S",
+            "--taxido.dispatch.automatic.round-deadline=PT2S",
             "--taxido.dispatch.automatic.connect-timeout=PT0.2S", "--taxido.dispatch.automatic.response-timeout=PT1S",
             "--taxido.dispatch.automatic.lease-duration=PT5S", "--taxido.dispatch.automatic.retry-backoff-min=PT0.5S",
             "--taxido.dispatch.automatic.retry-backoff-max=PT2S", "--taxido.bookings.search.worker-enabled=true",
@@ -53,7 +53,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         customerA = customer("a", "I22A", "+421900000021"); customerB = customer("b", "I22B", "+421900000022");
         driver = driver("A"); other = driver("B");
         try (var connection = env.app.getBean(javax.sql.DataSource.class).getConnection()) { require(connection.getMetaData().getUserName().equals("taxido_app")); }
-        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 31);
+        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 41);
         gateway = HttpServer.create(new InetSocketAddress("127.0.0.1", apiPort), 0); gateway.setExecutor(workers); gateway.createContext("/api/v1/", this::forward); gateway.start();
         control = HttpServer.create(new InetSocketAddress("127.0.0.1", controlPort), 0); control.setExecutor(workers); control.createContext("/", this::control); control.start();
     }
@@ -119,7 +119,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         var quote = customer.call("POST", "/quotes", Map.of("serviceType", "TAXI", "vehicleCategory", "ECONOMY",
             "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456), "stops", List.of(Map.of("latitude", 48.234567, "longitude", 17.234567)),
             "dropoff", Map.of("latitude", 48.4, "longitude", 17.4)), 201);
-        return UUID.fromString(customer.call("POST", "/bookings", Map.of("quoteId", quote.get("quoteId").asString(), "paymentMethod", "CASH"), 201, UUID.randomUUID().toString()).get("bookingId").asString());
+        return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
     }
     UUID offered(UUID booking) throws Exception {
         await(() -> count("dispatch_offer", "booking_id=? AND driver_id=? AND status='OFFERED'", booking, driver.id()) == 1);
@@ -252,11 +252,11 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
                 evidence.put("oldContactResponseReleasedAfterReplacement", "PASS"); yield Map.of("released", true);
             }
             case "/abort" -> {
-                admin.call("POST", "/admin/bookings/" + lateReplacement + "/abort", Map.of("reasonCode", "DRIVER_UNAVAILABLE"), 200, UUID.randomUUID().toString());
+                HistoricalRideFixture.abort(env.sql,lateReplacement,env.adminId);
                 driver.client().call("GET", "/drivers/me/active-booking", null, 404);
                 driver.client().call("GET", "/drivers/me/active-booking/customer-contact", null, 404);
                 require(count("dispatch_capacity_reservation", "booking_id=? AND status='RELEASED' AND release_reason='RIDE_ABORTED'", lateReplacement) == 1);
-                evidence.put("adminAbortRevokesActiveContact", "PASS"); yield Map.of("verified", true);
+                evidence.put("historicalAbortRevokesActiveContact", "PASS"); yield Map.of("verified", true);
             }
             case "/transport" -> Map.of("mobileMutations", mobileMutations.get(), "droppedResponses", dropped.get(),
                 "originalCompletePosts", lostComplete == null ? 0 : posted(lostComplete, "complete"), "readBlocked", blockReads);

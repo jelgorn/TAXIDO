@@ -19,7 +19,7 @@ public final class AutomaticDispatchBrowserFixture {
                 "--taxido.dispatch.automatic.endpoint="+matrix.endpoint(),"--taxido.dispatch.automatic.isolated-test=true",
                 "--taxido.dispatch.automatic.worker-enabled=true","--taxido.dispatch.automatic.poll-delay=PT0.1S",
                 "--taxido.dispatch.automatic.response-timeout=PT0.5S","--taxido.dispatch.automatic.connect-timeout=PT0.1S","--taxido.dispatch.automatic.round-deadline=PT1S",
-                "--taxido.dispatch.automatic.lease-duration=PT5S","--taxido.dispatch.automatic.response-window=PT12S",
+                "--taxido.dispatch.automatic.lease-duration=PT5S",
                 "--taxido.dispatch.automatic.retry-backoff-min=PT0.2S","--taxido.dispatch.automatic.retry-backoff-max=PT2S",
                 "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT40S","--taxido.bookings.search.worker-enabled=true","--taxido.bookings.search.poll-delay=PT0.1S",
                 "--taxido.dispatch.offers.worker-enabled=true","--taxido.dispatch.offers.poll-delay=PT0.1S");

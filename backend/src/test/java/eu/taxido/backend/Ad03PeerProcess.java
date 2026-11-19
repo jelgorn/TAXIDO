@@ -11,8 +11,9 @@ public final class Ad03PeerProcess {
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_AD03_PEER"))) throw new IllegalStateException("Explicit isolated peer opt-in required");
         var mapper=new ObjectMapper();String[] config=mapper.readValue(Files.readString(Path.of(args[0])),String[].class);
-        try(var app=new SpringApplicationBuilder(TaxidoApplication.class,FaultConfiguration.class).profiles("local","test").run(config)) {
-            Files.writeString(Path.of(args[1]),Integer.toString(((WebServerApplicationContext)app).getWebServer().getPort()));
+        String profiles=System.getenv().getOrDefault("TAXIDO_AD03_PROFILES","local,test");
+        try(var app=new SpringApplicationBuilder(TaxidoApplication.class,FaultConfiguration.class).profiles(profiles.split(",")).run(config)) {
+            PeerMessages.publish(Path.of(args[1]),Integer.toString(((WebServerApplicationContext)app).getWebServer().getPort()));
             var stop=new CountDownLatch(1);Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
             Path command=Path.of(args[1]+".command"),result=Path.of(args[1]+".result");
             while(!stop.await(20,java.util.concurrent.TimeUnit.MILLISECONDS)) {
@@ -36,7 +37,7 @@ public final class Ad03PeerProcess {
                     }
                     default -> throw new IllegalArgumentException("Unknown isolated peer operation");
                 }
-                Files.writeString(result,mapper.writeValueAsString(output));
+                PeerMessages.publish(result,mapper.writeValueAsString(output));
             }
         } finally {Files.deleteIfExists(Path.of(args[1]));}
     }

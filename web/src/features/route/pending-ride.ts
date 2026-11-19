@@ -27,7 +27,7 @@ export class PendingRide {
     this.clear(); const s = this.owner.snapshot();
     if (option.grossTotal === null || option.category !== request.vehicleCategory || Date.parse(estimate.expiresAt) <= this.now()
       || !["anonymous", "authenticated"].includes(s.status) || (s.identity && !s.identity.roles.includes("CUSTOMER"))) throw new ApiError(403, "CUSTOMER_REQUIRED");
-    const intent: PendingRideIntent = { id: crypto.randomUUID(), revision, request: { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory },
+    const intent: PendingRideIntent = { id: crypto.randomUUID(), revision, request: { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory, ...(request.labels ? {labels: structuredClone(request.labels)} : {}) },
       anonymous: { grossTotal: option.grossTotal, expiresAt: estimate.expiresAt }, accountId: s.identity?.accountId ?? null, generation: s.generation };
     this.publish({ intent, status: intent.accountId ? "ready" : "login", quote: null, error: null });
   }

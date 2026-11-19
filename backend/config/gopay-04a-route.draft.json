@@ -1,0 +1,7 @@
+{
+  "pickup": {"latitude": 48.1486, "longitude": 17.1112},
+  "dropoff": {"latitude": 48.1465, "longitude": 17.1170},
+  "serviceType": "TAXI",
+  "vehicleCategory": "ECONOMY",
+  "stops": []
+}

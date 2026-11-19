@@ -25,6 +25,15 @@ import org.springframework.security.web.context.NullSecurityContextRepository;
 class SecurityConfiguration {
 
     @Bean
+    @Order(-1)
+    SecurityFilterChain goPayNotificationSecurity(HttpSecurity http) throws Exception {
+        return http.securityMatcher("/api/v1/payments/gopay/notifications")
+                .authorizeHttpRequests(authorize->authorize.anyRequest().permitAll())
+                .csrf(csrf->csrf.disable())
+                .sessionManagement(sessions->sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).build();
+    }
+
+    @Bean
     @Order(0)
     SecurityFilterChain publicRideOptions(HttpSecurity http,
             eu.taxido.backend.pricing.application.PublicEstimateAdmission admission,
@@ -96,14 +105,15 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/payment-intents", "/api/v1/payment-intents/*/reconcile").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payment-intents/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/driver-location").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel", "/api/v1/bookings/*/rating").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/driver-location", "/api/v1/bookings/*/driver-image").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/bookings/*/location").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/assignment").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking/customer-contact").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/offers", "/api/v1/drivers/me/offers/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/offers/*/decline", "/api/v1/drivers/me/offers/*/accept").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/bookings/*/demo-map-route").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/arrive", "/api/v1/drivers/me/bookings/*/start", "/api/v1/drivers/me/bookings/*/complete").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings", "/api/v1/bookings/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me", "/api/v1/drivers/me/vehicles",

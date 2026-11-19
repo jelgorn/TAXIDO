@@ -1,3 +1,4 @@
+import { openRouteOptions } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 import AxeBuilder from "@axe-core/playwright";
@@ -40,7 +41,7 @@ async function fixture(page: Page, logged = false) {
   return state;
 }
 async function manual(page: Page, label: string, latitude: string, longitude: string) {
-  await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
+  await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
   await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(latitude);
   await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(longitude);
   await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
@@ -49,20 +50,19 @@ async function routeEntry(page: Page) {
   await page.goto("/jazda");
   await expect(page.getByText("Google mapa je vypnutá", { exact: false }).first()).toBeVisible();
   await manual(page, "vyzdvihnutia", "48.1", "17.1"); await manual(page, "cieľa", "48.2", "17.2");
-  await page.getByRole("button", { name: "Vybrať jazdu", exact: false }).click();
-  await expect(page).toHaveURL(/jazda\/vyber$/);
+  await expect(page.getByRole("button", { name: "Zobraziť jazdy", exact: false })).toBeEnabled();
 }
-const calculate = (page: Page) => page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click();
+const calculate = (page: Page) => page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();
 const handoff = (page: Page) => page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false });
 test("PUBLIC explicit request, four server prices, metrics without driver ETA, explicit selection then login only", async ({ page }) => {
   const state = await fixture(page); await routeEntry(page); expect(state.calls).toBe(0);
-  await expect(handoff(page)).toBeDisabled(); await calculate(page);
+  await expect(page.getByRole("button", { name: "Zobraziť jazdy" })).toBeEnabled(); await calculate(page);
   await expect(page.locator(".vehicle-amount")).toHaveText(["11,37 €", "18,62 €", "24,81 €", "16,43 €"]);
   await expect(page.locator(".vehicle-option[aria-pressed=true]")).toHaveCount(0);
-  await expect(page.getByText("Pri výpočte: Dostupnosť vodiča nie je overená", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/11,37.*Dostupnosť vodiča nie je overená/);
+  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/Dostupnosť vodiča zatiaľ nepoznáme/);
+  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/11,37.*Dostupnosť vodiča zatiaľ nepoznáme/);
   await expect(page.locator(".route-recap-meta")).toContainText("4,87 km");
-  await expect(page.locator(".route-recap-meta")).toContainText("14,1 min · nie príchod vodiča");
+  await expect(page.locator(".route-recap-meta")).toContainText("Dĺžka jazdy · 14,1 min");
   await expect(page.locator(".ride-layout")).not.toContainText(/Príchod \d/);
   await expect(handoff(page)).toBeDisabled(); await page.getByRole("button", { name: "Vybrať First Class", exact: true }).click();
   await expect(handoff(page)).toBeEnabled(); await handoff(page).click(); await expect(page).toHaveURL(/prihlasenie$/);
@@ -70,7 +70,7 @@ test("PUBLIC explicit request, four server prices, metrics without driver ETA, e
 });
 test("PUBLIC unpriced categories and an empty offering cannot drive handoff", async ({ page }) => {
   const state = await fixture(page); state.empty = true; await routeEntry(page); await calculate(page);
-  await expect(page.getByText("Pre túto trasu nie je dostupná cena žiadnej kategórie.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Pre túto trasu nie je dostupná cena.", { exact: false })).toBeVisible();
   await expect(page.locator(".vehicle-option:disabled")).toHaveCount(4); await expect(handoff(page)).toBeDisabled();
   await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná")); expect(state.calls).toBe(1);
 });

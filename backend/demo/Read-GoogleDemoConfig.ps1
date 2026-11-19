@@ -6,7 +6,7 @@ function Read-GoogleDemoConfig([string]$Path,[switch]$WebOnly) {
     Assert-DemoPrivatePath $Path
     try { $config = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json } catch { throw 'Invalid private Google demo JSON.' }
     if ($config.credentialMode -ceq 'MAPS_DEMO') {
-        if (!$WebOnly) { throw 'Maps Demo Key requires explicit web-only local mode; Android is forbidden.' }
+        if (!$WebOnly) { throw 'Maps Demo Key requires local web mode or DriverDemoMap. Native Navigation SDK is unsupported.' }
         # Google explicitly supports this public prototype credential across its supported web APIs.
         $config.routesApiKey = $config.browserApiKey
     }

@@ -46,7 +46,7 @@ final class EtaProviderGuard {
         while(!calls.isEmpty() && tick-calls.getFirst().at()>=java.util.concurrent.TimeUnit.MINUTES.toNanos(1)) calls.removeFirst();
         if(elements<1 || elements>settings.candidates() || booking.elements+elements>settings.bookingElements()
                 || (round && booking.rounds>=settings.maxRounds()) || calls.size()>=settings.callsPerMinute()
-                || calls.stream().mapToInt(Call::elements).sum()+elements>settings.elementsPerMinute() || !shared.acquire(false)) return false;
+                || calls.stream().mapToInt(Call::elements).sum()+elements>settings.elementsPerMinute() || (shared!=null && !shared.acquire(false))) return false;
         booking.elements+=elements;if(round) booking.rounds++;calls.addLast(new Call(tick,elements));return true;
     }
     private static final class BookingBudget {

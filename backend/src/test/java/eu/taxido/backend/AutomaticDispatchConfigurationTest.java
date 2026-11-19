@@ -23,5 +23,12 @@ class AutomaticDispatchConfigurationTest {
             "connect-timeout=PT0.501S","response-timeout=PT2.501S","round-deadline=PT4.001S","retries=2","eta-ttl=PT5.001S","radii-meters=10000,5000","routing-preference=TRAFFIC_AWARE_OPTIMAL"})
     void invalidLimitsFailStartup(String setting) {runner.withPropertyValues("taxido.dispatch.automatic."+setting).run(c->assertThat(c).hasFailed());}
     @Test void enabledWithoutRestrictedKeyFailsFast() {runner.withPropertyValues("taxido.dispatch.automatic.enabled=true").run(c->assertThat(c).hasFailed());}
+    @Test void privateOsrmRequiresNoGoogleKey() {
+        runner.withPropertyValues("taxido.dispatch.automatic.enabled=true","taxido.dispatch.automatic.provider=OSRM",
+                "taxido.dispatch.automatic.osrm.base-url=http://127.0.0.1:15000","taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1",
+                "taxido.dispatch.automatic.osrm.allow-loopback=true").run(c->{
+            assertThat(c).hasNotFailed();assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(eu.taxido.backend.dispatch.infrastructure.OsrmTableEtaProvider.class);
+        });
+    }
     @Test void testOptInRequiresTestProfile() {runner.withPropertyValues("taxido.dispatch.automatic.isolated-test=true").run(c->assertThat(c).hasFailed());}
 }

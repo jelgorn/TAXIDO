@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Gate A: real HTTP/security/SMTP/transactions, independent of Playwright (Gate B). */
+/** Real HTTP/security/SMTP/lifecycle; only the correlated ETA is an in-process synthetic fixture. */
 class CustomerDispatchDriverHttpLifecycleIntegrationTest {
     record Driver(FullRideTestEnvironment.Client client,String id,String vehicle,UUID account) { }
 
@@ -24,17 +24,14 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             var profile=customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","I19","phoneNumber","+421900000000"),201);
             assertThat(customer.call("GET","/customers/me",null,200)).isEqualTo(profile);
             var quote=quote(customer);String key=UUID.randomUUID().toString();
-            var body=Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CASH");
-            var booking=customer.call("POST","/bookings",body,201,key);String id=booking.get("bookingId").asString();
+            String quoteId=quote.get("quoteId").asString();
+            var booking=customer.cardBooking(quoteId,key);String id=booking.get("bookingId").asString();
             assertThat(booking.get("status").asString()).isEqualTo("SEARCHING");
-            assertThat(customer.call("POST","/bookings",body,201,key)).isEqualTo(booking);
-            var queue=admin.call("GET","/admin/dispatch/queue",null,200);privateProjection(queue);
-            assertThat(queue.get("items").toString()).contains(id);
-            var candidates=admin.call("GET","/admin/dispatch/queue/"+id+"/candidates",null,200);privateProjection(candidates);
-            assertThat(candidates.get("items").toString()).contains(driver.id());
-            var pair=Map.of("bookingId",id,"driverId",driver.id());
-            var offer=admin.call("POST","/admin/dispatch/offers",pair,201);privateProjection(offer);
-            assertThat(admin.call("POST","/admin/dispatch/offers",pair,200).get("offerId")).isEqualTo(offer.get("offerId"));
+            assertThat(customer.cardBooking(quoteId,key)).isEqualTo(booking);
+            admin.call("GET","/admin/dispatch/queue",null,404);
+            var fixture=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,UUID.fromString(id),UUID.fromString(driver.id()));
+            var offer=new tools.jackson.databind.ObjectMapper().valueToTree(fixture);
+            assertThat(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,UUID.fromString(id),UUID.fromString(driver.id())).offerId()).isEqualTo(fixture.offerId());
             String offered="/drivers/me/offers/"+offer.get("offerId").asString();
             assertThat(driver.client().call("GET",offered,null,200).get("actionable").asBoolean()).isTrue();
             var accepted=driver.client().call("POST",offered+"/accept",null,200);
@@ -82,35 +79,49 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             assertThat(customer.call("GET","/bookings?scope=HISTORY&limit=20",null,200).get("items").toString()).contains(id,"COMPLETED");
             completedInvariants(env,id,owner,driver);
             assertThat(env.routing.calls.get()).isGreaterThan(0);
-            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(31);
+            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(41);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'",Integer.class)).isPositive();
         }
     }
 
-    @Test void twoEligibleDriversRaceThroughHttpForExactlyOneAcceptedReservation() throws Exception {
+    @Test void twoEligibleDriversRaceForOneOfferAndOnlyItsOwnerCanAcceptThroughHttp() throws Exception {
         try(var env=new FullRideTestEnvironment()) {
             var admin=env.client();admin.login(env.adminEmail);var customer=env.client();
             customer.register("i19-race-"+env.suffix+"@example.test");
             customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Race","phoneNumber","+421900000001"),201);
             var one=driver(env,admin,"one");var two=driver(env,admin,"two");
-            var booking=customer.call("POST","/bookings",Map.of("quoteId",quote(customer).get("quoteId").asString(),"paymentMethod","CASH"),201,UUID.randomUUID().toString());
+            var booking=customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString());
             String id=booking.get("bookingId").asString();
-            String a=admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",id,"driverId",one.id()),201).get("offerId").asString();
-            String b=admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",id,"driverId",two.id()),201).get("offerId").asString();
             var ready=new CountDownLatch(2);var go=new CountDownLatch(1);
             try(var executor=Executors.newVirtualThreadPerTaskExecutor()) {
-                var first=executor.submit(()->{ready.countDown();go.await();return one.client().send("POST","/drivers/me/offers/"+a+"/accept",null,null,false);});
-                var second=executor.submit(()->{ready.countDown();go.await();return two.client().send("POST","/drivers/me/offers/"+b+"/accept",null,null,false);});
+                var first=executor.submit(()->{ready.countDown();go.await();return tryOffer(env,id,one);});
+                var second=executor.submit(()->{ready.countDown();go.await();return tryOffer(env,id,two);});
                 assertThat(ready.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();go.countDown();
                 var r1=first.get(30,java.util.concurrent.TimeUnit.SECONDS);var r2=second.get(30,java.util.concurrent.TimeUnit.SECONDS);
-                assertThat(List.of(r1.statusCode(),r2.statusCode())).containsExactlyInAnyOrder(200,409);
-                String winner=env.mapper.readTree(r1.statusCode()==200?r1.body():r2.body()).get("driverId").asString();
+                assertThat(r1.isPresent()).isNotEqualTo(r2.isPresent());
+                var owner=r1.isPresent()?one:two;
+                var other=r1.isPresent()?two:one;
+                String path="/drivers/me/offers/"+r1.or(()->r2).orElseThrow()+"/accept";
+                other.client().call("POST",path,null,404);
+                String winner=owner.client().call("POST",path,null,200).get("driverId").asString();
+                assertThat(winner).isEqualTo(owner.id());
                 assertThat(customer.call("GET","/bookings/"+id+"/assignment",null,200).get("driverId").asString()).isEqualTo(winner);
                 assertThat(env.sql.queryForObject("SELECT driver_id::text FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",String.class,UUID.fromString(id))).isEqualTo(winner);
             }
             assertThat(count(env,"dispatch_capacity_reservation",id,"status='ACTIVE'")).isEqualTo(1);
             assertThat(count(env,"booking_transition_audit",id,"operation='ASSIGN'")).isEqualTo(1);
             assertThat(count(env,"dispatch_offer",id,"status='ACCEPTED'")).isEqualTo(1);
+            assertThat(count(env,"dispatch_offer",id,"true")).isEqualTo(1);
+        }
+    }
+
+    private java.util.Optional<UUID> tryOffer(FullRideTestEnvironment env,String booking,Driver driver) {
+        try {
+            return java.util.Optional.of(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(
+                    env.app,UUID.fromString(booking),UUID.fromString(driver.id())).offerId());
+        } catch(eu.taxido.backend.dispatch.application.DispatchException conflict) {
+            assertThat(conflict.code()).isEqualTo("AUTOMATIC_OFFER_PENDING");
+            return java.util.Optional.empty();
         }
     }
 
@@ -143,7 +154,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
         assertThat(count(env,"booking_creation_idempotency",id,"true")).isEqualTo(1);
         for(String operation:List.of("CREATE","ASSIGN","ARRIVE","START","COMPLETE"))
             assertThat(count(env,"booking_transition_audit",id,"operation='"+operation+"'")).as(operation).isEqualTo(1);
-        assertThat(count(env,"dispatch_offer_audit",id,"actor_type='ADMIN' AND reason_code='OFFER_CREATED' AND actor_account_id='"+env.adminId+"'")).isEqualTo(1);
+        assertThat(count(env,"dispatch_offer_audit",id,"actor_type='SYSTEM' AND reason_code='OFFER_CREATED' AND actor_account_id IS NULL")).isEqualTo(1);
         assertThat(count(env,"dispatch_offer_audit",id,"actor_type='DRIVER' AND reason_code='DRIVER_ACCEPTED' AND actor_driver_id='"+driver.id()+"'")).isEqualTo(1);
         assertThat(count(env,"dispatch_capacity_release_audit",id,"reason_code='RIDE_COMPLETED'")).isEqualTo(1);
         assertThat(count(env,"dispatch_capacity_reservation",id,"status='ACTIVE'")).isZero();

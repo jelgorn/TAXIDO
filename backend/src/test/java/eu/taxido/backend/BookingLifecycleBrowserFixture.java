@@ -19,18 +19,16 @@ final class BookingLifecycleBrowserFixture {
     private static UUID administrator,driverId,offer;
     static void control(String action,ConfigurableApplicationContext app,JdbcTemplate sql,Map<String,UUID> accounts) {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE"))) throw new IllegalStateException("Lifecycle gate opt-in required");
-        if(action.startsWith("/booking-life-payment-outcome-")) {
-            if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))throw new IllegalStateException("Demo payment fixture opt-in required");
-            NextAuthBrowserFixture.paymentOutcome.set(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.valueOf(action.substring("/booking-life-payment-outcome-".length())));return;
-        }
-        if(action.equals("/booking-life-payment-settle")) {
-            if(!"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))throw new IllegalStateException("Demo payment fixture opt-in required");
-            UUID booking=sql.queryForObject("SELECT id FROM taxido.booking WHERE owner_account_id=? ORDER BY created_at DESC,id DESC LIMIT 1",UUID.class,accounts.get("one"));
-            actor(app,sql,administrator,()->app.getBean(eu.taxido.backend.payments.application.PaymentService.class).process(booking,"SETTLE",UUID.randomUUID().toString()));return;
-        }
+        if(action.startsWith("/booking-life-payment-"))throw new IllegalStateException("Synthetic payment controls retired; GoPay Sandbox gate is not implemented.");
         if(action.equals("/booking-life-release")) {
             for(var id:sql.queryForList("SELECT booking_id FROM taxido.dispatch_capacity_reservation WHERE driver_id=? AND status='ACTIVE'",UUID.class,driverId))
-                actor(app,sql,administrator,()->app.getBean(DispatchService.class).abortRide(id,eu.taxido.backend.bookings.application.AbortReason.OPERATIONAL_FAILURE,null,UUID.randomUUID().toString()));
+                actor(app,sql,accounts.get("driver"),()->{
+                    var service=app.getBean(DispatchService.class);
+                    String status=sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,id);
+                    if(status.equals("ASSIGNED")) service.arrive(id);
+                    if(!status.equals("IN_PROGRESS")) service.startRide(id);
+                    return service.completeRide(id);
+                });
             return;
         }
         UUID booking=sql.queryForObject("SELECT id FROM taxido.booking WHERE owner_account_id=? ORDER BY created_at DESC,id DESC LIMIT 1",UUID.class,accounts.get("one"));
@@ -48,7 +46,7 @@ final class BookingLifecycleBrowserFixture {
                 });
                 actor(app,sql,accounts.get("driver"),()->app.getBean(DriverService.class).setOwnOnline(true));
             }
-            offer=actor(app,sql,administrator,()->dispatch.createAdminOffer(booking,driverId).offerId());return;
+            offer=actor(app,sql,administrator,()->eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,booking,driverId).offerId());return;
         }
         actor(app,sql,accounts.get("driver"),()->{
             switch(action) {

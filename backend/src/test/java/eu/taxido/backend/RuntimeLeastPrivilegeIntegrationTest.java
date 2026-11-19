@@ -41,7 +41,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
     private static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString(),PROVISION=UUID.randomUUID().toString();
     private static final Instant CREATED=Instant.parse("2026-10-24T10:00:00Z");
     private static final List<String> DATA=List.of("application_metadata","identity_account","identity_credentials","identity_account_role","identity_session","identity_refresh_family","identity_refresh_credential","identity_email_verification","identity_rate_limit","identity_password_reset","identity_password_reset_notice","identity_role_grant_audit");
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_privilege_local").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -71,7 +71,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         assertThat(POSTGRES.execInContainer("psql","-X","-v","ON_ERROR_STOP=1","-U",POSTGRES.getUsername(),"-d",POSTGRES.getDatabaseName(),"--set=db_name="+POSTGRES.getDatabaseName(),"-f","/tmp/prepare-v20.sql").getExitCode()).isZero();
         // The V19->V20 preservation assertion predates V22's intentional invalidation of legacy email proofs.
         flyway=migration("20");assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);legacyAfter=legacy.data();
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);codeSchema=true;
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);codeSchema=true;
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())) {
             sql(c,"CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
         }
@@ -154,7 +154,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
             assertThat(j.queryForObject("SELECT has_schema_privilege(current_user,'taxido','CREATE') OR has_schema_privilege(current_user,'public','CREATE') OR has_database_privilege(current_user,current_database(),'TEMP')",Boolean.class)).isFalse();
             assertThat(j.queryForList("SELECT proname FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND has_function_privilege(current_user,oid,'EXECUTE') ORDER BY proname",String.class)).containsExactly("booking_lifecycle_violation","cleanup_mobile_push","cleanup_payment_intents","grant_customer_role","grant_driver_role");
             assertThat(j.queryForObject("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.pronamespace='taxido'::regnamespace AND a.grantee=0 AND a.privilege_type='EXECUTE'",Integer.class)).isZero();
-            assertThat(j.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND prosecdef AND (pg_get_userbyid(proowner)<>CASE WHEN oid IN ('taxido.cleanup_mobile_push()'::regprocedure,'taxido.cleanup_payment_intents(uuid,uuid,bytea)'::regprocedure) THEN 'taxido_migration' ELSE 'taxido_role_writer' END OR proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, taxido, pg_temp'])",Integer.class)).isZero();
+            assertThat(j.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND prosecdef AND (pg_get_userbyid(proowner)<>CASE WHEN oid IN ('taxido.cleanup_mobile_push()'::regprocedure,'taxido.cleanup_payment_intents(uuid,uuid,bytea)'::regprocedure,'taxido.audit_gopay_change()'::regprocedure,'taxido.capture_customer_ride_snapshot()'::regprocedure) THEN 'taxido_migration' ELSE 'taxido_role_writer' END OR proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, taxido, pg_temp'])",Integer.class)).isZero();
             assertThat(j.queryForObject("SELECT prosecdef AND pronargs=0 AND prorettype='int4'::regtype FROM pg_proc WHERE oid='taxido.cleanup_mobile_push()'::regprocedure",Boolean.class)).isTrue();
             assertThat(j.queryForObject("SELECT pg_get_functiondef('taxido.cleanup_mobile_push()'::regprocedure)",String.class)).contains("LIMIT 500","DELETE FROM taxido.push_event","DELETE FROM taxido.mobile_device_registration").doesNotContain("EXECUTE ");
             assertThat(j.queryForObject("SELECT count(*) FROM pg_roles WHERE rolname IN ('taxido_app','taxido_role_writer','taxido_admin_provisioner') AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)",Integer.class)).isZero();
@@ -162,7 +162,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
             assertThat(j.queryForObject("SELECT has_table_privilege('taxido_role_writer','taxido.identity_credentials','SELECT') OR has_table_privilege('taxido_role_writer','taxido.identity_session','SELECT') OR has_table_privilege('taxido_role_writer','taxido.identity_account','UPDATE') OR has_column_privilege('taxido_role_writer','taxido.identity_account','email_normalized','UPDATE')",Boolean.class)).isFalse();
             assertThat(j.queryForObject("SELECT has_column_privilege('taxido_role_writer','taxido.identity_account','state','UPDATE') AND has_table_privilege('taxido_role_writer','taxido.identity_account_role','INSERT') AND has_table_privilege('taxido_role_writer','taxido.identity_role_grant_audit','INSERT')",Boolean.class)).isTrue();
         }
-        assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @Test void customerRoleFunctionCannotBeRedirectedToAdminBySessionVariables()throws Exception {
         UUID pending=account(null,"PENDING_VERIFICATION");try(var c=runtime()){c.setAutoCommit(false);sql(c,"SET LOCAL search_path=pg_temp,public");sql(c,"SET LOCAL taxido.requested_role='ADMIN'");sql(c,"SELECT taxido.grant_customer_role(?)",pending);c.commit();}
@@ -235,6 +235,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         String url="jdbc:postgresql://"+POSTGRES.getHost()+":"+POSTGRES.getMappedPort(5432)+"/"+name;
         try(var bootstrap=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())){
             sql(bootstrap,"CREATE DATABASE "+name+" OWNER taxido_migration");
+            PostgisTestContainer.provision(POSTGRES,name);
             try{
                 sql(bootstrap,"REVOKE ALL ON DATABASE "+name+" FROM PUBLIC");sql(bootstrap,"GRANT CONNECT ON DATABASE "+name+" TO taxido_app,taxido_migration,taxido_admin_provisioner");
                 try(var c=DriverManager.getConnection(url,"taxido_migration",MIGRATION)){sql(c,"CREATE SCHEMA taxido AUTHORIZATION taxido_migration");sql(c,"GRANT USAGE ON SCHEMA taxido TO taxido_app");}

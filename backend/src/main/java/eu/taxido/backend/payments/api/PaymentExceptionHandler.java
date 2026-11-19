@@ -8,7 +8,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.Ordered;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes={PaymentController.class,PaymentIntentController.class,PaymentIntentRetentionController.class})
+@RestControllerAdvice(assignableTypes={PaymentController.class,PaymentIntentController.class,PaymentIntentRetentionController.class,GoPayNotificationController.class})
 public class PaymentExceptionHandler {
     @ExceptionHandler(PaymentException.class) ResponseEntity<Error> payment(PaymentException e) {return error(e.status().value(),e.code());}
     @ExceptionHandler(eu.taxido.backend.pricing.application.PricingException.class) ResponseEntity<Error> pricing(eu.taxido.backend.pricing.application.PricingException e) {return error(e.status().value(),e.code());}

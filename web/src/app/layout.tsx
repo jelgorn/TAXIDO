@@ -10,6 +10,7 @@ import "../styles/BookingFlow.css";
 import "../styles/Polish.css";
 import "../styles/TAXIDOBratislava.css";
 import "../styles/Refined.css";
+import "../styles/CustomerExperience.css";
 
 import { ExperienceProvider } from "@/features/experience/ExperienceProvider";
 import { TaxidoFrame } from "@/components/layout/TaxidoFrame";
@@ -39,7 +40,7 @@ export default function RootLayout({
       <body>
         <ExperienceProvider>
           <CookieBanner />
-          <TaxidoFrame footer={<SiteFooter />}>{process.env.NEXT_PUBLIC_LOCAL_DEMO === "true" && <p className="alert" role="status">Lokálne DEMO: interné syntetické sadzby a platby. Google režim používa skutočné cestné metriky; nejde o komerčnú ponuku.</p>}{children}</TaxidoFrame>
+          <TaxidoFrame footer={<SiteFooter />}>{process.env.NEXT_PUBLIC_LOCAL_DEMO === "true" && <p className="demo-notice" role="status">Demo režim – bez skutočných platieb.</p>}{children}</TaxidoFrame>
         </ExperienceProvider>
       </body>
     </html>

@@ -35,19 +35,18 @@ test("landing transfers unverified text into the real builder without geocoding 
   await expect(page).toHaveURL(/\/jazda$/);
   await expect(page.getByLabel("Miesto vyzdvihnutia",{exact:true})).toHaveValue("<script>neoverené miesto</script>");
   await expect(page.getByLabel("Cieľ cesty",{exact:true})).toHaveValue("Iný neoverený cieľ");
-  await expect(page.getByText("Samotný text nestačí.",{exact:false}).first()).toBeVisible();
-  await page.getByRole("button",{name:"Vybrať jazdu",exact:false}).last().click();
+  await expect(page.getByRole("button",{name:"Zobraziť jazdy",exact:false})).toBeDisabled();
   await expect(page).toHaveURL(/\/jazda$/);expect(state.writes).toBe(0);
   await expect(page.getByText("Použite súradnice alebo polohu zariadenia.",{exact:false}).first()).toBeVisible();
 });
 
 test("active route has real empty, single-detail and multiple-choice states and no mutations",async({page})=>{
   const state=await fixture(page);await page.setViewportSize({width:375,height:900});await page.goto("/aktivna-jazda");
-  await expect(page.getByText("Nemáte žiadne aktuálne objednávky.",{exact:true})).toBeVisible();
+  await expect(page.getByText("Momentálne nemáte aktívnu jazdu.",{exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"História jázd",exact:true})).toHaveCount(0);
   state.items=[item(1)];await page.getByRole("button",{name:"Obnoviť zoznam",exact:true}).click();
   await expect(page).toHaveURL(new RegExp("/moje-jazdy/"+id(1)+"$"));
-  await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();
   state.items=[item(1),item(2)];await page.goto("/aktivna-jazda");
   await expect(page.locator(".customer-bookings .rideitem")).toHaveCount(2);await expect(page).toHaveURL(/aktivna-jazda$/);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -59,11 +58,11 @@ test("a partial page, outage and late post-logout response cannot select a booki
   const state=await fixture(page);state.items=[item(1)];state.nextCursor="A".repeat(39);
   await page.goto("/aktivna-jazda");await expect(page.getByRole("button",{name:"Načítať ďalšie",exact:true})).toBeVisible();
   await expect(page).toHaveURL(/aktivna-jazda$/);state.fail=503;await page.getByRole("button",{name:"Obnoviť zoznam",exact:true}).click();
-  await expect(page.getByText("Zoznam sa nepodarilo overiť.",{exact:false})).toBeVisible();await expect(page).toHaveURL(/aktivna-jazda$/);
+  await expect(page.getByText("Jazdy sa nepodarilo načítať.",{exact:false})).toBeVisible();await expect(page).toHaveURL(/aktivna-jazda$/);
   state.fail=0;state.nextCursor=null;let release!:()=>void;state.pending=new Promise<void>(r=>{release=r;});
   await page.reload();await expect.poll(()=>state.reads).toBe(3);
   state.authenticated=false;await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});
-  state.pending=null;release();await expect(page.getByRole("heading",{name:"Moje jazdy vyžadujú CUSTOMER prihlásenie"})).toBeVisible();
+  state.pending=null;release();await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();
   await expect(page.locator(".customer-bookings .rideitem")).toHaveCount(0);await expect(page).toHaveURL(/aktivna-jazda$/);expect(state.writes).toBe(0);
 });
 
@@ -99,6 +98,16 @@ test("public CTAs navigate truthfully and no support/recruitment submit action c
   await page.getByRole("button",{name:"Otvoriť cookie banner",exact:false}).click();await expect(page.locator(".cookie-notice")).toBeVisible();
   await page.getByRole("button",{name:"Rozumiem, pokračovať",exact:false}).click();
   await page.getByRole("link",{name:"Aktívna jazda",exact:true}).click();await expect(page).toHaveURL(/aktivna-jazda$/);
-  await expect(page.getByRole("heading",{name:"Moje jazdy vyžadujú CUSTOMER prihlásenie"})).toBeVisible();expect(state.writes).toBe(0);
+  await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();expect(state.writes).toBe(0);
   expect((await page.goto("/moje-jazdy/1"))!.status()).toBe(404);
+});
+
+for(const width of [390,768])test('UX02 mobile navigation keyboard disclosure at '+width,async({page})=>{
+ await fixture(page);await page.setViewportSize({width,height:844});await page.goto("/jazda");
+ const toggle=page.getByRole("button",{name:"Otvoriť navigáciu",exact:true});await expect(toggle).toHaveAttribute("aria-expanded","false");
+ await expect(page.locator("header nav")).not.toBeVisible();await toggle.press("Enter");await expect(page.locator("header nav")).toBeVisible();
+ for(const link of await page.locator("header nav a").all()){const box=await link.boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.x+box!.width).toBeLessThanOrEqual(width);}
+ await page.keyboard.press("Escape");await expect(toggle).toBeFocused();await toggle.click();await page.locator("header nav").getByRole("link",{name:"Moje jazdy",exact:true}).click();
+ await expect(page).toHaveURL(/moje-jazdy$/);await expect(page.locator("header nav")).not.toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -21,7 +21,7 @@
       if (window.__routeGoogleFailure === "map") throw Error("map unavailable");
       const content = document.createElement("div"); content.textContent = "GOOGLE API FIXTURE — bez geografického podkladu";
       content.tabIndex = 0; element.append(content);
-      if (window.__routeGoogleFailure !== "timeout") setTimeout(() => { this.emit("idle"); this.emit("mapcapabilities_changed"); }, 0);
+      if (window.__routeGoogleFailure !== "timeout") setTimeout(() => { this.emit("idle"); this.emit("tilesloaded"); this.emit("mapcapabilities_changed"); }, 0);
     }
     getMapCapabilities() { return { isAdvancedMarkersAvailable: window.__routeGoogleFailure !== "map-id" }; }
     fitBounds() { calls.bounds++; }
@@ -35,6 +35,8 @@
     get map() { return this.mapValue; }
   }
   customElements.define("fixture-route-marker", Marker);
+  class Pin extends HTMLElement { constructor(options) { super(); this.textContent = options.glyphText; } }
+  customElements.define("fixture-route-pin", Pin);
   class Autocomplete extends HTMLElement {
     constructor(options) {
       super(); if (window.__routeGoogleFailure === "widget") throw Error("widget unavailable"); this.options = options;
@@ -69,7 +71,7 @@
   window.google.maps.importLibrary = async name => {
     calls.libraries.push(name);
     if (name === "maps") return { Map: MapView, Polyline: class { constructor(options) { this.map = options.map; this.path = options.path; calls.polylines.push(this); } setMap(map) { this.map = map; } } };
-    if (name === "marker") return { AdvancedMarkerElement: Marker };
+    if (name === "marker") return { AdvancedMarkerElement: Marker, PinElement: Pin };
     if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { PlaceAutocompleteElement: Autocomplete, Place }; }
     throw Error("Unexpected library");
   };

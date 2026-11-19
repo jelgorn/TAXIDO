@@ -54,13 +54,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+@org.springframework.context.annotation.Import(GoPayTestConfiguration.class)
 class BackendDemoIntegrationTest {
     private static final String APP_PASSWORD=UUID.randomUUID().toString();
     private static final String MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String PROVISION_PASSWORD=UUID.randomUUID().toString();
     private static final OsrmMock OSRM=new OsrmMock();
     private static Path coverage;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_demo_local").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCreateContainerCmdModifier(command->command.getHostConfig().withPortBindings(loopback(5432)))
@@ -78,9 +79,9 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(31);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""
@@ -96,8 +97,8 @@ class BackendDemoIntegrationTest {
         registry.add("spring.mail.port",()->MAILPIT.getMappedPort(1025));
         // A deterministic real delivery tick, not a mocked mail sender or SQL verification shortcut.
         registry.add("taxido.identity.delivery-enabled",()->false);
-        registry.add("taxido.dispatch.offers.enabled",()->true);
-        registry.add("taxido.dispatch.offers.ttl",()->"PT2M");
+        registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");
+
         registry.add("taxido.bookings.search.enabled",()->true);
         registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("taxido.pricing.routing.provider",()->"OSRM");
@@ -110,6 +111,7 @@ class BackendDemoIntegrationTest {
 
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate runtime;
+    @Autowired private org.springframework.context.ApplicationContext app;
     @Autowired private DispatchService dispatch;
     @Autowired private DriverService drivers;
     @Autowired private IdentityRepository identities;
@@ -152,8 +154,8 @@ class BackendDemoIntegrationTest {
         request("PATCH","/api/v1/bookings/"+first,Map.of("grossTotal",0),customer,null,null,403);
 
         stage("D-E: trusted DispatchService.offer, HTTP acceptance and active reservation");
-        var offer=dispatch.offer(first,driverId);
-        assertThat(dispatch.offer(first,driverId).offerId()).isEqualTo(offer.offerId());
+        var offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,first,driverId);
+        assertThat(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,first,driverId).offerId()).isEqualTo(offer.offerId());
         String offerPath="/api/v1/drivers/me/offers/"+offer.offerId();
         get(offerPath,stranger,404);post(offerPath+"/accept",Map.of(),stranger,null,404);
         var accepted=post(offerPath+"/accept",Map.of(),driver,null,200);
@@ -179,7 +181,7 @@ class BackendDemoIntegrationTest {
 
         stage("I + recovery: same committed capacity reused; suspend then ADMIN ABORT");
         UUID second=createBooking();String secondSnapshot=bookingSnapshot(second),secondQuote=quoteSnapshot(second);
-        var secondOffer=dispatch.offer(second,driverId);
+        var secondOffer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,second,driverId);
         post("/api/v1/drivers/me/offers/"+secondOffer.offerId()+"/accept",Map.of(),driver,null,200);
         assertPhase(second,"ASSIGNED","ACTIVE");
         // A replay of the old completion must never release this new reservation.
@@ -190,13 +192,8 @@ class BackendDemoIntegrationTest {
         String acceptedReceipt=runtime.queryForObject("SELECT to_jsonb(o)::text FROM taxido.dispatch_offer o WHERE id=?",String.class,secondOffer.offerId());
         post("/api/v1/admin/drivers/"+driverId+"/suspend",Map.of("reason","Synthetic demo recovery"),admin,null,200);
         post(lifecycle(second,"complete"),Map.of(),driver,null,409);
-        String abortPath="/api/v1/admin/bookings/"+second+"/abort",abortKey=key();
-        var abortBody=Map.of("reasonCode","DRIVER_UNAVAILABLE","note","SYNTHETIC DEMO ONLY");
-        post(abortPath,abortBody,customer,abortKey,403);
-        post(abortPath,abortBody,admin,null,400);
-        var aborted=post(abortPath,abortBody,admin,abortKey,200);
-        assertThat(post(abortPath,abortBody,admin,abortKey,200)).isEqualTo(aborted);
-        post(abortPath,Map.of("reasonCode","SAFETY_INCIDENT"),admin,abortKey,409);
+        post("/api/v1/admin/bookings/"+second+"/abort",Map.of("reasonCode","DRIVER_UNAVAILABLE"),admin,key(),404);
+        HistoricalRideFixture.abort(new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)),second,admin.id());
         assertPhase(second,"ABORTED","RELEASED");
         assertRelease(second,"RIDE_ABORTED",admin.id());assertSnapshots(second,secondSnapshot,secondQuote);
         assertHistory(second,List.of("CREATE","ASSIGN","ARRIVE","START","ABORT"));
@@ -205,7 +202,7 @@ class BackendDemoIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ABORT' AND actor_type='ADMIN' AND actor_account_id=? AND octet_length(idempotency_key_hash)=32 AND octet_length(request_hash)=32",Integer.class,second,admin.id())).isEqualTo(1);
         assertThat(get("/api/v1/admin/drivers/"+driverId,admin,200).get("approvalStatus").asString()).isEqualTo("SUSPENDED");
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE status='ACTIVE'",Integer.class)).isZero();
-        assertThatThrownBy(()->dispatch.offer(createBooking(),driverId)).isInstanceOf(eu.taxido.backend.drivers.application.DriverException.class);
+        assertThatThrownBy(()->eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,createBooking(),driverId)).isInstanceOf(eu.taxido.backend.drivers.application.DriverException.class);
 
         stage("Security: unchanged runtime ACL, CSRF, live session and ADMIN authority");
         assertThatThrownBy(()->runtime.update("INSERT INTO taxido.identity_account_role(account_id,role) VALUES (?,'ADMIN')",customer.id())).isInstanceOf(org.springframework.dao.DataAccessException.class);
@@ -217,7 +214,7 @@ class BackendDemoIntegrationTest {
             post(path,Map.of(),admin,null,404);
         }
         post("/api/v1/auth/logout",null,admin,null,204);
-        post(abortPath,abortBody,admin,abortKey,401);
+        post("/api/v1/admin/bookings/"+second+"/abort",Map.of("reasonCode","DRIVER_UNAVAILABLE"),admin,key(),401);
         for(Actor actor:List.of(customer,other,driver,stranger)) {
             post("/api/v1/auth/logout",null,actor,null,204);get("/api/v1/auth/me",actor,401);
         }
@@ -291,7 +288,9 @@ class BackendDemoIntegrationTest {
         var quote=post("/api/v1/quotes",Map.of("pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.3,"longitude",17.3),
                 "stops",List.of(Map.of("latitude",48.2,"longitude",17.2)),"serviceType","TAXI","vehicleCategory","ECONOMY"),customer,null,201);
         assertThat(quote.get("route").get("distanceMeters").asInt()).isEqualTo(2000);
-        var body=Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CASH");String key=key();
+        var body=Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CARD");String key=key();
+        post("/api/v1/payment-intents",Map.of("intentId",key,"quoteId",quote.get("quoteId").asString()),customer,key,200);
+        var worker=app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);worker.runBatch();worker.runBatch();
         var booking=post("/api/v1/bookings",body,customer,key,201);
         assertThat(post("/api/v1/bookings",body,customer,key,201)).isEqualTo(booking);
         assertThat(booking.get("status").asString()).isEqualTo("SEARCHING");
@@ -336,8 +335,9 @@ class BackendDemoIntegrationTest {
         assertThat(bookingSnapshot(id)).isEqualTo(snapshot);assertThat(quoteSnapshot(id)).isEqualTo(quote);
         var result=get("/api/v1/bookings/"+id,customer,200);
         assertThat(result.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("2.46");
-        assertThat(result.get("paymentMethod").asString()).isEqualTo("CASH");
-        assertThat(result.toString()).doesNotContain("PAID","paymentStatus","settledAt");
+        assertThat(result.get("paymentMethod").asString()).isEqualTo("CARD");
+        assertThat(result.toString()).doesNotContain("PAID","paymentStatus");
+        assertThat(result.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");assertThat(result.get("payment").get("settledAt").isNull()).isTrue();
     }
     private JsonNode mailLatest() throws Exception {
         try(var client=HttpClient.newHttpClient()) {

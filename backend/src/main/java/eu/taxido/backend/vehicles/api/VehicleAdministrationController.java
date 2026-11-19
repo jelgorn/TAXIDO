@@ -21,9 +21,12 @@ class VehicleAdministrationController {
     VehicleAdministrationController(VehicleService vehicles) { this.vehicles=vehicles; }
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<VehicleView> create(@Valid @RequestBody VehicleRequest request) {
-        var vehicle=vehicles.create(request.registrationNumber(),request.brand(),request.model(),request.passengerCapacity(),Vehicle.Category.valueOf(request.category()));
+        var vehicle=vehicles.create(request.registrationNumber(),request.brand(),request.model(),request.passengerCapacity(),Vehicle.Category.valueOf(request.category()),request.color());
         return ResponseEntity.created(URI.create("/api/v1/admin/vehicles/"+vehicle.vehicleId())).cacheControl(CacheControl.noStore()).body(vehicle);
     }
+    @PutMapping(value="/{id}/color",consumes=MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> color(@PathVariable UUID id,@RequestBody Color request){vehicles.color(id,request.color());return ResponseEntity.noContent().header("Cache-Control","no-store").build();}
+    record Color(String color) { }
     @GetMapping("/{id}")
     ResponseEntity<VehicleView> get(@PathVariable UUID id) { return ok(vehicles.administration(id)); }
     @GetMapping("/{id}/audit")
@@ -43,7 +46,7 @@ class VehicleAdministrationController {
             @NotBlank @Size(max=100) @Pattern(regexp="[^\\p{Cc}]+") String brand,
             @NotBlank @Size(max=100) @Pattern(regexp="[^\\p{Cc}]+") String model,
             @NotNull @Min(1) @Max(8) Integer passengerCapacity,
-            @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String category) {
+            @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String category,String color) {
         VehicleRequest {
             brand=brand==null?null:brand.strip(); model=model==null?null:model.strip();
         }

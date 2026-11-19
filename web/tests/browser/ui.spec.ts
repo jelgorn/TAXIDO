@@ -66,7 +66,7 @@ test("every route refreshes independently without missing assets, overflow or hy
   }
   expect(errors).toEqual([]);
 });
-test("booking journey preserves route and category through real routes, login and browser history", async ({
+test("preview preserves route/category across login and history while card checkout remains closed", async ({
   page,
 }) => {
   await page.goto("/");
@@ -96,8 +96,10 @@ test("booking journey preserves route and category through real routes, login an
     .last()
     .click();
   await expect(page).toHaveURL(/\/jazda\/potvrdenie$/);
-  await page.getByRole("radio", { name: "Hotovosť" }).check();
-  await page.getByRole("button", { name: "Prihlásiť sa a potvrdiť" }).click();
+  await expect(page.getByRole("radio", { name: "Hotovosť" })).toHaveCount(0);
+  await expect(page.getByText("Platba kartou momentálne nie je dostupná.",{exact:false})).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pokračovať k platbe", exact:true })).toHaveCount(0);
+  await page.locator("header").getByRole("link", { name: "Prihlásenie", exact: true }).click();
   await expect(page).toHaveURL(/\/prihlasenie$/);
   await page
     .getByRole("textbox", { name: "Emailová adresa" })
@@ -109,8 +111,12 @@ test("booking journey preserves route and category through real routes, login an
     .getByRole("button", { name: "Prihlásiť sa", exact: false })
     .last()
     .click();
+  await expect(page).toHaveURL(/\/ucet$/);
+  await page.goBack(); await page.goBack();
   await expect(page).toHaveURL(/\/jazda\/potvrdenie$/);
-  await expect(page.getByRole("radio", { name: "Hotovosť" })).toBeChecked();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByText("Platba kartou momentálne nie je dostupná.",{exact:false})).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pokračovať k platbe", exact:true })).toHaveCount(0);
   await expect(page.locator(".checkout-vehicle")).toContainText("Business");
   await page
     .getByRole("button", { name: "Upraviť trasu", exact: true })

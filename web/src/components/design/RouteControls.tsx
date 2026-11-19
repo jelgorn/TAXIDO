@@ -84,12 +84,13 @@ export function RouteFields({
             <i />
           </span>
           <span className="route-input-content">
-            <span>Miesto vyzdvihnutia</span>
+            <span>Odkiaľ vyrážate?</span>
             {pickupInput ?? <input
               required
+              aria-label="Miesto vyzdvihnutia"
               value={pickup}
               onChange={(e) => edit(setPickup, e.target.value)}
-              placeholder="Odkiaľ vás vyzdvihneme?"
+              placeholder="Adresa nástupu"
               list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
             />}
@@ -107,12 +108,13 @@ export function RouteFields({
             </svg>
           </span>
           <span className="route-input-content">
-            <span>Cieľ cesty</span>
+            <span>Kam cestujete?</span>
             {destInput ?? <input
               required
+              aria-label="Cieľ cesty"
               value={dest}
               onChange={(e) => edit(setDest, e.target.value)}
-              placeholder="Kam chcete ísť?"
+              placeholder="Adresa cieľa"
               list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
             />}

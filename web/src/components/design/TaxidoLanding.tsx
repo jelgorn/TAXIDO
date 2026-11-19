@@ -28,10 +28,10 @@ const faqs = [
   ],
 ];
 const realFaqs = [
-  ["Ako si objednám jazdu?", "Overte nástup a cieľ, vyžiadajte odhad a vyberte kategóriu. Po CUSTOMER prihlásení a doplnení profilu overte a odsúhlaste aktuálnu cenu. Objednávka vznikne až samostatným potvrdením CASH na serveri."],
-  ["Ako sa dozviem cenu jazdy?", "Odhad a aktuálna ponuka sa načítajú zo servera pre overené súradnice. Samotný názov miesta nestačí. Cena ani vytvorená objednávka nezaručujú prijatie vodičom."],
-  ["Ako sledujem objednávku?", "V Aktívnej jazde alebo Mojich jazdách otvoríte skutočný stav objednávky. Po prijatí uvidíte priradené vozidlo. Sledovanie polohy zapnete samostatne a vzorka sa zobrazí iba vtedy, keď je dostupná."],
-  ["Ako môžem zaplatiť?", "Podporovaná je hotovosť (CASH). Potvrdenie objednávky nie je potvrdením zaplatenia. Kartové platby a sťahovanie účteniek nie sú dostupné."],
+  ["Ako si objednám jazdu?", "Vyberte trasu a kategóriu, prihláste sa a potvrďte cenu. Potom pokračujte k platbe kartou."],
+  ["Ako sa dozviem cenu jazdy?", "Cenu uvidíte po výbere trasy. Pred objednaním odsúhlasíte aktuálnu sumu."],
+  ["Ako sledujem objednávku?", "Priebeh nájdete v Aktívnej jazde a v Mojich jazdách. Po prijatí objednávky uvidíte vozidlo a dostupnú polohu vodiča."],
+  ["Ako môžem zaplatiť?", "Kartou cez GoPay. Ak platba nie je dostupná, objednávku zatiaľ nemožno dokončiť."],
   ["Ako sa môžem stať vodičom TAXIDO?", "Pozrite si informácie pre vodičov a flotily. Online odosielanie záujmu zatiaľ nie je dostupné; podmienky a overený kontakt musí doplniť prevádzkovateľ."],
 ];
 function Brand() {
@@ -122,7 +122,7 @@ function BookingCard({
         Použiť ukážkovú trasu: Hodžovo námestie → Eurovea
       </button>}
       <p className="booking-note">
-        {backendEnabled ? "Text je iba zámer trasy. V ďalšom kroku overte polohy vyhľadaním adresy, súradnicami alebo GPS. Samotný text nestačí." : "Interaktívny prototyp. Nevytvára skutočné objednávky."}
+        {backendEnabled ? "V ďalšom kroku vyberiete presné miesta." : "Interaktívny prototyp. Nevytvára skutočné objednávky."}
       </p>
     </form>
   );
@@ -192,14 +192,13 @@ export const TaxidoLanding = ({
               <div>
                 <p className="eyebrow">Vaše mesto. Vaša jazda.</p>
                 <h1 id="hero-title" tabIndex={-1}>
-                  Menej za jazdu.
+                  Po meste.
                   <br />
-                  <span>Viac pre seba.</span>
+                  <span>Jednoducho.</span>
                 </h1>
               </div>
               <p className="hero-intro">
-                Po Bratislave jednoducho. Zadajte cieľ, pozrite si cenu a
-                objednajte jazdu bez zbytočných krokov.
+                Vyberte, odkiaľ a kam cestujete. Cenu jazdy uvidíte ešte pred objednaním.
               </p>
             </div>
             <div className="hero-photo">
@@ -229,7 +228,7 @@ export const TaxidoLanding = ({
                 [
                   "⌖",
                   "Prehľad o jazde",
-                  "Serverový stav objednávky a informácie o priradenom vozidle na jednom mieste.",
+                  "Priebeh jazdy a priradené vozidlo na jednom mieste.",
                 ],
               ].map(([icon, title, text]) => (
                 <article className="benefit" key={title}>
@@ -256,7 +255,7 @@ export const TaxidoLanding = ({
                 Tri jednoduché kroky.
               </h2>
               <p className="section-intro">
-                Overte trasu, pozrite si aktuálnu cenu a potvrďte objednávku v hotovosti.
+                Vyberte trasu a vozidlo, skontrolujte cenu a pokračujte k platbe kartou.
               </p>
             </div>
             <div className="steps">
@@ -274,7 +273,7 @@ export const TaxidoLanding = ({
                 [
                   "03",
                   "Už len nastúpiť.",
-                  "Po prijatí objednávky vodičom uvidíte priradené vozidlo a aktuálny stav. Čas príchodu nie je overený.",
+                  "Po prijatí objednávky uvidíte priradené vozidlo a priebeh jazdy.",
                 ],
               ].map(([number, title, text]) => (
                 <article className="journey-step" key={number}>
@@ -300,13 +299,13 @@ export const TaxidoLanding = ({
                 máte prehľad.
               </h2>
               <p className="section-intro">
-                Vlastné objednávky a ich aktuálny serverový stav nájdete v Mojich jazdách.
+                Všetky svoje jazdy nájdete na jednom mieste.
               </p>
               <div className="trust-list">
                 {[
                   "Viete, v akom stave je objednávka.",
-                  "Vidíte serverom potvrdené priradenie vozidla.",
-                  "Polohu vodiča sledujete iba pri dostupnej aktuálnej vzorke.",
+                  "Vidíte priradené vozidlo.",
+                  "Dostupnú polohu vodiča nájdete v detaile.",
                 ].map((text) => (
                   <div key={text}>
                     <span className="check" aria-hidden="true">
@@ -316,9 +315,7 @@ export const TaxidoLanding = ({
                   </div>
                 ))}
               </div>
-              <p className="overview-note">
-                {backendEnabled ? "Prijatie vodičom, aktuálna poloha a dostupnosť služby nie sú zaručené vytvorením objednávky." : "Funkcie pripravujeme pre spustenie TAXIDO."}
-              </p>
+              {!backendEnabled && <p className="overview-note">Funkcie pripravujeme pre spustenie TAXIDO.</p>}
             </div>
             <div className="overview-visual">
               <Image

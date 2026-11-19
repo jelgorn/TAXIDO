@@ -20,15 +20,15 @@ public class AutomaticDispatchWorker {
     private final java.util.concurrent.ExecutorService executor;
     public AutomaticDispatchWorker(AutomaticDispatchCoordination coordination,AutomaticDispatchOrchestrator orchestrator,AutomaticOrchestrationSettings policy,
             AutomaticDispatchSettings automatic,DispatchPolicy offers,BookingSearchPolicy search,DriverLocationPolicy gps,Environment environment) {
-        if(!automatic.enabled() || !automatic.provider().equals("GOOGLE") || !offers.enabled() || !search.enabled()
-                || offers.ttl().compareTo(policy.responseWindow())<0 || search.deadline(java.time.Instant.EPOCH).isBefore(java.time.Instant.EPOCH.plus(policy.responseWindow()).plus(automatic.roundDeadline()))
+        if(!automatic.enabled() || !java.util.Set.of("GOOGLE","OSRM").contains(automatic.provider()) || !offers.enabled() || !search.enabled()
+                || search.deadline(java.time.Instant.EPOCH).isBefore(java.time.Instant.EPOCH.plus(policy.responseWindow()).plus(automatic.roundDeadline()))
                 || gps.freshness().compareTo(automatic.roundDeadline())<=0 || policy.leaseDuration().compareTo(automatic.roundDeadline())<=0
                 || !environment.getProperty("taxido.bookings.search.worker-enabled",Boolean.class,false)
-                || !environment.getProperty("taxido.dispatch.offers.worker-enabled",Boolean.class,false)) throw new IllegalArgumentException("Automatic worker requires bounded search, expiration/reconciliation, offers and Google ETA configuration");
+                || !environment.getProperty("taxido.dispatch.offers.worker-enabled",Boolean.class,false)) throw new IllegalArgumentException("Automatic worker requires bounded search, expiration/reconciliation, offers and an enabled ETA provider");
         this.coordination=coordination;this.orchestrator=orchestrator;coordination.requireStorage();
         permits=new Semaphore(policy.maxConcurrentEvaluations());executor=Executors.newFixedThreadPool(policy.maxConcurrentEvaluations());
     }
-    @Scheduled(fixedDelayString="${taxido.dispatch.automatic.poll-delay:PT2S}")
+    @Scheduled(fixedDelayString="${taxido.dispatch.automatic.poll-delay:PT1S}")
     public void tick() {
         try {
             for(var id:coordination.due()) {

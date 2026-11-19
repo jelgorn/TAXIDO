@@ -28,7 +28,7 @@ async function fixture(page:Page) {
 }
 const cards=(page:Page)=>page.locator(".customer-bookings .rideitem");
 test("empty scopes, read-only refresh, no periodic list polling and no demo receipts",async({page})=>{
-  const s=await fixture(page);s.active=[];await page.clock.install();await page.goto("/moje-jazdy");await expect(page.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();const reads=s.reads.length;
+  const s=await fixture(page);s.active=[];await page.clock.install();await page.goto("/moje-jazdy");await expect(page.getByText("Momentálne nemáte aktívnu jazdu.")).toBeVisible();const reads=s.reads.length;
   await page.clock.runFor(120000);expect(s.reads.length).toBe(reads);
   await page.getByRole("button",{name:"História jázd",exact:true}).click();await expect(page.getByText("História objednávok je prázdna.")).toBeVisible();await page.getByRole("button",{name:"Obnoviť zoznam",exact:true}).click();await expect(page.getByText("História objednávok je prázdna.")).toBeVisible();expect(s.posts).toBe(0);
   await expect(page.locator("main")).not.toContainText(/Nadchádzajúce|naplánované|účtenky|Martin|BA 123|Zaplatené/);
@@ -36,47 +36,47 @@ test("empty scopes, read-only refresh, no periodic list polling and no demo rece
 test("20-item page, opaque nextCursor, deduplication, tie timestamps, four categories and mobile accessibility",async({page})=>{
   const s=await fixture(page);s.active=Array.from({length:20},(_,i)=>item(i+1,["SEARCHING","ASSIGNED","ARRIVED","IN_PROGRESS"][i%4]));s.next=cursor;s.second=[item(20),...Array.from({length:5},(_,i)=>item(i+21))];
   await page.setViewportSize({width:390,height:844});await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(20);
-  for(const category of ["ECONOMY","BUSINESS","FIRST_CLASS","XX7"])await expect(page.locator(".customer-bookings")).toContainText(category);
+  for(const category of ["Comfort","Business","First Class","XXL"])await expect(page.locator(".customer-bookings")).toContainText(category);
   await page.getByRole("button",{name:"Načítať ďalšie",exact:true}).dblclick();await expect(cards(page)).toHaveCount(25);expect(s.reads.filter(q=>q.includes("cursor="))).toHaveLength(1);expect(s.reads.at(-1)).toContain("cursor="+cursor);await expect(page.getByRole("button",{name:"Načítať ďalšie",exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);
 });
 test("history only supported statuses; refresh replaces moved entries and detail navigation returns fresh membership",async({page})=>{
-  const s=await fixture(page);await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);await page.getByRole("link",{name:"Detail objednávky "+id(1),exact:true}).click();await expect(page.getByText("SEARCHING",{exact:true})).toBeVisible();
+  const s=await fixture(page);await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);await page.getByRole("link",{name:"Detail objednávky "+id(1),exact:true}).click();await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();
   s.history=[item(1,"CANCELLED"),item(2,"COMPLETED"),item(3,"EXPIRED"),item(4,"ABORTED")];s.active=[];
-  await page.getByRole("link",{name:"Späť na moje jazdy"}).click();await expect(page.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();
+  await page.getByRole("link",{name:"Späť na moje jazdy"}).click();await expect(page.getByText("Momentálne nemáte aktívnu jazdu.")).toBeVisible();
   await page.getByRole("button",{name:"História jázd",exact:true}).click();await expect(cards(page)).toHaveCount(4);
-  await page.reload();await expect(page.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();expect(s.posts).toBe(0);
+  await page.reload();await expect(page.getByText("Momentálne nemáte aktívnu jazdu.")).toBeVisible();expect(s.posts).toBe(0);
 });
 test("503 keeps stale data, Retry-After blocks repeated reads and manual recovery replaces the first page",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=503;
-  await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Zastarané výsledky",{exact:false})).toBeVisible();await expect(page.getByText("Zoznam sa nepodarilo overiť.",{exact:false})).toBeVisible();const reads=s.reads.length;
+  await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Zobrazené jazdy nemusia byť aktuálne.",{exact:false})).toBeVisible();await expect(page.getByText("Jazdy sa nepodarilo načítať.",{exact:false})).toBeVisible();const reads=s.reads.length;
   await page.getByRole("button",{name:"Obnoviť zoznam"}).click();expect(s.reads.length).toBe(reads);await page.clock.runFor(61000);expect(s.reads.length).toBe(reads);
-  s.fail=0;s.active=[];await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Nemáte žiadne aktuálne objednávky.")).toBeVisible();
+  s.fail=0;s.active=[];await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Momentálne nemáte aktívnu jazdu.")).toBeVisible();
 });
 test("late list after tab switch, identity change and cross-tab logout never leaks old items",async({page})=>{
   const s=await fixture(page);let release!:()=>void;s.pending=new Promise<void>(r=>{release=r;});await page.goto("/moje-jazdy");await expect.poll(()=>s.reads.length).toBe(1);
   await page.getByRole("button",{name:"História jázd",exact:true}).click();s.account=id(999);
   await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("changed");c.close();});s.pending=null;release();
   await expect(page.getByText("História objednávok je prázdna.")).toBeVisible();await expect(cards(page)).toHaveCount(0);
-  await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.getByRole("heading",{name:"Moje jazdy vyžadujú CUSTOMER prihlásenie"})).toBeVisible();await expect(cards(page)).toHaveCount(0);expect(s.posts).toBe(0);
+  await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();await expect(cards(page)).toHaveCount(0);expect(s.posts).toBe(0);
 });
 for(const status of [401,403])test("list "+status+" clears private content",async({page})=>{
-  const s=await fixture(page);await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=status;if(status===401)s.auth=401;await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(cards(page)).toHaveCount(0);await expect(page.getByText(status===401?"Platnosť prihlásenia vypršala. Prihláste sa znova.":"Objednávky nie sú dostupné pre túto session. Prihláste sa ako oprávnený CUSTOMER.")).toBeVisible();
+  const s=await fixture(page);await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=status;if(status===401)s.auth=401;await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(cards(page)).toHaveCount(0);await expect(page.getByText(status===401?"Platnosť prihlásenia vypršala. Prihláste sa znova.":"Jazdy nie sú dostupné. Prihláste sa znova.")).toBeVisible();
 });
 test("malformed cursor or out-of-scope status cannot drive pagination",async({page})=>{
-  const s=await fixture(page);s.next="invalid";await page.goto("/moje-jazdy");await expect(page.getByText("Zoznam sa nepodarilo overiť.",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);s.next=null;s.active=[item(1,"WAITING_PAYMENT")];await page.reload();await expect(page.getByText("Zoznam sa nepodarilo overiť.",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);
+  const s=await fixture(page);s.next="invalid";await page.goto("/moje-jazdy");await expect(page.getByText("Jazdy sa nepodarilo načítať.",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);s.next=null;s.active=[item(1,"WAITING_PAYMENT")];await page.reload();await expect(page.getByText("Jazdy sa nepodarilo načítať.",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);
 });
 test("anonymous and DRIVER-only list are gated; numeric demo details remain blocked",async({page})=>{
-  const s=await fixture(page);s.roles=["DRIVER"];await page.goto("/moje-jazdy");await expect(page.getByRole("heading",{name:"Moje jazdy vyžadujú CUSTOMER prihlásenie"})).toBeVisible();expect(s.reads.length).toBe(0);
-  s.auth=401;await page.reload();await expect(page.getByRole("heading",{name:"Moje jazdy vyžadujú CUSTOMER prihlásenie"})).toBeVisible();
+  const s=await fixture(page);s.roles=["DRIVER"];await page.goto("/moje-jazdy");await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();expect(s.reads.length).toBe(0);
+  s.auth=401;await page.reload();await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();
   for(const path of ["/moje-jazdy/1","/moje-jazdy/2","/moje-jazdy/3"]){await page.goto(path);await expect(page.locator("main")).not.toContainText(/Martin|BA 123|účtenka|Nadchádzajúce/);}
 });
 test("list and detail discovery never resolve or replace an uncertain 04A journal",async({page})=>{
   const s=await fixture(page),key="taxido.booking-recovery.v1";
   const raw=JSON.stringify({version:1,records:[{accountId:quoteOwner,customerId:bookingFixture().customerId,quoteId:item().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"0".repeat(64)}]});
   await page.addInitScript(({key,raw})=>sessionStorage.setItem(key,raw),{key,raw});await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);
-  expect(await page.evaluate(k=>sessionStorage.getItem(k),key)).toBe(raw);await page.getByRole("link",{name:"Detail objednávky "+id(1),exact:true}).click();await expect(page.getByText(id(1),{exact:true})).toBeVisible();
+  expect(await page.evaluate(k=>sessionStorage.getItem(k),key)).toBe(raw);await page.getByRole("link",{name:"Detail objednávky "+id(1),exact:true}).click();await page.getByText("Údaje objednávky",{exact:true}).click();await expect(page.getByText(id(1),{exact:true})).toBeVisible();
   expect(await page.evaluate(k=>sessionStorage.getItem(k),key)).toBe(raw);expect(s.posts).toBe(0);
 });
 test("inconsistent list 401 with renewable identity stops after bounded auth recovery",async({page})=>{
