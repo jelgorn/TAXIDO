@@ -17,6 +17,7 @@ places = "6.0.2"
 core = "1.19.1"
 
 [libraries]
+android-browser = { module = "androidx.browser:browser", version = "1.10.0" }
 android-core = { module = "androidx.core:core", version.ref = "core" }
 maps-compose = { module = "com.google.maps.android:maps-compose", version.ref = "mapsCompose" }
 maps = { module = "com.google.android.gms:play-services-maps", version.ref = "maps" }

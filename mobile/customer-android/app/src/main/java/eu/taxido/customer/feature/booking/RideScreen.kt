@@ -74,7 +74,7 @@ fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
             Text(item.status.label(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(item.createdAt.display())
-            Text("${item.category.name} · Hotovosť · ${item.gross.toPlainString()} €")
+            Text("${item.category.name} · ${if (item.paymentMethod == "CARD") "Karta" else "Hotovosť"} · ${item.gross.toPlainString()} €")
             TaxidoButton("Detail jazdy ${item.id.toString().take(8)}", open, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
         }
     }
@@ -122,9 +122,9 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
             if (detail != null) {
                 if (!state.fresh) Text("Posledný potvrdený stav. Obnovujeme údaje; akcie sú do overenia nedostupné.")
                 Text("${detail.price.gross.toPlainString()} € s DPH", style = TaxidoType.price)
-                Text("${detail.price.category.name} · Hotovosť")
+                Text("${detail.price.category.name} · ${if (detail.paymentMethod == "CARD") "Karta" else "Hotovosť"}")
                 Text("Vytvorené ${detail.createdAt.display()}")
-                Text("Hotovosť neznamená potvrdenú úhradu.")
+                Text("Spôsob platby neznamená potvrdenú úhradu.")
                 Text("Potvrdené body trasy", style = MaterialTheme.typography.titleMedium)
                 detail.stops.forEach { Text("${it.kind} ${it.position + 1} · ${it.coordinates.latitude.toPlainString()}, ${it.coordinates.longitude.toPlainString()}") }
                 if (detail.status == BookingStatus.SEARCHING) Text("Pridelenie potvrdí až prijatie jazdy vodičom.")

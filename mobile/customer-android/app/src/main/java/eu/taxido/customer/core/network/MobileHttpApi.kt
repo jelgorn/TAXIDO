@@ -98,6 +98,22 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
             access, epoch, if (create != null) setOf(201) else if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), create?.key, list)
     }
 
+    override suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String {
+        val path = when (request) {
+            PaymentIntentRequest.Methods -> "/api/v1/payments/methods"
+            is PaymentIntentRequest.Create -> "/api/v1/payment-intents"
+            is PaymentIntentRequest.Read -> "/api/v1/payment-intents/${request.id}"
+            is PaymentIntentRequest.Reconcile -> "/api/v1/payment-intents/${request.id}/reconcile"
+        }
+        val body = when (request) {
+            is PaymentIntentRequest.Create -> AuthJson.body("intentId" to request.intentId.toString(), "quoteId" to request.quoteId.toString())
+            is PaymentIntentRequest.Reconcile -> "{}"
+            else -> null
+        }
+        val key = when (request) { is PaymentIntentRequest.Create -> request.key; is PaymentIntentRequest.Reconcile -> request.key; else -> null }
+        return send(request.method, path, body, access, epoch, setOf(200), key)
+    }
+
     private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
         bookingKey: String? = null, list: BookingRequest.List? = null): String {
         val url = base.newBuilder().encodedPath(path).apply {

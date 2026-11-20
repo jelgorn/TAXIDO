@@ -29,7 +29,7 @@ import org.junit.Test
 /** Synthetic composition/capture, never production FLAG_SECURE or a real credential. */
 class BookingConfirmationDeviceTest {
     @get:Rule val compose = createComposeRule()
-    private val state = mutableStateOf(BookingState(ready = true))
+    private val state = mutableStateOf(BookingState(ready = true, cardAvailable = true))
     private val dark = mutableStateOf(false)
     private val font = mutableFloatStateOf(1f)
     private val route = mutableStateOf(RouteState())
@@ -57,22 +57,24 @@ class BookingConfirmationDeviceTest {
         }
     }
     private fun capture(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val config = context.resources.configuration
         java.io.File(context.noBackupFilesDir, "cust03-a-${config.screenWidthDp}x${config.screenHeightDp}-$name.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
     }
-    @Test fun cashConfirmationRecoveryAndExpiredQuoteRemainAccessible() {
+    @Test fun cardConfirmationRecoveryAndExpiredQuoteRemainAccessible() {
         open()
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
             val suffix = "${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}"
-            compose.onNodeWithText("Potvrdiť objednávku").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-            compose.onNodeWithText("Hotovosť").assertExists(); capture("confirmation-$suffix")
+            compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
+            compose.onNodeWithText("Hotovosť").assertDoesNotExist(); capture("confirmation-$suffix")
         }
         compose.runOnIdle { route.value = route.value.copy(expired = true) }
-        compose.onNodeWithText("Potvrdiť objednávku").performScrollTo().assertIsNotEnabled(); capture("expired")
+        compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().assertIsNotEnabled(); capture("expired")
         compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())) }
         compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().performClick()
         compose.onNodeWithText("Overiť pôvodnú objednávku?").assertExists()

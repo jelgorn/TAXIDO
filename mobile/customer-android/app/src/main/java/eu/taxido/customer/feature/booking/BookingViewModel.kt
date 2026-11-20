@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class BookingState(val pending: PendingBooking? = null, val booking: BookingView? = null,
-    val busy: Boolean = false, val ready: Boolean = false, val failure: Failure? = null, val code: String? = null, val epoch: Long = -1) {
+    val busy: Boolean = false, val ready: Boolean = false, val failure: Failure? = null, val code: String? = null, val epoch: Long = -1, val payment: PaymentIntent? = null, val cardAvailable: Boolean = false) {
     override fun toString() = "BookingState[redacted]"
 }
 
@@ -42,7 +42,7 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
             try {
                 val result = withContext(Dispatchers.IO) { withTimeout(60_000) { block(epoch) } }
                 if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = BookingState(
-                    result.pending, result.booking, ready = true, failure = result.failure, code = result.code, epoch = epoch)
+                    result.pending, result.booking, ready = true, failure = result.failure, code = result.code, epoch = epoch, payment = result.payment, cardAvailable = result.cardAvailable)
             } catch (_: TimeoutCancellationException) {
                 if (ticket == generation) mutable.value = current.copy(busy = false, ready = false, failure = Failure.NETWORK)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -61,12 +61,12 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
     fun create(route: RouteState, profile: ProfileState) {
         val current = mutable.value
         val quote = route.quote ?: return
-        if (!current.ready || current.pending != null || current.booking != null || route.epoch != current.epoch || route.expired ||
+        if (!current.ready || !current.cardAvailable || current.pending != null || current.booking != null || route.epoch != current.epoch || route.expired ||
             profile.epoch != current.epoch || !profile.loaded || profile.busy || profile.profile == null) return
         run { commands.create(quote, route.draft, profile.profile, it) }
     }
     fun replay() = run { commands.replay(it) }
     fun prepare() {
-        if (mutable.value.ready && !mutable.value.busy && mutable.value.pending == null) mutable.value = mutable.value.copy(booking = null, failure = null, code = null)
+        if (mutable.value.ready && !mutable.value.busy && mutable.value.pending == null) mutable.value = mutable.value.copy(booking = null, payment = null, failure = null, code = null)
     }
 }

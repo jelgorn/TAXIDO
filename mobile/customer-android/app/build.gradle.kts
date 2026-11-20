@@ -59,6 +59,7 @@ dependencyLocking { lockAllConfigurations() }
 
 dependencies {
     implementation(libs.android.core)
+    implementation(libs.android.browser)
     implementation(libs.maps.compose)
     implementation(libs.maps)
     implementation(libs.places)

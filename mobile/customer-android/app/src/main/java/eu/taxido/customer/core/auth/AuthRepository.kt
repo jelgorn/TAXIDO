@@ -157,6 +157,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     suspend fun booking(request: BookingRequest, expectedEpoch: Long): String =
         authorized(request.method, expectedEpoch, replay = request !is BookingRequest.DriverLocation) { access, epoch -> api.booking(request, access, epoch) }
 
+    suspend fun payment(request: eu.taxido.customer.core.network.PaymentIntentRequest, expectedEpoch: Long): String =
+        authorized(request.method, expectedEpoch) { access, epoch -> api.payment(request, access, epoch) }
+
     private suspend fun authorized(method: String, expectedEpoch: Long?, replay: Boolean = true, send: suspend (String, Long) -> String): String {
         val original = snapshot()
         if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
