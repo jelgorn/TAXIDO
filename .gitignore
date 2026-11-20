@@ -47,6 +47,11 @@ key.properties
 .eslintcache
 .pnp.*
 
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
 # Local databases, dumps and backups; SQL migrations/preflight scripts stay versioned
 *.db
 *.db-shm
