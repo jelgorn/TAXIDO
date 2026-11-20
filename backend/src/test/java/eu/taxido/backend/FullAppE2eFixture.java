@@ -9,6 +9,10 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import eu.taxido.backend.payments.application.GoPayLifecycle;
 import eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationState;
+import org.springframework.jdbc.core.JdbcTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -21,8 +25,22 @@ public final class FullAppE2eFixture {
     private int count(String table) { return driver.count(table, "true"); }
     private String status() { return driver.booking == null ? "NONE" : driver.env.sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?", String.class, driver.booking); }
     private Map<String,Object> identity() {
-        return Map.of("springPid", ProcessHandle.current().pid(), "database", driver.env.sql.queryForObject("SELECT current_database()", String.class),
-            "postgresContainer", driver.env.postgres.getContainerId(), "driverId", driver.a.id().toString(), "migration", 40);
+        return verifiedIdentity(driver.env.sql, driver.env.postgres.getContainerId(), driver.a.id());
+    }
+    static Map<String,Object> verifiedIdentity(JdbcTemplate sql, String postgresContainer, UUID driverId) {
+        var flyway = Flyway.configure().dataSource(sql.getDataSource()).defaultSchema("taxido").createSchemas(false)
+            .ignoreMigrationPatterns(new String[0]).load();
+        flyway.validate();
+        var history = flyway.info();
+        var current = history.current();
+        assertThat(current).isNotNull();
+        assertThat(current.getVersion().toString()).isEqualTo("41");
+        assertThat(history.pending()).isEmpty();
+        assertThat(history.applied()).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
+        assertThat(history.applied()).extracting(MigrationInfo::getVersion).isSorted();
+        assertThat(history.applied()).extracting(MigrationInfo::getInstalledRank).isSorted();
+        return Map.of("springPid", ProcessHandle.current().pid(), "database", sql.queryForObject("SELECT current_database()", String.class),
+            "postgresContainer", postgresContainer, "driverId", driverId.toString(), "migration", Integer.parseInt(current.getVersion().toString()));
     }
     private Map<String,Object> state() {
         var result = new LinkedHashMap<String,Object>();
@@ -130,6 +148,9 @@ public final class FullAppE2eFixture {
                     var tariff = driver.admin.call("POST", "/admin/pricing/tariffs", plan.get("tariff"), 201);
                     driver.admin.call("POST", "/admin/pricing/tariffs/" + tariff.get("id").asString() + "/activate", null, 200);
                 }
+                assertThat(mockingDetails(driver.env.app.getBean(GoPayPaymentGateway.class)).isMock()).isTrue();
+                for (String flag : List.of("enabled", "checkout-enabled", "worker-enabled"))
+                    assertThat(driver.env.app.getEnvironment().getProperty("taxido.payments.gopay." + flag, Boolean.class)).isFalse();
                 assertThat(fixture.count("booking")).isZero(); assertThat(fixture.count("payment_intent")).isZero();
                 var manifest = new LinkedHashMap<String,Object>();
                 manifest.put("email", driver.a.email()); manifest.put("otherEmail", driver.b.email());
