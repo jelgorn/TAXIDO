@@ -11,7 +11,8 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val seconds: Long = 15, val lifetime: Long = 15, val busy: String = "", val enabled: Boolean = false,
     val feedback: String = "", val inlineError: String = "", val snackbar: String = "", val completedAt: String = "—",
     val confirmation: String? = null, val vehicleLocked: Boolean = true, val feedbackMessage: String? = null,
-    val viaStops: List<String> = emptyList(), val locationWarning: String = "", val locationRecovery: Boolean = false)
+    val viaStops: List<String> = emptyList(), val locationWarning: String = "", val locationRecovery: Boolean = false,
+    val routePreview: Boolean = false)
 data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -> Unit = {}, val logout: () -> Unit = {},
     val presence: () -> Unit = {}, val accept: () -> Unit = {}, val decline: () -> Unit = {}, val arrive: () -> Unit = {},
     val start: () -> Unit = {}, val complete: () -> Unit = {}, val confirm: () -> Unit = {}, val cancel: () -> Unit = {},

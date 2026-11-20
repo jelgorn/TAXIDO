@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.auth.SessionState
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.model.Identity
 import eu.taxido.mobile.core.model.Role
+import java.time.Instant
 
 
 /** Presentation destinations only; DriverViewModel remains the only feature state owner. */
@@ -35,7 +36,7 @@ fun DriverState.canOpenOfferFromPush(session: SessionState, identity: Identity, 
         session.epoch == epoch && session.identity == identity && Role.DRIVER in identity.roles
 
 /** Presentation interruption only; acceptance still belongs to DriverCommands. */
-fun DriverState.incomingOfferId(destination: DriverDestination): java.util.UUID? =
+fun DriverState.incomingOfferId(destination: DriverDestination, now: Instant, elapsedNanos: Long): java.util.UUID? =
     if (fresh && !refreshing && !busy && pending == null && active == null && destination !in setOf(
         DriverDestination.OFFERS, DriverDestination.OFFER_LIST, DriverDestination.RECOVERY, DriverDestination.ACTIVE_RIDE))
-        offers?.items?.firstOrNull { it.actionable }?.offerId else null
+        offers?.items?.firstOrNull { it.canRespond(now, elapsedNanos) }?.offerId else null

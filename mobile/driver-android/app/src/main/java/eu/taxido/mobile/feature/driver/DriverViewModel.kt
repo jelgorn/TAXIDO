@@ -34,7 +34,7 @@ class OfferPollingPolicy(val intervalMillis: Long = 5000) {
 }
 
 class DriverViewModel(private val repository: DriverRepository, private val commands: DriverCommands,
-    source: ForegroundLocationSource, clock: LocationClock, private val polling: OfferPollingPolicy = OfferPollingPolicy(),
+    source: ForegroundLocationSource, private val clock: LocationClock, private val polling: OfferPollingPolicy = OfferPollingPolicy(),
     val shift: DriverShift? = null, private val navigation: DriverNavigationOwner? = null) : ViewModel() {
     private val mutable = MutableStateFlow(DriverState())
     val state = mutable.asStateFlow()
@@ -213,11 +213,11 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     fun prepare(operation: DriverOperation) {
         val s = mutable.value; val detail = s.detail ?: return
-        if (operation !in setOf(DriverOperation.ACCEPT, DriverOperation.DECLINE) || !s.fresh || !detail.actionable || s.pending != null) return
+        if (operation !in setOf(DriverOperation.ACCEPT, DriverOperation.DECLINE) || !s.fresh || !detail.canRespond(clock.now(), clock.elapsedNanos()) || s.pending != null) return
         command {
             val fresh = repository.offer(detail.offerId)
             currentCoroutineContext().ensureActive()
-            if (!fresh.actionable) throw AuthException(Failure.CONFLICT)
+            if (!fresh.canRespond(clock.now(), clock.elapsedNanos())) throw AuthException(Failure.CONFLICT)
             mutable.value = mutable.value.copy(detail = fresh, decision = OfferDecision(fresh, operation))
         }
     }
@@ -282,10 +282,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     fun confirm() {
         val s = mutable.value; val decision = s.decision ?: return; val driver = s.profile ?: return
-        if (s.pending != null || s.selectedId != decision.offer.offerId) return
+        if (s.pending != null || s.selectedId != decision.offer.offerId || !decision.offer.canRespond(clock.now(), clock.elapsedNanos())) return
         command {
             val fresh = repository.offer(decision.offer.offerId)
-            if (!fresh.actionable || fresh.bookingId != decision.offer.bookingId || fresh.vehicleId != decision.offer.vehicleId)
+            if (!fresh.canRespond(clock.now(), clock.elapsedNanos()) || fresh.bookingId != decision.offer.bookingId || fresh.vehicleId != decision.offer.vehicleId)
                 throw AuthException(Failure.CONFLICT)
             val intent = PendingCommand(repository.identity.accountId, driver.driverId, decision.operation, Instant.now(),
                 fresh.offerId, fresh.bookingId, fresh.vehicleId)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.lifecycle.*
@@ -40,7 +41,6 @@ import eu.taxido.mobile.feature.earnings.EarningsRoute
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import java.time.Duration
-import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -57,8 +57,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
         .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
     val context = activityContext.applicationContext
+    val demoMap = BuildConfig.DEBUG && context.resources.getBoolean(eu.taxido.mobile.R.bool.driver_demo_map) && navigationViewport == null
     val navigationScope = rememberCoroutineScope()
-    val navigation = remember(activity, epoch) { activity?.let { host ->
+    val navigation = remember(activity, epoch, demoMap) { activity?.takeUnless { demoMap }?.let { host ->
         DriverNavigationOwner(navigationEngine ?: GoogleDriverNavigationEngine(host, BuildConfig.NAVIGATION_API_KEY.isNotBlank()), navigationScope,
             { plan -> plan.accountId == identity.accountId && plan.epoch == epoch && auth.state.value.let {
                 it.epoch == epoch && it.identity == identity && it.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED } },
@@ -76,12 +77,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     var rideBookingId by remember(epoch) { mutableStateOf<java.util.UUID?>(null) }
     // This store belongs to key(epoch), not the Activity's unkeyed global ViewModelStore.
     val store = remember { ViewModelStore() }
+    val offerClock = remember { AndroidLocationClock() }
     val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = store } }
     val model: DriverViewModel = viewModel(viewModelStoreOwner = owner, factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            val repository = DriverRepository(auth, identity, epoch)
-            return DriverViewModel(repository, commands, AndroidLocationSource(context), AndroidLocationClock(),
+            val repository = DriverRepository(auth, identity, epoch, offerClock::elapsedNanos)
+            return DriverViewModel(repository, commands, AndroidLocationSource(context), offerClock,
                 shift = (context as? eu.taxido.mobile.app.TaxidoApplication)?.driverShift(repository), navigation = navigation) as T
         }
     })
@@ -139,9 +141,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }
             if (awaitRead().canOpenOfferFromPush(auth.state.value, identity, epoch) && push.tap.value == target &&
                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                auth.revalidate()
+                val verified = auth.revalidate()
                 currentCoroutineContext().ensureActive()
-                if (target.belongsTo(auth.state.value) && push.tap.value == target) {
+                if (verified && target.belongsTo(auth.state.value) && push.tap.value == target) {
                     val current = awaitRead()
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && push.isCurrent(target) &&
                         current.canOpenOfferFromPush(auth.state.value, identity, epoch)) {
@@ -157,6 +159,26 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     }
     val location by model.location.state.collectAsStateWithLifecycle()
+    val routeBooking = state.ride?.bookingId?.takeIf { it == state.active?.bookingId }
+    var roadLine by remember(epoch, routeBooking) { mutableStateOf<String?>(null) }
+    var roadUnavailable by remember(epoch, routeBooking) { mutableStateOf(false) }
+    LaunchedEffect(demoMap, epoch, routeBooking) {
+        if (demoMap && routeBooking != null) {
+            model.state.first { it.ride?.bookingId == routeBooking && it.hasVerifiedRide() }
+            try { roadLine = DriverRepository(auth, identity, epoch).demoMapRoute(routeBooking) }
+            catch (_: eu.taxido.mobile.core.network.AuthException) { roadUnavailable = true }
+        }
+    }
+    val mapSample = if (demoMap) model.location.mapPosition.collectAsStateWithLifecycle().value else null
+    var currentFix by remember(mapSample) { mutableStateOf(mapSample?.takeIf {
+        android.os.SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos in 0 until 20_000_000_000L
+    }) }
+    LaunchedEffect(mapSample) {
+        if (mapSample != null) {
+            delay((20_000L - (android.os.SystemClock.elapsedRealtimeNanos() - mapSample.elapsedRealtimeNanos) / 1_000_000L).coerceAtLeast(0))
+            currentFix = null
+        }
+    }
     val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
     val rideTracking = model.shift?.location?.rideState?.collectAsStateWithLifecycle()?.value ?: RideTrackingState()
     var vehicleOrigin by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
@@ -167,9 +189,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         destination = target
         model.section(target.section)
     }
-    val incomingId = state.incomingOfferId(destination).takeIf { state.newOffer }
+    val incomingId = state.incomingOfferId(destination, offerClock.now(), offerClock.elapsedNanos()).takeIf { state.newOffer }
     LaunchedEffect(incomingId) {
-        if (incomingId != null && model.state.value.incomingOfferId(destination) == incomingId) {
+        if (incomingId != null && model.state.value.incomingOfferId(destination, offerClock.now(), offerClock.elapsedNanos()) == incomingId) {
             destination = DriverDestination.OFFERS
             model.selectOffer(incomingId)
         }
@@ -229,19 +251,31 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }
         }
     }
-    var now by remember { mutableStateOf(Instant.now()) }
+    var tickNanos by remember { mutableLongStateOf(offerClock.elapsedNanos()) }
+    val elapsedNanos = maxOf(tickNanos, offerClock.elapsedNanos())
+    val now = offerClock.now()
     var recenterToken by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state.detail?.expiresAt) { while (true) { now = Instant.now(); delay(1000) } }
+    LaunchedEffect(destination, state.detail?.offerId) {
+        while (destination == DriverDestination.OFFERS || destination == DriverDestination.OFFER_LIST) {
+            tickNanos = offerClock.elapsedNanos()
+            delay(200)
+        }
+    }
+    val expiredOfferId = state.detail?.takeIf {
+        destination == DriverDestination.OFFERS && !state.busy && state.pending == null &&
+            it.actionable && !it.canRespond(now, elapsedNanos)
+    }?.offerId
+    LaunchedEffect(expiredOfferId) { if (expiredOfferId != null) model.refresh() }
     if (state.profile == null && !state.fresh && state.failure == null) {
         SessionStatusScreen("Overujeme stav jazdy…", "", loading = true)
     } else if (destination == DriverDestination.OFFER_LIST) {
         BackHandler { navigate(DriverDestination.HOME) }
-        DriverOfferList(state, now, { navigate(DriverDestination.HOME) },
+        DriverOfferList(state, now, elapsedNanos, { navigate(DriverDestination.HOME) },
             { if (model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
             model::page) { id ->
             val current = model.state.value
             if (current.fresh && !current.busy && current.pending == null && current.active == null &&
-                current.offers?.items?.any { it.offerId == id && it.actionable && it.expiresAt.isAfter(Instant.now()) } == true) {
+                current.offers?.items?.any { it.offerId == id && it.canRespond(offerClock.now(), offerClock.elapsedNanos()) } == true) {
                 model.selectOffer(id)
                 destination = DriverDestination.OFFERS
             }
@@ -263,7 +297,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 { original -> if (model.state.value.pending == original) model.retryPending() }, { navigate(DriverDestination.ACTIVE_RIDE) })
         }
     } else {
-        val presentation = state.toDriverUiState(destination, identity, now,rideBookingId).let { ui ->
+        val presentation = state.toDriverUiState(destination, identity, now, rideBookingId, elapsedNanos).let { ui ->
             if (ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE) && (!permissionState.first || permissionState.second ||
                 (ui.page == DriverPage.ONLINE && !service.active)) && ui.inlineError.isEmpty()) ui.copy(inlineError = setupError.ifEmpty { if (permissionState.second) "Povolená je iba približná poloha" else service.reason ?: "Presná poloha nie je aktívna" }) else if (setupError.isNotEmpty()) ui.copy(inlineError = setupError) else ui
         }
@@ -274,9 +308,15 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 service.status == ShiftStatus.NETWORK -> "GPS upload čaká na serverové overenie. Manuálne ovládanie jazdy zostáva dostupné."
                 else -> service.reason.orEmpty()
             }, locationRecovery = !permissionState.first || permissionState.second || !service.active)
+        } else if (presentation.page == DriverPage.ONLINE && service.active) {
+            presentation.copy(locationWarning = when {
+                service.status == ShiftStatus.NETWORK -> "GPS upload čaká na serverové overenie."
+                location.status == LocationStatus.CONFIRMED -> ""
+                else -> locationLabel(location.status)
+            })
         } else presentation
-        val hasMap = navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
-        DriverScreen(visiblePresentation, DriverActions(
+        val hasMap = demoMap || navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
+        DriverScreen(visiblePresentation.copy(routePreview = demoMap), DriverActions(
             navigate = { page -> navigate(when(page) {
                 DriverPage.PROFILE -> DriverDestination.PROFILE; DriverPage.VEHICLE -> DriverDestination.VEHICLE
                 DriverPage.EARNINGS -> DriverDestination.EARNINGS; else -> DriverDestination.HOME
@@ -292,14 +332,20 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                     activityContext.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL,
                         android.net.Uri.fromParts("tel", contact.phoneNumber, null)))
                 }
-            }, gps = { beginSetup() }, navigation = { if(model.state.value.canPrepareRide()) navigationOpen = true },
+            }, gps = { beginSetup() }, navigation = { if(!demoMap && model.state.value.canPrepareRide()) navigationOpen = true },
             recenter = if (hasMap) ({ recenterToken++ }) else null,
             retry = { if(model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
             settings = { navigate(DriverDestination.SETTINGS) },
             offers = { navigate(DriverDestination.OFFER_LIST) }
         ), Modifier.fillMaxSize().safeDrawingPadding(), map = { modifier, bottom, right ->
             if (!navigationOpen && hasMap) {
-                if (navigationViewport != null) navigationViewport(modifier)
+                if (demoMap) {
+                    val showRide = state.fresh && state.rideFresh && routeBooking != null
+                    val data = DriverMapState(currentFix.takeIf { permissionState.first && !permissionState.second },
+                        state.ride?.stops.orEmpty().takeIf { showRide }.orEmpty(), roadLine.takeIf { showRide },
+                        showRide && roadUnavailable, recenterToken)
+                    with(LocalDensity.current) { DriverDemoMap(data, modifier.padding(bottom = bottom.toDp(), end = right.toDp())) }
+                } else if (navigationViewport != null) navigationViewport(modifier)
                 else GoogleNavigationViewport(requireNotNull(activity), modifier, browsing = true,
                     stops = if(state.hasVerifiedRide()) state.ride?.stops.orEmpty() else emptyList(),
                     contentBottom = bottom, contentRight = right, recenterToken = recenterToken, locationAllowed = permissionState.first)

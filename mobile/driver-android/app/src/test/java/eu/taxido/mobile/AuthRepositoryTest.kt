@@ -144,18 +144,58 @@ class AuthRepositoryTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
         repo.login(identity.email, "synthetic-password"); val before = api.meCalls; val epoch = repo.state.value.epoch
         api.onMe = { if (api.meCalls == before + 1) throw AuthException(Failure.NETWORK) }
-        repo.revalidate()
+        assertTrue(repo.revalidate())
         assertEquals(before + 2, api.meCalls); assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
         assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status); assertEquals(epoch, repo.state.value.epoch)
         assertEquals(Recovery.READY, store.value!!.recovery)
     }
-    @Test fun foregroundMeStillFailsClosedAfterBoundedOutageAndDoesNotRetryOtherErrors() = runTest {
-        for (reason in listOf(Failure.NETWORK, Failure.FORBIDDEN, Failure.UNAVAILABLE, Failure.PROTOCOL)) {
+    @Test fun foregroundMeOutagePreservesCredentialsAndRecoversWithoutLoginOrRotation() = runTest {
+        for (reason in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) {
+            val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
+            repo.login(identity.email, "synthetic-password")
+            val before = repo.state.value; val saved = store.value; val calls = api.meCalls
+            api.onMe = { throw AuthException(reason) }
+            repo.revalidate()
+            assertEquals(calls + if (reason == Failure.NETWORK) 2 else 1, api.meCalls)
+            assertEquals(before, repo.state.value); assertEquals(saved, store.value)
+            assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
+            api.onMe = null; repo.revalidate()
+            assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status)
+            assertEquals(before.epoch, repo.state.value.epoch); assertEquals(identity, repo.state.value.identity)
+            assertEquals(1, api.loginCalls); assertEquals(0, api.refreshes)
+        }
+    }
+    @Test fun preservedCredentialsAreNotSuccessfulFreshIdentityVerification() = runTest {
+        for (reason in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) {
+            val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
+            repo.login(identity.email, "synthetic-password")
+            val before = repo.state.value; val saved = store.value
+            api.onMe = { throw AuthException(reason) }
+            assertEquals(false, repo.revalidate())
+            assertEquals(before, repo.state.value); assertEquals(saved, store.value)
+            assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
+            api.onMe = null
+            assertEquals(true, repo.revalidate())
+        }
+    }
+    @Test fun freshIdentityAfterSafeRotationCanAuthorizeRevalidation() = runTest {
+        val api = Api(); val repo = AuthRepository(api, MemoryStore())
+        assertFalse(repo.revalidate())
+        repo.login(identity.email, "synthetic-password")
+        val before = api.meCalls; val epoch = repo.state.value.epoch
+        api.onMe = { if (api.meCalls == before + 1) throw AuthException(Failure.UNAUTHORIZED) }
+        assertTrue(repo.revalidate())
+        assertEquals(before + 2, api.meCalls); assertEquals(1, api.refreshes)
+        assertEquals(epoch, repo.state.value.epoch); assertEquals(identity, repo.state.value.identity)
+        assertEquals(0, api.mutations)
+    }
+    @Test fun foregroundMeStillFailsClosedOnRejectedAccessAndInvalidResponses() = runTest {
+        for (reason in listOf(Failure.FORBIDDEN, Failure.PROTOCOL)) {
             val api = Api(); val repo = AuthRepository(api, MemoryStore()); repo.login(identity.email, "synthetic-password")
             val before = api.meCalls
             api.onMe = { throw AuthException(reason) }
-            repo.revalidate()
-            assertEquals(before + if (reason == Failure.NETWORK) 2 else 1, api.meCalls)
+            assertFalse(repo.revalidate())
+            assertEquals(before + 1, api.meCalls)
             assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status); assertEquals(reason, repo.state.value.failure)
             assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
         }

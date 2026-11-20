@@ -196,21 +196,64 @@ class LiveDriverDeviceTest {
         assertEquals("accept:200", commands.getString(0))
         assertTrue(previousProcess.delete())
     }
-    private fun completeSystemRide(c: JSONObject) {
+    private fun awaitFullAppPhase(c: JSONObject, phase: String) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 120_000
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (control(c, "/fullapp/state").getString("phase") == phase) return
+            Thread.sleep(150)
+        }
+        error("Browser did not confirm shared phase $phase")
+    }
+    @Test fun fullAppBrowserBookingAcceptsWithResponseLoss() = runBlocking<Unit> {
+        assumeTrue("Shared controlled CARD fixture required", InstrumentationRegistry.getArguments().getString("fullAppE2e") == "yes")
+        val c = requireNotNull(fixture())
+        assertEquals("TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT", c.getString("controlledCard"))
+        for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        waitText("Prihlásenie vodiča")
+        compose.onAllNodes(hasSetTextAction())[0].reveal().performTextReplacement(c.getString("email"))
+        compose.onAllNodes(hasSetTextAction())[1].reveal().performTextReplacement(c.getString("password"))
+        press("Prihlásiť sa"); waitText("Ste offline")
+        activateTestShift(compose) { press("Prejsť online") }; waitText("Ste online")
+        control(c, "/assert-location"); press("Ponuky jázd"); control(c, "/fullapp/driver-ready")
+        awaitFullAppPhase(c, "BOOKING_SEEN")
+        val offer = UUID.fromString(control(c, "/offer").getString("offerId"))
+        control(c, "/lose-accept"); press("Otvoriť ponuku"); waitText("Nová ponuka jazdy")
+        confirm("Prijať jazdu", "Prijať jazdu?"); waitText("Overiť pôvodný príkaz")
+        val pending = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")).load()
+        assertEquals(offer, pending?.offerId); assertEquals(DriverOperation.ACCEPT, pending?.operation)
+        File(context.noBackupFilesDir, "full-app-first-pid").writeText(android.os.Process.myPid().toString())
+    }
+    @Test fun fullAppRestoredProcessCompletesBrowserRide() = runBlocking<Unit> {
+        assumeTrue("Shared controlled CARD fixture required", InstrumentationRegistry.getArguments().getString("fullAppE2e") == "yes")
+        val c = requireNotNull(fixture())
+        assertNotEquals(File(context.noBackupFilesDir, "full-app-first-pid").readText().toInt(), android.os.Process.myPid())
+        completeSystemRide(c, fullApp = true)
+        assertEquals(4, control(c, "/transport").getJSONArray("commands").length())
+    }
+    private fun completeSystemRide(c: JSONObject, fullApp: Boolean = false) {
         waitText("Na ceste k zákazníkovi")
+        if (fullApp) { awaitFullAppPhase(c, "ASSIGNED_SEEN"); control(c, "/assert-accepted") }
         control(c, "/assert-invalid-start")
         confirm("Som na mieste", "Som na mieste?")
         waitText("Ste na mieste")
+        control(c, "/assert-arrived")
+        if (fullApp) awaitFullAppPhase(c, "ARRIVED_SEEN")
         confirm("Začať jazdu", "Začať jazdu?")
         waitText("Prebieha jazda")
+        control(c, "/assert-started")
+        if (fullApp) awaitFullAppPhase(c, "STARTED_SEEN")
+        if (fullApp && c.has("route")) awaitFullAppPhase(c, "SIMULATED_MOTION_DONE")
         confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
         waitText("Jazda dokončená")
         control(c, "/assert-completed")
+        if (fullApp) awaitFullAppPhase(c, "HISTORY_SEEN")
         press("Späť na mapu")
         waitText("Ste online")
         press("Prejsť offline")
         waitText("Ste offline")
         control(c, "/assert-stopped")
+        if (fullApp) control(c, "/fullapp/driver-finished")
     }
 
     private fun demoFixture(): JSONObject {

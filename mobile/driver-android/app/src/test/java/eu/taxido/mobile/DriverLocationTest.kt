@@ -69,6 +69,23 @@ class DriverLocationTest {
         assertEquals(LocationStatus.DENIED, owner.state.value.status); assertTrue(detached)
         assertNull(owner.state.value.receipt); owner.close()
     }
+    @Test fun uiOnlyOwnerDoesNotResumeAfterUnauthorizedEvenWhenCredentialsRotated() = runTest {
+        val (repo, api) = f.repository(); val c = Clock(); val events = MutableSharedFlow<LocationEvent>()
+        var detached = false
+        val owner = DriverLocationOwner(object : ForegroundLocationSource {
+            override fun events() = flow { try { emitAll(events) } finally { detached = true } }
+        }, c, repo, backgroundScope)
+        owner.configure(true, f.driver, true, false); owner.consent(true); runCurrent()
+        val revision = repo.auth.state.value.revision; api.mutateFailure = eu.taxido.mobile.core.network.Failure.UNAUTHORIZED
+        events.emit(LocationEvent.Sample(sample())); runCurrent()
+        assertTrue(repo.auth.state.value.revision > revision)
+        assertEquals(eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED, repo.auth.state.value.status)
+        assertEquals(LocationStatus.REJECTED, owner.state.value.status); assertTrue(detached)
+        assertFalse(owner.state.value.consent); assertNull(owner.state.value.receipt)
+        api.mutateFailure = null; c.time = c.time.plusSeconds(10); c.elapsed += 10_000_000_000L
+        events.emit(LocationEvent.Sample(sample(time = c.time, elapsed = c.elapsed))); runCurrent()
+        assertEquals(1, api.calls.count { it.method == "PUT" }); owner.close()
+    }
     @Test fun approximatePermissionAndDisabledProviderDoNotInventFix() = runTest {
         val (repo, api) = f.repository(); val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 10)
         val owner = DriverLocationOwner(object : ForegroundLocationSource { override fun events() = events }, Clock(), repo, backgroundScope)
@@ -98,5 +115,23 @@ class DriverLocationTest {
         assertEquals(5000L, p.delayMillis(0))
         assertTrue(p.intervalMillis < 20000)
         try { OfferPollingPolicy(0); fail() } catch (_: IllegalArgumentException) { }
+    }
+    @Test fun diagnosticsSeparateRejectedSamplesAndServerReceiptsWithoutCoordinatesOrRetimestamping() = runTest {
+        val (repo, api) = f.repository(); val c = Clock(); val events = MutableSharedFlow<LocationEvent>()
+        val trace = mutableListOf<String>()
+        val owner = DriverLocationOwner(object : ForegroundLocationSource { override fun events() = events },
+            c, repo, backgroundScope, trace = { trace += it })
+        owner.configure(true, f.driver, true, false); owner.consent(true); runCurrent()
+        events.emit(LocationEvent.Sample(sample(accuracy = 101.0))); runCurrent()
+        assertTrue(api.calls.isEmpty()); assertTrue(trace.any { it.contains("reason=INACCURATE") })
+        events.emit(LocationEvent.Sample(sample())); runCurrent()
+        assertEquals(1, api.calls.count { it.method == "PUT" })
+        assertTrue(api.calls.single().body!!.contains("\"observedAt\":\"${f.time}\""))
+        assertTrue(trace.any { it.startsWith("event=PUT_START ") })
+        assertTrue(trace.any { it.startsWith("event=PUT_OK ") && it.contains("receivedAt=${f.time}") })
+        events.emit(LocationEvent.Sample(sample())); runCurrent()
+        assertTrue(trace.any { it.contains("reason=STALE") }); assertEquals(1, api.calls.size)
+        assertTrue(trace.none { it.contains("latitude") || it.contains("longitude") || it.contains(f.driver.toString()) || it.contains("Bearer") })
+        owner.close()
     }
 }

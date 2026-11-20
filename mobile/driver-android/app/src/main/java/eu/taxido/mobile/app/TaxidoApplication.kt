@@ -2,6 +2,7 @@ package eu.taxido.mobile.app
 
 import android.app.Application
 import eu.taxido.mobile.BuildConfig
+import eu.taxido.mobile.R
 import eu.taxido.mobile.core.auth.AuthRepository
 import eu.taxido.mobile.core.network.MobileHttpApi
 import eu.taxido.mobile.core.security.androidSessionStore
@@ -31,7 +32,9 @@ class TaxidoApplication : Application() {
         return eu.taxido.mobile.core.location.DriverShift(repository, eu.taxido.mobile.core.location.AndroidLocationSource(this),
             eu.taxido.mobile.core.location.AndroidLocationClock(), driverCommands, locationScope,
             { eu.taxido.mobile.core.location.DriverLocationService.problem(this) },
-            rideTrackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, pipeline = locationPipeline).also { currentShift = it }
+            rideTrackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, pipeline = locationPipeline,
+            mapPreviewEnabled = BuildConfig.DEBUG && resources.getBoolean(R.bool.driver_demo_map),
+            trace = if (BuildConfig.DEBUG) ({ message -> android.util.Log.d("TaxidoLocation", message); Unit }) else null).also { currentShift = it }
     }
     val driverCommands by lazy { DriverCommands(EncryptedCommandStore(
         AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")),

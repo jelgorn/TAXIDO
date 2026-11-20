@@ -41,7 +41,7 @@ object DriverJson {
     fun vehicles(body: String): List<AssignedVehicleView> = parse(body) { value -> value.jsonArray.map { item -> item.jsonObject.let { v ->
         AssignedVehicleView(v.id("assignmentId"), vehicle(v.getValue("vehicle").jsonObject), v.time("assignedAt"), v.nullTime("endedAt"))
     } } }
-    private fun offer(v: JsonObject): OfferView {
+    private fun offer(v: JsonObject, requestStartedNanos: Long): OfferView {
         val points = v.getValue("routePreview").jsonArray.also { require(it.size in 2..10) }.mapIndexed { index, item ->
             val p = item.jsonObject
             AreaPoint(p.int("position"), p.text("kind"), p.number("latitude"), p.number("longitude")).also {
@@ -54,14 +54,16 @@ object DriverJson {
         return OfferView(v.id("offerId"), v.id("bookingId"), v.id("vehicleId"), OfferStatus.valueOf(v.text("status")),
             OfferStatus.valueOf(v.text("effectiveStatus")), v.bool("actionable"), v.time("createdAt"), v.time("expiresAt"),
             v.nullTime("respondedAt"), v.code("reasonCode"), v.code("unavailabilityReason"), VehicleCategory.valueOf(v.text("vehicleCategory")),
-            v.text("routePrecision").also { require(it == "APPROXIMATE_0_01_DEGREE") }, points).also {
+            v.text("routePrecision").also { require(it == "APPROXIMATE_0_01_DEGREE") }, points,
+            v["serverNow"]?.let { v.time("serverNow") }, requestStartedNanos).also {
             require(it.expiresAt > it.createdAt)
             require(!it.actionable || (it.status == OfferStatus.OFFERED && it.effectiveStatus == OfferStatus.OFFERED))
         }
     }
-    fun offer(body: String, id: UUID) = parse(body) { offer(it.jsonObject).also { v -> require(v.offerId == id) } }
-    fun page(body: String, page: Int, size: Int): OfferPage = parse(body) { value -> value.jsonObject.let { v ->
-        OfferPage(v.getValue("items").jsonArray.map { offer(it.jsonObject) }, v.int("page"), v.int("size"), v.bool("hasNext")).also {
+    fun offer(body: String, id: UUID, requestStartedNanos: Long = 0) =
+        parse(body) { offer(it.jsonObject, requestStartedNanos).also { v -> require(v.offerId == id) } }
+    fun page(body: String, page: Int, size: Int, requestStartedNanos: Long = 0): OfferPage = parse(body) { value -> value.jsonObject.let { v ->
+        OfferPage(v.getValue("items").jsonArray.map { offer(it.jsonObject, requestStartedNanos) }, v.int("page"), v.int("size"), v.bool("hasNext")).also {
             require(it.page == page && it.size == size && it.items.size <= size && it.items.map { o -> o.offerId }.distinct().size == it.items.size)
         }
     } }

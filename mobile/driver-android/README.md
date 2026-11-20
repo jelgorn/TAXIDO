@@ -15,6 +15,14 @@ Compose obrazovka -> DriverViewModel -> DriverCommands / DriverRepository
 
 Prihlásenie/session, profil a priradené vozidlá, ONLINE/OFFLINE, ponuky, ACCEPT/DECLINE, ARRIVE/START/COMPLETE a obnova príkazov používajú existujúce repozitáre a serverové API. GPS, foreground service, FCM a navigácia zostávajú v pôvodných natívnych adaptéroch.
 
+Pri návrate do popredia dočasná NETWORK/UNAVAILABLE/RATE_LIMITED chyba `/auth/me`
+nezruší existujúce prihlasovacie údaje ani epoch. Feature reads, autorizácia každého príkazu
+a časovo obmedzené GPS overenie naďalej vyžadujú server. Odmietnuté oprávnenie, neplatný
+protokol alebo neúspešná rotácia ostávajú fail-closed; neistý refresh token sa neopakuje.
+`revalidate()` vracia výsledok čerstvého overenia oddelene od zachovania credentials.
+Push tap pri neúspešnom `/auth/me` skončí bez načítania alebo otvorenia ponuky; zachovaná
+session sama neudeľuje nové overenie. Úspešná bezpečná rotácia naďalej overí identitu cez `/me`.
+
 `DriverCommands` má predvolený kontext `Dispatchers.IO`; aj aplikačný vlastník ho dodáva explicitne. Čítanie, Keystore/šifrovanie, atómový zápis a čistenie ostávajú pod jediným mutexom mimo Main. Pred HTTP musí úspešne skončiť zápis pôvodného intentu, kontrola zrušenia a kontrola session/epochu. Zrušenie počas blokujúceho zápisu ho nemusí prerušiť: zapísaný intent ostáva na obnovu, bez následného HTTP. Návrat do ViewModelu zachováva jeho dispatcher. JVM fixtures s pamäťovým úložiskom a virtuálnym časom dodávajú svoj testovací dispatcher explicitne.
 
 Zápis osobných údajov/dokladov, registrácia vodiča a vlastná zmena priradeného vozidla zatiaľ nemajú podporovaný kontrakt v tomto klientovi. UI tieto akcie označuje ako nedostupné.
@@ -27,6 +35,9 @@ presnú polohu. Po úspešnom Android grante pokračuje ten istý setup; netreba
 Account/purpose-versioned acknowledgement nie je aktívna session a nenahrádza OS povolenie.
 Prihlásenie, boot a nový proces nikdy samy nezapnú GPS. Ďalší ONLINE s platným nastavením
 neopakuje dialóg. Approximate/denial majú inline vysvetlenie a kontextovú obnovu cez Android.
+Domovská ONLINE obrazovka pri aktívnej službe zobrazuje aj nepotvrdený stav polohy
+(hľadanie, nepresnosť, zastaranie alebo čakanie na server). Samotný ONLINE ani bežiaci FGS
+nepotvrdzujú čerstvú polohu; platný receipt môže potvrdiť iba server.
 
 Po ACCEPT/ARRIVE/START sa nemení consent: opt-in upload sa viaže na aktuálny autorizovaný
 booking pod rovnakou službou; po COMPLETE sa služba vráti k dispatchu. Bez customer opt-in
@@ -85,6 +96,93 @@ Pri URL `http://127.0.0.1:<port>` v emulátore nastav `adb -s <serial> reverse t
 Pri ručnom výbere serialu over `adb -s <serial> emu avd name`. Na TAXIDO testy používaj `TAXIDO_API_37`.
 
 ## Overenie
+
+### Fyzický telefón — DRV-DEVICE-01
+
+Aktuálny výsledok a hranice: [STATUS](../../docs/STATUS.md#drv-device-01).
+DRV-DEVICE-02 pridáva iba debug časovú diagnostiku existujúceho dispatch location toku:
+[význam eventov a postup](../../docs/product/android-driver-availability-operations.md#drv-device-02--cielená-diagnostika-kontinuity),
+[aktuálny gate](../../docs/STATUS.md#drv-device-02). Tag `TaxidoLocation` neobsahuje polohu,
+identitu ani tokeny; release ho nezapína. Nezamieňať meranie network providera za GNSS.
+DRV-DEVICE-03 dopĺňa bounded zachovanie dispatch providera pri obnove session: existujúca
+15 s serverová lease sa nepredlžuje, upload čaká na nové overenie credentials a profilu.
+Vonkajší bez-USB výsledok a neaktivovaný lokálny coverage návrh vlastní
+[samostatný gate](../../docs/STATUS.md#drv-device-03), nie starší emulátorový PASS.
+Existujúce `Run-DriverDeviceGate.ps1` / `run_integration_gate.py` vlastnia jednorazový
+emulátor a čistia jeho dáta. Ich serial guard sa pre osobný telefón nesmie uvoľniť.
+Fyzický test používa samostatné ADB príkazy s explicitným serialom, bez wipe/`pm clear`.
+
+```powershell
+adb devices -l
+$deviceSerial = '<autorizovaný fyzický serial>'
+adb -s $deviceSerial shell getprop ro.build.version.release
+adb -s $deviceSerial shell getprop ro.build.version.sdk
+adb -s $deviceSerial shell pm path com.google.android.gms
+adb -s $deviceSerial shell pm list packages eu.taxido
+adb -s $deviceSerial reverse --list
+```
+
+Najprv overiť existujúci package/podpis a bezpečný debug APK: `eu.taxido.mobile.debug`,
+loopback `http://127.0.0.1:18130`, prázdne Navigation/Firebase kľúče, Firebase auto-init OFF.
+Použiť existujúce APK preflight funkcie v `run_integration_gate.py`; nespúšťať jeho emulator main.
+Izolovaný runtime vlastní test-classpath `FullAppE2eFixture`: nová PostGIS DB, OSRM read-only,
+API 18160/control 18161, GoPay worker/checkout OFF. Vyžaduje explicitné
+`TAXIDO_FULL_APP_E2E=confirm-isolated-controlled-card-only`, súkromný nový
+`TAXIDO_NEXT_AUTH_READY` manifest a pripravený `TAXIDO_WEB_SEC_OSRM_DATA`.
+Manifest, prihlasovacie údaje a presné polohy nevypisovať do evidencie.
+
+Po štarte runtime a overení neprítomnosti konfliktu vytvoriť iba vlastný tunnel
+`adb -s $deviceSerial reverse --no-rebind tcp:18130 tcp:18160`. Debug loopback cez USB
+nemení TLS validáciu; pri HTTPS musí byť certifikát riadne dôveryhodný. Inštalácia používa
+`adb -s $deviceSerial install -r -t <overený-debug.apk>` a zachováva dáta existujúceho debug účtu.
+
+Cez UI overiť login, zamietnutie/povolenie polohy, ONLINE, jediný FGS a notifikáciu,
+serverom prijaté vzorky, background, zamknutie, výpadok/obnovu vlastného USB tunnelu,
+OFFLINE a nový štart/session. Výpadok tunnelu je výpadok API cesty, nie vypnutie internetu.
+Rozlíšiť Android network location od satelitného GNSS; FGS bez nových fixov nie je GPS PASS.
+Pri process death overiť skutočný zánik/starý a nový PID; odmietnutý SIGKILL nie je vykonaný test.
+Force Stop/instrumentation ani výmena APK sa nesmú označiť ako bežné systémové ukončenie procesu.
+Nepoužívať `emu geo fix` ani iný writer pre fyzickú identitu. Dispatch/CARD E2E vyžaduje
+schválenú coverage pre skutočnú polohu; existujúca FULL_APP coverage nezahŕňa Ružomberok.
+Na konci OFFLINE/stop, autorizovaný `/stop` vlastnej fixture a odstrániť iba pridaný reverse.
+Screenshoty zostávajú OFF; FCM/Navigation bez konfigurácie sú NOT_VERIFIED.
+
+FULL-APP-E2E-01 používa spoločný HTTPS launcher z koreňa repozitára:
+`ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullAppE2e -PrivateDirectory <nový-ASCII-adresár> -Node <Node24.exe> -Nginx <nginx.exe>`.
+Pripravené OSRM dáta určuje `TAXIDO_WEB_SEC_OSRM_DATA`; použije sa vlastný read-only router,
+čerstvá PostGIS DB a jediný Spring backend. [Web README](../../web/README.md#full-app-e2e-01-web-card--native-driver--customer-history)
+vlastní úplný príkaz a predpoklady.
+
+Aktuálny full-app gate je blokovaný nesúladom databázovej provenance: `FullRideTestEnvironment`
+aplikuje migrácie až po V41, ale `FullAppE2eFixture.identity()` stále deklaruje V40.
+Runner vyžaduje celočíselnú V41 a starý manifest odmietne; nejde o úspešný E2E výsledok.
+Pred opakovaním musí samostatná backendová oprava odvodiť identitu zo skutočne aplikovanej
+Flyway verzie a overiť ju voči očakávanej schéme. Historický výsledok nižšie sa neprepisuje.
+
+Browser vytvára nový CARD intent/Booking cez skutočný UI/API tok s kontrolovaným test-only
+providerom. Dve cielené Android metódy vykonajú ONLINE/GPS, prijatie SYSTEM ponuky so stratou
+odpovede a lifecycle po skutočnom ukončení procesu. Každý prechod čaká na overenie v browseri.
+Produkčný APK/UI a session/GPS owners sa nemenia. Test APK, jeho hash a nainštalované bajty
+overuje existujúci snapshot runner. Nejde o fyzický GPS, reálny GoPay alebo vykonaný capture;
+finančný výsledok je kontrolovaný AUTHORIZED a CAPTURE vo fronte. CASH zostáva zakázaný.
+[Výsledok](../../docs/STATUS.md#full-app-e2e-01).
+
+DRV-REAL-01 používa existujúci izolovaný I21 recovery runner aj s lokálnym OSRM Route/Table:
+
+```powershell
+$env:TAXIDO_GATE_AVD = 'TAXIDO_API_37'
+$env:JAVA_TOOL_OPTIONS = '-Dtaxido.test.osrm.origin=http://127.0.0.1:15000'
+python -B mobile/driver-android/scripts/run_integration_gate.py --gate i21 --serial emulator-5554 --recover-lost-accept
+```
+
+Príkaz je z koreňa repozitára; OSRM musí byť dostupný na uvedenom privátnom loopback porte.
+Runner používa disposable Spring/PostgreSQL/PostGIS a emulované GPS. Predpokladom je
+kontrolovaný AUTHORIZED CARD fixture, nie skutočný GoPay checkout. Po COMPLETE sa CAPTURE
+iba zaradí; test nevykonáva CAPTURE/VOID/REFUND ani cez kontrolovaný provider.
+Kontroluje stratu ACCEPT odpovede, nový proces, manuálny lifecycle, cudzieho vodiča,
+idempotentné replay a Customer HTTP detail. Nie je to úplný I21, Web Customer E2E,
+fyzický GPS ani vizuálny súhlas. Nové CASH bookingy zostávajú zakázané; web má iba
+neaktívne tlačidlo Hotovosť. Výsledok konkrétneho behu vlastní [STATUS](../../docs/STATUS.md#drv-real-01).
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug

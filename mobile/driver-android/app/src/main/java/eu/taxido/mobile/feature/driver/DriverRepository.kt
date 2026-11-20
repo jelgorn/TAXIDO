@@ -17,7 +17,8 @@ import java.util.UUID
 import kotlinx.serialization.json.*
 
 /** Pinned to one verified /me identity and epoch, including before the first HTTP byte. */
-class DriverRepository(val auth: AuthRepository, val identity: Identity, val epoch: Long) {
+class DriverRepository(val auth: AuthRepository, val identity: Identity, val epoch: Long,
+    private val elapsedNanos: () -> Long = System::nanoTime) {
     private val root = "/api/v1/drivers/me"
     fun checkSession() {
         val s = auth.state.value
@@ -52,6 +53,19 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
     suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
     suspend fun ride(driverId: UUID): ActiveRide? = absent { ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId) }
+    suspend fun demoMapRoute(bookingId: UUID): String {
+        checkSession()
+        val body = auth.request("GET", "$root/bookings/$bookingId/demo-map-route", expectedEpoch = epoch)
+        checkSession()
+        return try {
+            val value = Json.parseToJsonElement(body).jsonObject
+            require(value.getValue("provider").jsonPrimitive.content.startsWith("google_"))
+            value.getValue("encodedPolyline").jsonPrimitive.content.also {
+                require(it.length in 2..100_000 && it.all { char -> char in '?'..'~' })
+            }
+        } catch (_: IllegalArgumentException) { throw AuthException(Failure.PROTOCOL) }
+          catch (_: NoSuchElementException) { throw AuthException(Failure.PROTOCOL) }
+    }
     // Tracking recovery performs one safe read; no network retry loop or business command.
     suspend fun trackingActive(driverId: UUID): ActiveBooking? = absent {
         checkSession()
@@ -87,8 +101,15 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         require(intent.operation == DriverOperation.COMPLETE)
         return ActiveRideJson.completion(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/complete"), intent)
     }
-    suspend fun offers(page: Int, size: Int = 20) = DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size)
-    suspend fun offer(id: UUID) = DriverJson.offer(request("GET", "$root/offers/$id"), id)
+    suspend fun offers(page: Int, size: Int = 20): OfferPage {
+        val started = elapsedNanos()
+        return DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size, started)
+    }
+    suspend fun offer(id: UUID): OfferView {
+        // Count the full request time so transport or an auth refresh cannot extend the offer.
+        val started = elapsedNanos()
+        return DriverJson.offer(request("GET", "$root/offers/$id"), id, started)
+    }
     suspend fun presence(intent: PendingCommand): DriverView = DriverJson.driver(request("PATCH", "$root/presence",
         buildJsonObject { put("online", requireNotNull(intent.online)) }.toString()), identity.accountId).also {
         if (it.driverId != intent.driverId || it.online != intent.online) throw AuthException(Failure.PROTOCOL)

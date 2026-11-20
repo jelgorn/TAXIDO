@@ -283,10 +283,14 @@ class DriverWorkspaceDeviceTest {
         assertTrue(api.calls.all { it.startsWith("GET") })
     }
     @Test fun failedMeDoesNotRouteAnOffer() = withPushWorkspace { api, auth, push, context ->
+        val before = auth.state.value
+        val reads = api.meReads.get()
         api.meFailure = Failure.NETWORK
         compose.runOnIdle { push.open(tapIntent(api, context)) }
-        compose.waitUntil(10000) { auth.state.value.status == SessionStatus.SESSION_EXPIRED && push.tap.value == null }
-        assertEquals(Failure.NETWORK, auth.state.value.failure)
+        compose.waitUntil(10000) { api.meReads.get() > reads && push.tap.value == null }
+        assertEquals(before, auth.state.value)
+        compose.onNodeWithText("Ste online").assertIsDisplayed()
+        compose.onNodeWithText("Nová ponuka jazdy").assertDoesNotExist()
         assertTrue(api.calls.isEmpty())
     }
     @Test fun failedActiveReadSettlesTheTapWithoutOpeningAnOffer() = withPushWorkspace { api, _, push, context ->
@@ -452,8 +456,9 @@ class DriverWorkspaceDeviceTest {
             dir.listFiles()?.forEach { it.delete() }; dir.delete()
         }
     }
+    // Lifecycle fixtures start ONLINE; LiveDriverDeviceTest covers disclosure, permissions and presence.
     @Test fun normalCompletionShowsOnlyTheServerReceiptForTheCurrentRide() {
-        val api=ScriptedApi()
+        val api=ScriptedApi().apply { online = true }
         val auth=AuthRepository(api,object:SessionStore {
             var value:StoredRefresh?=null
             override fun load()=value
@@ -469,7 +474,7 @@ class DriverWorkspaceDeviceTest {
         })
         val epoch=auth.state.value.epoch
         compose.setContent {DriverWorkspace(auth,api.identity,epoch,commands)}
-        waitText("Ste offline");click("Prejsť online");waitText("Ste online")
+        waitText("Ste online")
         click("Ponuky jázd");waitText("Na tejto stránke nie sú žiadne ponuky.")
         api.offerVisible=true;click("Otvoriť ponuku");waitText("Nová ponuka jazdy")
         click("Späť na ponuky");click("Otvoriť ponuku");waitText("Nová ponuka jazdy")
@@ -483,7 +488,7 @@ class DriverWorkspaceDeviceTest {
         runBlocking {auth.logout()}
     }
     @Test fun actualWorkspaceKeepsConfirmationsAndServerDrivenLifecycleIncludingUncertainReplay() {
-        val api=ScriptedApi()
+        val api=ScriptedApi().apply { online = true }
         val auth=AuthRepository(api,object:SessionStore {
             var value:StoredRefresh?=null
             override fun load()=value
@@ -500,7 +505,7 @@ class DriverWorkspaceDeviceTest {
         var generation by mutableIntStateOf(0)
         val epoch=auth.state.value.epoch
         compose.setContent { key(generation) { DriverWorkspace(auth,api.identity,epoch,commands) } }
-        waitText("Ste offline");click("Prejsť online");waitText("Ste online")
+        waitText("Ste online")
         assertTrue(api.online)
         api.offerVisible=true;waitText("Nová ponuka jazdy")
         confirm("Prijať jazdu","Prijať jazdu?");waitText("Na ceste k zákazníkovi")

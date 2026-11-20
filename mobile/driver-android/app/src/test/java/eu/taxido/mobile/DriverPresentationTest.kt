@@ -48,10 +48,10 @@ class DriverPresentationTest {
     }
     @Test fun onlyFreshActionableOfferHasOfferPriority() {
         val s = ready().copy(offers = DriverJson.page(f.page(), 0, 20))
-        assertEquals(f.offer,s.incomingOfferId(DriverDestination.HOME))
-        assertNull(s.copy(fresh=false,newOffer=true).incomingOfferId(DriverDestination.HOME))
-        assertNull(s.copy(offers=DriverJson.page(f.page(status="EXPIRED"),0,20)).incomingOfferId(DriverDestination.HOME))
-        assertNull(ready().copy(newOffer=true).incomingOfferId(DriverDestination.HOME))
+        assertEquals(f.offer,s.incomingOfferId(DriverDestination.HOME, f.time, 0))
+        assertNull(s.copy(fresh=false,newOffer=true).incomingOfferId(DriverDestination.HOME, f.time, 0))
+        assertNull(s.copy(offers=DriverJson.page(f.page(status="EXPIRED"),0,20)).incomingOfferId(DriverDestination.HOME, f.time, 0))
+        assertNull(ready().copy(newOffer=true).incomingOfferId(DriverDestination.HOME, f.time, 0))
     }
     @Test fun presenceRemainsServerAuthoritative() {
         assertEquals(DriverPage.ONLINE,ready().toDriverUiState(DriverDestination.HOME,f.identity,f.time).page)
@@ -96,12 +96,12 @@ class DriverPresentationTest {
         val offer = DriverJson.offer(f.offer(), f.offer)
         val state = ready().copy(offers = OfferPage(listOf(offer), 0, 20, false))
         for (destination in listOf(DriverDestination.HOME, DriverDestination.PROFILE, DriverDestination.VEHICLE, DriverDestination.EARNINGS))
-            assertEquals(offer.offerId, state.incomingOfferId(destination))
+            assertEquals(offer.offerId, state.incomingOfferId(destination, f.time, 0))
         for (destination in listOf(DriverDestination.OFFERS, DriverDestination.ACTIVE_RIDE, DriverDestination.RECOVERY))
-            assertNull(state.incomingOfferId(destination))
+            assertNull(state.incomingOfferId(destination, f.time, 0))
         for (blocked in listOf(state.copy(fresh = false), state.copy(busy = true), state.copy(pending = f.intent()),
             state.copy(offers = OfferPage(listOf(offer.copy(actionable = false)), 0, 20, false))))
-            assertNull(blocked.incomingOfferId(DriverDestination.HOME))
+            assertNull(blocked.incomingOfferId(DriverDestination.HOME, f.time, 0))
     }
     @Test fun delayedPushNeverTakesPriorityOverAnyActiveRideOrNewerSession() {
         val epoch = 2L

@@ -29,6 +29,21 @@ class DriverOffersPresentationTest {
         assertTrue(ready.canDecideOffer()) // Even a historical fixture timestamp is not a command permission.
         assertEquals(5L,withProfile.toDriverUiState(DriverDestination.OFFERS,f.identity,offer.expiresAt.minusSeconds(5)).seconds)
     }
+    @Test fun serverSampleUsesMonotonicTimeDespiteClockSkewAndDelayedDelivery() {
+        val created = offer.createdAt
+        val timed = offer.copy(expiresAt = created.plusSeconds(15), serverNow = created.plusSeconds(6),
+            requestStartedNanos = 1_000_000_000L)
+        val state = ready.copy(profile = DriverJson.driver(f.profile, f.account), detail = timed)
+        val fastClock = created.plusSeconds(3600)
+        val slowClock = created.minusSeconds(3600)
+        val delivered = state.toDriverUiState(DriverDestination.OFFERS, f.identity, fastClock, elapsedNanos = 2_200_000_000L)
+        assertEquals(8L, delivered.seconds)
+        assertTrue(delivered.enabled)
+        val expired = state.toDriverUiState(DriverDestination.OFFERS, f.identity, slowClock, elapsedNanos = 10_000_000_000L)
+        assertEquals(0L, expired.seconds)
+        assertFalse(expired.enabled)
+        assertEquals("Čas na prijatie ponuky uplynul.", expired.feedbackMessage)
+    }
     @Test fun allRealVehicleCategoriesHaveLabels() {
         assertEquals(listOf("Economy", "Business", "First Class", "XX7"), VehicleCategory.entries.map(::offerCategory))
     }

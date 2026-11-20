@@ -53,7 +53,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
             }
         }
         else {
-            if (ui.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
+            if (!ui.routePreview && ui.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
                 Row(Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 16.dp, end = 16.dp)
                     .then(if (landscape) Modifier.width(288.dp) else Modifier.fillMaxWidth())
                     .heightIn(min = 80.dp).background(DriverStyle.surface, RoundedCornerShape(12.dp)).border(1.dp, DriverStyle.border, RoundedCornerShape(12.dp))

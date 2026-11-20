@@ -75,7 +75,8 @@ class RideUploadPolicy {
 
 /** Runs only inside DriverLocationOwner's exclusive pipeline. No service, queue or polling owner. */
 internal class RideTrackingCore(private val repository: DriverRepository, private val clock: LocationClock,
-    val counters: TrackingCounters, private val stop: () -> Unit, private val pauseSource: () -> Unit) {
+    val counters: TrackingCounters, private val stop: () -> Unit, private val pauseSource: () -> Unit,
+    private val mapFix: (LocationSample?) -> Unit = {}) {
     private val mutable = MutableStateFlow(RideTrackingState())
     val state = mutable.asStateFlow()
     private var driver: UUID? = null
@@ -142,6 +143,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                 if (!allowed()) { stop(); return@collect }
                 when (event) {
                     is LocationEvent.Status -> {
+                        mapFix(null)
                         upload?.cancelAndJoin()
                         mutable.value = mutable.value.copy(status = event.value, receipt = null)
                         if (event.value in setOf(LocationStatus.DENIED, LocationStatus.DISABLED, LocationStatus.UNAVAILABLE)) stop()
@@ -149,6 +151,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                     is LocationEvent.Sample -> {
                         val sample = event.value
                         if (sample.elapsedRealtimeNanos < freshAfter) { counters.invalid++; return@collect }
+                        mapFix(sample)
                         if (upload?.isActive == true || clock.elapsedNanos() < retryAfter) { counters.throttled++; return@collect }
                         val skip = policy.select(sample, clock)
                         if (skip != null) {
@@ -211,6 +214,6 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                     }
                 }
             }
-        } finally { counters.activeNanos += (clock.elapsedNanos() - started).coerceAtLeast(0) }
+        } finally { mapFix(null); counters.activeNanos += (clock.elapsedNanos() - started).coerceAtLeast(0) }
     }
 }

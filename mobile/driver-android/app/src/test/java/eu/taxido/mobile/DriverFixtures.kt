@@ -57,9 +57,10 @@ object DriverFixtures {
         var mutateFailure: Failure? = null
         var onRequest: (suspend (Call) -> Unit)? = null
         var onMutation: (suspend () -> Unit)? = null
+        var onRefresh: (suspend () -> Unit)? = null
         fun tokens() = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(86400))
         override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-        override suspend fun refresh(token: String, epoch: Long) = tokens()
+        override suspend fun refresh(token: String, epoch: Long): Tokens { onRefresh?.invoke(); return tokens() }
         override suspend fun me(access: String, epoch: Long) = identity
         override suspend fun logout(refresh: String, epoch: Long) {}
         override fun cancelBefore(epoch: Long) {}
@@ -92,7 +93,13 @@ object DriverFixtures {
                 path.endsWith("/accept") -> acceptance
                 path.endsWith("/decline") -> offer("DECLINED")
                 path.endsWith("/offers") -> page(query!!.page, query.size, status)
-                path.endsWith("/location") -> """{"driverId":"$driver","observedAt":"$time","receivedAt":"$time","expiresAt":"${time.plusSeconds(30)}"}"""
+                path.endsWith("/location") -> {
+                    val observed = kotlinx.serialization.json.Json.parseToJsonElement(body!!).let {
+                        (it as kotlinx.serialization.json.JsonObject).getValue("observedAt").toString().trim('"')
+                    }
+                    val stamp = Instant.parse(observed)
+                    """{"driverId":"$driver","observedAt":"$stamp","receivedAt":"$stamp","expiresAt":"${stamp.plusSeconds(30)}"}"""
+                }
                 else -> offerResponse ?: offer(status)
             }
         }

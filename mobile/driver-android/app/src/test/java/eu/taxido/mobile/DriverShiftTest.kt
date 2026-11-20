@@ -16,9 +16,9 @@ class DriverShiftTest {
     private val f = DriverFixtures
     private class Source : ForegroundLocationSource {
         val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 10)
-        var listeners = 0; var maximum = 0
+        var listeners = 0; var maximum = 0; var starts = 0
         override fun events() = flow {
-            listeners++; maximum = maxOf(maximum, listeners)
+            listeners++; starts++; maximum = maxOf(maximum, listeners)
             try { emitAll(events) } finally { listeners-- }
         }
     }
@@ -160,6 +160,49 @@ class DriverShiftTest {
         h.api.failure = null; advanceTimeBy(10_001); runCurrent()
         assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status); assertEquals(1, h.uploads()); h.shift.stop()
     }
+    @Test fun credentialRefreshKeepsProviderWithinLeaseButBlocksUploadsUntilFreshReads() = runTest {
+        val h = harness(); h.start(); h.sample(); assertEquals(1, h.uploads())
+        val refresh = CompletableDeferred<Unit>(); val reads = CompletableDeferred<Unit>()
+        var rejectOnce = true
+        h.api.onRefresh = { refresh.await() }
+        h.api.onRequest = {
+            if (it.method == "GET" && it.path.endsWith("/me") && rejectOnce) {
+                rejectOnce = false; throw eu.taxido.mobile.core.network.AuthException(Failure.UNAUTHORIZED)
+            }
+            if (it.path.endsWith("/active-vehicle")) reads.await()
+        }
+        try {
+            advanceTimeBy(10_001); runCurrent()
+            assertEquals(SessionStatus.REFRESHING, h.repo.auth.state.value.status)
+            assertEquals(1, h.source.listeners); assertNull(h.shift.location.state.value.receipt)
+            h.sample(); assertEquals(1, h.uploads())
+            refresh.complete(Unit); runCurrent()
+            assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
+            h.sample(); assertEquals(1, h.uploads()); assertEquals(1, h.source.listeners)
+            reads.complete(Unit); runCurrent()
+            assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+            assertEquals(1, h.uploads()) // No queued sample from the unverified session.
+            h.sample(); assertEquals(2, h.uploads())
+            assertEquals(LocationStatus.CONFIRMED, h.shift.location.state.value.status)
+            assertEquals(1, h.source.starts); assertEquals(1, h.source.maximum)
+        } finally { refresh.complete(Unit); reads.complete(Unit); h.shift.stop() }
+    }
+    @Test fun stalledCredentialRefreshCannotKeepProviderBeyondExistingLease() = runTest {
+        val h = harness(); h.start()
+        val refresh = CompletableDeferred<Unit>(); var rejectOnce = true
+        h.api.onRefresh = { refresh.await() }
+        h.api.onRequest = {
+            if (it.path.endsWith("/me") && rejectOnce) {
+                rejectOnce = false; throw eu.taxido.mobile.core.network.AuthException(Failure.UNAUTHORIZED)
+            }
+        }
+        try {
+            advanceTimeBy(10_001); runCurrent(); assertEquals(1, h.source.listeners)
+            advanceTimeBy(5_001); runCurrent()
+            assertEquals(0, h.source.listeners); h.sample(); assertEquals(0, h.uploads())
+            assertNull(h.shift.location.state.value.receipt)
+        } finally { refresh.complete(Unit); runCurrent(); h.shift.stop() }
+    }
     @Test fun permissionRevokeCancelsInflightAndStopsService() = runTest {
         val h = harness(); h.start(); var cancelled = false
         h.api.onMutation = { try { awaitCancellation() } finally { cancelled = true } }
@@ -198,14 +241,22 @@ class DriverShiftTest {
         assertEquals(1, h.source.listeners); assertTrue(h.shift.location.state.value.consent); assertFalse(h.shift.activate())
         assertEquals(1, h.source.maximum); h.shift.stop()
     }
-    @Test fun upload401RefreshIsNotReplayedAnd403Stops() = runTest {
-        for (failure in listOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
-            val h = harness(); h.start(); h.api.mutateFailure = failure; h.sample(); runCurrent()
-            assertEquals(1, h.uploads()); assertEquals(0, h.source.listeners)
-            if (failure == Failure.FORBIDDEN) assertFalse(h.shift.state.value.active)
-            else { assertTrue(h.shift.state.value.active); h.sample(); assertEquals(1, h.uploads()) }
-            h.shift.stop()
-        }
+    @Test fun upload401RefreshDoesNotReplayAndRequiresFreshReadsBeforeNextFix() = runTest {
+        val h = harness(); h.start(); h.api.mutateFailure = Failure.UNAUTHORIZED; h.sample()
+        assertEquals(1, h.uploads()); assertEquals(1, h.source.listeners)
+        assertTrue(h.shift.state.value.active); assertNull(h.shift.location.state.value.receipt)
+        assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
+        h.api.mutateFailure = null
+        advanceTimeBy(5_001); runCurrent(); h.sample(); assertEquals(1, h.uploads())
+        advanceTimeBy(5_000); runCurrent(); assertEquals(1, h.uploads())
+        h.sample(); assertEquals(2, h.uploads()); assertEquals(LocationStatus.CONFIRMED, h.shift.location.state.value.status)
+        assertEquals(1, h.source.starts); assertEquals(1, h.source.maximum); h.shift.stop()
+    }
+    @Test fun upload403StillStopsServiceAndClearsConsent() = runTest {
+        val h = harness(); h.start(); h.api.mutateFailure = Failure.FORBIDDEN; h.sample(); runCurrent()
+        assertEquals(1, h.uploads()); assertEquals(0, h.source.listeners)
+        assertFalse(h.shift.state.value.active); assertFalse(h.shift.location.state.value.consent)
+        assertNull(h.shift.location.state.value.receipt)
     }
     @Test fun stopDoesNotSendOfflineMutationAndNextSampleCannotUpload() = runTest {
         val h = harness(); h.start(); h.sample(); h.shift.stop(); runCurrent(); h.sample()

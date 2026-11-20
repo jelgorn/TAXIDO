@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.offers.OfferStatus
 import eu.taxido.mobile.feature.offers.offerCategory
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -20,7 +21,7 @@ import java.util.UUID
 private val offerExpiry = DateTimeFormatter.ofPattern("d. M. HH:mm:ss").withZone(ZoneId.systemDefault())
 
 @Composable
-internal fun DriverOfferList(state: DriverState, now: Instant, back: () -> Unit,
+internal fun DriverOfferList(state: DriverState, now: Instant, elapsedNanos: Long, back: () -> Unit,
     refresh: () -> Unit, page: (Int) -> Unit, open: (UUID) -> Unit) {
     val result = state.offers
     val enabled = state.fresh && !state.busy && state.pending == null
@@ -38,13 +39,14 @@ internal fun DriverOfferList(state: DriverState, now: Instant, back: () -> Unit,
                 refresh, enabled = !state.busy && !state.refreshing)
         }
         items(result?.items.orEmpty(), key = { it.offerId }) { offer ->
+            val remaining = offer.remaining(now, elapsedNanos)
             val status = when (offer.effectiveStatus) {
                 OfferStatus.ACCEPTED -> "Prijatá"
                 OfferStatus.DECLINED -> "Odmietnutá"
                 OfferStatus.EXPIRED -> "Vypršala"
                 OfferStatus.REVOKED -> "Stiahnutá"
                 OfferStatus.OFFERED -> when {
-                    !offer.expiresAt.isAfter(now) -> "Čas na prijatie uplynul"
+                    remaining <= Duration.ZERO -> "Čas na prijatie uplynul"
                     !state.fresh -> "Dostupnosť neoverená"
                     offer.actionable -> "Dostupná"
                     else -> "Nedostupná"
@@ -54,7 +56,7 @@ internal fun DriverOfferList(state: DriverState, now: Instant, back: () -> Unit,
             DriverText(offerCategory(offer.vehicleCategory), 17, true)
             DriverText("$status · Platnosť do ${offerExpiry.format(offer.expiresAt)}", 14)
             DriverTextButton("Otvoriť ponuku", { open(offer.offerId) }, Modifier.testTag("offer-open-${offer.offerId}"),
-                enabled = enabled && offer.actionable && offer.expiresAt.isAfter(now))
+                enabled = enabled && offer.canRespond(now, elapsedNanos))
         }
         item {
             if (state.page > 0) DriverTextButton("Predchádzajúca strana", { page(state.page - 1) }, enabled = enabled)

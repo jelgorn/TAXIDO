@@ -10,6 +10,8 @@ import android.location.LocationManager
 import android.os.Looper
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
+import eu.taxido.mobile.BuildConfig
 import java.time.Instant
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -27,10 +29,15 @@ class AndroidLocationSource(private val context: Context, private val intervalMi
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                if (BuildConfig.DEBUG) Log.d("TaxidoLocation", "event=CALLBACK provider=${location.provider?.takeIf { it in setOf("gps", "network", "passive", "fused") } ?: "other"} fixNs=${location.elapsedRealtimeNanos} callbackNs=${SystemClock.elapsedRealtimeNanos()} observedAt=${Instant.ofEpochMilli(location.time)} accuracy=${if (location.hasAccuracy()) location.accuracy else -1f} mock=${location.isFromMockProvider}")
                 if (!permitted()) { trySend(LocationEvent.Status(LocationStatus.DENIED)); close(); return }
                 if (!location.hasAccuracy()) { trySend(LocationEvent.Status(LocationStatus.INVALID)); return }
+                val heading = location.bearing.toDouble().takeIf {
+                    location.hasBearing() && location.hasBearingAccuracy() && location.bearingAccuracyDegrees <= 25f &&
+                        location.hasSpeed() && location.speed >= 2f && it.isFinite() && it in 0.0..360.0
+                }
                 trySend(LocationEvent.Sample(LocationSample(location.latitude, location.longitude, location.accuracy.toDouble(),
-                    Instant.ofEpochMilli(location.time), location.elapsedRealtimeNanos)))
+                    Instant.ofEpochMilli(location.time), location.elapsedRealtimeNanos, heading)))
             }
             override fun onProviderDisabled(provider: String) {
                 if (!manager.isProviderEnabled(LocationManager.GPS_PROVIDER) && !manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
@@ -59,11 +66,15 @@ class AndroidLocationSource(private val context: Context, private val intervalMi
                 else {
                     // Register even when disabled so a provider enabled in Settings can recover in-place.
                     providers.forEach { manager.requestLocationUpdates(it, intervalMillis, 0f, listener, Looper.getMainLooper()) }
+                    if (BuildConfig.DEBUG) Log.d("TaxidoLocation", "event=REGISTER atNs=${SystemClock.elapsedRealtimeNanos()} providers=${providers.joinToString(",")}")
                     if (providers.none { manager.isProviderEnabled(it) }) trySend(LocationEvent.Status(LocationStatus.DISABLED))
                 }
             }
         } catch (_: SecurityException) { trySend(LocationEvent.Status(LocationStatus.DENIED)); close() }
         catch (_: IllegalArgumentException) { trySend(LocationEvent.Status(LocationStatus.UNAVAILABLE)); close() }
-        awaitClose { manager.removeUpdates(listener); ops.stopWatchingMode(permissionWatcher) }
+        awaitClose {
+            manager.removeUpdates(listener); ops.stopWatchingMode(permissionWatcher)
+            if (BuildConfig.DEBUG) Log.d("TaxidoLocation", "event=UNREGISTER atNs=${SystemClock.elapsedRealtimeNanos()}")
+        }
     }
 }

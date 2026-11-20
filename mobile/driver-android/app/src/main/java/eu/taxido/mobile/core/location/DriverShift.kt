@@ -18,9 +18,10 @@ data class ShiftState(val status: ShiftStatus = ShiftStatus.STOPPED, val reason:
 class DriverShift(val repository: DriverRepository, source: ForegroundLocationSource, private val clock: LocationClock,
     private val commands: DriverCommands, private val scope: CoroutineScope,
     private val environment: () -> LocationStatus? = { null }, private val revalidationMillis: Long = 10_000,
-    private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex()) {
+    private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex(), mapPreviewEnabled: Boolean = false,
+    private val trace: ((String) -> Unit)? = null) {
     init { require(revalidationMillis in 5_000..10_000) }
-    val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline)
+    val location: DriverLocationOwner = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline, mapPreviewEnabled, trace, ::refreshRecoveryAllowed)
     private var continuousShift = false
     private var customerSharing = false
     private var currentBooking: ActiveBooking? = null
@@ -52,9 +53,15 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 if (session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
                         (session.status != SessionStatus.AUTHENTICATED || session.identity != repository.identity))) stop(ShiftStatus.SESSION_INVALID)
                 else if (session.status == SessionStatus.REFRESHING || session.revision != rideRevision) {
-                    verifiedUntil = 0
-                    if (purpose == TrackingPurpose.ACTIVE_RIDE) { ridePaused = true; location.pauseRide() }
-                    else location.configure(false, null, granted, approximate)
+                    trace?.invoke("event=SESSION_REVALIDATION atNs=${clock.elapsedNanos()} status=${session.status}")
+                    if (purpose == TrackingPurpose.ACTIVE_RIDE) {
+                        verifiedUntil = 0; ridePaused = true; location.pauseRide()
+                    } else {
+                        // Keep the provider warm only within the existing lease; uploads require fresh credentials and reads.
+                        location.pauseConfirmation()
+                        mutable.value = ShiftState(ShiftStatus.NETWORK, "Session sa overuje; odosielanie polohy je pozastavené.")
+                        configure()
+                    }
                 }
             } else if (requestedPurpose == TrackingPurpose.ACTIVE_RIDE && state.value.active) {
                 if (session.epoch != repository.epoch || (session.status != SessionStatus.REFRESHING &&
@@ -131,9 +138,14 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             location.configure(ready, verifiedDriver.takeIf { ready }, granted, approximate)
         } else location.configure(visible, uiDriver(), granted, approximate)
     }
+    private fun refreshRecoveryAllowed(): Boolean = continuousShift && state.value.active && purpose == TrackingPurpose.DISPATCH &&
+        serviceStarted && granted && !approximate && environment() == null && clock.elapsedNanos() < verifiedUntil
     // A Doze-delayed watchdog cannot authorize one more sample after its server lease expired.
     private fun uploadAllowed() = !closed && granted && !approximate && environment() == null && if (state.value.active)
-        serviceStarted && clock.elapsedNanos() < verifiedUntil else visible && uiDriver() != null
+        serviceStarted && clock.elapsedNanos() < verifiedUntil && repository.auth.state.value.let {
+            it.status == SessionStatus.AUTHENTICATED && it.epoch == repository.epoch &&
+                it.identity == repository.identity && it.revision == rideRevision
+        } else visible && uiDriver() != null
     fun consentUi(enabled: Boolean) {
         if (state.value.active) { if (!enabled) stop(); return }
         if (enabled && ui.active != null) return
@@ -265,6 +277,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                     delay(revalidationMillis); continue
                 }
                 try {
+                    trace?.invoke("event=PREFLIGHT_START atNs=${clock.elapsedNanos()}")
                     withTimeout(8_000) {
                         repository.auth.verifyIdentity(repository.epoch)
                         repository.checkSession()
@@ -279,6 +292,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                         }
                         repository.checkSession()
                         verifiedDriver = p.driverId; verifiedUntil = clock.elapsedNanos() + 15_000_000_000L
+                        trace?.invoke("event=PREFLIGHT_OK atNs=${clock.elapsedNanos()}")
                         rideRevision = repository.auth.state.value.revision
                         currentBooking = active
                         mutable.value = ShiftState(ShiftStatus.RUNNING,
@@ -299,8 +313,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                         failures = 0
                     }
                 } catch (_: TimeoutCancellationException) {
+                    trace?.invoke("event=PREFLIGHT_ERROR atNs=${clock.elapsedNanos()} reason=TIMEOUT")
                     failures++; unavailable()
                 } catch (error: AuthException) {
+                    trace?.invoke("event=PREFLIGHT_ERROR atNs=${clock.elapsedNanos()} reason=${error.failure}")
                     if (error.failure !in setOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) {
                         stop(ShiftStatus.SESSION_INVALID, "Server nepotvrdil oprávnenie služby."); return@launch
                     }

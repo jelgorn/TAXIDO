@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -71,10 +72,10 @@ def config_fields(text, packaged=False):
     return values
 
 
-def isolated_config(values, navigation_key=""):
+def isolated_config(values, navigation_key="", ride_tracking=False):
     expected = dict(DEBUG=True, APPLICATION_ID=APP, BUILD_TYPE='debug', API_BASE_URL=ORIGIN,
                     NAVIGATION_API_KEY=navigation_key, PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
-                    PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False)
+                    PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=ride_tracking)
     for field, value in expected.items():
         if type(values[field]) is not type(value) or values[field] != value:
             raise RuntimeError('Unsafe APK configuration field: ' + field)
@@ -213,14 +214,40 @@ def checked_pending(data):
     return data
 
 
+def validate_full_app_fixture(fixture):
+    validate_fixture(fixture)
+    if 'route' in fixture:
+        route = fixture['route']
+        if (fixture.get('simulationOnly') is not True or not isinstance(route, list) or len(route) != 2 or
+                any(not isinstance(p, dict) or set(p) != {'latitude', 'longitude'} or
+                    any(type(p[k]) not in (int, float) or not math.isfinite(p[k]) or not -limit <= p[k] <= limit
+                        for k, limit in (('latitude', 90), ('longitude', 180))) for p in route)):
+            raise RuntimeError('Approved simulated route must contain two finite WGS84 points')
+    identity = fixture.get('identity', {})
+    # FullRideTestEnvironment applies V41; the old fixture's hard-coded V40 is not database evidence.
+    if type(identity.get('migration')) is not int or identity['migration'] != 41:
+        raise RuntimeError('Full-app requires V41 database provenance; correct FullAppE2eFixture identity before running this gate')
+    if (fixture.get('backend') != 'http://127.0.0.1:18160' or fixture.get('control') != 'http://127.0.0.1:18161'
+            or fixture.get('controlledCard') != 'TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT'
+            or identity.get('driverId') != fixture['driverId']
+            or not isinstance(identity.get('springPid'), int) or identity['springPid'] <= 0
+            or not str(identity.get('database', '')).startswith('taxido_ad03_')):
+        raise RuntimeError('Explicit shared controlled CARD fixture required')
+
+
 def main(args):
     if not re.fullmatch(r'emulator-\d+', args.serial):
         raise RuntimeError('An isolated emulator is required')
     if args.fixture_file and not pathlib.Path(args.fixture_file).is_file():
         raise RuntimeError('Required fixture file is missing')
     full_demo = args.gate == 'demo01'
+    full_app = args.gate == 'fullapp'
     interactive = getattr(args, 'interactive', False)
     persistent_userdata = getattr(args, 'persistent_userdata', None)
+    if full_app and (not args.fixture_file or not getattr(args, 'demo_node', None) or not getattr(args, 'demo_web', None)
+                     or args.test_class or args.recover_lost_accept or interactive or persistent_userdata
+                     or os.environ.get('TAXIDO_FULL_APP_E2E') != 'confirm-isolated-controlled-card-only'):
+        raise RuntimeError('Start FULL-APP-E2E-01 through the isolated HTTPS launcher')
     if full_demo and (not args.fixture_file or not getattr(args, 'demo_node', None) or not getattr(args, 'demo_web', None)
                       or args.test_class or args.recover_lost_accept):
         raise RuntimeError('Start DEMO-01 through the shared HTTPS launcher')
@@ -312,7 +339,7 @@ def main(args):
         return ('package:' + package).encode() in rows
 
     def control(path):
-        origin = 'http://127.0.0.1:18161' if full_demo else 'http://127.0.0.1:18131'
+        origin = 'http://127.0.0.1:18161' if full_demo or full_app else 'http://127.0.0.1:18131'
         headers = {'X-Fixture-Key': fixture['controlKey']} if full_demo else {'Authorization': 'Bearer ' + fixture['controlKey']}
         request = urllib.request.Request(origin + path, method='POST', headers=headers)
         with urllib.request.urlopen(request, timeout=45) as response:
@@ -521,6 +548,10 @@ def main(args):
         phase = 'fixture-contract'
         fixture = json.loads(manifest.read_text(encoding='utf-8-sig'))
         validate_fixture(fixture, full_demo)
+        if full_app:
+            validate_full_app_fixture(fixture)
+            if manifest.resolve() != pathlib.Path(env['TAXIDO_NEXT_AUTH_READY']).resolve():
+                raise RuntimeError('Shared CARD manifest path mismatch')
         if full_demo:
             if (manifest.resolve() != pathlib.Path(env['TAXIDO_NEXT_AUTH_READY']).resolve()
                     or fixture.get('backend') != 'http://127.0.0.1:18160'
@@ -530,8 +561,8 @@ def main(args):
             shared_identity = control('/demo01/identity')
             if persistent_userdata and shared_identity['database'] != 'taxido_demo_local':
                 raise RuntimeError('Persistent userdata cannot use a disposable database')
-            if shared_identity['migration'] != 31:
-                raise RuntimeError('DEMO-01 requires Flyway V31')
+            if shared_identity['migration'] not in (31, 32, 33, 35):
+                raise RuntimeError('DEMO-01 requires a supported Flyway V31/V32/V33/V35 schema')
         else:
             control('/evidence')
         phase = 'install'
@@ -570,7 +601,7 @@ def main(args):
         for name in names:
             adb('shell', '-T', 'run-as', APP, 'sh', '-c', "'cat > no_backup/" + name + "'",
                 data=json.dumps(fixture).encode())
-        for port, host in ((18130, 18160), (18131, 18161)) if full_demo else ((18130, 18130), (18131, 18131)):
+        for port, host in ((18130, 18160), (18131, 18161)) if full_demo or full_app else ((18130, 18130), (18131, 18131)):
             if interactive and port == 18131:
                 continue
             adb('reverse', 'tcp:' + str(port), 'tcp:' + str(host))
@@ -578,15 +609,60 @@ def main(args):
         adb('logcat', '-c')
         def gps():
             try:
+                motion_started = None
+                motion_done = False
                 while not stop.is_set():
-                    adb('emu', 'geo', 'fix', *(['17.1', '48.1'] if full_demo else ['17.1235', '48.1235']), '0', '10')
+                    position = ['17.1', '48.1'] if full_demo else ['17.1235', '48.1235']
+                    fraction = 0
+                    shared = None
+                    if full_app and 'route' in fixture:
+                        shared = control('/fullapp/state')
+                        if shared['status'] == 'IN_PROGRESS':
+                            if motion_started is None: motion_started = time.monotonic()
+                            fraction = min(1, (time.monotonic() - motion_started) / 15)
+                        elif motion_done: fraction = 1
+                        pickup, dropoff = fixture['route']
+                        position = [str(pickup[k] + (dropoff[k] - pickup[k]) * fraction) for k in ('longitude', 'latitude')]
+                    adb('emu', 'geo', 'fix', *position, '0', '10')
+                    if shared and fraction == 1 and shared['phase'] == 'STARTED_SEEN' and not motion_done:
+                        control('/fullapp/simulated-motion'); motion_done = True
                     stop.wait(3)
             except Exception:
                 gps_errors.append(True)
         if args.gate != 'earn02':
             feed = threading.Thread(target=gps, daemon=True)
             feed.start()
-        if full_demo and interactive:
+        if full_app:
+            phase = 'shared-card-browser-and-apk'
+            with (manifest.parent / 'full-app-browser.log').open('wb') as log:
+                browser = subprocess.Popen([args.demo_node, 'node_modules/@playwright/test/cli.js', 'test',
+                    '--config', 'playwright.full-app.config.ts'], cwd=args.demo_web, env=env, stdout=log, stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            instrument('browser-card-lost-accept', 'eu.taxido.mobile.LiveDriverDeviceTest#fullAppBrowserBookingAcceptsWithResponseLoss',
+                       1, ('-e', 'fullAppE2e', 'yes'))
+            launch('Overiť pôvodný príkaz')
+            ciphertext = checked_pending(private('driver-command.v1'))
+            business_posts = control('/fullapp/state')['businessPosts']
+            previous = kill_process()
+            launch('Overiť pôvodný príkaz')
+            current = pids()
+            if (len(current) != 1 or current[0] == previous or private('driver-command.v1') != ciphertext
+                    or control('/fullapp/state')['businessPosts'] != business_posts):
+                raise RuntimeError('Shared CARD process/pending/no-replay invariant failed')
+            control('/recover')
+            instrument('browser-card-restored-lifecycle', 'eu.taxido.mobile.LiveDriverDeviceTest#fullAppRestoredProcessCompletesBrowserRide',
+                       1, ('-e', 'fullAppE2e', 'yes'))
+            browser_exit = browser.wait(timeout=75)
+            if browser_exit:
+                raise RuntimeError('Shared CARD browser failed; inspect protected browser log')
+            proof = json.loads((manifest.parent / 'full-app-browser-evidence.json').read_text(encoding='utf-8'))
+            server = control('/fullapp/verify')
+            if (proof.get('status') != 'PASS' or proof.get('identity') != fixture['identity'] or server['identity'] != fixture['identity']
+                    or proof.get('bookingId') != server['bookingId'] or server.get('status') != 'PASS' or server['businessPosts'] != 4):
+                raise RuntimeError('Browser/APK/database shared identity or single lifecycle failed')
+            results.append({'scenario': 'shared-controlled-card', 'status': 'PASS', 'browserExitCode': browser_exit,
+                            'oldPid': int(previous), 'newPid': int(current[0]), 'server': server, 'browser': proof})
+        elif full_demo and interactive:
             launch('Prihlásenie vodiča', allow_restored_session=bool(persistent_userdata))
             print('Local Customer Web: https://127.0.0.1:8443', flush=True)
             print('Synthetic accounts and password: ' + str(manifest), flush=True)
@@ -792,7 +868,7 @@ def main(args):
         phase = 'privacy-log-scan'
         logs = adb('logcat', '-d').decode('utf-8', errors='replace')
         if browser:
-            logs += (manifest.parent / 'demo01-browser.log').read_text(encoding='utf-8', errors='replace')
+            logs += (manifest.parent / ('full-app-browser.log' if full_app else 'demo01-browser.log')).read_text(encoding='utf-8', errors='replace')
         if any(fixture[k] in logs for k in ('password', 'controlKey')) or re.search(
                 r'"(?:accessToken|refreshToken|firebaseInstallationId)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|'
                 r'Synthetic I2[12]|\+4219000000(?:01|21|22)|(?<![\d.])(?:48\.123[45]|17\.123[45])\d*', logs):
@@ -884,7 +960,7 @@ def main(args):
             except Exception as error:
                 cleanup_errors.append('Private workspace cleanup failed: ' + type(error).__name__)
     result = {'status': 'FAIL' if errors or cleanup_errors else 'PASS',
-              'scope': 'TARGETED_DIAGNOSTIC' if args.test_class or args.recover_lost_accept else
+              'scope': 'FULL_APP_E2E_01' if full_app else 'TARGETED_DIAGNOSTIC' if args.test_class or args.recover_lost_accept else
                        'DRV02C_' + args.operation if args.gate == 'drv02c' else args.gate.upper(),
               'scenarios': results, 'apkSha256': hashes, 'installedApkSha256': installed,
               'installedApkPaths': installed_paths,
@@ -905,7 +981,7 @@ def main(args):
 
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22', 'earn02', 'demo01'))
+    parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22', 'earn02', 'demo01', 'fullapp'))
     parser.add_argument('--interactive', action='store_true')
     parser.add_argument('--google-navigation', action='store_true')
     parser.add_argument('--persistent-userdata')

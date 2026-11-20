@@ -39,6 +39,12 @@ class DriverShellUiDeviceTest {
         assertEquals(1,calls);compose.onNodeWithText("Ste offline").assertIsDisplayed()
         compose.runOnIdle {ui=ui.copy(enabled=false,feedback="connection")}
         compose.onNodeWithText("Prejsť online").assertIsNotEnabled();assertEquals(1,calls)
+        compose.runOnIdle {ui=DriverUiState(DriverPage.ONLINE,enabled=true,locationWarning="Hľadá sa poloha")}
+        compose.onNodeWithText("Hľadá sa poloha").assertIsDisplayed()
+        compose.onNodeWithText("Prejsť offline").assertIsEnabled().performClick();assertEquals(2,calls)
+        compose.runOnIdle {ui=ui.copy(locationWarning="GPS upload čaká na serverové overenie.")}
+        compose.onNodeWithText("Hľadá sa poloha").assertDoesNotExist()
+        compose.onNodeWithText("GPS upload čaká na serverové overenie.").assertIsDisplayed()
     }
     @Test fun gpsConsentDialogBackNeverStartsAndConfirmationIsExplicit() {
         var show by mutableStateOf(true);var starts=0

@@ -22,7 +22,8 @@ fun DriverState.shouldOpenActiveRide(destination: DriverDestination): Boolean =
     active != null && !busy && pending == null && destination != DriverDestination.ACTIVE_RIDE
 
 /** Only maps verified domain data to source-shaped slots; no synthetic production values. */
-fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identity, now: Instant, bookingId: UUID? = null): DriverUiState {
+fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identity, now: Instant, bookingId: UUID? = null,
+    elapsedNanos: Long = System.nanoTime()): DriverUiState {
     val verifiedRide = ride?.takeIf { hasVerifiedRide() }
     val phase = when {
         profile == null && fresh -> DriverPage.PROFILE
@@ -39,6 +40,8 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         else -> DriverPage.OFFLINE
     }
     val offer = detail?.takeIf { phase == DriverPage.OFFER && it.offerId == selectedId && fresh }
+    val remaining = offer?.remaining(now, elapsedNanos) ?: Duration.ZERO
+    val expired = offer?.effectiveStatus == OfferStatus.EXPIRED || offer?.actionable == true && remaining <= Duration.ZERO
     fun stop(kind: String): String = verifiedRide?.stops?.firstOrNull { it.kind == kind }?.let { "${it.latitude}°, ${it.longitude}°" }
         ?: offer?.routePreview?.firstOrNull { it.kind == kind }?.let { "${it.latitude}°, ${it.longitude}°" } ?: "—"
     fun car(v: VehicleView) = DriverVehicleUi("${v.brand} ${v.model}", v.registrationNumber, offerCategory(v.category), v.approvalStatus == Approval.APPROVED)
@@ -48,15 +51,16 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         pickup = stop("PICKUP"), destination = stop("DROPOFF"), customer = visibleRideContact()?.name,
         viaStops = verifiedRide?.stops?.filter { it.kind == "VIA" }?.map { "${it.latitude}°, ${it.longitude}°" }.orEmpty(),
         category = offer?.vehicleCategory?.let(::offerCategory) ?: vehicle?.category?.let(::offerCategory) ?: "—",
-        seconds = offer?.let { Duration.between(now, it.expiresAt).seconds.coerceAtLeast(0) } ?: 0,
+        seconds = if (offer?.actionable == true && remaining > Duration.ZERO) remaining.seconds + if (remaining.nano > 0) 1 else 0 else 0,
         lifetime = offer?.let { Duration.between(it.createdAt, it.expiresAt).seconds.coerceAtLeast(1) } ?: 15,
         busy = if(busy || pending != null) "Overujeme stav jazdy…" else "",
-        enabled = when(phase) { DriverPage.OFFER -> canDecideOffer(); DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE -> canPrepareRide(); DriverPage.COMPLETED -> pending == null && !busy; else -> canChangePresence() },
-        feedback = when { pending != null -> "pending"; failure == Failure.NETWORK || contactFailure == Failure.NETWORK -> "connection"; failure != null || contactFailure != null -> "server"; !fresh -> "Overujeme stav jazdy…"; else -> "" },
-        feedbackMessage = if(pending!=null) null else (failure ?: contactFailure)?.takeUnless { it in setOf(Failure.NETWORK,Failure.UNAVAILABLE) }?.let(::driverFailure),
+        enabled = when(phase) { DriverPage.OFFER -> canDecideOffer() && remaining > Duration.ZERO; DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE -> canPrepareRide(); DriverPage.COMPLETED -> pending == null && !busy; else -> canChangePresence() },
+        feedback = when { pending != null -> "pending"; expired -> "expired"; failure == Failure.NETWORK || contactFailure == Failure.NETWORK -> "connection"; failure != null || contactFailure != null -> "server"; !fresh -> "Overujeme stav jazdy…"; else -> "" },
+        feedbackMessage = if(pending!=null) null else if(expired) "Čas na prijatie ponuky uplynul."
+            else (failure ?: contactFailure)?.takeUnless { it in setOf(Failure.NETWORK,Failure.UNAVAILABLE) }?.let(::driverFailure),
         inlineError = when { profile?.approvalStatus == Approval.SUSPENDED -> "Účet je pozastavený."; profile?.approvalStatus == Approval.REJECTED -> "Účet nie je schválený."; profile?.approvalStatus == Approval.PENDING -> "Účet zatiaľ nie je schválený."; profile != null && !vehicleReady() -> "Požiadajte správcu o priradenie schváleného vozidla."; else -> "" },
         completedAt = completion?.completedAt?.let { DateTimeFormatter.ofPattern("H:mm").withZone(ZoneId.systemDefault()).format(it) } ?: "—",
-        confirmation = when { decision != null -> if(decision.operation == DriverOperation.ACCEPT) "Prijať jazdu?" else "Odmietnuť ponuku?";
+        confirmation = when { decision != null && !expired -> if(decision.operation == DriverOperation.ACCEPT) "Prijať jazdu?" else "Odmietnuť ponuku?";
             rideDecision != null -> when(rideDecision.operation) { DriverOperation.COMPLETE -> "Dokončiť jazdu?"; DriverOperation.START -> "Začať jazdu?"; else -> "Som na mieste?" }; else -> null },
         vehicleLocked = profile?.online == true || active != null)
 }

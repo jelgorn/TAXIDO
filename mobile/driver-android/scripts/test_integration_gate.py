@@ -5,10 +5,38 @@ import subprocess
 import sys
 import tempfile
 
-from run_integration_gate import checked_result, validate_fixture
+from run_integration_gate import checked_result, validate_fixture, validate_full_app_fixture
 
 
 class IntegrationGateTest(unittest.TestCase):
+    def test_full_app_rejects_stale_or_unverified_database_migration_identity(self):
+        fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
+                       driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
+                       control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
+                       identity=dict(migration=41, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+        validate_full_app_fixture(fixture)
+        for migration in (40, 42, None, '41', 41.0, True):
+            with self.subTest(migration=migration), self.assertRaises(RuntimeError):
+                validate_full_app_fixture(dict(fixture, identity=dict(fixture['identity'], migration=migration)))
+
+    def test_full_app_requires_a_shared_v41_controlled_provider_and_driver_identity(self):
+        fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
+                       driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
+                       control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
+                       identity=dict(migration=41, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+        validate_full_app_fixture(fixture)
+        route = [dict(latitude=49.074748, longitude=19.308005), dict(latitude=49.073861, longitude=19.307856)]
+        validate_full_app_fixture(dict(fixture, route=route, simulationOnly=True))
+        for points, simulated in ((route, False), (route[:1], True),
+                                  ([dict(latitude=float('nan'), longitude=19), route[1]], True),
+                                  ([dict(latitude=91, longitude=19), route[1]], True),
+                                  ([dict(latitude=True, longitude=19), route[1]], True)):
+            with self.subTest(points=points, simulated=simulated), self.assertRaises(RuntimeError):
+                validate_full_app_fixture(dict(fixture, route=points, simulationOnly=simulated))
+        for key, value in (('backend', 'https://live.invalid'), ('controlledCard', 'GOPAY'), ('identity', {})):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                validate_full_app_fixture(dict(fixture, **{key: value}))
+
     def test_google_key_requires_the_explicit_expected_key_and_preserves_default_rejection(self):
         values = dict(CONFIG, NAVIGATION_API_KEY='synthetic-navigation-key-no-access')
         gate.isolated_config(values, 'synthetic-navigation-key-no-access')

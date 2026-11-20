@@ -207,28 +207,35 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         }
     }
 
-    /** Used on foreground return and explicitly by Home; roles always come from a fresh /me. */
-    suspend fun revalidate() {
-        val original = synchronized(guard) { active } ?: return
-        try {
+    /** Reports fresh /me verification separately from retaining credentials during a transient outage. */
+    suspend fun revalidate(): Boolean {
+        val original = synchronized(guard) { active } ?: return false
+        return try {
             val identity = try { http { api.me(original.tokens.access, original.epoch) } }
             catch (error: AuthException) {
                 if (error.failure != Failure.NETWORK) throw error
                 // A resumed connection can have been closed by Doze. Retry this safe read once;
                 // never rotate/replay credentials or revive an owner changed during the first attempt.
-                if (!synchronized(guard) { epoch == original.epoch && active?.revision == original.revision }) return
+                if (!synchronized(guard) { epoch == original.epoch && active?.revision == original.revision }) return false
                 http { api.me(original.tokens.access, original.epoch) }
             }
+            var verified = false
             update(original.epoch) {
                 if (active?.revision != original.revision) return@update
                 if (original.identity != identity) { epoch++; api.cancelBefore(epoch) }
                 active = Active(original.tokens, identity, epoch, ++revision)
                 mutable.value = SessionState(SessionStatus.AUTHENTICATED, identity, epoch, revision = credentialRevision)
+                verified = true
             }
+            verified
         } catch (error: AuthException) {
             if (error.failure == Failure.UNAUTHORIZED) {
-                try { recover(original) } catch (_: Exception) { /* Recovery published the failure. */ }
-            } else expire(original.epoch, error.failure)
+                try { recover(original); true } catch (_: Exception) { false }
+            } else {
+                if (error.failure !in setOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) expire(original.epoch, error.failure)
+                false
+            }
+            // A failed safe read does not revoke credentials. Feature reads and the GPS lease still require server verification.
         }
     }
 
