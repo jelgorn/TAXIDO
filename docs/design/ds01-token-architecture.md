@@ -1,5 +1,64 @@
 # DS-01-A — kanonická tokenová architektúra
 
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Design System maintainer; Customer Android maintainer |
+| scope | Aktuálny rozsah DS-01 nástrojov; pôvodný trojplatformový pilot nižšie je historický |
+| sources | [Generátor](generate_ds01.py), [audit](audit_ds01.py), [regresie](test_ds01.py), [referencia](design-tokens.reference.json), [mapovanie](design-tokens.implementation.json) |
+| checked_at | 2026-11-20 |
+| checked_ref | a2ae5bedab202ef796ad073d95ada4e3cacdb981 na dev + zachovaný WIP vrátane CLEANUP-01 a CLEANUP-02; nejde o nový aplikačný, vizuálny ani release PASS |
+
+## Aktuálny rozsah — CLEANUP-02
+
+DS-01 už nie je spoločný generátor aktuálneho vzhľadu troch produktov. Historické
+referenčné palety, blueprint a font provenance zostávajú nemenné. Dnešní vlastníci:
+
+| Oblasť | Aktívny vlastník | Čo overujú DS-01 nástroje |
+|---|---|---|
+| Customer farby, spacing a radius | [TaxidoTokens.kt](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoTokens.kt), generovaný z pôvodnej referencie a implementation mapovania | Presná bajtová zhoda generovania; kontrast reálnych Kotlin paliet a aliasov |
+| Customer typografia a light/dark | [TaxidoType.kt](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoType.kt) a ručne udržiavaný [TaxidoDesignTheme.kt](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoDesignTheme.kt) | Generovaná typografia, 58 pôvodných kontrastových párov oboch paliet; nie úplné obrazovky alebo MaterialTheme wrapper |
+| Driver farby, typografia a rozmery | [DriverComponents.kt / DriverStyle](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/ui/DriverComponents.kt) a [TaxidoTheme.kt](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/ui/TaxidoTheme.kt) | Žiadne generovanie Driver témy; súčasná natívna téma používa darkColorScheme, nie DS-01 light/dark mapping |
+| Next.js CSS premenné, typography, spacing/radius a témy | Importná kaskáda v [layout.tsx](../../web/src/app/layout.tsx), [globals.css](../../web/src/app/globals.css), [Taxido.css](../../web/src/styles/Taxido.css) a ďalších importovaných CSS | Žiadne generovanie ani kontrastná certifikácia aktuálneho webu. Globálne :root/.dark premenné a .tax/.tx štýly nie sú pôvodný .tx-theme namespace |
+| Font provenance | [Pôvodný manifest](ds01-evidence/font-provenance.json) pre Android Lato Regular/Bold a OFL; dnešné webové fontové assety v [assets.json](../../web/docs/assets.json) a Taxido.css | Naďalej SHA-256 všetkých šiestich Android font/license kópií a Slovak/EUR cmap pokrytie Regular/Bold. Driver Black ani dnešné webové fonty tento historický manifest necertifikuje |
+
+Generátor vlastní iba dva Customer výstupy `TaxidoTokens.kt` a `TaxidoType.kt`.
+Neobnovuje odstránené webové ani Driver DS-01 adresáre. `--check` porovnáva presné
+bajty a pri chýbajúcom alebo odlišnom výstupe zlyhá bez zápisu. Režim bez `--check`
+generuje iba tieto dva súbory; zhodné súbory znovu nezapisuje. V pracovnom strome
+ho použiť iba pri osobitne schválenej zmene Customer tokenov, ktorá môže meniť UI.
+
+Audit číta skutočný Customer Kotlin mapping, nie chýbajúci webový CSS ani druhú
+ručnú paletu. Zachováva SHA-256 blueprintu/referencie, presnú integritu generovaných
+výstupov, pôvodné prahy 4,5:1/3:1, osem posúdení referenčného dekoratívneho borderu
+a fontové kontroly vyššie. Tri odstránené `web/public/fonts/lato/` cesty sú explicitne
+uvedené v `retiredWebFontPaths`; nejde o overenie dnešných webových fontov.
+Neočakávané obnovenie týchto ciest zlyhá s požiadavkou na review vlastníctva.
+
+### Súčasné príkazy
+
+Z koreňa repozitára, bez siete, providerov, SDK procesov alebo screenshotov:
+
+```powershell
+python -B docs/design/generate_ds01.py --check
+python -B docs/design/audit_ds01.py
+python -B -m unittest discover -s docs/design -p test_ds01.py
+```
+
+Regresie generujú iba v jednorazovej kópii mimo repozitára; overujú opakovateľnosť,
+read-only check a odmietnutie driftu, porušenej referencie/fontu či nízkeho kontrastu.
+`audit_ds01.py --write` je vyradený a zlyhá: pôvodný
+[contrast-results.json](ds01-evidence/contrast-results.json) sa nesmie prepísať novým rozsahom.
+Historické výsledky a snímky zostávajú zachované. PASS týchto nástrojov nie je
+PASS dnešného webového/Driver kontrastu, fyzickej accessibility ani vizuálny súhlas.
+
+## Historický DS-01-A baseline
+
+Nasledujúci pôvodný opis vrátane webových ciest, trojplatformového rozsahu,
+reprodukcie a vtedajších gates platí pre checkpoint z 29. 10. 2026.
+Aktuálne použitie nástrojov určuje výhradne sekcia CLEANUP-02 vyššie.
+
 29. 10. 2026. Izolovaný komponentový pilot; existujúce obrazovky zostávajú
 testovacími prototypmi s rozhodnutím FULL_UI_REBUILD.
 

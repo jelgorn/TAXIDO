@@ -1,4 +1,4 @@
-"""Read actual generated mappings, reference integrity, font coverage and all pilot pairs."""
+"""Audit Customer DS-01 mappings/contrast and Android font provenance; not current Web/Driver UI."""
 import argparse
 import hashlib
 import json
@@ -68,25 +68,38 @@ def audit():
     generated = platform_files()
     for path, expected in generated.items():
         assert (ROOT / path).read_bytes() == expected.encode("utf-8"), f"Mapping drift: {path}"
-    provenance = json.loads((ROOT / "docs/design/ds01-evidence/font-provenance.json").read_text())
+    provenance = json.loads((ROOT / "docs/design/ds01-evidence/font-provenance.json").read_text(encoding="utf-8"))
+    retired_web_fonts = {
+        "web/public/fonts/lato/Lato-Regular.ttf",
+        "web/public/fonts/lato/Lato-Bold.ttf",
+        "web/public/fonts/lato/OFL.txt",
+    }
+    retired_fonts = []
     glyphs = "ÁÄČĎÉÍĹĽŇÓÔŔŠŤÚÝŽáäčďéíĺľňóôŕšťúýž€0123456789"
     for item in provenance["files"]:
         for path in item["paths"]:
+            if path in retired_web_fonts:
+                assert not (ROOT / path).exists(), f"Retired web font path restored; review ownership: {path}"
+                retired_fonts.append(path)
+                continue
             raw = (ROOT / path).read_bytes()
             assert hashlib.sha256(raw).hexdigest() == item["sha256"], f"Font/license drift: {path}"
             if path.endswith(".ttf"):
                 assert all(font_has_glyph(raw, ord(char)) for char in glyphs), f"Missing Slovak/EUR glyph: {path}"
-    reference = json.loads((ROOT / "docs/design/design-tokens.reference.json").read_text())
-    spec = json.loads((ROOT / "docs/design/design-tokens.implementation.json").read_text())
-    # Read CSS primitive values rather than calculating against a second hand-written palette.
-    css = (ROOT / "web/src/shared/ui/design-system/tokens.css").read_text()
+    assert set(retired_fonts) == retired_web_fonts, "Retired web font provenance changed"
+    reference = json.loads((ROOT / "docs/design/design-tokens.reference.json").read_text(encoding="utf-8"))
+    spec = json.loads((ROOT / "docs/design/design-tokens.implementation.json").read_text(encoding="utf-8"))
+    # Measure the actual Customer palette/aliases, not the retired web CSS or a second palette.
+    tokens = (ROOT / "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoTokens.kt").read_text(encoding="utf-8")
     measured, reference_failures = [], []
     for mode in ("light", "dark"):
-        block = re.search(r'data-tx-theme="' + mode + r'"\] \{(.*?)\n\}', css, re.S)[1]
-        primitives = dict(re.findall(r"--tx-primitive-([a-z-]+): (#[A-Fa-f0-9]{6});", block))
-        def name(key):
-            return re.sub(r"([A-Z])", lambda m: "-" + m[1].lower(), key)
-        colors = {key: primitives[name(value)] for key, value in spec["semantic"].items()}
+        title = mode.title()
+        block = re.search(r'object ' + title + r' \{(.*?)\n    \}', tokens, re.S)[1]
+        primitives = dict(re.findall(r'val (\w+) = Color\(0xFF([A-Fa-f0-9]{6})\)', block))
+        aliases = re.search(r'internal val ' + title + r'TaxidoColors = TaxidoColors\((.*?)\n\)', tokens, re.S)[1]
+        roles = dict(re.findall(r'(\w+) = TaxidoPalette\.' + title + r'\.(\w+),', aliases))
+        assert roles.keys() == spec["semantic"].keys(), f"Missing Customer semantic roles: {mode}"
+        colors = {key: "#" + primitives[value] for key, value in roles.items()}
         pairs = []
         for host in ("background", "surface", "surfaceAlt", "selected"):
             pairs += [(text, host, 4.5) for text in ("foreground", "mutedForeground", "primary")]
@@ -109,18 +122,19 @@ def audit():
             reference_failures.append({"theme": mode, "pair": "line/" + host, "ratio": round(value, 4),
                                        "interactiveThreshold": 3, "interactiveUse": "REJECTED" if value < 3 else "PASS",
                                        "resolution": "line remains decorative; interactive border aliases muted"})
-    return {"status": "PASS_FOR_PILOT_PAIRS_ONLY", "referenceHashes": references,
+    return {"status": "PASS_FOR_CUSTOMER_PILOT_PAIRS_ONLY", "referenceHashes": references,
             "platformMappingFiles": list(generated), "fontGlyphCoverage": glyphs,
+            "retiredWebFontPaths": retired_fonts,
             "measuredPairs": measured, "referenceBorderAssessment": reference_failures,
-            "scope": "No whole-screen, map overlay, physical TalkBack or live-provider certification."}
+            "scope": "Customer DS-01 mapping/contrast and both Android font copies only. Web/Driver token generation is retired; no current Web/Driver contrast, whole-screen, map overlay, physical TalkBack or live-provider certification."}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    result = audit()
     if args.write:
-        (ROOT / "docs/design/ds01-evidence/contrast-results.json").write_text(
-            json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    print(f"DS-01: reference integrity, 3-platform mapping, Slovak fonts and {len(result['measuredPairs'])} contrast pairs PASS")
+        parser.error("Historical contrast-results.json is immutable; run without --write for a read-only audit.")
+    result = audit()
+    print(f"DS-01: reference integrity, Customer mapping, Android Slovak fonts and {len(result['measuredPairs'])} Customer contrast pairs PASS")
+    print("Retired DS-01 Web outputs/fonts excluded explicitly; current Web/Driver UI contrast is not certified.")
