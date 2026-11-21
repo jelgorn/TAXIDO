@@ -7,12 +7,772 @@
 | owner | Maintainer repozitára; výsledky potvrdzuje vlastník príslušného gate |
 | scope | Baseline, rozpracovaná práca, register overení a readiness hranice |
 | sources | [Backend CI](../.github/workflows/backend-ci.yml), [Frontend CI](../.github/workflows/frontend-ci.yml), [runtime config](../backend/src/main/resources/application.yaml), [governance](GOVERNANCE.md) |
-| checked_at | 2026-11-07 |
-| checked_ref | 1e1e64ed5bcf5fdd4039770bedb703801e4fb52a + WIP DRV-LOCATION-UX-01; historické overenia zachovávajú vlastnú revíziu |
+| checked_at | 2026-11-21 |
+| checked_scope | CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
+| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola, bez nového aplikačného/live behu. Historické sekcie zachovávajú vlastnú revíziu. |
+
+<a id="cleanup-15"></a>
+## CLEANUP-01 až 15 — aktuálny lokálny checkpoint (2026-11-21)
+
+**P1–P5 a oprava Full-App E2E sú lokálne commitnuté na `dev`; zostáva iba 30-súborový P6 dokumentačný WIP.**
+Kontrolovaný HEAD je `8a6a3cd8bcb59d34c8daef37125be57b137a530a`. CLEANUP-15 vykonal statické
+porovnanie zdrojov, Git histórie, zachovanej provenance a kontrolu dokumentácie v exporte HEAD + P6.
+Nespustil nové aplikačné, DB, provider ani device testy; nejde o globálny PASS alebo release GO.
+Staršie výsledky, FAIL, dátumy a ich pôvodné dirty identity nižšie zostávajú historické.
+Pôvodný RIDE-DETAIL commit blocker z 19. novembra bol neskôr uzavretý kompletnou platformovou
+dependency closure v `a2ae5bedab202ef796ad073d95ada4e3cacdb981`; historický zlyhaný izolovaný kandidát
+sa spätne neoznačuje za PASS.
+
+Lokálne Git objekty potvrdzujú checkpointové commity a ich rozsah. Historické hosted merge refs
+`e4fbdaec1083225fcf11dd4450aa7084d2c66b2e` a `c32c1da0a78bd2a347291620de3190d71e7c9e45`
+nie sú v dostupných lokálnych refs; ich existujúce CI URL/výsledky sa v CLEANUP-15 online znovu
+neoverovali (EXTERNAL_NOT_VERIFIED). Nie sú dôkazom dnešného HEAD.
+
+| Checkpoint | Skutočný lokálny commit | Rozsah |
+|---|---|---|
+| P1 | `a8fb6fc76894073cc218db9ad0c5a8d23fc1dd05` | Iba Python bytecode ignore pravidlá |
+| P2 | `2da56167228e61aafe022ea556b29c718dc44e48` | DS-01 generator/audit/regresie a vlastnícky dokument; aktívne Customer mappings, bez zmeny UI |
+| P3 | `6913f663bf1386a4e1fe73f3b46e6b501a2e0f78` | 18 Customer Android CARD/recovery súborov |
+| P4 | `018cacfd5deffba4a50f53b37d5cc58e5496201a` | 40 Driver/runner ciest, natívny UI a location-session recovery |
+| Full-App | `5e3b3d521a310dbbb548528ebae1f7e63f3583bb` | Dve backendové provenance testovacie opravy a CARD-only browser test |
+| P5 | `8a6a3cd8bcb59d34c8daef37125be57b137a530a` | 39 guarded staging nástrojov vrátane neoperatívneho quote placeholdera |
+
+### Predchádzajúce overenia a presná source identity
+
+Každý riadok je samostatný predchádzajúci lokálny beh, **nie súčet jednej suite**. Zachované
+manifesty a výsledkové súbory sú lokálne historické dôkazy mimo Git checkoutu; ich dostupnosť bola
+pri CLEANUP-15 overená. Identita určuje pôvodný scope, delivery commit sám nie je nový testovací beh.
+Definícia uvedených manifestov: SHA-256 `json.dumps({relative_POSIX_path: SHA256(raw_bytes)}, sort_keys=True)`
+s pôvodnými Python defaults, UTF-8; Git LF normalizácia pri doručení je oddelene vyhodnotená.
+
+| Beh | Identita testovaných zdrojov | Doložený výsledok a hranica |
+|---|---|---|
+| CLEANUP-05 / P3 | `28c002adf696592f0f82e7fbbc91dd9a3985e496411fffcd8cb2ab6e5dc4fbac`, 131 Customer vstupov | JVM 190/190; debug, unsigned release a test APK PASS; offline emulator instrumentation 2/2; lintDebug PASS s jedným existujúcim warning. Commit P3 má rovnakých 131 zdrojov po iba LF normalizácii 12 textových súborov. Nie physical/live/release gate. |
+| CLEANUP-07 / P4 | `acd4c38012e53d0d95f1bda754d9e9b65daa34b500773db918c4bed010c7dfa2`, 3346 vstupov exportu; canonical delivery `a17f884d4986b01bc7ec52c58d650765f3cbdfbb6d645c1b1b54b3877de9a923` | Driver JVM 301/301; UI 57/57, font200 2 a landscape-font200 1; i21 14, i22 15 a md01 8 PASS v izolovaných V41 fixtures. Nový browser Full-App bol vtedy BLOCKED starou V40 identitou; to neopravuje spätne tento výsledok. 227 Driver canonical zdrojov je zhodných s aktuálnym HEAD. |
+| CLEANUP-10 / Full-App | `2c70909f24e5464a3afdfa7792b4fd1cf4b4661ff07fbd33380009c9ff6fdb8e`, 3347 vstupov HEAD + tri testovacie opravy | Next build/TypeScript PASS, checkout Playwright 24/24, provenance 10/10, Driver runner 37/37, finálny browser 1/1 a Android fázy 2/2, launcher exit 0/cleanup PASS. Predchádzajúci pokus zlyhal na chýbajúcom SANDBOX prefixe v assertion; nadväzujúce čakanie na históriu bolo následkom. Presné aplikačné source scopes zostali zachované; P5 zmenil iba tooling. |
+| CLEANUP-14 / P5 | `f2c3be53752aa4d14c56dae5b423c90346bcbbacbcc00ba4b8cac22a926625ca`, 3383 vstupov Git canonical exportu | Python syntax 10, PowerShell parser 21; Python offline 34/34, loopback Nginx 3/3, šesť bezpečných PowerShell skriptov, archive blok 5/5 a secrets/startup/port 7/7 PASS; renderované Nginx šablóny a client-only Compose config PASS. Commit archive má presne túto identitu. Rizikové C režimy ani DB/provider operácie sa nespúšťali. |
+
+Full-App používa skutočný Customer web, Spring/PostGIS V1–V41, lokálny OSRM a Driver APK na emulátore;
+nejde o Customer Android device journey. Overil jeden intent/Booking, CASH rejection, explicitný replay,
+SYSTEM dispatch, ACCEPT so stratou odpovede po commite, nový proces, ARRIVE → START → COMPLETE a históriu/detail.
+Finančný výsledok zostáva **kontrolovaný AUTHORIZED, jedna CAPTURE READY/queued, bez vykonania capture/void/refund**.
+V41 validácia prebehla proti skutočnej disposable DB; finálny browser/server/startup mali rovnakú identitu.
+Surový SQL dump finálneho CLEANUP-10 behu nebol uložený; oddelený dump prvého pokusu sa zaň nevydáva.
+
+`web/playwright.full-app.config.ts` obsahuje **`ignoreHTTPSErrors: true`** pre lokálny fixture.
+Nejde o browser PKI PASS. Oddelená host kontrola s testovacou CA vrátila HTTP 200, bez CA exit 60.
+Screenshot/video/trace boli OFF. APK snapshot a installed hashes boli v runneri overené.
+
+**Otvorené:** nová live GoPay/Google/FCM verifikácia, aktuálny V41 platobný runtime proti externému
+providerovi, verejný ingress/produkčná PKI, fyzický full-app/device/OEM gate, produkčný CAPTURE a release.
+Historické schválené Sandbox A authorization/cancel/void sa tým nerušia ani nerozširujú na B/capture alebo produkciu.
+Vizuálne schválenie existuje iba pre výslovne označené historické obrazovky/revízie; nevzniká nový globálny súhlas.
+
+### Dostupnosť pôvodnej lokálnej evidencie
+
+CLEANUP-15 znovu potvrdil **66 neprenositeľných výskytov: 58 v STATUS a 8 v GoPay runbooku**.
+Všetky sú trieda B: cieľ existuje v lokálnom ignored build/cache prostredí, ale v dostupných Git refs
+nebol verzovaný. Nižšie sú preto zachované ako kódové identifikačné cesty s označením dostupnosti,
+nie ako funkčné Markdown odkazy. Ich obsah sa nekopíruje do Git a staré výsledky sa nemenia.
 
 Toto je datovaný stav kontroly, nie živý monitoring. Funkčný rozsah a zdrojové cesty vlastní
 [FEATURE_MATRIX](FEATURE_MATRIX.md), autoritu tém [index](README.md).
 **Neexistuje tu globálny PASS pre aktuálny pracovný strom ani schválenie release.**
+
+
+
+<a id="ride-detail-finalization"></a>
+## RIDE-DETAIL FINALIZATION — schválený vývojový dizajn (2026-11-19)
+
+**RIDE-DETAIL-01 až 03 sú implementované v tomto TAXIDO1.0 pracovnom strome na `dev`.
+Moje jazdy a Detail jazdy: APPROVED pre aktuálnu vývojovú verziu na základe výslovného
+súhlasu používateľa v tejto úlohe. Drobné UX úpravy odložené; ďalší redizajn sa nerobil.
+Commit BLOCKED pre neoddelené závislosti od staršieho WIP. Produkt/release zostáva PARTIAL.**
+
+Testovaný checkout `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP; PR head/base N/A.
+Žltý pás bol DOM injekcia troch screenshotových testov, nie zákaznícky aplikačný komponent.
+Odstránené iba vkladanie pásu v `ride-detail-parity`, `ride-detail-hardening` a `handoff`;
+žiadny CSS hiding ani zmena aplikačnej funkčnosti. Syntetický pôvod je v testových anotáciách,
+JSON prílohách snímok a v externom reporte. Historické snímky/reporty zostali nezmenené.
+`layout.tsx` a `TaxidoFrame.tsx` sú byte-for-byte nezmenené; podmienené upozornenie
+„Demo režim – bez skutočných platieb“ a environment/security ochrany zostali zachované.
+
+| Finálna kontrola | Výsledok a presný rozsah |
+|---|---|
+| TypeScript / ESLint / production build | PASS, Node 24.22.3 / Next 16.4.6; backend režim, loopback origin. |
+| Web unit | 217/217 PASS, 0 failures/skips. |
+| Kompletné browser kontrakty | 234/234 PASS, 0 skipped/unexpected/flaky, worker 1, retries 0; začiatok 2026-11-19 20:26:23.398 UTC, 258.922 s. |
+| Layout a snímky | 320/375/390/768/1280/1440 px PASS; zachované overflow, touch-target, axe a rating assertions. Snímky pri 390/1440 bez vizuálneho pásu; 66 fixture anotácií a 34 JSON príloh ku captures. |
+| Backend / DB / dispatch / GoPay / Android | Bez zmeny v tejto finalizácii. Backend identity `865a954a1c55521797ad5d11b3c18011f04981273524a6c2f7fb8ebcf83c087e` (453 vstupov), zhodná s plným RIDE-DETAIL-02 verify: 2000 tests / 0 failures / 0 errors / 1 existujúci opt-in benchmark skip. Úplný Maven sa pri tejto testovo-dokumentačnej zmene neopakoval. |
+| Finálna web source identity | `d5e106ff6f1f7e5efc8bf59094d2c94a5009747461c61acbb9572097605a65b9` — 161 vstupov, rovnaká definícia ako RIDE-DETAIL-03; zmenili sa iba tri screenshotové testy. Dokumentácia/generované dôkazy mimo identity. |
+
+### Commit gate a zachovanie WIP
+
+Presný zjednotený inventár má **90 ciest**, z toho **54 má v rovnakom súbore aj predchádzajúci WIP**.
+Porovnanie používa originály zachované pred prvou príslušnou RIDE-DETAIL úlohou, nie iba Git diff voči HEAD.
+Samostatný LF-normalizovaný patch RIDE-DETAIL sa na izolovaný čistý HEAD neaplikuje (41 konfliktných ciest).
+Ani kandidát HEAD + celé aktuálne blobs 90 ciest nie je funkčný: izolované `mvnw.cmd compile`
+preukázalo chýbajúce `AuthorizedIntentAccess.lockOwnerForBooking`, `PaymentService.cardEnabled/lifecycle`,
+nezlučiteľný `DispatchOffer` a starých dispatch/admin callers. Toto je chyba neúplného kandidáta,
+nie regresia otestovaného aktuálneho pracovného stromu. HEAD má migrácie iba po V31;
+V32–V40 patria staršiemu dispatch/PostGIS/GoPay WIP. Ich nekontrolované zahrnutie by rozšírilo commit
+aj o neoddelené finančné a dispatch zmeny. Bez samostatného uzavretia týchto závislostí sa kompletný
+feature commit nedá bezpečne vytvoriť. Hlavný index zostal prázdny; žiadny commit, push ani deployment.
+Presný inventár, kandidátske chyby a Git status sú v externom finalizačnom balíku.
+
+Vizuálne PENDING v starších datovaných záznamoch je historický stav; vyššie uvedený explicitný súhlas
+ho pre tieto dve zákaznícke obrazovky a aktuálnu vývojovú verziu uzatvára. Neplatí pre celý produkt.
+Otvorené: oddelenie/overenie závislostí pred commitom; schválenie privacy retencie fotografií;
+reverse adresné pokrytie map/GPS/manual; samostatná Customer Android integrácia; live provider,
+fyzické/device a deployment/release gates. Pôvodný jednorazový 394/390 incident má naďalej
+UNKNOWN príčinu/NOT_REPRODUCED, hoci aktuálne deterministické kontroly šiestich šírok prešli.
+
+Dokumentačný dopad: STATUS, FEATURE_MATRIX, architecture/web. Žiadny nový task-report MD.
+
+<a id="ride-detail-03"></a>
+## RIDE-DETAIL-03 — webová parita s Customer MagicPath (2026-11-19)
+
+**Web UI IMPLEMENTED; finálne overenie nižšie. Vizuálny súhlas PENDING.
+Customer Android MagicPath je iba UI/UX referencia; Android UI ani backend integrácia v tejto úlohe nevznikli.**
+
+Testovaný checkout `dev / c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP.
+PR head/base N/A. Bez stagingu, commitu, pushu alebo deploymentu. Backend, migrácie, oba Android projekty,
+booking lifecycle, auth a provider konfigurácia zostali byte-for-byte nezmenené voči RIDE-DETAIL-03 baseline.
+
+Finálna identita zdrojov: zoradené `path + NUL + sha256(bytes) + LF`, vrátane predchádzajúceho WIP:
+
+- Web: `0681840d78ffe3f8c73329473dff0bce841d15f11d970b885bcb440150bfc854` — 161 vstupov web/src, web/tests, package/lock, Next/TS a všetkých Playwright konfigurácií.
+- Backend: `865a954a1c55521797ad5d11b3c18011f04981273524a6c2f7fb8ebcf83c087e` — 453 vstupov; zhodný s RIDE-DETAIL-02. Dokumentácia, privátne env a generované artefakty sú mimo source identity.
+- Referencia `TAXIDO-MagicPath.zip`: SHA-256 `aefa7172dbfe09142d450db9cb96994e47bfb1cb0b60450d0be353d494a5ac4c`;
+  skutočne prečítaná vetva 03-interaktivny-prototyp, vrátane požadovaných Parts/RideViews/RatingStar/ride-review/Taxido a relevantných štýlov.
+
+| Kontrola | Výsledok a rozsah |
+|---|---|
+| TypeScript / ESLint / production build | PASS, Node 24.22.3 / Next 16.4.6, explicitný backend režim a loopback origin. Žiadna nová dependency. |
+| Web unit | 217/217 PASS. Nové testy: single flight a uložený rating, explicitný retry po potvrdenom neúspechu, stratený úspešný response bez druhého POST, uncertain GET gate, logout/legacy/searching ochrany. |
+| Kompletné browser kontrakty | 234/234 PASS, 0 skipped/unexpected/flaky, worker 1, retries 0. Pôvodných 175 + 54 layout scenárov + 5 nových interakčných/jazykových testov. Finálny beh na uvedenej source identity po uvoľnení portu 8081. |
+| Šírky | 320/375/390/768/1280/1440 px. Nová sada meria clipping, 5 hviezdičiek v jednom rade s cieľmi >=44×44 px, uložený disabled stav, legacy fallback, aktívnu jazdu, zoznam/históriu a axe. |
+| Rating UX browser | Šípky/Home/End a focus, hover/selected, výber bez POST, samostatné potvrdenie, disabled počas flightu, 503 zachová výber, explicitný retry, lost success a uncertain GET bez automatického POST replay. |
+| Backend API regresia | Nový `mvnw.cmd -Dtest=BookingFulfillmentIntegrationTest verify`: 42/42 PASS, 0 failures/errors/skips, JAR/repackage PASS; disposable PostGIS/PostgreSQL 17.11. Obsahuje completed/owner/role/duplicate/rating constraints, acceptance snapshot, historical photo a runtime ACL. Úplný 2000-case Maven sa v čisto webovej úlohe neopakoval; RIDE-DETAIL-02 výsledok má rovnakú nezmenenú backend source identity. |
+| Skutočné Spring → Next UI | 1/1 PASS nad novou disposable V41 DB. Výber + potvrdenie v novom UI → POST 200, authoritative GET rating=4/average=4/count=1, reload read-only; explicitný druhý API zápis 409 RATING_EXISTS zachoval 4/4/1. Pôvodné meno/farba/fotografia po neskoršej zmene profilu zachované. Reálna owner PNG dekódovaná; simulovaná 404 fotografie zobrazila neutrálny avatar. Hover skontrolovaný pri 10 % playback speed; reduced-motion vypol transition. |
+| Izolácia doplnkového proofu | Syntetické identity a fotografia označené v snímkach, lokálny Google Routes mock, in-memory GoPay fixture, production transport/worker OFF. Žiadny platený provider/produkčný checkout alebo pôvodné finančné volume. Servery/kontajnery ukončené, privátny credential manifest odstránený. |
+| Screenshots | 7 požadovaných detailových scenárov + Moje jazdy/história, každý 390/1440 px before/after = 36. Navyše 3 snímky skutočného Spring UI pred/po ratingu. Ide o explicitne povolené fixture dôkazy, nie vizuálne schválenie. |
+
+Vizuálne zmeny: jeden driver/vehicle blok, originová fotografia/fallback, EČV podľa referencie,
+žiadne demo meno/4,92/128/auto/EČV z prototypu. Trasa a cena sú dominantné, kategória samostatná;
+kompaktné rozostupy, desktop dve obsahové kolóny, timeline/súradnice/technické texty v sekundárnom disclosure.
+Moje jazdy zachováva pôvodné scope/pagináciu a má kompaktné route/price karty bez duplicitných nadpisov.
+Pri rovnakom mobilnom fixture sa full-page detail skrátil z 2110 na 1393 px (vrátane rovnakého shellu).
+
+Znovu použité owners a presné backendové zdroje brand/model/color/EČV/ratings sú v
+[web architektúre](architecture/web.md#ride-detail-03). RatingStar/StarRating a DriverCard/LicensePlate
+vzory boli adaptované z dodanej referencie; celé demo UI ani legacy demo DriverRating sa neimportovali.
+Počet hodnotení používa overené slovenské jednotné/množné číslo (1/2/5); finálny Spring UI proof explicitne overuje „1 hodnotenie“.
+Nová UI error vetva zachová lokálny výber aj keď sa stale profil z bezpečnostných dôvodov skryje.
+
+Medzibežné zlyhania sa neskrývajú: odstránenie duplicitného h2 odhalilo axe heading-order pri kartách;
+nadpis karty je teraz h2 a textové assertions zachované cez `.ride-card-route`. Jeden ďalší kompletný
+beh mal 232 PASS + 1 EADDRINUSE, pretože vlastný dočasný Spring fixture držal 8081 potrebný pre existujúci
+HTTP fixture. Po ukončení dočasného servera a explicitnej kontrole voľného portu finálny beh prešiel 234/234.
+Dočasný integračný harness mal opravenú cestu svojho configu a číta authoritative GET namiesto nestabilného
+Chromium CDP response body; status POST 200 a uložené hodnoty zostali explicitne asserted. Assertions
+sa nevypínali, testy sa nepreskakovali a nepribudol automatic retry.
+
+Dokumentačný dopad: STATUS, FEATURE_MATRIX a architecture/web aktualizované. Žiadny nový task-report MD.
+Otvorené gates: výslovný vizuálny súhlas; samostatná budúca Android implementácia/integrácia; pôvodné
+RIDE-DETAIL-02 privacy/reverse-provider/release gates. Starý jednorazový 394/390 incident sa bez dôkazu
+neoznačuje za objasnený; finálne šírkové kontroly sú samostatný výsledok. Živé providery, fyzické zariadenie,
+nasadená DB a deployment NOT_RUN. Táto evidencia nie je globálny release PASS.
+
+<a id="ride-detail-02"></a>
+## RIDE-DETAIL-02 — nezávislé overenie a hardening (2026-11-19)
+
+**Úplný backend verify a úplné browser kontrakty PASS na identifikovaných dirty zdrojoch.
+Celková pripravenosť PARTIAL: pôvodný incident 394/390 NOT_REPRODUCED (príčina UNKNOWN),
+finálny vizuálny súhlas PENDING, reverse adresné pokrytie a privacy retention NEEDS_REVIEW,
+živé providery/fyzický Android/deployment NOT_RUN. Globálny release PASS sa netvrdí.**
+
+Checkout: `dev / c2c4ccda76cf21177135a0f0d7379deb33a449d5`, zachovaný predchádzajúci dirty WIP,
+žiadny staging, commit, push, PR ani deployment. PR head/base N/A; testovaný checkout SHA je vyššie,
+nie nový commit. Preskúmané delty všetkých 81 RIDE-DETAIL-01 ciest vrátane ich relevantných callers,
+fixtures, assertov a dokumentácie. Schéma: všetky existujúce SQL súbory vrátane V41 byte-for-byte
+zhodné s RIDE-DETAIL-02 baseline; žiadna nová migrácia a žiadny zásah do pôvodného finančného volume.
+
+Finálna identita: SHA-256 zo zoradených `path + NUL + sha256(bytes) + LF`, zahŕňa pôvodný WIP:
+
+- Backend: `865a954a1c55521797ad5d11b3c18011f04981273524a6c2f7fb8ebcf83c087e` — 453 vstupov `backend/src`, `backend/docker`, `backend/pom.xml`;
+  zhoda pred a po celom verify aj dodatočnom izolovanom browser proofe.
+- Web: `86d8de466d5da11a8c206290116020df83d164f50deee67f06442031673ebf3d` — 157 vstupov `web/src`, `web/tests`, package/lock, Next/TS a všetkých Playwright konfigurácií;
+  rovnaký finálny kód pre build a browser beh. Širšia množina konfigurácií než manifest RIDE-DETAIL-01.
+- Dokumentácia, privátne env/fixture credentials a generované výsledky sú mimo source identity.
+  Customer/Driver Android zdroje sa v tejto úlohe nemenili.
+
+| Kontrola | Finálny výsledok | Presný rozsah |
+|---|---|---|
+| `backend/mvnw.cmd verify` bez test filtra | **2000 tests, 0 failures, 0 errors, 1 skipped**, BUILD SUCCESS; 22:43 min, koniec 2026-11-19 19:37:19 Europe/Bratislava | Java 21.0.10, 91 vykonaných sád, čerstvé disposable PostGIS/PostgreSQL 17.11. JAR/repackage PASS. Počítané len XML sady uvedené v tomto logu; staršie XML artefakty sa neprimiešavajú. Log `backend/target/ride-detail-02-verify.log`. |
+| Jediný skip | Existujúci `GeographicDatabaseBenchmarkTest.compareDiscoveryAndAcceptedGpsWrites` | Opt-in `TAXIDO_GEO_BENCHMARK` nebol nastavený; nový skip ani test retry nevznikol. |
+| Nová backend regresia v plnom behu | BookingFulfillment 42 prípadov (pôvodne 37) | Neplatný profil/fotka/unknown driver; 2 súbežné ratingy → práve 200 + 409 a jeden riadok; detail počas acceptu; cudzie/anonymous/wrong-role rating/photo; DB owner/driver/stars/completion constraints a runtime UPDATE/DELETE deny. Predchádzajúce legacy, snapshot, photo a reassignment assertions zachované. |
+| Kompletný web check | TypeScript, ESLint, production build PASS; **212/212 unit PASS** | Node 24.22.3 / Next 16.4.6; build s explicitným backend režimom a loopback originom. Úvodné spustenie bez režimu správne odmietla konfigurácia; nie produktová regresia. |
+| Kompletný `playwright.spring.config.ts` | **175/175 PASS**, 0 skipped/unexpected/flaky | Chrome, worker 1, žiadne retries. Pôvodných 163 + 6 deterministických overflow a 6 layout/visual prípadov. API/provider fixtures, nie živé Google/GoPay. |
+| Overflow | 320/375/390/768/1280/1440: max scrollWidth rovný viewportu | Pre každú šírku 3 normálne + 3 cold-font priechody, meranie pri quote a po fonts.ready + rAF monitor. Pred opravou pri 320 px label `Overenie ceny` dosiahol right 321,875 / scrollWidth 322. Opravené zalamovaním, bez overflow hiding. Pôvodných 394/390 sa pred opravou ani po nej nepreukázalo; nezamieňať s 322/320. |
+| Skutočný Spring → Next browser doplnok | **1/1 PASS**, 390/1440 bez overflow a dekódovaná owner-only fotografia | Nový disposable PostGIS V41; syntetické identity, profil a vozidlo vytvorené cez HTTP; lokálny Google Routes mock a in-memory GoPay fixture, produkčný transport/worker vypnuté. Po dokončení sa zmenilo meno, farba a fotografia: pôvodný snapshot a pôvodné PNG zostali zachované. Dočasný Java fixture mimo Maven source stromu; kontajnery/server ukončené, privátny manifest odstránený. |
+| Screenshots | 7 požadovaných scenárov × 390/1440 × before/after = 28; navyše 2 reálny Spring a 4 diagnostické font-pending | Výslovne povolené používateľom, každý označený izolovaným fixture bannerom. Kontraktové vs skutočné API dôkazy sú oddelené. Font-pending snímky môžu mať ešte nevykreslený text; geometria je doložená DOM meraním. Vizuálny súhlas ostáva PENDING. |
+
+### Zistenia a opravy
+
+- P0/P1 sa v uvedenom rozsahu nepreukázali; nejde o dôkaz neprítomnosti každej chyby.
+- P2 FIXED: `DriverCustomerProfileController` chýbal v driver advice, neplatný profil vracal 500.
+  Nový HTTP test najprv reprodukoval 500; doplnenie controllera obnovilo existujúce 400/404/no-store.
+- P2 FIXED: nowrap journey label pretekal pri 320 px a cold fonte; mobile label sa zalomí.
+- P2 FIXED: inline odkazy späť/pomoc v ride detaile merali 37 px napriek min-height 44;
+  inline-flex obnovil existujúci 44 px cieľ. Nové testy kontrolujú oba odkazy pri všetkých šírkach.
+- P2 OPEN / NEEDS_REVIEW: historické PNG nemajú schválenú retenciu a môžu zostať dostupné ownerovi
+  neobmedzene dlho. [Konkrétny kandidátsky návrh](architecture/data-model.md#ride-detail-02-retention)
+  vyžaduje privacy/product/DB schválenie; nič sa nemaže.
+- Funkčný limit OPEN: map/GPS/manual a dnešný Customer Android nemajú adresný opis.
+  [Adresný audit](architecture/web.md) a [reverse provider návrh](architecture/backend.md#ride-detail-02)
+  oddeľujú implementáciu, offline fixture a prípadnú schválenú live aktiváciu.
+
+### Vyhodnotenie predošlých zlyhaní
+
+Širší RIDE-DETAIL-01 beh 1995 / 5 failures / 2 errors sa nenahrádza scoped PASS:
+4 failures boli historické JSON projekcie po pridaní NULL display_name/image_id/color (fixture),
+1 katalogová assertion sa týkala nového migration-owned definer triggera a search_path/allowlist
+(DB bezpečnostný kontrakt). Už finálny RIDE-DETAIL-01 strom mal explicitnú NULL-only projekciu,
+nulový backfill assertion a štandardný definer owner/path. Tieto úpravy boli znovu preskúmané:
+nezahadzujú non-null zmenu a neoslabujú ostatné historické/ACL assertions. V RIDE-DETAIL-02 sa V41 nemenila.
+2 errors (`BookingState.searchDeadline...`, `GoogleRoutesQuote.adminCannotSmuggle...`) majú v pôvodnom
+logu `CannotGetJdbcConnection` → Windows `BindException: Address already in use: getsockopt`
+(infraštruktúra). Dnešný úplný verify prešiel všetkými dotknutými sadami bez OS/network úprav a bez retries.
+
+Počas vývoja nových testov sa odlíšila chybná fixture predstava `SEARCHING_DRIVER` od existujúceho
+`SEARCHING`, názov tabuľky od existujúcej `booking_driver_rating` a anonymous cookie POST bez CSRF
+od bearer POST. Assertions boli opravené podľa kódu/DDL: anonymous bez CSRF 403 CSRF_INVALID,
+neplatný bearer 401, cudzí owner 404, nesprávna rola 403; ochrany sa nemenili. Samostatný nový profil test
+najprv preukázal skutočnú 500 chybu. Toto nie sú skryté finálne failures.
+
+Dokumentačný dopad: backend, web, data-model, FEATURE_MATRIX a tento STATUS aktualizované;
+žiadny automatický task-report MD. Android integrácia, fyzické zariadenie, live Google/GoPay,
+retenčné schválenie, release a nasadená DB ostávajú samostatnými neoverenými/neaktivovanými gates.
+
+<a id="ride-detail-01"></a>
+## RIDE-DETAIL-01 — perzistentné dáta zákazníckej jazdy (2026-11-19)
+
+**IMPLEMENTED; finálny scoped backend verify, frontend build/unit a Customer JVM PASS;
+globálny clean-suite PASS sa netvrdí. Checkout overflow NEEDS_REVIEW; visual/live/device/release PENDING/NOT_RUN.**
+
+Testovaný checkout `dev / c2c4ccda76cf21177135a0f0d7379deb33a449d5` so zachovaným rozsiahlym
+predchádzajúcim dirty WIP. Bez commitu, stagingu, pushu, PR alebo deploymentu v tejto úlohe.
+PR head/base neboli predmetom overenia. Snímky neboli zachytávané.
+
+Identita finálnych zdrojových vstupov (SHA-256 zo zoradených riadkov `path + NUL + sha256(bytes) + LF`):
+
+- Backend: `6c3c4ca62cee1777ee8ba98bf9ce3f0d25f44482361d727b9e2e6a35f2d463a5` — 453 vstupov `backend/src`, `backend/docker`, `backend/pom.xml`.
+- Web: `726ce81e1239ae250a65d51571580bb3255b3ded3e153dcb726b02f079ffb2e5` — 148 vstupov `web/src`, `web/tests`, package/lock, Next/TS a použitá Playwright konfigurácia.
+- Customer Android: `e5f13516e28b5dfd1030d795f0d4daed9da09e1b5619f6e81f466472e22aded0` — 113 vstupov app/src a relevantnej Gradle konfigurácie/locku.
+- Spoločný manifest: `e40a5ceffba5e37ca2d39a94bd54584b510588207c9e64a7520a2e19317446ce` — 714 vstupov vrátane pôvodného WIP.
+  Dokumentácia, privátne env hodnoty a generované výsledky nie sú súčasťou tohto source hashu;
+  nejde o tvrdenie hermetického deployment alebo fyzického device výsledku.
+
+| Kontrola | Vykonanie a výsledok | Hranica dôkazu |
+|---|---|---|
+| Finálny backend scoped `verify` | Java 21.0.10; 303 tests / 0 failures / 0 errors / 0 skipped; JAR repackage PASS | `BookingFulfillmentIntegrationTest` 37, `BookingStateIntegrationTest` 43, `DriverCustomerProfileTest` 1, `GoogleRoutesQuoteIntegrationTest` 20, `HistoricalClosureIntegrityIntegrationTest` 101, `ModuleBoundaryTest` 15, `RuntimeLeastPrivilegeIntegrationTest` 86. Disposable PostGIS/PostgreSQL 17.11, syntetický provider; nie perzistentná demo DB. |
+| Širší backend beh | `mvnw --batch-mode --no-transfer-progress verify`: 1995 tests, 5 failures, 2 errors, 1 existujúci opt-in benchmark skip | Backend source `da3af76002702c213d131decdee2a84f90859a962c38f03953a25cc9ddb172ea`. Štyri assertions historickej JSON projekcie upravené pre nové NULL polia s explicitnou kontrolou nulového backfillu; piata katalogová assertion viedla k štandardnému search_path a explicitnému migration owneru nového triggera. Dva fixture connection errors mali Windows BindException / Address already in use. Všetky dotknuté sady sú vo finálnom 303-case behu; celý 1995-case balík nebol na finálnej revízii znovu deklarovaný za zelený. Benchmark ostáva opt-in, nebol pridaný skip ani retry. |
+| Frontend | Node 24.22.3 / Next 16.4.6; TypeScript, plný ESLint, production build PASS; 211/211 unit PASS | Zdroje skutočného backend režimu; explicitný loopback origin, žiadne live Google alebo finančné operácie. |
+| Browser kontrakty | Plný `playwright.spring.config.ts` beh: 162/163 PASS | Jediný zostávajúci nečistý výsledok: `handoff.spec.ts`, mobile quote layout raz nameral scrollWidth 394 pri viewport 390. Samostatná diagnostika rovnakého limitu PASS (aj bez fontov), stabilná reprodukcia nepreukázaná. Assertion zostáva nezmenená; toto nie je doklad opravy. Checkout NEEDS_REVIEW. Nový ride-detail profil/assignment guard, history/reload/rating, desktop/mobile clipping, touch targets, axe a tracking scenáre PASS. |
+| Predchádzajúce kontraktové fixtures | Po rozšírení quote o labels a Places displayName aktualizované presné request/field assertions; dotknutý `handoff.spec.ts` + `route.spec.ts`: 41/41 PASS | Assertions sa nerušili ani nezoslabovali; neskorší úplný browser beh má samostatný vyššie uvedený overflow výsledok. |
+| Customer Android JVM | 43/43 PASS, 0 failures/errors/skipped: BookingCreate 19, RideLifecycle 22, RideDetailCompatibility 2 | Parser zachováva pôvodnú projekciu pri nových stop/driver/vehicle/payment/rating poliach. UI/produkčné Kotlin zdroje nezmenené. Úvodná Gradle worker class-loading chyba v ceste s diakritikou vyriešená existujúcim UTF-8/ASCII build postupom a oddeleným build adresárom; bez oslabenia assertions alebo runner zmien. |
+| CI sanitizačná konfigurácia | `.github/scripts` Python unittest: 3/3 PASS | Lokálny check, nie vzdialený CI run. |
+
+Finálny cielený backend príkaz:
+`mvnw --batch-mode --no-transfer-progress -Dtest=BookingStateIntegrationTest,GoogleRoutesQuoteIntegrationTest,HistoricalClosureIntegrityIntegrationTest,RuntimeLeastPrivilegeIntegrationTest,BookingFulfillmentIntegrationTest,ModuleBoundaryTest,DriverCustomerProfileTest verify`.
+Web: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`,
+`playwright test --config playwright.spring.config.ts` na uvedenom Node 24 runtime.
+Customer: `gradlew --no-daemon --init-script <oddelený ASCII build> testDebugUnitTest --tests eu.taxido.customer.RideDetailCompatibilityTest --tests eu.taxido.customer.BookingCreateTest --tests eu.taxido.customer.RideLifecycleTest`.
+
+Overený dátový tok zahŕňa quote label → nový CARD Booking cez existujúci simulovaný intent/worker →
+nové HTTP prihlásenie → vlastný detail/history, automatickú ponuku/acceptance, skutočné rezervované auto,
+ukončenie jazdy, nemenné meno/farbu/fotografiu po neskoršej zmene profilu, backendový rating/agregát,
+cudzí prístup, duplicitné a necelé hodnotenie aj legacy bez snapshotu. Nepotvrdzuje živé GoPay capture,
+serverové Places/reverse overenie, fyzické zariadenie, vizuálny súhlas ani release.
+
+Funkčný rozsah a obmedzenia vlastní [matica](FEATURE_MATRIX.md#ride-detail-01), kontrakt
+[backend](architecture/backend.md#ride-detail-01), schému V41. Map/GPS/manual bez existujúcej
+overiteľnej adresy zostávajú nullable; serverový reverse provider nevznikol. Fotografia má bezpečný
+DB zdroj a owner read, produkčnú retenčnú lehotu nových PII objektov musí potvrdiť privacy owner.
+V41 nebola aplikovaná na perzistentnú demo/živú databázu; vizuálne schválenie zostáva PENDING.
+
+<a id="web-ux02"></a>
+## WEB UX-02 — Product polish a payment UX (2026-11-19)
+
+**IMPLEMENTED; frontend/HTTPS kontroly PASS v uvedenom scope; nový live Places PARTIAL (HTTP 429), vizuálny súhlas PENDING.**
+Testovaný dev / c2c4ccda76cf21177135a0f0d7379deb33a449d5 + zachovaný dirty WIP.
+Identita 146 vybraných web source/test/config vstupov a oficiálneho logo assetu:
+8937cadfe3ad1964b56937813db5e278732cd9fca3a5fb0c8e4f2783bf5875f8. Nie je to globálne overenie repozitára.
+
+- Stručný zákaznícky obsah, kompaktné history karty, prístupné mobilné disclosure menu,
+  kontextový mapový editor a read-only mapa pri výbere vozidla. Mapový renderer pri zväčšení
+  zostáva ten istý; opravený návrat fokusu po renderi. Tiles readiness čaká na tilesloaded.
+- Platba kartou má jednu metódu s malým oficiálnym GoPay logom. Nezmenená cena nezobrazuje
+  predchádzajúci odhad; explicitné odsúhlasenie, expiry a pôvodný CARD lifecycle zostávajú.
+  AUTHORIZED sa neoznačuje ako zaplatené; DEMO/SANDBOX ostávajú odlíšené. Nedostupná capability
+  nevytvára platobné CTA, sieťová chyba ponúka opakovanie capability GET.
+- Node 24.22.1 / Next 16.4.6: TypeScript, plný ESLint, produkčný build PASS; unit 207/207.
+  Produkčné kontrakty: 158/160 v celom finálnom behu + zvyšné 2/2 po oprave starých textových
+  selektorov, spolu všetkých 160 prípadov overených. Preview 8/8 PASS.
+- Skutočné loopback HTTPS → Next → Spring → fresh PostGIS V40 → lokálny OSRM: 5/5 PASS
+  (auth/cookies/CSRF, owned history/detail, pricing/quote, card-only rejection, výpadok/recovery).
+  Samostatné živé Google overenie: tiles a serverová Routes odpoveď 2378 m / 501 s, quote 201,
+  cena Comfort 2,92 € z izolovanej syntetickej tarify; celá polyline v bounds pri 390/768/1024/
+  1280/1440 px, bez overflow; quote main Axe 0 violations. Vstup cez existujúce manuálne súradnice.
+  Places API vrátilo 429, preto nový live prediction/selection PASS nevykazujeme; fixture regresie
+  sú oddelené. Neupravovala sa kvóta, nevznikol nový key ani platené oprávnenie.
+- Landing hero a driver assety sa načítavajú (1881 px / 1536 px); chýbajúce obrázky a sivé tiles
+  v skorších snímkach boli capture/readiness problém. Snímky sú z reálneho webu s dokončeným paint.
+- Reálne owned history/detail čítania PASS; história má 6 importovaných syntetických záznamov,
+  1 historický intent, 0 GoPay operácií, nemenný finančný fingerprint. Žiadny nový Booking,
+  PaymentIntent, GoPay POST ani capture sa nevykonal. Checkout CLOSED, Google paid activation OFF.
+- Dodávka so snímkami a rozsahom: C:/Temp/taxido-web-ux02-20261119/delivery/review.html.
+  Pôvodné DB/journals/WIP zachované; bez commitu, pushu a deploymentu.
+
+CONFIGURATION REQUIRED: obnovenie dostupnosti existujúceho Demo Places (429); produkčné
+GoPay checkout guardy nie sú otvorené samotným doplnením credentials. NOT VERIFIED: nový CARD
+E2E, reálna finančná autorizácia/capture/void, provider callback, hold expiry a vyššia konečná
+cena v produkcii; fyzická soft klávesnica/GPS a Safari. OUT OF SCOPE: zmena payment backendu.
+[Platobná referencia](architecture/web-payment-intent-lifecycle.md#web-ux02).
+
+<a id="web-ux01"></a>
+## WEB UX/UI REFACTOR 01 — Customer experience (2026-11-19)
+
+**Implementované; uvedené kontroly PASS. Vizuálne schválenie a produkčný release PENDING.**
+Testovaný dev / c2c4ccda76cf21177135a0f0d7379deb33a449d5 + zachovaný dirty WIP.
+Identity 143 vybraných web source/test/config vstupov:
+db76725a98608e0280225be1d818acd96e0337feee96ba53bbe5bd2761c79660.
+Nie je to globálny hash repozitára ani overenie nesúvisiaceho Android/finančného WIP.
+
+- Existujúci RidePicker/RideScreen: formulár 420–440 px, veľká Google mapa, kompaktné
+  horizontálne kategórie a A/B piny. Pod 1024 px formulár pred mapou; mapa dostupná aj
+  v druhom kroku. „Ďalšie možnosti“ zachováva súradnice/GPS. Rozšírená mapa používa pôvodnú
+  inštanciu, lokálny výber, potvrdenie/zrušenie a návrat focusu.
+- „Zobraziť jazdy“ vyžiada prvý odhad po navigácii; expiry, chyba alebo zmena session nevytvára
+  automatický retry. RouteDraft, RideEstimates, PendingRide, auth/CSRF a CARD lifecycle majú
+  pôvodných vlastníkov. Zmeny RouteDraft: generické označenie ručných bodov a aktívne mapové
+  pole; numerické súradnice, revízie a ochrana oneskorených výsledkov ostávajú rozhodujúce.
+- Potvrdenie má jednu aktuálnu hlavnú akciu. História/detail/BookingResult sú lokalizované,
+  s cenou, trasou a serverovou časovou osou; technické údaje sú rozbaliteľné. DEMO/SANDBOX
+  a výsledok úhrady zostávajú pravdivé. Historické adresy nie sú v API a UI ich nevymýšľa.
+  Landing zachováva assety a opravuje CASH marketing na card-only.
+- **Node 24.22.1, Next 16.4.6: typecheck, plný ESLint, produkčný build PASS;
+  unit 206/206, produkčné browser kontrakty 151/151, preview 8/8 PASS.**
+  Šesť nových parametrizovaných UX browser prípadov a jedna RouteDraft regresia.
+  Preview test opravený podľa už platného card-only rozhodnutia; nie nová CASH capability.
+- Živý Demo Key Maps/Places/Routes tok: **3 980 m / 579 s / 4,90 EUR** v syntetickej tarife,
+  kategória → reálny Spring login → owned quote 201, bez nového Bookingu/intentu.
+  Predictions nezmenili výšku formulára (0 px). Skutočný pointer výber v rozšírenej mobilnej
+  mape, Escape/cancel a návrat focusu PASS bez zmeny draftu/provider requestu. Pricing
+  503/recovery PASS. Viewporty **390/768/1024/1280/1440 bez horizontal overflow**;
+  mobilné CTA končí približne y=800 v 844 px okne vrátane demo upozornenia.
+  Scoped Axe pre reálny quote bez violations.
+- **5/5 existujúcich integračných testov PASS**: HTTPS → produkčný Next → Spring →
+  čerstvý PostGIS/V40 → reálny lokálny OSRM. Secure cookies/CSRF, owned history/detail,
+  quote, card-only odmietnutie a pricing/detail recovery. Chrome dôveruje iba lokálnemu SPKI;
+  ignoreHTTPSErrors=false. Negatívne API kontroly používajú browser fetch cez toto overené
+  spojenie. Rate limity sa nemenili; opravená sada bežala na čerstvom disposable runtime.
+- Oba fresh runtime zachovali 6 importovaných historických Bookingov a ich fingerprint;
+  GoPay operations 0. Žiadny nový Booking/PaymentIntent, reálny GoPay POST, platené API
+  oprávnenie, CASH capability ani aktivácia produkčného providera. Controlled-CARD create
+  po tomto refaktore a živý Driver stream **NOT_RUN**; client recovery/idempotency overené
+  kontraktovými fixtures, nie predstieraným finančným E2E.
+- Používateľ výslovne žiadal porovnávacie snímky. Sanitizovaná lokálna dodávka:
+  C:/Temp/taxido-web-ux01-20261119/delivery/review.html.
+  Predchádzajúce snímky majú zhodu 95 web source hashov s východiskovým stavom.
+  Vlastné listenery/runtime/disposable kontajnery ukončené; pôvodné DB, evidencia a WIP
+  zachované. Commit/push/deployment NOT_RUN.
+
+Nová potvrdená P0/P1 v overenom frontend rozsahu nezostala. Neoverené: fyzická soft klávesnica,
+Safari/iOS, živý Driver tracking a nový controlled-CARD create po refaktore.
+Produkčné provider/billing/proxy a release gates sa týmto neuzatvárajú.
+[Implementačné hranice](architecture/web.md).
+
+<a id="web-map-review-01"></a>
+## WEB-MAP-REVIEW-01 — aktuálny web a vizuálne overenie (2026-11-18)
+
+**Mapový browser tok PASS v lokálnom Demo Key rozsahu; UX NEEDS CHANGES, vizuálny súhlas PENDING.**
+Testovaný `dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP
+(348 pôvodných dirty/untracked ciest, staging prázdny). Identity 102 vybraných source vstupov
+`c87418b5cd1ed372ea569bb0d71d1a048d88e7946e7938275804811a18cac4e7`;
+nejde o hash celého checkoutu ani globálny PASS. Privátny testovaný web copy sa zhodoval
+s kontrolovanými aktuálnymi web zdrojmi. Produktový kód sa v tomto review nemenil.
+
+- Nový disposable Spring/PostGIS V40, produkčný Next **16.4.6** cez loopback HTTPS;
+  existujúci chránený **Maps Demo Key**, žiadny nový key alebo platené oprávnenie.
+  Google Maps tiles/Places predictions a oba výbery **LIVE PASS**; kliknutie na mapu pre
+  nástup/cieľ, skutočný drag markerov, použitie stredu a swap PASS. Centrovaný pin UI
+  **NOT_IMPLEMENTED**. Browser geolocation iba syntetický vstup, fyzický GPS NOT_VERIFIED.
+- Skutočný Google Routes adaptér: **4 explicitné upstream pokusy**, retries=0.
+  Hodžovo námestie → Eurovea **3 980 m / 579 s / 4,90 EUR**; po presunutí markera sa
+  odhad vymazal a nový explicitný prepočet vrátil **1 655 m / 401 s / 2,04 EUR**.
+  Ceny sú izolované syntetické sadzby, nie komerčná ponuka. OSRM v tomto review OFF.
+  Bod mimo coverage odmietnutý **422 pred Google volaním**; kontrolovaná Spring 503 a
+  explicitná recovery 200 PASS. Dostupnosť SERVICE_NOT_READY správne odrážala dispatch OFF.
+- Login/reload session, aktuálna jazda EMPTY a šesť importovaných syntetických historických
+  záznamov/detail COMPLETED cez owner API PASS. Živá aktívna mapa vodiča **NOT_VERIFIED**;
+  nevznikol nový Booking ani PaymentIntent, pôvodných 6/1 a historický fingerprint nezmenené,
+  GoPay operations 0, transport/checkout/worker OFF. Historické CASH čítanie nie je nová capability.
+- Screenshoty výslovne vyžiadané používateľom: **13 pôvodných PNG** vrátane desktop,
+  autocomplete, markerov/polyline, kategórie, EMPTY, mobilu 390, tabletu 768 a recovery/histórie.
+  Privátny lokálny report `C:/Temp/taxido-web-map-review01-20261118/review.html`, snímky
+  v jeho `screenshots/`; sanitizované assertions a source identity vedľa reportu. Žiadne secrets.
+  Session2: 248 Google-family browser requestov vrátane assetov/telemetrie, nie billable SKU count;
+  session1 úplný count po reštarte REPL nedostupný. Cloud billing/restrictions UNKNOWN.
+- Pri 1440/768/390 px žiadny horizontal overflow, hlavné route/map targety ≥44 px;
+  mobilný canvas iba **188 px**, hlavné pokračovanie približne y=2031. Tab a Places ArrowDown/Enter
+  PASS; fyzická soft klávesnica, screen reader a kompletný keyboard-only tok NOT_VERIFIED.
+  P1: neaktuálny CASH sľub na landingu, dlhý technický route panel, technická prezentácia
+  detailu/histórie. P2: rovnaké červené markery a nejasná väzba aktívneho poľa na mapový target.
+- Produkčný build, TypeScript, cielený ESLint a **9/9 existujúcich RouteDraft testov PASS**.
+  Full suite/release/provider SLA NOT_RUN. Vlastné browser/Next/nginx/Spring listenery a disposable
+  DB ukončené; pôvodné volumes, finančné dôkazy a WIP zachované. Commit/push/deployment NOT_RUN.
+
+Najbližší produktový krok: opraviť CASH marketing a zjednodušiť existujúci route panel pri
+zachovaní serverového pricingu, validácie a recovery. Nejde o schválenie refaktoru alebo produkcie.
+
+<a id="drv-device-04-sim"></a>
+## DRV-DEVICE-04 — používateľom zvolená simulácia spoločného E2E (2026-11-18)
+
+**SIMULATED_FULL_APP_E2E: PASS. PHYSICAL_FULL_APP_E2E: NOT_RUN.** Používateľ schválil
+presné testovacie hodnoty, ale nepotvrdil Wi-Fi po celej pešej trase a výslovne nahradil
+fyzickú jazdu simuláciou. S9 sa v tomto behu neovládal a jeho GPS sa neoverovalo.
+
+Testovaný `dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP,
+source identity `1c3ad8ec9d42b6dd6cc55fc71ac4a749b32024d62fdea7fd17ee57661166b547`.
+Vybrané source/input hashe — `backend/target/drv-device-04-sim-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+sanitizovaný výsledok — `backend/target/drv-device-04-sim-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu); nejde o globálny PASS.
+
+- Skutočný Spring, nová PostGIS/V40, lokálny OSRM Route/Table, produkčný Next.js build cez
+  izolované HTTPS a aktuálny Driver APK v jednorazovom `TAXIDO_API_37` emulátore.
+  Schválená testovacia bunka/tarifa iba v novej disposable DB; quote **99,2 m / 0,12 EUR**
+  overený browser assertion. Tarifné okno 18. 11. 2026 18:20–20:20 Europe/Bratislava.
+- Web UI vytvorilo jeden CARD intent; pôvodný idempotency request replay nezduplikoval zápis.
+  Kontrolovaný provider cez existujúci worker vytvoril práve jeden nový Booking
+  `71d9029e-630f-4bf1-9009-b80926eed613`. Skutočný SYSTEM dispatch, jedno ACCEPT a audity
+  ARRIVED → IN_PROGRESS → COMPLETED; jedna rezervácia uvoľnená RIDE_COMPLETED.
+- Stratená ACCEPT odpoveď, nový Android proces a recovery aktuálnej jazdy PASS bez druhého
+  business POST. Native UI vykonalo všetky prechody. Emulátor dostal 15 s interpolovaný
+  GPS presun pred COMPLETE; nejde o fyzický pohyb ani overenie aktívneho ride GPS streamingu.
+  Dispatch location išla cez Android/API; žiadny SQL booking alebo manuálne priradenie.
+- Customer detail potvrdil všetky stavy aj COMPLETED, história jedinú dokončenú jazdu.
+  AUTHORIZED iba v kontrolovanom testovom provideri, CAPTURE READY/queued bez vykonania;
+  nie skutočný GoPay PAID/CAPTURED. Reálny GoPay POST, CASH, platený Google a nové earnings NOT_RUN.
+- **2 Android integračné + 1 browser + 36 host testov PASS**, backend test-compile,
+  TypeScript, cielený ESLint, produkčný Next build a APK/test APK build/preflight PASS.
+  Screenshots/video/trace OFF. Izolovaný runtime/emulátor/kontajnery/listenery a vlastný
+  ASCII alias ukončené, cleanup bez chýb. Pôvodné DB, journals, WIP a staging zachované;
+  commit/push/deployment NOT_RUN. Nová potvrdená P0/P1 v tomto behu nezistená.
+
+Zmena pridáva iba voliteľný schválený simulation-plan vstup do existujúcej testovej fixture,
+route parametre browsera/emulátora a synchronizáciu simulovaného pohybu. Produkčný klient/API
+sa nemení. [Spustenie a hranice](../web/README.md#full-app-e2e-01-web-card--native-driver--customer-history).
+UI/UX review a vizuálne schválenie ostávajú PENDING; fyzický S9 E2E potrebuje bezpečnú trasu
+so súvislým privátnym spojením. Predchádzajúci DRV-DEVICE-03 GNSS dôkaz zostáva samostatný.
+
+<a id="drv-device-03"></a>
+## DRV-DEVICE-03 — outdoor GNSS a bez-USB príprava (2026-11-18)
+
+**GPS/locked gate PASS v meranom rozsahu; celkový PARTIAL, fyzický Web → Driver E2E NOT_RUN.** Samsung Galaxy S9 SM-G960F,
+Android 10/API 29, skutočný `gps` provider/mock=false. `dev` /
+`c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP;
+finálna source identity `397c1bc52693fa07179401fcd53d053353785059822f3a32669ff97e3d08666d`.
+Vybrané source/config hashe — `backend/target/drv-device-03-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu)
+zahŕňajú aj hash privátnych debug build vstupov; nejde o globálny alebo release PASS.
+
+- Prvý 900,016 s outdoor úsek: 44 GPS a 28 network callbackov, 56 úspešných PUT.
+  GPS interval 4,963–5,077 s, presnosť 6–96 m; GNSS location/TTFF/CN0 reporty 316/1/409.
+  **91/825 SQL odčítaní stale**, maximálny vek 129,235 s. Počas dlhej medzery neprichádzali
+  location callbacks, hoci preflight pokračoval; celú príčinu nemožno pripísať session refreshu.
+  Android história ukázala vypnutie displeja až približne po 10 minútach, preto to nie je
+  15-minútový locked PASS. Staré fixy sa neprečasovali a server ich nepovažoval za fresh.
+- Opravené zbytočné prerušenie dispatch odberu pri same-epoch obnove credentials:
+  provider ostáva registrovaný iba do konca pôvodnej 15 s read lease. Upload aj receipt
+  vyžadujú AUTHENTICATED, rovnakú identity/epoch/revision a nové serverové preflight čítania.
+  Výpadok čítaní, zánik lease, logout, permission alebo owner zmena zostávajú fail-closed.
+  Active-ride pause/revalidation, nereplayovanie mutation a backend 30 s policy nezmenené.
+- Prvá oprava: **297 JVM testov, 0 failures/errors/skips**, debug build a lint PASS. Dve regresie pokrývajú
+  úspešný refresh bez nového listenera, blokovanie uploadu počas refreshu/nových čítaní,
+  žiadne queued samples a odpojenie po vypršaní pôvodnej lease. APK
+  `042bef873b3b002036f3b8da770b11b23db74da68aca93d2acc5d74e43478ff2`.
+- Opakovaný 720,016 s úsek bol celý screen-off a unplugged podľa Android power histórie
+  (`plug=none/status=discharging`, bez screen-on/charging počas okna). **143 GPS + 34 network
+  callbackov**, GPS interval 4,947–5,060 s a presnosť 4–8 m; 96 PUT OK, interval 4,959–10,075 s.
+  **663/663 SQL odčítaní fresh**, max vek **14,559 s**, observedAt sa zhoduje s callbackom.
+  Napriek tomu **continuity FAIL**: pri skutočnej expirácii access tokenu posledný PUT dostal
+  401, refresh uspel, ale pôvodná UNAUTHORIZED následne zrušila odber/FGS asi 10 s pred koncom.
+  Čerstvá posledná SQL poloha nesmie zakryť tento stop; pri návrate FGS ani notifikácia nebežali.
+  Prvá oprava nestačila. Identity testovaného staršieho APK — `backend/target/drv-device-03-lease-only-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu)
+  zostáva zachovaná samostatne. Natural light-idle pozorovaný; deep Doze sa nevynucoval.
+- Druhá oprava spracuje takúto 401 iba po úspešnej rotácii na novú revision, pri rovnakej
+  AUTHENTICATED identity/epoch a živej dispatch FGS lease. Pôvodný PUT sa **nereplayuje**;
+  ďalší upload potrebuje nové preflight čítania a nový fix. Ostatné 401/403, zmena účtu/role,
+  expired lease a UI-only owner ostávajú fail-closed. **299 JVM testov**, lint/build PASS;
+  regresia navyše overuje pokračovanie po PUT refreshi bez replay/queued sample a zachovaný 403 stop.
+  Finálny APK `9bb6b26a9ce2306b2982da164404f9db78ab002df511f62cfe2ff844ec710429`.
+  Test-classpath fixture dostala jediný opt-in one-shot location 401 fault cez existujúci
+  loopback bearer control; produkčný Spring ani token TTL sa nemenia. Cielená UI-only regresia
+  potvrdzuje zachovaný stop aj po úspešnej rotácii. Lint: 0 errors / 16 warnings (debug overlay
+  nepoužíva pôvodný network-security resource; žiadny nový produkčný lint problém).
+  Záverečné **600,125 s outdoor/locked/unplugged PASS**: Android power história potvrdila
+  plug=none a vypnutý displej po celé okno, natural light-idle; battery exemption=false.
+  **120 GPS + 30 network callbackov → 150 collect, 78 PUT pokusov → 77 OK + jedna testová 401**.
+  GPS interval **4,951–5,046 s**, presnosť **6–8 m**, úspešné PUT **4,974–14,980 s**.
+  **551/551 SQL odčítaní fresh**, max vek **14,980 s**, **77/77 SQL aktualizácií jedného current-location riadku** korelovaných
+  s pôvodným observedAt a serverovým receivedAt z Android receipt; z toho 68 GPS, všetky v draft bunke.
+  Nový serverový preflight pred ďalším PUT, nový fix/PUT OK **4,878 s po 401**, odmietnutý fix
+  sa neopakoval. Žiadny REGISTER/UNREGISTER/PREFLIGHT_ERROR počas okna; 59 preflight OK.
+  Kumulatívne systémové GNSS location/TTFF/CN0 reporty 2007/3/2259; network sa nevydáva za satelitný fix.
+  Pri návrate zostali tá istá FGS a ongoing notifikácia id 2002 aktívne, rovnaký boot/APK hash.
+  Tento fault je **označená testová transport 401**, nie nová natural-expiry verifikácia.
+  Dočasná transport cesta sa ukončila až po meraní; následný lease expiry/TIMEOUT a UI
+  „GPS upload čaká na serverové overenie“ sú správna recovery hranica, nie chyba meraného okna.
+  Po návrate USB boli stiahnuté logy a overené no-replay/power/FGS/SQL assertions PASS.
+  Zber/FGS a vlastný bounded logger zastavené, UI vymazalo lokálnu testovú session.
+  Serverové logout potvrdenie NOT_VERIFIED, pretože čerstvý izolovaný backend už bol vypnutý.
+  Dočasný allow odstránený, oba pôvodné Public nginx BLOCK obnovené, vlastný Spring/nginx,
+  listenery a známe vlastné PostGIS kontajnery ukončené. Pôvodný timeout 600000 ms a battery
+  konfigurácia zachované. Krátky návratový UAC pokus bol zrušený a neopakoval sa.
+- Privátny Wi-Fi HTTPS cez dočasný phone-only firewall; žiadny ADB reverse počas outdoor úseku.
+  Platný CA reťazec a hostname, negatívne trust/hostname kontroly PASS. Debug CA iba pre testovací
+  host, cleartext zakázaný; Navigation/Firebase konfigurácia prázdna a demo mapa OFF.
+  Čerstvý samostatný Spring/PostGIS/V40 + read-only lokálny OSRM, žiadny nový Booking/PaymentIntent.
+- Návrh Ružomberok **DRAFT / NOT_APPROVED / NOT_ACTIVATED**: 168 × 249 m, jedna testovacia
+  bunka `RK_DEVICE_TEST`, anchor z 26 korelovaných GNSS/SQL polôh (najlepšia presnosť 6 m).
+  OSRM Route/Table a produkčný coverage parser vrátane strict boundary PASS, trasa 99,2 m / 14,3 s.
+  Pickup je road snap 7,35 m od GNSS; dropoff je odvodený routovateľný cestný bod, nie fyzicky
+  navštívený GPS bod. Pred aktiváciou operátor potvrdí bezpečný prístup a dosah Wi-Fi oboch bodov.
+  Samostatná syntetická ECONOMY/EUR tarifa navrhuje existujúce CI hodnoty 1/1,5 EUR netto/km,
+  minimum 0 a VAT 23; platnosť iba v schválenom dvojhodinovom okne čerstvého izolovaného runtime.
+  Nie je komerčným cenníkom ani aktiváciou produkčných Bratislava coverage/taríf.
+
+**Otvorená P1 neistota:** prvá 129 s odmlka location providera pred použiteľným GNSS nemá
+potvrdenú príčinu. Posledný warm-GNSS úsek ju nezopakoval; nie je to dôkaz opravy každej
+cold-start/OEM situácie. Deep Doze/endurance a natural token expiry na finálnom APK ostávajú
+neoverené (kontrolovaná 401 pokrýva ten istý klientský recovery tok). Žiadna nová otvorená
+potvrdená P0/kódová P1 po uvedených opravách nebola zistená.
+
+Pokračovanie fázy C vyžaduje výslovné schválenie konkrétnej coverage, tarify a bezpečných bodov.
+Žiadny GoPay POST, platený Google request, CASH, SQL priradenie, commit, push alebo deployment.
+Sanitizované priebežné výsledky a hranice — `backend/target/drv-device-03-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+<a id="drv-device-02"></a>
+## DRV-DEVICE-02 — fyzická locked kontinuita a GPS diagnostika (2026-11-18)
+
+**PARTIAL. Network-provider locked kontinuita PASS; satelitný GNSS/vonkajší test NOT_VERIFIED.**
+`dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný WIP;
+source identity `d2f0fee5db309cda85f6fe3134b66edf6574f75905e3feb14668668dd0390b72`.
+Vybrané testované source/config hashe — `backend/target/drv-device-02-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu)
+nie sú manifestom celého repozitára ani globálnym PASS.
+Sanitizované výsledky, timestamp príklady a metriky — `backend/target/drv-device-02-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+[význam diagnostiky](product/android-driver-availability-operations.md#drv-device-02--cielená-diagnostika-kontinuity).
+
+| Meranie | Skutočný výsledok |
+| --- | --- |
+| Hardware/runtime | Samsung S9 SM-G960F, Android 10/API 29; rovnaký app PID **27971** počas merania aj USB výpadku. APK `ac83cd7f61f718029c8c9e72c1a3b0a4cfc173c2c5583b37e304dd9da1f20e78`, DEX/manifest aj nainštalovaný hash PASS; loopback/ADB, Navigation/Firebase keys prázdne. Nový Spring **24316**, DB `taxido_ad03_31b04f02`/PostGIS/V40 a read-only OSRM, pôvodná finančná DB/journals nedotknuté. |
+| Screen-on baseline | 60,22 s, 3 reálne Android network callbacky a 3 PUT/SQL potvrdenia, interval fixov **20,007–20,012 s**. Prvé 2 SQL odčítania ešte nemali prvý fix; po ňom freshness zachovaná. |
+| Locked, pôvodná battery | **300,562 s**, 15 network callbackov → 15 collect → 15 úspešných PUT → 15 zhodných nových SQL záznamov. Fixy **20,106–20,110 s**, prijaté PUT **20,078–20,151 s**, **275/275 SQL odčítaní fresh**, max vek 20,844 s. Žiadne drops/PUT errors, žiadny reštart listenera; 29 preflight OK. |
+| Locked, dočasná app battery výnimka | **300,296 s**, rovnakých 15 callback/collect/PUT/SQL korelácií. Fixy **20,107–20,113 s**, prijaté PUT **20,096–20,131 s**, **275/275 fresh**, max vek 20,809 s. Žiadne drops/PUT errors alebo reštart listenera. Podstatný prínos výnimky nepozorovaný. |
+| OS/FGS | Oba celé úseky bez priebežného ADB ovládania telefónu; boundary probes potvrdili Dozing displej, jeden foreground receiver, location FGS a ongoing notification id 2002. USB charging=true, low_power=0, device-idle/light-idle ACTIVE. Je to krátky USB-powered locked test; nie unplugged Doze, všetky Samsung sleep nastavenia alebo endurance/battery SLA. Výnimka false → true → false, pôvodný timeout 600000 ms zachovaný. |
+| Zdroj/freshness | Všetky merané fixy sú **network**, mock=false; locked presnosť hlásená providerom 100 m, screen-on 20–76 m. GNSS location/TTFF/CN0 reporty zostali **0**, hoci GPS provider bol started; žiadny gps callback. Network sa nevydáva za satelitný GNSS. Fix observedAt sa zhoduje s receipt aj SQL; žiadne prečasovanie, fiktívny pohyb, druhý writer ani zmena 30 s policy. |
+| Časová diagnostika | Locked fix→callback medián 21,836/22,494 ms; callback→collect 3,986/3,795 ms; client PUT call→response 37,288/35,767 ms (baseline/výnimka). Prvá SQL viditeľnosť po server receivedAt max 1,086/1,043 s pri približne 1 s pollingu, **nie presná commit latencia**. Telefónny wall clock bol pri kalibrácii ~658 ms za hostom (ADB RTT 62 ms); lokálne latencie používajú monotónny čas. Server receivedAt je čas v transakcii. |
+| API výpadok a foreground návrat | Odstránenie reverse listenera bolo **neúčinné** — existujúci TCP tunel prežil a PUT pokračoval; tento pokus nie je outage PASS. Cielený ADB reconnect už spojenie prerušil a na S9 vyžadoval operátorov USB replug. Zachytené 3 preflight TIMEOUT + 1 NETWORK, zrušenie listenera pri neoverenej lease; server snapshot vek **120,923 s**, fresh=false. Medzera prijatých PUT **180,813 s**. Po obnove tunnelu a návrate do popredia nový fix/PUT po **28,176 s od začiatku foreground fázy**, bez loginu alebo nového súhlasu; server potom fresh. Nejde o 20 s výpadok celej Wi-Fi/internetu. |
+| Príčina / zmena | Pôvodný 47 s výpadok sa **nezopakoval**. Počas oboch locked meraní provider generoval nové fixy a aplikácia ich nezahadzovala; HTTP/backend fungovali. Príčinu historického výpadku ani nulového satelitného GNSS bez vonkajšieho kontrolného merania nemožno určiť. Pridaná iba debug časová diagnostika; žiadna preukázaná produkčná GPS chyba sa neopravovala odhadom. |
+| Checks/cleanup | **295 JVM testov, 0 failures/errors/skips**, APK/test APK build a preflight, lint **0 errors / 15 warnings**, backend test-compile PASS. Nová regresia overuje trace bez súradníc/identít a zachovanie observedAt/invalid/stale guardov. UI/server OFFLINE a logout, refresh odstránený, FGS stop, vlastný reverse/logcat/runtime/kontajnery/listenery ukončené. Hlavný diagnostický APK zostal. Prvé odstránenie battery výnimky malo PowerShell argument chybu; opravený presný argument a overené exemption=false. `/stop` stratil HTTP odpoveď, skutočný exit zdrojov overený samostatne. |
+
+Zmeny: `AndroidLocationSource.kt`, `DriverLocation.kt`, `DriverShift.kt`, `TaxidoApplication.kt`
+a regresia v `DriverLocationTest.kt`; iba debug sanitizované provider/fix/callback/collect/drop/PUT
+časy a existujúci preflight. Release trace OFF. Bez súradníc, účtov, tokenov alebo HTTP bodies.
+Consent, permissions, FGS/platform owner, observedAt, upload/policy intervaly a server guards zachované.
+Dokumentačný dopad: STATUS, FEATURE_MATRIX, Driver README a existujúci availability runbook.
+
+**P1 verification gates:** skutočný satelitný GNSS vonku, kontinuita bez USB/pri reálnom Doze
+alebo ďalších Samsung obmedzeniach a vysvetlenie prípadného opakovania historického 47 s výpadku.
+Nová preukázaná P1 kódová chyba nezistená v tomto behu. Operátor nemohol vykonať vonkajší test
+pri zachovaní USB (telefón približne 5 m od okna); vonkajší výsledok sa nepredstiera.
+Ružomberok coverage návrh **zatiaľ nepripravený/neaktivovaný**, pretože požadované GNSS/vonkajšie
+predpoklady nie sú splnené; produkčné coverage a tarify nezmenené. Ďalší krok: bezpečne dostupné
+vonkajšie GNSS meranie a jeho locked opakovanie, potom návrh úzkej test-only oblasti z overených
+bodov/routovateľných ciest na schválenie. Žiadny fyzický lifecycle alebo Web E2E PASS.
+0 nových Bookingov/PaymentIntentov/GoPay operácií, bez plateného Google, CASH, screenshotov,
+commitu, pushu alebo deploymentu. Predbežný blokovaný pokus pred odomknutím sa neprenáša do meraní.
+
+<a id="drv-device-01"></a>
+## DRV-DEVICE-01 — fyzický Driver Android (2026-11-18)
+
+**PARTIAL. Nie DRIVER_DEVICE_VERIFIED ani fyzický Web → Driver E2E PASS.**
+`dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP.
+Vybrané testované source/config hashe — `backend/target/drv-device-01-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+source identity `ce44efb391111f85d87dd72f66bf73acce59e5ffe7cfea64b624eea9642a7d08`;
+nejde o manifest celého repozitára. Sanitizované výsledky — `backend/target/drv-device-01-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+[postup](../mobile/driver-android/README.md#fyzický-telefón--drv-device-01).
+
+| Kontrola | Výsledok a hranica |
+| --- | --- |
+| Hardware/APK | Autorizovaný fyzický Samsung Galaxy S9 SM-G960F, Android 10/API 29, GMS 21.02.14. Inštalácia debug `eu.taxido.mobile.debug` 0.1.0 PASS. Pôvodný inštalovaný hash `bcab4637…475608e` zhodný s FULL-APP; opravený APK `2ac1cda9…af9033` a test APK overené aj po inštalácii. |
+| Runtime/bezpečnosť | Nový Spring PID 40792, samostatná PostGIS DB/V40 a read-only lokálny OSRM. Debug loopback 18130 → host 18160 cez vlastný ADB reverse, bez zmeny TLS kontrol. DEX/manifest preflight PASS: Navigation/Firebase keys prázdne, auto-init OFF. Pôvodná finančná DB/journals nedotknuté. |
+| Login/presence/permissions | Skutočný UI login, zamietnutie a následné while-in-use povolenie polohy, serverový ONLINE a OFFLINE PASS. FGS typu location a ongoing notifikácia id 2002 overené; Android 29 nemá novší approximate/notification permission picker. Session sa obnovila bez nového zadania hesla. |
+| Reálna poloha | Po pripojení Wi-Fi Android **network provider** odovzdal reálne vzorky cez autentifikovaný PUT do DB; hlásená presnosť 20 m, po recovery 100 m. Žiadny mock/`emu geo fix`, žiadny druhý writer. Satelitný GNSS má 0 location/TTFF/CN0 reportov: **NOT_VERIFIED**. Network location nie je GNSS GPS PASS. |
+| Background/lock | Pôvodný APK: 15,4 s background — FGS pokračuje, observed_at postúpil, sample fresh. Pri zamknutí 20,3 s + ďalších 30 s zostal FGS aj Dozing, ale sample nepostúpil a zostarol na 47 s. Nepretržité locked GPS **nepreukázané**; nejde o 15-min/OEM/battery endurance gate. |
+| Recovery nového APK | Odobratie vlastného API tunnelu zobrazilo GPS NETWORK warning; obnova odstránila warning a priniesla fresh serverový sample. Wi-Fi zostala zapnutá — nejde o test straty celého internetu. ActivityManager cached-process kill `26744 → 27114` zachoval ciphertext, stopped=false, obnovil session/ONLINE bez automatického FGS. Aktívny FGS SIGKILL Samsung odmietol; nie je vykonaným process-death PASS. Samostatný úmyselný Force Stop potvrdil stopped=true, stop uploads/FGS a žiadny automatický GPS štart po ručnom otvorení. Spontánny LMK/reboot neoverené. |
+| Preukázaná chyba a oprava | ONLINE domov predtým skrýval nepotvrdenú polohu pri aktívnom FGS. Existujúci `locationWarning` teraz zobrazuje hľadanie/nepresnosť/stale/network stav. Iba binding v DriverWorkspace + rozšírenie existujúceho UI testu; bez zmeny layoutu, GPS ownera, serverových guardov alebo payment kódu. |
+| Checks | Backend test-compile, APK/test APK build, **294 JVM testov / 0 skips**, lint **0 errors, 15 warnings** PASS. **6/6 Compose UI testov na fyzickom telefóne PASS**; sú to presentation testy, nie booking E2E. Prvý zamknutý beh 6/6 FAIL ostáva evidovaný; po používateľskom odomknutí tá istá sada/assertions PASS. Počiatočné Windows worker/class-loading chyby odstránila existujúca UTF-8/ASCII build konfigurácia runnera, bez zmeny test assertions. |
+| Dispatch/lifecycle/Web | **NOT_RUN na fyzickom zariadení.** Skutočná oblasť Ružomberok je mimo existujúcej izolovanej coverage; žiadna predstieraná Bratislava GPS ani zmena coverage. 0 Bookingov, 0 PaymentIntentov, 0 lifecycle business POSTov, 0 GoPay operácií. Obnova aktívnej jazdy na telefóne neoverená; historický emulátorový PASS sa neprenáša. FCM/Navigation **NOT_VERIFIED/NOT_CONFIGURED**. |
+| Cleanup | UI/server OFFLINE, odhlásenie a odstránený lokálny refresh, FGS stop. Pôvodný screen timeout obnovený, iba vlastný reverse/test APK odstránený; opravený hlavný APK zostal nainštalovaný. Autorizovaný fixture stop HTTP 200, vlastný Spring/DB/OSRM/Mailpit a listenery ukončené. Screenshoty OFF. Bez GoPay POST, plateného Google API, CASH, commitu/pushu/deploy. |
+
+P0 nezistený v tomto rozsahu. **P1 readiness blokátory:** chýba spoľahlivý GNSS/locked fix
+a fyzická SYSTEM ponuka/lifecycle/active-ride recovery. Príčina neprítomných GNSS fixov nie je
+určená; nejde o preukázanú backendovú chybu. **P2:** živé FCM, Navigation a dlhší OEM/battery
+test zostávajú samostatné gates. Ďalší krok: overiť GNSS fix na tom istom telefóne a schváliť
+izolovanú coverage pre jeho skutočnú oblasť, potom zopakovať existujúci controlled-CARD
+Web → fyzický Driver tok bez zmeny produkčných guardov.
+
+<a id="full-app-e2e-01"></a>
+## FULL-APP-E2E-01 — Web CARD → Driver APK → Customer history (2026-11-18)
+
+**PASS v explicitne izolovanom controlled-CARD rozsahu. Nie živý GoPay, fyzický Android ani release GO.**
+Testovaný checkout: `dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný WIP;
+source SHA-256 `a4e526f123aab4e285b8b68b700bf3c3c08d5bf36d614b9adef63efa664b273e`.
+Presný manifest — `backend/target/full-app-e2e-01-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+sanitizované výsledky — `backend/target/full-app-e2e-01-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+| Kontrola | Výsledok a hranica |
+| --- | --- |
+| Spoločný runtime | Jediný Spring proces `31456`, čerstvá `taxido_ad03_7eec0a32` / PostgreSQL 17/PostGIS 3.6, V40, vlastný pinovaný read-only OSRM Route/Table, HTTPS nginx/Next 16.4.6 a `TAXIDO_API_37` API 37. Browser, APK a server proof majú rovnakú identitu; nejde o oddelené fixtures alebo mock Spring odpovede. |
+| Nový Customer Booking | Browser cez existujúce UI prihlásil CUSTOMER, vybral trasu/kategóriu, získal a odsúhlasil OSRM quote a vytvoril CARD intent. Reload a explicitný replay použili rovnaké ID/quote/key. Existujúci worker s test-only providerom vytvoril **jeden** Booking `7dad67e7-a52b-4333-b011-545a0e4186ab`; žiadny SQL Booking seed/pridelenie. |
+| Driver a SYSTEM dispatch | APK vykonal ONLINE a skutočný GPS PUT zo syntetického emulátorového fixu. AutomaticDispatchWorker vytvoril jednu SYSTEM ponuku pre Driver `9cb35f2b-ad78-4a59-bd68-4d76a93fe369`; ACCEPT sa potvrdil v pôvodnom 15 s okne. Po stratenej post-commit odpovedi ostal šifrovaný intent. UID-scoped SIGKILL `2795 → 2871` zachoval ciphertext a nevykonal business replay; natívna druhá fáza overila aj odlišný PID. |
+| Lifecycle a browser | Skutočné Android UI/API vykonalo ARRIVED → IN_PROGRESS → COMPLETED. Každý krok čakal na browser GET a viditeľný stav. Browser následne našiel jediný COMPLETED záznam v histórii, zhodný s DB. Jeden CREATE/ASSIGN/ARRIVE/START/COMPLETE audit, jedna rezervácia uvoľnená RIDE_COMPLETED. |
+| Ownership/idempotency | Cudzie offer a lifecycle príkazy odmietnuté; predčasný START 409. Exact ACCEPT/ARRIVE/START/COMPLETE replay nevytvoril ďalší prechod alebo kapacitu. APK poslal presne štyri lifecycle POSTy; kontrolované duplicitné API overenia nemenili business stav. |
+| Platobná hranica | Provider/config náhrada je iba v `src/test`, aktivovaná špeciálnym launcherom a súkromným control key. Produkčné UI, URL validátor, PaymentIntent/recovery a V36–V40 sa nemenili. Hosted checkout sa neotvoril. Výsledok je **CONTROLLED AUTHORIZED**, jedna CAPTURE operácia READY, bez vykonania CAPTURE/VOID/REFUND aj u kontrolovaného providera. Žiadne skutočné PAID/CAPTURED, nové earning alebo Sandbox B. |
+| Overenia | Backend test-compile, TypeScript a cielený ESLint PASS; **36 host testov**, **2 Android JUnit metódy** a **1 browser test PASS**, 0 skips/flaky/failures. Browser journey trvalo 36,9 s. Snapshot/installed APK hash overený; produkčný debug APK hash `bcab4637…475608e` je rovnaký ako DRV-REAL-01, zmenil sa iba test APK. |
+| Izolácia a cleanup | Zero externých browser requestov; backend GoPay gateway je kontrolovaný mock, Google Matrix nevolaný. Všetkých 40 migrácií má rovnaké checksumy ako WEB-SEC-01. Pôvodná finančná DB/journals sa nepoužili. Vlastný emulátor/DB/OSRM/Mailpit a listenery ukončené, cleanupErrors prázdne, fixture exit 0. Screenshot/video/trace OFF. |
+
+P0/P1 v tomto jednom overenom toku nebol zistený. Fyzický GPS/OEM/background, živé FCM,
+Google Navigation a skutočný GoPay capture ostávajú neoverené; produkčný checkout zostáva
+CLOSED. Žiadny deployment, commit ani push. CASH-LOCAL-01 sa podľa nového zadania
+neimplementuje; nové CASH zostáva zakázané. Ďalší krok je opakovať rovnaký kontrolovaný
+CARD tok na fyzickom Driver zariadení s overením GPS/lifecycle.
+Reprodukcia: [Web README](../web/README.md#full-app-e2e-01-web-card--native-driver--customer-history).
+
+<a id="web-sec-01"></a>
+## WEB-SEC-01 — Next.js security patch a reálny HTTPS browser (2026-11-18)
+
+**Produkčný build a reálny read/pricing browser gate PASS. Nový CASH E2E NOT_RUN.**
+Overený checkout je `dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný WIP;
+source SHA-256 `d37fbfd48be8bc1054fcba14de4efb6879196c14f3e50b4a883ce263e6a6eb3d`.
+Manifest — `backend/target/web-sec-01-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a
+sanitizované kontroly — `backend/target/web-sec-01-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) určujú rozsah; nejde o PR,
+čistý HEAD, úplný backend PASS ani produkčné nasadenie.
+
+| Kontrola | Výsledok a hranica |
+| --- | --- |
+| Príčina | Default `agentUpgrade: security` v Next vyhodnotil nainštalovanú 16.4.3 proti npm bulk advisory API a po kompilácii vyvolal `SecurityFatalError`. Aktuálny registry výsledok identifikoval GHSA-mfr8-8qww-v76h a GHSA-vc7v-qv4w-wrv8 pre rozsahy do 16.4.4; oprava od 16.4.5. Nie je to evidencia zneužitia TAXIDO. |
+| Minimálna oprava | **Next.js aj eslint-config-next 16.4.6**, React/react-dom 19.3.1 nezmenené. package.json/lockfile zmenili iba rodinu Next; bezpečnostné kontroly neboli vypnuté ani obídené. `next-env.d.ts` je bajtovo rovnaký ako pôvodný dirty WIP. |
+| Toolchain a frontend | Node **24.22.1**, npm **10.9.0**; explicitný Node executable, pretože systémový npm.cmd volí Node 22. TypeScript, celý ESLint a **205 unit testov PASS**, bez failures/skips. Produkčný `next build` PASS pre integračný origin 18160 aj kontraktový origin 8081. |
+| Existujúci browser kontrakt | **145/145 PASS**, `playwright.spring.config.ts` s buildom pre origin 8081. Prvý beh použil integračný build pre 18160: 144/145, proxy fixture sa nepripojila na svoj 8081 server. Konfigurácia sa opravila podľa README; assertions/testy nezmenené. Táto sada používa riadené HTTP odpovede, nie živý Spring. |
+| Skutočný HTTPS browser | **5/5 PASS**, 0 skipped/flaky; Chrome → test TLS/nginx → production Next → Spring Boot → disposable PostgreSQL 17/PostGIS 3.6 → vlastný pinovaný OSRM router. Landing, login, Secure/HttpOnly/SameSite cookies, CSRF rejection, trasa súradnicami, reálne anonymné ceny a autorizovaný BUSINESS quote, historický COMPLETED detail/history, 404 a 503 recovery, 390/768/1440 a axe PASS. API sa v browseri nemockuje; 503 je explicitný serverový test filter, client backoff používa browser test clock. |
+| Bez finančných operácií | Nový GoPay transport/worker/checkout vypnutý; počet `gopay_operation` = 0. Šesť označených pre-V36 historických riadkov ostalo nemenných. CASH button disabled; aj platný CSRF/owned quote CASH POST dostal `409 CASH_NOT_SUPPORTED`, bez nového Bookingu. Žiadny checkout, Google paid request, SQL pridelenie alebo nový Customer → Driver lifecycle. |
+| Izolácia a cleanup | Vlastná DB/Mailpit/OSRM sa ukončili s fixture exit 0; HTTPS/Next/Spring listenery sa zavreli. OSRM používal read-only mount už pripravených dát. Pôvodné finančné kontajnery a journals ostali zastavené/nedotknuté. Screenshot/video/trace OFF; self-signed test TLS nie je public PKI ani vizuálny súhlas. |
+| Zostávajúci audit | `npm audit --omit=dev`: **0**. Celý audit: **16 dev-toolchain upozornení** (9 high, 6 moderate, 1 low), bez advisory pre Next 16.4.6. Plošný audit fix/force ani nesúvisiace upgrady sa nevykonali. |
+
+CASH blokujú aj DB trigger, `PaymentService.created`, CARD-only dispatch relation a klientský
+`BookingCreation.create` guard. [CASH-LOCAL-01 návrh](architecture/web-payment-intent-lifecycle.md#web-sec-01-proposed-isolated-cash-workflow-not-activated)
+vyžaduje novú default-OFF lokálnu DB/runtime capability, novú migráciu bez prepisu V1–V40,
+existujúcu idempotentnú Booking cestu a SYSTEM dispatch; žiadne predstierané PAID/DEMO ani GoPay.
+Nie je implementovaný ani verejne aktivovaný. Reprodukciu vlastní [Web README](../web/README.md#web-sec-01-security-patch-and-isolated-https-browser-gate).
+
+<a id="drv-real-01"></a>
+## DRV-REAL-01 — existujúci Driver APK a reálny lokálny backend (2026-11-17)
+
+**Cielený Driver integračný PASS; Web → Driver CASH E2E NOT_RUN podľa zmeneného zadania.**
+Vlastník ponechal CASH iba ako neaktívne FE tlačidlo bez handlera. Server/DB zákaz nového
+CASH, historické dáta a GoPay checkout CLOSED zostali zachované. Nový finančný scenár sa nespúšťal.
+
+Testovaný stav: `dev`, HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný dirty WIP
+a uvedené zmeny. Source SHA-256 `b98c99059973f02f93f990acdb673db282daf837e0c20d786759fdf6c3587182`;
+manifest zdrojov — `backend/target/drv-real-01-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+súhrn kontrol — `backend/target/drv-real-01-checks.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+device runner výsledok — `.cache/i21/gate-1794945346824681100/results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+Nejde o čistý HEAD, PR ani globálny backend/web PASS.
+
+| Kontrola | Výsledok a hranica |
+| --- | --- |
+| Integrácia | Existujúce Compose → ViewModel → Commands/Repository → AuthRepository/MobileHttpApi → Spring Driver API; bez nového APK projektu alebo prepisu UI. Dočasná chyba foreground `/auth/me` už neruší session; príkazy a GPS stále potrebujú serverové overenie. |
+| Android JVM/build/lint | **294 testov PASS, 0 failures/errors/skipped**; debug app/test APK zostavené. Lint 0 errors, 15 warnings. JVM použil oddelený ASCII build adresár: pôvodná cesta s diakritikou spôsobovala Gradle classpath/startup chyby. |
+| Emulátor | **13 testov PASS**, `TAXIDO_API_37`, API 37; runner `--gate i21 --recover-lost-accept`. Konfigurácia a hash nainštalovaných APK overené; fixture exit 0, cleanup bez chýb. Iba TARGETED_DIAGNOSTIC, nie plný I21. |
+| Driver lifecycle | Skutočný Spring, PostgreSQL 17/PostGIS 3.6, runtime rola `taxido_app`, OSRM Route/Table a SYSTEM dispatch. Login/session/Keystore, ONLINE a GPS PUT, ponuka, ACCEPT so stratenou odpoveďou po commite, nový proces bez replay, ARRIVED → IN_PROGRESS → COMPLETED → OFFLINE PASS. Cudzia ponuka/lifecycle odmietnuté; predčasný START 409; ARRIVE/START/COMPLETE replay majú jediný audit prechod a kapacita sa uvoľní. Customer HTTP detail potvrdil jednotlivé stavy. |
+| Simulované hranice | GPS dodáva emulátor. Kontrolovaný AUTHORIZED CARD provider je iba predpoklad bookingu; žiadny živý GoPay request. CAPTURE po COMPLETE zostane queued; test overil nulové CAPTURE/VOID/REFUND volania aj kontrolovaného providera. Žiadne SQL priradenie jazdy. OSRM fixture používa cestný cieľ; historický bod 653 m od cesty bol správne odmietnutý bez oslabenia snap limitu. |
+| Web | TypeScript a cielený ESLint PASS. `next build` po kompilácii skončil `SecurityFatalError` pre existujúci Next.js 16.4.3; plánovaný browser test nebol spustený. CASH tlačidlo je disabled v oboch checkout prezentáciách; historické CASH reads/recovery nezmenené. |
+| Neoverené gates | Customer browser detail/history v spoločnom E2E, fyzický Android/GPS, OEM/screen-off, živé FCM a Navigation, deployment a release. Screenshoty OFF, vizuálne schválenie PENDING. Checkout zostáva CLOSED. |
+
+P0 v tomto scope nebol zistený. P1: produkčný web build blokuje Next.js security gate;
+plný nový Customer → Driver tok nie je aktívny pri zakázanom CASH a zatvorenom checkout.
+P2: 15 lint upozornení a neuzavreté physical/background/live gates uvedené vyššie.
+Reprodukcia je v [Driver README](../mobile/driver-android/README.md#overenie).
+
+<a id="gopay05b-prep"></a>
+## GOPAY-05B-PREP — príprava jedného reálneho capture (2026-11-18)
+
+**BLOCKED pre živý B; bezpečne vykonateľná lokálna príprava a kontrolované testy dokončené.**
+Žiadna nová persistentná identita/vozidlo/quote, aktivácia tarify, verejný tunel ani finančný
+GoPay POST. Výsledky — `backend/target/gopay-05b-prep-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+presný manifest — `backend/target/gopay-05b-prep-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a
+[onboarding, presný návrh a recovery](operations/gopay-sandbox.md#gopay05b-prep).
+
+| Gate | Výsledok a hranica |
+| --- | --- |
+| Pôvodná V40 DB | PASS pôvodná identita kontajnera/volume, nemenný SHA finančnej histórie a oboch A journals; dve CANCELED platby, 0 otvorených blokácií/pending/review/capture/refund. Read-only TLS verify-full/runtime role/OSRM opäť overené 18. 11.; Flyway validate 40 checksums 17. 11. Žiadne migrácie ani business zápisy v zachovanej DB. |
+| GoPay | PASS nefinančný OAuth/merchant a GET status oboch pôvodných platieb 17. 11.: CANCELED, 200 centov/EUR, správny order/merchant. OAuth POST je autentifikácia. Nový reálny B/capture NOT_RUN; callback provenance NOT_VERIFIED. |
+| B coverage/tarifa | PENDING_OWNER_APPROVAL: Staré Mesto 48.145–48.153 / 17.108–17.120, pickup 48.1486,17.1112 → dropoff 48.1465,17.1170; OSRM Route/Table. Návrh 2026111901, overený voľný 18. 11.; BRATISLAVA/TAXI/ECONOMY/EUR, perKmNet/outsidePerKmNet 1.00, minimumNet 2.00, test VAT 0.00, 19. 11. 08:00–10:00 UTC. Nič neaktivované; A schválenie neplatí pre B. |
+| Persistentný Driver | BLOCKED_APPROVAL: iba dva pôvodné účty, 0 DRIVER rolí/profilov/vozidiel. API onboarding prešiel v nových izolovaných testovacích DB; žiadne persistentné UUID sa nevymýšľali. Privátny mailbox/onboarding a testovacia poloha potrebujú schválenie. |
+| GPS a recovery | PASS GoPayBReadinessIT 3/0/0/0: 31 s hosted čakanie bez/s API GPS helperom, vzorky každých 5 s pri serverovom minime 2 s, 15 s expirácia skutočnej automatickej ponuky, stratená HTTP odpoveď COMPLETE, duplicate COMPLETE a CAPTURE response loss so status recovery bez druhého POST. Žiadne SQL prideľovanie alebo nútený business prechod v B toku; GoPay kontrolovaný. |
+| Produkčný JAR/workery | PASS GoPayBProductionRuntimeIT 1/0/0/0: produkčný archive bez test providerov, samostatná PostGIS DB, štyri skutočné scheduled workery, autentifikovaný Customer a CLOSED checkout, 0 intentov/operácií. GoPay adapter disabled; nejde o bežiaci B runtime na zachovanej DB. |
+| Širšia regresia | Pôvodný scoped Maven verify **779/0/12/0, exit 1**: 12 chýb tvoril chýbajúci docs SQL fixture v izolovanej kópii. Správny layout zopakoval všetkých **53/0/0/0, verify exit 0** receipt testov bez zmeny assertions/migrácií. Ostatných 726 prípadov prešlo vrátane multi-JVM, crash/recovery, bookings, Driver, identity/security a payments. S novými 3+1 IT má posledné úspešné výsledky **783 odlišných prípadov**; pôvodný širší Maven exit sa neoznačuje PASS. |
+| Ops/ingress | PASS kontrolované A/B/consent/GPS/heartbeat/shutdown testy, B closed-ingress 4/4, offline preflight 28/28 a native Nginx 3/3. B checker nepredpokladá prázdnu DB a nemôže POST quote/intent/finančnú operáciu. Skutočný verejný B HTTPS preflight NOT_RUN. |
+| Prevádzka | Checkout CLOSED; backend/GoPay worker/tunel/mailbox OFF. Pôvodné DB/OSRM kontajnery boli po krátkom read-only audite 18. 11. opäť zastavené, volume zachovaný. Nie je otvorená operácia vyžadujúca aktívny recovery worker. |
+
+Chránený návrh manifestu obsahuje JAR SHA, presný budúci OSRM/worker/journal plán a explicitné
+prázdne schválenia/Driver identity/origin; draft je nespustiteľný a providery OFF. Pred B treba
+schváliť pokrytie/tarifu, persistentný onboarding a jediný GPS owner, lokálny runtime, nový tunel
+a nefinančný preflight, potom samostatný finančný súhlas aj podmienečný pre-capture VOID cleanup.
+Quote až po READY; presný APPROVE a ≥120 s; PAID sa ponechá bez automatického refundu.
+
+Súbežné DRV-REAL-01/WEB-SEC-01 a Android/Web WIP sú zachované a nie sú testované týmto
+checkpointom. Produkčný backend/pom/docker a vybrané testy sa porovnávajú s testovanými kópiami;
+zmenené nesúvisiace device/web fixture sú jednotlivo uvedené mimo scope v manifeste. Žiadny globálny dirty-tree PASS.
+
+<a id="gopay05a"></a>
+## GOPAY-05A — Driver dispatch a capture readiness (2026-11-17)
+
+**PARTIAL: izolovaný dispatch/capture gate PASS; reálny B NOT_RUN / BLOCKED_BEFORE_LIVE_CAPTURE.**
+Overený checkout je `dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + zachovaný WIP;
+nejde o čistý HEAD ani globálny Maven/web/Android PASS. Presný stav vlastní
+SHA manifest — `backend/target/gopay-05a-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu),
+výsledky — `backend/target/gopay-05a-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a [runbook](operations/gopay-sandbox.md#gopay05a).
+
+| Gate | Výsledok a hranica |
+| --- | --- |
+| Pôvodné dáta | PASS read-only: Docker Desktop obnovený, pôvodný kontajner `eb63c853…` a pomenovaný `f6b9cea1…` volume zachované; Flyway V40, dve pôvodné CANCELED platby, dva FINISHED CREATE a dva FINISHED VOID. CAPTURE/REFUND/unresolved/otvorené blokácie = 0. SHA pôvodných finančných riadkov a oboch journals bez zmeny. Žiadny nový provider status GET sa v tomto gate netvrdí. |
+| TLS a runtime rola | PASS: `taxido_app`, TLS verify-full a existujúci least-privilege SQL gate; certifikát platí do `2026-12-15T06:40:41Z`. Žiadna migrácia ani zmena oprávnení pôvodnej DB. |
+| OSRM Matrix | PASS implementácia aj skutočný lokálny Table endpoint: 1 376,2 m / 217,7 s. Dispatch `OSRM_TABLE` je oddelený od fare OSRM a nečerpá GoogleCallBudget. Google zostáva možnosťou; bez platených volaní. Table je povolený iba na privátnom OSRM Nginx proxy, aplikácia nemá nový verejný ingress. |
+| Driver → capture | PASS `OsrmDispatchCaptureIntegrationTest`: nová PostgreSQL 17/PostGIS DB, Spring Boot HTTP účty/profily/vozidlá/presence/GPS, skutočný OSRM fare aj ETA, existujúci automatický worker, automatická ponuka, ownership pri accept, ARRIVED/IN_PROGRESS/COMPLETED a jeden CAPTURED receipt/PAID. GoPay je kontrolovaný provider; lifecycle `runBatch` vykonaný testom, nie živý Sandbox capture. Žiadne SQL prideľovanie alebo nútené business prechody. |
+| Backend regresie | PASS scoped Maven verify **152/0/0/0**; po doplnení HTTP NoTable/partial-null regresie finálny verify dotknutých tried **44/0/0/0**. Zahŕňa Google Matrix, konfiguráciu, GoPay lifecycle/restart, lost capture recovery, Flyway V1–V40, runtime permissions a provider/notification kontrakty. Logy a jednotlivé triedy sú vo výsledkovom JSON; nejde o úplnú repo suite. |
+| Ops regresie | PASS: kontrolované A/B/A–E runner kontrakty, presné okamžité/oneskorené APPROVE a timeout/120 s rezerva, B shutdown guard, zachovanie A guardu, secret/OAuth tools; **26** Python preflight testov. Žiadny skutočný GoPay POST ani tunel. |
+| B-only runner | IMPLEMENTED / OFF: nový vstup, samostatný journal, presný APPROVE UUID/centy/EUR, súkromný Driver accept/arrive/start/complete, jeden CREATE a worker CAPTURE, PAID/CAPTURED audit a zachovanie A histórie. Lost completion sa neopakuje; UNKNOWN capture iba status recovery, bez automatického refundu. Verejný preflight a celý nový B launcher/manifest ešte neboli naživo vykonané. |
+| Bezpečný runtime | Checkout CLOSED; žiadny backend/GoPay worker ani verejný connector teraz nebeží. Pôvodná DB a privátny OSRM bežia iba na loopback 18543/15000. Nulové otvorené operácie umožňujú tento stav; pred B treba znovu overiť recovery worker a privátny operátorský vstup. |
+
+Blokátory B: nové výslovné schválenie pokrytia/trasy pre B, presných testovacích tarifných hodnôt
+aj UTC intervalu (2026111501 expirovala), provisioned Driver s priebežne čerstvou polohou,
+nový overený backend B runtime a privátny vstup, samostatne schválený nový HTTPS tunel a úplný
+aktuálny nefinančný preflight **bez vytvorenia quote**, pripravený operátor a nový finančný súhlas.
+Quote vzniká až po READY; bez presného APPROVE a ≥120 s nevzniká intent. Callback provenance
+ostáva **NOT_VERIFIED**; A zostáva **AUTH_CANCEL_VOID_VERIFIED**.
 
 ## Baseline a WIP
 
@@ -32,7 +792,487 @@ Historický checkpoint DOC-02:
 
 Implementáciu, aktiváciu a ich zdrojové odkazy vlastní [FEATURE_MATRIX](FEATURE_MATRIX.md).
 Tento dokument eviduje výsledky, gates a blokátory; neopakuje konfiguračné defaults.
-Lokálne súkromné ani nasadené env hodnoty neboli pri dokumentačnej kontrole čítané alebo menené.
+Pri pôvodnej dokumentačnej kontrole DOC-02 sa lokálne súkromné ani nasadené env hodnoty nečítali ani nemenili.
+
+<a id="gopay04c-close"></a>
+## TAXIDO-GOPAY-04C-CLOSE — uzavretie a odovzdanie, 17. 11. 2026
+
+**Finančný verdikt AUTH_CANCEL_VOID_VERIFIED.**
+**Úplný E2E dôkaz PARTIAL / NOT_FULLY_VERIFIED.**
+Nezávislý pôvod callbackov je NOT_VERIFIED. Pôvodný runner exit code 1 zostáva zaznamenaný.
+Po oprave jeho čakania prešla kontrolovaná regresia s dvoma nulovými čítaniami počtu notifikácií
+a prijatím na treťom čítaní. Súčasný runner aj test majú rovnaké SHA ako overený manifest z 15. 11.
+
+Pri uzavretí sa overilo všetkých 15 položiek dôkazov podľa SHA v manifeste bez odchýlky.
+Finančný audit z 15. 11. má jeden nový CREATE/AUTHORIZED/Booking, Customer CANCEL 200/CANCELLED,
+jeden dokončený VOID a priamy GoPay GET CANCELED pre 3311229350. Dve A platby spolu majú
+nulový capture/refund, otvorené blokácie aj unresolved operácie. Oba journály a markery CLOSED
+sú na disku zachované; pôvodný journal má nezmenené SHA.
+
+Kontrola 17. 11. nenašla Cloudflare proces ani izolované listenery 8188/20248, 8081/3001,
+18543 alebo 15000. Pôvodný hostname sa nerozlíšil. Docker Linux engine je nedostupný,
+preto sa aktuálny volume/SQL stav nepreveroval a worker teraz nie je doložený ako bežiaci.
+Posledná živá kontrola zachovania V40 volume a nulového finančného backlogu je z 15. 11.
+Služby sa pri dokumentačnom uzavretí nespúšťali.
+
+Dva callback handlery majú časy 11:01:51.969 a 11:01:52.126 UTC. Edge log neukladá
+cestu ani overenú identitu zdroja, connector log nemá per-request delivery záznam.
+Provider-owned delivery record nie je medzi dostupnými dôkazmi. Časová korelácia nemôže
+doplniť chýbajúce overenie odosielateľa. [Návrh bezpečného zachytávania a B posúdenie](operations/gopay-sandbox.md#gopay05-scenario-b-assessment).
+
+GOPAY-05 B je **NOT_RUN / BLOCKED_BEFORE_LIVE_CAPTURE**. Hlavné blokátory sú obnovenie runtime
+s overením pôvodného volume, expirovaná tarifa, osobitné schválenie a konfigurácia Google Matrix,
+pripravenosť Driver/vehicle/GPS a privátnych API, B-only runner a ukončovací guard pre PAID/CAPTURED.
+Reálny capture ani jeho provider recovery zatiaľ neboli vykonané.
+Closure dôkazy a handover — `backend/target/gopay-04c-close-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+<a id="gopay04a"></a>
+## TAXIDO-GOPAY-04A — príprava prvej reálnej authorization/void, 15. 11. 2026
+
+[Nadväzujúca záverečná príprava](#gopay04a-final-preparation) dopĺňa aktivovanú tarifu, obnovené
+DB TLS, overené identity a skutočný serverový quote. Stav nižšie zachytáva predchádzajúci OSRM krok.
+
+**LOCAL OSRM PASS / REAL SCENARIO A NOT_RUN / CHECKOUT OFF.** Po schválení vlastníkom beží
+lokálne OSRM s reálnymi OpenStreetMap dátami a navrhnutá trasa prešla cez TAXIDO adaptér.
+Verejný HTTPS, aktivácia tarify a finančné operácie A–E sú stále NOT_RUN.
+Skutočná cena čaká na autorizovaný serverový quote.
+
+Skutočný checkout: `dev`, HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + dirty strom.
+PR head/base: NOT_APPLICABLE. Začiatok sa byte-for-byte zhodoval s manifestom VERIFY-FINAL
+`1d509f2f69df6981b4d1e4c58f924ea08311bab52528c69cab774b95d3968d30`.
+Prípravný source/config SHA-256 je `5c379ef212b936172bbf476629632e15e2d0322426eff404b7560e259a672eaa`.
+Prípravný manifest — `backend/target/gopay-04a-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a pôvodné výsledky — `backend/target/gopay-04a-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu)
+predchádzajú povolenému OSRM behu. Aktuálny source/config SHA-256 je `8844ae361162ac3eae098c7c9f3fa8881e24c6e6b9c31e326fe1e4a3ee11cbed`.
+Aktuálny manifest — `backend/target/gopay-04a-osrm-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a
+OSRM výsledky — `backend/target/gopay-04a-osrm-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). Manifest zahŕňa celý dirty inventory,
+samostatné hashes komponentov a zachovanie pôvodného WIP/deletions/volumes; staging je prázdny.
+
+| Gate | Aktuálny výsledok a hranica |
+| --- | --- |
+| Source/JAR | **PASS:** runtime Java/resources aj test Java/resources sú nezmenené oproti VERIFY-FINAL. JAR SHA-256 `051d6a696e0ba75b57e0652ca42552c8a34e85bfd19c9b5bd2dadb7b726ba795`. Pôvodný úplný Maven 1 956/0/0/1 skip patrí manifestu GOPAY-03; na tomto ops/config checkpointe sa netvrdí nový úplný Maven/web/Android beh. |
+| A bez Driver/Matrix | **PASS pre implementačnú uskutočniteľnosť:** existujúci OSRM → QuoteService → PriceCalculator; AUTHORIZED bind vytvorí SEARCHING bez dispatch závislosti; vlastný cancel frontuje VOID. Automatic worker/offers/Google môžu byť OFF. Nejde o reálny OSRM/provider výsledok. |
+| Úzke backend regresie | **PASS: 90/90**, Java 21 + PostgreSQL 17/Testcontainers: OSRM 36, routing/quote 27, calculator 12, GoPay lifecycle/restart 15. Routing a GoPay sú kontrolované fixtures; žiadny reálny finančný výsledok. |
+| OSRM runtime | **PASS:** pinovaná verzia v26.11.0, Geofabrik PBF s overeným checksumom, MLD/car pipeline prešla s 2 CPU/6 GiB. OSRM má internú sieť a Nginx sprístupňuje iba lokálny GET driving route na 127.0.0.1:15000. Spoločný runtime limit 1 CPU/2 GiB, oba procesy bez root a s read-only filesystem/mounts. |
+| Konfiguračný/launch preflight pre A | **IMPLEMENTATION BLOCKER:** všeobecný staging checker je zámerne Google-only/exact two-driver envelope; OSRM overlay a loopback Mailpit neprijíma. Nebol obídený ani oslabený. Pred finančným nasadením treba úzko overený A-specific scope a reuse/launcher integráciu; existujúci callback-only Start sa nesmie použiť nezmenený. |
+| Trasa a pokrytie | **PASS pre lokálne overenie:** 1 376,2 m, 217,7 s, priradenie k ceste 38,96 m a 4,32 m. Celá geometria leží v pilotnej zóne a Starom Meste, 438 m od hranice mestskej časti. TAXIDO adaptér z overeného JAR-u prijal rovnakú trasu. Aktivácia pokrytia čaká na schválenie. |
+| Tarifa a suma | **DRAFT / NOT_ACTIVATED:** návrh pri overenej vzdialenosti vychádza orientačne na 2,00 EUR. Presné hodnoty a platnosť vyžadujú schválenie pred zápisom cez ADMIN API. Skutočnú sumu určí autentifikovaný serverový quote. |
+| Zachovaná DB | **PASS dnešný live read-only audit:** rovnaký volume/cluster identity, PostgreSQL 17.11, runtime login cez TLS verify-full, obmedzené oprávnenia, Flyway validate 40 checksums. 0 účtov/quotes/intentov/platieb/operácií/notifikácií/bookings/earnings; 0 nevyriešených stavov. DB sa krátko zapla iba na audit a znovu čisto vypla; bez business writes/resetu/migrácie. Dôkaz — `backend/target/gopay-04a-database-audit.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| DB TLS platnosť | **BLOCKER pred finančným oknom:** pôvodný dočasný certifikát končí `2026-11-15T11:19:35Z`. Pred finančným štartom pripraviť/overiť obnovu a zhodný server/client trust; aktuálne sa pár nemenil. |
+| Ingress/prístup | **PASS kontrolované lokálne Nginx testy (3):** default closed, povolené Customer cesty, private/admin/Driver/debug deny, Origin a forwarding sanitizácia, callback methods, marker uzatvorí iba nové intents a ponechá status/cancel/callback. **NOT_RUN:** nový verejný TLS origin, skutočný customer login/CSRF/ownership cez tento origin a reálny callback. Fake upstream nedokazuje Spring auth. |
+| A-only runner | **PASS kontrolovaný contract:** predvolený iba A, konkrétny schválený existujúci quote UUID, chránený matching financial runtime, durable identity/key pred prvým POST, existujúci journal blokuje nový pokus, POST finally uzatvorí nové checkouty, owned VOIDED receipt. Bez provider/operator secrets v browser env. A končí PARTIAL až do nezávislého DB/delivery auditu; explicitný A-E regression tiež zachovaný, nie autorizovaný na vykonanie. |
+| Bezpečné zatvorenie | **PASS kontrolované guardy + skutočný nulový DB snapshot:** financial timer iba zatvorí intake a ponechá služby. Manuálny stop po ukončení rozpracovaných klientskych požiadaviek odmieta open hold/operation/REVIEW/unexpected capture-refund/active transaction aj chýbajúce údaje. Worker restart recovery PASS v deterministickom backend scope; nový finančný runtime ešte nebol nasadený/reštartovaný. |
+| Ops regresie | **PASS:** 12 credential/preflight contract checks a 22 Python staging checks; výlučne kontrolované fixtures. Nové A-only a ingress/stop guardy majú samostatný scope vyššie. |
+| GoPay nefinančný preflight | **PASS znovu 15. 11.:** TLS, OAuth payment-all a merchant GoID read. Preauthorization/capture/void/refund zostávajú NOT_PROVIDER_VERIFIED. Sanitizovaný výsledok — `backend/target/gopay-04a-provider.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Public tunel / finance | **OFF / NOT_RUN:** starý connector je zastavený, nový origin neexistuje. Žiadny finančný provider POST, capture/refund/earning/payout ani platený Google. DB aj pôvodné dáta zachované, bez commitu/pushu/produkčného deploymentu. |
+
+Počiatočné kontrolované chyby sa zachovávajú v lokálnych dôkazoch: prvý priestorový audit zlyhal
+po socket-only readiness (presné prvé stderr nezachované; finálny TCP readiness/check PASS); prvý native Nginx test
+nemal temp adresár a ďalší odhalil asynchrónny reload race. Test teraz pred otvorením novej
+kontrolovanej konfigurácie čaká na nový proces; živé uzatvorenie markerom je bez reloadu.
+Browser test navyše zachytil .NET null-clear ponechávajúci prázdne env názvy; explicitné odstránenie
+cez Env provider teraz prešlo. Žiadne finančné HTTP retry alebo oslabenie produkčných guardov.
+
+[Konkrétny OSRM/coverage/route/tariff návrh a ďalšie schválenia](operations/gopay-sandbox.md#gopay-04a-isolated-local-osrm-proposal-and-scenario-a-approval-gates).
+Ďalší krok potrebuje schválenie pokrytia, overenej trasy a testovacej tarify. Pred štartom treba pripraviť obnovu DB TLS,
+izolované identity, A-specific config/launcher gate a novú schválenú HTTPS Customer/private-operator konfiguráciu. Až po splnení
+všetkých preflight gates a získaní skutočného serverového quote/cents sa žiada finančný súhlas
+CREATE/AUTHORIZE/VOID **iba pre A**. Pri expirácii quote nový quote a nové schválenie, bez zmeny TTL.
+Genuine GoPay delivery sa musí nezávisle preukázať; samotný notification count ani polling nie je PASS.
+
+<a id="gopay04b"></a>
+## TAXIDO-GOPAY-04B — pomenovaný HTTPS origin, 15. 11. 2026
+
+**BLOCKED_NAMED_TUNNEL / PUBLIC_SANDBOX_INGRESS_NOT_RUN / SCENARIO_A_NOT_RUN.**
+Všetky tri autoritatívne servery Websupportu vracajú pre `sandbox.taxido.eu` A
+`37.9.175.197` a AAAA `2a00:4b40:aaaa:2009::6`, TTL 600. Náhodná subdoména vrátila
+rovnaké adresy, čo naznačuje wildcard. Z existujúcich DNS odpovedí sa nedá potvrdiť vlastníctvo
+konkrétneho záznamu ani kontrola kompatibilnej Cloudflare zóny. DNS snapshot — `backend/target/gopay-04b-dns-audit.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+Zmeny DNS: **0**. Verejné kontroly na pomenovanom origine sú NOT_RUN.
+Nadväzujúce overenie prebehlo na [dočasnom HTTPS origine](#gopay04b-quick).
+
+Lokálny uzavretý preflight prešiel **9/9**, kontrola HTTPS cez loopback overila login, cookies,
+CSRF, odmietnutie privátnych ciest, callback validáciu, návrat bez query a checkout HTTP 503.
+Prešlo 26 preflight a 3 proxy testy aj PowerShell shutdown guardy. Časovač ponechal bežať
+lokálny backend s rovnakým procesom. Skutočný GoPay nefinančný TLS/OAuth/GoID preflight prešiel.
+Checkout a transport v lokálnom backende sú OFF, finančné počty a počet Bookingov sú 0.
+
+Tarifa `2026111501` bola pri kontrole platná do `2026-11-16T00:00:00Z`. Predošlý quote
+`d4559759-0e57-4425-aa31-e30d1c89508f` na 2,00 EUR vypršal. Čerstvý quote sa vytvorí po
+verejnom overení a kontrole schválenej platnosti tarify. Výsledky a manifest — `backend/target/gopay-04b-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+[Dočasný Quick Tunnel návrh](operations/gopay-sandbox.md#gopay04b-quick-alternative) má overenú
+syntax pre uzavretý štart a obmedzené cesty. Povolený nefinančný beh je zaznamenaný nižšie.
+
+<a id="gopay04b-quick"></a>
+## TAXIDO-GOPAY-04B — verejný Quick Tunnel, 15. 11. 2026
+
+**PUBLIC_SANDBOX_INGRESS_PASS.** Schválený dočasný nefinančný preflight prešiel na
+`https://might-extended-defense-toll.trycloudflare.com`. Tunel je vypnutý a scenár A je NOT_RUN.
+
+| Gate | Výsledok |
+| --- | --- |
+| Uzavretý štart | Lokálny preflight 9/9. Verejný TLS 1.3 overil hostname a dôveryhodnú reťaz. Štyri verejné kontroly vrátili 503 pred načítaním allowlistu. |
+| Zákaznícke HTTPS a súkromné rozhrania | 33 verejných a 3 privátne kontroly po načítaní allowlistu. Customer login, Secure/HttpOnly/SameSite cookies, CSRF, ownership quote a blokácia privátnych ciest prešli. Checkout odpovedal 503. |
+| Návrat a notifikácia | Návrat presmeroval na zákaznícke potvrdenie bez query. Kontrolný callback GET dosiahol backend a vrátil 503 s vypnutým transportom. Neplatné parametre a nepovolené metódy boli odmietnuté. Skutočná GoPay notifikácia je NOT_RUN. |
+| Cena | Autentifikovaný quote 2,00 EUR z OSRM trasy 1 376,2 m a tarify 2026111501. Pôvodné TTL 5 min do 07:21:09.865919 UTC. Pri 04C treba čerstvý quote z platnej schválenej tarify. |
+| Bezpečné zastavenie | V40 databáza, pôvodný volume a lokálny backend zachované. Finančné záznamy, Bookingy a nevyriešené operácie 0. Checkout CLOSED, transport OFF. Dočasný konektor a proxy vypnuté o 07:16:11 UTC. Verejná kontrola následne vrátila 502. DNS zmeny 0. |
+
+Prvý konektor bol zastavený v režime 503 po okamžitej DNS odpovedi NXDOMAIN. Úspešný beh
+na novom hoste počkal na verejné rozlíšenie pred overením TLS. Prešlo 26 preflight testov,
+3 proxy testy, PowerShell shutdown guardy aj samostatný nefinančný GoPay TLS/OAuth/GoID preflight.
+Sanitizované výsledky — `backend/target/gopay-04b-quick-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a
+manifest testovaného dirty stromu — `backend/target/gopay-04b-quick-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+Pre 04C treba schválený HTTPS origin dostupný cez autorizáciu, notifikáciu a void, čerstvý
+serverový quote a samostatné schválenie finančnej sekvencie iba pre scenár A. Pri nevyriešenom
+stave zostáva recovery dostupné a nový checkout sa uzavrie.
+
+<a id="gopay04c-quick-scenario-a"></a>
+## TAXIDO-GOPAY-04C — príprava scenára A, 15. 11. 2026
+
+**SAFE_GOPAY_SANDBOX_SCENARIO_A_READY / FINANCIAL_APPROVAL_PENDING** pri overení.
+Quick Tunnel bol pridelený ako `https://stripes-wires-miniature-cube.trycloudflare.com`.
+Verejný checkout ostáva CLOSED. Scenár A a skutočná GoPay notifikácia sú NOT_RUN.
+
+- Verejný TLS 1.3, štyri kontroly 503 pred povolením ciest. Potom prešlo 36 verejných
+  a 3 privátne kontroly. Customer, cookies, CSRF, ownership, denylist a návrat prešli.
+  GET callback s neznámym ID vrátil 200 bez zápisu. Sandbox OAuth a merchant GoID PASS.
+- Quote `0a38524e-b280-4ced-9c9a-54889bd6d039` z reálneho OSRM, 1 376,2 m / 217,7 s,
+  TAXI/ECONOMY a tarify 2026111501, suma 2,00 EUR (200 centov), expirácia
+  `2026-11-15T07:52:49.783819Z`. Platnosť tarify do 2026-11-16T00:00:00Z.
+- Spring beží so Sandbox transportom a reconciliation workerom. Finančné záznamy a Bookingy 0.
+  Pôvodná PostgreSQL 17.11/PostGIS 3.6.4 V40 a TLS verify-full zachované. Driver dispatch a
+  Google Routes/Matrix OFF. DNS zmeny 0.
+- 45 cielených JVM testov, 29 Python preflight/proxy testov a oba PowerShell testy prešli.
+  Serverovo obmedzený schválený quote testuje jediný intent vrátane idempotentného replayu.
+  Privátny runner používa ochranný journal a verejný CREATE zostáva 503.
+
+Stav a dôkazy — `backend/target/gopay-04c-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) ·
+Manifest — `backend/target/gopay-04c-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) ·
+[Postup a recovery](operations/gopay-sandbox.md#gopay04c-quick-scenario-a).
+Po expirácii quote treba čerstvý quote a nový súhlas k jeho presnému UUID. Pri neprístupnom
+konektore opustiť finančný pokus pred CREATE alebo zosúladiť už vytvorený pôvodný intent.
+
+### GOPAY-04C — okamžitý vstup po schválení obnoveného quote
+
+Backend bol pripravený ešte pred vystavením quote. Verejný checkout zostáva CLOSED.
+Na privátnom vstupe musí každý nový intent presne zodpovedať chránenému záznamu
+pripravenému až po schválení. Worker môže priradiť autorizovaný intent k Bookingu aj
+pri uzavretom verejnom checkoute. Staré quote a ich TTL zostávajú v histórii.
+
+Prešlo 50 cielených JVM testov vrátane Testcontainers, kontrolovaný runner a ochrana
+vypnutia. Živý preflight potvrdil pôvodný TLS origin, privátny ADMIN, CUSTOMER, GoPay
+Sandbox OAuth a merchant GoID, aktívny worker a interaktívny HTTPS handler.
+Audit pred novým quote našiel 0 platieb a nevyriešených operácií.
+Preflight — `backend/target/gopay-04c-immediate-preflight.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) ·
+Nový quote a audit — `backend/target/gopay-04c-immediate-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+### GOPAY-04C — interaktívne schválenie pred CREATE
+
+Pripravený je jeden lokálny PowerShell tok. Po READY kontroluje pôvodný Quick Tunnel,
+privátny operátorský vstup, Sandbox OAuth/GoID, worker, OSRM a tarifu pred vystavením quote.
+V tej istej konzole zobrazí UUID, sumu, centy a expiráciu. Ak chýba presné schválenie alebo
+časová rezerva klesne pod 120 sekúnd, finančný krok sa zastaví. Päťminútové TTL, trvalý
+idempotency záznam pri podaní a zavretý verejný checkout zostávajú zachované.
+
+Živý nefinančný preflight aj kontrolované testy prešli. Spoločný beh vytvoril quote
+092269f5-cb09-4ce5-a290-3008ef8e447e, potom sa vrátil do konzoly pred termínom schválenia.
+V histórii sa neukladal dôvod vstupu. Predčasný návrat sa podarilo zopakovať prázdnym Enterom.
+Opravený runner čaká po prázdnom alebo neplatnom vstupe na presné schválenie až do termínu
+a odlišuje timeout, Esc a chybu konzoly. Audit potvrdil 0 intentov a finančných operácií.
+Reálny scenár A je NOT_RUN.
+Preflight — `backend/target/gopay-04c-interactive-preflight.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) ·
+Audit prvého behu — `backend/target/gopay-04c-interactive-launch-audit.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) ·
+Regresia schválenia — `backend/target/gopay-04c-consent-fix-test.log` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+### GOPAY-04C — prvý finančný pokus a recovery, 15. 11. 2026
+
+**SCENARIO_A_FAIL_CUSTOMER_CANCEL / FINANCIAL_RECOVERY_VERIFIED.**
+Quote `bd95a175-87a1-4af5-9ab3-ed242a83ec63` na 200 EUR centov zodpovedá intentu
+`d95738e7-6613-45d8-b0a0-f5ad63b8852c`, jednej Sandbox platbe 3311227842 a Bookingu
+`bdd5fdc4-826b-4d20-9a5b-2328c8d3eee4`. CREATE aj VOID majú po jednom pokuse.
+Provider status prešiel z AUTHORIZED na CANCELED. Priamy Sandbox GET 200 nezávisle
+overil CANCELED, GoID, order, 200 centov a EUR. Otvorené blokácie, pending operácie,
+CAPTURE aj REFUND sú 0. Checkout CLOSED, worker, pôvodný tunel a V40 volume bežia.
+
+Zákaznícky storno POST v čase 10:27:58 UTC dostal HTTP 415. Spring odmietol
+formulárový Content-Type z PowerShell runnera. Audit Bookingu má CREATE → SEARCHING
+a systémový EXPIRE → EXPIRED o 10:30:58 UTC. Worker dokončil VOID o 10:31:01 UTC.
+Lokálna účtenka je VOIDED. Dve callback požiadavky pre rovnakú platbu boli uložené
+v minútach 10:28 a 10:31 UTC. Aplikačné záznamy neobsahujú nezávislý dôkaz identity
+odosielateľa. Finančný stav bol pri audite čítaný bez novej mutácie.
+Runner už posiela storno ako JSON a regresia transport overila kontrolovane.
+B–E sú NOT_RUN. Recovery dôkazy — `backend/target/gopay-04c-recovery-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+<a id="gopay04c-final"></a>
+## TAXIDO-GOPAY-04C-FINAL — overenie storna, 15. 11. 2026
+
+**CUSTOMER_CANCEL_FIX_VERIFIED / READY_FOR_FINAL_SANDBOX_A.**
+Pôvodný incident je finančne uzavretý. Priamy Sandbox GET potvrdil CANCELED pre platbu
+3311227842, 200 centov EUR a správny intent/GoID. CREATE aj VOID majú po jednom pokuse,
+žiadny capture/refund, otvorená blokácia ani nevyriešená operácia. Pôvodná história a journal
+zostávajú zachované. Celý pôvodný scenár A má výsledok FAIL pri Customer CANCEL.
+
+Cez reálne Spring Boot HTTP API s izolovaným PostgreSQL 17/PostGIS a kontrolovaným providerom
+prešlo 18 lifecycle testov. Regresia reprodukovala form Content-Type → 415 a nesprávny JSON → 400,
+overila autentifikáciu, owner 404, cookie CSRF 403 a platný bearer bez CSRF tokenu. JSON {} dal
+CANCELLED, opakovanie vytvorilo jeden CANCEL a jeden VOID, bez EXPIRE/capture/refund.
+Runner kontroluje bookingId aj stav úspešného storna. Kontrolované PowerShell a shutdown testy PASS.
+Prvý beh novej regresie zlyhal pri zmiešaní cookies do bearer loginu. Test používa samostatný
+bearer klient a celá lifecycle sada potom prešla.
+
+Dva callbacky sú prijaté aplikáciou a provider stav je nezávisle overený autentifikovaným GET.
+Identita odosielateľa callbackov zostáva **NOT_VERIFIED**, edge log ju neobsahuje.
+Verejný checkout CLOSED, worker aktívny a pôvodná V40 databáza zachovaná.
+Nový quote ani finančný pokus pri tomto overovaní nevznikol.
+Ďalší pokus potrebuje samostatný nový súhlas a oddelený journal pri zachovaní vyriešenej histórie.
+[Plán](operations/gopay-sandbox.md#gopay04c-final) ·
+Výsledky a manifest — `backend/target/gopay-04c-final-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+<a id="gopay04c-final-session"></a>
+## TAXIDO-GOPAY-04C — finálny finančný pokus, 15. 11. 2026
+
+**AUTH_CANCEL_VOID_VERIFIED / CALLBACK_PROVENANCE_NOT_VERIFIED.**
+Nová schválená session vykonala presne jeden finančný pokus. Serverový quote
+423a2d81-18ab-4bdf-b174-f3402f4d6b66 na 200 EUR centov vznikol po READY.
+Presné APPROVE bolo uložené o 11:01:18 UTC, intent vznikol o 11:01:19 UTC pri
+viac než 258 sekundách do expirácie. Pôvodné TTL 5 min zostalo zachované.
+
+| Gate | Výsledok |
+| --- | --- |
+| CREATE a autorizácia | Jeden intent 6f4fdba0-a1d5-4510-8fd8-6e1a0c4cb13c, jedna Sandbox platba 3311229350. CREATE FINISHED, attempts 1. AUTHORIZED overené provider API o 11:01:40 UTC. |
+| Booking a Customer CANCEL | Jeden Booking 0b2e8199-d7de-499f-92c3-690fa57eb95f. Customer JSON POST vrátil 200, audit má vlastníka a CANCELLED o 11:01:42 UTC. Žiadny EXPIRE pre tento Booking. |
+| VOID a nezávislý audit | Jeden VOID FINISHED, attempts 1. Provider CANCELED a miestna účtenka VOIDED. Priamy Sandbox GET nezávisle overil obe platby a merchant/order/cents/EUR. CAPTURE, REFUND, otvorené blokácie a pending operácie 0. |
+| Callbacky | Dve prijaté požiadavky pre novú platbu v jednom minútovom zázname, oba handlery o 11:01:52 UTC. Provider status je overený. Nezávislá identita odosielateľa je NOT_VERIFIED. |
+| Runner | Exit code 1 pri čakaní na notifikáciu. VOID už bol potvrdený o 11:01:47, callbacky prišli o 5 sekúnd neskôr. Bounded čakanie teraz zahŕňa prijatie notifikácie, regresia s oneskoreným callbackom PASS. Finančný pokus sa neopakoval. |
+| Ukončenie | Checkout CLOSED. Verejný connector/proxy zastavený o 11:05:14 UTC, HTTPS probe následne vrátil 502. Lokálny backend/worker a pôvodný V40 volume zachované. Oba journály ostali chránené a pôvodná finančná história má nezmenené SHA. |
+
+Celkový výsledok vychádza z nezávislého finančného a PostgreSQL auditu. Pôvodný výstup
+runnera s chybou zostáva zachovaný. B–E sú NOT_RUN. Produkcia OFF.
+Výsledky a manifest — `backend/target/gopay-04c-final-session-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+<a id="gopay04a-final-preparation"></a>
+## TAXIDO-GOPAY-04A — záverečná lokálna príprava, 15. 11. 2026
+
+**PREPARED_FOR_SCENARIO_A_FINANCIAL_APPROVAL.** Lokálna príprava je hotová. Verejný HTTPS origin
+a súhlas s finančným pokusom ostávajú samostatné kroky. Reálny scenár A má stav **NOT_RUN**.
+Skutočný checkout je `dev` / `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + dirty WIP.
+Presný manifest — `backend/target/gopay-04a-final-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) a
+výsledky — `backend/target/gopay-04a-final-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) evidujú revíziu, zmenené cesty a dôkazy.
+
+| Gate | Výsledok |
+| --- | --- |
+| A-specific preflight | **PASS, 9/9.** Presná closed konfigurácia, verifikovaný V40 JAR, súkromný env a scope pokrytia, zachovaný DB cieľ s verify-full, pinovaná identita OSRM a reálna trasa. Pôvodný staging preflight má samostatný kontrakt. |
+| V40 DB a TLS | **PASS.** Pôvodný kontajner, volume a identifikátor DB. Flyway overil kontrolné súčty V1–V40. Runtime rola prešla kontrolou oprávnení cez verify-full. Nesprávny hostname bol odmietnutý. Obnovený certifikát platí do **2026-12-15T06:40:41Z**. |
+| Pokrytie a tarifa | Pokrytie BRATISLAVA / 528595, lat 48.145–48.153 a lon 17.108–17.120, je načítané iba v tomto lokálnom prostredí. ADMIN aktivoval verziu **2026111501**, TAXI/ECONOMY/EUR, 1,00 €/km pre obe sadzby, minimum 2,00 €, DPH 0,00 % pre tento test, od **2026-11-15T00:00:00Z** do **2026-11-16T00:00:00Z**. |
+| Identity a quote | Dva účty overené cez lokálny inbox. CUSTOMER má svoj profil a ADMIN samostatné prihlásenie s auditovaným bootstrapom. Server vypočítal **2,00 EUR** z reálnej OSRM trasy **1 376,2 m**. Cudzí účet dostal 404. Quote platí 5 minút. |
+| Lokálny HTTPS | Overený TLS, login, Secure/HttpOnly, CSRF a Origin, blokované privátne cesty, kontrola tvaru callbacku, návrat bez query a zatvorený checkout. Platný callback do uzavretého backendu vrátil 503, lebo transport je OFF. Externé doručenie GoPay čaká na reálny pokus. |
+| Worker a časovač | **PASS v lokálnom a kontrolovanom rozsahu.** Časovač uzavrel príjem nových checkoutov bez zastavenia backendu. Testy recovery overili zachovanie rozpracovaných operácií a status inquiry. Lokálny worker je nakonfigurovaný, transport je OFF a DB nemá operácie na spracovanie. |
+| GoPay nefinančný preflight | **PASS.** Sandbox TLS, OAuth scope payment-all a identita obchodníka. Preauthorization, skutočná notifikácia a void sú NOT_RUN. |
+| Regresie | **109 cielených JVM testov**, 0 failures/errors/skips. **26 Python preflight testov**, **3 proxy testy**, PowerShell timer/stop guard a offline Cloudflare validácia prešli. |
+
+V čase záverečného auditu databáza bežala iba na loopback a mala 0 Bookingov, intentov, platieb,
+operácií a notifikácií. Cloudflare konektor ešte nebol spustený. Keď schválená tarifa vyprší,
+pred ďalšou aktiváciou treba schváliť konkrétnu náhradnú platnosť. Pre finančný súhlas sa použije
+presný čerstvý serverový quote a testovaný verejný origin.
+
+<a id="gopay-03-verify-final"></a>
+## GOPAY-03-VERIFY-FINAL — 15. 11. 2026
+
+**LOCAL BACKEND VERIFICATION PASS / REAL SANDBOX A–E NOT_RUN / CHECKOUT OFF.** Tento checkpoint
+opakuje overenie dnešného dirty stromu; staršie PASS tabuľky nižšie zostávajú datované dôkazy.
+Nový tunel, finančný GoPay POST, Google Routes/Matrix, deployment ani reset dát sa nevykonali.
+PR head/base: NOT_APPLICABLE. Skutočný checkout je `dev`, HEAD
+`c2c4ccda76cf21177135a0f0d7379deb33a449d5` + dirty zdroje; staging zostáva prázdny.
+Testovaný source/config SHA-256 je
+`1d509f2f69df6981b4d1e4c58f924ea08311bab52528c69cab774b95d3968d30`.
+Presný manifest — `backend/target/gopay-03-verify-final-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) obsahuje 1 019 source/config
+entries, úplný file inventory vrátane dokumentácie, scope hashes a 10 ciest zmenených týmto checkpointom.
+Source hash vylučuje dokumentáciu/media; úplný inventory má samostatný hash.
+Výsledky a artefakty — `backend/target/gopay-03-verify-final-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) uvádzajú počty, triedy,
+JAR hash a odtlačky dôkazov. Backend source bol počas finálneho úplného behu zmrazený;
+web/Customer/ops scope je zhodný s predošlým tunelovým manifestom a Android kópie so zdrojmi.
+
+| Gate | Výsledok a presná hranica |
+| --- | --- |
+| Expirácia tunela | **PASS:** pôvodné procesy so zhodnou creation time nebežia, porty 8081/3001/8180/18543 nepočúvajú, stará HTTPS adresa je nedostupná, vlastný kontajner je `exited`. Nový verejný tunel sa nespustil. Snapshot — `backend/target/gopay-03-verify-final-tunnel.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Zachovanie izolovanej DB | **PASS:** pôvodný volume existuje; read-only mount v kontajneri bez siete/portov overil PostgreSQL 17 a `shut down` cluster. PostgreSQL nad týmto PGDATA sa nespustil; obsah sa nemenil ani neresetoval. Dôkaz — `backend/target/gopay-03-verify-final-preserved-db.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Historické booking/earnings fixtures | **PASS:** BookingReceiptIntegrity 53/53, HistoricalClosureIntegrity 101/101 a DriverEarnings 8/8 v úplnom behu. V35 history seed → V40 upgrade, fingerprint starých CASH/DEMO records a reštart bez novej syntetickej CARD accrual. Neaktivuje to staré native live harnessy uvedené nižšie. |
+| Second-JVM IPC | **PASS: 17/17 targeted tests:** 4 multi-JVM, 2 hard-crash, 9 mobile push a 2 publikovanie správ. ASCII `jdk.net.unixdomain.tmpdir` sa propaguje do Ad03Peer/Md01Peer. Readiness aj result používajú temp-write + atomic rename; rodič už nečíta čiastočne dopísaný port/JSON. Skutočné peer JVM, žiadny HTTP retry. |
+| Finančná strata odpovede/reštart | **PASS: 15/15 GoPayLifecycleIntegrationTest** vrátane troch nových CAPTURE/VOID/REFUND prípadov: kontrolovaný provider zmení stav pred vyvolaním chyby, durable UNKNOWN, reštart Spring, iba status inquiry, FINISHED, jedna mutácia a jeden receipt, bez opakovaného POST/over-refund/earning. Výlučne kontrolovaný provider + disposable PostgreSQL. |
+| Úplný Maven `verify`, PostgreSQL 17.11/PostGIS | **PASS / BUILD SUCCESS:** 1 956 tests v 88 triedach, 0 failures, 0 errors, 1 skipped; 21:56 min, ukončené 15. 11. o 05:41:12 Europe/Bratislava. Skip je existujúci opt-in `GeographicDatabaseBenchmarkTest` (`TAXIDO_GEO_BENCHMARK` nie je nastavený); žiadny payment test sa nepreskočil. Java 21 s existujúcim Windows ASCII `jdk.net.unixdomain.tmpdir` workaroundom. |
+| Flyway a finančné DB invarianty | **PASS:** fresh V1–V40 aj upgrade historického V35 seed na V40, 5/5 GoPayFoundation a receipt/closure/lifecycle sady. Presné cents/currency/provider binding, zákaz nového CASH/DEMO, immutable receipts, durable claim/UNKNOWN a zákaz blind financial retry. Všetkých 40 migration súborov má nezmenený checksum oproti začiatku checkpointu. Testy používajú disposable DB; zachovaná DB sa nezapínala. |
+| Runtime databázová rola | **PASS: 86/86 RuntimeLeastPrivilegeIntegrationTest:** požadované column writes ostávajú funkčné; priame role/audit/provisioning/DDL/definer eskalácie sú odmietnuté. Oprávnenia overené v Testcontainers; dnešný stopped PGDATA check neopakuje živý grant audit zachovanej DB. |
+| Produkčný JAR | **PASS:** reálny GoPay adapter prítomný, vyradené demo a test adapter/fixture triedy neprítomné. SHA-256 `051d6a696e0ba75b57e0652ca42552c8a34e85bfd19c9b5bd2dadb7b726ba795`; produkčný kód sa týmto checkpointom nemenil. |
+| Web | **PASS:** Node 24.22.3, 205 unit tests, typecheck, lint, backend-enabled produkčný build a 145 Playwright contract tests. Beh 14. 11., webový scope hash zostáva nezmenený; nešlo o reálny GoPay browser E2E. Screenshot/video/trace OFF. |
+| Customer Android | **PASS:** identická izolovaná kópia, 183 JVM tests, lintDebug, debug/unsigned release/test APK; 7 API37 read-only emulator instrumentation tests. Beh 14. 11., nezmenený source scope; bez screenshotov a fyzického zariadenia. |
+| Driver Android | **PASS:** identická izolovaná kópia bez local.properties/secrets, 293 JVM tests, lintDebug a assembleDebug, 14. 11. Bez Driver device/provider E2E; APK/session/Keystore identity nemeníme. |
+| Aktuálny reálny GoPay nefinančný preflight | **PASS 15. 11.:** TLS, OAuth `payment-all`, merchant-scoped GoID read; preauthorization zostáva NOT_PROVIDER_VERIFIED. Žiadna platba sa nevytvorila. Výsledok — `backend/target/gopay-03-verify-final-provider.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Ops guardy | **PASS:** 12 controlled credential/preflight checks, controlled runner A–E/refund/private-admin checks, callback-only launcher secret/hostname/UTC/PID/stop guardy a 22 Python staging checks. Nespúšťa sa verejný tunel ani finančný provider. |
+
+Priebežné zlyhania sa nezamlčujú: prerušený targeted beh mal 15 failures/401 po 14:31 h
+bootstrap prestávke; obnovenie fixture hodín následne zneplatnilo skôr vydané test sessions
+(interpretácia časovej korelácie, nie PSP porucha). Nasledujúci beh mal 1 failure/429 pri
+opakovanom ADMIN prihlásení rozšírenej fixture. Oprava používa jednu riadnu ADMIN session;
+produkčný limiter, TTL, ownership ani asercie sa nemenili. Finálny targeted beh má 15/15 PASS.
+Prvý úplný beh bol predčasne ukončený kvôli doplneniu recovery pokrytia, nie označený PASS.
+Následný úplný beh mal 1 ConnectException v `DispatchCrashRecoveryIntegrationTest` pri prvom
+ACCEPT. Log peera ukázal zdravý HTTP server; protokol zverejňoval súbor ešte pred dokončením
+zápisu. `PeerMessages` teraz publikuje hotový súbor atomicky; to opravuje preukázateľný race
+v protokole bez opakovania operácie. Chybový beh sa zachováva ako FAIL.
+Prvý nový publisher test navyše narazil na Windows zákaz nahrádzania otvoreného súboru;
+peer protokol starý result odstraňuje pred novým príkazom. Test teraz kontroluje skutočné
+publikovanie nových správ pri súbežnom čítaní, bez nepotrebného overwrite správania.
+Nasledujúci celý targeted IPC beh má 17/17 PASS.
+Register behov — `backend/target/gopay-03-verify-final-gate-history.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+
+Samostatné staršie native live harnessy `AndroidEarningsDeviceFixture`/`LiveEarningsDeviceTest`
+(syntetické settle/accrual) a `AndroidCrossAppFixture` (nový CASH/priame Booking POST) nepatria
+k vykonaným regresiám a nemajú dnešný card-only E2E PASS. Ich staré finančné predpoklady sa
+nesmú použiť na reálny PSP gate. Aktuálny plán A–E používa štandardné autentifikované
+Customer/Driver HTTP toky; nie tieto test-control skratky. Skutočný browser/Custom Tabs, Driver
+device, provider notification delivery a A–E zostávajú NOT_RUN.
+
+[Konkrétny plán a požadované autorizácie](operations/gopay-sandbox.md#historical-planning-baseline-for-the-first-sandbox-payment-and-scenarios-ae)
+vyžadujú novú schválenú HTTPS customer/callback konfiguráciu, operátora až do uzavretia holds,
+schválené skutočné tariff hodnoty/platnosť, reálny routing/coverage/kvóty, oddelené identity a
+výslovný súhlas s TEST authorization/capture/void/full-refund. Pôvodný callback-only launcher
+ani historický nefinančný OAuth PASS tieto gates nenahrádzajú. Predbežný rozpočet Google
+20 route calls/100 matrix elements nie je schválený ani automaticky vynútený aktuálnymi
+per-minute/per-booking limitmi. Pri reálnom PSP žiadna syntetická cena ani mock routovania.
+
+<a id="gopay-tunnel"></a>
+## GoPay — schválený dočasný callback tunel, 14. 11. 2026
+
+**CALLBACK INGRESS PASS / CHECKOUT OFF.** Po GOPAY-03 vlastník schválil dočasný Cloudflare
+tunel a následne výslovne zvolil iba tunel + callback; Google, tarifa ani platby A–E sa nezapli.
+Produkcia a DNS `taxido.eu` zostali bez zmeny. Predchádzajúci úplný Maven/web/Android výsledok
+nižšie patrí nezmenenému aplikačnému zdroju/JAR; táto etapa mení iba ops nástroje a dokumentáciu.
+
+| Gate | Skutočný výsledok a hranica |
+| --- | --- |
+| Dočasný Cloudflare HTTPS origin | Spustený a overený `https://chapters-published-picks-largely.trycloudflare.com`; automatická expirácia 14. 11. 2026 o **12:49:35 Europe/Bratislava**. Stav je datovaný, nie živý monitoring. |
+| Verejný callback/return kontrakt | **PASS: 23 checks** s normálnou kontrolou certifikátu. Presný callback, malformed/duplicate/body/method/Origin rejection, blokovanie všetkých ďalších API a zahodenie return query. Výsledok — `backend/target/gopay-tunnel-ingress.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Izolácia DB/runtime | Fresh V40, TLS verify-full (10 runtime TLS spojení pri kontrole), runtime bez superuser, žiadny test provider. 0 účtov/intentov/payments/operations/notifications/bookings. Read-only snapshot — `backend/target/gopay-tunnel-database.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Bezpečnosť launcheru | **PASS:** Windows Nginx config, odmietnutie hostname injection, oddelenie tajomstiev detských procesov, odstránenie migration credentials z backendu, UTC expiry, ochrana proti znovupoužitému PID a zastavenie aj po neplatnej Nginx konfigurácii. |
+| Skutočné GoPay notification delivery / A–E / browser alebo APK platba | **NOT_RUN.** Unknown-ID HTTP 200 je dôkaz ingressu, nie provider notification, autorizácia ani settlement. Webový fetch nástroj túto dočasnú doménu nedokázal načítať; HTTP kontrakt bol overený z vývojového počítača cez verejné HTTPS Cloudflare. |
+
+[Aktuálny runbook a zastavenie](operations/gopay-sandbox.md#approved-callback-only-tunnel-window-2026-11-14),
+[launcher](../ops/staging/Run-GoPaySandboxTunnel.ps1),
+manifest tejto etapy — `backend/target/gopay-tunnel-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+Auto-expiry odpojí tunel a zastaví vlastné lokálne procesy/kontajner; izolovaná DB a súkromné
+dôkazy zostanú. Nezasiahli sme do predošlých persistentných demo volumes ani pôvodného WIP.
+Pred finančnými testami bude treba samostatne schváliť prípravu tarify/routovania/Driver prostredia
+a riadenú aktiváciu checkoutu; tento launcher je zámerne obmedzený na callback-only fázu.
+
+<a id="gopay02"></a>
+<a id="gopay03"></a>
+## TAXIDO-GOPAY-03 — lokálne overenie a Sandbox preflight, 14. 11. 2026
+
+**PARTIAL / CHECKOUT OFF / PRODUCTION NOT_RUN.** Táto etapa pokračuje v GOPAY-02 WIP.
+Vlastník potvrdil Sandbox v3/preauthorization/capture/void; reálny nefinančný preflight
+TLS + OAuth `payment-all` + prístup ku GoID prešiel. Nie je to dôkaz autorizácie ani settlementu.
+`sandbox.taxido.eu` a obe navrhované HTTPS adresy zatiaľ nie sú nasadené ani overené.
+`tron.taxido.eu` nie je schválené izolované prostredie. DNS, deployment ani tunel sa nespustili.
+
+- Skutočný checkout: `dev`, HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + dirty zdroje.
+  PR head/base: NOT_APPLICABLE; bez commit/push/staging alebo nasadenia.
+- Identitu zdrojov, presné zmenené cesty a SHA-256 vlastní lokálny ignorovaný
+  manifest — `backend/target/gopay-03-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu); samotný HEAD neidentifikuje dirty beh.
+  Súhrn scope výsledkov a hashy dôkazov sú v sanitizovanom overení — `backend/target/gopay-03-verification.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu).
+  Source SHA-256 (1 014 source/config položiek, docs/media mimo source hash):
+  `38eb853f5951baf291a4d9529ed5d2293cf1a887426fc9fa4e441a346dd7d1ac`.
+  Manifest má aj samostatné scope hashy backend/web/Customer Android/ops a 63 task delta ciest.
+  Register opráv — `backend/target/gopay-03-repair-ledger.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) eviduje názvy priebežných
+  zlyhaní a príčiny bez súkromných diagnostík. Tieto artefakty nie sú zdieľaným CI dôkazom.
+- Nová migrácia je iba V40: bezpečný search_path privilegovaného GoPay audit triggera
+  (`pg_catalog,taxido,pg_temp`). Hashy existujúcich V1–V39 zostali nezmenené.
+- Historické earnings sa seedujú do izolovanej DB vo V35 a až potom sa migrujú; fingerprint
+  finančných záznamov pred/po upgrade, nových CARD jazdách aj reštarte musí zostať rovnaký.
+  Žiadna nová CARD jazda nevytvára syntetické earnings/payouts. Staré CASH/DEMO fakty sa nemenia.
+- Opravené second-JVM IPC, historické receipts a financial fixtures; povinný GoPay payer e-mail
+  pochádza z uzamknutého serverového účtu. Return alias `/platba/navrat` používa existujúcu
+  obnovu checkoutu a zahodí query parametre. Runner A–E používa päť oddelených intentov a súkromnú
+  ADMIN cestu. Uloženie poverení používa Windows DPAPI mimo repozitára, bez hodnôt v logoch.
+
+| Kontrola | Výsledok a skutočný rozsah |
+| --- | --- |
+| Úplný Maven `verify`, Java 21 / PostgreSQL 17.11 + PostGIS | BUILD SUCCESS, 1 951 tests, 0 failures/errors, 1 skipped; 24:00 min. Pôvodný opt-in GeographicDatabaseBenchmarkTest.compareDiscoveryAndAcceptedGpsWrites vyžaduje TAXIDO_GEO_BENCHMARK; payment testy sa nepreskočili. Fresh V1–V40, upgrade V35→V40, historická integrita, multi-JVM, runtime privileges, lifecycle a recovery PASS. Výsledky tried/JAR — `backend/target/gopay-03-backend-results.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). |
+| Web Node 24.22.3 | PASS: 205 unit tests, typecheck, lint, backend-enabled produkčný build. |
+| Playwright produkčný web + kontrolované HTTP fixtures | PASS: 145/145 vrátane checkout 18, responsive/a11y, owner/recovery a forged return. Nie reálny PSP/browser E2E. Screenshot/video/trace OFF. |
+| Customer Android izolovaná identická kópia zdrojov | PASS: 183 JVM tests, lintDebug, assembleDebug, unsigned assembleRelease, assembleDebugAndroidTest. |
+| Android API37 emulátor, read-only obraz | PASS: 7 instrumentation tests — CARD confirmation/expiry/recovery, pending encryption/missing-key, Keystore/backup, tracking lifecycle. Bez capture; emulátor zastavený bez ukladania obrazu. |
+| Reálny GoPay nefinančný preflight | PASS: TLS, OAuth `payment-all`, merchant-scoped GoID read; sanitizovaný výsledok — `backend/target/gopay-03-provider-preflight.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu). Žiadny payment CREATE. |
+| PowerShell a staging preflight | PASS: parser všetkých GoPay skriptov, 12 controlled credential/OAuth checks, controlled runner A–E/refund replay/private-admin guard, 22 Python staging checks. Žiadne tieto doubles nie sú reálny PSP. |
+| Nginx návrh | PASS: `nginx -t` a 11 lokálnych routing/method checks s testovacím certifikátom/dummy upstreams, network-isolated kontajnery bez publikovaných portov. Nie verejné TLS/DNS. |
+| Diff | Task delta bez nového trailing whitespace. Celý `git diff --check` hlási už existujúci whitespace v BookingCreationIntegrationTest.java:319, identický s GOPAY-03 baseline; nesúvisiaci obsah zachovaný. |
+| Reálne Sandbox A–E / callback delivery / browser a Custom Tabs PSP cesta | NOT_RUN / BLOCKED — verejné HTTPS prostredie ani callback nie sú pripravené/schválené. Merchant schopnosti sú potvrdenie vlastníka, nie vykonané provider operácie. |
+| Produkcia / fyzické zariadenie / vizuálne schválenie / release | NOT_RUN; production OFF; vizuálne PENDING. |
+
+Scenár F má PASS v deterministických lifecycle/race/rollback/restart testoch úplného PostgreSQL gate;
+nejde o fault injection do reálneho GoPay. Produkčný JAR obsahuje reálny GoPay adapter a neobsahuje
+test providers ani vyradené DemoPaymentAdapter/ServerDemoPaymentAdapter/DemoPaymentPolicy.
+Plán nasadenia, súkromná administrácia, presné navrhované URL a
+alternatíva schvaľovaného HTTPS tunela sú v [runbooku](operations/gopay-sandbox.md).
+Zostávajúce externé gates: schválený host alebo konkrétny tunel/provider, DNS/certifikát/ingress,
+izolovaná DB a schválený tarif/routing/Driver test, reálne doručené notifications a A–E operácie.
+Do uzavretia týchto gates sa pravidelný checkout ani produkcia nezapínajú.
+
+<a id="gopay01"></a>
+## TAXIDO-GOPAY-01 — safe fallback, 12. 11. 2026
+
+**PARTIAL / CARD OFF.** Používateľ potvrdil, že GoPay v3/preauthorization provisioning zatiaľ
+nie je potvrdený, a výslovne ponechal checkout vypnutý. Aktuálny kontrakt, zostávajúce implementačné
+batchy a deployment postup vlastní [payment lifecycle](architecture/web-payment-intent-lifecycle.md).
+Nejde o dokončený asynchrónny platobný systém ani schválenie produkcie.
+
+- Skutočný checkout: `dev`, HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + dirty zdroje.
+  PR head/base: NOT_APPLICABLE; žiadny PR, fetch, commit, push ani deployment v tejto úlohe.
+- Pred úlohou bolo 149 dirty tracked položiek, 41 untracked položiek vo výstupe bežného statusu
+  (adresárové skupiny nie sú počet jednotlivých súborov); staging bol prázdny. Predchádzajúce
+  dispatch/PostGIS/GPS/Driver Android zmeny a deletions boli zachované.
+- Identita overeného zdrojového/config stromu (716 položiek):
+  `b9542a438682458aab9adae49680ae8e924fd3bc6adcae68680b51d8a8f24eda`.
+  Sanitizovaný lokálny JSON manifest — `backend/target/gopay-01-source-manifest.json` (lokálny historický dôkaz; nie je súčasťou Git checkoutu) obsahuje
+  cesty, SHA-256, počiatočný/final dirty inventár a task delta. Je to ignorovaný lokálny artefakt,
+  nie trvalý zdieľaný CI dôkaz. Dokumentácia a build výstupy nie sú súčasťou source hash;
+  samotný HEAD neidentifikuje testovaný dirty stav.
+
+| Kontrola | Výsledok | Rozsah a hranice |
+| --- | --- | --- |
+| Cielený Maven `verify`, Java 21.0.10 | **PASS: 52 tests, 0 failures/errors/skipped** | GoPayPaymentGatewayTest 27; RetiredPaymentRuntimeTest 4; RetiredCardBookingTest 1; DemoPaymentPolicyTest 2; DemoCommissionPolicyTest 3; ModuleBoundaryTest 15. HTTP transport je výlučne deterministický test double; žiadny GoPay server. |
+| Produkčný Spring Boot JAR | **PASS** | Zabalený klient GoPay existuje; DemoPaymentAdapter, ServerDemoPaymentAdapter a DemoPaymentPolicy v JAR nie sú. Odstránené staré .class artefakty len pre tieto presunuté/odstránené payment typy; žiadny plošný Maven clean alebo odstránenie historickej evidencie. |
+| Web Node 24.22.1, npm 10.9.0 | **PASS** | `typecheck`, `lint`, `test` (204/204, bez skips), backend-enabled production `build`. Prvý typecheck odhalil staré generované Next typy a potom nullable usePathname v dvoch komponentoch; regenerácia a dve null fallback úpravy boli následne overené riadnymi príkazmi. |
+| Browser `booking-create.spec.ts` | **PASS: 18/18** | Chrome/Playwright kontrakt s mock HTTP backendom; CASH recovery/CSRF/a11y, pending GoPay odkaz, forged return parametre bez Booking success. Nie Spring/PostgreSQL ani PSP E2E. Screenshot/video/trace OFF. |
+| PowerShell runner a diff | **PASS** | Parser runnera; `git diff --check`. Demo platobné/automatizované syntetické gates explicitne odmietnuté, bez oslabenia asercií. |
+| Úplný Maven verify/PostgreSQL 17 Testcontainers | **NOT_RUN** | Docker Linux engine nedostupný. Zachované staré syntetické integration assertions ešte vyžadujú migráciu na budúci GoPay lifecycle; nie sú vyhlásené za úspešné ani za kompatibilné s novým checkoutom. |
+| Customer Android PaymentIntentTest | **FAIL — prostredie, 0 vykonaných testov** | Izolovaná kópia 130 versionovaných/task súborov bez local.properties; source SHA `9b71ec8dba31f8f45ce43910cf473070bf9bc593e5ffabb9a2fcd3c71ab06b2e`. Gradle 9.6.1 nedokázal spustiť daemon: loopback connection, potom empty daemon result aj pri ASCII projekte/cache/JVM temp. Žiadny compiler/test PASS sa nevyhlasuje. |
+| Reálny GoPay Sandbox E2E | **NOT_RUN / BLOCKED** | Bez autorizovaných TEST merchant credentials a potvrdenia v3, bez nasadeného notification receivera/public HTTPS callbacku. Kontraktové testy nie sú Sandbox E2E. |
+| Produkcia, fyzické APK, vizuál, release | **NOT_RUN / BLOCKED** | Žiadna aktivácia/deployment/pohyb peňazí. Custom Tabs a native CARD UI nie sú zapojené. Vizuálne schválenie PENDING. |
+
+Reprodukcia cieleného backend overenia z `backend/`:
+
+```powershell
+.\mvnw.cmd -B -ntp '-Dtest=GoPayPaymentGatewayTest,RetiredPaymentRuntimeTest,RetiredCardBookingTest,DemoPaymentPolicyTest,DemoCommissionPolicyTest,ModuleBoundaryTest' verify
+```
+
+Web z `web/` s Node 24, `NEXT_PUBLIC_BACKEND_ENABLED=true`,
+`TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081`, `TAXIDO_WEB_PREVIEW=false`:
+`npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, potom
+`node node_modules/@playwright/test/cli.js test --config=playwright.spring.config.ts booking-create.spec.ts`.
+Nová kontrola buildu v už použitom pracovnom priečinku musí zohľadniť staré generované `.next/dev/types`;
+nesmú sa oslabovať TypeScript pravidlá ani mazať historické dôkazy kvôli PASS.
+
+Žiadna Flyway migrácia nebola pridaná alebo zmenená. Tento fallback neukladá GoPay ID/receipt,
+nevytvára žiadny nový CARD intent/Booking/settlement a nemá outbox/callback worker. Pred aktívnym
+checkoutom je potrebná nová migrácia po aktuálnom lokálnom V35 a všetky chýbajúce lifecycle batchy.
+Historické DEMO dáta/earnings ostávajú čitateľné; nová syntetická autorizácia, settlement a earnings
+confirmation sa nedajú zapnúť environmentom ani profilom. Znovuzapnutie CARD nesmie použiť pôvodnú
+syntetickú commission policy ako reálne obchodné podmienky.
+
+`Documentation impact`: payment lifecycle a historický demo odkaz, FEATURE_MATRIX T5/payment/earnings,
+docs/README register, backend/README, web/README, aktuálne payment časti backend/overview architektúry,
+demo runbook a tento register výsledkov. Zvyšné historické PASS
+reporty sa neprepisujú na aktuálny PSP dôkaz. Úplné TAXIDO-GOPAY-01 definition of done zostáva otvorené.
 
 <a id="overenie"></a>
 ## Register overení
@@ -84,6 +1324,160 @@ Staršie Android [cross-app](product/android-cross-app-e2e.md), [I25 evidencia](
 [push evidencia](product/mobile-push-evidence/README.md) a [navigation evidencia](product/android-navigation-evidence/README.md)
 zostávajú pôvodnými checkpointmi. Ich baseline/delivery provenance sa tu neprepisuje ani nevyhlasuje
 za aktuálny WIP PASS. Podrobnosti a testy sú dohľadateľné cez maticu.
+
+<a id="postgis-only"></a>
+### TAXIDO-DISPATCH-POSTGIS-FINALIZE — lokálne overenie 8. 11. 2026
+
+Testy používajú necommitnutý stav vetvy `dev` na HEAD
+`c2c4ccda76cf21177135a0f0d7379deb33a449d5`, Java 21 a izolované
+PostgreSQL 17.11/PostGIS 3.6.4 Testcontainers. Implementáciu, aktiváciu a postup obnovy
+vlastnia [FEATURE_MATRIX](FEATURE_MATRIX.md), [ADR 003](architecture/adr-003-postgis-automatic-dispatch.md)
+a [runbook](../backend/README.md#postgis-only).
+
+- `mvnw.cmd -B -ntp verify` skončil o 00:31 CET stavom **BUILD SUCCESS**. Z 1 882 položiek
+  prešlo 1 881 testov, bez zlyhaní a chýb. Preskočený opt-in benchmark bol spustený samostatne.
+  Maven vytvoril spustiteľný JAR bez knižnice H3 a odstránených kontrolérov.
+  CASH a CARD DEMO, 8 testov zárobkov, 28 testov zákazníckej histórie, 90 integračných
+  testov cien, 12 výpočtov vrátane 7,38 EUR a 15 kontrol hraníc modulov prešli.
+- SHA-256 manifestu zdrojov, testov a konfigurácie pre Maven verify je
+  `2f15a561f591c3a79bc0b48797089c29bb9bbf80ba1b4296ad9eefd65ea60790`.
+  Manifest a lokálne logy sú v `backend/target/`.
+- Geografický gate prešiel siedmimi testami. Fresh DB použila V1–V35. Obnova V32 a upgrade
+  z V33 prešli bez optional histórie aj s PostGIS, H3 a oboma historickými vetvami.
+  `validate` a opakované `migrate` prešli, existujúce checksumy zostali zachované.
+  Chýbajúca extension zastaví V34 a neplatný či chýbajúci GiST zastaví runtime.
+  Prešlo aj 86 testov runtime oprávnení. V35 odmieta nové runtime manuálne ponuky a takeover.
+  Historické dáta ostávajú čitateľné.
+- Prešli všetky štyri scenáre s dvoma JVM a 14 testov automatickej orchestrácie. Databázové
+  response window je presne 15 sekúnd. V meranom scenári s jednou expiráciou a jedným
+  odmietnutím trvala ďalšia ponuka 0,139 s po expirácii a 0,910 s po odmietnutí.
+  Celý matching po ACCEPT trval 17,019 s pri troch Matrix stub volaniach a šiestich elementoch.
+- Driver Android JVM prešiel 293 testami vrátane 15-sekundového countdownu odvodeného zo serverových časov.
+  Offline GPS simulátor, integračný gate a pravidlá screenshotov prešli 49 testami. Tri verzie Compose
+  prešli kontrolou konfigurácie so syntetickým prostredím. Lokálny TypeScript checker a PowerShell
+  parser pre upravené skripty prešli.
+- Opt-in benchmark prešiel dvakrát. Pri 100 000 syntetických vodičoch a 60 čítaniach na beh
+  bolo p50/p95/p99 **6,01/28,71/29,73 ms** a **5,86/27,47/28,17 ms**. Predchádzajúce meranie
+  optimalizovaného SQL malo p95 27,90 ms. V druhom behu so súbežnými zápismi a GiST bolo
+  p50/p95/p99 discovery **2,98/30,47/83,08 ms** a GPS upsertov **0,70/0,99/1,13 ms**
+  pri približne 5 499 zápisoch/s. Prvý súbežný beh mal discovery p99 38,73 ms.
+  Celkový rozdiel WAL LSN vo write intervale s GiST bol 593 312 B a 598 720 B.
+  V opakovaní 400 pokusov štyroch writerov o ten istý riadok prijalo 278 vzoriek a
+  odmietlo 122 mimo poradia. Zostala najnovšia vzorka, bez deadlocku a bez lock-wait
+  vzorky pri intervale 10 ms. Krátke čakania môžu uniknúť vzorkovaniu.
+- Hustý 5 km pickup využil `Bitmap Index Scan` na `driver_current_location_geo_idx`,
+  `Bitmap Heap Scan` a `Gather Merge` pred eligibility lookupmi. GiST vrátil 20 160
+  kandidátov pre priestorový filter. Eligibility lookup sa vykonal pre 20 riadkov.
+  Opakovaný `EXPLAIN ANALYZE BUFFERS` vykázal 2 151 buffer hits a nula reads.
+  Instrumentovaný beh vykázal execution time 189,88 ms vrátane JIT reportu s časom 34,59 ms.
+  Latencie p50/p95/p99 pochádzajú zo samostatných JDBC meraní bez EXPLAIN.
+  Miestny `target/postgis-only-benchmark.json` obsahuje plány, WAL, CPU a stav tabuliek.
+  SHA-256 manifestu opakovania je `41531c26fa1dba155f8844e5715060d0e123693c207445efb0dab4fb9edd3b3d`.
+  Voči verify sa zmenil iba štítok indexu v JSON výstupe opt-in testu. Krátke syntetické
+  meranie neurčuje prevádzkovú kapacitu.
+- Perzistentná demo DB a jej skutočná migračná história zostávajú samostatným gate.
+  Hosted CI, browser → APK, fyzické zariadenia, živé providery, billing a nasadenie zostávajú NOT_RUN.
+  Vizuálne schválenie zostáva PENDING.
+
+<a id="db-geo-01"></a>
+### TAXIDO-DB-GEO-01 — historický checkpoint, 7. 11. 2026
+
+Tento checkpoint opisuje predchádzajúcu architektúru. Aktuálny stav je v
+[POSTGIS-FINALIZE](#postgis-only).
+
+Zdrojový základ je `dev` HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` s pôvodným
+dispatch/map/GPS WIP a necommitnutou implementáciou DB-GEO-01. Hranice a provisioning
+vlastnia [architektúra](architecture/backend.md#18-taxido-db-geo-01--nahradený-experimentálny-checkpoint)
+a [runbook](../backend/README.md#taxido-db-geo-01).
+
+- V33 je additive core migrácia. PostGIS a H3 index majú samostatné explicitné Flyway histories.
+  PostGIS image je pripnutý digestom a v izolovaných testoch poskytuje PostgreSQL 17.11/PostGIS 3.6.4.
+  Predvolený režim ostáva LEGACY_SQL, zone gate je OFF. Bratislava má iba syntetický DRAFT.
+- Široká regresia vykonala 568 testov, z toho 566 úspešných, dve zlyhané assertions,
+  nula errors a nula preskočených scenárov.
+  Dve zlyhania zodpovedajú pôvodnému stavu. `ModuleBoundaryTest` odmieta pricing.domain import
+  rozpracovaného `DriverDemoMapController`. `PricingIntegrationTest` odmieta existujúce pole provider
+  v odpovedi verejných cien. Tieto kontrakty sa v DB-GEO-01 nemenili.
+- Všetky tri stratégie prešli reálnym automatickým workerom cez expiráciu, odmietnutie,
+  ACCEPT, CASH aj CARD dokončenie a DEMO zúčtovanie s rovnakým quote snapshotom.
+  Pokračovanie po expirácii trvalo 0,103–0,137 s a po odmietnutí 0,886–0,898 s.
+  Matching od vytvorenia bookingu po úspešný ACCEPT trval približne 17,0–17,1 s v scenári
+  s jednou expiráciou a jedným odmietnutím. Každý takýto scenár použil tri Matrix stub volania
+  a šesť elementov. V32 termín zostal presne 15 sekúnd.
+- Offline host kontroly GPS simulátora a integračného gate prešli 47 testami.
+  Simulátor podporuje kompatibilné identity schémy V31/V32/V33. Budúca neznáma verzia je odmietnutá.
+- Záverečný geografický gate prešiel deviatimi testami vrátane databázového benchmarku,
+  fresh bootstrapu, obnovy pg_dump zálohy V32, upgradu na V33, H3 backfillu so zachovanými časmi,
+  parity stratégií, hraníc buniek/polygónov, zápisov staršej aplikácie a oprávnení.
+  SHA-256 backend zdrojov, testov, konfigurácie a DB skriptov pre tento beh je
+  `e6cb2d1b57728cbf7ab56bad60770f6406559747f5ecbf1b5a4dffeae2ea22c5`.
+  Reprodukciu vlastní [GeographicDatabaseBenchmarkTest](../backend/src/test/java/eu/taxido/backend/GeographicDatabaseBenchmarkTest.java).
+  Izolovaný Compose config prešiel validáciou so syntetickými heslami.
+- Perzistentná demo DB, volume, účty, AVD userdata a živé providery neboli predmetom migrácie.
+  Backup/restore a upgrade sa overujú v jednorazových databázach. Vizuálne schválenie zostáva PENDING.
+
+Benchmark používa deterministickú zmes Bratislavy, Košíc, Žiliny, vidieka a hustého mestského
+klastra. Každá stratégia má 60 vzoriek cez rovnakých päť pickupov a polomery 5/10/20 km.
+Čas zahŕňa SQL/JDBC a pri H3 aj vytvorenie pokrytia. Hodnoty sú p50/p95/p99 v ms.
+
+| Počet vodičov | LEGACY_SQL | POSTGIS_GIST | H3_INDEXED, rozlíšenie 7 |
+|---|---|---|---|
+| 200 | 1,26 / 1,76 / 12,03 | 1,35 / 7,74 / 8,62 | 2,97 / 8,97 / 9,34 |
+| 2 000 | 7,10 / 10,38 / 15,16 | 1,00 / 4,46 / 4,56 | 4,87 / 7,70 / 8,30 |
+| 20 000 | 76,92 / 83,67 / 92,62 | 4,50 / 35,87 / 37,71 | 31,06 / 58,00 / 59,55 |
+| 100 000 | 249,48 / 275,06 / 294,38 | 22,01 / 209,07 / 232,48 | 152,11 / 323,45 / 348,56 |
+
+Rozlíšenie 8 malo pri 2 000 vodičoch 7,31/21,08/22,24 ms a pri 100 000 vodičoch
+297,24/930,55/1 028,89 ms. Uložené rozlíšenie je preto 7.
+PostGIS je pripravený ako primárna opt-in cesta pre väčšie datasety.
+Legacy ostáva default pre súčasný pilot. H3 B-tree sa inštaluje iba pre samostatný H3 rollout.
+
+EXPLAIN ANALYZE BUFFERS pre hustý Bratislava 5 km prípad pri 100 000 riadkoch ukázal
+100 000 PK lookupov v legacy ceste, GiST bitmap prefilter približne 20 160 riadkov
+a H3 B-tree prefilter približne 20 325 riadkov. Presný filter a eligibility ostali pred LIMIT.
+Instrumentované plánovanie/vykonanie trvalo 8,54/267,38 ms, 2,02/473,31 ms a 1,74/216,16 ms.
+Tento hustý EXPLAIN prípad je oddelený od zmesi latencií v tabuľke. MATERIALIZED prefilter
+a parametrizovaný LATERAL lookup odstránili pôvodný opakovaný priestorový scan v joinoch.
+
+GPS write fáza pri 100 000 riadkoch použila 1 000 prijatých UPSERTov, štyroch writerov a súbežné čítania.
+Každá indexová konfigurácia začínala z rovnakých súradníc. Vo všetkých variantoch už existoval generovaný PostGIS bod.
+Baseline teda meria rozdiel writerov a dodatočných indexov na rovnakej spatial tabuľke.
+
+| Indexy navyše | UPSERT p50/p95/p99, ms | UPSERT/s | WAL pre dávku, bajty | Celkové indexy, MiB |
+|---|---|---|---|---|
+| Žiadne, pôvodný writer | 0,56 / 0,81 / 0,96 | 6 623 | 445 760 | 9,15 |
+| Žiadne, H3 writer | 0,55 / 0,79 / 1,03 | 6 941 | 450 120 | 9,15 |
+| H3 B-tree | 0,53 / 0,79 / 0,95 | 7 086 | 517 904 | 9,91 |
+| GiST | 0,54 / 0,77 / 0,98 | 6 797 | 629 784 | 16,39 |
+| GiST aj H3 | 0,52 / 0,74 / 0,86 | 7 192 | 661 288 | 17,16 |
+
+Súbežné čítania mali p95 približne 250–262 ms bez discovery indexu, 194 ms s H3 a 202 ms s GiST.
+Kombinácia oboch indexov nezlepšila tento GiST read workload.
+Samostatných 400 pokusov štyroch writerov na jedného vodiča prijalo 290 novších vzoriek a
+odmietlo 110 starších. Najnovšia vzorka aj odvodená bunka sa zhodovali. Latencia bola
+0,482/0,721/0,874 ms, deadlocks 0. Sampling po 10 ms zaznamenal tri lock-wait vzorky a najviac dve čakajúce sessions.
+
+PostgreSQL kontajner mal dostupných 20 logických CPU a približne 15,5 GiB pamäťový limit.
+Po discovery fáze 100 000 riadkov bola pozorovaná spotreba približne 978 MiB a CPU čas 69,6 s
+za celú zmes troch stratégií. pg_stat_user_tables a pgstattuple_approx sú uložené v lokálnom
+`target/db-geo-benchmark.json`. Po hromadnom prepočte rozlíšení a VACUUM mal test približne
+64,5–64,7 % znovupoužiteľného voľného priestoru a v meranom write intervale autovacuum_count 0.
+Tieto krátke syntetické fázy neoverujú celodennú autovacuum rovnováhu ani produkčný kapacitný limit.
+
+<a id="dispatch-h3-01"></a>
+### TAXIDO-DISPATCH-H3-01 — historický checkpoint, 7. 11. 2026
+
+Aktuálny stav je v [POSTGIS-FINALIZE](#postgis-only).
+
+Testovaný stav je `dev` checkout `c2c4ccda76cf21177135a0f0d7379deb33a449d5` s necommitnutými zmenami dispatchu a pôvodným Driver Google map/GPS WIP. Overenie sa týka tohto pracovného stromu a lokálnych izolovaných fixture.
+
+- Driver Android prešiel 41 JVM testami pre prezentáciu, čas ponuky, navigáciu medzi stavmi a push. Vizuálne schválenie zostáva PENDING.
+- Prešlo 188 cielených backendových testov vrátane 25 testov AD02, 18 testov orchestrácie, štyroch scenárov s dvoma JVM a deviatich push testov. Automatické CASH aj CARD prešli cez lokálne HTTP od bookingu po priradenie, dokončenie a DEMO zúčtovanie s rovnakým quote snapshotom. Súbeh ACCEPT s expiráciou rollbackol priradenie pri prekročení deadline. Samostatný meraný CASH beh dosiahol 0,115 s od expirácie do ďalšej ponuky, 0,860 s od odmietnutia a 16,995 s od vytvorenia bookingu po úspešný ACCEPT. Matrix stub prijal tri volania so šiestimi elementmi.
+- PostgreSQL 17.11 vykonal V32 na čistej fixture aj pri upgrade s existujúcou históriou ponúk. Pri vzorke 200 vodičov discovery vykonalo jeden SQL príkaz na kolo. Plán pri 20 km spracoval 200 GPS záznamov a vrátil top 20. V meraných plánoch trvalo vykonanie približne 1,2–1,4 ms a plánovanie približne 12,8–14,5 ms.
+- H3 porovnanie a rozhodnutie ponechať SQL Haversine sú v [kontrakte AD03](product/automatic-dispatch-orchestration.md#jediný-geografický-engine). Automatický worker zostáva predvolene vypnutý.
+- Cenová regresia 7,38 EUR prešla v `PriceCalculatorTest`. Širší `PricingIntegrationTest` má nesúlad existujúceho kontraktu verejnej odpovede. Test odmieta pole `provider`, ktoré už testovaný HEAD obsahuje v `PublicRideOptionsService.Metrics`.
+- `ModuleBoundaryTest` prešiel 14 z 15 scenármi. Pôvodný necommitnutý `DriverDemoMapController` importuje typy z `pricing.domain`, čo porušuje overovanú hranicu.
+- Živý Matrix/FCM, fyzické GPS, Driver APK na zariadení a browser → APK overenie zostávajú NOT_RUN. Pri strate spojenia server vychádza z platnosti posledného GPS hlásenia. Dispatch používa schválené pokrytie bookingu a polomer okolo pickupu. Samostatnú autoritatívnu hranicu zóny vodiča ani potvrdenie behu jeho foreground služby server nemá.
 
 <a id="earn01"></a>
 ### TAXIDO-EARN-01 — lokálne overenie 6. 11. 2026
@@ -447,6 +1841,119 @@ Play services neboli vyriešené; navigácia sa neskúšala. Po zastavení emulo
 vzorky prirodzene stanú stale: ďalšia jazda vyžaduje znova spustený APK location service a
 čerstvú polohu. Úspešná lokálna jazda nepredstavuje trvalú dostupnosť fyzického vodiča.
 
+<a id="gps-sim01"></a>
+## TAXIDO-GPS-SIM-01 — hostiteľský GPS simulátor (2026-11-07)
+
+Checkout `dev`, `1e1e64ed5bcf5fdd4039770bedb703801e4fb52a` + WIP GPS-SIM-01, PR head/base
+NOT_APPLICABLE. Implementované: koreňový CMD launcher, Python/tkinter menu, GPX/KML parser,
+časované interpolované prehrávanie s hold/pause/resume/stop a per-fix AVD/reverse/run guards.
+Žiadny nový APK provider/SDK, grant povolenia, booking API write, DB write ani platený request.
+[Runbook](demo/README.md#gps-simulátor-na-dvojklik-taxido-gps-sim-01).
+
+- **10/10 unit testov PASS**: GPX/KML/gx:Track, koordináty/poradie, neplatné časy/DTD/sparse a
+  disjoint trasy, default speed/násobok/timing, pause/resume/stop/end, chyba injekcie, oneskorenie,
+  fyzický serial, zlá AVD/API/reverse/run, produkčný APK endpoint a nesúlad installed hash.
+  `python -B -m unittest discover -s mobile/driver-android/scripts -p test_gps_simulator.py -v`.
+- Existujúce Python host gate testy **35/35 PASS**, bez zmeny ich zdrojov. Tkinter window/menu
+  so siedmimi ovládaniami a jeho ukončenie programovo **PASS**, bez screenshots alebo vizuálneho schválenia.
+- **Skutočný emulator console smoke PASS:** TAXIDO_API_37, emulator-5554, API 37, qemu=1,
+  lokálny reverse/fixture a installed debug APK hash/config overené. 8 akceptovaných geo fixov,
+  hold, pohyb, pause/resume, finálny bod a žiadna ďalšia injekcia po Stop. Krátky syntetický
+  GPX je iba technický test pohybu, **nie cestná trasa ani fyzická GPS evidencia**.
+- Smoke použil samostatné dočasné userdata pod C:/Temp, nainštaloval existujúci debug APK
+  a prihlásil demo Driver cez normálne UI. Pôvodné perzistentné userdata sa nepoužili ani nemenili.
+  V dočasnom APK fine/coarse permissions zostali `granted=false`, consent sa neobišiel.
+  Po skúške sa zastavil iba vlastný dočasný emulátor; perzistentný web/DB bežia ďalej.
+- **Backend GPS upload/tracking v tomto smoke NOT_RUN:** žiadna čerstvá driver location vzorka,
+  pretože OS permissions a foreground sharing neboli aktivované. Console OK nedokazuje upload.
+  **Nový full ride NOT_RUN:** nebol dodaný oprávnený road GPX/KML súbor. Predchádzajúci
+  GOOGLE-DEMO-02 lifecycle PASS je samostatný historický výsledok, nie výsledok nového simulátora.
+  Booking/earnings počty zostali **4/3**. CASH/CARD device gates sa neopakovali; ich zdroje aj
+  produkčný GPS/Navigation kód zostali byte-identické.
+
+Bez commitu/pushu/deploymentu/resetu alebo zmeny credentials. Vylúčené WIP next-env a design
+review zostáva nezmenené. Fyzické zariadenie, Navigation a vizuálne schválenie ostávajú neoverené.
+
+<a id="gps-sim02"></a>
+## TAXIDO-GPS-SIM-02 — Android GPS upload a CASH E2E (2026-11-07)
+
+**Lokálny integračný PASS:** pôvodný hostiteľský simulátor → Android Location API → existujúca
+location foreground služba → Spring → PostgreSQL → autorizovaný Customer tracking endpoint.
+GPS bolo emulované, nie fyzické. Checkout `dev`, `1e1e64ed5bcf5fdd4039770bedb703801e4fb52a`
++ zachovaný GPS-SIM-01 WIP + GPS-SIM-02; PR head/base NOT_APPLICABLE. Screenshots OFF,
+vizuálne schválenie PENDING. [Postup](demo/README.md#gps-sim-02-sledovanie-počas-aktívnej-jazdy).
+SHA-256 hostiteľského snapshotu (launcher, simulátor, jeho testy a shared gate; zoradené UTF-8
+cesty + NUL + bytes + NUL): `2df1f307fea077ca18c1bcba4ef5191db63778836d0947c35ad6bf0f2013721c`.
+
+### Povolenia a prostredie
+
+Manifest už deklaroval FINE/COARSE a location FGS. GPS-SIM-01 použil čisté userdata, takže
+runtime grants boli false; nešlo o chýbajúci manifest ani chybu Google. Používateľ teraz
+**manuálne** zvolil Precise / While using the app (FINE aj COARSE true, USER_SET a
+SELECTED_LOCATION_ACCURACY) a osobitne potvrdil TAXIDO consent. Permission callback sám
+službu neštartuje: po Android povolení treba vedomý štart zopakovať. Consent sa neukladá.
+`DriverLocationService` bol následne isForeground=true, id 2002, type location 0x8.
+
+Existujúci build mal RIDE_TRACKING_ENABLED=false: po priradení sa dispatch zber ukončil
+a zákaznícky ride tracking nemal zdroj. Použil sa **existujúci** debug Gradle opt-in
+`-Ptaxido.uat.rideTracking=true`, bez zmeny produkčného GPS/Navigation kódu alebo lokálnych
+credentials. Simulátor dostal len explicitný `--ride-tracking` preflight; bez neho naďalej
+odmieta tracking-enabled APK. Shared isolated_config default ostáva false a syntetické gates
+sa nemenia. Používateľ zvlášť potvrdil aj **Zdieľať polohu počas jazdy** pre konkrétny booking.
+UAT APK SHA-256: `4baa6a4944beeedc5ea7993cfff3e4bca35c5aa8310ccbaf8d91a372bacfde15`.
+
+Pri štarte bol Docker vypnutý; existujúci engine sa spustil a launcher overil pripnutú identitu.
+Pôvodné perzistentné Android userdata zostalo v boot loope: `cryptfs init_user0` status 25,
+`init_user0_failed`, InitFatalReboot ešte pred aplikáciami. Vulkan-off cold boot to nevyriešil.
+Bez Wipe Data/resetu sa použila **tá istá TAXIDO_API_37**, serial emulator-5554, API 37/qemu=1,
+s oddeleným novým userdata adresárom pod C:/Temp. Pôvodné dáta sa nemazali ani nenahrádzali;
+oprava ich boot problému zostáva samostatný blokátor. Nová inštancia úspešne nabootovala.
+
+### GPS, jazda a finančné invarianty
+
+- GPX je mimo Git: jednorazový OSRM/FOSSGIS výpočet nad OSM, 131 bodov, 3039,5 m,
+  ODbL/atribúcia a provenance priložené. Offline playback 1× do FINISHED 303,4/303,4 s;
+  nejde o export Google geometrie. Žiadny nový simulátor ani platené Navigation volanie.
+- Dispatch vzorka: presnosť **5 m**, vek **2,55 s**, Android FGS a DB receipt preukázané.
+  Public ECONOMY dostupnosť **AVAILABILITY_UNKNOWN**, následne reálna SYSTEM automatická
+  ponuka a DRIVER ACCEPT. Ostatné kategórie bez vhodného vozidla ostali NO_NEARBY_DRIVER.
+- Live Customer Places Hodžovo → Eurovea, Google Compute Routes quote
+  `1f871016-2696-436e-807e-e57f0cc67779`: **3980 m / 578 s / 7,38 EUR**. GPX je nezávislá
+  testovacia road route; jej dĺžka nemenila serverový immutable quote ani cenu.
+- Booking `eb4debc2-315a-4ce2-ad4e-c4cfc9e4680d`, UTC audit: CREATE **16:11:00.714**,
+  ASSIGN **16:11:08.091**, ARRIVE **16:11:29.572**, START **16:11:34.401**,
+  COMPLETE **16:23:19.434**. Všetky Driver kroky prešli skutočnými APK tlačidlami/dialógmi.
+- Počas playback DB obsahovala meniace sa ride_current_location, accuracy **5 m**, napr.
+  kontrolný vek **2,79 s**, booking IN_PROGRESS, rezerváciu ACTIVE a **0 earnings**.
+  Android dumpsys location ukázalo GPS provider s korešpondujúcou polohou. Backend čítania
+  boli READ ONLY; lokácie zapisovala výhradne autentifikovaná Android pipeline.
+- Autorizovaný CUSTOMER GET driver-location vrátil aspoň **13 rôznych pozícií**. Web po
+  Sledovať vodiča / Zobraziť vodiča na mape zobrazil reálny Google AdvancedMarker s mapPresent
+  a meniacou sa pozíciou zhodnou s API. Polling má minimum 20 s; nejde o plynulú animáciu.
+  Expirovaná vzorka marker skryje. Žiadna unrelated UI úprava.
+- Dojazd sa zhodoval s posledným GPX bodom v rámci Android GPS kvantizácie. Booking stále
+  IN_PROGRESS / ACTIVE / 0 earnings preukázal, že GPS nevykonalo COMPLETE. Používateľ potvrdil
+  FINISHED a následne **STOPPED** tlačidlom Stop. Stop zastavuje injekcie, nie systémový GPS
+  provider; ten môže ďalej hlásiť poslednú stacionárnu polohu. Dokončenie ukončilo ride FGS.
+- Po explicitnom COMPLETE: práve **1** earning, **6,47 EUR**, provízia **0,91 EUR** pri existujúcej
+  sadzbe 0,12345678 (7,38 = 6,47 + 0,91), jediný event EARNING_RECORDED. Kapacita
+  RELEASED / RIDE_COMPLETED, CASH UNSETTLED. Žiadne predstierané inkaso ani DEMO settlement.
+  Driver Earnings UI zobrazilo nový CASH záznam; Customer história a detail COMPLETED PASS.
+
+**Hranica zákazníckeho UI:** počas dlho otvoreného detailu sa obnova zastavila a detail hlásil
+nedostupnosť pre session; obyčajný reload obnovil COMPLETED a históriu bez opätovného prihlásenia.
+Presná príčina klientského/session problému **UNKNOWN / NEEDS_REVIEW**; tento beh nepotvrdzuje
+bezchybný dlhodobý polling. Skoršie pohybujúce sa markery a 13 rôznych API vzoriek zostávajú
+platnou evidenciou, nie tvrdením o nepretržitom sledovaní celého behu. Auth/UI kód sa nemenil.
+
+Kontroly: **11/11** GPS host testov (vrátane explicitného UAT opt-in), **35/35** existujúcich
+integration-gate host testov, **282/282** Android JVM testov a UAT assembleDebug PASS.
+Reálny backend/Driver/Customer CASH priechod vyššie; syntetické CASH/CARD device gates sa
+neopakovali a ich zdroje/asercie ostali zachované. Fyzické GPS a Android Navigation NOT_RUN.
+DB pred → po: účty **5→5**, bookings **4→5**, platby **4→5**, earnings **3→4**, quotes **5→6**.
+Rovnaké PostgreSQL volume, bez resetu, priameho SQL business zápisu, nových credentials,
+Google billing zmeny, commitu/pushu alebo deploymentu. Obe vylúčené WIP ostali byte-identické.
+
 <a id="drv-location-ux01"></a>
 ### DRV-LOCATION-UX-01 — jeden setup polohy pre ONLINE službu (2026-11-07)
 
@@ -518,6 +2025,47 @@ Otvorené zostávajú fyzické zariadenia, úplná OS permission matica, Android
 a doménové schválenie ADR. Historické I21/MD01/MD02/I22/I25/I26 gates sa celé neopakovali.
 
 
+<a id="driver-map-demo-01"></a>
+### DRIVER-MAP-DEMO-01 — Google mapa v lokálnom Driver APK (2026-11-07)
+
+`dev` pri `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + WIP. SHA-256 manifestu
+zmenených zdrojov a testov `0f9db231d5b37c89cebac96c692e621a323c189596d982f8d14f2b08befbd888`.
+UAT APK `6e1c10f99bcfa1ef62aa4f405eedd48f4a833fe19adb03c2db3552c2aea47116`.
+Lokálny JS bundle `b8a9926d1272f4fcf1acca866bca84490948a151e2e068ed9a658022cb50da85`.
+
+- **LIVE GOOGLE MAP PASS** na TAXIDO_API_37, API 37, WebView 145.0.7632.218.
+  Android načítal lokálny dokument cez HTTPS s certifikátom konkrétneho behu.
+  Google `tilesloaded`, viditeľná atribúcia a skutočný AdvancedMarker potvrdené.
+  Host overil HTTPS s verejným certifikátom aj odmietnutie bez trust anchoru.
+  Pri vypnutom režime stránka vracia 404. Release APK nemá demo renderer ani certifikát.
+- **LIVE CASH PASS.** Places Hodžovo námestie → Eurovea a serverový quote
+  **3 980 m / 578 s / 7,38 EUR**. Po automatickom dispatchi a ACCEPT Android zobrazil
+  značky nástupu/cieľa a Google cestnú čiaru s **211 vrcholmi**. Druhý Driver dostal
+  pri pokuse o rovnakú trasu HTTP 404 bez geometrie. Výpočet náhľadu je samostatný
+  on-demand Google Routes read nad priradenými bodmi. Pricing a quote sa nemenia.
+- **Emulované GPS PASS.** Existujúci OSM GPX prehratý cez existujúci simulator pri 8×.
+  Skutočný Google marker zmenil polohu o **1 056 m** medzi kontrolami. Overený
+  recenter a IN_PROGRESS počas pohybu. GPS nevyvolalo zmenu stavu jazdy.
+  ARRIVE, START a COMPLETE boli explicitné APK akcie. Playback skončil STOPPED.
+- **Lifecycle PASS.** Tá istá location FGS s jedným štartom prešla celou jazdou.
+  Po COMPLETE prišla nová dispatch vzorka, cesta a oba markery jazdy zmizli.
+  Zárobky uvoľnili WebView a návrat vytvoril čistú mapu. OFFLINE zastavil FGS.
+  Customer história zobrazila dokončenú jazdu. PostgreSQL eviduje práve jeden
+  zárobok **6,47 EUR** a rezerváciu **RELEASED / RIDE_COMPLETED**.
+- **MOCK MAP PASS.** Izolovaný browser s mock Google runtime overil markery,
+  polyline, fit, sledovanie kamery a vyčistenie stavu. Samostatne prešlo
+  292 Android JVM, 11 Compose UI, 3 backendové testy vlastníctva a 203 webových
+  unit testov. Next build, typecheck a release build PASS.
+- **Syntetický CASH/CARD gate FAIL** v `gate-1794076970306517000`.
+  Zostavenie, kontrola konfigurácie a identita nainštalovaných APK prešli.
+  `LiveDriverDeviceTest:294` skončil pri `Ponuky jázd` s `is not displayed`
+  počas automatického otvorenia ponuky. Tento beh nepotvrdzuje CARD regresiu.
+
+Perzistentná DB po jednom novom CASH teste obsahuje 5 účtov, 7 bookings a 6 earnings.
+Zachované userdata, GPX, existujúce lokálne kľúče a vylúčené WIP. Commit a push NOT_RUN.
+Platí iba pre lokálne demo. Platená Navigation SDK aktivácia a fyzický GPS test NOT_RUN.
+[Spustenie](demo/README.md#driver-map-demo-01) a [hranice](architecture/adr-002-driver-demo-map.md).
+
 ## Nezávislé readiness gates
 
 | Gate | Stav a overený rozsah | Podmienka uzavretia / zodpovednosť |
@@ -526,7 +2074,7 @@ a doménové schválenie ADR. Historické I21/MD01/MD02/I22/I25/I26 gates sa cel
 | Automatická verifikácia commitnutého webu | PASS iba v scope CI-WEB-54, checkout `c32c1da0a78bd2a347291620de3190d71e7c9e45` | Browser/live integrácie majú vlastné výsledky; tento PASS ich nepokrýva |
 | Rozpracovaný Driver strom | EARN-02/DEMO-01 a [DRV-LOCATION-UX-01](#drv-location-ux01) PASS iba v uvedených scope. Ostatný WIP NEEDS_REVIEW | Úzke lokálne earnings/full-demo overenie nenahrádza úplné historické I21/MD01/I22, fyzické ani release gates |
 | Live Google Routes/Matrix/Maps/Navigation, OIDC a Firebase/SMTP | Maps/Places/Compute Routes lokálny Demo Key PASS podľa [LIVE WEB](#google01-live-web) a [DEMO-02](#google-demo02); Matrix/Navigation a ostatné live gates NOT_RUN; historický D2B/D2-LIVE BLOCKED | [D2 podmienky](product/d2-live-validation.md), [config/IAM](product/d2-provider-configuration.md), [nákladové hranice](product/d2-cost-controls.md); lokálne demo nepotvrdzuje produkčné credentials ani fyzické zariadenie |
-| Fyzické Android zariadenia | NOT_RUN pre tento stav | Obaja Android maintainers: GPS, screen-off/OEM, notifikácie, TalkBack a release varianty; emulátor ani Driver HTTP nie sú náhradou |
+| Fyzické Android zariadenia | PARTIAL: [DRV-DEVICE-03](#drv-device-03), S9 GNSS/10 min locked unplugged/controlled 401 recovery PASS. Starší FAIL zachovaný | Fyzický lifecycle/E2E, hlboký Doze, final-build natural token expiry a ďalšie zariadenia ostávajú samostatné gates |
 | Vizuálne schválenie | PENDING; nový súhlas v DOC-02 nebol poskytnutý | Výslovný súhlas vlastníka pre konkrétny UI stav; [design hranice](design/README.md) |
 | Release readiness | NEEDS_REVIEW, žiadne GO | Technické/live/device/visual gates, signing/distribúcia, operácie a právne/payment schválenia; [pilot gates](product/d1-pilot-gates.md) |
 | KMP/iOS | ON HOLD podľa [produktového rozhodnutia](product/mobile-product-architecture.md) | Nové produktové rozhodnutie po Android gates; nejde o implementované platformy |
@@ -539,15 +2087,15 @@ stav; DOC-02 neoveroval dnešné cloud účty, billing, súkromné credentials a
 
 | Položka | Konkrétny dôkaz / ďalší krok | Vlastník a etapa |
 |---|---|---|
-| Chýba current architektonický overview/C4/ERD a formálny ADR register | [Target architecture](migration/target-architecture.md) je historický návrh. Vytvoriť malé referencie z kódu, bez kópie DDL/API. | Architekt, DOC-03 |
+| Aktuálnosť architektonických referencií a ADR | Pôvodná medzera overview/C4/ERD je pokrytá existujúcimi [overview](architecture/overview.md), [dátovým modelom](architecture/data-model.md) a [registrom autority/ADR](README.md). CLEANUP-01 overil ich existenciu, nie úplný súlad so všetkým WIP; aktuálnosť jednotlivých sekcií zostáva NEEDS_REVIEW. [Target architecture](migration/target-architecture.md) ostáva historickým návrhom. | Architekt a vlastníci domén; obsahové review samostatne |
 | Zmiešané webové generácie | [Web README](../web/README.md) obsahuje pending booking/quote tvrdenia aj novšie implementované toky a pôvodné web1 formulácie. Konsolidovať aktuálnu referenciu, zachovať históriu. | Web maintainer, DOC-03 |
-| Staršie produktové/design tvrdenia | AD03 [CASH-only opis](product/automatic-dispatch-orchestration.md), design Git režim a V26 predpoklady v D2 nezodpovedajú celému checked_ref. | Vlastníci domén, DOC-03 |
+| Staršie produktové/design tvrdenia | Design Git režim a V26 predpoklady v D2 nezodpovedajú celému checked_ref. | Vlastníci domén, DOC-03 |
 | D1 reprodukcia | [Run-D1](../backend/demo/Run-D1.ps1) odkazuje na chýbajúcu web Playwright D1 konfiguráciu. Runbook NEEDS_REVIEW; žiadny nový D1 PASS. | Web/Android maintainer; DOC-03 označí rozsah, oprava runnera samostatne |
 | DS-01 webový drift | [Audit](design/audit_ds01.py) číta už odstránenú webovú tokenovú cestu. Generator ani screenshot runnery neboli spustené. | Design/Web maintainer; DOC-03 určí autoritu, oprava nástroja samostatne |
-| Neprenosné/poškodené staré odkazy | [Brand integration](branding/INTEGRATION.md) má chýbajúci Inter NOTICE cieľ; [legacy referencie](migration/legacy-references.md) smerujú mimo checkoutu. Zachovať pôvod a jasne označiť externé podklady. | Vlastníci dokumentov, DOC-03 |
+| Neprenosné legacy referencie | CLEANUP-01 opravil Inter NOTICE/licenčný odkaz v [brand integration](branding/INTEGRATION.md) na overenú historickú Git revíziu a označil pôvodný checkpoint. [Legacy referencie](migration/legacy-references.md) naďalej smerujú mimo checkoutu; ich dostupnosť zostáva NEEDS_REVIEW. | Vlastníci dokumentov, DOC-03 |
 | Automatické docs kontroly a OpenAPI | Existujúce CI nemá docs link/metadata/drift gate a v baseline nebol nájdený OpenAPI producent. Najprv stanoviť rozsah a kompatibilitu, potom kontrolu. | Repo/Backend maintainer, DOC-04 |
 | Backend CI a Android WIP | FCM blokátor uzavretý: [adaptér](../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/FcmHttpProvider.java) opravený v BE-FCM-01, commit `f896fef6085d1afdb6aeedf115e0221d3ed7d529`, hosted regresia CI-BE-57 PASS. Historická diagnóza: SynchronousQueue mohla odmietnuť send po dokončení Future pred dostupnosťou workera; lokálny loopback probe potvrdil UNAVAILABLE bez HTTP requestu. Driver overenie EARN-02/DEMO-01 má vlastné revízie a obmedzený scope vyššie. | Backend gate uzavretý v CI-VERIFY-01; Driver maintainer rieši ostatný WIP samostatne |
-| npm dependency audit | Frontend CI #54 pri npm ci hlási 9 vulnerabilities: 1 low, 8 moderate. Ide o samostatný dependency/security review, nie test failure; 200 testov aj build prešli. V CI-VERIFY-01 sa závislosti nemenili. | Web maintainer; triage a prípadné opravy s relevantným overením v samostatnej úlohe |
+| npm dependency audit | Historický Frontend CI #54 pri npm ci hlásil 9 vulnerabilities: 1 low, 8 moderate; v jeho rozsahu prešlo 200 testov aj build a v CI-VERIFY-01 sa závislosti nemenili. Toto nie je aktuálny vulnerability počet dnešného lockfile. Aktuálny dependency/security stav zostáva UNKNOWN do samostatného triage. | Web maintainer; triage a prípadné opravy s relevantným overením v samostatnej úlohe |
 
 STATUS aktualizovať pri novom relevantnom behu, zmene blokátora alebo schválení gate.
 Zachovať scope a testovaný SHA; historický výsledok nenahrádza novší zlyhaný beh.

@@ -1,13 +1,18 @@
 > TAXIDO-GOPAY-03: New bookings are CARD-only; CASH is rejected by the application and V36. Durable GoPay v3 create/status/bind/capture/void/restricted refund and client recovery are implemented. Transport, worker and checkout defaults remain OFF pending real Sandbox verification and approved public HTTPS callbacks; the owner confirmed Sandbox v3/preauthorization/capture/void capability on 2026-11-14. Historical CASH/DEMO reads and exact receipt replay remain; earlier CASH/demo examples below describe old checkpoints. See the [current lifecycle/API](../docs/architecture/web-payment-intent-lifecycle.md), [Sandbox runner/runbook](../docs/operations/gopay-sandbox.md) and [verification](../docs/STATUS.md#gopay03). No production activation or new synthetic earnings/payouts.
 
 
-# TAXIDO 1.0 – backend, etapy 1 až 3D.4
+# TAXIDO 1.0 – backend
+
+Current committed architecture: [backend reference](../docs/architecture/backend.md), [V1–V41/PostGIS runbook](#postgis-only),
+[CARD-only lifecycle](../docs/architecture/web-payment-intent-lifecycle.md) and [revision-scoped verification](../docs/STATUS.md#cleanup-15).
+The numbered stage descriptions below are historical. They do not reactivate CASH, manual dispatch or ADMIN abort/recovery.
+The V40 GoPay A/B tools are bounded historical artifacts, not current V41 payment-runtime readiness.
 
 Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.1.2**.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
-Aktuálna schéma je V35. Aktívne spustenie a upgrade opisuje [PostGIS runbook](#postgis-only).
+Verzionované core migrácie končia V41; stav nasadenej DB treba overiť samostatne. Aktívne spustenie a upgrade opisuje [PostGIS runbook](#postgis-only).
 Manuálne dispatch a admin recovery kontrakty nižšie dokumentujú historické etapy.
 I15 pridáva [bezpečné fulfillment detaily](../docs/product/booking-fulfillment-details.md):
 `GET /api/v1/bookings/{bookingId}/assignment` pre vlastníka CUSTOMER a
@@ -44,7 +49,10 @@ Dispatch pridáva adresné ponuky, driver polling/decline/reconciliation a atóm
 Driver/Vehicle, Booking ASSIGNED a auditmi. Etapa 3D.1 pridáva manuálny arrival/ARRIVED a čítanie
 vlastnej aktívnej objednávky. Etapa 3D.2 pridáva manuálny START/IN_PROGRESS so serverovým started_at.
 Dokončenie a atómový release implementuje 3D.3; 3D.4 pridáva globálny ADMIN recovery/ABORTED.
-Payments, refundy, poplatky a GPS zatiaľ neexistujú.
+V historickej etape 3D.4 platby ani GPS ešte neboli implementované. Dnes backend obsahuje
+CARD-only GoPay lifecycle s obmedzeným refundom a dispatch/ride GPS; aktivácia a overenie
+majú samostatné hranice v [platobnom kontrakte](../docs/architecture/web-payment-intent-lifecycle.md),
+[matici schopností](../docs/FEATURE_MATRIX.md) a [STATUS](../docs/STATUS.md).
 Legacy `../TAXIDO` sa nepoužíva pri builde ani za behu.
 
 Kontrolované syntetické demo od čistej DB: [návod a Windows launcher](../docs/demo/README.md).
@@ -80,10 +88,10 @@ Verzie Spring/Hibernate/Flyway/JDBC/JUnit/Testcontainers spravuje Boot parent; n
 Boot 4 používa `spring-boot-starter-webmvc` a `spring-boot-starter-flyway`;
 [oficiálna dokumentácia buildov a starterov](https://docs.spring.io/spring-boot/reference/using/build-systems.html).
 
-Všetky nasledujúce príkazy spúšťajte z:
+Všetky nasledujúce príkazy spúšťajte z backendu vlastného checkoutu; `<repo>` nahraďte jeho skutočnou cestou:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0\backend'
+Set-Location -LiteralPath '<repo>\backend'
 java -version
 .\mvnw.cmd --version
 docker version
@@ -1571,7 +1579,8 @@ docker compose --env-file .env up -d --wait
 ```
 
 Maven číta DB premenné z prostredia procesu. Pred Flyway načítajte lokálnu konfiguráciu podľa
-postupu vyššie a overte host, port, DB meno a rolu. Aktuálna core schéma končí V35.
+postupu vyššie a overte host, port, DB meno a rolu. Verzionované core migrácie končia V41;
+V34/V35 nižšie opisujú historický PostGIS/dispatch upgrade, nie koniec dnešnej migračnej postupnosti.
 Automatický worker a prevádzkové zóny majú default OFF. Reconciliation, expirácia a recovery
 zostávajú súčasťou automatického workflow. Ponuka má presne 15 sekúnd podľa databázového času.
 
@@ -1593,7 +1602,8 @@ zostávajú súčasťou automatického workflow. Ponuka má presne 15 sekúnd po
 5. Zopakujte `flyway:validate` a `flyway:migrate` na overenej kópii. Druhý migrate má aplikovať
    nula migrácií. Skontrolujte PostGIS/GiST, oprávnenia, nemennosť dát a syntetické lifecycle testy.
    Riadený cutover vyžaduje samostatné schválenie. Demo launcher vyžaduje explicitný
-   `TAXIDO_DEMO_POSTGIS_VOLUME` a už pripravenú V35 DB.
+   `TAXIDO_DEMO_POSTGIS_VOLUME` a DB pripravenú podľa požiadaviek konkrétneho launcheru;
+   historická V35 DB sama nepotvrdzuje kompatibilitu s aktuálnym artefaktom.
 
 Pri zlyhaní ponechajte zápisy pozastavené a najprv overte stav histórie. Rollback používa
 kompatibilný predošlý artefakt a overenú databázu pred cutoverom. Zápisy po cutovere vyžadujú

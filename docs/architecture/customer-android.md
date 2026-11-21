@@ -7,15 +7,17 @@
 | owner | Customer Android maintainer, Backend maintainer pre integračné hranice |
 | scope | Vnútorná architektúra Customer APK, mobilná relácia, quote a booking, lokálne recovery a tracking |
 | sources | [Gradle projekt](../../mobile/customer-android/settings.gradle.kts), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/), [backend](backend.md), [dátový model](data-model.md), [matica](../FEATURE_MATRIX.md) |
-| checked_at | 2026-11-05 |
-| checked_ref | b19555746af14826c8c0d56e68f31c274108e013 |
+| checked_at | 2026-11-21 |
+| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
+| checked_scope | CLEANUP-15: P3 CARD intent, V1/V2 recovery a testová provenance; historické I23–I26 zostávajú svojimi checkpointmi. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. |
 
 ## 1. Rozsah a baseline
 
-Statická kontrola Customer a Spring zdrojov na vetve `dev`. V kontrolovaných zdrojových stromoch
-Customer Android a backendu neboli lokálne zmeny. Rozpracovaný Driver Android, web a design sú
-mimo rozsahu. `checked_ref` identifikuje čítaný kód. Overenie aktuálneho APK, nasadeného backendu
-a providerov má samostatné gates v [STATUS](../STATUS.md#overenie).
+Aktuálna statická referencia vychádza z `8a6a3cd8bcb59d34c8daef37125be57b137a530a` + P6 dokumentačný WIP.
+P3 je commitnutý v `6913f663bf1386a4e1fe73f3b46e6b501a2e0f78`; jeho predchádzajúce JVM 190/190,
+offline instrumentation 2/2 a build/lint výsledky patria presnej CLEANUP-05 identite v [STATUS](../STATUS.md#cleanup-15).
+Pôvodný DOC-03D2 baseline `b19555746af14826c8c0d56e68f31c274108e013` zostáva historický.
+CLEANUP-15 nespustil nový APK, device ani provider beh; nasadenie a live služby majú samostatné gates.
 
 ## 2. Projekt, závislosti a zostavenie
 
@@ -184,66 +186,49 @@ Platný quote neposkytuje rezerváciu vodiča.
 
 ## 7. Booking, idempotencia a recovery
 
-[BookingScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingScreen.kt) ukazuje quote, profilový predpoklad a
-hotovosť. Používateľ explicitne potvrdí objednávku. [BookingViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingViewModel.kt)
-bráni duplicitnému submitu cez busy/ready a epochu. Procesový
-[BookingCommands](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingCommands.kt) odmietne súbežný príkaz, znovu overí
-účet, profil, draft a expiry a blokuje nový zámer, kým má účet nevyriešený záznam.
+[BookingScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingScreen.kt)
+ponúka CARD checkout cez capability `GET /api/v1/payments/methods`. Bez potvrdeného GoPay/card capability
+zostáva nová objednávka nedostupná (`GOPAY_CHECKOUT_DISABLED`), bez CASH fallbacku.
+[BookingViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingViewModel.kt)
+a procesový [BookingCommands](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingCommands.kt)
+blokujú súbežný príkaz, overujú účet, profil, draft/quote/expiry a nevyriešený predchádzajúci zámer.
 
-1. **Durable zámer v APK.** Pred POST sa zapíše náhodný UUID kľúč, account, quote, CASH,
-   čas a stav PENDING. [AndroidBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidBookingStore.kt) a
-   [EncryptedBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/PendingBookingStore.kt) ukladajú po jednom
-   šifrovanom súbore na účet cez AtomicFile v `noBackupFilesDir`. Názov vychádza z hashu
-   účtu, AES-GCM AAD obsahuje účet a booking má samostatný Keystore alias. Záznam neobsahuje
-   trasu ani kontakty. Iný účet nečíta a neopakuje cudzí zámer. Poškodený alebo nedostupný
-   súbor blokuje create. `createdAt` sa ukladá, klient nemá automatické TTL mazanie zámeru.
-2. **Serverová idempotencia.** `POST /api/v1/bookings` pošle quote ID a CASH s
-   `Idempotency-Key`. [BookingService](../../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java)
-   zamkne účet, porovná hash požiadavky pre daný kľúč a pri zhode vráti uložený creation
-   receipt aj po zmene lifecycle. Nový create revaliduje live účet, profil/kontakt, quote
-   a cenu, uloží SEARCHING, stops, audit a receipt v transakcii. Unikátnosť quote chráni aj
-   pri inom kľúči. Presné constrainty vlastní [dátový model](data-model.md).
-3. **Potvrdenie v UI.** Validovaný POST receipt musí patriť k quote, mať SEARCHING a
-   pri prvom pokuse sedieť s customer profilom. APK zapíše RECEIVED s Booking ID. Až
-   autorizovaný GET detailu so zhodným ID/quote a úspešné vyčistenie zámeru publikujú
-   overenú objednávku do stavu modelu. GET môže vrátiť novší stav než pôvodný receipt.
-   Keď je otvorený BookingScreen, vykreslí potvrdenku a odkaz na detail. Automatická
-   obnova po štarte môže skončiť na Home. Home ponúka vstup do recovery pri nevyriešenom
-   zámere alebo chybe obnovy.
+1. **Durable zámer pred POST.** Schema V2 uloží account, quote, pôvodný idempotency key,
+   intent ID, customer ID, amount, CARD, čas a fázu. [EncryptedBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/PendingBookingStore.kt)
+   a [AndroidBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidBookingStore.kt)
+   používajú AtomicFile v `noBackupFilesDir`, vlastný Keystore alias a AES-GCM viazané na účet.
+   Ciphertext version byte a AAD `TAXIDO/customer-booking/v1/<account>` zostávajú v1;
+   **JSON schema 1** je legacy CASH, **schema 2** je CARD. Verzia ciphertextu nie je verzia JSON modelu.
+   Poškodený alebo nedostupný store blokuje create; `createdAt` nespúšťa automatické TTL mazanie.
+2. **Server vlastní vytvorenie.** Nový CARD ide cez `POST /api/v1/payment-intents` so stabilnými
+   ID/quote/kľúčom. Hosted checkout používa Custom Tabs. Až serverové overenie GoPay autorizácie
+   môže trusted bindingom vytvoriť Booking; redirect ani lokálny klient nepotvrdzuje platbu či jazdu.
+3. **GET-first recovery.** Restore vykoná iba čítanie intentu. Klient kontroluje intent/quote,
+   amount, owner/customer a známu Booking väzbu. Po `BOOKING_CREATED` uloží RECEIVED s ID,
+   načíta autorizovaný Booking detail a overí quote, metódu, customer a amount. Až po úspešnom
+   detaile a vyčistení store publikuje overenú objednávku. Nejednoznačnosť zostáva pending.
+4. **Explicitný replay.** Znovu začne GET recovery. Ak už Booking našiel, neposiela nový create.
+   Pri `UNKNOWN` vyžaduje explicitnú reconcile operáciu; inak môže použiť pôvodný intent create
+   s pôvodným kľúčom. Restore nikdy automaticky neopakuje finančný POST. REJECTED/EXPIRED
+   intent sa uzavrie podľa validovaného serverového výsledku, nie podľa lokálneho timeoutu.
 
-Po obnovení relácie model automaticky vykoná iba čítacie recovery. So známym Booking ID
-načíta detail priamo cez GET bez prehľadávania zoznamov. Bez ID prehľadá ACTIVE aj HISTORY
-podľa quote, najviac desať strán po 20 záznamov na scope. Používa rovnaký parser stránok
-ako bežný zoznam jázd. Aj nesúvisiaca CARD objednávka na prehľadávanej stránke spôsobí
-`Failure.PROTOCOL` a môže zabrániť dohľadaniu existujúcej CASH objednávky. Jediný kandidát
-vedie na GET detail. Obmedzené vyhľadávanie nezaručuje úspešnú rekonciliáciu. Prázdne,
-neúplné alebo nejednoznačné čítanie nepreukazuje, že objednávka nevznikla.
-Pri neistote, časovom limite alebo smrti procesu
-ostáva zámer k dispozícii pre ten istý účet. Ak používateľ potvrdí explicitný replay a
-uložený zámer nemá Booking ID, príkaz najprv znovu skúsi GET recovery. Pri stále nevyriešenom
-výsledku môže poslať ten istý quote, CASH a pôvodný kľúč. Pri známom ID zostáva cesta čítacia.
-
-Zámer sa vyčistí po potvrdenom detaile alebo po vybranom jednoznačnom odmietnutí **prvého**
-POST podľa statusu a kódu, napríklad pri expirovanom quote. Neskoršie odmietnutie replay
-nevyvracia predošlý commit. Timeout v modeli je 60 s a prepne UI na opätovné overenie.
-Vymazanie APK alebo lokálneho záznamu neruší serverovú objednávku. Starší detail postupu
-zachytáva [I25-A](../product/android-customer-booking-recovery.md).
+Schema V1 zostáva čitateľná pre historické CASH recovery: známe Booking ID vedie na GET detail,
+inak bounded discovery ACTIVE aj HISTORY (najviac desať strán po 20 položiek na scope).
+Aktuálny parser akceptuje CASH aj CARD. Neúplný, prázdny alebo nejednoznačný zoznam nepreukazuje,
+že Booking nevznikol; historický replay nesmie vytvoriť nový CASH Booking. Vymazanie APK/store neruší serverovú objednávku.
+Pôvodný CASH checkpoint [I25-A](../product/android-customer-booking-recovery.md) je historická referencia.
 
 ```mermaid
 flowchart TD
-    Draft["Body a kategória"] --> Quote["Spring quote"]
-    Quote --> Consent["Výslovné potvrdenie ceny a CASH"]
-    Consent --> Pending["Zapísať PENDING s pôvodným kľúčom"]
-    Pending --> Post["POST booking"]
-    Post -->|"validný receipt"| Received["Uložiť RECEIVED a Booking ID"]
-    Post -->|"neistý výsledok"| Read["GET detail alebo discovery podľa quote"]
-    Received --> Read
-    Restore["Obnova relácie alebo ručná kontrola"] --> Read
-    Read -->|"zhodný detail a vyčistenie záznamu"| Confirmed["Overená objednávka v stave modelu"]
-    Read -->|"nevyriešený výsledok"| Wait["Zámer zostáva uložený"]
-    Wait -->|"explicitný replay bez známeho ID"| Again["Znovu GET recovery"]
-    Again -->|"stále nevyriešené"| Post
-    Again -->|"zhodný detail a vyčistenie záznamu"| Confirmed
+    Quote["Spring quote + potvrdenie CARD"] --> Capability{"GoPay capability"}
+    Capability -->|"OFF"| Disabled["Nová objednávka nedostupná"]
+    Capability -->|"ON"| Pending["Zapísať V2 pending identity"]
+    Pending --> Post["POST pôvodný payment intent"]
+    Post --> Read["GET intent / serverový výsledok"]
+    Restore["Restore alebo explicitný replay"] --> Read
+    Read -->|"BOOKING_CREATED + validované väzby"| Detail["GET Booking detail"]
+    Detail -->|"zhoda + store clear"| Confirmed["Overená objednávka"]
+    Read -->|"nevyriešené"| Wait["Pending ostáva; ďalší POST iba explicitne"]
 ```
 
 ## 8. Detail, história a zrušenie
@@ -295,16 +280,13 @@ App neodošle automatický cancel replay. Backend rozhoduje aj pri súbehu s pri
 
 ## 10. Platby a hranice parity
 
-Customer Android vytvára iba CASH objednávky. Potvrdenie zobrazuje jedinú voľbu, hotovosť.
-Request aj recovery používajú CASH.
-Potvrdenie objednávky neznamená potvrdenú úhradu. [BookingJson](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/Booking.kt)
-vyžaduje `paymentMethod: "CASH"`. Detail s `paymentMethod: "CARD"` vždy zlyhá pri parsovaní.
-Aj jediná CARD položka spôsobí odmietnutie celej načítanej stránky zoznamu. Model spracuje
-`Failure.PROTOCOL` a UI zobrazí chybu načítania bez pádu aplikácie. Opakovanie čítania tej istej odpovede
-chybu neodstráni. Customer Android nevolá payment capabilities,
-payment intent, demo autorizáciu/binding, settlement ani payment summary. Tieto webové
-a serverové hranice opisuje [payment intent lifecycle](web-payment-intent-lifecycle.md).
-Reálny PSP a platobné recovery CARD sú mimo tejto APK.
+Customer Android má durable CARD intent, capability kontrolu, hosted checkout cez Custom Tabs a GET-first recovery.
+[BookingJson](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/Booking.kt)
+číta historické CASH aj CARD detaily/zoznamy; nové CASH zostáva zakázané backendom a DB.
+Predvolene vypnutý GoPay checkout nemá lokálny bypass. AUTHORIZED nie je CAPTURED a dokončenie jazdy
+iba frontuje serverový CAPTURE; APK neimplementuje settlement, refund ani finančnú autoritu.
+Presný serverový lifecycle a default-OFF podmienky vlastní [payment referencia](web-payment-intent-lifecycle.md).
+Predchádzajúce offline testy nepreukazujú live PSP, produkčnú PKI alebo fyzické zariadenie.
 
 ## 11. Testy, evidencia a údržba
 
@@ -314,6 +296,8 @@ Reálny PSP a platobné recovery CARD sú mimo tejto APK.
 | Shell, profil a trasa | [CustomerNavigationTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerNavigationTest.kt), [ProfileRepositoryTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/ProfileRepositoryTest.kt), [QuoteTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/QuoteTest.kt), [PlacesAndLocationTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PlacesAndLocationTest.kt) a [RouteE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/RouteE2eDeviceTest.kt). |
 | Create, recovery a lifecycle | [BookingCreateTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt) pre stratu odpovede po commite, nový procesový graf nad uloženým zámerom, rovnaký replay kľúč a oddelenie účtov, [BookingCreateE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingCreateE2eDeviceTest.kt), [RideLifecycleTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/RideLifecycleTest.kt), [CrossAppE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CrossAppE2eDeviceTest.kt) a serverový [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java). |
 | Tracking | [CustomerTrackingTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerTrackingTest.kt) pre freshness, backoff a session race, [CustomerTrackingDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CustomerTrackingDeviceTest.kt) a [LiveCustomerTrackingDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/LiveCustomerTrackingDeviceTest.kt) pre opt-in čítací harness. Názov harnessu sám nepreukazuje živý Google provider ani fyzickú GPS. |
+
+Aktuálny P3 testový rozsah dopĺňajú [PaymentIntentTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PaymentIntentTest.kt) a [BookingConfirmationDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingConfirmationDeviceTest.kt); predchádzajúce výsledky a source identita sú v [STATUS](../STATUS.md#cleanup-15).
 
 Historické I23/I24 emulator/server checkpointy a I25 cross-app výsledky patria svojim
 revíziám a fixture podmienkam. I26 dokumentuje opt-in core vrátane emulátora a kontrolovaného
@@ -327,9 +311,22 @@ výsledok na `checked_ref`.
 [STATUS](../STATUS.md).
 
 Hlavné hranice údržby sú bounded discovery pri neznámom ID, blokujúci poškodený zámer bez
-automatického cleanupu, parser obmedzený na CASH a vypnutá integrácia tracking renderera.
+automatického cleanupu, zatiaľ nemapované rozšírené údaje RIDE-DETAIL-01 a vypnutá integrácia tracking renderera.
 Pri zmene klientského ownera, transportu alebo recovery aktualizovať túto referenciu.
 Serverové kontrakty a transakcie patria backendu a dátovému modelu, aktivácia do matice
 a výsledky behov do STATUS. [Register](../README.md), [governance](../GOVERNANCE.md),
 [systémový prehľad](overview.md), [backend](backend.md), [dátový model](data-model.md),
 [matica](../FEATURE_MATRIX.md).
+
+## RIDE-DETAIL-01 — aditívna kompatibilita (2026-11-19)
+
+Customer Android UI ani session/Keystore owners sa touto úlohou nemenia. Ručný parser
+`feature/booking/Booking.kt` číta pomenované polia JsonObject a nové polia ignoruje;
+existujúce stop súradnice, poradie, price, lifecycle timestamps a paymentMethod ostávajú rovnaké.
+Backend detail navyše poskytuje stop `name/formattedAddress/placeId/source/verification`, `driver`,
+`vehicle`, `payment`, `rating`; zoznam navyše `stops` (adresný súhrn bez súradníc). Aktuálne Android dátové triedy tieto nové
+údaje nemapujú a aktuálne quote requesty neposielajú `labels`, takže nové mobilné jazdy bez
+budúcej adaptácie Places labelov majú UNKNOWN/UNVERIFIED nullable opisy. Rating endpoint
+`POST /api/v1/bookings/{id}/rating` a booking-scoped fotografia sú dostupné aj s existujúcim bearer
+transportom, no Android na ne touto úlohou nepridáva UI ani duplikovanú business logiku.
+Statická kompatibilita nie je fyzický device PASS. Výsledky/hranice: [STATUS](../STATUS.md#ride-detail-01).

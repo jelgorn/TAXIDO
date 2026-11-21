@@ -1,5 +1,7 @@
 # I14 — Secure ADMIN Dispatch Offer Command
 
+Historický kontrakt I14. Aktívny backend vytvára ponuky výlučne automaticky podľa [ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md).
+
 Základ `dev` / `6721fc9`. I14 používa existujúci Dispatch agregát a spoločné create jadro.
 Nepridáva matching, autoaccept, nové rezervácie pri create ani frontend.
 

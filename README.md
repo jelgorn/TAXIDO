@@ -7,6 +7,7 @@
 
 [Canonical documentation index](docs/README.md) · [Current verification and gates](docs/STATUS.md) · [Feature matrix](docs/FEATURE_MATRIX.md) · [Documentation governance](docs/GOVERNANCE.md).
 This README retains historical checkpoint notes; their results do not verify the current working tree.
+P1–P5 and the V41 Full-App test repair are locally committed; current revision-scoped verification and remaining gates are in [STATUS — CLEANUP-15](docs/STATUS.md#cleanup-15).
 
 **CUST-AP01:** All implemented Customer Android screens now use C2/Lato: authentication, registration, verification, password recovery, profile onboarding/detail/edit, Home and route/quote. Account/Profile legacy layouts and wrapper are removed. See [Account](docs/design/cust-ap01-account-experience.md), [Profile](docs/design/cust-ap01-profile-experience.md), [security/navigation](docs/design/cust-ap01-security-navigation.md), [references](docs/design/cust-ap01-reference-comparison.md) and [current gates](docs/design/cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**; physical accessibility open, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
@@ -23,13 +24,16 @@ See the [token architecture](docs/design/ds01-token-architecture.md),
 [actual verification evidence](docs/design/ds01-evidence/README.md).
 I25 technical implementation and Android cross-app evidence are available; D2B/D2-LIVE remain BLOCKED; KMP/iOS remain ON HOLD.
 
-Modular monolith backend for a taxi booking workflow. This repository is the first Git checkpoint
-of an existing implementation; it does not reconstruct the project's earlier development history.
+TAXIDO is a monorepo with one Spring modular monolith, a Next.js customer web and two independent
+Android apps. Spring owns authentication, authorization, pricing and ride/payment lifecycle decisions;
+clients own presentation and local recovery. The initial Git checkpoint did not reconstruct earlier development history.
 
 The implemented backend uses Java 21, Spring Boot 4.1.2, Maven and PostgreSQL 17. Flyway migrations
-V1–V30 define the schema and runtime permissions. Identity, Customers, Drivers, Vehicles, Fleet,
-Pricing, Bookings, Dispatch, Notifications and Payments support a controlled synthetic local API demo through completion
-and administrative abort. This is not approval for production taxi operations.
+V1–V41 define the versioned schema and runtime permissions; deployed migration state requires separate verification.
+New bookings require verified CARD payment through the durable GoPay lifecycle; historical CASH/DEMO reads remain.
+GoPay transport, worker and checkout default OFF. Automatic dispatch and explicit Driver ride actions are implemented;
+manual ADMIN offer/abort endpoints from earlier checkpoints are retired. See the [feature matrix](docs/FEATURE_MATRIX.md)
+and [payment lifecycle](docs/architecture/web-payment-intent-lifecycle.md). This is not approval for production taxi operations.
 
 ## Repository layout
 
@@ -81,8 +85,9 @@ or a production readiness claim; see the [demo readiness report](docs/migration/
 The paragraph above records the original 25 October baseline. Subsequent work added real HTTP driver
 presence/offers/lifecycle, the React client, foreground driver location, pickup ETA and default-off
 automatic dispatch orchestration. These capabilities have separate evidence and operational gates;
-they do not approve a production pilot. CASH does not imply PAID. Only isolated demo CASH/CARD processing
-is implemented; [payment intents](docs/architecture/web-payment-intent-lifecycle.md) do not move real money or integrate a real PSP.
+they do not approve a production pilot. CASH does not imply PAID. Those historical checkpoints used isolated demo
+CASH/CARD processing. The current [payment intent lifecycle](docs/architecture/web-payment-intent-lifecycle.md) implements
+GoPay integration; its default-off activation and revision-scoped verification are separate from those demo results.
 MD01 adds an opt-in mobile push transport; physical background delivery remains an independent pilot gate.
 
 Android I20–I22 now implement secure bearer auth, driver profile/vehicle/presence, opt-in foreground GPS,
@@ -96,6 +101,8 @@ See [MD01 delivery](docs/product/mobile-push-delivery.md), [device registration]
 [I22 implementation](docs/product/android-driver-active-ride.md)
 and [I22 evidence](docs/product/android-driver-active-ride-evidence/README.md).
 
+The following MD02 description records its original checkpoint; the current shift lifecycle is maintained in
+the [driver shift contract](docs/product/android-driver-shift-service.md) and the Driver working tree.
 MD02 adds a user-started location foreground service with an ongoing notification, one shared GPS owner,
 bounded server/session revalidation and explicit stop. It can continue while the screen is locked;
 server GPS expiry remains authoritative. ACCEPT ends dispatch location sharing, and process death or COMPLETE

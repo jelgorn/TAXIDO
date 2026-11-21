@@ -1,6 +1,21 @@
 # AD03 — autonómny sekvenčný dispatch
 
-Implementácia nad AD01/AD02, default-off. Stav overenia a presné počty uvádza [evidencia AD03](automatic-dispatch-ad03-evidence/README.md). Živý Google, fyzický GPS a mobilné doručovanie sú samostatné pilotné gates; táto etapa neoprávňuje verejnú prevádzku.
+Implementácia nad AD01/AD02, default-off. Aktuálny stav overenia vlastní [STATUS](../STATUS.md#dispatch-h3-01). Pôvodnú etapu zachytáva [historická evidencia AD03](automatic-dispatch-ad03-evidence/README.md). Živý Google, fyzické GPS a mobilné doručovanie majú samostatné pilotné overenia.
+
+## GOPAY-05A: alternatívny privátny OSRM ETA provider
+
+K 2026-11-17 (HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + WIP) existujúce
+`DriverPickupEtaProvider` podporuje GOOGLE, OSRM a DISABLED. OSRM používa Table API mnohí vodiči
+→ jeden pickup, duration + road distance, bez traffic/fallback_speed. Fare OSRM konfigurácia je
+samostatná; dispatch origin vlastní `taxido.dispatch.automatic.osrm`. Privátny IPv4 allowlist,
+loopback opt-in, no proxy/redirect, bounded response, snap, rozmery/null/čísla, deadline, concurrency,
+retry accounting, circuit breaker a per-booking/distribuované rezervácie zostávajú fail-closed.
+OSRM nečerpá GoogleCallBudget. Statické OSRM ETA nepreukazuje živé dopravné informácie.
+
+Výber PostGIS kandidátov, fencing/lease, ranking, SYSTEM ponuka a Driver ownership/lifecycle sa
+nemenia. Skutočný OSRM + izolovaný Spring/PostGIS Driver/capture test a bezpečnostné hranice
+vlastní [STATUS GOPAY-05A](../STATUS.md#gopay05a); GoPay v tomto teste je kontrolovaný provider.
+Nový B sa nesmie aktivovať podľa historického A alebo Google pilotného súhlasu.
 
 ## Audit a vlastníctvo
 
@@ -12,26 +27,29 @@ Booking/Offer/Reservation zostávajú autoritami business stavu. `automatic_disp
 
 ## Transakcie a recovery
 
-1. Bounded discovery nájde SEARCHING CASH booking s budúcim nenulovým deadline alebo splatný AUTO workflow vyžadujúci recovery.
-2. Krátka REQUIRES_NEW transakcia zamkne Booking SKIP LOCKED a následne workflow SKIP LOCKED. Nový náhodný owner + zvýšená generácia + DB lease určujú jediný aktuálny claim. Historická objednávka s ľubovoľnou už existujúcou ponukou sa zaradí MANUAL_TAKEOVER.
+1. Bounded discovery nájde SEARCHING booking s budúcim nenulovým deadline a trvalo overenou GoPay CARD autorizáciou; historické CASH sa iba čítajú a nevstupujú do nového dispatchu. Obnovuje aj splatný AUTO workflow.
+2. Krátka REQUIRES_NEW transakcia zamkne Booking SKIP LOCKED a následne workflow SKIP LOCKED. Nový náhodný owner + zvýšená generácia + DB lease určujú jediný aktuálny claim. Pri objednávke s historickou ponukou a bez workflow vznikne TERMINAL stav s dôvodom MANUAL_HISTORY. Existujúci MANUAL_TAKEOVER ostáva mimo automatickej koordinácie.
 3. `prepareAutomatic` pod business lockmi overí skutočný Booking a všetky jeho ponuky. Neakčná fyzická OFFERED sa najprv bezpečne uzavrie cez existujúcu reconciliation logiku. Ak ešte existuje akčná ponuka, nastaví WAITING_OFFER a nič ďalšie neposiela.
 4. Bez akčnej ponuky skontroluje deadline, response window, maximálny počet evaluation a vek workflow. Zapíše začiatok evaluation. Booking bez deadline je fail-closed; historická semantika Bookings sa nemení.
-5. AD02 provider/ranking beží NEVER, bez business transakcie či row lockov. Používa pôvodný geografický prefilter, top K, 5/10/20 km, Google TRAFFIC_AWARE a duration → distance → GPS observedAt → UUID. Haversine nie je ETA.
+5. AD02 provider a ranking bežia mimo business transakcie a zámkov. PostgreSQL filtruje aktuálne GPS cez rozsah zemepisnej šírky a Haversine s existujúcou toleranciou presnosti. Hľadanie rozširuje polomer na 5/10/20 km a odošle najviac 20 kandidátov na kolo do ETA. Poradie určuje cestný čas, cestná vzdialenosť a UUID. Pri výpadku ostáva stav ETA_PROVIDER_UNAVAILABLE. CI používa izolovaný Matrix stub.
 6. Každý skutočný provider attempt si pred HTTP rezervuje DB budget v samostatnej krátkej transakcii. Aj provider retry sa účtuje znova.
 7. Hardened `createAutomaticOffer` pod Fleet → sorted Accounts → Booking → Coordination → Driver → Vehicle → Location → Offer lockmi opäť overí owner/generáciu/lease aj nemenný GPS/ETA context, readiness a kapacitu. Nový offer, SYSTEM audit a active_offer_id sa potvrdia atomicky. Deferred DB trigger odmietne aj lease, ktorá vyprší až medzi finálnou aplikačnou kontrolou a commitom.
 8. Výsledok bez committed offer naplánuje bounded retry iba pod stále platným claimom. Stale owner nedokáže prepísať plán nového ownera. Po chybe pri dokončení ostáva konzervatívna lease recovery.
 
 Pád pred commitom rollbackne oba zápisy. Pád po commite ponechá pôvodný active_offer_id; nový proces obnovuje workflow zo skutočných tabuliek a čaká na pôvodnú ponuku. Neexistuje samostatný post-commit zápis koordinátora, ktorý by mohol stratiť offer. Lokálny semaphore obmedzuje počet threadov; primárnu distribuovanú bezpečnosť poskytuje PostgreSQL.
 
-DECLINED/EXPIRED/REVOKED zostávajú v histórii a permanentný pár sa nikdy neobnoví. Nová evaluation vyžaduje nové čerstvé GPS a ETA. ACCEPT/ARRIVED/IN_PROGRESS/COMPLETED, CANCELLED a EXPIRED zastavia AUTO workflow; ďalší create odmietne samotný business Booking aj pred následným workflow recovery. Rezerváciu stále vytvára iba DRIVER ACCEPT.
+DECLINED/EXPIRED/REVOKED zostávajú v histórii a permanentný pár sa nikdy neobnoví. Nová evaluation vyžaduje čerstvé GPS a ETA. ACCEPT/ARRIVED/IN_PROGRESS/COMPLETED, CANCELLED a EXPIRED zastavia AUTO workflow. Booking zablokuje ďalšiu ponuku už pred následným workflow recovery. Čakajúca automatická ponuka drží kapacitu vodiča a vozidla medzi automatickými ponukami. V13 rezervácia jazdy vznikne až pri DRIVER ACCEPT.
 
-## ADMIN fallback
+[V32](../../backend/src/main/resources/db/migration/V32__automatic_offer_response_window.sql) vynucuje pre nové automatické ponuky presne 15 sekúnd medzi PostgreSQL `created_at` a `expires_at`. Čiastočné unikátne indexy chránia súbežné automatické ponuky na úrovni bookingu, vodiča a vozidla. Pri commite ACCEPT alebo DECLINE databáza znovu overí deadline. Existujúce záznamy si zachovajú svoje uložené termíny. Na prijatie sa pod zámkom znova overí spôsobilosť vodiča, vozidla aj GPS. Server používa čerstvé a dostatočne presné hlásenie polohy ako signál funkčnej služby. Pri náhlom odpojení platnosť poslednej vzorky prirodzene dobehne.
 
-I16 má minimálny prvok **Prevziať manuálne**, volajúci `POST /api/v1/admin/dispatch/queue/{bookingId}/manual-takeover`. Endpoint vyžaduje živého ADMIN a existujúce CSRF/session pravidlá. Úspešný receipt obsahuje bookingId, MANUAL_TAKEOVER a changed; opakovanie vráti changed=false bez ďalšieho auditu. Žiadny public matching trigger nepribudol.
+Worker plánuje ďalšiu kontrolu najneskôr na `expires_at` a v predvolenom sekundovom cykle zachytáva skoršiu stratu eligibility. Terminálny stav ponuky umožní prevzatie práce v najbližšom cykle. Android číta `serverNow` a `expiresAt` a odpočíta čas pomocou monotónnych hodín zariadenia. Po dosiahnutí nuly deaktivuje akcie a obnoví stav zo servera.
 
-Ak existuje akčná ponuka, takeover vráti `409 AUTOMATIC_OFFER_PENDING`; nič skryto neruší. Nový ADMIN offer na už koordinovanom AUTO/TERMINAL workflow vyžaduje explicitný takeover (`MANUAL_TAKEOVER_REQUIRED`). Historický ADMIN pair replay ostáva kompatibilný a nemení jeho audit. ADMIN create na ešte nekoordinovanej objednávke atomicky zvolí manuálny režim. V MANUAL_TAKEOVER zostávajú viacnásobné manuálne ponuky povolené podľa pôvodného kontraktu.
+## Odstránené manuálne kontrakty
 
-Vyčerpaný TERMINAL workflow môže ADMIN výslovne prevziať, pokiaľ Booking stále spĺňa readiness. TERMINAL ani MANUAL_TAKEOVER sa nikdy automaticky nevrátia do AUTO. Prijatá jazda sa týmto príkazom nedá zrušiť. Dvaja ADMIN sa serializujú pod Booking/Coordination; audit uchová skutočný account actor.
+Podľa [ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md) sa nevytvárajú manuálne ponuky
+ani takeover. Admin queue/candidates a deferred admin ride-abort/read API sú odstránené.
+Historické MANUAL_TAKEOVER záznamy zostávajú čitateľné a bez automatického prevzatia.
+Neprijaté historické manuálne ponuky sú neakčné; reconciliation ich môže uzavrieť.
 
 ## Fairness, čas a výpadky
 
@@ -39,7 +57,14 @@ Výber je bounded na max-bookings-per-batch. Primárne poradie je `coalesce(next
 
 NO_DRIVER/NO_ETA/provider outage/budget denial necháva Booking pravdivo SEARCHING. Exponenciálny backoff je ohraničený min/max, evaluation aj provider rounds/elements majú trvalé limity. Pri vyčerpaní alebo nedostatočnom response window workflow skončí ATTEMPTS_EXHAUSTED; nový Booking status nevzniká. Jeho EXPIRED vykoná owning BookingExpirationWorker podľa search deadline. Pending offer sa kontroluje aj pri vyčerpanom evaluation limite; ďalšia ponuka nevzniká bez jeho uzavretia.
 
-Kratšie response window znižuje čakanie ďalšieho vodiča, ale zhoršuje reálnu šancu odpovedať. Viac pokusov zvyšuje ETA náklady; dlhší search timeout predlžuje čakanie zákazníka. Produkčné hodnoty vyžadujú schválenie pilotom, nie odvodenie z localhost benchmarku.
+Automatické response window je pevné PT15S. Ak konfigurácia výslovne obsahuje `taxido.dispatch.automatic.response-window`, musí mať hodnotu PT15S. Konfigurovateľná manuálna TTL politika bola odstránená. Viac pokusov zvyšuje náklady ETA a dlhší search timeout predlžuje čakanie zákazníka.
+
+## Jediný geografický engine
+
+Povinný PostGIS/GiST používa ST_DWithin a zoradený spatial stream s eligibility pred LIMIT.
+H3, Haversine discovery a výber runtime režimu sú odstránené. Migračné a startup
+predpoklady vlastní [backend](../architecture/backend.md#19-postgis-a-automatický-dispatch).
+Pôvodný experimentálny benchmark ostáva historickým dôkazom v STATUS.
 
 ## Persistentný ETA budget
 

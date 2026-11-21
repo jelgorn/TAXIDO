@@ -5,7 +5,7 @@
 - `dev` je hlavná pracovná vetva pre každodenné commity a push.
 - `main` je stabilný checkpoint dokončených etáp. Zmeny doň prichádzajú cez PR z `dev`.
 
-Pracovný priečinok je `C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0`.
+Príkazy spúšťajte z koreňa vlastného checkoutu TAXIDO1.0 (`<repo>`); konkrétna lokálna cesta nie je podmienkou workflow.
 Po práci aj po synchronizácii nechávame checkout na `dev`.
 
 ## Bežný deň
@@ -127,9 +127,10 @@ npm run build
 Pop-Location
 ```
 
-Pri zmenách navigácie alebo vzhľadu možno po builde spustiť z `web/`
-`npm run test:browser`. Existujúca Playwright konfigurácia používa nainštalovaný
-Microsoft Edge (`msedge`); browser testy nie sú súčasťou Frontend CI.
+Pri zmenách navigácie alebo vzhľadu možno spustiť z `web/` `npm run test:browser`.
+Predvolená [Playwright konfigurácia](../../web/playwright.config.ts) používa nainštalovaný
+Google Chrome (`chrome`) a sama spúšťa vlastný Next dev server v explicitnom preview režime;
+produkčný build nie je predpokladom tohto preview gate. Browser testy nie sú súčasťou Frontend CI.
 
 Podrobnosti prostredia: [backend](../../backend/README.md) a
 [web vrátane lokálneho výberu Node na Windows](../../web/README.md).

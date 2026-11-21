@@ -1,5 +1,7 @@
 # I13 — ADMIN Dispatch queue a kandidáti
 
+Historický kontrakt I13. Queue a candidates endpointy boli odstránené podľa [ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md).
+
 Implementácia na `dev`, základ `1a7edc3`. I13 pridáva iba čítanie. Existujúce
 `GET /api/v1/admin/bookings/{bookingId}` a `POST /api/v1/admin/bookings/{bookingId}/abort`
 zostávajú recovery API s pôvodnou authorization. Nevzniká offer command, matching ani UI.

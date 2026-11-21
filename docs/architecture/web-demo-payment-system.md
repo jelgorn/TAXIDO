@@ -1,3 +1,5 @@
+> Historical evidence only: runtime demo payments were retired by [TAXIDO-GOPAY-01](web-payment-intent-lifecycle.md). Durable GoPay lifecycle is implemented; transport, worker and checkout default OFF. Current state and scope are in [STATUS](../STATUS.md#cleanup-15). The original checkpoint below is preserved.
+
 > Superseded CARD creation decision: [WEB-PAY-01A](web-payment-intent-lifecycle.md) now requires an authorized PaymentIntent before every new CARD Booking. This document records the original WEB-PAY-01 baseline.
 
 # WEB-PAY-01 — Persistent internal demo payments

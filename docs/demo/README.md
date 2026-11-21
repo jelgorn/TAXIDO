@@ -7,10 +7,28 @@
 | owner | Maintainer repozitára |
 | scope | Perzistentné lokálne demo, disposable DEMO-01 a pôvodný samostatný API runner |
 | sources | [Perzistentný launcher](../../backend/demo/Run-LocalDemo.ps1), [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md#local-demo-db-01) |
-| checked_at | 2026-11-07 |
-| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01, lokálne overenie GOOGLE-DEMO-02; staršie dôkazy si ponechávajú pôvodnú revíziu |
+| checked_at | 2026-11-21 |
+| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
+| checked_scope | CLEANUP-15: aktuálna CARD hranica a historické demo postupy; bez spustenia launcherov. |
+
+## Platobná hranica po TAXIDO-GOPAY-02
+
+Nové CASH je zakázané aplikáciou aj DB. CARD checkout zostáva vypnutý pre nepotvrdené GoPay
+v3/preauthorization schopnosti a chýbajúce Sandbox overenie; bez aktivovaného checkoutu nemožno
+objednať novú jazdu. Staré CASH/DEMO jazdy a finančné dáta zostávajú read-only históriou.
+Syntetické `-DemoPayments`, `-AutomaticRide`, `-FullDemo`/`-VerifyFullJourney` nie sú platobný gate.
+Aktuálny [payment kontrakt](../architecture/web-payment-intent-lifecycle.md), [Sandbox runbook](../operations/gopay-sandbox.md)
+a [STATUS](../STATUS.md#gopay02) majú prednosť pred historickými payment/earnings checkpointmi nižšie.
+Tento dokument ani migrácie neautorizujú reset perzistentných dát, public tunnel alebo live activation.
+
+Staršie CASH/DEMO launch recipes nižšie nie sú návodom na dnešný CARD-only Full-App gate.
+Aktuálny izolovaný tok opisuje [web README](../../web/README.md) a výsledky [STATUS](../STATUS.md#cleanup-15).
+Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie resetovať perzistentnú DB.
 
 ## Perzistentné lokálne demo
+
+Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V41. Historické demo artifacty nižšie môžu byť viazané na staršiu schému; pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
+je potrebná samostatne schválená obnova do nového volume. Postup vlastní [PostGIS runbook](../../backend/README.md#postgis-only).
 
 TAXIDO-LOCAL-DEMO-DB-01 používa samostatný Compose projekt `taxido-persistent-demo`, PostgreSQL
 17.11 na `127.0.0.1:55433`, databázu `taxido_demo_local` a volume `taxido-persistent-demo-data`.
@@ -83,7 +101,7 @@ chránené konfiguračné súbory. Na nasledujúcom štarte vznikne prázdna DB 
 ```
 
 `-VerifyFullJourney` je voliteľná automatizovaná kontrola pre nepoužitú perzistentnú DB.
-Používa existujúce CASH a CARD browser/APK scenáre a zanechá vytvorené jazdy na volume.
+Pôvodné CASH/CARD synthetic settlement scenáre sú zachované ako historické testy; aktuálny runner ich odmietne do doplnenia GoPay lifecycle.
 
 ### Voliteľný Google režim (TAXIDO-GOOGLE-01)
 
@@ -209,8 +227,126 @@ kandidát nepotvrdzuje zdravie dispatch workeru. Automatická ponuka má respons
 20 s; prijmite ju v APK aj s potvrdením pred vypršaním. Neoslabujte TTL ani eligibility.
 
 Web používa živé Places a Compute Routes; dispatch Matrix ETA a sadzby tohto lokálneho
-dema zostávajú syntetické. CASH dokončenie vytvorí evidovaný zárobok, nie potvrdenie úhrady.
+dema zostávajú syntetické. Po TAXIDO-GOPAY-01 CASH dokončenie nevytvorí nový syntetický zárobok ani potvrdenie úhrady.
 Výsledky a limity sú v [STATUS](../STATUS.md#google-demo02).
+
+<a id="driver-map-demo-01"></a>
+### Google mapa v Driver APK (DRIVER-MAP-DEMO-01)
+
+Najprv spustite zachovaný emulátor TAXIDO_API_37 na porte 5554. V existujúcom
+príkaze lokálneho dema zvoľte `-Action Start -DriverDemoMap -GoogleConfig <súkromný google.json>`
+a použite svoje existujúce cesty `-Node` a `-Nginx`. Launcher vypíše
+`PERSISTENT_LOCAL_GOOGLE_DRIVER_MAP_READY` s cestou `resources=`.
+Tento režim používa spustený emulátor a doplní chýbajúce ADB reverse mapovania.
+
+V druhom PowerShell okne z koreňa repozitára:
+
+```powershell
+$mapResources = '<cesta resources= z výpisu launchera>'
+./mobile/driver-android/gradlew.bat -p mobile/driver-android :app:assembleDebug "-Ptaxido.uat.driverMapResources=$mapResources" "-Ptaxido.uat.rideTracking=true"
+adb -s emulator-5554 install -r mobile/driver-android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Otvorte Driver a prejdite ONLINE. Na pohyb počas jazdy musí byť zvolený existujúci
+opt-in zdieľania a UAT ride tracking. GPX spustite existujúcim nástrojom s voľbou
+`--ride-tracking`. Tlačidlo vycentrovania sleduje vozidlo, posun mapy sledovanie vypne.
+Náhľad zobrazuje celú cestnú trasu priradenej jazdy. Pri chýbajúcej geometrii zostávajú
+body a správa o nedostupnej trase. Kroky jazdy vykonávajte ručne.
+
+Po novom štarte dema zostavte APK s novou cestou resources. Použite iba verejný
+certifikát pripravený launcherom. Stránka mapy je dostupná iba pri opt-in behu.
+[Architektúra](../architecture/adr-002-driver-demo-map.md).
+
+### GPS simulátor na dvojklik (TAXIDO-GPS-SIM-01)
+
+Z koreňa repozitára otvorte **Start-TAXIDO-GPS-Simulator.cmd** dvojklikom. Potrebujete Python
+3.10+ s tkinter, Android SDK (`ANDROID_HOME`, predvolene `C:/Android/Sdk`), spustené perzistentné
+lokálne demo a existujúci `TAXIDO_API_37` API 37. Nástroj emulátor nespúšťa, neinštaluje APK
+a nemení userdata. Driver debug APK musí zodpovedať lokálnemu `app/build/outputs/apk/debug/app-debug.apk`
+a mať pôvodnú offline gate konfiguráciu: loopback API 18130, prázdne Navigation/Firebase keys,
+ride tracking flag OFF. Predvolený explicitný serial je `emulator-5554`; iný lokálny serial možno
+zadať ako `--serial emulator-5556` v odkaze na launcher. Pre iný SDK použite `--sdk <cesta>`.
+Potrebné `adb reverse tcp:18130 tcp:18160` nastavuje existujúci demo launcher; web-only režim
+Android ani reverse nepripravuje. Nepoužívajte súčasne iný GPS feed alebo Extended Controls playback.
+
+1. **Vybrať GPX/KML:** v dialógu vyberte vlastný súbor uložený **mimo repozitára**. Podporovaná
+   je jedna GPX trkseg/rte alebo KML LineString/gx:Track. Súbor do 10 MB, 2–100000 bodov,
+   platné konečné súradnice, úseky do 500 m. Nesúvislé segmenty/waypointy sa nespájajú.
+   Ide o validáciu geometrie, nie dôkaz cestného pokrytia: cestnú trasu musí dodať autor súboru.
+2. **Nastaviť začiatok:** overí sa AVD, API, emulator flag, reverse, aktívna lokálna fixture,
+   skutočný BuildConfig z APK a hash nainštalovaného APK. Drží čerstvé fixy na začiatku trasy.
+   Vodič musí sám povoliť OS polohu a potvrdiť zdieľanie v APK; simulátor nič z toho neudeľuje.
+3. **Začať jazdu:** nastavte násobok 0,1–10× (predvolene 1×). Ak súbor obsahuje úplné UTC/offset
+   časy, rešpektuje ich; inak používa 36 km/h pozdĺž importovanej geometrie. Platné časy striktne
+   narastajú. Medzi susednými bodmi interpoluje; pri oneskorení hosta obmedzí krok na 3 s, aby
+   nepreskočil veľkú časť trasy. Nevytvára route medzi adresami ani nevolá Google.
+4. **Pause / Resume:** pohyb stojí/pokračuje. Počas Pause ostávajú čerstvé GPS fixy na rovnakom
+   mieste. **Stop** zastaví všetky ďalšie injekcie. Stop po návrate z práve bežiaceho ADB príkazu
+   neposiela ďalší fix; jednotlivý ADB príkaz má timeout 15 s. Zatvorenie okna tiež zastaví feed.
+5. **Stav:** znova overí pripojenie. AVD/reverse/active-run sa kontrolujú pred každým fixom;
+   chyba zastaví prehrávanie. Na konci sa odošle cieľový bod a feed skončí, bez automatického COMPLETE.
+
+Vytvorenie trasy priamo v emulátore: **More (…) → Location → Routes**, vyhľadajte cieľ,
+vyberte výsledok a Navigate, zvoľte nástup (prípadne Add destination), potom Save route a názov.
+Saved routes → Play route prehráva trasu vlastným mechanizmom emulátora. Existujúce GPX/KML
+možno importovať cez Load GPX/KML. Uloženie v Routes nie je prísľubom GPX exportu; náš nástroj
+číta samostatne dodaný GPX/KML súbor. Postup podľa
+[Android Extended Controls](https://developer.android.com/studio/run/emulator-extended-controls);
+host nástroj používa [oficiálne geo fix longitude latitude](https://developer.android.com/studio/run/emulator-console).
+Neexportuje ani neukladá Google Routes odpovede. Použite vlastnú alebo oprávnene získanú trasu;
+Google geometriu neprekladajte do trvalých GPX súborov bez overenia príslušných data-use podmienok.
+
+Manuálna jazda: držte GPS pri nástupe → Driver ONLINE/consent → Customer Places/Routes/quote/CASH
+→ automatická ponuka → v APK ACCEPT/ARRIVE/START → spustite prehrávanie → na konci v APK COMPLETE.
+Overte Customer históriu, Driver Zárobky, jeden ledger záznam, províziu a RELEASED kapacitu.
+GPS nikdy nemení booking stav. Ride tracking vyžaduje vlastný aktívny gate; táto konfigurácia
+overuje AD01 driver availability upload, nie TRACK-03 aktívnej jazdy. Navigation zostáva neaktívna.
+Súkromné trasy, userdata, credentials a logy necommitujte. Výsledok smoke: [STATUS](../STATUS.md#gps-sim01).
+
+### GPS-SIM-02: sledovanie počas aktívnej jazdy
+
+**Nadväznosť DRV-LOCATION-UX-01:** aktuálny Driver spája úvodné vysvetlenie, Android permission
+a ONLINE do jedného setupu. Voliteľné customer sharing zvoľte v tomto úvodnom vysvetlení;
+pri ACCEPT/START už netreba ďalší ride consent. Po COMPLETE sa vedome aktívna ONLINE služba
+vráti k dispatchu. Login ani obnovenie procesu službu samy nezapnú. Starší GPS-SIM-02 postup
+nižšie opisuje pôvodný overený build so samostatnými consentmi; [aktuálny kontrakt](../product/android-driver-shift-service.md)
+a [overenie](../STATUS.md#drv-location-ux01) ho pre nový APK nahrádzajú. Host simulátor, GPX,
+licencia, lokálne porty aj potreba explicitného UAT tracking buildu zostávajú zachované.
+
+Systémové povolenie a TAXIDO consent sú dve samostatné veci. Manifest obsahuje FINE/COARSE,
+ale čerstvá inštalácia ich nemá udelené. Používateľ vyberie **Precise / While using the app**.
+Po návrate z Android dialógu musí znova vedome zvoliť **Zapnúť polohu → Súhlasím a začať službu**;
+permission callback sám foreground službu nespustí. Consent sa zámerne neukladá na ďalší štart.
+
+Pre existujúce debug/UAT zdieľanie počas jazdy vytvorte APK s Gradle parametrom
+`'-Ptaxido.uat.rideTracking=true'`. Release aj štandardné syntetické gates zostávajú OFF.
+Simulátor pre tento APK spustite s **`--ride-tracking`**: výslovne požaduje práve taký build,
+zatiaľ čo bežný štart naďalej odmieta tracking-enabled APK. Kontrola ostatných BuildConfig
+polí, installed hash, lokálneho backendu, AVD a reverse sa nemení. Pripravte si Windows odkaz
+na pôvodný CMD launcher s týmto argumentom; netreba nový simulátor ani platený Navigation key.
+
+V tomto lokálnom prostredí je pripravený **C:/Temp/taxido-gps-routes/TAXIDO-GPS-UAT.lnk** na
+dvojklik a **Bratislava-Hodzovo-Eurovea-OSM.gpx** v rovnakom adresári. Trasa má 131 cestných
+bodov / 3039,5 m, vznikla jedným OSRM/FOSSGIS výpočtom nad OpenStreetMap a prehráva sa offline.
+Priložené provenance JSON a PRECITAJTE-MA.txt obsahujú atribúciu © OpenStreetMap contributors,
+ODbL 1.0, [licenciu](https://www.openstreetmap.org/copyright),
+[FOSSGIS službu a limity](https://routing.openstreetmap.de/about.html) a odkaz na opravy mapy.
+Neobsahuje Google geometriu a nie je verzionovaná. Jej dĺžka nemusí zodpovedať Google quote;
+cena naďalej pochádza výlučne zo serverovej ponuky, nie zo simulátora.
+
+Rozlišujte tri ovládania: **HOLD** drží čerstvé GPS pri nástupe; **START v Driver APK** mení
+serverový stav jazdy; až **3. Začať jazdu v simulátore** spustí pohyb (DRIVING a rastúci čas).
+Po prijatí ponuky dispatch zber končí. V Driver **Podrobnosti** osobitne a manuálne potvrďte
+**Zdieľať polohu počas jazdy**. Až tento consent spustí existujúci ride upload cez tú istú
+location foreground službu. V Customer detaile zapnite **Sledovať vodiča → Zobraziť vodiča na mape**.
+Web číta autorizovaný endpoint periodicky, najskôr každých 20 s; nezobrazuje nepretržitú animáciu.
+Po expirácii vzorky marker skryje. COMPLETE zostáva ručný krok, nie reakcia na GPS dojazd.
+
+Ak je emulátor čierny a ADB offline, nejde ešte o permission flow. V GPS-SIM-02 pôvodné userdata
+zlyhalo pred štartom aplikácií s `cryptfs init_user0`, status 25 / `init_user0_failed` a reboot loop.
+Nerobte Wipe Data ani DB reset. Na overenie sa použila tá istá AVD TAXIDO_API_37 s oddeleným
+novým userdata adresárom mimo repozitára; pôvodné userdata zostalo zachované. Nový adresár
+potrebuje vlastné manuálne runtime povolenia a consent. Výsledok: [STATUS](../STATUS.md#gps-sim02).
 
 ## DEMO-01: Customer Web a Driver APK v jednom prostredí
 
@@ -261,31 +397,13 @@ a neposielajte do logov. Prvý Driver začína OFFLINE so schváleným vozidlom.
 syntetický profil. Druhý Driver ostane OFFLINE.
 
 1. Na webe zadajte súradnice vyzdvihnutia `48.1, 17.1` a cieľa `48.2, 17.2`.
-   Vyberte Comfort, overte a odsúhlaste serverovú cenu. Vyberte CASH alebo CARD (DEMO) a vytvorte objednávku.
+   Vyberte Comfort, overte a odsúhlaste serverovú cenu. Vyberte CASH a vytvorte objednávku; CARD sa neponúka.
 2. V APK sa prihláste ako Driver. Prejdite online, povoľte polohu a potvrďte spustenie zdieľania.
    Runner dodáva syntetickú GPS polohu pri vyzdvihnutí. Počkajte na SYSTEM ponuku z AD03, otvorte ju a prijmite.
 3. V APK potvrďte príchod, začatie a dokončenie. Web zobrazí stav jazdy a históriu.
-   V APK cez menu **Zárobky** overte evidovanú sumu pred zúčtovaním.
-4. Ako ADMIN vykonajte explicitné zúčtovanie pre UUID z adresy detailu jazdy:
-
-```powershell
-$demoDirectory = 'C:/Temp/taxido-demo01-manual-1' # ten istý adresár ako pri štarte
-$fixture = Get-Content -LiteralPath (Join-Path $demoDirectory 'ready.json') -Raw | ConvertFrom-Json
-$booking = [guid](Read-Host 'Booking UUID z detailu jazdy')
-$origin = 'http://127.0.0.1:18160'
-try {
-    $session = Invoke-RestMethod "$origin/api/v1/auth/login" -Method Post -ContentType 'application/json' `
-        -Body (@{email='pricing-admin@next-auth.example.test'; password=$fixture.password} | ConvertTo-Json)
-    $headers = @{Authorization="Bearer $($session.accessToken)"; 'Idempotency-Key'=[guid]::NewGuid().ToString()}
-    Invoke-RestMethod "$origin/api/v1/admin/demo-payments/$booking/settle" -Method Post `
-        -ContentType 'application/json' -Headers $headers -Body '{}' | Select-Object status
-} finally {
-    Remove-Variable fixture, session, headers -ErrorAction SilentlyContinue
-}
-```
-
-5. Obnovte stav platby na webe aj zárobky v APK. `DEMO_SUCCEEDED` potvrdzuje simulovaný výsledok.
-   COMPLETE samotný platbu nepotvrdzuje. CASH nepreukazuje inkaso hotovosti platformou.
+   Nový syntetický zárobok ani potvrdená úhrada nevznikajú. Historické Zárobky ostávajú čitateľné.
+4. ADMIN demo authorize/settle/reconcile už neexistujú. COMPLETE ani CASH nepreukazujú prijatie peňazí.
+   Skutočné GoPay Sandbox E2E možno overiť až po provisioningu, implementácii durable lifecycle a public HTTPS callbacku.
 
 Pre ďalšiu jazdu vytvorte novú objednávku a obnovte zdieľanie polohy, ak bolo vypnuté. Čistý reset
 znamená bezpečne zastaviť beh a zvoliť nový chránený adresár. V druhom termináli zastavte demo:
@@ -300,22 +418,23 @@ logy a dôkazy ostávajú lokálne. Nedotýkajte sa cudzích kontajnerov ani exi
 
 Ak ponuka nepríde, skontrolujte online stav, povolenie polohy, zdieľanie a súradnice. Ak HTTPS alebo
 APK preflight zlyhá, skontrolujte lokálny certifikát, debug loopback, prázdne provider kľúče a voľné porty.
-Po uplynutí vyhľadávania vytvorte novú objednávku. Routing a Matrix sú syntetické a platby ostávajú DEMO.
+Po uplynutí vyhľadávania vytvorte novú objednávku. Routing a Matrix sú syntetické; nové elektronické platby sú vypnuté.
 Výsledky automatického overenia vlastní [STATUS](../STATUS.md#demo01).
 
 ## Pôvodný API demo runner
 
-Používajte len syntetické dáta. Toto je API demonštrácia existujúcich use cases, nie produkčný
-taxi dispečing. Rozhodnutie a dôkazy sú v [readiness reporte](../migration/backend-demo-readiness.md).
+Runner používa len syntetické dáta. Pôvodné rozhodnutie a dôkazy sú v
+[readiness reporte](../migration/backend-demo-readiness.md). Súčasný test beží s PostGIS a schémou V35.
 
 ## Odporúčaný reprodukovateľný beh
 
-Predpoklady: Windows PowerShell 7, JDK 21, Docker Desktop v Linux režime, dostupné Maven dependencies
-a images `postgres:17.11-alpine`, `axllent/mailpit:v1.32.0`. Maven poskytuje existujúci wrapper.
+Predpoklady: Windows PowerShell 7, JDK 21, Docker Desktop v Linux režime, dostupné Maven dependencies,
+[pripnutý PostGIS image](../../backend/README.md#postgis-only) a `axllent/mailpit:v1.32.0`.
+Maven poskytuje existujúci wrapper.
 Spustite **nové lokálne PowerShell okno**, bez produkčného Spring nastavenia a privilegovaných credentials:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0\backend'
+Set-Location -LiteralPath '<repo>\backend'
 java -version
 docker info --format '{{.ServerVersion}}'
 .\demo\Run-Demo.ps1
@@ -338,6 +457,11 @@ kontajnery; Spring kontext, Hikari, HTTP klienti, mock executor a coverage súbo
 Nemažte cudzie kontajnery ani trvalé volumes. Po havárii JVM skontrolujte iba session labely daného behu.
 
 ## Architektúra a presné poradie
+
+Tabuľky a requesty po časť „Samostatný Compose / Spring Boot JAR“ zachytávajú historický
+manuálny scenár. Aktuálny `BackendDemoIntegrationTest` tvorí ponuku automaticky cez syntetické
+GPS a ETA, overuje odstránený ADMIN abort endpoint a čitateľnosť historického ABORTED po importe
+migračnou rolou do jednorazovej databázy.
 
 | Krok | Transport / principal | Výsledok |
 |---|---|---|
@@ -446,15 +570,15 @@ snapshot sa nemenia. CASH nie je PAID: neexistuje platobné spracovanie ani auto
 
 ## Samostatný Compose / Spring Boot JAR
 
-Táto cesta slúži na lokálny bootstrap a kontrolu existujúceho HTTP API. Úplný manuálny workflow proti
-samostatnému JAR ostáva **NO-GO bez dôveryhodného interného online/offer operátorského nástroja a
-lokálneho routing mock procesu**. Neexistujúce endpointy nenahrádzajte SQL update. Odporúčaný plný
-demo beh vyššie tieto kroky vykonáva v izolovanom harness prostredí.
+Táto cesta slúži na lokálny bootstrap a kontrolu existujúceho HTTP API. Celý automatický lifecycle
+proti samostatnému JAR vyžaduje povolený worker, čerstvé GPS a nastavený ETA provider.
+Odporúčaný izolovaný demo beh používa syntetické vstupy.
 
 Presný existujúci postup je v [backend README](../../backend/README.md), sekcie lokálna konfigurácia,
 bootstrap rolí, samostatné Flyway migrácie, onboarding/ADMIN a runtime štart. Poradie:
 
-1. Vytvoriť ignorované `.env` z `.env.example`, vyplniť tri odlišné náhodné heslá; nezobrazovať súbor.
+1. Vytvoriť ignorované `.env` z `.env.example`, nastaviť tri odlišné náhodné heslá a vyhradené
+   PostGIS volume. Existujúce Alpine volume zachovať podľa [runbooku](../../backend/README.md#postgis-only).
 2. `docker compose --env-file .env config --quiet`, potom `docker compose --env-file .env up -d --wait`.
    Nové prázdne volume spustí `00-bootstrap.sh` a `bootstrap.sql`; porty sú loopback. Nevykonávať
    `down -v` na existujúcom volume iba kvôli ukážke. Čistý začiatok bez jeho zmazania poskytuje harness.
@@ -472,8 +596,8 @@ bootstrap rolí, samostatné Flyway migrácie, onboarding/ADMIN a runtime štart
    loopback port, verified email a dedikované provisioning username/password; TAXIDO_DB_URL musí chýbať.
    Po jedinom úspešnom grante odstrániť provisioning env; ako bootstrap owner zakázať dedikovanému
    loginu LOGIN. Backend sa nikdy nespúšťa s týmto principalom.
-8. Login pre ADMIN a syntetické účty, HTTP onboarding/Fleet/tarifa podľa tabuľky. Tu treba interný
-   online a offer nástroj; tento task ho zámerne nepridáva do produkčného JAR. Použite celý harness.
+8. Login pre ADMIN a syntetické účty, HTTP onboarding/Fleet/tarifa podľa tabuľky. Na celý automatický
+   lifecycle použite izolovaný harness.
 
 Defaultne OSRM, search a dispatch nie sú zapnuté. Samotný profil local nevytvára tarifu ani mock.
 Nevymýšľajte coverage/reálne tarify na účely pilotu. Testové dynamické property nastavenia sú iba
@@ -483,10 +607,10 @@ v test zdrojoch, neexistuje produkčný demo profil ani endpoint aktivovateľný
 
 Spring Security ostáva aktívne. Bearer vyžaduje skutočný login; cookie transport stále vyžaduje CSRF,
 bearer + session cookie je odmietnutý. Iný zákazník nečíta Booking, iný vodič neprijme ponuku ani
-nedokončí jazdu. Runtime nemá ADMIN provisioning EXECUTE ani priame role INSERT. ADMIN abort
-vyžaduje živé oprávnenie aj pri retry. Kompletné varianty concurrency, revoked ADMIN role/session,
+nedokončí jazdu. Runtime nemá ADMIN provisioning EXECUTE ani priame role INSERT.
+Kompletné varianty concurrency, revoked ADMIN role/session,
 Fleet scope a DB guardov poskytujú existujúce integračné sady, nie iba tento jeden happy path.
 
-Lokálny harness nepotrebuje GPS, matcher, platby, externé email/SMS, HTTPS ani React/Android.
+Lokálny harness používa syntetické GPS a ETA, lokálny SMTP sink a testovacie účty.
 Pilot potrebuje samostatné produktové a prevádzkové rozhodnutia; podrobné A–D rozdelenie je v reporte.
 Žiadny benchmark sa z doby trvania testov neodvodzuje.

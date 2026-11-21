@@ -20,7 +20,7 @@ SHA-256 bol porovnaný s obsahom ZIP-u pre všetkých 11 importovaných súborov
 
 `Wordmark` používa `<picture>` s primárnym SVG a reverzným SVG pre `prefers-color-scheme: dark`. Pomer `663:178` ostáva zachovaný cez `width`, `height` a `height: auto`. Odkaz má jeden názov „TAXIDO, úvodná stránka“, obrázok prázdny alt, takže sa názov nečíta dvakrát. Padding poskytuje ochranný priestor. Slogan v hero a pätičke je samostatný živý text; plné logo s drobným sloganom sa v malej hlavičke nepoužíva.
 
-Inter Variable a Inter Display SemiBold pochádzajú z [oficiálneho vydania Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1). WOFF2 a licencia SIL OFL 1.1 sú v `web/public/fonts/inter/`, pôvod je zdokumentovaný v [NOTICE.md](../../web/public/fonts/inter/NOTICE.md). Fonty sú self-hosted, s `font-display: swap`, preloadom a systémovým fallbackom. Logo ostáva pôvodnými krivkami.
+V tomto historickom checkpointe Inter Variable a Inter Display SemiBold pochádzali z [oficiálneho vydania Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1). Pôvod a SIL OFL 1.1 zachovávajú [historický NOTICE.md](https://github.com/jelgorn/TAXIDO/blob/f7629e1f304dc804de78b4a409ae956383aac6a5/web/public/fonts/inter/NOTICE.md) a [LICENSE.txt](https://github.com/jelgorn/TAXIDO/blob/f7629e1f304dc804de78b4a409ae956383aac6a5/web/public/fonts/inter/LICENSE.txt) pri revízii `f7629e1f304dc804de78b4a409ae956383aac6a5`. Adresár `web/public/fonts/inter/` už v aktuálnom checkoute nie je; pôvod dnešného Lato vlastní [DS-01 font provenance](../design/ds01-evidence/font-provenance.json). Pôvodný checkpoint používal self-hosted fonty s `font-display: swap`, preloadom a systémovým fallbackom. Logo ostáva pôvodnými krivkami.
 
 ## Audit a zachovanie aplikácie
 

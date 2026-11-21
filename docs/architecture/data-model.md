@@ -7,10 +7,15 @@
 | owner | Backend/DB maintainer; vlastníci domén |
 | scope | Konceptuálny dátový model, vlastníctvo, významné väzby a integračné invarianty |
 | sources | [Flyway](../../backend/src/main/resources/db/migration), [bootstrap](../../backend/docker/postgres/bootstrap.sql), [Java](../../backend/src/main/java/eu/taxido/backend), [systémový prehľad](overview.md), [overenia](../STATUS.md#overenie) |
-| checked_at | 2026-11-05 |
-| checked_ref | c80a6600f3a1a3b1697d5ca502a212bb34de2f96 |
+| checked_at | 2026-11-21 |
+| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
+| checked_scope | CLEANUP-15: aktuálne migračné poradie V1–V41; pôvodný V31 inventár/ERD je historický podklad s aditívnymi rozšíreniami nižšie. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. |
 
 ## 1. Účel a overený baseline
+
+Aktuálny zdrojový rozsah je Flyway V1–V41 na HEAD uvedenom v metadátach. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md#cleanup-15).
+
+**Historický DOC-03B baseline:**
 
 Statická kontrola vychádza z HEAD `c80a6600f3a1a3b1697d5ca502a212bb34de2f96` na `dev`, ktorý už obsahuje DOC-03A.
 Prejdené boli migrácie V1–V30, verzionovaná PostgreSQL konfigurácia, repositories, služby a relevantné testové definície.
@@ -20,7 +25,7 @@ Driver WIP nie je súčasťou nového databázového overenia. Tento dokument ne
 
 ## 2. Fyzická schéma ako zdroj pravdy
 
-[Migrácie](../../backend/src/main/resources/db/migration) po EARN-01/V31 kumulatívne vytvárajú **57 aplikačných tabuliek v schéme `taxido`**.
+[Migrácie](../../backend/src/main/resources/db/migration) po historickom EARN-01/V31 kumulatívne vytvárali **57 aplikačných tabuliek v schéme `taxido`**; nejde o počet dnešnej V41 schémy.
 Flyway schema history je technická evidencia nástroja, nie ďalšia doménová tabuľka v tomto počte.
 [Bootstrap](../../backend/docker/postgres/bootstrap.sql) vytvára schému a roly; `public` nie je aplikačný namespace.
 Použitý lokálny/testovací PostgreSQL je podľa [Compose](../../backend/compose.yaml) 17.11; verzia nasadenej DB je UNKNOWN.
@@ -40,10 +45,13 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V24–V27 | Aktuálna Driver poloha, automatický dispatch, push outbox a ride tracking |
 | V28–V30 | Demo payments, intent pred Bookingom a schvaľovaná retention |
 | V31 | Nemenný Driver DEMO earnings account, commission snapshot, accrual a payment confirmation event |
+| V32–V35 | 15-sekundové automatické ponuky, historický H3 experiment, povinný PostGIS a dispatch bez manuálneho takeover |
+| V36–V40 | CARD-only GoPay foundations, durable provider operácie/observations, integrita autorizácie a guards |
+| V41 | Customer ride detail: adresné snapshoty, rating a súvisiace read väzby |
 
 ## 3. Inventár dátových domén
 
-Každý názov nižšie je skutočná tabuľka `taxido.<názov>`. Zoznam pokrýva všetkých 57 tabuliek vrátane auditov,
+Každý názov nižšie je skutočná tabuľka `taxido.<názov>`. Historický V31 zoznam pokrýva vtedajších 57 tabuliek vrátane auditov,
 koordinačných a retenčných tabuliek. „Vlastník“ znamená backendovú zodpovednosť, nie samostatný DB login.
 
 | Doména / modul | Vlastnené tabuľky | Účel, hlavné invarianty a migrácie |
@@ -351,3 +359,75 @@ Osobitne relevantné sú [BookingReceiptIntegrityIntegrationTest](../../backend/
 (nemenné uzavretia) a [RuntimeLeastPrivilegeIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RuntimeLeastPrivilegeIntegrationTest.java)
 (runtime oprávnenia a retenčné hranice). Podrobný payment kontrakt vlastní [intent lifecycle](web-payment-intent-lifecycle.md).
 Historické migračné reporty sa týmto dokumentom neprepisujú.
+
+## PostGIS a prevádzkové zóny
+
+V35 uchováva jednu poslednú prijatú vzorku na vodiča v `driver_current_location`.
+Autoritatívne sú lat/lng, presnosť a GPS časy. V34 generuje `geo_point geography(Point,4326)`
+v poradí longitude/latitude. GiST `driver_current_location_geo_idx` podporuje `ST_DWithin`
+a priestorové poradie. Existujúci GPS cleanup a pravidlá prijatia vzorky ostávajú v platnosti.
+
+`dispatch_operating_zone` používa schvaľované MultiPolygon 4326 s nezávislým CUSTOMER
+alebo DRIVER účelom. Partial GiST nad aktívnymi zónami podporuje `ST_Covers`.
+Runtime má SELECT. Zóny sú predvolene vypnuté a Bratislava je neaktívny DRAFT.
+
+V33 a optional SQL sú súčasťou nemennej Flyway histórie. V34 preberá už aplikovanú optional
+spatial V1, prípadne spatial model vytvorí, a odstraňuje H3 stĺpce, index a trigger. V35
+zakazuje nové manuálne ponuky a takeover pre runtime. Historické ponuky, rezervácie,
+ABORTED bookingy a audity zostávajú uložené. PostGIS v `taxido_geo` vlastní bootstrap owner.
+Spustenie a upgrade opisuje [runbook](../../backend/README.md#postgis-only).
+
+
+## GoPay v3 card-only extension (GOPAY-02)
+
+V36–V39 are append-only changes after the existing V35 head. Existing migration contents remain
+unchanged. New CASH is rejected and existing CASH rows frozen. PaymentIntent retains consent and
+quote ownership, with generated EUR cents and a GOPAY mode. Provider snapshots, fenced operations,
+S2S observations, coalesced notification hints, append-only revision audit and reconciliation request
+identities extend that owner. Existing PaymentRecord/Event distinguish AUTHORIZED, CAPTURED,
+VOIDED, REFUNDED and RECONCILIATION_REQUIRED from historical DEMO. Financial facts require
+matching provider observations/leases and eligible Booking state; current auth proof guards binding.
+No card data, OAuth secret/token or raw payload is stored. Full schema authority remains the
+[migrations](../../backend/src/main/resources/db/migration); [lifecycle](web-payment-intent-lifecycle.md)
+explains ownership and transitions. Activation and real Sandbox evidence remain separate.
+
+## RIDE-DETAIL-01 / V41
+
+Schému vlastní [V41](../../backend/src/main/resources/db/migration/V41__customer_ride_details.sql).
+Driver vlastní nullable `display_name` a `image_id`, immutable `driver_profile_image` (serverový PNG,
+actor, čas); Vehicle vlastní nullable `color`. Pricing vlastní immutable `pricing_quote_place` podľa
+pozície bodu. Booking kopíruje adresné popisy/pôvod/verification do `booking_stop` pri vytvorení.
+Ani opis ani Place ID nemenia cenové/geografické rozhodnutia.
+
+Dispatch vlastní immutable `dispatch_ride_snapshot` viazaný na konkrétnu kapacitnú rezerváciu;
+trigger ho vytvorí atomicky pri INSERT rezervácie. Runtime má iba SELECT, trigger je SECURITY DEFINER
+s fixným search_path a bez PUBLIC EXECUTE. Nezavádza nový dispatch ani prechod stavu.
+Booking vlastní `booking_driver_rating`: owner FK, snapshot composite FK, jedna hodnota 1–5 na jazdu,
+index driver_id, DB validácia vodiča cez COMPLETE audit. Runtime nemá UPDATE/DELETE ratingu ani snapshotu.
+
+Migrácia nič nemaže ani nevymýšľa historické dáta. Staré opisy sú null/UNKNOWN/UNVERIFIED, staré
+rezervácie bez snapshotu sa nedopĺňajú dnešnými profilmi. Fotografia ostáva verziou z priradenia;
+rating priemer je aktuálny agregát skutočných hodnotení. API/retencia: [backend](backend.md#ride-detail-01).
+
+
+<a id="ride-detail-02-retention"></a>
+## RIDE-DETAIL-02 — privacy a retenčný návrh na schválenie
+
+**DRAFT / NEEDS_REVIEW — kandidátske produktové lehoty, nie právne určenie povinností ani zapnutý cleanup.**
+V41 nemení retenčnú politiku. Verzie fotografií, snapshoty, opisy a ratingy sa dnes automaticky nemažú.
+Owner-only čítanie a `no-store` neobmedzujú fyzickú dobu uchovania; stará fotografia ostáva prístupná
+vlastníkovi dokončenej jazdy aj po neskoršej zmene profilu. Rast a trvanie prístupu sú otvorené privacy riziko.
+
+| Dáta | Kandidátske pravidlo na schválenie | Nutná technická a schvaľovacia hranica |
+|---|---|---|
+| Aktuálna fotografia vodiča | Počas aktívneho zákazníckeho profilu; po nahradení/ukončení prejde medzi historické verzie | Privacy/product owner musí schváliť účel; aktívne jazdy a aktuálny profil sa nesmú poškodiť |
+| Historická fotografia | Zobrazenie a uchovanie do 90 dní od poslednej terminálnej jazdy, ktorá verziu používa; bez current-profile/active-ride referencie | Návrh vyžaduje explicitný redacted stav, schválenú novú migráciu, kontrolované oprávnenia a audit. Dnešné immutable FK/ACL nedovoľujú jednoduchý DELETE; žiadny CASCADE ani mazanie finančnej histórie |
+| Adresy, meno vodiča, EČV a identifikovateľné ratingy v zákazníckej histórii | Kandidát 12 mesiacov na zákaznícke zobrazenie; dlhšia podkladová evidencia len podľa osobitne schváleného účelu/rozvrhu | Neznamená automatické fyzické zmazanie po 12 mesiacoch; finančné/auditné lehoty určuje príslušný vlastník. Anonymizácia ratingu nesmie porušiť owner/snapshot FK alebo zavádzať falošný agregát |
+| Nepoužité staré fotografie | Kandidát 30 dní po nahradení, iba ak nemajú žiadnu profilovú ani ride referenciu | Schválený bounded batch + audit, žiadne nové runtime DELETE privilégium v tejto úlohe |
+| Backup/export kópie | Kandidát rotácie 35 dní a obmedzeného šifrovaného prístupu | Prevádzka musí overiť skutočné zálohy, obnovu a prenesenie redakčných požiadaviek; toto nie je tvrdenie aktuálnej konfigurácie |
+
+Otvorená reklamácia/bezpečnostné vyšetrovanie môže mať explicitný, časovo kontrolovaný hold s vlastníkom;
+po jeho skončení sa znovu posúdi oprávnený účel. Pred aktiváciou treba schváliť lehoty a právny základ,
+vlastníkov rozhodnutí, zákaznícky prístup, exporty/backups, výnimky a audit. Implementácia musí zvládnuť
+súbežný nový assignment bez odmazania fotografie a zachovať booking/payment/reservation/audit väzby.
+Žiadne z týchto pravidiel sa v RIDE-DETAIL-02 nezačalo vykonávať a žiadne historické údaje sa nemažú.

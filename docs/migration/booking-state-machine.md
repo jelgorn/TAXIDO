@@ -1,10 +1,19 @@
 # Booking State Machine – etapy 3B.2 až 3D.4
 
-Pracovný aj Git root: `C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0`.
+Pracovný aj Git root: vlastný checkout `<repo>`.
 Nadväzuje na [Bookings 3B.1](bookings-implementation.md), [domény](domain-modules.md)
 a [backend README](../../backend/README.md). Bookings je jediný vlastník stavu objednávky.
 
-## Kanonické stavy a matica
+Aktuálny dispatch vytvára výlučne automatické ponuky s DB deadline 15 sekúnd.
+Historický ABORTED zostáva čitateľný. V35 ruší admin recovery API a runtime zápis
+`aborted_at`. Lease, expiráciu a reconciliation opisuje [ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md).
+
+Aktuálna tvorba je CARD-only: durable intent a serverom overené AUTHORIZED predchádza vzniku SEARCHING Bookingu.
+WAITING_PAYMENT nie je nový implementovaný Booking tok. Presný kontrakt vlastní [payment lifecycle](../architecture/web-payment-intent-lifecycle.md)
+a [ADR-004](../architecture/adr-004-card-only-gopay.md); pôvodné CASH create/recovery a ADMIN abort detaily nižšie sú historické etapy, nie aktuálna aktivácia.
+V35/V36–V40 majú prednosť pred staršou maticou. [Aktuálna revízia a gates](../STATUS.md#cleanup-15).
+
+## Kanonické stavy a matica — historické etapy
 
 WAITING_PAYMENT, SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, EXPIRED, ABORTED.
 Enum ani stavový stĺpec sa nezdvojujú v inom module.
@@ -18,15 +27,15 @@ Enum ani stavový stĺpec sa nezdvojujú v inom module.
 | SEARCHING | ASSIGNED | vlastná platná ponuka, aktuálne eligibility, atómová rezervácia Driver/Vehicle, DRIVER_ACCEPTED audit | implementované 3C.2 |
 | ASSIGNED | ARRIVED | skutočne pridelený APPROVED vodič, živá DRIVER identita, ACTIVE rezervácia a acceptance audit | implementované 3D.1 |
 | ASSIGNED | CANCELLED | oprávnené storno po pridelení | iba návrh |
-| ASSIGNED | ABORTED | globálny ADMIN, pilotné ukončenie nedokončenej služby, dôvod a atómový release | implementované 3D.4 |
+| ASSIGNED | ABORTED | historická admin intervencia | historické záznamy, príkaz odstránený |
 | ARRIVED | IN_PROGRESS | pridelený APPROVED vodič, ACTIVE rezervácia, ARRIVE dôkaz | implementované 3D.2 |
 | ARRIVED | CANCELLED | oprávnené storno alebo no-show | iba návrh |
-| ARRIVED | ABORTED | globálny ADMIN, dôvod a atómový release | implementované 3D.4 |
+| ARRIVED | ABORTED | historická admin intervencia | historické záznamy, príkaz odstránený |
 | IN_PROGRESS | COMPLETED | pridelený APPROVED vodič, úplná história, atómový release a dva audity | implementované 3D.3 |
-| IN_PROGRESS | ABORTED | globálny ADMIN, dôvod a atómový release | implementované 3D.4 |
+| IN_PROGRESS | ABORTED | historická admin intervencia | historické záznamy, príkaz odstránený |
 | COMPLETED / CANCELLED / EXPIRED / ABORTED | žiadny | terminálne, bez reaktivácie | bez ďalších operácií |
 
-`BookingStateMachine.permits` povoľuje iba deväť implementovaných hrán: tri zo SEARCHING,
+`BookingStateMachine.permits` eviduje deväť historicky definovaných hrán: tri zo SEARCHING,
 ASSIGNED → ARRIVED, ARRIVED → IN_PROGRESS, IN_PROGRESS → COMPLETED a z ASSIGNED/ARRIVED/IN_PROGRESS do ABORTED. ARRIVED → ARRIVED ani IN_PROGRESS → IN_PROGRESS
 nie sú nové prechody; retry spracúva služba osobitne bez mutácie.
 Všetky ostatné, vrátane koncepčných budúcich hrán a neznámych hodnôt, nemajú vykonávacie API.
@@ -259,6 +268,8 @@ COMPLETED nie je PAID. Suspension bráni dokončeniu aj retry; recovery/ABORTED 
 Presný kontrakt, constraints a súbehy: [Complete Ride](ride-completion-implementation.md).
 
 ## Administrative Recovery 3D.4
+
+Táto časť zachytáva pôvodný kontrakt 3D.4. V35 príslušné HTTP endpointy odstraňuje.
 
 Pilotné ABORTED znamená administratívne ukončenie nedokončenej služby z ASSIGNED, ARRIVED alebo
 IN_PROGRESS. Oproti pôvodnému domain-modules návrhu rozširuje fázy a obmedzuje aktéra na globálny ADMIN;

@@ -1,3 +1,256 @@
+# Card-only GoPay v3 lifecycle
+
+| Field | Value |
+| --- | --- |
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Backend/payments maintainer; Web and Customer Android maintainers |
+| scope | New card-only bookings, durable GoPay operations, historical payment reads |
+| checked_at | 2026-11-21 |
+| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
+| checked_scope | CLEANUP-15: P3/P4 a Full-App sú commitnuté; staršie scenáre si zachovávajú vlastnú revíziu. |
+| sources | [ADR-004](adr-004-card-only-gopay.md), [payments module](../../backend/src/main/java/eu/taxido/backend/payments), [V36–V40](../../backend/src/main/resources/db/migration), [verification](../STATUS.md#gopay04a), [Sandbox runbook](../operations/gopay-sandbox.md) |
+
+## Committed delivery and verification boundary
+
+P3 Customer CARD/recovery, P4 Driver and the V41 Full-App test repair are locally committed.
+[STATUS](../STATUS.md#cleanup-15) owns their prior tested identities and distinct results; CLEANUP-15 adds no application run.
+The full-app browser uses `ignoreHTTPSErrors: true`; it is not a production PKI check.
+GoPay is mocked there, payment stays AUTHORIZED and CAPTURE is queued only. Live provider, physical device,
+production capture, visual/release approval remain separate gates. Historical V40 A/B artifacts do not prove V41 runtime.
+
+## Activation and product authority
+
+TAXIDO-GOPAY-02 explicitly removes CASH for every new Booking. The application rejects it
+with `409 CASH_NOT_SUPPORTED`; V36 rejects new CASH inserts even for the migration role and
+freezes existing CASH rows. Exact committed receipt replay and owned history reads remain.
+Historical CASH, DEMO receipts, audits and earnings are never reclassified as real card money.
+
+DRV-REAL-01 originally retained a disabled CASH button. The owner’s WEB-UX02 direction removes
+unsupported payment choices from the current customer presentation. No new CASH handler,
+capability or booking/payment request exists; historical CASH reads/recovery remain intact.
+
+### FULL-APP-E2E-01: controlled CARD test boundary
+
+The shared HTTPS/browser/APK test uses the existing PaymentIntent, GoPayLifecycle and Booking
+services with `GoPayTestConfiguration` on the **test classpath only**. The explicit
+`-FullAppE2e` launcher creates a fresh PostGIS DB and a disposable OSRM router; the only
+authorization control is authenticated by a generated private fixture key. No production
+frontend, runtime property or schema capability is added to bypass checkout guards.
+
+The real customer UI obtains/accepts an owned OSRM quote and creates a CARD intent. Reload
+and explicit original replay retain its ID, quote and idempotency key. A protected test
+control then calls the existing worker against the controlled provider until it creates the
+Booking through the standard verified-authorization binding. The existing browser GET
+recovery validates the result. No hosted URL is opened and no client URL validator is relaxed.
+The runtime labels its HTTP responses `CONTROLLED_AUTHORIZATION_NOT_LIVE_GOPAY`.
+
+Automatic SYSTEM dispatch, native Driver commands and browser detail/history share that one
+Spring/DB instance. The test verifies one Booking, intent, accepted offer and reservation;
+one CREATE/ASSIGN/ARRIVE/START/COMPLETE audit each; and release of capacity. After COMPLETE,
+the payment remains **controlled AUTHORIZED**, with one READY CAPTURE operation. The worker
+is not scheduled and no CAPTURE/VOID/REFUND is executed, including by the controlled provider.
+This is not real GoPay PAID/CAPTURED or Sandbox scenario B. [Results](../STATUS.md#full-app-e2e-01).
+
+### WEB-SEC-01: proposed isolated CASH workflow (not activated)
+
+**SUPERSEDED by the owner's FULL-APP-E2E-01 direction on 2026-11-18: do not implement
+CASH-LOCAL-01. New CASH remains forbidden.** The proposal below is retained as historical
+context, not an active implementation task or activation authority.
+
+Checked against the WIP on 2026-11-18. New CASH is currently **unsupported**, beyond the
+disabled button: `BookingCreation.create` returns for CASH, `BookingService.create` rejects
+it, V36 rejects inserts and freezes old CASH, `PaymentService.created` rejects the old
+creation path, and booking/dispatch eligibility SQL admits only verified GoPay CARD.
+Removing the frontend guard alone cannot produce a valid dispatched ride.
+
+The earlier **CASH-LOCAL-01** proposal was limited to a fresh disposable local
+database, loopback Spring/Next/OSRM and the existing Driver APK:
+
+1. Add a default-OFF CASH capability restricted to the isolated local/test instance. A new
+   Flyway migration must preserve V1–V40 checksums and frozen `legacy_cash_booking` rows,
+   and require an operator-provisioned database capability that the runtime role cannot
+   create or enable. Production and the preserved V40 financial database remain disabled.
+2. Permit the existing owned quote → Booking transaction only when both local capability
+   checks pass. Preserve customer/profile validation, quote TTL and single use, amount
+   snapshot, account-scoped idempotency, audit and transaction boundaries. Do not create a
+   GoPay intent or financial operation. `PaymentSummary` can use the existing NONE/UNRECORDED
+   owner-read fallback; CASH completion must not claim PAID or create DEMO earnings.
+3. Extend the established booking/payment eligibility relation to explicitly admitted local
+   CASH bookings, including automatic discovery, acceptance and search expiry. Preserve
+   the normal SYSTEM offer, ownership, GPS freshness, capacity and lifecycle constraints.
+   Existing legacy CASH records remain read-only and ineligible for new dispatch.
+4. Advertise `cash=true` only for that isolated capability. Bind the existing checkout button
+   to `BookingCreation` and `bookingApi.create` using the original durable quote/method/key
+   journal; retain GET reconciliation and explicit original retry. Keep CARD/GoPay closed.
+5. Extend the isolated HTTPS browser/APK runner to execute a new CASH booking through
+   real OSRM, SYSTEM dispatch, Android ACCEPT/ARRIVE/START/COMPLETE, then browser detail
+   and history. Assert one booking/assignment/terminal transition, no financial operations,
+   duplicate-request safety, ownership and restart/network recovery. No SQL assignment,
+   imported completed row or simulated UI can serve as evidence for this new workflow.
+
+WEB-SEC-01 implements none of this activation. Its historical browser data is an explicit
+pre-V36 import in a disposable DB, used only to verify current owner reads and presentation.
+It does not prove a new CASH booking or a Customer → Driver completed ride.
+
+Checkout remains **OFF**. The owner confirmed Sandbox v3/preauthorization/capture/void support on
+2026-11-14; actual provider capability and public HTTPS callbacks remain unverified. `/api/v1/payments/methods`
+returns `cash=false`, `provider=GOPAY`, and `card=false` by default. Explicit Sandbox checkout
+also requires enabled transport, enabled worker, confirmed v3 capabilities and a verification
+reference. Production checkout is rejected by configuration in this task. Syntax validation or
+a verification-reference string does not prove delivery, live verification or commercial approval.
+
+Implementation, activation and test results are distinct. Local controlled providers exercise
+real PostgreSQL/HTTP/application guards. Real Sandbox TLS/OAuth/GoID preflight passed again on 2026-11-15;
+financial E2E remains blocked by undeployed/unverified public HTTPS callbacks and deployment approval.
+No production readiness, physical-device or visual approval follows from local checks.
+
+## Durable ownership and persistence
+
+`PaymentIntent` remains the booking consent owner. V36–V39 add provider snapshots, leased
+operations, verified observations, callback coalescing, reconciliation request identities and
+append-only revision audit. New intents use mode GOPAY and generated integer EUR cents.
+Owner, quote, tariff, order reference (the intent UUID), environment, merchant and amount are
+immutable. V40 places pg_temp last in the privileged audit function search_path. The CREATE
+payload includes only the mandatory payer e-mail obtained through IdentityAccountAccess while
+the owner is locked; it is never accepted from the payment request or logged. Provider numeric IDs remain separate from internal UUIDs. Historical DEMO is read-only.
+
+Customer requests lock the identity account, quote and intent before committing CREATE work.
+Workers lock account → bound Booking (when present) → intent → provider → operation. A worker
+claims at most 16 operations per pass with a 90-second UUID lease; observations and updates
+require the current unexpired lease. Network operations run outside PostgreSQL transactions.
+Runtime grants cannot rewrite receipts, observations, audits or provider financial facts.
+Financial facts require corresponding leased observations and eligible persisted ride state.
+
+There is one established Booking creation path. The worker calls its trusted authorized-intent
+entry point without impersonating a browser/session. Creation atomically revalidates active
+CUSTOMER, contact, immutable accepted quote/TTL, current authenticated AUTHORIZED proof and
+uniqueness, then writes Booking/stops/receipt/payment/audit and binds the intent exactly once.
+Direct new `POST /bookings` CARD cannot bypass an intent. The worker's internal receipt key is
+the intent UUID; client intent request keys retain their own account-scoped identity.
+
+Quote TTL is unchanged: owned quotes default to PT5M; public estimates have their existing
+separate TTL. Tests may explicitly select PT90S. Hosted checkout does not extend quote validity.
+
+## First authorization/void boundary (GOPAY-04A)
+
+Scenario A does not require a Driver ride or Matrix: a genuine OSRM route may feed QuoteService
+and the unchanged calculator; verified authorization binds SEARCHING through BookingService,
+then the authenticated owner cancels and the payment worker verifies void. Automatic dispatch
+and offers can remain OFF without a new booking contract or forced offer. OSRM alone does not
+enable the full Driver completion scenarios. Isolated OSRM and the selected route passed local
+verification against real OpenStreetMap data. Application coverage approval is pending.
+
+The [OSRM/coverage/route/tariff proposal](../operations/gopay-sandbox.md#gopay-04a-isolated-local-osrm-proposal-and-scenario-a-approval-gates)
+records the measured route and draft tariff. The authenticated server quote determines the payable
+amount after tariff approval. Scenario A and financial provider operations remain NOT_RUN.
+
+For a financial test, closing NEW checkout at ingress must retain owned status, notifications,
+customer cancel and the private operator/worker path. Do not switch off the backend checkout flag
+while an accepted intent still needs normal binding: BookingService currently checks that capability.
+The reviewed ops marker closes new ingress without changing accepted consent or restarting Spring.
+Financial timer expiry retains services for operator review; manual stop requires drained customer
+requests and a read-only quiescence audit. UNKNOWN/REVIEW/unavailable evidence blocks stop.
+An unsigned notification count is not proof of genuine GoPay delivery; delivery evidence is a
+separate real gate, and polling success alone cannot yield Scenario A PASS.
+
+## States, settlement and compensation
+
+| Trigger or observation | Persisted action |
+| --- | --- |
+| Accepted owned quote | PENDING_AUTHORIZATION + durable CREATE; no Booking or dispatch |
+| CREATE claimed before HTTP | UNKNOWN committed before POST; stable merchant order UUID |
+| Valid create response | Save numeric provider ID and allowlisted hosted URL; queue authenticated STATUS |
+| STATUS AUTHORIZED, quote/customer eligible | AUTHORIZED proof, then one Booking + GOPAY AUTHORIZED receipt |
+| Pending provider state | UNKNOWN and bounded safe STATUS polling; no Booking |
+| CANCELED / TIMEOUTED before binding | REJECTED; retain request identity and audit |
+| Late AUTHORIZED or eligibility invalidation | EXPIRED + durable VOID; no Booking from expired quote |
+| Persisted COMPLETED | Atomically enqueue full immutable-fare CAPTURE |
+| Verified PAID after eligible capture | CAPTURED receipt with settledAt; no driver earning or payout |
+| CANCELLED / EXPIRED / ABORTED before capture | Atomically enqueue VOID; CANCELED observation establishes VOIDED |
+| Approved ADMIN full refund of captured completed fare | Durable REFUND; only verified REFUNDED establishes full refund |
+| ACCEPTED / FINISHED operation reply | Never settlement proof; status inquiry still required |
+| Financial timeout or unresolved reply | UNKNOWN operation and safe status reconciliation; never repeat the POST blindly |
+| Unexpected PAID, partial refund or unresolved CREATE without provider ID | REVIEW; operator reconciliation required |
+
+A lost CREATE response may have reached GoPay. No order-search API or external exactly-once
+property is invented. An unknown CREATE without an ID is never automatically retried. A crash
+before/after sending is conservatively uncertain once its claim was committed. Operator procedure
+uses the stable order reference and GoPay support/dashboard; see the runbook. A failed Booking
+transaction retains authorization and retries only status verification/binding, without a new create.
+A fresh non-AUTHORIZED status blocks binding even if an earlier authorization is retained in audit.
+
+The capture deadline conservatively uses intent creation + four days, based on the documented
+[preauthorization window](https://help.gopay.com/en/articles/16847057-pre-authorised-payments).
+Holds within six hours of that deadline, unknown creates, stuck authorizations, oldest pending
+age and pending financial operations have aggregate metrics. Operators must act before expiry;
+this is no promise that any ride/provider will remain capturable indefinitely.
+
+Refund policy in this task permits one full captured-fare refund only. It requires current ADMIN,
+a business approval reference, a stable request key, completed Booking, matching currency and
+verified captured funds. No customer refund route, partial-fare policy, commercial commission,
+EARN-01 synthetic accrual or driver payout is enabled. `DemoCommissionPolicy.enabled()` is false.
+
+## API and notification contracts
+
+All private responses use no-store. Existing web cookie/CSRF, bearer, ownership, role and
+session rotation boundaries remain; no general public payment mutation is introduced.
+
+| Route | Contract |
+| --- | --- |
+| GET `/api/v1/payments/methods` | `{cash,card,provider}` capability; no user-supplied activation |
+| POST `/api/v1/payment-intents` | `{intentId,quoteId}` + Idempotency-Key; 200 persisted snapshot, asynchronous work |
+| GET `/api/v1/payment-intents/{id}` | Owned DB snapshot, no provider POST |
+| POST `/api/v1/payment-intents/{id}/reconcile` | `{}` + owned request key; bounded 30/min admission; schedules status only |
+| GET `/api/v1/bookings/{id}/payment` | Owned historical or GOPAY receipt; real states distinct from DEMO |
+| POST `/api/v1/admin/bookings/{id}/refund` | `{approvalReference}` + Idempotency-Key; 202 operation receipt |
+| GET `/api/v1/admin/payments/gopay/backlog` | ADMIN aggregate operation backlog and expiring holds |
+| GET `/api/v1/admin/payments/gopay/intents/{id}` | ADMIN sanitized state/timestamps/cents and observation/notification counts; no hosted token or raw payload |
+| GET `/api/v1/payments/gopay/notifications?id=...` | Exact public v3 hint receiver; schedules status and returns 200 without business proof |
+
+Intent/receipt projections include `environment` (SANDBOX/PRODUCTION for GOPAY, null for historical
+DEMO/NONE). Intent includes nullable validated `gwUrl`. Clients clearly label Sandbox. NONE/CASH
+means unrecorded historical payment, never a new checkout method or collection confirmation.
+
+The [official v3 notification contract](https://doc.gopay.com/) is a GET with numeric `id`,
+followed by authenticated status inquiry; it is not a signed v4 JSON webhook. This implementation
+supports non-recurring payments only and rejects extra parameters, duplicate IDs, noncanonical
+IDs, query >64 characters, request bodies, transfer encoding and non-GET methods (including HEAD).
+Known and unknown IDs have the same acknowledgment. A constant-memory 600/min process limiter,
+2-second DB transaction and per-provider/minute coalescing bound admission. A valid-looking ID
+cannot create money or a Booking: all merchant/order/EUR/cents/provider-ID checks occur S2S.
+
+Only exact callback security is public/stateless; private CSRF/session rules are unchanged.
+Trusted ingress must add TLS, body/header limits and per-source/rate limits. Never authorize by
+untrusted X-Forwarded-For. GoPay source-IP filtering is additional ingress defense, not financial
+proof. Missed/duplicate/delayed callbacks are recovered by durable status work.
+
+## Transport and clients
+
+`GoPayPaymentGateway` remains the only main-source HTTP provider: fixed v3 Sandbox/production
+base URLs; scoped OAuth; strict payment/receipt validation; 3-second connect/8-second request
+limits; no redirects; no financial POST retries; bounded status GET retries; redacted exceptions.
+No PAN, CVV, OAuth token/secret or raw sensitive provider payload is persisted or logged.
+
+Web uses its existing account-scoped same-tab journal. It saves intent/key before POST, opens only
+the validated hosted URL, then independently GETs on recovery/focus/return and polls only while
+visible (bounded foreground interval). No return query parameter authorizes anything. New checkout
+has one card action or a localized unavailable state; legacy CASH recovery can only replay its
+original request. Owner/generation guards discard delayed responses after account switches.
+
+Customer Android registers typed requests in MobileHttpApi/AuthRepository. New commands save
+schema-2 CARD recovery ciphertext before POST; schema-1 legacy CASH remains readable. AES-GCM,
+AAD, Keystore/session/file identities and independent APK ownership are unchanged. Chrome Custom
+Tabs (AndroidX Browser 1.10.0) opens only the validated environment URL. Foreground return and
+bounded resumed polling independently read the owned server status; no WebView or deep-link success.
+Historical CARD/CASH detail/list labels are accurate. No local Booking construction is authority.
+
+Configuration, real Sandbox execution, operational reconciliation and rollback are in the
+[Sandbox runbook](../operations/gopay-sandbox.md). Gate results/source identity belong to
+[STATUS](../STATUS.md#gopay03), implementation/activation to [FEATURE_MATRIX](../FEATURE_MATRIX.md#t5).
+
+## Historical WEB-PAY-01A checkpoint (superseded runtime, evidence preserved)
+
 # WEB-PAY-01A — Payment intent before Booking
 
 Baseline: `5b32eece480e375773f3cab0e40dd80eac65d6fb`, branch `dev`. This decision supersedes WEB-PAY-01's creation of SEARCHING Bookings before authorization. No real money moves.
@@ -108,3 +361,44 @@ This is an isolated DEMO system, not production card processing. Existing DemoPa
 A future PSP needs durable idempotent reference mapping and provider timeouts, authenticated callbacks/reconciliation, signed amounts, cancellation/void/reversal receipts, and operational handling of late success after quote expiry. Proposed void flow: retain authorization proof, queue an idempotent void request keyed to its original provider reference in its own transaction, perform external call outside DB transaction, then persist result/unknown and reconcile until terminal. **Void/reversal is not implemented.** Such expired successful authorizations are retained, not cleaned.
 
 Legacy Booking-bound adapter operations still use the existing transaction boundaries; migrate those before introducing external PSP HTTP. Demo adapter lease and reconciliation are adequate for the isolated immediate adapter; a real PSP must define definitive provider state and callback fencing. Financial-record retention, operational alert thresholds and any cleanup activation need approved policy. No production deployment or WEB-DOC-01 work is part of this task.
+
+
+<a id="web-ux02"></a>
+## WEB UX-02 — customer payment presentation and source audit
+
+Presentation only; no backend contract, financial policy or migration change. The card row
+uses “Platba kartou”, secondary “Cez GoPay” and the unmodified official light-background logo
+from [GoPay banners](https://help.gopay.com/en/articles/16847098-gopay-banners)
+([original SVG](https://static1.gopaycdn.com/images/gopay-logo/default.svg)). No unsupported
+card-scheme, Apple Pay or Google Pay badges are advertised.
+
+The existing flow creates a durable intent only after explicit quote acceptance. Its verified
+hosted gwUrl is opened by redirect; TAXIDO never collects PAN/CVC/expiry. Return query parameters
+cannot prove success: owned intent and Booking GET recovery remain authoritative. Capability
+loading/error/unavailable states do not advertise a usable checkout. A changed price shows the
+previous estimate; unchanged pricing still requires the original explicit acceptance action.
+
+Current source audit (not a new live GoPay verification):
+
+- GoPayConfiguration has separate Sandbox/Production hosts and credentials. Checkout activation
+  explicitly requires Sandbox, enabled worker and verification reference. Production transport
+  scaffolding therefore does not establish a usable production checkout; configuration alone is
+  insufficient under the current guard. This UX task does not relax it.
+- GoPayPaymentGateway sends PAYMENT_CARD only and preauthorization=true. GoPayLifecycle verifies
+  the provider result/binding before createAuthorizedCard; notifications enqueue status work and
+  do not directly mark a payment successful. Stable keys and durable unknown-operation handling
+  remain unchanged. Failure/reload/replay/forged-return browser regressions use explicit fixtures.
+- Completion queues a full original-amount CAPTURE; CANCELLED/EXPIRED/ABORTED queue VOID when
+  eligible. Capture is guarded before intent.createdAt + 4 days. Expiring holds are monitored
+  six hours before that bound. Operational expiry reconciliation/release has not been newly
+  executed here. Higher final fares, uplift authorization and partial capture are not implemented
+  by this presentation task; the existing snapshot/capture uses the originally authorized amount.
+- GoPay documents a four-day guaranteed preauthorization window and separately activated production
+  preauthorization in its [official v3 documentation](https://doc.gopay.com/). No generic “charged
+  after the ride” promise is shown before actual authorization or for disabled/unverified checkout.
+
+Customer payment statuses: AUTHORIZED → reserved amount; CAPTURED → successful payment;
+VOIDED → reservation released; REFUNDED → returned payment; UNKNOWN/RECONCILIATION_REQUIRED →
+waiting for confirmation. Historical DEMO states never imply real payment and SANDBOX remains
+explicit. These strings do not create or change a financial state. The production provider,
+callback, hold expiry, capture/void and changed-fare gates remain separate [STATUS gates](../STATUS.md#web-ux02).

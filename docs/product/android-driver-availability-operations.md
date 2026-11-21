@@ -42,6 +42,50 @@ Server prijíma/odmieta GPS podľa živých oprávnení pri každom PUT. Extern�
 pri nasledujúcom reade/requeste. Stop nemôže zrušiť už committed upload. SQL current record nie je
 neobmedzená história; jeho fyzické retention odstránenie je oddelené od okamžitej freshness expiry.
 
+## DRV-DEVICE-02 — cielená diagnostika kontinuity
+
+Debug APK poskytuje sanitizovaný tag `TaxidoLocation`; release ho nezapína. Neobsahuje
+súradnice, session/account identifikátory, tokeny ani HTTP bodies. Nezapína ďalšieho GPS writera,
+nemení observedAt, consent, provider interval, 30 s serverovú freshness ani eligibility.
+Hostiteľ ho môže zachytiť cez `adb -s <serial> logcat -v epoch -s TaxidoLocation:D '*:S'`;
+nečistiť cudzie logy. Screenshoty zostávajú OFF.
+
+| Event | Čo rozlišuje |
+| --- | --- |
+| REGISTER / UNREGISTER | Životnosť pôvodného LocationManager listenera |
+| CALLBACK | Skutočný provider (`gps` verzus `network`), fix `observedAt` a monotónny `fixNs`, prijatie callbacku `callbackNs`, presnosť a mock flag |
+| COLLECT / DROP | Prijatie v existujúcom ownere a konkrétny dôvod zahodenia; neznamená HTTP |
+| PUT_START / PUT_OK / PUT_ERROR | Čas pokusu/odpovede a korelácia cez fixNs; OK obsahuje pôvodný observedAt a serverový receivedAt/expiresAt |
+| PREFLIGHT_START / OK / ERROR | Existujúce serverové overenie session, presence, vozidla a aktívnej jazdy; pokračovanie CPU/siete nezávislé od GPS callbackov |
+| SESSION_REVALIDATION | Obnova session/revízie credentials; bez tokenov alebo identity. Dispatch provider ostáva registrovaný najviac do konca pôvodnej 15 s read lease, upload/receipt čaká na AUTHENTICATED a nové serverové čítania. Neúspešné čítanie alebo expirácia lease odber zastaví. |
+
+`fixNs`, `callbackNs` a `atNs` používajú elapsed realtime toho istého bootu telefónu.
+Serverový receivedAt je čas validácie/zápisu v transakcii, nie presný commit timestamp.
+Read-only SQL polling zaznamená prvú viditeľnosť committed riadka s vlastným hostiteľským časom;
+pri 1 s pollingu ide o hornú hranicu pozorovania, nie o presné meranie commit latencie.
+Porovnať aj sanitizovaný čas posledného fixu v Android providerovi: ak napreduje bez CALLBACK,
+skúmať OS delivery/permissions; ak nenapreduje ani provider, nevyrábať fix v klientovi.
+
+Na tom istom mieste porovnať screen-on a aspoň 5 min locked pri pôvodnej battery konfigurácii,
+potom samostatný locked úsek s výslovne povolenou dočasnou výnimkou iba pre tento debug package.
+Uložiť pôvodný whitelist/timeout a obnoviť ich. Android battery exemption nie je dôkaz vypnutia
+všetkých Samsung sleeping/deep-sleeping pravidiel. Zaznamenať nabíjanie a skutočný device-idle stav;
+zhasnutá/AOD obrazovka nie je automaticky Doze. Bez forced-idle, nového WakeLock alebo zmeny
+serverových limitov. Vonkajší satelitný fix vyžaduje skutočný `gps` callback, nie network provider.
+Výsledok konkrétneho behu vlastní [STATUS](../STATUS.md#drv-device-02).
+
+DRV-DEVICE-03 používa na meranie bez USB dočasný privátny HTTPS endpoint, debug trust anchor
+obmedzený na jediný testovací host a firewall iba pre testovací telefón. Overiť hostname aj
+certifikačný reťazec; žiadny trust-all, cleartext alebo verejný tunel. Používateľ telefón prenáša
+manuálne; zhasnutie, unplug a skutočný idle stav overiť z Android power histórie po návrate.
+Počas úseku nepoužívať ADB, forced-idle, nový WakeLock alebo battery výnimku. Lokálny bounded
+logcat iba číta existujúci sanitizovaný tag a nie je druhý GPS writer. Po teste ukončiť helper,
+FGS, dočasný endpoint/firewall a vlastný izolovaný runtime; CA/kľúče ani presné polohy nepublikovať.
+Pokračovanie GPS odberu počas krátkej obnovy session nepredlžuje serverovú lease ani 30 s freshness.
+Ak PUT s expirovaným credentialom vyvolá úspešný refresh, živá dispatch FGS zachová odber iba
+v platnej lease a vyžaduje nové serverové čítania/nový fix. Pôvodný PUT sa nereplayuje. Samotná
+401 bez úspešnej rotácie/stabilnej identity, 403 alebo zánik lease ostávajú stop podmienkami.
+
 ## Reprodukovateľné meranie výkonu a batérie
 
 Na fyzickom schválenom telefóne aj emulátore vykonať oddelene 15 min foreground, 15 min zamknutý screen,
