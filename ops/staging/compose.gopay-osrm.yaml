@@ -1,0 +1,74 @@
+# Opt-in local OSRM only. No existing TAXIDO service/network/volume is referenced.
+name: taxido-gopay04a-osrm
+x-osrm: &osrm
+  image: ghcr.io/project-osrm/osrm-backend@sha256:641770fc71eb46209353a547143b13237bb63bd984cc38ddaa20f6c666bda8dd
+  platform: linux/amd64
+  cpus: 2
+  mem_limit: 6g
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+services:
+  extract:
+    <<: *osrm
+    profiles: [prepare]
+    network_mode: none
+    volumes:
+      - ${TAXIDO_OSRM_DATA_DIR:?Set a new approved external data directory}:/data
+    command: [osrm-extract, --threads, "2", -p, /opt/car.lua, /data/slovakia-261113.osm.pbf]
+  partition:
+    <<: *osrm
+    profiles: [prepare]
+    network_mode: none
+    volumes:
+      - ${TAXIDO_OSRM_DATA_DIR:?Set a new approved external data directory}:/data
+    command: [osrm-partition, --threads, "2", /data/slovakia-261113.osrm]
+  customize:
+    <<: *osrm
+    profiles: [prepare]
+    network_mode: none
+    volumes:
+      - ${TAXIDO_OSRM_DATA_DIR:?Set a new approved external data directory}:/data
+    command:
+      - sh
+      - -ec
+      - |
+        osrm-customize --threads 2 /data/slovakia-261113.osrm
+        chmod 0644 /data/slovakia-261113.osrm*
+  router:
+    <<: *osrm
+    profiles: [serve]
+    cpus: 0.95
+    mem_limit: 1984m
+    pids_limit: 96
+    user: "1000:1000"
+    networks: [osrm-private]
+    volumes:
+      - ${TAXIDO_OSRM_DATA_DIR:?Set a new approved external data directory}:/data:ro
+    command: [osrm-routed, --threads, "1", --algorithm, mld, /data/slovakia-261113.osrm]
+    restart: "no"
+  proxy:
+    image: nginx@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    profiles: [serve]
+    depends_on: [router]
+    cpus: 0.05
+    mem_limit: 64m
+    pids_limit: 32
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    ports: ["127.0.0.1:15000:8080"]
+    networks: [osrm-private, osrm-loopback]
+    volumes:
+      - ./nginx-gopay-osrm.conf:/etc/nginx/nginx.conf:ro
+    entrypoint: [nginx]
+    command: [-g, "daemon off;"]
+    restart: "no"
+networks:
+  osrm-private:
+    internal: true
+  osrm-loopback: {}

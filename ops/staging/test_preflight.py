@@ -41,6 +41,22 @@ class PreflightTest(unittest.TestCase):
         self.blocked("DB_RUNTIME_SECRET")
         self.blocked("VERIFICATION_HMAC")
 
+    def test_gopay_requires_review_and_complete_sandbox_configuration(self):
+        self.env.update(TAXIDO_GOPAY_ENABLED="true", TAXIDO_GOPAY_WORKER_ENABLED="true", TAXIDO_GOPAY_CHECKOUT_ENABLED="true")
+        for code in ("DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW", "GOPAY_CREDENTIALS", "GOPAY_V3_CAPABILITY", "GOPAY_CHECKOUT_GATE", "GOPAY_CALLBACKS"):
+            self.blocked(code)
+        self.env.update(TAXIDO_GOPAY_SANDBOX_GOID="1234567890", TAXIDO_GOPAY_SANDBOX_CLIENT_ID="controlled-test",
+                        TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET="controlled-test", TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED="true",
+                        TAXIDO_GOPAY_VERIFICATION_REFERENCE="CONTROLLED_TEST_ONLY", TAXIDO_GOPAY_RETURN_URL="https://sandbox.example.test/platba/navrat",
+                        TAXIDO_GOPAY_NOTIFICATION_URL="https://sandbox.example.test/api/v1/payments/gopay/notifications")
+        self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, allow_live=True)))
+        self.env["TAXIDO_GOPAY_RETURN_URL"] += "?id=123"
+        self.blocked("GOPAY_CALLBACKS", allow_live=True)
+        self.env["TAXIDO_GOPAY_PRODUCTION_APPROVED"] = "true"
+        self.blocked("GOPAY_SANDBOX_ONLY", allow_live=True)
+        self.env["TAXIDO_GOPAY_ENABLED"] = "false"
+        self.blocked("GOPAY_WORKER_DEPENDENCIES", allow_live=True)
+
     def test_parser_rejects_duplicate_quoted_expanded_and_malformed(self):
         file = self.folder / "env"
         for contents in ("X=1\nX=2", "bad line", "X='secret'", 'X="secret"', "X=${SECRET}", "export X=1"):

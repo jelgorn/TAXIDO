@@ -137,7 +137,9 @@ def validate(env, android=None, allow_live=False, jar=None):
                "TAXIDO_IDENTITY_MAIL_FROM", "TAXIDO_SMTP_HOST", "TAXIDO_SMTP_USERNAME", "TAXIDO_SMTP_PASSWORD",
                "TAXIDO_GOOGLE_ROUTES_API_KEY", "TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE",
                "TAXIDO_DISPATCH_AUTOMATIC_APIKEY", "TAXIDO_PUSH_PROJECT_ID", "TAXIDO_PUSH_ENCRYPTION_KEY",
-               "GOOGLE_APPLICATION_CREDENTIALS", "SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_ROUTING_PROVIDER"}
+               "GOOGLE_APPLICATION_CREDENTIALS", "SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_ROUTING_PROVIDER",
+               "TAXIDO_GOPAY_SANDBOX_GOID", "TAXIDO_GOPAY_SANDBOX_CLIENT_ID", "TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET",
+               "TAXIDO_GOPAY_RETURN_URL", "TAXIDO_GOPAY_NOTIFICATION_URL", "TAXIDO_GOPAY_VERIFICATION_REFERENCE"}
     flags = {k for k, v in contract.items() if v in {"true", "false"}}
     check("STRICT_BOOLEANS", lambda: all(env[k] in {"true", "false"} for k in flags))
     check("REVIEWED_SMOKE_LIMITS", lambda: all(env[k] == v for k, v in contract.items() if k not in mutable | flags))
@@ -147,9 +149,28 @@ def validate(env, android=None, allow_live=False, jar=None):
     enabling = {"TAXIDO_IDENTITY_DELIVERY_ENABLED", "TAXIDO_DISPATCH_OFFERS_ENABLED", "TAXIDO_DISPATCH_WORKER_ENABLED",
                 "TAXIDO_BOOKING_SEARCH_ENABLED", "TAXIDO_BOOKING_EXPIRATION_WORKER_ENABLED",
                 "TAXIDO_DISPATCH_AUTOMATIC_ENABLED", "TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED",
-                "TAXIDO_PUSH_ENABLED", "TAXIDO_PUSH_REGISTRATION_ENABLED"}
+                "TAXIDO_PUSH_ENABLED", "TAXIDO_PUSH_REGISTRATION_ENABLED", "TAXIDO_GOPAY_ENABLED",
+                "TAXIDO_GOPAY_WORKER_ENABLED", "TAXIDO_GOPAY_CHECKOUT_ENABLED"}
     check("DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW", lambda: allow_live or (
         all(env[k] == "false" for k in enabling) and env["TAXIDO_ROUTING_PROVIDER"] == "DISABLED"))
+    gopay = env.get("TAXIDO_GOPAY_ENABLED") == "true"
+    worker = env.get("TAXIDO_GOPAY_WORKER_ENABLED") == "true"
+    checkout = env.get("TAXIDO_GOPAY_CHECKOUT_ENABLED") == "true"
+    check("GOPAY_SANDBOX_ONLY", lambda: env["TAXIDO_GOPAY_ENVIRONMENT"] == "SANDBOX"
+          and env["TAXIDO_GOPAY_PRODUCTION_APPROVED"] == "false"
+          and not any(env[k] for k in ("TAXIDO_GOPAY_PRODUCTION_GOID", "TAXIDO_GOPAY_PRODUCTION_CLIENT_ID", "TAXIDO_GOPAY_PRODUCTION_CLIENT_SECRET")))
+    check("GOPAY_CREDENTIALS", lambda: not gopay or (re.fullmatch(r"[1-9][0-9]{0,17}", env["TAXIDO_GOPAY_SANDBOX_GOID"])
+          and env["TAXIDO_GOPAY_SANDBOX_CLIENT_ID"] and ":" not in env["TAXIDO_GOPAY_SANDBOX_CLIENT_ID"] and env["TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET"]))
+    check("GOPAY_WORKER_DEPENDENCIES", lambda: not worker or gopay)
+    check("GOPAY_V3_CAPABILITY", lambda: not gopay or env["TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED"] == "true")
+    check("GOPAY_CHECKOUT_GATE", lambda: not checkout or (gopay and worker
+          and env["TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED"] == "true"
+          and re.fullmatch(r"[A-Za-z0-9_./:-]{8,150}", env["TAXIDO_GOPAY_VERIFICATION_REFERENCE"])))
+    def callbacks():
+        urls = [urlsplit(env[k]) for k in ("TAXIDO_GOPAY_RETURN_URL", "TAXIDO_GOPAY_NOTIFICATION_URL")]
+        return all(https_origin(u._replace(path="", query="", fragment="").geturl()) and not u.query and not u.fragment for u in urls) \
+            and urls[0].netloc == urls[1].netloc and urls[1].path == "/api/v1/payments/gopay/notifications"
+    check("GOPAY_CALLBACKS", lambda: not gopay or callbacks())
     check("ROUTING_PROVIDER", lambda: env["TAXIDO_ROUTING_PROVIDER"] in {"DISABLED", "GOOGLE"})
     routes = env.get("TAXIDO_ROUTING_PROVIDER") == "GOOGLE"
     matrix = env.get("TAXIDO_DISPATCH_AUTOMATIC_ENABLED") == "true"
