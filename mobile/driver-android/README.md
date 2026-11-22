@@ -2,7 +2,7 @@
 
 Natívna aplikácia v Kotline a Jetpack Compose. Produkčný vstup je `app/MainActivity.kt`. V projekte je jedna téma a jedna implementácia jednotlivých obrazoviek.
 
-Tento adresár je jediný zdroj aplikačného UI. Staré renderery, alternatívna téma a migračné názvy boli odstránené; pôvodný dizajn sa pri čistení nemenil. Rozbalený React export a zastarané migračné reporty už nie sú súčasťou pracovných zdrojov. Aktuálny pracovný strom obsahuje verzované zdroje aj necommitnutú Compose migráciu podľa návrhu MagicPath. Pôvodný ZIP vlastník repozitára zámerne odstránil.
+Tento adresár je jediný zdroj aplikačného UI. Staré renderery, alternatívna téma a migračné názvy boli odstránené; pôvodný dizajn sa pri čistení nemenil. Rozbalený React export a zastarané migračné reporty už nie sú súčasťou pracovných zdrojov. Natívna Compose integrácia podľa návrhu MagicPath vrátane mapového náhľadu a obnovy polohy/session je commitnutá; live integrácie, overenie na fyzických zariadeniach a produkčné schválenie zostávajú samostatnými otvorenými bránami. Pôvodný ZIP vlastník repozitára zámerne odstránil.
 
 ## Stav a backend
 
