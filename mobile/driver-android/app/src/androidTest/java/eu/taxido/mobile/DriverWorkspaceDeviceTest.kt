@@ -77,7 +77,9 @@ class DriverWorkspaceDeviceTest {
             auth.revokeDevice = null
             api.meGate?.complete(Unit)
             api.activeReadGate?.complete(Unit)
-            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            // Dispose workspace jobs before deleting fixture storage; the rule owns Activity closure.
+            compose.activityRule.scenario.onActivity { it.setContent {} }
+            compose.waitForIdle()
             dir.listFiles()?.forEach { it.delete() }; dir.delete()
         }
     }
@@ -452,7 +454,9 @@ class DriverWorkspaceDeviceTest {
         } finally {
             auth.revokeDevice = null
             api.activeReadGate?.complete(Unit)
-            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            // Dispose workspace jobs before deleting fixture storage; the rule owns Activity closure.
+            compose.activityRule.scenario.onActivity { it.setContent {} }
+            compose.waitForIdle()
             dir.listFiles()?.forEach { it.delete() }; dir.delete()
         }
     }
