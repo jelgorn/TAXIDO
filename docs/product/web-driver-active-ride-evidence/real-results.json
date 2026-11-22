@@ -1,0 +1,53 @@
+{
+  "infrastructure": {
+    "postgres": 17,
+    "flyway": "V1–V23",
+    "runtime": "taxido_app",
+    "routing": "isolated local Google Routes HTTP stub",
+    "origin": "http://127.0.0.1:4188"
+  },
+  "A": {
+    "passed": true,
+    "httpOnly": true,
+    "cookieCsrf": true,
+    "offlineRetainsLifecycle": true,
+    "invariants": "COMPLETED|0|1|1|1|1|1",
+    "consistentTimes": true,
+    "receiptMatchesServer": true,
+    "contactAfterComplete": 404
+  },
+  "B": {
+    "passed": true,
+    "lostAfterRealCommit": true,
+    "active404DoesNotConfirmCompletion": true,
+    "reloadNoAutomaticPost": true,
+    "originalReceiptOnExplicitReplay": true,
+    "posts": 2,
+    "invariants": "COMPLETED|0|1|1|1|1|1"
+  },
+  "C": {
+    "passed": true,
+    "externalOwnDriverHttpAcceptB": true,
+    "replayAWhileBActive": true,
+    "bUnchanged": "ASSIGNED|1|0|0|0|0|0",
+    "aNoDuplicateAuditOrRelease": true
+  },
+  "D": {
+    "passed": true,
+    "foreignRole": 403,
+    "foreignDriver": 404,
+    "suspendedContact": 404,
+    "suspendedArrive": 409,
+    "delayedAContactDiscarded": true,
+    "bContactCorrelated": true,
+    "afterAbortContact": 404
+  },
+  "startLoss": {
+    "passed": true,
+    "lostAfterRealCommit": true,
+    "explicitOriginalReplay": true,
+    "stableTimestamp": true,
+    "singleStartAudit": true,
+    "posts": 2
+  }
+}

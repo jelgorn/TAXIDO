@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "gates": [
+    {
+      "gate": "offers-768x1600",
+      "tests": 4,
+      "status": "PASS"
+    },
+    {
+      "gate": "offers-720x1600",
+      "tests": 4,
+      "status": "PASS"
+    },
+    {
+      "gate": "offers-1600x768",
+      "tests": 4,
+      "status": "PASS"
+    },
+    {
+      "gate": "shell-security-operations",
+      "tests": 21,
+      "status": "PASS"
+    }
+  ],
+  "totalTests": 33,
+  "screenshots": 168,
+  "physicalTalkBack": "NOT_RUN",
+  "physicalOem": "NOT_RUN",
+  "liveGoogle": "BLOCKED",
+  "apkSha256": {
+    "mobile\\driver-android\\app\\build\\outputs\\apk\\debug\\app-debug.apk": "a4fbdc16379a10a91080ab6bd5704d20e63596c2a76c8698ed624932ce16adbf",
+    "mobile\\driver-android\\app\\build\\outputs\\apk\\release\\app-release-unsigned.apk": "1034e3eee005016f6c5b4bf47fdfb8131794399ce0f4e0a25bdb547fe2ea6214",
+    "mobile\\driver-android\\app\\build\\outputs\\apk\\androidTest\\debug\\app-debug-androidTest.apk": "602e1fd057716139d6132524a4febf975cecde41db66ec0c3d5a8505b6e03287"
+  }
+}

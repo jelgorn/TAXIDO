@@ -48,7 +48,7 @@ class BootstrapIntegrationTest {
     private static final String MIGRATION_PASSWORD = UUID.randomUUID().toString();
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgisTestContainer()
             .withDatabaseName("taxido_test")
             .withUsername("taxido_test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
@@ -109,8 +109,8 @@ class BootstrapIntegrationTest {
 
     @Test
     void v1AndV2AreAppliedByMigrationRole() {
-        assertThat(initialMigration.migrationsExecuted).isEqualTo(20);
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");
+        assertThat(initialMigration.migrationsExecuted).isEqualTo(41);
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         assertThat(jdbc.queryForObject("select metadata_value from taxido.application_metadata "
                 + "where metadata_key = 'bootstrap.version'", String.class)).isEqualTo("1");
     }

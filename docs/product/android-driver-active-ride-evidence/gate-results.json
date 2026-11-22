@@ -1,0 +1,195 @@
+{
+  "stage": "I22",
+  "date": "2026-10-27",
+  "baseCommit": "1becc07e5801329166c4aa88338b905693f106b8",
+  "branch": "dev",
+  "status": "PASS",
+  "environment": {
+    "androidApi": 37,
+    "runtimeRole": "taxido_app",
+    "flyway": "V1-V25",
+    "postgres": "17.11",
+    "matrixPricing": "local stubs",
+    "release": "unsigned; test fixture excluded",
+    "gps": "emulator input through production Android LocationManager"
+  },
+  "android": {
+    "i22Recovery": {
+      "status": "PASS",
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "tests": 1
+    },
+    "additionalTouchAndBackUi": {
+      "status": "PASS",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "tests": 5
+    },
+    "additionalUiPrivacyLogScan": "PASS",
+    "i22Prepare": {
+      "status": "PASS",
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "tests": 7
+    },
+    "i22ProcessDeath": {
+      "ciphertextPreserved": true,
+      "pendingCompleteProcessDeath": "PASS",
+      "bootstrapMutationReplay": false,
+      "permissionRevoke": "PASS"
+    },
+    "privacyLogScan": {
+      "credentialsCustomerAndGpsFreeLogcat": "PASS"
+    },
+    "lint": {
+      "existingWarnings": [
+        "dependency update",
+        "launcher icon"
+      ],
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 2
+    },
+    "releaseManifest": {
+      "cleartext": false,
+      "backup": false,
+      "backgroundLocationPermission": false,
+      "fixtureMarkersAbsent": true,
+      "foregroundService": false
+    },
+    "wrapper": {
+      "source": "https://services.gradle.org/distributions/",
+      "distributionSha256": "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14",
+      "version": "9.6.1",
+      "status": "PASS",
+      "wrapperSha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7"
+    },
+    "jvm": {
+      "status": "PASS",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "tests": 92
+    },
+    "i21ProcessDeath": {
+      "pendingProcessDeath": "PASS",
+      "bootstrapMutationReplay": false
+    },
+    "assembleRelease": "PASS",
+    "assembleDebug": "PASS",
+    "i21Regression": {
+      "errors": 0,
+      "failures": 0,
+      "status": "PASS",
+      "skipped": 0,
+      "tests": 14
+    }
+  },
+  "backend": {
+    "verify": {
+      "status": "PASS",
+      "command": "sh mvnw -B -ntp verify",
+      "tests": 1896,
+      "failures": 0,
+      "totalTime": "16:41 min",
+      "skipped": 0,
+      "errors": 0
+    },
+    "focusedRealMobileHttp": {
+      "status": "PASS",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "tests": 1
+    },
+    "previousFullAttempt": {
+      "cause": "Windows JDBC connection BindException: Address already in use; rerun full verify alone without code changes",
+      "errors": 1,
+      "test": "DriverOnboardingIntegrationTest.assignmentApiPreservesBothUniqueConstraintsAndHistoricalAudit",
+      "skipped": 0,
+      "status": "ERROR",
+      "failures": 0,
+      "tests": 1896
+    }
+  },
+  "web": {
+    "browser": {
+      "status": "PASS",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "tests": 314
+    },
+    "typecheck": "PASS",
+    "build": "PASS",
+    "unit": {
+      "status": "PASS",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "tests": 560
+    },
+    "lint": "PASS"
+  },
+  "realAndroidSpring": {
+    "realStartResponseLossAfterCommit": "PASS",
+    "suspendedReadWithoutContactOrLifecycle": "PASS",
+    "oldContactResponseReleasedAfterReplacement": "PASS",
+    "contactOwnershipHttp": "PASS",
+    "androidPlatformGpsAndRealUpload": "PASS",
+    "customerAutomaticOfferAndroidFullLifecycleHistory": "PASS",
+    "adminAbortRevokesActiveContact": "PASS",
+    "newBLifecycleAndHistory": "PASS",
+    "realCompleteResponseLossAfterCommitAndActive404": "PASS",
+    "explicitCompleteAReplayPreservesActiveB": "PASS",
+    "androidContactRemovalAndCorrelation": "PASS",
+    "actualAccountSwitch": "PASS"
+  },
+  "requiredAnswers": {
+    "originalCompleteReplayPreservesNewBooking": true,
+    "completeLossAfterRealCommit": true,
+    "fullCustomerAutomaticOfferAndroidLifecycleHistory": true,
+    "contactRemovalInRealAndroidSpringFlow": true,
+    "pendingSurvivesActualProcessDeathWithoutAutomaticPost": true
+  },
+  "developmentAttempts": [
+    "JVM assertion exposed synchronous contact invalidation gap; fixed and verified",
+    "Additional Espresso Back diagnostics hit transient dialog root focus; direct Compose Back key event and touch doubleClick suite passed",
+    "First I21 suite after RESUME hook timed out awaiting DECLINE uncertainty; gateway recorded zero offer POSTs; retried the complete unmodified suite on a fresh fixture",
+    "The same I21 DECLINE pre-POST timeout repeated on the fresh fixture; diagnosis continued without relaxing assertions",
+    "Further I21 diagnostic runs identified NETWORK during the mandatory offer GET preflight; not expiry, lifecycle replacement, or lost POST response. Animation and read-join experiments did not resolve it and were removed. One session-pinned GET-only NETWORK retry resolved the full unmodified I21 suite; all mutation methods remain one-shot.",
+    "Final I22 Full passed again after the GET-only retry fix, with original emulator animations and zero FAIL/ERROR/SKIP. Final debug/release DEX scans exclude all fixture and temporary diagnostic markers."
+  ],
+  "cleanup": {
+    "ownEmulatorStopped": true,
+    "historicalEvidenceUnchanged": true,
+    "fixtureShutdown": "PASS",
+    "adbReverseRemoved": true,
+    "privateAppData": "pm clear succeeded for debug app and instrumentation package after the final Full gate",
+    "fixtureManifestsRemoved": true
+  },
+  "unverified": [
+    "physical GPS",
+    "hardware-backed Keystore attestation",
+    "OEM lifecycle",
+    "production TLS and provider configuration",
+    "signed release distribution"
+  ],
+  "outOfScope": [
+    "background GPS",
+    "foreground service",
+    "push delivery",
+    "navigation",
+    "Android customer UI"
+  ],
+  "git": {
+    "githubActionsStarted": false,
+    "pullRequest": false,
+    "newBranch": false,
+    "newWorktree": false
+  }
+}

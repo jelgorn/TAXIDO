@@ -1,0 +1,25 @@
+{
+  "status": "VISUAL_REFERENCE_REVIEWED",
+  "userApproval": "VISUAL_APPROVAL_PENDING",
+  "actualReferencesOpened": [
+    "03N-offer-preview.png",
+    "04B2-C2-driver-offer-dark.png",
+    "04C-driver-mobile.png"
+  ],
+  "rendersInspected": [
+    "768x1600 light100 list",
+    "768x1600 dark100 list",
+    "768x1600 dark100 detail and bottom actions",
+    "768x1600 dark100 accept confirmation",
+    "768x1600 dark100 decline confirmation",
+    "768x1600 dark100 accepted receipt",
+    "1600x768 dark200 scrolled detail action"
+  ],
+  "differences": [
+    "Text-only approximate 0.01 degree areas; no illustrative map or fake address, distance, ETA or reward",
+    "Fixed bottom action area at ordinary portrait height; full-scroll large-text/short-viewport fallback",
+    "Full reference UUID is secondary in detail/confirmation/receipt; none in list card",
+    "Long content requires scrolling in large text/landscape; no claim that every route point and action fits one capture"
+  ],
+  "physicalAccessibility": "NOT_RUN"
+}

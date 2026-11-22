@@ -25,6 +25,7 @@ import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.vehicles.repository.VehicleAuditRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,7 +70,7 @@ class DriverOnboardingIntegrationTest {
     private static final String DRIVERS="/api/v1/admin/drivers";
     private static final String VEHICLES="/api/v1/admin/vehicles";
     @Container
-    static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_onboarding_local").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -78,8 +79,9 @@ class DriverOnboardingIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),
                     "/opt/taxido/bootstrap.sql");
     private static Flyway flyway;
+    private static LoopbackTestDatabase bootstrapDatabase;
     @DynamicPropertySource
-    static void configure(DynamicPropertyRegistry registry) {
+    static void configure(DynamicPropertyRegistry registry) throws java.io.IOException {
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.createStatement()) {
             statement.execute("CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION_PASSWORD+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
         } catch(java.sql.SQLException failure){throw new IllegalStateException("Test provisioning principal setup failed",failure);}
@@ -88,9 +90,13 @@ class DriverOnboardingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("6").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(14);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(35);
+        bootstrapDatabase=new LoopbackTestDatabase(POSTGRES.getHost(),POSTGRES.getMappedPort(5432));
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password",()->APP_PASSWORD);
+    }
+    @AfterAll static void closeBootstrapDatabase() throws java.io.IOException {
+        if(bootstrapDatabase!=null) bootstrapDatabase.close();
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -105,6 +111,8 @@ class DriverOnboardingIntegrationTest {
     private Actor admin;
     private Actor customer;
     private final Map<String,String> jar=new LinkedHashMap<>();
+    private static final String PRESENCE="/api/v1/drivers/me/presence";
+    @Autowired private eu.taxido.backend.drivers.application.DriverService drivers;
 
     @BeforeEach void fixture() {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
@@ -114,6 +122,180 @@ class DriverOnboardingIntegrationTest {
         jar.clear();
         admin=seed("admin@example.test","ADMIN");
         customer=seed("candidate@example.test","CUSTOMER");
+    }
+
+    @Test void presenceChangesAreOwnedIdempotentAndAuditedWithoutRequiringVehicle() throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null);
+        var offline=get("/api/v1/drivers/me",customer);
+        assertThat(presence(false).body()).isEqualTo(offline.body());
+        var online=presence(true); assertThat(online.statusCode()).isEqualTo(200);
+        assertThat(tree(online).get("online").asBoolean()).isTrue();
+        assertThat(online.headers().firstValue("cache-control")).contains("no-store");
+        assertThat(presence(true).body()).isEqualTo(online.body());
+        var off=presence(false); assertThat(off.statusCode()).isEqualTo(200);
+        assertThat(tree(off).get("online").asBoolean()).isFalse();
+        assertThat(presence(false).body()).isEqualTo(off.body());
+        assertThat(runtime.queryForList("SELECT actor_account_id FROM taxido.driver_administration_audit WHERE operation='ONLINE_CHANGED'",UUID.class))
+                .containsExactly(customer.id(),customer.id());
+        assertThat(runtime.queryForList("SELECT actor_account_id FROM taxido.driver_administration_audit WHERE operation<>'ONLINE_CHANGED'",UUID.class))
+                .containsExactly(admin.id(),admin.id());
+        assertThat(count("driver_vehicle_assignment")).isZero();
+        assertThat(drivers.eligibility(UUID.fromString(id)).eligible()).isFalse();
+    }
+    @ParameterizedTest @ValueSource(strings={"pending","reject","suspend"})
+    void presenceOnlineRequiresApprovalEvenForRepeatedRequests(String action) throws Exception {
+        var id=onboard(customer);
+        if(!action.equals("pending")) post(DRIVERS+"/"+id+"/"+action,Map.of("reason","Isolated test"));
+        int before=count("driver_administration_audit");
+        var response=presence(true); assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(tree(response).get("code").asString()).isEqualTo("DRIVER_NOT_APPROVED");
+        assertThat(presence(false).statusCode()).isEqualTo(200);
+        assertThat(count("driver_administration_audit")).isEqualTo(before);
+    }
+    @Test void presenceRequiresDriverRoleAndOwnProfileAndCannotTargetOtherDriver() throws Exception {
+        for(Actor actor:List.of(customer,admin)) {
+            assertThat(request("PATCH",PRESENCE,Map.of("online",true),actor.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);
+        }
+        var orphan=seed("orphan@example.test","DRIVER");
+        var missing=request("PATCH",PRESENCE,Map.of("online",true),orphan.token(),null,new LinkedHashMap<>());
+        assertThat(missing.statusCode()).isEqualTo(404); assertThat(tree(missing).get("code").asString()).isEqualTo("DRIVER_NOT_FOUND");
+        var own=onboard(customer); post(DRIVERS+"/"+own+"/approve",null);
+        var other=seed("other@example.test","DRIVER"); var foreign=onboard(other); post(DRIVERS+"/"+foreign+"/approve",null);
+        assertThat(presence(true).statusCode()).isEqualTo(200);
+        assertThat(tree(get(DRIVERS+"/"+foreign,admin)).get("online").asBoolean()).isFalse();
+        for(String field:List.of("driverId","accountId","approvalStatus")) {
+            assertThat(request("PATCH",PRESENCE,Map.of("online",true,field,foreign),customer.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(400);
+        }
+        assertThat(request("PATCH","/api/v1/drivers/"+foreign+"/presence",Map.of("online",true),customer.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);
+    }
+    @ParameterizedTest @ValueSource(strings={"{}","null","[]","true","{","{\"online\":null}","{\"online\":\"true\"}","{\"online\":1}","{\"online\":[]}","{\"online\":{}}"})
+    void presenceRejectsNonBooleanOrMalformedRequests(String json) throws Exception {
+        onboard(customer);
+        try(var client=HttpClient.newHttpClient()) {
+            var response=client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+PRESENCE))
+                    .header("Authorization","Bearer "+customer.token()).header("Content-Type","application/json")
+                    .method("PATCH",HttpRequest.BodyPublishers.ofString(json)).build(),HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(json).isEqualTo(400);
+            assertThat(tree(response).get("code").asString()).isEqualTo("INVALID_REQUEST");
+        }
+        assertThat(count("driver_administration_audit")).isEqualTo(1);
+    }
+    @Test void presenceRejectsAllExtraBusinessFields() throws Exception {
+        onboard(customer);
+        for(String field:List.of("location","latitude","longitude","speed","heading","rideId","vehicleId","force","skipEligibility")) {
+            assertThat(request("PATCH",PRESENCE,Map.of("online",true,field,true),customer.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(400);
+        }
+        assertThat(count("driver_administration_audit")).isEqualTo(1);
+    }
+    @ParameterizedTest @ValueSource(strings={"account","role","revoked","expired"})
+    void presenceRejectsInvalidatedIdentity(String cause) throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null);
+        switch(cause) {
+            case "account" -> migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",customer.id());
+            case "role" -> migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=? AND role='DRIVER'",customer.id());
+            case "revoked" -> migration.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?",customer.id());
+            case "expired" -> migration.update("UPDATE taxido.identity_session SET expires_at=created_at+interval '1 microsecond' WHERE account_id=?",customer.id());
+            default -> throw new AssertionError(cause);
+        }
+        assertThat(presence(true).statusCode()).isEqualTo(cause.equals("role")?403:401);
+        assertThat(count("driver_administration_audit")).isEqualTo(2);
+    }
+    @Test void presenceCookieRequiresValidCsrfAndBearerUsesExistingTransportRules() throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null); csrf();
+        assertThat(request("POST","/api/v1/web/auth/login",Map.of("email",customer.email(),"password",PASSWORD),null,jar.get(policy.csrfCookieName()),jar).statusCode()).isEqualTo(204); csrf();
+        for(String csrf:List.of("","invalid")) {
+            var denied=request("PATCH",PRESENCE,Map.of("online",true),null,csrf.isEmpty()?null:csrf,jar);
+            assertThat(denied.statusCode()).isEqualTo(403); assertThat(tree(denied).get("code").asString()).isEqualTo("CSRF_INVALID");
+        }
+        assertThat(request("PATCH",PRESENCE,Map.of("online",true),null,jar.get(policy.csrfCookieName()),jar).statusCode()).isEqualTo(200);
+        assertThat(presence(false).statusCode()).isEqualTo(200);
+        assertThat(request("PATCH",PRESENCE,Map.of("online",true),"invalid",null,new LinkedHashMap<>()).statusCode()).isEqualTo(401);
+        assertThat(request("GET","/api/v1/drivers/me",null,null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(401);
+        assertThat(request("PATCH",PRESENCE,Map.of("online",true),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);
+    }
+    @Test void concurrentIdenticalPresenceRequestsProduceOneAuditAndSameTimestamp() throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null);
+        var results=race(()->presence(true),()->presence(true));
+        assertThat(results).allSatisfy(r->assertThat(r.statusCode()).isEqualTo(200));
+        assertThat(results.get(0).body()).isEqualTo(results.get(1).body());
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.driver_administration_audit WHERE operation='ONLINE_CHANGED'",Integer.class)).isEqualTo(1);
+    }
+    @Test void presenceAuditFailureRollsBackMutationAndLockConflictIsSanitized() throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null);
+        var before=get("/api/v1/drivers/me",customer).body();
+        doThrow(new DataAccessResourceFailureException("sensitive SQL")).when(driverAudit)
+                .append(any(),any(),any(),any(),any(),anyBoolean(),any(),any(),any(),any(),any());
+        var failed=presence(true); assertThat(failed.statusCode()).isEqualTo(503);
+        assertThat(tree(failed).get("code").asString()).isEqualTo("DRIVERS_UNAVAILABLE"); assertThat(failed.body()).doesNotContain("sensitive","SQL",customer.token());
+        assertThat(get("/api/v1/drivers/me",customer).body()).isEqualTo(before);
+        assertThat(count("driver_administration_audit")).isEqualTo(2);
+        doThrow(new org.springframework.dao.CannotAcquireLockException("internal lock state")).when(driverRepository).lockById(any());
+        var conflict=presence(true); assertThat(conflict.statusCode()).isEqualTo(409);
+        assertThat(tree(conflict).get("code").asString()).isEqualTo("ADMINISTRATION_CONFLICT"); assertThat(conflict.body()).doesNotContain("internal lock");
+    }
+    private HttpResponse<String> presence(boolean online) throws Exception {
+        return request("PATCH",PRESENCE,Map.of("online",online),customer.token(),null,new LinkedHashMap<>());
+    }
+    @ParameterizedTest @ValueSource(strings={"account","role","session","expired"})
+    void presenceRevalidatesStaleIdentityAfterRealAccountLockWait(String change) throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null);
+        try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD);
+                var pool=Executors.newSingleThreadExecutor()) {
+            connection.setAutoCommit(false);
+            int pid;
+            try(var statement=connection.createStatement();var result=statement.executeQuery("SELECT pg_backend_pid()")) {result.next();pid=result.getInt(1);}
+            try(var statement=connection.prepareStatement("SELECT id FROM taxido.identity_account WHERE id=? FOR NO KEY UPDATE")) {
+                statement.setObject(1,customer.id()); statement.executeQuery().close();
+            }
+            String sql=switch(change) {
+                case "account" -> "UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?";
+                case "role" -> "DELETE FROM taxido.identity_account_role WHERE account_id=? AND role='DRIVER'";
+                case "session" -> "UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?";
+                case "expired" -> "UPDATE taxido.identity_session SET expires_at=created_at+interval '1 microsecond' WHERE account_id=?";
+                default -> throw new AssertionError(change);
+            };
+            try(var statement=connection.prepareStatement(sql)) {statement.setObject(1,customer.id());statement.executeUpdate();}
+            var pending=pool.submit(()->presence(true));
+            try {awaitPresenceBlockedBy(pid);}finally {connection.commit();}
+            assertThat(pending.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(403);
+        }
+        assertThat(count("driver_administration_audit")).isEqualTo(2);
+        assertThat(tree(get(DRIVERS+"/"+id,admin)).get("online").asBoolean()).isFalse();
+    }
+    @ParameterizedTest @ValueSource(strings={"ONLINE_CHANGED","SUSPEND"})
+    void presenceAndAdministrativeSuspensionSerializeInBothCommitOrders(String first) throws Exception {
+        var id=onboard(customer); post(DRIVERS+"/"+id+"/approve",null);
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1); var pid=new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(i->{
+            i.callRealMethod();
+            if(first.equals(i.getArgument(1))) {
+                pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class)); entered.countDown();
+                assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();
+            }
+            return null;
+        }).when(driverAudit).append(any(),any(),any(),any(),any(),anyBoolean(),any(),any(),any(),any(),any());
+        Callable<HttpResponse<String>> online=()->presence(true),suspend=()->post(DRIVERS+"/"+id+"/suspend",Map.of("reason","Isolated race"));
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var one=pool.submit(first.equals("ONLINE_CHANGED")?online:suspend);
+            assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+            var two=pool.submit(first.equals("ONLINE_CHANGED")?suspend:online);
+            try {awaitPresenceBlockedBy(pid.get());}finally {release.countDown();}
+            assertThat(one.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+            assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(first.equals("ONLINE_CHANGED")?200:409);
+        }finally {release.countDown();}
+        var result=tree(get(DRIVERS+"/"+id,admin));
+        assertThat(result.get("online").asBoolean()).isFalse(); assertThat(result.get("approvalStatus").asString()).isEqualTo("SUSPENDED");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.driver_administration_audit WHERE operation='ONLINE_CHANGED'",Integer.class))
+                .isEqualTo(first.equals("ONLINE_CHANGED")?1:0);
+    }
+    private void awaitPresenceBlockedBy(int pid) {
+        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(8); boolean blocked=false;
+        while(System.nanoTime()<until) {
+            blocked=Boolean.TRUE.equals(migration.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))",Boolean.class,pid));
+            if(blocked) break;
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+        assertThat(blocked).as("presence/admin request reached a real PostgreSQL lock wait").isTrue();
     }
 
     @Test void adminCreatesPendingOfflineProfileAndGrantsOnlyDriverRoleAtomically() throws Exception {
@@ -370,7 +552,8 @@ class DriverOnboardingIntegrationTest {
         migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=?",admin.id());
         assertThat(request("POST",VEHICLES,vehicleBody("KE456CD"),null,jar.get(policy.csrfCookieName()),jar).statusCode()).isEqualTo(403);
         migration.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",admin.id());
-        migration.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?",admin.id());
+        // The HTTP-created session uses the application clock; keep this revocation independent of DB clock skew.
+        migration.update("UPDATE taxido.identity_session SET revoked_at=created_at WHERE account_id=?",admin.id());
         assertThat(request("POST",VEHICLES,vehicleBody("KE456CD"),null,jar.get(policy.csrfCookieName()),jar).statusCode()).isEqualTo(401);
     }
 
@@ -388,7 +571,7 @@ class DriverOnboardingIntegrationTest {
         onboard(customer); createVehicle("BA123AB");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         for(String table:List.of("identity_role_grant_audit","driver_administration_audit","vehicle_administration_audit")) {
             assertThat(count(table)).isEqualTo(1);
             for(String sql:List.of("UPDATE taxido."+table+" SET id=id","DELETE FROM taxido."+table,
@@ -470,7 +653,7 @@ class DriverOnboardingIntegrationTest {
     private void removeInitialAdmin() { migration.update("DELETE FROM taxido.identity_account_role WHERE role='ADMIN'"); }
     private Map<String,String> bootstrapEnvironment(Actor account) {
         return new HashMap<>(Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin",
-                "TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",POSTGRES.getMappedPort(5432).toString(),
+                "TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(bootstrapDatabase.port()),
                 "TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_test_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION_PASSWORD,"TAXIDO_LOCAL_ADMIN_EMAIL",account.email()));
     }
     private String bootstrapOutcome(Actor account) throws Exception {

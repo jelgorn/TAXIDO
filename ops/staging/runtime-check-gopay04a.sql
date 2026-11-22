@@ -1,0 +1,36 @@
+-- V40 runtime proof on the preserved Scenario A database.
+BEGIN READ ONLY;
+SELECT 'GOPAY04A_DB_PASS'
+WHERE current_user='taxido_app' AND session_user='taxido_app'
+AND current_database()='taxido_gopay_f6b9cea1_local'
+AND EXISTS (SELECT 1 FROM pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl)
+AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE pg_has_role(current_user,r.oid,'MEMBER')
+    AND (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls))
+AND NOT pg_has_role(current_user,'taxido_migration','MEMBER')
+AND NOT pg_has_role(current_user,'taxido_role_writer','MEMBER')
+AND NOT pg_has_role(current_user,'taxido_admin_provisioner','MEMBER')
+AND NOT has_database_privilege(current_database(),'CREATE,TEMP')
+AND NOT has_schema_privilege('public','CREATE')
+AND NOT has_schema_privilege('taxido','CREATE')
+AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='taxido' AND c.relkind IN ('r','p')
+    AND (c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+         OR has_table_privilege(c.oid,'TRUNCATE')
+         OR (has_table_privilege(c.oid,'DELETE') AND c.relname NOT IN (
+             'identity_session','identity_email_verification','identity_rate_limit',
+             'identity_refresh_family','identity_password_reset','identity_password_reset_notice',
+             'identity_external_identity','identity_oauth_transaction','driver_current_location','ride_current_location'))))
+AND NOT has_table_privilege('taxido.flyway_schema_history','SELECT')
+AND NOT has_table_privilege('taxido.gopay_observation','UPDATE')
+AND NOT has_table_privilege('taxido.identity_account_role','INSERT')
+AND NOT has_function_privilege('taxido.bootstrap_initial_admin(text)','EXECUTE')
+AND has_table_privilege('taxido.automatic_dispatch_state','SELECT')
+AND has_table_privilege('taxido.automatic_dispatch_quota','SELECT')
+AND has_table_privilege('taxido.automatic_dispatch_quota_slot','SELECT')
+AND has_table_privilege('taxido.mobile_device_registration','SELECT')
+AND has_table_privilege('taxido.push_event','SELECT')
+AND has_table_privilege('taxido.push_delivery','SELECT')
+AND has_column_privilege('taxido.push_delivery','status','UPDATE')
+AND NOT has_column_privilege('taxido.push_delivery','id','UPDATE')
+AND NOT has_column_privilege('taxido.dispatch_offer_audit','occurred_at','UPDATE');
+ROLLBACK;

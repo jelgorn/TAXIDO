@@ -1,0 +1,26 @@
+{
+  "status": "REVIEWED",
+  "approval": "VISUAL_APPROVAL_PENDING",
+  "reviewedFiles": [
+    "screenshots/drv02b-1600x768-dark-200-complete-actions.png",
+    "screenshots/drv02b-720x1600-dark-100-error.png",
+    "screenshots/drv02b-720x1600-dark-100-suspended.png",
+    "screenshots/drv02b-720x1600-light-100-loading.png",
+    "screenshots/drv02b-720x1600-light-100-pending.png",
+    "screenshots/drv02b-768x1600-dark-100-arrived.png",
+    "screenshots/drv02b-768x1600-dark-100-assigned.png",
+    "screenshots/drv02b-768x1600-dark-100-completed.png",
+    "screenshots/drv02b-768x1600-dark-100-in-progress.png",
+    "screenshots/drv02b-768x1600-dark-200-completion-a-active-b.png",
+    "screenshots/drv02b-768x1600-light-200-start.png"
+  ],
+  "observations": [
+    "C2/Lato phase/target hierarchy and portrait bottom CTA visually checked.",
+    "Fresh/stale/error/suspended/pending have readable status text and distinct semantic surfaces.",
+    "Exact A/B references remain separate; historical completion uses original identity and server times.",
+    "Actual Android font200 confirmation differs from host-only density; authoritative system-font images verified.",
+    "Landscape/font200 uses normal scrolling; top and action captures show different viewport positions, not truncated source text.",
+    "No real contact or GPS in screenshot fixtures.",
+    "Differences from prototype: no fabricated map, addresses, ETA, price, payout or automatic ONLINE transition."
+  ]
+}

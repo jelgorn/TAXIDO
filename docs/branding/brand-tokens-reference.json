@@ -1,0 +1,20 @@
+{
+  "brand": "TAXIDO",
+  "version": "3.0-corrected",
+  "source": "approved-reference-2026-10-25",
+  "colors": {
+    "petrol": "#15262D",
+    "coral": "#F97848",
+    "ivory": "#F7F6F2",
+    "sage": "#A7B0A7",
+    "white": "#FFFFFF"
+  },
+  "typography": {
+    "ui": "Inter",
+    "headings": "Inter Display",
+    "logo": "Outlined paths traced from approved reference"
+  },
+  "logo_master": "01_MASTER_LOGO/taxido-primary.svg",
+  "icon_canonical": "03_APP_ICONS/taxido-app-light.svg",
+  "geometry_policy": "All variants use precisely the same outlined paths. No manual stretching or type substitution."
+}

@@ -1,8 +1,43 @@
-# TAXIDO 1.0 – backend, etapy 1 až 3D.4
+> TAXIDO-GOPAY-03: New bookings are CARD-only; CASH is rejected by the application and V36. Durable GoPay v3 create/status/bind/capture/void/restricted refund and client recovery are implemented. Transport, worker and checkout defaults remain OFF pending real Sandbox verification and approved public HTTPS callbacks; the owner confirmed Sandbox v3/preauthorization/capture/void capability on 2026-11-14. Historical CASH/DEMO reads and exact receipt replay remain; earlier CASH/demo examples below describe old checkpoints. See the [current lifecycle/API](../docs/architecture/web-payment-intent-lifecycle.md), [Sandbox runner/runbook](../docs/operations/gopay-sandbox.md) and [verification](../docs/STATUS.md#gopay03). No production activation or new synthetic earnings/payouts.
+
+
+# TAXIDO 1.0 – backend
+
+Current committed architecture: [backend reference](../docs/architecture/backend.md), [V1–V41/PostGIS runbook](#postgis-only),
+[CARD-only lifecycle](../docs/architecture/web-payment-intent-lifecycle.md) and [revision-scoped verification](../docs/STATUS.md#cleanup-15).
+The numbered stage descriptions below are historical. They do not reactivate CASH, manual dispatch or ADMIN abort/recovery.
+The V40 GoPay A/B tools are bounded historical artifacts, not current V41 payment-runtime readiness.
 
 Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.1.2**.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
+I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
+Verzionované core migrácie končia V41; stav nasadenej DB treba overiť samostatne. Aktívne spustenie a upgrade opisuje [PostGIS runbook](#postgis-only).
+Manuálne dispatch a admin recovery kontrakty nižšie dokumentujú historické etapy.
+I15 pridáva [bezpečné fulfillment detaily](../docs/product/booking-fulfillment-details.md):
+`GET /api/v1/bookings/{bookingId}/assignment` pre vlastníka CUSTOMER a
+`GET /api/v1/drivers/me/active-booking/customer-contact` pre priradeného schváleného DRIVER.
+Len aktívne prijaté jazdy s ACTIVE rezerváciou a potvrdenými receipts; pôvodné vozidlo a immutable
+Booking kontakt, no-store/read-only snapshot, bez migrácie. Po complete/abort fulfillment prístup končí.
+I14 pridáva [bezpečný ADMIN offer command](../docs/product/admin-dispatch-offer-command.md):
+`POST /api/v1/admin/dispatch/offers` s iba bookingId/driverId, živou ADMIN authorization,
+revalidáciou pod lockmi, 201 create/200 pair replay a minimálnym receiptom bez customer PII.
+V23 pridáva skutočný ADMIN creation actor; SYSTEM/DRIVER história ostáva zachovaná.
+Create nerezervuje kapacitu; jediný DRIVER accept ju rezervuje a priradí jazdu. UI zostáva I16/I17.
+I13 pridáva [ADMIN dispatch read model](../docs/product/admin-dispatch-read-model.md):
+`GET /api/v1/admin/dispatch/queue` a `GET /api/v1/admin/dispatch/queue/{bookingId}/candidates`,
+minimálne DTO, keyset limit 1–50, živý ADMIN, no-store a read-only eligibility/capacity snapshot.
+Samotný I13 read model je bez migrácie, nových grantov alebo rezervácie; nadväzuje naň I14 command, web operátor je I16.
+I12 pridáva [Driver self-service presence API](../docs/product/driver-presence-api.md):
+`PATCH /api/v1/drivers/me/presence` s povinným JSON boolean `online`, vlastnou živou DRIVER
+session, cookie CSRF/Bearer pravidlami, auditom a no-op idempotenciou. OFFLINE zachováva
+prijatú jazdu aj rezervovanú kapacitu; online nevyžaduje vozidlo, Dispatch eligibility ho naďalej vyžaduje.
+ADMIN `setOnline` zostáva privilegovaný. Bez novej migrácie a bez driver UI (I17).
+I03 nahrádza verify token šesťmiestnym HMAC kódom, pridáva resend a reálne webové formuláre.
+Pred registráciou nastavte externý `TAXIDO_VERIFICATION_HMAC_SECRET` a lokálne SMTP delivery podľa
+[web-registration.md](../docs/product/web-registration.md); bez kľúča verejné registračné operácie vracajú bezpečné 503.
+Architektúra, V21 runtime grants, externé env premenné, Google Console a výsledky testov:
+[google-authentication.md](../docs/product/google-authentication.md). Bez konfigurácie Google ostáva vypnutý a heslový login funguje ďalej.
 Customers modul pridáva vlastný profil, kontaktné údaje a jazykovú preferenciu.
 Drivers/Vehicles pridávajú vodičské stavy, vozidlá a historické administratívne priradenia.
 Fleet pridáva organizácie, scoped manager oprávnenia a históriu prevádzkovej príslušnosti.
@@ -14,7 +49,10 @@ Dispatch pridáva adresné ponuky, driver polling/decline/reconciliation a atóm
 Driver/Vehicle, Booking ASSIGNED a auditmi. Etapa 3D.1 pridáva manuálny arrival/ARRIVED a čítanie
 vlastnej aktívnej objednávky. Etapa 3D.2 pridáva manuálny START/IN_PROGRESS so serverovým started_at.
 Dokončenie a atómový release implementuje 3D.3; 3D.4 pridáva globálny ADMIN recovery/ABORTED.
-Payments, refundy, poplatky a GPS zatiaľ neexistujú.
+V historickej etape 3D.4 platby ani GPS ešte neboli implementované. Dnes backend obsahuje
+CARD-only GoPay lifecycle s obmedzeným refundom a dispatch/ride GPS; aktivácia a overenie
+majú samostatné hranice v [platobnom kontrakte](../docs/architecture/web-payment-intent-lifecycle.md),
+[matici schopností](../docs/FEATURE_MATRIX.md) a [STATUS](../docs/STATUS.md).
 Legacy `../TAXIDO` sa nepoužíva pri builde ani za behu.
 
 Kontrolované syntetické demo od čistej DB: [návod a Windows launcher](../docs/demo/README.md).
@@ -44,16 +82,16 @@ Etapa 3D.2: [ride-start-implementation.md](../docs/migration/ride-start-implemen
 - Internet pri prvom stiahnutí Maven/závislostí a Docker image.
 
 Maven nemusí byť globálne nainštalovaný. Wrapper 3.3.4 stiahne Maven **3.9.12** z Maven Central.
-PostgreSQL image je **17.11-alpine**, rovnaký v Compose aj Testcontainers.
+Compose a Testcontainers používajú PostgreSQL **17.11** s **PostGIS 3.6.4**, pripnuté digestom.
 Lokálny e-mailový sink je **Mailpit 1.32.0**, bez SMTP forwarding/relay konfigurácie.
 Verzie Spring/Hibernate/Flyway/JDBC/JUnit/Testcontainers spravuje Boot parent; neprepisovať ich jednotlivo.
 Boot 4 používa `spring-boot-starter-webmvc` a `spring-boot-starter-flyway`;
 [oficiálna dokumentácia buildov a starterov](https://docs.spring.io/spring-boot/reference/using/build-systems.html).
 
-Všetky nasledujúce príkazy spúšťajte z:
+Všetky nasledujúce príkazy spúšťajte z backendu vlastného checkoutu; `<repo>` nahraďte jeho skutočnou cestou:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0\backend'
+Set-Location -LiteralPath '<repo>\backend'
 java -version
 .\mvnw.cmd --version
 docker version
@@ -225,7 +263,7 @@ Health vracia iba `{"status":"UP"}`. Neexistujúce doménové API aj interné ma
 vracajú anonymnému GET **401**, bez login redirectu. Management vystavuje len health.
 Form login, HTTP Basic a vstavaný Spring logout sú vypnuté, predvolený používateľ je vypnutý.
 Security filter nepoužíva HttpSession; vlastné serverové sessions sú v PostgreSQL.
-CSRF výnimku majú explicitné mobilné register/verify-email/login/logout/refresh a password-reset/request/confirm cesty
+CSRF výnimku majú explicitné mobilné register/verify-email/verification/resend/login/logout/refresh a password-reset/request/confirm cesty
 a požiadavky s úspešne overeným Bearer tokenom.
 Cookie transport má samostatný security chain bez týchto výnimiek. Samotná Authorization hlavička
 CSRF nevypína; kombinácia session cookie a Authorization sa odmieta pred vykonaním operácie.
@@ -235,7 +273,8 @@ CSRF nevypína; kombinácia session cookie a Authorization sa odmieta pred vykon
 | Endpoint | Prístup / výsledok |
 |---|---|
 | POST `/api/v1/auth/register` | Verejný JSON email/password; vždy rovnaké 202 pri prípustnej novej/duplicitnej registrácii |
-| POST `/api/v1/auth/verify-email` | Verejný JSON email/token; 204 alebo všeobecné 400 |
+| POST `/api/v1/auth/verify-email` | Verejný JSON email/code, code je string `[0-9]{6}`; 204 bez session alebo všeobecné 400 |
+| POST `/api/v1/auth/verification/resend` | Verejný JSON email; neutrálne 202, spoločný register/resend budget a cooldown |
 | POST `/api/v1/auth/login` | Verejný JSON email/password; 200 s access aj refresh credential alebo všeobecné 401 |
 | POST `/api/v1/auth/logout` | Platný Authorization Bearer alebo samostatný JSON refreshToken; 204, revokuje príslušnú family |
 | GET `/api/v1/auth/me` | Platný Authorization Bearer; vlastné accountId/email/roles |
@@ -257,12 +296,12 @@ Invoke-RestMethod -Method Post -Uri "$taxidoBase/api/v1/auth/register" -ContentT
 ```
 
 Otvorte [lokálny Mailpit](http://127.0.0.1:18025). Scheduler si prevezme trvalý delivery job z DB
-a odošle overovací token do tohto sinku. Nepoužíva sa produkčné SMTP ani externé doručenie.
-Token skopírujte z textu správy; registrácia ho nikdy nevracia v API odpovedi ani v logu:
+a odošle šesťmiestny kód do tohto sinku, ak je nakonfigurovaný HMAC key a zapnuté delivery. Nepoužíva sa produkčné SMTP ani externé doručenie.
+Kód skopírujte z textu správy; registrácia ho nikdy nevracia v API odpovedi ani v logu:
 
 ```powershell
-$taxidoVerificationToken = Read-Host 'Overovací token z Mailpit'
-$taxidoVerification = @{ email = $taxidoEmail; token = $taxidoVerificationToken } | ConvertTo-Json
+$taxidoVerificationCode = Read-Host 'Šesťmiestny kód z Mailpit' -MaskInput
+$taxidoVerification = @{ email = $taxidoEmail; code = $taxidoVerificationCode } | ConvertTo-Json
 $taxidoVerified = Invoke-WebRequest -Method Post -Uri "$taxidoBase/api/v1/auth/verify-email" -ContentType 'application/json' -Body $taxidoVerification
 $taxidoVerified.StatusCode # 204
 $taxidoSession = Invoke-RestMethod -Method Post -Uri "$taxidoBase/api/v1/auth/login" -ContentType 'application/json' -Body $taxidoRegistration
@@ -270,7 +309,7 @@ $taxidoHeaders = @{ Authorization = "Bearer $($taxidoSession.accessToken)" }
 Invoke-RestMethod -Uri "$taxidoBase/api/v1/auth/me" -Headers $taxidoHeaders
 $taxidoLogout = Invoke-WebRequest -Method Post -Uri "$taxidoBase/api/v1/auth/logout" -Headers $taxidoHeaders
 $taxidoLogout.StatusCode # 204; ďalšie použitie tejto session vráti 401
-Remove-Variable taxidoSession, taxidoHeaders, taxidoVerificationToken, taxidoVerification, taxidoRegistration, taxidoAccountPassword
+Remove-Variable taxidoSession, taxidoHeaders, taxidoVerificationCode, taxidoVerification, taxidoRegistration, taxidoAccountPassword
 ```
 
 Neoverený alebo deaktivovaný účet sa neprihlási. Sessions sú náhodné 256-bitové opaque tokeny,
@@ -279,11 +318,11 @@ Platnosť access session sa neposúva; obnovu rieši samostatný refresh credent
 Logout zneplatní konkrétnu family, deaktivácia účtu zneplatní použitie všetkých jeho sessions.
 Roly a stav účtu sa kontrolujú pri každej požiadavke, neprijímajú sa od klienta.
 
-Overovací token má najviac 15 minút, jedno použitie a najviac 5 nesprávnych pokusov.
-Opakovanie registrácie pending účtu nikdy nezmení jeho heslo; môže po 60 sekundách požiadať o nový mail,
-bez resetovania pokusov/expirácie. Najviac 3 doručenia na challenge vrátane SMTP retry; nové doručenie
-rotuje token, platí najnovšia správa. Registrácia má 3 pokusy/e-mail/hodinu a 20/IP/15 minút;
-login 5/e-mail a 30/IP/15 minút; verify 10/e-mail a 60/IP/15 minút. Počítajú sa aj úspešné pokusy.
+Overovací kód má presne 10 minút od serverového vydania, jedno použitie a najviac 5 chybných pokusov v hodinovom okne.
+Register/resend nikdy nemení heslo pending účtu a nevynuluje failed/send pokusy v tomto okne. Cooldown je 60 s;
+najviac 3 SMTP pokusy vrátane retry za okno. Nový claim rotuje kód, ACK nepredlžuje TTL a starý ACK nezruší novú queue.
+Register aj resend zdieľajú 3 požiadavky/e-mail/hodinu a 20/IP/15 minút. Verify má 5/e-mail/hodinu a 60/IP/15 minút;
+login zostáva 5/e-mail a 30/IP/15 minút. Počítajú sa aj úspešné pokusy. Staré email/token DTO už nie je podporované.
 Limity sú v PostgreSQL a nezmiznú reštartom. 429 obsahuje konzervatívne `Retry-After: 3600`.
 Klientske X-Forwarded-For sa ignoruje; trusted proxy a produkčné limity ešte vyžadujú návrh a meranie.
 
@@ -794,10 +833,11 @@ Outside km sadzba sa aplikuje na celú trasu pri odlišných serverom overených
 Tarifná priorita: schválená platná regionálna verzia pre presnú kategóriu, potom explicitný globálny default
 rovnakej kategórie. Žiadny fallback na inú kategóriu, cudzí driver/fleet cenník alebo vymyslenú sadzbu.
 
-**Nie je vytvorená žiadna pilotná/produkčná tarifa a reálny OSRM endpoint nie je aktivovaný.** HTTP adaptér
-je implementovaný v 3A.1, ale pri bežnom štarte je vypnutý: 503 ROUTING_UNAVAILABLE bez falošnej ceny.
-Testy používajú izolované tarify, deterministický routing alebo lokálny OSRM HTTP mock.
-Pred reálnym používaním treba schváliť sadzby/pokrytie a nakonfigurovať vlastnú dôveryhodnú OSRM inštanciu.
+**Nie je vytvorená žiadna pilotná/produkčná tarifa a reálny Google Routes endpoint nie je aktivovaný.**
+I06 pridáva Google Routes + webové quotes; default `TAXIDO_ROUTING_PROVIDER=DISABLED` vracia
+503 ROUTING_UNAVAILABLE bez falošnej ceny. Google ani explicitný OSRM nemajú automatický fallback.
+Testy používajú izolované tarify a lokálne HTTP stuby. Pred reálnym používaním treba schváliť
+sadzby/pokrytie a nakonfigurovať samostatný obmedzený serverový Google Routes key.
 
 | Endpoint | Kontrakt |
 |---|---|
@@ -846,7 +886,41 @@ Booking úzke QuoteService.lockForBookingCreation rozhranie, v rovnakej transakc
 a vynucuje FK + UNIQUE booking.quote_id. Quote nemá used príznak ani UPDATE oprávnenie.
 Rozdiely web/API legacy a staticky odvodené regresie sú v [Pricing reporte](../docs/migration/pricing-implementation.md).
 
-## OSRM a príprava pilotných taríf (etapa 3A.1)
+## Google Routes a explicitný výber routingu (I06)
+
+Aktuálny postup, validácia odpovede, bezpečnostné/EHP hranice, web a testy:
+[google-routes-pricing.md](../docs/product/google-routes-pricing.md).
+
+`TAXIDO_ROUTING_PROVIDER` povoľuje iba **DISABLED** (default), **GOOGLE** alebo **OSRM**.
+V bežnej konfigurácii vzniká jediný RoutingProvider. OSRM je iba explicitný kompatibilný režim;
+chyba Google nikdy neaktivuje OSRM, Haversine ani syntetickú cenu. PriceCalculator, schválené
+tarifné verzie, krátka quote transakcia a historické immutable snapshoty zostávajú zachované.
+
+Ak Docker Desktop na Windows zlyhá pri repackage `.jar.original` na bind mounte, použite
+[zdokumentovaný verify s dočasným Linux target volume](../docs/product/google-routes-pricing.md).
+Rovnaký checkout a všetky testy zostávajú; výstupný adresár sa izoluje bez zmeny POM alebo skip flagov.
+
+| Premenná | Default / pravidlo |
+|---|---|
+| TAXIDO_GOOGLE_ROUTES_API_KEY | Prázdny; povinný pri GOOGLE. Samostatný serverový key s Routes API a IP/egress restrictions; nikdy nie browser/OAuth key |
+| TAXIDO_GOOGLE_ROUTES_ENDPOINT | `https://routes.googleapis.com/directions/v2:computeRoutes`; produkčne povolená iba táto presná HTTPS URL |
+| TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE | Schválený serverový PilotCoverage JSON; prázdna template neumožní aktiváciu |
+| TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST | false; true iba s explicitným `test` alebo `routes-stub` Spring profilom a presným loopback stub endpointom |
+| TAXIDO_GOOGLE_ROUTES_CONNECT_TIMEOUT | PT1S; 50 ms–5 s |
+| TAXIDO_GOOGLE_ROUTES_RESPONSE_TIMEOUT | PT3S; aspoň connect timeout, najviac 10 s, celé telo |
+| TAXIDO_GOOGLE_ROUTES_RETRIES | 1; rozsah 0–1, iba transport/timeout alebo 502/503/504, 50 ms pauza; nikdy 429/4xx/invalid response |
+| TAXIDO_GOOGLE_ROUTES_MAX_RESPONSE_BYTES | 262144; rozsah 1024–1048576, kontrolovaný aj pri streamovaní |
+| TAXIDO_GOOGLE_ROUTES_MAX_CONCURRENT | 4; rozsah 1–16, bez čakacej fronty |
+| TAXIDO_GOOGLE_ROUTES_REQUESTS_PER_MINUTE | 60; rozsah 1–600 pokusov vrátane retry, jeden proces |
+| TAXIDO_GOOGLE_ROUTES_MAX_SNAP_METERS | 100; rozsah 1–1000, navyše existujúca 2 m tolerancia numerickej snap kontroly |
+
+V Google Cloud povoľte **Routes API**, billing a serverový key obmedzený na toto API a schválené
+verejné egress IP servera. Nastavte kvóty/budget alerts; alert nie je tvrdý výdavkový limit.
+Skutočný key ani coverage/tarify necommitujte a nepridávajte ich do `web/public/map-config.json`.
+Redirect/proxy fallback a vypnutie TLS overenia nie sú povolené. Stub režim povoľuje iba
+`http://127.0.0.1:<port>/directions/v2:computeRoutes`, bez query/userinfo/fragment.
+
+## OSRM a príprava pilotných taríf (kompatibilita etapy 3A.1)
 
 OsrmRoutingProvider používa skutočný HTTP klient, pevný profil driving, lon/lat poradie, cestné metre
 a sekundy bez prevodu na zaokrúhlené minúty. Zachová všetky stops v poradí. Overuje code/routes/legs,
@@ -855,7 +929,7 @@ nepoužíva; verejný demo server ani DNS hostname nie sú povolené. Bez geomet
 
 | Premenná | Default / pravidlo |
 |---|---|
-| TAXIDO_OSRM_ENABLED | false; explicitné zapnutie |
+| TAXIDO_OSRM_ENABLED | Historické nastavenie zachované pre kompatibilitu; samo už routing nezapína. Použite `TAXIDO_ROUTING_PROVIDER=OSRM` |
 | TAXIDO_OSRM_BASE_URL | Prázdna; origin `http[s]://<schválená interná IPv4>:<port>`, bez path/query/userinfo/fragment |
 | TAXIDO_OSRM_ALLOWED_ADDRESSES | Prázdny allowlist IPv4, oddelený čiarkami; musí obsahovať endpoint IP |
 | TAXIDO_OSRM_ALLOW_LOOPBACK | false; true iba pre explicitný lokálny mock/dev OSRM na 127.0.0.1 |
@@ -882,6 +956,10 @@ Hraničný/neznámy bod sa odmietne ako 422 ROUTING_OUTSIDE_COVERAGE. Nejde o ú
 Konzervatívne pokrytie treba pripraviť a nezávisle overiť; žiadne pilotné oblasti sa nevymýšľajú.
 
 Pilotné sadzby zadáva overený ADMIN cez Bearer alebo cookie + CSRF:
+
+PRICING-01 dodáva [konfigurovateľné interné demo sadzby a offline DRAFT postup](../docs/architecture/pilot-pricing.md).
+Žiadny startup/Flyway seed ani automatická aktivácia nevzniká. Schválený regionálny kód a coverage
+Bratislavy zatiaľ chýbajú; testovacie bunky ich nenahrádzajú. Produkčné anonymné pricing zostáva vypnuté.
 
 | Endpoint | Výsledok |
 |---|---|
@@ -967,6 +1045,8 @@ SEARCHING → ASSIGNED vykonáva autorizovaný acceptance flow 3C.2; zákazníck
 [Booking State Machine](../docs/migration/booking-state-machine.md).
 
 ## Dispatch Offers (etapa 3C.1)
+
+Pôvodný kontrakt 3C.1. Aktuálnu tvorbu ponúk a lehoty vlastní [PostGIS runbook](#postgis-only).
 
 Ponuky vytvára iba interná DispatchService.offer(bookingId,driverId) z dôveryhodného kandidáta.
 Nevzniká matching, automatický fan-out ani verejné CUSTOMER určenie vodiča. Pred tvorbou zamyká
@@ -1357,6 +1437,8 @@ Log: `target/ride-completion-verify.log`; dôkazy: `target/ride-completion-verif
 
 ## Administrative Ride Recovery (3D.4)
 
+Pôvodný kontrakt 3D.4. Od V35 sú oba HTTP endpointy odstránené a existujúce dáta ABORTED zostávajú čitateľné.
+
 Pilotná politika: globálny ADMIN môže ukončiť nedokončenú službu z ASSIGNED, ARRIVED alebo IN_PROGRESS
 ako ABORTED. Pred produkciou potvrdiť rozšírený význam oproti pôvodnému domain-modules návrhu.
 SEARCHING zostáva CANCELLED/EXPIRED, COMPLETED je nemenné a ABORTED sa nereaktivuje.
@@ -1400,6 +1482,16 @@ Všetkých **19/19 Hikari poolov** sa riadne zatvorilo; bez forced JVM shutdown 
 procesov alebo dočasných PostgreSQL/Ryuk kontajnerov. Nové testové owner spojenie sa explicitne zatvára.
 Log: `target/ride-recovery-verify.log`; dôkazy: `target/ride-recovery-verification.json`,
 `target/ride-recovery-process-check.json`. Bez Git commitu, produkčnej migrácie alebo zmien legacy/React/Android.
+
+## I08 — Customer Booking Discovery API
+
+`GET /api/v1/bookings?scope=ACTIVE&limit=20&cursor=<nextCursor>` poskytuje jediný CUSTOMER owner-scoped list. `scope` je ACTIVE (default: SEARCHING/ASSIGNED/ARRIVED/IN_PROGRESS) alebo HISTORY (COMPLETED/CANCELLED/EXPIRED/ABORTED). WAITING_PAYMENT je vylúčený. Limit default 20, rozsah 1–50; cursor je voliteľný na prvej stránke, striktne validovaný opaque URL-safe token. Neznáme/duplicitné parametre sú 400 INVALID_REQUEST.
+
+Envelope `{items,nextCursor}` obsahuje iba bookingId, quoteId, status, createdAt, paymentMethod, vehicleCategory, currency, grossTotal; posledná stránka má explicitný nextCursor null. Bez kontaktov, GPS, quote JSON, audit/billing a driver údajov. SQL vždy filtruje aktuálny overený ownerAccountId a číta iba limit + 1 riadkov podľa created_at DESC/id DESC. Používa existujúci booking_owner_created_idx, bez novej migrácie. Read-only browsing nemení stav ani nevyvoláva expiráciu.
+
+Cookie aj Bearer používajú existujúce živé identity pravidlá; DRIVER/ADMIN bez CUSTOMER prístup nemajú. GET nepridáva CSRF výnimku a všetky odpovede majú no-store. [Presný kontrakt, konzistencia stránok, indexový plán a testy](../docs/product/customer-booking-list-api.md). I09 UI sa v tejto etape nepridáva.
+
+Nové `BookingListQueryTest` a `BookingListIntegrationTest` používajú PostgreSQL Testcontainers a skutočný Spring HTTP vrátane A/B cookie loginov/Bearer. Syntetické historické fixtures prejdú migráciami bez vypínania invariantov. Routing je DISABLED, pracovná DB a platené Google sa nepoužívajú. Cielená sada: `sh mvnw -B -ntp -Dtest=BookingListQueryTest,BookingListIntegrationTest test`; úplná validačná sada: `sh mvnw -B -ntp verify` bez skip flagov.
 
 ## Windows: chyba Java NIO loopback socketu
 
@@ -1463,3 +1555,74 @@ Testcontainers odstráni svoje dočasné kontajnery automaticky. Lokálny Compos
 
 Zdrojové `.sh` a `mvnw` majú LF cez koreňový `.gitattributes`; Windows wrapper používa CRLF.
 Žiadny príkaz v tomto README nevyžaduje legacy DB, produkčné API ani bankové/SMTP služby.
+
+<a id="taxido-db-geo-01"></a>
+<a id="postgis-only"></a>
+## PostGIS a automatický dispatch
+
+PostgreSQL 17 s PostGIS v schéme `taxido_geo` je povinný. Compose a Testcontainers používajú
+rovnaký PostGIS image pripnutý digestom. Bootstrap owner provisionuje extension a roly.
+Flyway beží explicitne ako `taxido_migration`. Spring sa pripája ako `taxido_app` a pri
+chýbajúcej extension, tabuľke zón alebo platnom GiST indexe odmietne štart.
+
+### Čisté lokálne prostredie
+
+V lokálnom `.env` nastavte tri odlišné heslá a `TAXIDO_POSTGIS_DB_VOLUME` na nové, vyhradené
+PostGIS volume. `compose.spatial.yaml` je jednorazová alternatíva s tmpfs a oddeleným projektom.
+Pre ňu nastavte `TAXIDO_DB_NAME=taxido_spatial_isolated` a `TAXIDO_DB_PORT=55433` pre Maven.
+Port musí byť voľný. Voliteľnú hodnotu `TAXIDO_SPATIAL_DB_PORT` zosúlaďte s JDBC portom.
+
+```powershell
+docker compose --env-file .env up -d --wait
+.\mvnw.cmd -Pmigration flyway:migrate
+.\mvnw.cmd -Pmigration flyway:validate
+```
+
+Maven číta DB premenné z prostredia procesu. Pred Flyway načítajte lokálnu konfiguráciu podľa
+postupu vyššie a overte host, port, DB meno a rolu. Verzionované core migrácie končia V41;
+V34/V35 nižšie opisujú historický PostGIS/dispatch upgrade, nie koniec dnešnej migračnej postupnosti.
+Automatický worker a prevádzkové zóny majú default OFF. Reconciliation, expirácia a recovery
+zostávajú súčasťou automatického workflow. Ponuka má presne 15 sekúnd podľa databázového času.
+
+### Upgrade a rollback
+
+1. Zastavte zápisy a zaznamenajte core a prípadné optional Flyway histórie. Pred zásahom vytvorte
+   chránený `pg_dump -Fc` a zálohu rolí. Overte obnovu na oddelenej DB vrátane počtov, histórie,
+   vlastníctva, posledných GPS vzoriek, bookingov a auditov.
+2. Pri prechode z Alpine použite logickú obnovu do nového PostGIS PGDATA. Originálne volume
+   uchovajte na návrat k predošlému aplikačnému artefaktu. Bootstrap owner provisionuje PostGIS
+   v cieľovej databáze pred V34. Overte prístup roly migration a oddelené runtime prihlasovanie.
+3. Overte core a prítomné optional checksumy. Pre už aplikovanú spatial históriu použite iba
+   `-Pmigration -Dtaxido.migration.location=db/spatial -Dtaxido.migration.table=flyway_spatial_schema_history flyway:validate`.
+   Obdobne overte prítomnú H3 históriu pomocou `db/h3` a `flyway_h3_schema_history`. Historické
+   migrácie ostávajú v repozitári na validáciu. Cieľom aktuálneho migrate je výlučne core history.
+4. V33 zostáva historickým krokom. V34 vytvorí alebo preberie existujúci spatial model a odstráni
+   H3 odvodenia. V35 zakáže nové manuálne ponuky a takeover pre runtime a odoberie zápis
+   `aborted_at`. Historické záznamy zostávajú čitateľné. Použite údržbové okno pre DDL a index.
+5. Zopakujte `flyway:validate` a `flyway:migrate` na overenej kópii. Druhý migrate má aplikovať
+   nula migrácií. Skontrolujte PostGIS/GiST, oprávnenia, nemennosť dát a syntetické lifecycle testy.
+   Riadený cutover vyžaduje samostatné schválenie. Demo launcher vyžaduje explicitný
+   `TAXIDO_DEMO_POSTGIS_VOLUME` a DB pripravenú podľa požiadaviek konkrétneho launcheru;
+   historická V35 DB sama nepotvrdzuje kompatibilitu s aktuálnym artefaktom.
+
+Pri zlyhaní ponechajte zápisy pozastavené a najprv overte stav histórie. Rollback používa
+kompatibilný predošlý artefakt a overenú databázu pred cutoverom. Zápisy po cutovere vyžadujú
+samostatný plán obnovy. Žiadna aplikačná fallback stratégia ani spätné prepisovanie checksumov
+nie sú podporované.
+
+### Zóny a overenie
+
+`TAXIDO_DISPATCH_ZONES_ENABLED=false` je predvolené. CUSTOMER a DRIVER hranice majú nezávislé
+schválenie. Import cez `docker/postgres/import-operating-zone.sql` vytvára iba neaktívny DRAFT.
+Syntetický návrh Bratislavy sa automaticky neimportuje. Nový rozsah vyžaduje schválený polygón,
+`approval_reference`, aktívny riadok a výslovné zapnutie flagu.
+
+```powershell
+.\mvnw.cmd -B -ntp verify
+$env:TAXIDO_GEO_BENCHMARK='yes'
+.\mvnw.cmd -B -ntp '-Dtest=GeographicDatabaseBenchmarkTest' test
+Remove-Item Env:TAXIDO_GEO_BENCHMARK
+```
+
+Benchmark používa izolovanú DB a syntetické údaje. Zapisuje `target/postgis-only-benchmark.json`.
+Výsledky a rozsah overenia vlastní [STATUS](../docs/STATUS.md#postgis-only).

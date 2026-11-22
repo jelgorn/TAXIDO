@@ -39,4 +39,18 @@ class PricingConfigurationTest {
     @Test void positiveTtlIsConfigurable() {
         runner.withPropertyValues("taxido.pricing.quote-ttl=PT10M").run(c->assertThat(c).hasNotFailed());
     }
+    @Test void legacyOsrmFlagDoesNotImplicitlyActivateRouting() {
+        runner.withPropertyValues("taxido.pricing.osrm.enabled=true").run(c->{
+            assertThat(c).hasNotFailed();assertThat(c.getBeansOfType(RoutingProvider.class)).hasSize(1);
+            assertThatThrownBy(()->c.getBean(RoutingProvider.class).route(null)).hasMessage("Trusted routing is not configured.");
+        });
+    }
+    @ParameterizedTest @ValueSource(strings={"GOOGLE","OSRM","UNKNOWN"})
+    void selectingAnUnconfiguredProviderFailsStartupInsteadOfFallback(String provider) {
+        runner.withPropertyValues("taxido.pricing.routing.provider="+provider).run(c->assertThat(c).hasFailed());
+    }
+    @Test void isolatedGoogleEndpointRequiresAnExplicitTestProfile() {
+        runner.withPropertyValues("taxido.pricing.routing.provider=GOOGLE","taxido.pricing.google-routes.isolated-test=true")
+                .run(c->assertThat(c).hasFailed());
+    }
 }

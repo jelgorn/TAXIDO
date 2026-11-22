@@ -18,6 +18,9 @@ public class Vehicle {
     public enum Approval { PENDING, APPROVED, REJECTED, SUSPENDED }
 
     @Id private UUID id;
+    @Column(length=80) private String color;
+    public String color(){return color;}
+    public void color(String color,Instant now){this.color=color;this.updatedAt=now.truncatedTo(ChronoUnit.MICROS);}
     @Column(name="registration_number", nullable=false, unique=true, length=10, updatable=false) private String registrationNumber;
     @Column(nullable=false, length=100, updatable=false) private String brand;
     @Column(nullable=false, length=100, updatable=false) private String model;

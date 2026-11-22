@@ -1,0 +1,27 @@
+package eu.taxido.customer.core.network
+
+import eu.taxido.customer.core.model.Identity
+import eu.taxido.customer.core.model.Tokens
+
+enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE, RATE_LIMITED, UNAVAILABLE, NETWORK, PROTOCOL, STORAGE, STALE }
+
+class AuthException(val failure: Failure, val code: String? = null) : Exception(failure.name)
+
+interface AuthApi {
+    suspend fun login(email: String, password: String, epoch: Long): Tokens
+    suspend fun refresh(token: String, epoch: Long): Tokens
+    suspend fun me(access: String, epoch: Long): Identity
+    suspend fun logout(refresh: String, epoch: Long)
+    suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String
+    suspend fun booking(request: BookingRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
+    suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
+    fun cancelBefore(epoch: Long)
+}
+
+interface AccountApi {
+    suspend fun register(email: String, password: String, epoch: Long)
+    suspend fun verify(email: String, code: String, epoch: Long)
+    suspend fun resend(email: String, epoch: Long)
+    suspend fun requestReset(email: String, epoch: Long)
+    suspend fun confirmReset(token: String, password: String, epoch: Long)
+}

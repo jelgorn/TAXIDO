@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "viewport": "384x800",
+  "tests": 3,
+  "failures": 0,
+  "methods": [
+    "extendedTextFieldKeepsAddressDefaultsAndSupportsReadOnlyDisabledError",
+    "profileEditSystemBackCancelsThenReturnsHomeAndBusySaveConsumesBack",
+    "imeBackKeepsStepBeforeReturningToLoginAndResetsVisibility"
+  ],
+  "physicalTalkBack": "NOT RUN"
+}

@@ -1,0 +1,25 @@
+{
+  "baseline": "d3782cff3fc6f3c77792f11d8a7834ac533e04a7",
+  "protectedFilesUnchanged": {
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverViewModel.kt": "7bbe9c6b5f3ea16b0a2efcde092164114aae9c63da70c4fc78117b13c18c7b5f",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverRepository.kt": "8ec53d6accc632ba63a4c025693a0afab64d42d786028354fc4d38b8ab5f4697",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/offers/DriverCommands.kt": "e403164f9c71967a1a86fdec7557fbd02acd1f66152ea3c7c50114fea1303d60",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/ride/ActiveRideJson.kt": "eaffba69e070d4afd63e6068eb731b369670d1a88ffaaedd12fe845d56848d31",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/navigation/DriverNavigationOwner.kt": "61263bce1cb04600a7899973c7be88ad6e7c64c9da5e76fdff715be3fc6eebbc"
+  },
+  "backendApiDatabaseChanged": false,
+  "customerWebRuntimeChanged": false,
+  "productionFiles": [
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverScreen.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/home/DriverAppShell.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/ride/ActiveRideScreen.kt",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/ride/ActiveRidePresentation.kt"
+  ],
+  "liveProviderCalls": 0,
+  "productionSourceSha256": {
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverScreen.kt": "4c7a702216ed050ca2507c45d175571cceba966b8f5328a9386e39468b6b82b4",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/home/DriverAppShell.kt": "40c6844640453e86837ed4276d9af5b434a0b68f6f6ebea01c4d9913874838f7",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/ride/ActiveRideScreen.kt": "d7fd9b50473f84d22c8621553042e239add8f7e0653048f3b96c81fe79b295d4",
+    "mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/ride/ActiveRidePresentation.kt": "8bf3a4ab2f9d68aad1cc43d9ea4f3d6b1865957a2a2ea0968133fe80ed05915f"
+  }
+}

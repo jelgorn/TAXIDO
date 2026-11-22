@@ -1,0 +1,72 @@
+package eu.taxido.customer.feature.booking
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.auth.SessionStatus
+import eu.taxido.customer.core.network.*
+import eu.taxido.customer.feature.profile.ProfileState
+import eu.taxido.customer.feature.route.RouteState
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class BookingState(val pending: PendingBooking? = null, val booking: BookingView? = null,
+    val busy: Boolean = false, val ready: Boolean = false, val failure: Failure? = null, val code: String? = null, val epoch: Long = -1, val payment: PaymentIntent? = null, val cardAvailable: Boolean = false) {
+    override fun toString() = "BookingState[redacted]"
+}
+
+class BookingViewModel(private val auth: AuthRepository, private val commands: BookingCommands) : ViewModel() {
+    private val mutable = MutableStateFlow(BookingState())
+    val state = mutable.asStateFlow()
+    private var generation = 0L
+    private var job: Job? = null
+    init {
+        viewModelScope.launch {
+            auth.state.collect { session ->
+                if (session.epoch == mutable.value.epoch && session.status == SessionStatus.REFRESHING) return@collect
+                if (session.epoch != mutable.value.epoch || session.status != SessionStatus.AUTHENTICATED) {
+                    generation++; job?.cancel()
+                    mutable.value = BookingState(epoch = session.epoch)
+                }
+                if (session.status == SessionStatus.AUTHENTICATED && !mutable.value.busy) restore()
+            }
+        }
+    }
+    private fun run(block: suspend (Long) -> BookingResult) {
+        val current = mutable.value
+        if (current.busy || auth.state.value.status != SessionStatus.AUTHENTICATED || current.epoch != auth.state.value.epoch) return
+        val ticket = ++generation; val epoch = current.epoch
+        mutable.value = current.copy(busy = true, failure = null, code = null)
+        job = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { withTimeout(60_000) { block(epoch) } }
+                if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = BookingState(
+                    result.pending, result.booking, ready = true, failure = result.failure, code = result.code, epoch = epoch, payment = result.payment, cardAvailable = result.cardAvailable)
+            } catch (_: TimeoutCancellationException) {
+                if (ticket == generation) mutable.value = current.copy(busy = false, ready = false, failure = Failure.NETWORK)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: AuthException) {
+                if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = current.copy(busy = false, ready = false, failure = error.failure, code = error.code)
+            }
+        }
+    }
+    fun restore() {
+        val known = mutable.value.booking
+        run { epoch ->
+            val result = commands.restore(epoch)
+            if (result.pending == null && result.booking == null && known != null) BookingResult(booking = commands.detail(known.id, epoch)) else result
+        }
+    }
+    fun create(route: RouteState, profile: ProfileState) {
+        val current = mutable.value
+        val quote = route.quote ?: return
+        if (!current.ready || !current.cardAvailable || current.pending != null || current.booking != null || route.epoch != current.epoch || route.expired ||
+            profile.epoch != current.epoch || !profile.loaded || profile.busy || profile.profile == null) return
+        run { commands.create(quote, route.draft, profile.profile, it) }
+    }
+    fun replay() = run { commands.replay(it) }
+    fun prepare() {
+        if (mutable.value.ready && !mutable.value.busy && mutable.value.pending == null) mutable.value = mutable.value.copy(booking = null, payment = null, failure = null, code = null)
+    }
+}

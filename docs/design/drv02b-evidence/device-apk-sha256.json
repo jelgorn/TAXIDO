@@ -1,0 +1,5 @@
+{
+  "debug/app-debug.apk": "b6b74f1a4b21f4e667942a3605dc170fe39ec874aed14d5d4c2f3405b0ca79fd",
+  "release/app-release-unsigned.apk": "4fd15adfb0ffd1ed98231d60c2c341841d06eddf02afa68ba9890c29a181a247",
+  "androidTest/debug/app-debug-androidTest.apk": "16f7b1f5faf0c8fa22f799a282c8d38a24dc742314bfab754379cf59297afbf8"
+}

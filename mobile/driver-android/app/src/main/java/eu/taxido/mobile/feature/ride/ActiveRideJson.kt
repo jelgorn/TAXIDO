@@ -1,0 +1,62 @@
+package eu.taxido.mobile.feature.ride
+
+import eu.taxido.mobile.core.network.AuthException
+import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.feature.driver.DriverJson
+import eu.taxido.mobile.feature.offers.DriverOperation
+import eu.taxido.mobile.feature.offers.PendingCommand
+import java.util.UUID
+import kotlinx.serialization.json.*
+
+/** Exact fulfillment data, separate from both approximate offers and the historical I21 summary parser. */
+object ActiveRideJson {
+    private fun JsonObject.text(key: String, max: Int = 128) = (getValue(key) as JsonPrimitive).also {
+        require(it.isString && it.content.isNotBlank() && it.content.length <= max && it.content.none(Char::isISOControl))
+    }.content
+    private fun JsonObject.id(key: String) = DriverJson.uuid(text(key))
+    private fun JsonObject.time(key: String) = DriverJson.instant(text(key))
+    private fun JsonObject.nullTime(key: String) = if (getValue(key) == JsonNull) null else time(key)
+    private fun JsonObject.number(key: String) = (getValue(key) as JsonPrimitive).also { require(!it.isString) }.double.also { require(it.isFinite()) }
+    private inline fun <T> parse(body: String, block: (JsonObject) -> T): T = try { block(Json.parseToJsonElement(body).jsonObject) }
+        catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
+    fun ride(body: String, driverId: UUID, expected: PendingCommand? = null): ActiveRide = parse(body) { v ->
+        val points = v.getValue("stops").jsonArray.also { require(it.size in 2..10) }
+        val stops = points.mapIndexed { index, value ->
+            val point = value.jsonObject
+            val position = (point.getValue("position") as JsonPrimitive).also { require(!it.isString) }.int
+            RideStop(position, point.text("kind"), point.number("latitude"), point.number("longitude")).also {
+                require(it.position == index && it.kind == when (index) { 0 -> "PICKUP"; points.lastIndex -> "DROPOFF"; else -> "VIA" })
+                require(it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0)
+            }
+        }
+        ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
+            v.id("driverId"), v.id("vehicleId"), stops).also {
+            require(it.driverId == driverId)
+            when (it.status) {
+                RideStatus.ASSIGNED -> require(it.arrivedAt == null && it.startedAt == null)
+                RideStatus.ARRIVED -> require(it.arrivedAt != null && it.startedAt == null)
+                RideStatus.IN_PROGRESS -> require(it.arrivedAt != null && it.startedAt != null && it.startedAt >= it.arrivedAt)
+            }
+            expected?.let { intent ->
+                require(it.bookingId == intent.bookingId && it.driverId == intent.driverId && it.vehicleId == intent.vehicleId)
+                require(it.status == when (intent.operation) { DriverOperation.ARRIVE -> RideStatus.ARRIVED; DriverOperation.START -> RideStatus.IN_PROGRESS; else -> error("Not a ride receipt") })
+            }
+        }
+    }
+    fun contact(body: String, snapshot: ActiveRide): CustomerContact = parse(body) { v ->
+        val customer = v.getValue("customer").jsonObject
+        val id = v.id("bookingId"); require(id == snapshot.bookingId)
+        // CustomerController accepts + followed by 7–15 digits; the snapshot name joins two 100-char names.
+        val name = customer.text("name", 201)
+        val phone = customer.text("phoneNumber", 16); require(Regex("\\+[1-9][0-9]{6,14}").matches(phone))
+        CustomerContact(id, name, phone)
+    }
+    fun completion(body: String, expected: PendingCommand): CompletionView = parse(body) { v ->
+        val completed = (v.getValue("completed") as JsonPrimitive).also { require(!it.isString) }.boolean
+        CompletionView(v.id("bookingId"), v.text("status"), v.time("arrivedAt"), v.time("startedAt"), v.time("completedAt"),
+            v.id("driverId"), v.id("vehicleId"), completed).also {
+            require(it.bookingId == expected.bookingId && it.driverId == expected.driverId && it.vehicleId == expected.vehicleId)
+            require(it.status == "COMPLETED" && it.completed && it.arrivedAt <= it.startedAt && it.startedAt <= it.completedAt)
+        }
+    }
+}

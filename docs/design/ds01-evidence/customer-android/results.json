@@ -1,0 +1,225 @@
+{
+  "status": "PASS",
+  "product": "customer",
+  "api": 37,
+  "emulator": "taxido_ds01_api37",
+  "network": "wifi and mobile data disabled; no API/provider configuration",
+  "portraitDp": [
+    360,
+    384
+  ],
+  "portraitFontScale": [
+    1,
+    2
+  ],
+  "landscape": "real OS orientation with font_scale=2",
+  "gates": [
+    {
+      "gate": "components-360dp",
+      "tests": 3,
+      "failures": 0,
+      "status": "PASS"
+    },
+    {
+      "gate": "components-384dp",
+      "tests": 3,
+      "failures": 0,
+      "status": "PASS"
+    },
+    {
+      "gate": "landscape-os-font200",
+      "tests": 1,
+      "failures": 0,
+      "status": "PASS"
+    },
+    {
+      "gate": "i23-ui-security",
+      "tests": 5,
+      "failures": 0,
+      "status": "PASS"
+    },
+    {
+      "gate": "i24-route-ui",
+      "tests": 5,
+      "failures": 0,
+      "status": "PASS"
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "ds01-dark-360-100-default.png",
+      "sha256": "b12339c14ec31a9986d4dc692df261d21b62663381f3bb3408402cb6643a72f8",
+      "bytes": 43191
+    },
+    {
+      "file": "ds01-dark-360-100-disabled.png",
+      "sha256": "0d84689fb76cab2ad8bb35f73002854dad05b9b95058f5954505860e074912ea",
+      "bytes": 44922
+    },
+    {
+      "file": "ds01-dark-360-100-focus.png",
+      "sha256": "33ae9379b4bc8dcc601713c408888759a14ad988b4829ead70cb8ac6e2f23d8c",
+      "bytes": 46605
+    },
+    {
+      "file": "ds01-dark-360-100-loading.png",
+      "sha256": "e1c6f0a3e46a3a0a4c7cf2dcdc229b83287f929a4aa1a8a35665f2a68debb12e",
+      "bytes": 45334
+    },
+    {
+      "file": "ds01-dark-360-200-default.png",
+      "sha256": "4843755c72033d5186d3d776ed3b89605597889f355482072b7a3baf5a6ed182",
+      "bytes": 67528
+    },
+    {
+      "file": "ds01-dark-360-200-disabled.png",
+      "sha256": "447cd7206a343ec5e8cb4d0dbea8d111db6219f2b512c0e2e45df29e7bac362e",
+      "bytes": 69647
+    },
+    {
+      "file": "ds01-dark-360-200-focus.png",
+      "sha256": "87eef2b6cf7af5fcfba10b916ca6613877abe6925f1a77250cd5204ceadb9671",
+      "bytes": 69857
+    },
+    {
+      "file": "ds01-dark-360-200-loading.png",
+      "sha256": "2641b182a136dbe531644bde0a96c8c5b3016c674ba8bea770bfedeb575905f1",
+      "bytes": 72282
+    },
+    {
+      "file": "ds01-dark-384-100-default.png",
+      "sha256": "be26b122950aaa633c3518b6bc641549ee1ad1047cbef27e110d84476410cc11",
+      "bytes": 43745
+    },
+    {
+      "file": "ds01-dark-384-100-disabled.png",
+      "sha256": "ec16f0231745c4b3dbc5ca878fbd804d81224240fc3cf2e9bb0fdce21812a15d",
+      "bytes": 45581
+    },
+    {
+      "file": "ds01-dark-384-100-focus.png",
+      "sha256": "f9b0246c45357768b6c9e304be1bd5e02cf84395e561f8fc5a45eb57754b0324",
+      "bytes": 47234
+    },
+    {
+      "file": "ds01-dark-384-100-loading.png",
+      "sha256": "8d1990d3d7751a8c53aa6dd982ddb78e1f042fbe55c8b77d75f5336957de4e61",
+      "bytes": 45998
+    },
+    {
+      "file": "ds01-dark-384-200-default.png",
+      "sha256": "3c19ad3b4668f770ab66baa606d20d7ee71012eba857f2b9a07b096a66e6a20c",
+      "bytes": 68349
+    },
+    {
+      "file": "ds01-dark-384-200-disabled.png",
+      "sha256": "f61f79c8b7627ad51070ca53b1d89953dfb9d9e58c7af2a245e7b7b7e4bc12ab",
+      "bytes": 70364
+    },
+    {
+      "file": "ds01-dark-384-200-focus.png",
+      "sha256": "04e8e4eee2b6ae5c078e36d97c5d7071faa94ef9e02700d5f0d928c9602dd506",
+      "bytes": 70685
+    },
+    {
+      "file": "ds01-dark-384-200-loading.png",
+      "sha256": "9f3501ba7a6efaa52d15bd079c491a87a089cc05f147a26889943342ef1580c7",
+      "bytes": 72129
+    },
+    {
+      "file": "ds01-landscape-200-dark.png",
+      "sha256": "1ecf2f9a4482dc26c6f36e3a1e8fa22b574d68c34821603202cc99567ec082e1",
+      "bytes": 65638
+    },
+    {
+      "file": "ds01-landscape-200-light.png",
+      "sha256": "6db64718c1bac5dd349daad46c0a1e846308079c1bbb6073f0b309ad434c2616",
+      "bytes": 64361
+    },
+    {
+      "file": "ds01-light-360-100-default.png",
+      "sha256": "abb16d83cb77e8934ab2d9682340a849fd1a03222d96d491479f2c4a2c067b93",
+      "bytes": 42379
+    },
+    {
+      "file": "ds01-light-360-100-disabled.png",
+      "sha256": "a5a8b0eefc6b3ba64fe19e4e4ae014504391ad8c26d92bf3e90d6afa569e62a4",
+      "bytes": 43797
+    },
+    {
+      "file": "ds01-light-360-100-focus.png",
+      "sha256": "a9dff49358d81419e19fd92a38092692f369c1bd041c465f9a5d0238be488b17",
+      "bytes": 45117
+    },
+    {
+      "file": "ds01-light-360-100-loading.png",
+      "sha256": "db64f8a7deddc0fd6db6a869bb55e9bb1a2a7244408405ea1a986666e5145e10",
+      "bytes": 43661
+    },
+    {
+      "file": "ds01-light-360-200-default.png",
+      "sha256": "5408a7ca57bffea775dac2e7c8bda392762a711c5177ef58ce4c782cb6202504",
+      "bytes": 66549
+    },
+    {
+      "file": "ds01-light-360-200-disabled.png",
+      "sha256": "14fcee8e0b779ef87e2334a54c29eaa64c258760e9eb2b19e28e81fe8055fd16",
+      "bytes": 68597
+    },
+    {
+      "file": "ds01-light-360-200-focus.png",
+      "sha256": "fc1d2dca3aa9481322ecf51d8e77fa971a21ba90d89f9221225e8691ef9ffb37",
+      "bytes": 68748
+    },
+    {
+      "file": "ds01-light-360-200-loading.png",
+      "sha256": "03063f72124ab5835203911f0d7f3aba79191fd9769e7167a65ad3ebed47b801",
+      "bytes": 71392
+    },
+    {
+      "file": "ds01-light-384-100-default.png",
+      "sha256": "f26ad5296c3baffa53e9c9bb57cf69be5ac5223d397f6bcdda1cd029269058a3",
+      "bytes": 42990
+    },
+    {
+      "file": "ds01-light-384-100-disabled.png",
+      "sha256": "e4f0c49e07e199d049fe76a395b0be3d3cdac8c7cf730164d03a29c74690b59e",
+      "bytes": 44475
+    },
+    {
+      "file": "ds01-light-384-100-focus.png",
+      "sha256": "595c892d99736b71286d278e9e998a518934675f82f22ab50dd47b4b60a32ebc",
+      "bytes": 45757
+    },
+    {
+      "file": "ds01-light-384-100-loading.png",
+      "sha256": "249ba23ea65a3851bbaf7b3d18cd717f86b759b33893e5d08645e6f15b3a3f0b",
+      "bytes": 44341
+    },
+    {
+      "file": "ds01-light-384-200-default.png",
+      "sha256": "defe01ec84212e389c1bfe9b0e29b4411c6fc471100fcfbbffa75348c1a9fd40",
+      "bytes": 67339
+    },
+    {
+      "file": "ds01-light-384-200-disabled.png",
+      "sha256": "f0875c429fea700ee63140c974d288667865de86e3b47cb69aaa30cc96a17edc",
+      "bytes": 69376
+    },
+    {
+      "file": "ds01-light-384-200-focus.png",
+      "sha256": "3d41da4ae109a6d2502359ecae248cf6865d4fa99767f5bfe8384f4d8164f3dc",
+      "bytes": 69560
+    },
+    {
+      "file": "ds01-light-384-200-loading.png",
+      "sha256": "360e4eb4f3f0c0d9b2848dc211cfe9362af983c532279cb00347d8568967fc31",
+      "bytes": 71229
+    }
+  ],
+  "limits": [
+    "not physical TalkBack",
+    "not Google/Firebase live",
+    "not real Spring E2E"
+  ]
+}

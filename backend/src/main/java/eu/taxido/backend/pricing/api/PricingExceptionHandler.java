@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes=QuoteController.class)
+@RestControllerAdvice(assignableTypes={QuoteController.class,PublicRideOptionsController.class})
 class PricingExceptionHandler {
     private static final Logger log=LoggerFactory.getLogger(PricingExceptionHandler.class);
     @ExceptionHandler(PricingException.class)

@@ -1,0 +1,24 @@
+# I15 — zmenené súbory
+
+- `backend/README.md`
+- `backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java`
+- `backend/src/main/java/eu/taxido/backend/bookings/repository/BookingRepository.java`
+- `backend/src/main/java/eu/taxido/backend/configuration/SecurityConfiguration.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/api/BookingFulfillmentController.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/api/DispatchExceptionHandler.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/application/BookingFulfillmentReads.java`
+- `backend/src/main/java/eu/taxido/backend/dispatch/repository/DispatchRepository.java`
+- `backend/src/main/java/eu/taxido/backend/drivers/application/DriverService.java`
+- `backend/src/main/java/eu/taxido/backend/vehicles/application/VehicleIdentification.java`
+- `backend/src/main/java/eu/taxido/backend/vehicles/application/VehicleService.java`
+- `backend/src/test/java/eu/taxido/backend/BookingFulfillmentIntegrationTest.java`
+- `docs/product/booking-fulfillment-details.md`
+- `docs/product/booking-fulfillment-evidence/README.md`
+- `docs/product/booking-fulfillment-evidence/changed-files.md`
+- `docs/product/booking-fulfillment-evidence/compatibility.txt`
+- `docs/product/booking-fulfillment-evidence/fulfillment-scenarios.txt`
+- `docs/product/booking-fulfillment-evidence/http-e2e.txt`
+- `docs/product/booking-fulfillment-evidence/targeted-tests.txt`
+- `docs/product/booking-fulfillment-evidence/verification.txt`
+- `docs/product/frontend-api-gap-analysis.md`
+- `docs/product/frontend-mvp-roadmap.md`

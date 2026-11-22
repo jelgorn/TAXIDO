@@ -1,0 +1,158 @@
+{
+  "date": "2026-10-28",
+  "baseline": "d263bf5583dec8adbdd6bc4e006d05467171fb19",
+  "migrationCommit": "d507384",
+  "overall": "I23_TECHNICAL_PASS",
+  "driver": {
+    "buildDebugReleaseTestApk": "PASS",
+    "lint": {
+      "errors": 0,
+      "warnings": 2
+    },
+    "jvm": {
+      "tests": 139,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "standaloneUi": {
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "i20": {
+      "status": "PASS",
+      "instrumentation": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "processDeathAndUncertainRotationAndLogout": "PASS"
+    },
+    "i21Full": "PASS",
+    "i22Full": "PASS",
+    "md01Full": "PASS",
+    "md02": {
+      "status": "PASS",
+      "composition": "One final fresh uninterrupted Full run: main plus force-stop, Task Manager stop, abrupt kill, reboot and permission revoke",
+      "mainTests": 1,
+      "systemRecoveryTests": 5,
+      "recovery": {
+        "permissionRevoke": "PASS",
+        "liveFirebase": "NEOVERENE",
+        "reboot": "PASS",
+        "physicalOEM": "NEOVERENE",
+        "api": 37,
+        "abruptKill": "PASS",
+        "mainTests": 1,
+        "status": "PASS",
+        "processDeath": "PASS",
+        "logs": "PASS",
+        "taskManagerStop": "PASS"
+      }
+    },
+    "mn01AndroidSpringFakeAdapter": "PASS",
+    "runtimeUnchanged": true,
+    "testHarnessChanges": [
+      "I20 original six-test suite selection",
+      "MD02 post-reboot keyguard/readiness/no-auto-FGS checks"
+    ]
+  },
+  "customer": {
+    "buildDebugReleaseTestApk": "PASS",
+    "lint": {
+      "errors": 0,
+      "warnings": 3
+    },
+    "jvm": {
+      "tests": 50,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "ui384dp": {
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "fontScale": 2,
+    "e2eInstrumentationMethods": 2,
+    "e2e": {
+      "status": "PASS",
+      "restoredServerProfile": true,
+      "logout": true,
+      "accountSwitch": true,
+      "realSpring": true,
+      "api": 37,
+      "processDeath": "PASS",
+      "credentialIsolation": "PASS",
+      "piiLogScan": "PASS"
+    },
+    "server": {
+      "http404Onboarding": true,
+      "assert-created": true,
+      "assert-updated": true,
+      "assert-restored": true,
+      "serverLogoutRevokedCustomerFamilies": true,
+      "runtimeTaxidoApp": true,
+      "flywayV1ThroughV26": true,
+      "liveProviderCalls": 0
+    },
+    "applicationIds": [
+      "eu.taxido.customer",
+      "eu.taxido.customer.debug"
+    ],
+    "releaseUnsigned": true,
+    "firebaseNavigationDriverDependenciesAbsent": true
+  },
+  "integrity": {
+    "wrapperSha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "gradleDistributionSha256": "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14",
+    "migrationsV1ThroughV26Unchanged": true,
+    "historicalEvidenceUnchanged": true,
+    "privatePropertiesIgnored": true,
+    "kmpIosSharedModulesAbsent": true
+  },
+  "d1CrossClient": "PASS",
+  "d2": {
+    "preflightTests": 21,
+    "emptyExamples": "EXPECTED_BLOCKED_EXIT_2",
+    "localPostgresTlsRuntimeGrants": "PASS",
+    "d2bLive": "BLOCKED"
+  },
+  "web": {
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "unit": 560,
+    "build": "PASS",
+    "browser": 314
+  },
+  "backend": {
+    "status": "PASS",
+    "command": "sh mvnw -B -ntp verify",
+    "freshSuites": 63,
+    "tests": 1913,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "packagedJar": "PASS"
+  },
+  "unverified": [
+    "physical OEM Android",
+    "hardware-backed/StrongBox",
+    "physical TalkBack/IME",
+    "API26-36 runtime parity",
+    "live Google/Firebase/SMTP",
+    "production HTTPS/signing/Play"
+  ],
+  "livePaidProviderCalls": 0,
+  "cleanup": {
+    "emulator": "STOPPED",
+    "privateI20Manifests": "REMOVED",
+    "ignoredAvdDirectory": "RETAINED_AFTER_AUTOMATIC_TOOL_POLICY_REJECTED_DELETION",
+    "fixtureServers": "STOPPED"
+  }
+}

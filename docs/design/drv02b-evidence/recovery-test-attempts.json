@@ -1,0 +1,19 @@
+{
+  "prepareInitial": {
+    "tests": 10,
+    "passed": 9,
+    "failed": 1,
+    "stage": "real_start_response_loss",
+    "cause": "After the new recovery-destination navigation, existing read-only reconciliation had already resolved START. The old manual-read control was correctly absent, so the test selector timed out.",
+    "sanitizedObservedState": {
+      "section": "PROFILE",
+      "fresh": true,
+      "busy": false,
+      "pending": false,
+      "active": true,
+      "session": "AUTHENTICATED"
+    },
+    "correction": "Enter original RECOVERY, return to ACTIVE, assert original IN_PROGRESS and cleared pending; additionally assert unchanged transport mutation count. No retry click, sleep or timeout increase.",
+    "productionChange": false
+  }
+}

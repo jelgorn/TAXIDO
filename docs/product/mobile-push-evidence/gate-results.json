@@ -1,0 +1,172 @@
+{
+  "stage": "MD01",
+  "date": "2026-10-27",
+  "baseCommit": "c3fd7ece21c2ac317f0e74dbc85696b3e27fa9eb",
+  "branch": "dev",
+  "status": "PASS_AVAILABLE_GATES",
+  "environment": {
+    "postgres": "17.11",
+    "flyway": "V1-V26",
+    "runtimeRole": "taxido_app",
+    "androidApi": 37,
+    "java": 21,
+    "node": "24.22.1",
+    "firebaseMessaging": "26.0.1",
+    "googleAuthLibrary": "1.54.0"
+  },
+  "gates": {
+    "androidUnit": {
+      "tests": 101,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "status": "PASS"
+    },
+    "md01Device": {
+      "processDeath": "PASS",
+      "liveFirebase": "NEOVERENÉ — Firebase project/app/credentials not configured",
+      "logs": "PASS",
+      "uiTests": 1,
+      "recoveryTests": 1,
+      "mainTests": 1,
+      "status": "PASS",
+      "postCommitDeviceRevokeResponseLoss": "PASS"
+    },
+    "i21Device": {
+      "status": "PASS",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "processDeath": "PASS",
+      "logs": "PASS"
+    },
+    "web": {
+      "typecheck": "PASS",
+      "lint": "PASS",
+      "unit": 560,
+      "build": "PASS",
+      "browser": 314,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "i22Device": {
+      "status": "PASS",
+      "prepare": {
+        "skipped": 0,
+        "failures": 0,
+        "status": "PASS",
+        "tests": 7,
+        "errors": 0
+      },
+      "recovery": {
+        "skipped": 0,
+        "failures": 0,
+        "status": "PASS",
+        "tests": 1,
+        "errors": 0
+      },
+      "processDeath": {
+        "ciphertextPreserved": true,
+        "pendingCompleteProcessDeath": "PASS",
+        "bootstrapMutationReplay": false,
+        "permissionRevoke": "PASS"
+      },
+      "logs": {
+        "credentialsCustomerAndGpsFreeLogcat": "PASS"
+      }
+    },
+    "backendVerify": {
+      "tests": 1909,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "status": "PASS"
+    },
+    "liveFirebase": "NEOVERENÉ — Firebase project/app/credentials not configured",
+    "backendSupplemental": {
+      "status": "PASS",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "scope": "Final web-cookie, live role/account and device authorization assertions"
+    },
+    "androidBuild": {
+      "debug": "PASS",
+      "release": "PASS",
+      "androidTestApk": "PASS",
+      "lint": "PASS",
+      "lintErrors": 0,
+      "lintWarnings": 2
+    }
+  },
+  "wrapper": {
+    "status": "PASS",
+    "distribution": "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14",
+    "wrapper": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "cachedDistributionVerified": true
+  },
+  "releaseExclusion": {
+    "status": "PASS",
+    "testOnlyMarkerMatches": 0,
+    "apk": "unsigned release"
+  },
+  "earlierDevelopmentAttempts": [
+    {
+      "gate": "backend targeted",
+      "status": "ERROR",
+      "reason": "Windows JDK Unix-domain socket temporary path; repeated using documented ASCII directory workaround."
+    },
+    {
+      "gate": "web unit",
+      "status": "ERROR",
+      "reason": "Host default Node 22 did not meet package engines; Node 24 repeat passed without source changes."
+    },
+    {
+      "gate": "Android lint",
+      "status": "FAIL",
+      "reason": "API 29 intent method and lifecycle composition access corrected under existing minSdk/toolchain."
+    },
+    {
+      "gate": "backend privilege catalog",
+      "status": "FAIL",
+      "reason": "V26 cleanup function required an explicit audited privilege/owner contract; existing role boundaries retained."
+    },
+    {
+      "gate": "MD01 device development",
+      "status": "FAIL",
+      "reason": "Activity intent tracking, dialog test scrolling, reused synthetic FID fixture, and host PID preparation corrected; final fresh Full gate passed."
+    },
+    {
+      "gate": "I22 device recovery development",
+      "status": "FAIL",
+      "reason": "Contact-read timeout during recovery; final original Full gate repeated on a fresh fixture passed without weakening assertions."
+    }
+  ],
+  "privacy": {
+    "rawSecretsCommitted": false,
+    "rawDeviceLogsCommitted": false,
+    "historicalEvidenceRewritten": false,
+    "credentialSignatureScan": "PASS",
+    "scannedFiles": 93,
+    "releaseTestFixtureExclusion": "PASS",
+    "originalMigrationAndEvidencePreservation": "PASS"
+  },
+  "git": {
+    "target": "origin/dev",
+    "commitMessage": "feat(notifications): add secure driver device registration and FCM delivery",
+    "publicationEvidence": "Commit SHA and verified remote publication are recorded in Git history and the final task report; this file cannot embed its own commit SHA."
+  },
+  "backendArtifactExclusion": {
+    "status": "PASS",
+    "testFixtureClasses": 0
+  },
+  "cleanup": {
+    "status": "PASS",
+    "privateFixtureManifestRemoved": true,
+    "ownEmulatorStopped": true,
+    "ownDebugAppDataCleared": true
+  }
+}

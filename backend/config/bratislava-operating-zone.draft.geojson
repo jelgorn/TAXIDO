@@ -1,0 +1,15 @@
+{
+  "type": "Feature",
+  "properties": {
+    "code": "BRATISLAVA_DRIVER_DRAFT",
+    "cityCode": "BRATISLAVA",
+    "purpose": "DRIVER",
+    "status": "DRAFT",
+    "active": false,
+    "description": "Synthetic draft rectangle for review only. Replace with an explicitly approved operating polygon before activation."
+  },
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [[[[17.03, 48.10], [17.23, 48.10], [17.23, 48.22], [17.03, 48.22], [17.03, 48.10]]]]
+  }
+}

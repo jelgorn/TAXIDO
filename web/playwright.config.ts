@@ -1,21 +1,21 @@
-import { defineConfig } from '@playwright/test';
-
+import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
-  testDir: './e2e',
-  fullyParallel: false,
-  workers: 1,
-  timeout: 90_000,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  testDir: "./tests/browser",
+  fullyParallel: true,
+  workers: 2,
+  reporter: "list",
   use: {
-    baseURL: 'http://127.0.0.1:4173',
-    browserName: 'chromium',
-    channel: 'msedge',
-    headless: true,
-    trace: 'retain-on-failure',
+    baseURL: "http://127.0.0.1:3001",
+    channel: "chrome",
+    screenshot: "off",
+    video: "off",
+    trace: "off",
   },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: 'node ./node_modules/vite/bin/vite.js preview',
-    url: 'http://127.0.0.1:4173',
+    command: "npm run dev",
+    url: "http://127.0.0.1:3001",
     reuseExistingServer: false,
+    env: { NEXT_PUBLIC_BACKEND_ENABLED: "false", TAXIDO_WEB_PREVIEW: "true" },
   },
 });

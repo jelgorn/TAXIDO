@@ -1,0 +1,227 @@
+# Matica schopností TAXIDO
+
+| Pole | Hodnota |
+|---|---|
+| type | REFERENCE |
+| status | CURRENT |
+| owner | Vlastníci komponentov; koordinuje maintainer repozitára |
+| scope | Implementačný rozsah, aktivácia a navigácia cez backend, DB a tri klienty |
+| sources | [Register autority](README.md), [evidence register](STATUS.md#overenie), [backend zdroje](../backend/src/main/java/eu/taxido/backend), [migrácie](../backend/src/main/resources/db/migration), [web](../web/src), [Customer](../mobile/customer-android), [Driver](../mobile/driver-android) |
+| checked_at | 2026-11-21 |
+| checked_scope | CLEANUP-15: aktuálna klasifikácia P3/P4/Full-App/P5; bez aktivácie a bez nových aplikačných testov. Predchádzajúce rozsahy: GOPAY-05B-PREP: neaktívna Sandbox príprava. FULL-APP-E2E-01 pridáva iba izolovaný controlled-CARD Web/APK proof; DRV-DEVICE-01/02 fyzický network-provider/recovery PARTIAL, 5 + 5 min locked network PASS a ONLINE GPS status. Nie aktiváciu GoPay alebo globálny klientský PASS. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer layout/map/quote/history refaktor implementovaný; scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-01 (2026-11-19): iba nová sekcia/kontrakt; evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath UI parita, vlastná evidencia v STATUS#ride-detail-03. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. |
+| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola, bez nového aplikačného/live behu. Historické sekcie zachovávajú vlastnú revíziu. |
+
+Stabilné ID označuje schopnosť, nie číslo implementačnej úlohy. Riadok opisuje len uvedený scope;
+`IMPLEMENTED` znamená implementovanú cestu v tomto rozsahu, nie kompletný produkt alebo release PASS.
+Rozlišujeme päť komponentov: **BE** backend, **DB** PostgreSQL/Flyway, **WEB** Next.js,
+**CA** Customer Android a **DA** Driver Android. Neuvedený klient nie je pokrytý daným riadkom.
+
+Implementácia: `PLANNED / PARTIAL / IMPLEMENTED / UNSUPPORTED / UNKNOWN`.
+Aktivácia: `OFF / OPT_IN / ON / NOT_APPLICABLE / UNKNOWN`.
+Aktivácia opisuje versionované defaults alebo explicitný klientský opt-in, nie súkromné/nasadené env hodnoty;
+`ON` znamená bežnú dostupnú cestu pri splnených auth/config predpokladoch, nie živé nasadenie.
+`PARTIAL` pomenúva chýbajúcu časť, `UNSUPPORTED` chýbajúcu podporu v uvedenom produkte/kontrakte,
+`UNKNOWN` nedostatok dôkazov. Samotná obrazovka, endpoint alebo prítomný test nestačí na vyhlásenie hotovosti.
+
+Odkazy **S, CI-BE, CI-WEB, H-05C, N** sú presne definované v [STATUS](STATUS.md#overenie),
+vrátane SHA a rozsahu. S je statická kontrola pri checked_ref. N znamená nevykonané v DOC-02;
+nemá testovanú revíziu. CI-BE označuje historický zlyhaný celkový beh s neskoršou opravou v STATUS, nie aktuálny stav CI ani per-feature PASS. Historický H-05C má
+priznané obmedzenie provenance a nenahrádza nové overenie HEAD. Počty testov sa nekopírujú do matice.
+
+Aktuálna lokálna konsolidácia P1–P5 a Full-App je commitnutá na `8a6a3cd8bcb59d34c8daef37125be57b137a530a`;
+zostáva P6 dokumentačný WIP. [STATUS — CLEANUP-15](STATUS.md#cleanup-15) oddeľuje source identity a predchádzajúce
+overenia Customer/Driver/Full-App/P5. Nižšie datované evidence značky zostávajú historické, nie nový CI alebo live PASS.
+CARD-only platí aj pre Customer Android: durable V2 PaymentIntent a GET-first recovery sú implementované;
+V1 CASH ostáva iba kompatibilitou starého pending záznamu/receiptov. Driver natívna prezentácia a owners sú commitnuté v P4.
+
+## Schopnosti
+
+| ID / funkčný rozsah | Komponenty / zodpovedná rola | Implementácia | Aktivácia | Overenie a provider/device gate | Kanonická navigácia / obmedzenie |
+|---|---|---|---|---|---|
+| AUTH-01: password auth, session/refresh/logout a autorizácia | BE, DB, WEB, CA, DA; Backend a vlastníci klientov | IMPLEMENTED | ON | S; [DRV-REAL-01](STATUS.md#drv-real-01) cielený DA auth/Keystore/emulátor PASS; historický CI scope sa týmto lokálnym gate nemení | [T1](#t1). Cookie/CSRF na webe, bearer v APK; dočasná foreground read chyba neruší Driver session. Fyzické a ostatné klientské gates sú samostatné. |
+| AUTH-02: serverová/webová Google OIDC integrácia | BE, DB, WEB; Backend/Web | IMPLEMENTED | OPT_IN | S; live provider N | [Google authentication](product/google-authentication.md), [Google controller](../backend/src/main/java/eu/taxido/backend/identity/api/GoogleAuthenticationController.java), [runtime default](../backend/src/main/resources/application.yaml). Nepotvrdzuje Android Google login ani živý callback. |
+| PROFILE-01: vlastný Customer profil | BE, DB, WEB, CA; Backend/Web/Customer | IMPLEMENTED | ON | S; CI-WEB unit/build; live/device N | [T2](#t2). Scope je existujúci GET/create/patch; Driver osobné doklady/onboarding nie sú tento kontrakt. |
+| QUOTE-01: trasa a autorizovaný server quote | BE, DB, WEB, CA; Backend/pricing a klienti | IMPLEMENTED | OPT_IN | [WEB-SEC-01](STATUS.md#web-sec-01): HTTPS browser/Spring/PostGIS/OSRM quote PASS v izolácii; CA a live Google/GPS samostatne | [T2](#t2). Vyžaduje routing/coverage/tarifu; klient nepočíta cenu. |
+| QUOTE-02: anonymné ride-options odhady | BE, DB čítanie, WEB; Backend/Web | IMPLEMENTED | OFF; iba izolovaný test ON | [WEB-SEC-01](STATUS.md#web-sec-01): lokálny HTTPS/OSRM browser PASS; produkčný proxy/quota gate neuzavretý | [Public pricing referencia](architecture/anonymous-pricing-and-availability.md), [service](../backend/src/main/java/eu/taxido/backend/pricing/application/PublicRideOptionsService.java), [default flag](../backend/src/main/resources/application.yaml). Odhad nie je autorizovaný quote ani booking. |
+| BOOKING-01: owner detail/list/cancel, history a durable recovery | BE, DB, WEB, CA; Backend a Customer klienti | IMPLEMENTED | ON v uvedenom owner scope | [VERIFY-FINAL](STATUS.md#gopay-03-verify-final); [FULL-APP-E2E-01](STATUS.md#full-app-e2e-01) nový controlled-CARD Web/APK Booking/history PASS; live/physical N | [T3](#t3). Nový Booking vzniká iba cez overený GoPay intent (PAYMENT-02, OFF mimo izolovaného testu). CASH zostáva zakázaný; historické owner reads zachované. |
+| DRIVER-01: profil/priradenie, presence, offers a ARRIVE/START/COMPLETE/recovery | BE, DB, DA; Backend/Driver | IMPLEMENTED v existujúcom Compose klientovi | OPT_IN; serverové dispatch flags | [DRV-REAL-01](STATUS.md#drv-real-01), [FULL-APP-E2E-01](STATUS.md#full-app-e2e-01): spoločný Web/APK/PostGIS/OSRM tok PASS; fyzický N | [T4](#t4). Jeden session/GPS/príkazový owner; stratená ACCEPT odpoveď, nový proces, ownership a lifecycle replay overené. GPS emulované, CARD provider kontrolovaný; verejný checkout CLOSED. |
+| FULL-APP-E2E-01: spoločný Web CARD → Driver APK → Customer history runner | WEB, DA, BE, DB; Web/Driver/Backend maintainers | IMPLEMENTED iba ako integračný test | Explicitný test-only opt-in; nová disposable DB | [FULL-APP-E2E-01](STATUS.md#full-app-e2e-01); [DRV-DEVICE-04 simulácia](STATUS.md#drv-device-04-sim) vrátane schváleného route/tariff vstupu | Existujúci UI/API a worker bez produkčného bypassu; kontrolovaný AUTHORIZED, capture iba queued. Nie živý GoPay, CASH alebo fyzický E2E. |
+| DISPATCH-01: automatické sekvenčné SYSTEM ponuky a kapacita | BE, DB, DA; Backend/dispatch | IMPLEMENTED | OFF | [POSTGIS-ONLY](STATUS.md#postgis-only); [GOPAY-05A](STATUS.md#gopay05a) reálny lokálny OSRM ETA + kontrolovaný capture PASS; živý GoPay capture N | [T4](#t4). Nová automatická ponuka má 15 sekúnd podľa PostgreSQL a kontrolu GPS pri prijatí. Historické CASH sa iba čítajú; nový booking vyžaduje trvalo overený CARD. ETA GOOGLE/OSRM/DISABLED; OSRM Table má vlastný privátny dispatch origin a zachováva budget, deadline, breaker a durable rezervácie. |
+| GEO-01: povinné PostGIS/GiST vyhľadávanie a model zón | BE, DB | IMPLEMENTED | Povinný engine. Zóny OFF | [POSTGIS-ONLY](STATUS.md#postgis-only) | V34/V35, samostatné CUSTOMER/DRIVER polygóny. Bratislava DRAFT. [Architektúra](architecture/adr-003-postgis-automatic-dispatch.md) |
+| PAYMENT-01: historické CASH/DEMO receipts a owner read | BE, DB, WEB, CA; Backend/payments, klienti | IMPLEMENTED | READ_ONLY | [VERIFY-FINAL](STATUS.md#gopay-03-verify-final); pôvodné dôkazy zostávajú historické | [T5](#t5). Exact committed replay zachovaný; nové CASH a syntetické writes zakázané. |
+| PAYMENT-02: durable GoPay v3 card-only lifecycle | BE, DB, WEB, CA; Backend/payments, klienti | IMPLEMENTED; lokálne gates v [VERIFY-FINAL](STATUS.md#gopay-03-verify-final) | OFF | [GOPAY-04C-CLOSE](STATUS.md#gopay04c-close) finančný AUTH_CANCEL_VOID_VERIFIED; plný E2E PARTIAL. Pôvodný runner exit 1, oprava pokrytá regresiou. Provenance NOT_VERIFIED. Checkout/tunel OFF; B NOT_RUN a [predpoklady](operations/gopay-sandbox.md#gopay05-scenario-b-assessment). | [T5](#t5). V36–V40, durable recovery, S2S bind, capture/void/refund. A-only aj nový [B-only runner](../ops/staging/Run-GoPay05BScenarioB.ps1) a ochrany zastavenia sú kontrolovane overené; B používa samostatný journal a PAID/CAPTURED guard. B live runtime/preflight NOT_RUN. Nový tarifný interval, pokrytie B, Driver/HTTPS runtime a finančný súhlas chýbajú. |
+| TAXIDO-EARN-01: nemenný historický Driver DEMO ledger a owner read API | BE, DB; Backend/payments | IMPLEMENTED | OFF | [EARN-01](STATUS.md#earn01) historicky; [GOPAY-01](STATUS.md#gopay01) | [V31](../backend/src/main/resources/db/migration/V31__driver_demo_earnings_ledger.sql). Nové syntetické accrual/confirmation vypnuté, historické čítanie zachované; GoPay capture nezakladá nový earning; komerčná policy a payouts neschválené. |
+| TAXIDO-EARN-02: Driver Android čítanie DEMO zárobkov | DA; Driver/Backend maintainer | IMPLEMENTED | Server podľa EARN-01 | [EARN-02](STATUS.md#earn02) | [Driver README](../mobile/driver-android/README.md#zárobky). Owner bearer API, explicitná obnova a stránkovanie. |
+| TAXIDO-DEMO-01: pôvodný Web → Driver APK → DEMO ledger | WEB, DA, BE, DB; vlastníci klientov/Backend | UNSUPPORTED pre nové CASH/DEMO; historický checkpoint bol implementovaný | OFF pre nové CASH/DEMO | [DEMO-01](STATUS.md#demo01) je pôvodná evidencia, nie dnešný CARD gate | [Historické spustenie](demo/README.md#demo-01-customer-web-a-driver-apk-v-jednom-prostredí). Aktuálny [Full-App](STATUS.md#cleanup-15) používa kontrolovaný GoPay AUTHORIZED, nie DEMO earnings/settlement. |
+| TAXIDO-LOCAL-DEMO-DB-01: perzistentné lokálne demo pre manuálne testovanie | WEB, DA, BE, DB; maintainer repozitára | IMPLEMENTED | OPT_IN, lokálny Compose | [Overenie perzistencie](STATUS.md#local-demo-db-01) | [START, STOP, Inspect a RESET](demo/README.md#perzistentné-lokálne-demo). Historické PostgreSQL 17.11/V31 overenie na samostatnom named volume; dnešná V41 kompatibilita tohto perzistentného prostredia NOT_VERIFIED;, autorizované provisioning API a výslovné potvrdenie RESET. |
+| TAXIDO-GOOGLE-01: adresný výber, Google road geometry a Driver HOME mapa | WEB, BE, DA; Web/Backend/Driver maintainers | IMPLEMENTED; web Maps/Places/Routes live overené, Android ride workflow overený bez navigácie | OFF default; explicitný lokálny opt-in s credentials | [GOOGLE-01](STATUS.md#google01), [LIVE WEB](STATUS.md#google01-live-web), [WEB-MAP-REVIEW-01](STATUS.md#web-map-review-01): pôvodný review; [WEB-UX01](STATUS.md#web-ux01): Customer refaktor; [WEB-UX02](STATUS.md#web-ux02): polish, payment UX a read-only route režim implementované; HTTPS/OSRM overené, live Demo Places 429 PARTIAL, vizuálny súhlas PENDING; [historický Web → APK CASH](STATUS.md#google-demo02); Android Navigation/device/visual gates oddelené | [Web](product/google-maps-integration.md), [Routes](product/google-routes-pricing.md), [Navigation SDK](product/google-navigation-integration.md), [aktivácia](demo/README.md#voliteľný-google-režim-taxido-google-01). Serverová cena a existujúci lifecycle. Map click/drag/swap, použitie stredu, A/B piny a rozšírený potvrdený mapový výber implementované; centrovaný pin UI nie. Review používa syntetické sadzby/GPS vstup a nemení produkčnú aktiváciu; živé aktívne tracking overenie oddelené. |
+| TAXIDO-GPS-SIM-01/02: hostiteľské GPX/KML prehrávanie a ride tracking | Developer tooling; Driver maintainer | IMPLEMENTED | Manuálny dvojklik, iba overené lokálne demo a TAXIDO_API_37; ride tracking vyžaduje explicitný UAT build a osobitný consent | [GPS smoke](STATUS.md#gps-sim01), [integrácia](STATUS.md#gps-sim02); emulované GPS, nie fyzické zariadenie | [Ovládanie](demo/README.md#gps-simulátor-na-dvojklik-taxido-gps-sim-01), [aktívna jazda](demo/README.md#gps-sim-02-sledovanie-počas-aktívnej-jazdy). Existujúci location pipeline, bez zmeny produkčného GPS/Navigation; GPX mimo Git, OSM atribúcia. |
+| TRACK-01: autorizovaná ride location API a web zobrazenie | BE, DB, WEB; Backend/Web | IMPLEMENTED | OPT_IN | S; H-05C syntetický Driver HTTP upload; live Maps/fyzický GPS N | [T6](#t6). Scope sú read/write a web text/map; foreground opt-in, ownership/expiry; mapa navyše potrebuje Google konfiguráciu. |
+| TRACK-02: Customer Android tracking tok | BE, DB, CA; Customer/Backend | PARTIAL | OFF | S; testové definície existujú, aktuálny device/live N | [T6](#t6), [core kontrakt](product/i26-customer-tracking-core.md). Čítací core existuje, produkčný renderer/aktivácia chýba; predvolený RideViewModel tracking nezapína. |
+| TRACK-03: Driver upload polohy aktívnej jazdy v debug/UAT | BE, DB, DA; Driver/Backend | PARTIAL | OPT_IN | S; [historický integračný gate](product/i26-live-integration-gate.md); P4 emulátorový scope v [STATUS](STATUS.md#cleanup-15); fyzický/release gate samostatne | [T6](#t6), [build flags](../mobile/driver-android/app/build.gradle.kts). P4 core a debug/UAT zapojenie sú commitnuté; emulátorový scope v STATUS#cleanup-15, release OFF. Nezamieňať s AD01 dispatch location. |
+| DRIVER-MAP-DEMO-01: Google mapový náhľad v Driver | DA, Web, BE | IMPLEMENTED | Debug opt-in, dôveryhodný lokálny HTTPS a Maps Demo Key | [STATUS](STATUS.md#driver-map-demo-01) | [ADR-002](architecture/adr-002-driver-demo-map.md), [lokálne spustenie](demo/README.md#driver-map-demo-01) |
+| LOCATION-01: Driver dispatch GPS a user-started shift FGS | BE, DB, DA; Driver/Backend | IMPLEMENTED; unified setup a shift lifecycle; ONLINE zobrazuje nepotvrdený GPS stav | Explicitný ONLINE, presná poloha; customer sharing voliteľné, ride feature gate zachovaný | [UX overenie](STATUS.md#drv-location-ux01); [DRV-DEVICE-03 PARTIAL](STATUS.md#drv-device-03): fyzický GNSS PASS; opravená session/401 kontinuita, 299 JVM a 10 min locked/unplugged/controlled 401 recovery PASS vrátane Android log/power/FGS/SQL; deep Doze a fyzický lifecycle/E2E neoverené | [AD01](product/driver-location-foundation.md), [MD02 service](product/android-driver-shift-service.md), [ADR-001](architecture/adr-001-driver-shift-location.md), [location owner](../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/location), [V24](../backend/src/main/resources/db/migration/V24__driver_current_location.sql). Jeden owner/FGS; acknowledgement nie je aktívny GPS ticket ani OS grant. |
+| NAV-01: integrovaná Driver Google Navigation hranica | DA; Driver maintainer | IMPLEMENTED | OPT_IN | S; [historická fake/SDK evidencia](product/android-navigation-evidence/README.md); aktuálny live/device N | [Navigation owner](../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/navigation/DriverNavigationOwner.kt), [provider boundary](product/navigation-provider-boundary.md). Scope je natívny adaptér/owner; SDK init nie je route/guidance PASS a nemení serverové ride prechody. |
+| PUSH-01: Driver device registration, outbox a push transport | BE, DB, DA; Backend/Driver | IMPLEMENTED | OFF | S; historický CI-BE failure a jeho následná oprava majú vlastné záznamy v STATUS; [historická evidencia](product/mobile-push-evidence/README.md); live doručenie/fyzický device N | [Push delivery](product/mobile-push-delivery.md), [device API](../backend/src/main/java/eu/taxido/backend/notifications/api/DeviceController.java), [V26](../backend/src/main/resources/db/migration/V26__mobile_device_registration_and_push_outbox.sql). Scope je MD01 transport; Customer push nie je potvrdený týmto riadkom. |
+| DELIVERY-01: produkčné support/recruitment podania | WEB a budúci server kontrakt; produkt/Web | UNSUPPORTED | NOT_APPLICABLE | S; vykonané doručenie N | [Web completeness hranice](architecture/web-production-completeness.md). Prototyp formulára nie je doručená správa. |
+| PLATFORM-01: KMP/iOS | Budúci mobilný scope; produktový vlastník | PLANNED | NOT_APPLICABLE | S; testovaná implementácia neexistuje | [Produktové rozhodnutie](product/mobile-product-architecture.md). ON HOLD; nevytvára závislosť dnešných dvoch Android projektov. |
+
+[GOPAY-05B-PREP](STATUS.md#gopay05b-prep) dopĺňa samostatný closed-ingress checker,
+chránený nespustiteľný B runtime návrh a privátny GPS helper. API-only onboarding/dispatch/recovery
+prešli v izolovanej PostgreSQL s kontrolovaným providerom; produkčný JAR bez test providerov
+prešiel samostatným CLOSED smoke testom. Aktivácia OFF, persistentný Driver neexistuje,
+B coverage/tarifa/pozícia/runtime/tunel aj finančný súhlas čakajú. Skutočný capture a callback
+provenance sa tým nepreukazujú. [Presný plán a hranice](operations/gopay-sandbox.md#gopay05b-prep).
+
+## Navigácia podstatných tokov
+
+Nasledujúce odkazy vedú na existujúce súbory alebo úzke adresáre; schémy sa sem nekopírujú.
+Odkazy na Driver core sú commitnuté P4 zdroje; rozsah lokálnych overení a neuzavreté gates vlastní STATUS.
+
+<a id="t1"></a>
+### T1: Autentifikácia
+
+[Web session adaptér](../web/src/lib/api/session.ts), [Customer AuthRepository](../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/auth/AuthRepository.kt)
+a [Driver AuthRepository](../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/auth/AuthRepository.kt)
+→ [web controller](../backend/src/main/java/eu/taxido/backend/identity/api/WebIdentityController.java) / [bearer controller](../backend/src/main/java/eu/taxido/backend/identity/api/IdentityController.java)
+→ [IdentityService](../backend/src/main/java/eu/taxido/backend/identity/application/IdentityService.java) a [RefreshSessionService](../backend/src/main/java/eu/taxido/backend/identity/application/RefreshSessionService.java)
+→ [identity repositories](../backend/src/main/java/eu/taxido/backend/identity/repository) a [migrácie identity](../backend/src/main/resources/db/migration)
+→ [web HTTP test](../backend/src/test/java/eu/taxido/backend/WebAuthenticationIntegrationTest.java), [mobile HTTP test](../backend/src/test/java/eu/taxido/backend/AndroidAuthenticationHttpIntegrationTest.java), [web session test](../web/tests/session.test.ts).
+Roly/ownership dopĺňa [security](../backend/src/main/java/eu/taxido/backend/configuration/SecurityConfiguration.java) a príslušná doménová služba.
+
+<a id="t2"></a>
+### T2: Profil, trasa a quote
+
+[Web API adaptéry](../web/src/lib/api), [Customer ProfileRepository](../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/profile/ProfileRepository.kt)
+a [Customer QuoteRepository](../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/quote/QuoteRepository.kt)
+→ [CustomerController](../backend/src/main/java/eu/taxido/backend/customers/api/CustomerController.java) / [QuoteController](../backend/src/main/java/eu/taxido/backend/pricing/api/QuoteController.java)
+→ [CustomerService](../backend/src/main/java/eu/taxido/backend/customers/application/CustomerService.java) / [QuoteService](../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java)
+→ [CustomerRepository](../backend/src/main/java/eu/taxido/backend/customers/repository/CustomerRepository.java), [PricingRepository](../backend/src/main/java/eu/taxido/backend/pricing/repository/PricingRepository.java), [V5](../backend/src/main/resources/db/migration/V5__create_customers.sql), [V9](../backend/src/main/resources/db/migration/V9__create_pricing.sql)
+→ [Customer integration test](../backend/src/test/java/eu/taxido/backend/CustomerIntegrationTest.java), [routing/quote integration test](../backend/src/test/java/eu/taxido/backend/RoutingQuoteIntegrationTest.java), [Customer QuoteTest](../mobile/customer-android/app/src/test/java/eu/taxido/customer/QuoteTest.kt).
+Public estimate má oddelený [controller](../backend/src/main/java/eu/taxido/backend/pricing/api/PublicRideOptionsController.java) a [test](../backend/src/test/java/eu/taxido/backend/PublicRideOptionsServiceTest.java).
+
+<a id="t3"></a>
+### T3: Booking a recovery
+
+[Web create/recovery](../web/src/features/booking), [Customer BookingCommands](../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingCommands.kt)
+a [RideViewModel](../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/RideViewModel.kt)
+→ [BookingController](../backend/src/main/java/eu/taxido/backend/bookings/api/BookingController.java)
+→ [BookingService](../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java)
+→ [BookingRepository](../backend/src/main/java/eu/taxido/backend/bookings/repository/BookingRepository.java), [V10](../backend/src/main/resources/db/migration/V10__create_bookings.sql) a [následné invarianty](../backend/src/main/resources/db/migration)
+→ [creation integration](../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [list integration](../backend/src/test/java/eu/taxido/backend/BookingListIntegrationTest.java), [web create test](../web/tests/booking-create.test.ts), [Customer create test](../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt).
+Android durable pending store je [samostatný Keystore adaptér](../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidBookingStore.kt); serverový zoznam nie je jeho kópiou.
+Nový CARD Booking vytvára trusted payment worker až po platnom GoPay AUTHORIZED, cez existujúcu
+BookingService a nezmenený quote TTL; priame CASH create nie je aktívna schopnosť BOOKING-01.
+Historické CASH/DEMO receipts ostávajú read-only. Pre A možno ponechať Driver dispatch/Matrix OFF,
+urobiť server quote cez schválené reálne OSRM a nový SEARCHING Booking zrušiť vlastným Customer tokom.
+
+<a id="t4"></a>
+### T4: Automatický dispatch a Driver lifecycle
+
+[Customer booking](#t3) → [Booking discovery/eligibility](../backend/src/main/java/eu/taxido/backend/bookings/repository/BookingRepository.java)
+→ [AutomaticDispatchOrchestrator](../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticDispatchOrchestrator.java)
+→ [AutomaticDispatchRepository](../backend/src/main/java/eu/taxido/backend/dispatch/repository/AutomaticDispatchRepository.java), [V25](../backend/src/main/resources/db/migration/V25__automatic_dispatch_coordination.sql) a [V32](../backend/src/main/resources/db/migration/V32__automatic_offer_response_window.sql).
+Ponuku číta [DriverRepository](../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverRepository.kt);
+[Driver offer API](../backend/src/main/java/eu/taxido/backend/dispatch/api/DriverOfferController.java) a [Driver booking API](../backend/src/main/java/eu/taxido/backend/dispatch/api/DriverBookingController.java)
+→ [DispatchService](../backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchService.java) a [BookingService](../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java)
+→ [DispatchRepository](../backend/src/main/java/eu/taxido/backend/dispatch/repository/DispatchRepository.java), [V13 capacity](../backend/src/main/resources/db/migration/V13__atomic_dispatch_acceptance.sql) a ďalšie lifecycle migrácie
+→ [multi-JVM test](../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java), [Driver HTTP lifecycle test](../backend/src/test/java/eu/taxido/backend/CustomerDispatchDriverHttpLifecycleIntegrationTest.java), [Driver command test](../mobile/driver-android/app/src/test/java/eu/taxido/mobile/ActiveRideCommandsTest.kt).
+Ponuky vznikajú výlučne automaticky. Admin zásahy do dispatchu sú samostatná budúca úloha.
+
+<a id="t5"></a>
+### T5: Card-only GoPay v3, aktivácia vypnutá
+
+[Web intent](../web/src/lib/api/payment-intents.ts) / [Customer Android transport](../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/network/PaymentIntentRequest.kt)
+→ [PaymentIntentService](../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
+→ [durable lifecycle](../backend/src/main/java/eu/taxido/backend/payments/application/GoPayLifecycle.java)
+→ [GoPay v3 gateway](../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayPaymentGateway.java).
+V36–V40 rozširujú pôvodný intent o provider identity, operácie/leases/fencing, pozorovania,
+audit a notification dedupe; V40 sprísňuje search_path privilegovaného audit triggera. Nový CASH odmieta aplikácia aj DB; staré CASH/DEMO dáta sú read-only.
+Worker vytvorí Booking iba po aktuálnom S2S AUTHORIZED a nezmenenom quote TTL. COMPLETED
+frontuje capture, CANCELLED/EXPIRED/ABORTED void. Refund je explicitne schválený ADMIN full refund.
+PAID/REFUNDED/CANCELED status je autorita; operation reply ani návrat klienta nie sú settlement.
+
+[Lifecyle a API](architecture/web-payment-intent-lifecycle.md), [ADR-004](architecture/adr-004-card-only-gopay.md),
+[Sandbox runner/runbook](operations/gopay-sandbox.md), [aktuálne overenia](STATUS.md#gopay-03-verify-final).
+Schválený dočasný Cloudflare callback-only tunel má historický
+[ingress PASS](STATUS.md#gopay-tunnel); expiroval a VERIFY-FINAL overil jeho zastavenie a zachovanie DB.
+Checkout, worker a routing sú v tejto fáze OFF podľa
+výslovného rozhodnutia vlastníka; GoPay notification delivery ani platby A–E tým nie sú overené.
+Transport, worker aj checkout majú default false, CASH capability false. Sandbox merchant v3/preauthorization/capture/void
+potvrdil vlastník 14. 11.; historický TLS/OAuth/GoID preflight a schválený Sandbox A AUTH_CANCEL_VOID majú vlastný scope v STATUS; nový B/capture a nezávislá sender provenance callbacku zostávajú NOT_VERIFIED; produkčný checkout sa v tejto úlohe nedá zapnúť. Nové syntetické earnings/payouts
+sú vypnuté. Fyzické zariadenie, reálny Sandbox, produkcia a vizuálny súhlas majú samostatné gates.
+
+<a id="t6"></a>
+### T6: Poloha aktívnej jazdy
+
+[Driver RideTracking](../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/location/RideTracking.kt)
+→ [RideLocationController](../backend/src/main/java/eu/taxido/backend/dispatch/api/RideLocationController.java)
+→ [RideLocationService](../backend/src/main/java/eu/taxido/backend/dispatch/application/RideLocationService.java)
+→ [RideLocationRepository](../backend/src/main/java/eu/taxido/backend/dispatch/repository/RideLocationRepository.java), [V27](../backend/src/main/resources/db/migration/V27__ride_current_location.sql)
+→ [web reader](../web/src/lib/api/driver-location.ts) / neaktivovaný [Customer core](../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/CustomerTracking.kt)
+→ [server integration test](../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java), [web test](../web/tests/driver-location.test.ts), [Customer test](../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerTrackingTest.kt), [Driver tracking test](../mobile/driver-android/app/src/test/java/eu/taxido/mobile/RideTrackingTest.kt).
+[API/privacy](product/i26-backend-contract.md) určuje význam read/write hraníc; klientsky opt-in nesmie obísť serverovú autorizáciu a expiry.
+
+## Údržba
+
+Vlastník mení riadok spolu so zmenou schopnosti, kontraktu, aktivačnej hranice alebo relevantného dôkazu.
+Nová revízia bez nového behu nezíska automaticky starý PASS. Nový výsledok sa registruje v STATUS
+a sem sa pridá odkaz; schémy, výsledkové počty a changelog sa neduplikujú.
+Rozšírenie scope potrebuje vlastné dôkazy, nie iba premenovanie PARTIAL na IMPLEMENTED.
+
+<a id="ride-detail-01"></a>
+## RIDE-DETAIL-01 — zákaznícke dáta jazdy
+
+| Oblasť | Implementácia | Aktivácia / hranice |
+|---|---|---|
+| Perzistentné adresné opisy | Pricing labels → Booking stops → history/detail | UNVERIFIED klientsky opis; bez nového serverového reverse provider-a a bez falošného legacy backfillu |
+| Vodič/fotografia/farba vozidla | Admin zdroj, bezpečné DB PNG, booking-scoped read | Fotografia voliteľná; owner-only; privacy retenčná lehota NEEDS_REVIEW |
+| Historický snapshot | Automaticky pri existujúcej rezervácii konkrétneho auta | Nové rezervácie po V41; žiadny nový dispatch/lifecycle/reassignment |
+| Hodnotenie | Jedna hodnota 1–5 vlastnej COMPLETED jazdy, DB ochrany a agregát | Bez textových recenzií; historická jazda bez snapshotu sa nehodnotí |
+| Web história/detail | Perzistentná trasa, reálny profil/auto/platba a rating CTA | Existujúca identita/session/tracking; vizuál APPROVED pre aktuálny dev (FINALIZATION) |
+| Customer Android | Aditívny backend kontrakt zachováva pôvodné polia | UI nezmenené, nové polia zatiaľ nemapuje; fyzický device gate NOT_RUN |
+
+Kontrakt vlastní [backend](architecture/backend.md#ride-detail-01), schému V41;
+overenia a samostatné live/device/visual gates vlastní [STATUS](STATUS.md#ride-detail-01).
+
+
+<a id="ride-detail-02"></a>
+## RIDE-DETAIL-02 — verification a hardening
+
+Implementácia RIDE-DETAIL-01 a jej architektonickí owners zostávajú zachovaní. Opravené driver-profile
+error mapping, cold-font mobilné zalamovanie kroku a 44 px odkazy detailu. Nové regresie pokrývajú
+súbežné ratingy/acceptance, runtime immutable ACL a cudzie photo/rating prístupy.
+Úplný backend verify 2000/0/0/1 a browser kontrakty 175/175 majú finálne source identity v
+[STATUS](STATUS.md#ride-detail-02); nie sú globálnym release alebo vizuálnym schválením.
+
+Address completeness: Places opis sa perzistuje ako UNVERIFIED; map/GPS/manual/legacy/mobile bez
+labels ostávajú nullable. Serverový reverse provider je iba [návrh](architecture/backend.md#ride-detail-02),
+OFF/NOT_IMPLEMENTED. [Retenčný návrh](architecture/data-model.md#ride-detail-02-retention) je
+DRAFT/NEEDS_REVIEW a nič nemaže. Incident 394/390 ostáva NOT_REPRODUCED / príčina UNKNOWN;
+preukázaný 322/320 cold-font problém je opravený. Vizuálny súhlas pre aktuálny zákaznícky web uzatvára FINALIZATION; Customer Android adaptácia
+zostáva PENDING. UI ani Keystore/session owners Androidu sa nemenili.
+
+
+<a id="ride-detail-03"></a>
+## RIDE-DETAIL-03 — Customer MagicPath parita výhradne na webe
+
+| Oblasť | Implementované | Hranica |
+|---|---|---|
+| Vodič + vozidlo | Jeden kompaktný snapshot blok, autorizovaná fotografia/fallback, EČV a skutočné brand/model/color | Kategória sa nezamieňa so značkou; bez demo hodnôt prototypu |
+| Web rating | Päť nezalamovaných hviezdičiek, klávesnica/44 px ciele, výber + potvrdenie, serverová reconciliácia, explicitný retry a uložený read-only stav | Existujúce API a serverový agregát; completed/owner/duplicate pravidlá bez zmeny |
+| Moje jazdy / detail | Kompaktné karty/taby, price/route hierarchia, desktop grid a sekundárne údaje v disclosure | Šesť overovaných šírok; vizuál APPROVED pre aktuálny dev (FINALIZATION) |
+| Customer Android MagicPath | Použitý iba ako dodaná UI/UX referencia | Android UI ani backend prepojenie touto úlohou neimplementované; Android zdroje nezmenené |
+
+Presné zdroje dát a zachované owners: [web architektúra](architecture/web.md#ride-detail-03).
+Konkrétne testy/revízie: [STATUS](STATUS.md#ride-detail-03). Schéma, booking lifecycle, pricing,
+retencia a aktivácia live providerov zostávajú bez zmien.
+
+## RIDE-DETAIL FINALIZATION — vývojové vizuálne schválenie
+
+Moje jazdy a Detail jazdy sú **APPROVED pre aktuálnu vývojovú verziu** výslovným súhlasom
+používateľa 2026-11-19. Toto uzatvára ich predchádzajúci vizuálny PENDING, nie release celého produktu.
+Ďalší redizajn ani drobné UX úpravy sa nerobili. Žltý fixture pás odstránený zo screenshotových
+harnessov; syntetický pôvod zostáva v test metadata/reporte. Demo platobné upozornenie zachované.
+Kompletná implementácia zostáva v dirty `dev`; commit BLOCKED pre staršie zmiešané dispatch/GoPay
+závislosti. Presné finálne testy, source identity, inventár a otvorené gates vlastní
+[STATUS](STATUS.md#ride-detail-finalization).

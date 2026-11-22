@@ -1,0 +1,156 @@
+package eu.taxido.backend;
+
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import eu.taxido.backend.pricing.application.PricingException;
+import eu.taxido.backend.pricing.domain.RouteRequest;
+import eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider;
+import eu.taxido.backend.pricing.infrastructure.GoogleRoutesSettings;
+import eu.taxido.backend.pricing.infrastructure.PilotCoverage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.ObjectMapper;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class GoogleRoutesRoutingTest {
+    @TempDir Path directory;
+    private final ObjectMapper mapper=new ObjectMapper();
+    private static final String KEY="isolated-test-server-key-no-access";
+    @Test void historicalSnapshotsWithoutGeometryRemainReadable() {
+        var original=new eu.taxido.backend.pricing.domain.RoutingProvider.VerifiedRoute(request(),new BigDecimal("1000"),new BigDecimal("60"),"TEST","TEST_CITY","TEST_CITY","google_historical");
+        var json=(tools.jackson.databind.node.ObjectNode)mapper.valueToTree(original);json.remove("encodedPolyline");
+        var restored=mapper.treeToValue(json,eu.taxido.backend.pricing.domain.RoutingProvider.VerifiedRoute.class);
+        assertThat(restored).isEqualTo(original);assertThat(restored.validFor(request())).isTrue();
+    }
+    @ParameterizedTest @ValueSource(ints={0,1,2,3,4,5,6,7,8})
+    void preservesPointOrderAndRequestsOnlyEssentialFields(int count) throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,60,4),coverage(),mapper)) {
+            var stops=new ArrayList<RouteRequest.Point>();for(int i=0;i<count;i++) stops.add(point("48."+(20+i),"17.2"));
+            var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"),stops);
+            var route=provider.route(request);assertThat(route.validFor(request)).isTrue();assertThat(route.distanceMeters()).isEqualByComparingTo(BigDecimal.valueOf(1000L*(count+1)));
+            assertThat(route.encodedPolyline()).isNotBlank();assertThat(route.provider()).startsWith("google_");assertThat(coverage().providerTag()).startsWith("osrm_");
+            var body=mock.requests.getFirst();assertThat(body.get("travelMode").asString()).isEqualTo("DRIVE");
+            assertThat(body.get("routingPreference").asString()).isEqualTo("TRAFFIC_UNAWARE");
+            assertThat(body.get("computeAlternativeRoutes").asBoolean()).isFalse();assertThat(body.get("optimizeWaypointOrder").asBoolean()).isFalse();
+            assertThat(body.get("intermediates").size()).isEqualTo(count);
+            for(int i=0;i<count;i++) assertThat(body.get("intermediates").get(i).get("location").get("latLng").get("latitude").asDecimal()).isEqualByComparingTo(stops.get(i).latitude());
+            assertThat(body.has("routeModifiers")).isFalse();assertThat(mock.masks).containsExactly(GoogleRoutesRoutingProvider.FIELD_MASK);assertThat(mock.keys).containsExactly(KEY);
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"POLYLINE_MISSING","POLYLINE_INVALID","POLYLINE_WRONG_ROUTE","ZERO","NEGATIVE","STRING_METRIC","DISTANCE_LIMIT","DURATION_LIMIT","DURATION_FORMAT","DURATION_ZERO","TOTAL","TIME_TOTAL","LEGS","MULTIPLE","SNAP","STOP_SNAP","ORDER","INVALID_LOCATION","MISSING_LOCATION","MISSING_METRIC","ZERO_LEG","JSON","OVERSIZE","HTML","ENCODING"})
+    void rejectsInvalidProviderResponsesWithoutFallback(String mode) throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,60,4),coverage(),mapper)) {
+            mock.mode=mode;
+            var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"),java.util.List.of(point("48.2","17.2")));
+            assertThatThrownBy(()->provider.route(request)).isInstanceOf(PricingException.class)
+                    .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_INVALID"));assertThat(mock.calls.get()).isEqualTo(1);
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"EMPTY","NO_ROUTE"})
+    void noRouteIsAControlled422(String mode) throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,60,4),coverage(),mapper)) {
+            mock.mode=mode;assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class)
+                    .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTE_NOT_FOUND"));assertThat(mock.calls.get()).isEqualTo(1);
+        }
+    }
+    @Test void normalizesDocumentedNanosecondDurationsToVerifiedMilliseconds() throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,60,4),coverage(),mapper)) {
+            mock.mode="FRACTION";assertThat(provider.route(request()).durationSeconds()).isEqualByComparingTo("60.123");
+        }
+    }
+    @Test void retryIsBoundedAndConsumesTheBudget() throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,2,4),coverage(),mapper)) {
+            mock.mode="RETRY";assertThat(provider.route(request()).validFor(request())).isTrue();assertThat(mock.calls.get()).isEqualTo(2);
+            assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class).satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_RATE_LIMITED"));
+        }
+    }
+    @Test void anonymousRetriesCannotConsumeAuthenticatedPricingReserve() throws Exception {
+        var budget=new eu.taxido.backend.pricing.application.GoogleCallBudget(3,1);
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,60,4),coverage(),mapper,budget)) {
+            mock.mode="HTTP503";
+            assertThatThrownBy(()->provider.publicRoute(request())).isInstanceOf(PricingException.class);
+            assertThat(mock.calls.get()).isEqualTo(2);
+            assertThatThrownBy(()->provider.publicRoute(request())).isInstanceOf(PricingException.class);
+            assertThat(mock.calls.get()).isEqualTo(2);
+            mock.mode="OK";assertThat(provider.route(request()).validFor(request())).isTrue();assertThat(mock.calls.get()).isEqualTo(3);
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"HTTP429","HTTP403","HTTP400","REDIRECT","HTTP503"})
+    void onlyTransientServerErrorsRetry(String mode) throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),1,60,4),coverage(),mapper)) {
+            mock.mode=mode;assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class);
+            assertThat(mock.calls.get()).isEqualTo(mode.equals("HTTP503")?2:1);
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"HEADERS","BODY_TIMEOUT"})
+    void deadlineIncludesBody(String mode) throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(new GoogleRoutesSettings(KEY,mock.endpoint(),true,"test",
+                Duration.ofMillis(100),Duration.ofMillis(350),0,262144,4,60,100),coverage(),mapper)) {
+            mock.mode=mode;if(mode.equals("HEADERS")) mock.delayMillis=1000;
+            assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class).satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_TIMEOUT"));
+        }
+    }
+    @Test void concurrencyRejectsInsteadOfQueuing() throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,60,1),coverage(),mapper);var pool=Executors.newSingleThreadExecutor()) {
+            mock.delayMillis=150;var pending=pool.submit(()->provider.route(request()));
+            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);while(mock.calls.get()==0 && System.nanoTime()<deadline) Thread.sleep(5);
+            assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class).satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_BUSY"));pending.get(2,TimeUnit.SECONDS);
+        }
+    }
+    @Test void coverageRejectsOriginalPointsBeforeNetworkAndKeepsProviderFingerprint() throws Exception {
+        var coverage=coverage();
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,60,4),coverage,mapper)) {
+            assertThatThrownBy(()->provider.route(new RouteRequest(point("49","17.1"),point("48.4","17.4")))).isInstanceOf(PricingException.class)
+                    .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_OUTSIDE_COVERAGE"));assertThat(mock.calls.get()).isZero();
+            assertThat(coverage.providerTag("google").substring(7)).isEqualTo(coverage.providerTag().substring(5));
+        }
+    }
+    @Test void snappedCoverageKeepsStrictBoundariesAndUnroundedProviderPrecision() throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,60,4),coverage(),mapper)) {
+            mock.mode="BOUNDARY";
+            var nearEdge=new RouteRequest(point("48.00001","17.1"),point("48.4","17.4"));
+            assertThatThrownBy(()->provider.route(nearEdge)).isInstanceOf(PricingException.class)
+                    .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_OUTSIDE_COVERAGE"));
+            mock.mode="PRECISION";assertThat(provider.route(request()).validFor(request())).isTrue();
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"","short","key with whitespace and sensitive data"})
+    void missingOrInvalidKeysFailWithoutDisclosure(String key) throws Exception {
+        var settings=new GoogleRoutesSettings(key,GoogleRoutesRoutingProvider.ENDPOINT,false,"test",Duration.ofMillis(100),Duration.ofSeconds(2),0,262144,4,60,100);
+        assertThat(settings.toString()).doesNotContain(key.isEmpty()?"apiKey":key);
+        assertThatThrownBy(()->new GoogleRoutesRoutingProvider(settings,coverage(),mapper)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A restricted server Google Routes key is required.");
+    }
+    @Test void loopbackRequiresIsolatedModeAndUnavailableTransportNeverFallsBack() throws Exception {
+        String endpoint;try(var mock=new GoogleRoutesMock()) {endpoint=mock.endpoint();}
+        var production=new GoogleRoutesSettings(KEY,endpoint,false,"test",Duration.ofMillis(100),Duration.ofSeconds(2),0,262144,4,60,100);
+        assertThatThrownBy(()->new GoogleRoutesRoutingProvider(production,coverage(),mapper)).isInstanceOf(IllegalArgumentException.class);
+        try(var provider=new GoogleRoutesRoutingProvider(settings(endpoint,0,60,4),coverage(),mapper)) {
+            assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class)
+                    .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_UNAVAILABLE"));
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"http://routes.googleapis.com/directions/v2:computeRoutes","https://evil.test/directions/v2:computeRoutes","http://169.254.169.254/directions/v2:computeRoutes","https://routes.googleapis.com/directions/v2:computeRoutes?key=secret","http://localhost:1234/directions/v2:computeRoutes"})
+    void rejectsUnapprovedEndpoints(String endpoint) throws Exception {
+        assertThatThrownBy(()->new GoogleRoutesRoutingProvider(settings(endpoint,0,60,4),coverage(),mapper)).isInstanceOf(IllegalArgumentException.class);
+    }
+    private GoogleRoutesSettings settings(String endpoint,int retries,int budget,int concurrent) {
+        return new GoogleRoutesSettings(KEY,endpoint,true,"test",Duration.ofMillis(100),Duration.ofSeconds(2),retries,262144,concurrent,budget,100);
+    }
+    private PilotCoverage coverage() throws Exception {
+        Path file=directory.resolve("coverage.json");Files.writeString(file,"""
+                {"approvalReference":"LOCAL_STUB_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
+                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
+                """);return new PilotCoverage(file,mapper);
+    }
+    private RouteRequest request() {return new RouteRequest(point("48.1","17.1"),point("48.4","17.4"));}
+    private RouteRequest.Point point(String lat,String lng) {return new RouteRequest.Point(new BigDecimal(lat),new BigDecimal(lng));}
+}

@@ -1,0 +1,34 @@
+{
+  "status": "REVIEWED",
+  "visualApproval": "PENDING",
+  "method": "Opened selected actual Compose PNGs and actual source reference PNGs; automated geometry/action reachability is a separate device gate.",
+  "reviewedFiles": [
+    "screenshots/drv02c-768x1600-dark-100-nav-guiding.png",
+    "screenshots/drv02c-768x1600-dark-200-recovery-pending-complete-a.png",
+    "screenshots/drv02c-768x1600-light-100-recovery-pending-accept-heading.png",
+    "screenshots/drv02c-768x1600-dark-200-retry-confirmation-actions.png",
+    "screenshots/drv02c-768x1600-light-100-nav-not_configured.png",
+    "screenshots/drv02c-768x1600-dark-100-nav-initializing.png",
+    "screenshots/drv02c-768x1600-light-100-nav-route_loading.png",
+    "screenshots/drv02c-768x1600-dark-200-nav-location_unavailable.png",
+    "screenshots/drv02c-768x1600-light-100-recovery-confirmed-heading.png",
+    "screenshots/drv02c-768x1600-dark-200-recovery-storage-heading.png",
+    "screenshots/drv02c-1600x768-dark-200-nav-guiding.png",
+    "screenshots/drv02c-1600x768-light-200-retry-confirmation-actions.png",
+    "screenshots/drv02c-1600x768-light-100-nav-arrived_at_waypoint.png",
+    "screenshots/drv02c-1600x768-dark-100-nav-dropoff.png"
+  ],
+  "observations": [
+    "C2/Lato hierarchy and semantic warning/error/success roles are visible in the reviewed frames.",
+    "Normal-text portrait guidance brings voice and STOP controls directly below status/target; the injected viewport remains dominant and separate.",
+    "Large text and landscape require scrolling; critical controls were independently revealed and checked by instrumentation.",
+    "Exact UUID references wrap, sometimes onto a short extra line; they are not ellipsized or substituted with current booking identity.",
+    "Native retry dialog content and actions share one scroll surface; top and action captures intentionally show different positions.",
+    "Fake viewport explicitly states TEST/FAKE ENGINE/no live map or Google guidance."
+  ],
+  "limits": [
+    "No pixel-match reference exists for recovery or native guidance matrix.",
+    "No real Google turn/lane/safety/ETA/attribution viewport was inspected or functionally verified.",
+    "Physical TalkBack, OEM, GPS/road-use testing and formal visual approval are NOT RUN/PENDING."
+  ]
+}

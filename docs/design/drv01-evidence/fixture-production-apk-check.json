@@ -1,0 +1,7 @@
+{
+  "productionApkUnchanged": {
+    "debug/app-debug.apk": true,
+    "release/app-release-unsigned.apk": true
+  },
+  "productionSourceEditedInFixtureCorrection": false
+}

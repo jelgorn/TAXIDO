@@ -1,0 +1,171 @@
+{
+  "stage": "AD02",
+  "status": "PASS",
+  "baseCommit": "0d454cdbc44f9c1b5d2734fe97d66155dabb73c9",
+  "branch": "dev",
+  "localDate": "2026-10-27",
+  "timezone": "Europe/Bratislava",
+  "gates": {
+    "focusedBackend": {
+      "error": 0,
+      "skip": 0,
+      "pass": 130,
+      "fail": 0
+    },
+    "fullMavenVerify": {
+      "status": "PASS",
+      "command": "sh mvnw -B -ntp verify",
+      "pass": 1862,
+      "fail": 0,
+      "error": 0,
+      "skip": 0,
+      "suites": 53,
+      "durationSeconds": 1018
+    },
+    "standaloneAd02": {
+      "error": 0,
+      "skip": 0,
+      "pass": 11,
+      "fail": 0
+    },
+    "webTypecheck": {
+      "error": 0,
+      "skip": 0,
+      "pass": 1,
+      "fail": 0
+    },
+    "webLint": {
+      "error": 0,
+      "skip": 0,
+      "pass": 1,
+      "fail": 0
+    },
+    "webUnit": {
+      "error": 0,
+      "skip": 0,
+      "pass": 553,
+      "fail": 0
+    },
+    "webBuild": {
+      "error": 0,
+      "skip": 0,
+      "pass": 1,
+      "fail": 0
+    },
+    "webMockBrowser": {
+      "error": 0,
+      "skip": 0,
+      "pass": 314,
+      "fail": 0
+    },
+    "realAd01Browser": {
+      "error": 0,
+      "skip": 0,
+      "pass": 2,
+      "fail": 0
+    },
+    "realI19Browser": {
+      "error": 0,
+      "skip": 0,
+      "pass": 3,
+      "fail": 0
+    }
+  },
+  "focusedSuites": [
+    {
+      "suite": "eu.taxido.backend.AutomaticDispatchAd02IntegrationTest",
+      "pass": 24,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.AutomaticDispatchConfigurationTest",
+      "pass": 16,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.dispatch.application.AutomaticDispatchRankingTest",
+      "pass": 1,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.dispatch.application.AutomaticSystemOfferTest",
+      "pass": 10,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.dispatch.infrastructure.EtaProviderGuardTest",
+      "pass": 4,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.GeographicDriverDiscoveryIntegrationTest",
+      "pass": 11,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.GoogleRouteMatrixEtaTest",
+      "pass": 40,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.ModuleBoundaryTest",
+      "pass": 13,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    },
+    {
+      "suite": "eu.taxido.backend.PricingConfigurationTest",
+      "pass": 11,
+      "fail": 0,
+      "error": 0,
+      "skip": 0
+    }
+  ],
+  "infrastructure": {
+    "postgres": "17.11-alpine",
+    "node": "24.19.0",
+    "provider": "localhost Google REST-contract stub, no live Google calls",
+    "java": "21, isolated Maven 3.9.9 runner",
+    "runtimeRole": "taxido_app",
+    "migrations": "V1-V24 unchanged"
+  },
+  "scope": {
+    "automaticScheduler": false,
+    "newPublicTrigger": false,
+    "etaFallback": false,
+    "postgis": false,
+    "automaticEvaluationDefault": "DISABLED",
+    "newMigrations": 0,
+    "distributedQuotaImplemented": false,
+    "ad03Workers": false
+  },
+  "blockers": [],
+  "completedAtUtc": "2026-10-26T23:18:01Z",
+  "completedAtLocal": "2026-10-27T00:18:01+01:00",
+  "finalReview": {
+    "diffCheck": "PASS",
+    "credentialPatternHits": 0,
+    "evidencePrivacy": "PASS",
+    "migrationsV1V24Unchanged": true,
+    "historicalEvidenceUnchanged": true,
+    "webSourcesUnchanged": true,
+    "ownFixtureCleanup": "PASS",
+    "githubActionsTriggered": false,
+    "newBranchWorktreePr": false
+  }
+}

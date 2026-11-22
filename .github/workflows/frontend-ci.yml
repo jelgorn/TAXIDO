@@ -27,6 +27,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Report checkout provenance
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          tested_sha=$(git rev-parse HEAD)
+          printf 'event=%s\npr_head=%s\npr_base=%s\ntested_checkout=%s\n' \
+            "$GITHUB_EVENT_NAME" "${PR_HEAD_SHA:-not-applicable}" \
+            "${PR_BASE_SHA:-not-applicable}" "$tested_sha" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Set up Node 24 and npm dependency cache
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -47,4 +57,7 @@ jobs:
         run: npm run test
 
       - name: Production build
+        env:
+          NEXT_PUBLIC_BACKEND_ENABLED: 'true'
+          TAXIDO_BACKEND_ORIGIN: http://127.0.0.1:8081
         run: npm run build

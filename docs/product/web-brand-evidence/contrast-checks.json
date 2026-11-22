@@ -1,0 +1,130 @@
+{
+  "date": "2026-10-25",
+  "browser": "156.0.4314.42",
+  "themes": [
+    {
+      "colorScheme": "light",
+      "colors": {
+        "background": "rgb(247, 246, 242)",
+        "surface": "rgb(255, 255, 255)",
+        "surface-subtle": "rgb(238, 239, 233)",
+        "accent-subtle": "rgb(252, 232, 223)",
+        "text": "rgb(21, 38, 45)",
+        "text-muted": "rgb(82, 96, 95)",
+        "accent": "rgb(249, 120, 72)",
+        "on-accent": "rgb(21, 38, 45)",
+        "focus": "rgb(21, 38, 45)",
+        "border": "rgb(119, 132, 127)"
+      },
+      "text": {
+        "background": {
+          "body": 14.42,
+          "muted": 6.07
+        },
+        "surface": {
+          "body": 15.59,
+          "muted": 6.57
+        },
+        "surface-subtle": {
+          "body": 13.48,
+          "muted": 5.68
+        },
+        "accent-subtle": {
+          "body": 13.18,
+          "muted": 5.55
+        }
+      },
+      "cta": 5.8,
+      "focusOnBackground": 14.42,
+      "borderOnSurface": 3.9,
+      "states": [
+        {
+          "label": "Objednať jazdu↗",
+          "color": "rgb(21, 38, 45)",
+          "background": "rgb(249, 120, 72)",
+          "border": "rgb(21, 38, 45)",
+          "outline": "rgb(21, 38, 45)",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px"
+        },
+        {
+          "label": "Informácie pre vodičov↗",
+          "color": "rgb(21, 38, 45)",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(119, 132, 127)",
+          "outline": "rgb(21, 38, 45)",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px"
+        }
+      ],
+      "disabled": {
+        "disabled": true,
+        "color": "rgb(82, 96, 95)",
+        "background": "rgb(247, 246, 242)",
+        "border": "rgb(119, 132, 127)"
+      }
+    },
+    {
+      "colorScheme": "dark",
+      "colors": {
+        "background": "rgb(21, 38, 45)",
+        "surface": "rgb(32, 52, 59)",
+        "surface-subtle": "rgb(27, 46, 53)",
+        "accent-subtle": "rgb(68, 58, 52)",
+        "text": "rgb(247, 246, 242)",
+        "text-muted": "rgb(189, 200, 194)",
+        "accent": "rgb(249, 120, 72)",
+        "on-accent": "rgb(21, 38, 45)",
+        "focus": "rgb(249, 120, 72)",
+        "border": "rgb(135, 155, 148)"
+      },
+      "text": {
+        "background": {
+          "body": 14.42,
+          "muted": 9.06
+        },
+        "surface": {
+          "body": 12.02,
+          "muted": 7.55
+        },
+        "surface-subtle": {
+          "body": 13.04,
+          "muted": 8.2
+        },
+        "accent-subtle": {
+          "body": 10.22,
+          "muted": 6.42
+        }
+      },
+      "cta": 5.8,
+      "focusOnBackground": 5.8,
+      "borderOnSurface": 4.42,
+      "states": [
+        {
+          "label": "Objednať jazdu↗",
+          "color": "rgb(21, 38, 45)",
+          "background": "rgb(249, 120, 72)",
+          "border": "rgb(21, 38, 45)",
+          "outline": "rgb(249, 120, 72)",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px"
+        },
+        {
+          "label": "Informácie pre vodičov↗",
+          "color": "rgb(247, 246, 242)",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(135, 155, 148)",
+          "outline": "rgb(249, 120, 72)",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px"
+        }
+      ],
+      "disabled": {
+        "disabled": true,
+        "color": "rgb(189, 200, 194)",
+        "background": "rgb(21, 38, 45)",
+        "border": "rgb(135, 155, 148)"
+      }
+    }
+  ]
+}

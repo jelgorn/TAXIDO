@@ -27,3 +27,10 @@ mvnw text eol=lf
 *.webp binary
 *.ico binary
 *.pdf binary
+# Upstream legal payloads are redistributed byte-for-byte from the pinned Navigation AAR.
+mobile/driver-android/app/src/main/assets/navigation/LICENSE binary
+mobile/driver-android/app/src/main/assets/navigation/NOTICE.txt binary
+# Preserve upstream OFL payloads byte-for-byte, including legal whitespace.
+web/public/fonts/lato/OFL.txt binary
+mobile/customer-android/app/src/main/assets/licenses/Lato-OFL.txt binary
+mobile/driver-android/app/src/main/assets/licenses/Lato-OFL.txt binary

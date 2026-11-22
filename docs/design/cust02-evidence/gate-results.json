@@ -1,0 +1,174 @@
+{
+  "date": "2026-10-29",
+  "branch": "dev",
+  "initialLocalHead": "4c9388a8013157e3f43f3be4e00114ed675e6e59",
+  "baseline": "f3367eddff15f20c36f4f509898b0eb66656330e",
+  "baselineWorktree": "CLEAN; authorized fast-forward after fetch",
+  "verdicts": [
+    "TECHNICAL_PASS",
+    "FUNCTIONAL_REGRESSION_PASS",
+    "ACCESSIBILITY_AUTOMATED_PASS",
+    "VISUAL_REFERENCE_REVIEWED",
+    "VISUAL_APPROVAL_PENDING",
+    "LIVE_GOOGLE_BLOCKED"
+  ],
+  "wrapper": {
+    "expected": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "status": "PASS",
+    "actual": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "source": "https://services.gradle.org/distributions/gradle-9.6.1-wrapper.jar.sha256"
+  },
+  "build": {
+    "assembleDebug": "PASS",
+    "assembleRelease": "PASS unsigned",
+    "assembleDebugAndroidTest": "PASS",
+    "lint": {
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 3
+    }
+  },
+  "jvm": {
+    "tests": 97,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "device": {
+    "matrixExecutions": 45,
+    "supplementalImeFont200Executions": 3,
+    "failures": 0,
+    "skipped": 0,
+    "screenshots": 54,
+    "api": 37,
+    "supplementalRouteCaptureExecutions": 3
+  },
+  "realE2e": {
+    "i23": "PASS; 2 phases",
+    "i24": "PASS; 2 phases",
+    "postgresql": "17",
+    "flyway": "V1-V26",
+    "runtime": "taxido_app",
+    "quotePosts": 6,
+    "quoteRows": 3,
+    "bookingPosts": 0,
+    "liveProviderCalls": 0,
+    "freshI24DeviceResult": "2026-10-29 18:29 Europe/Bratislava"
+  },
+  "isolation": {
+    "driverProductionSource": "UNCHANGED",
+    "webProductionSource": "UNCHANGED",
+    "backendSourceAndMigrations": "UNCHANGED",
+    "driverStoresAndUid": "PASS in fresh I23",
+    "historicalEvidenceAndOriginalHandoff": "UNCHANGED"
+  },
+  "notRun": [
+    "Full backend verify: no production source impact",
+    "Full Driver regression: no production source impact",
+    "Full web regression: no production source impact",
+    "Physical TalkBack/OEM/Switch Access and predictive-back animation",
+    "Live Google tiles/autocomplete/details/restrictions/billing"
+  ],
+  "deferred": {
+    "I25": "TODO; no booking implementation",
+    "D2B/D2-LIVE": "BLOCKED",
+    "KMP/iOS": "ON HOLD",
+    "visualApproval": "PENDING explicit designer sign-off"
+  },
+  "sources": [
+    {
+      "file": "mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CustomerRouteDeviceTest.kt",
+      "sha256": "f0df3b38c673a6846b10ffc7e5de048eb7d586ece448b1f47366c89f58f31019"
+    },
+    {
+      "file": "mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CustomerShellDeviceTest.kt",
+      "sha256": "42754020d9da4a2b799182e6eb8a0da2856ae3e37942692ba1a3593cb72ade35"
+    },
+    {
+      "file": "mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/GooglePlacesAdapterDeviceTest.kt",
+      "sha256": "708d8a5f727df382b22fbf800c9693d8955acf31f4dd9df2a2c7475316a28857"
+    },
+    {
+      "file": "mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/RouteE2eDeviceTest.kt",
+      "sha256": "79f0bb93f1c1af92508016e2c20f6fd9898c2c90c15f4958393e20a56baffc8a"
+    },
+    {
+      "file": "mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/RouteTestProviders.kt",
+      "sha256": "2fdee7a6b97b6edb673a27d5139c8bccd8b83c9ef0c6c567c8586c5854d13499"
+    },
+    {
+      "file": "mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/RouteUiDeviceTest.kt",
+      "sha256": "b3c20905fdc89067cd11d40e2426552fc356da1014d9649b1250543c473283a3"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerAppShell.kt",
+      "sha256": "a152dd8cb36f108cf99937ef127decab6daeb56a7fbac6bdf64d216aefbeba21"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/CustomerHomeMapViewport.kt",
+      "sha256": "f2f3cb919e6d38ef9a02b0b566da538d12ea1fc867d12d06c4deb419c610ce59"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/CustomerMapAdapter.kt",
+      "sha256": "3e2a77cc67d12eefb85e9c8187348fa1b94f68a5268c1fc4ec09653470e87718"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/ui/design/TaxidoTextField.kt",
+      "sha256": "b183fd773856c31d2776460ee5a81adc1eac3c788258a37415ef95c1d1d82fb0"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/home/HomeScreen.kt",
+      "sha256": "493245b2137d3506a647d8a98a495b2d1bbaa2642bc1e493006925327d9f6c99"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/places/GooglePlacesProvider.kt",
+      "sha256": "45f21f22cd0b1c3d442e5f8084f4b210ed6946a3daac29e4c4036f9821cc1498"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/CustomerRouteLayout.kt",
+      "sha256": "5cbcc6a2630b1c54e00d951a91d9816b16a2b93ab2a72049162781a39c29c002"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteComponents.kt",
+      "sha256": "1fde80baa7c438f2ec9359abe5fcbd87390c9c70467541420363ec0f28b40ef3"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RoutePresentation.kt",
+      "sha256": "f1f13cbf7694d9238582c4bf885768e05697722bfc2ba00b72a4921c5661a452"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteScreen.kt",
+      "sha256": "7c032d6085b0dd44c8ea785703a51bac919bd9cd667799189fa986b78e1e67c3"
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteViewModel.kt",
+      "sha256": "2ac2c0bdfb296e2f9928a26d0e466447ec4f041deeaa1b0b91661ebe56e8b26f"
+    },
+    {
+      "file": "mobile/customer-android/app/src/test/java/eu/taxido/customer/RoutePresentationTest.kt",
+      "sha256": "d0a2a4f10c6a8df8f7405dd68e9f094810babd906457da68156a0e964ec5a55b"
+    },
+    {
+      "file": "mobile/customer-android/scripts/run_cust02_device.py",
+      "sha256": "120ab40c18988855bf13ee3cee9a9f2c0ca3d027b1b81d6fc8319d27adf95d38"
+    }
+  ],
+  "apks": [
+    {
+      "file": "debug/app-debug.apk",
+      "sha256": "857133d45a1c64fcfef1ca4b526fb7398d8485928cc7931d1dcc86929ce9cec2",
+      "bytes": 21653845
+    },
+    {
+      "file": "release/app-release-unsigned.apk",
+      "sha256": "7d7850f604bd9a3c715a39f4ee093747be017b88facf7853bb015302882372ad",
+      "bytes": 16668270
+    },
+    {
+      "file": "androidTest/debug/app-debug-androidTest.apk",
+      "sha256": "cf14e835c9ee5f2a5e1aa0ed7e8988322fcc413b1f5b3c02ca81f2e31c2cd214",
+      "bytes": 1252732
+    }
+  ],
+  "sourceHashFormat": "Git index bytes after newline normalization"
+}

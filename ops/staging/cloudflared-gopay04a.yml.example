@@ -1,0 +1,15 @@
+# Provision a dedicated named tunnel and supply its protected credentials after approval.
+tunnel: replace-with-approved-tunnel-uuid
+credentials-file: C:/Temp/taxido-gopay04a-prep/named-tunnel-credentials.json
+metrics: 127.0.0.1:20241
+no-autoupdate: true
+ingress:
+  - hostname: sandbox.taxido.eu
+    service: https://127.0.0.1:8180
+    originRequest:
+      originServerName: sandbox.taxido.eu
+      caPool: C:/Temp/taxido-gopay04a-prep/edge-local.pem
+      httpHostHeader: gopay-tunnel.internal
+      noTLSVerify: false
+      connectTimeout: 3s
+  - service: http_status:404

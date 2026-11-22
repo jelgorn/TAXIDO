@@ -1,0 +1,463 @@
+{
+  "date": "2026-10-29",
+  "baseline": "a3ec6970baf124b52d45932a7ec56ce0c3a1a7f4",
+  "referenceCommit": "4eff7ac13e83ccfc33594de609d68a5ea86020d3",
+  "status": "DS01_A_TECHNICAL_PASS",
+  "web": {
+    "node": "24.22.1",
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "unit": {
+      "tests": 565,
+      "failures": 0
+    },
+    "productionBuild": "PASS",
+    "componentBrowser": {
+      "tests": 19,
+      "failures": 0
+    },
+    "legacyBrowser": {
+      "tests": 314,
+      "failures": 0
+    },
+    "axeViolations": 0,
+    "computedButtonPairs": 36,
+    "textScale": [
+      1,
+      2
+    ],
+    "cssZoom200": "PASS",
+    "screenshots": 16,
+    "realRenderedLato": "PASS"
+  },
+  "android": {
+    "customer": {
+      "debug": "PASS",
+      "unsignedRelease": "PASS",
+      "jvm": {
+        "tests": 80,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lint": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "instrumentationTests": 17,
+      "newComponentInstrumentationTests": 7,
+      "legacyUiTests": 10,
+      "screenshots": 34,
+      "realOsLandscapeFontScale200": "PASS"
+    },
+    "driver": {
+      "debug": "PASS",
+      "unsignedRelease": "PASS",
+      "jvm": {
+        "tests": 140,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lint": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "instrumentationTests": 26,
+      "newComponentInstrumentationTests": 7,
+      "legacyUiTests": 19,
+      "screenshots": 34,
+      "realOsLandscapeFontScale200": "PASS"
+    }
+  },
+  "contrast": {
+    "pairs": 58,
+    "status": "PASS_FOR_PILOT_PAIRS_ONLY",
+    "referenceLineCorrection": "muted for interactive borders; original JSON unchanged"
+  },
+  "existingRuntimeSources": "UNCHANGED",
+  "backendContracts": "UNCHANGED",
+  "backendVerify": "NOT_RUN: isolated unused UI additions; no backend/business changes",
+  "realSpringD1": "NOT_RUN: no business flow changed",
+  "I25": "TODO",
+  "D2B_D2_LIVE": "BLOCKED",
+  "KMP_iOS": "ON_HOLD",
+  "visualReferences": "VISUAL_REFERENCE_MISSING: 03M,03N,03O,04A-04C",
+  "physicalTalkBack": "NOT_RUN: semantics and native UI assertions only",
+  "physicalOEM": "NOT_RUN",
+  "providerLiveCalls": 0,
+  "developmentFailures": [
+    "Web loading accessible-name whitespace: corrected component text; all 5 new unit tests pass.",
+    "Web focus-visible test initially used mouse/programmatic focus; corrected to real Tab.",
+    "Customer first test APK predated new class: rebuilt test APK.",
+    "Native focus fixture initially in touch mode: explicit Keyboard input mode before actual focus assertions.",
+    "Driver notification legacy UI requires nonempty loopback API base to initialize existing push wrapper; initial empty config caused NPE. Added only ignored loopback build config, no provider credentials.",
+    "Temporary SDK property caused PropertyEscape lint; removed sdk.dir and used ANDROID_HOME. Re-ran stale lint analysis/report without weakening checks.",
+    "Browser font-proof test initially shadowed document identifier: renamed local CDP document variable; typecheck and browser tests pass."
+  ],
+  "screenshotsTotal": 84,
+  "screenshots": [
+    {
+      "file": "customer-android/ds01-dark-360-100-default.png",
+      "sha256": "b12339c14ec31a9986d4dc692df261d21b62663381f3bb3408402cb6643a72f8"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-100-disabled.png",
+      "sha256": "0d84689fb76cab2ad8bb35f73002854dad05b9b95058f5954505860e074912ea"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-100-focus.png",
+      "sha256": "33ae9379b4bc8dcc601713c408888759a14ad988b4829ead70cb8ac6e2f23d8c"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-100-loading.png",
+      "sha256": "e1c6f0a3e46a3a0a4c7cf2dcdc229b83287f929a4aa1a8a35665f2a68debb12e"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-200-default.png",
+      "sha256": "4843755c72033d5186d3d776ed3b89605597889f355482072b7a3baf5a6ed182"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-200-disabled.png",
+      "sha256": "447cd7206a343ec5e8cb4d0dbea8d111db6219f2b512c0e2e45df29e7bac362e"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-200-focus.png",
+      "sha256": "87eef2b6cf7af5fcfba10b916ca6613877abe6925f1a77250cd5204ceadb9671"
+    },
+    {
+      "file": "customer-android/ds01-dark-360-200-loading.png",
+      "sha256": "2641b182a136dbe531644bde0a96c8c5b3016c674ba8bea770bfedeb575905f1"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-100-default.png",
+      "sha256": "be26b122950aaa633c3518b6bc641549ee1ad1047cbef27e110d84476410cc11"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-100-disabled.png",
+      "sha256": "ec16f0231745c4b3dbc5ca878fbd804d81224240fc3cf2e9bb0fdce21812a15d"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-100-focus.png",
+      "sha256": "f9b0246c45357768b6c9e304be1bd5e02cf84395e561f8fc5a45eb57754b0324"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-100-loading.png",
+      "sha256": "8d1990d3d7751a8c53aa6dd982ddb78e1f042fbe55c8b77d75f5336957de4e61"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-200-default.png",
+      "sha256": "3c19ad3b4668f770ab66baa606d20d7ee71012eba857f2b9a07b096a66e6a20c"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-200-disabled.png",
+      "sha256": "f61f79c8b7627ad51070ca53b1d89953dfb9d9e58c7af2a245e7b7b7e4bc12ab"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-200-focus.png",
+      "sha256": "04e8e4eee2b6ae5c078e36d97c5d7071faa94ef9e02700d5f0d928c9602dd506"
+    },
+    {
+      "file": "customer-android/ds01-dark-384-200-loading.png",
+      "sha256": "9f3501ba7a6efaa52d15bd079c491a87a089cc05f147a26889943342ef1580c7"
+    },
+    {
+      "file": "customer-android/ds01-landscape-200-dark.png",
+      "sha256": "1ecf2f9a4482dc26c6f36e3a1e8fa22b574d68c34821603202cc99567ec082e1"
+    },
+    {
+      "file": "customer-android/ds01-landscape-200-light.png",
+      "sha256": "6db64718c1bac5dd349daad46c0a1e846308079c1bbb6073f0b309ad434c2616"
+    },
+    {
+      "file": "customer-android/ds01-light-360-100-default.png",
+      "sha256": "abb16d83cb77e8934ab2d9682340a849fd1a03222d96d491479f2c4a2c067b93"
+    },
+    {
+      "file": "customer-android/ds01-light-360-100-disabled.png",
+      "sha256": "a5a8b0eefc6b3ba64fe19e4e4ae014504391ad8c26d92bf3e90d6afa569e62a4"
+    },
+    {
+      "file": "customer-android/ds01-light-360-100-focus.png",
+      "sha256": "a9dff49358d81419e19fd92a38092692f369c1bd041c465f9a5d0238be488b17"
+    },
+    {
+      "file": "customer-android/ds01-light-360-100-loading.png",
+      "sha256": "db64f8a7deddc0fd6db6a869bb55e9bb1a2a7244408405ea1a986666e5145e10"
+    },
+    {
+      "file": "customer-android/ds01-light-360-200-default.png",
+      "sha256": "5408a7ca57bffea775dac2e7c8bda392762a711c5177ef58ce4c782cb6202504"
+    },
+    {
+      "file": "customer-android/ds01-light-360-200-disabled.png",
+      "sha256": "14fcee8e0b779ef87e2334a54c29eaa64c258760e9eb2b19e28e81fe8055fd16"
+    },
+    {
+      "file": "customer-android/ds01-light-360-200-focus.png",
+      "sha256": "fc1d2dca3aa9481322ecf51d8e77fa971a21ba90d89f9221225e8691ef9ffb37"
+    },
+    {
+      "file": "customer-android/ds01-light-360-200-loading.png",
+      "sha256": "03063f72124ab5835203911f0d7f3aba79191fd9769e7167a65ad3ebed47b801"
+    },
+    {
+      "file": "customer-android/ds01-light-384-100-default.png",
+      "sha256": "f26ad5296c3baffa53e9c9bb57cf69be5ac5223d397f6bcdda1cd029269058a3"
+    },
+    {
+      "file": "customer-android/ds01-light-384-100-disabled.png",
+      "sha256": "e4f0c49e07e199d049fe76a395b0be3d3cdac8c7cf730164d03a29c74690b59e"
+    },
+    {
+      "file": "customer-android/ds01-light-384-100-focus.png",
+      "sha256": "595c892d99736b71286d278e9e998a518934675f82f22ab50dd47b4b60a32ebc"
+    },
+    {
+      "file": "customer-android/ds01-light-384-100-loading.png",
+      "sha256": "249ba23ea65a3851bbaf7b3d18cd717f86b759b33893e5d08645e6f15b3a3f0b"
+    },
+    {
+      "file": "customer-android/ds01-light-384-200-default.png",
+      "sha256": "defe01ec84212e389c1bfe9b0e29b4411c6fc471100fcfbbffa75348c1a9fd40"
+    },
+    {
+      "file": "customer-android/ds01-light-384-200-disabled.png",
+      "sha256": "f0875c429fea700ee63140c974d288667865de86e3b47cb69aaa30cc96a17edc"
+    },
+    {
+      "file": "customer-android/ds01-light-384-200-focus.png",
+      "sha256": "3d41da4ae109a6d2502359ecae248cf6865d4fa99767f5bfe8384f4d8164f3dc"
+    },
+    {
+      "file": "customer-android/ds01-light-384-200-loading.png",
+      "sha256": "360e4eb4f3f0c0d9b2848dc211cfe9362af983c532279cb00347d8568967fc31"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-100-default.png",
+      "sha256": "b12339c14ec31a9986d4dc692df261d21b62663381f3bb3408402cb6643a72f8"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-100-disabled.png",
+      "sha256": "0d84689fb76cab2ad8bb35f73002854dad05b9b95058f5954505860e074912ea"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-100-focus.png",
+      "sha256": "33ae9379b4bc8dcc601713c408888759a14ad988b4829ead70cb8ac6e2f23d8c"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-100-loading.png",
+      "sha256": "e1c6f0a3e46a3a0a4c7cf2dcdc229b83287f929a4aa1a8a35665f2a68debb12e"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-200-default.png",
+      "sha256": "4843755c72033d5186d3d776ed3b89605597889f355482072b7a3baf5a6ed182"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-200-disabled.png",
+      "sha256": "447cd7206a343ec5e8cb4d0dbea8d111db6219f2b512c0e2e45df29e7bac362e"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-200-focus.png",
+      "sha256": "87eef2b6cf7af5fcfba10b916ca6613877abe6925f1a77250cd5204ceadb9671"
+    },
+    {
+      "file": "driver-android/ds01-dark-360-200-loading.png",
+      "sha256": "2641b182a136dbe531644bde0a96c8c5b3016c674ba8bea770bfedeb575905f1"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-100-default.png",
+      "sha256": "be26b122950aaa633c3518b6bc641549ee1ad1047cbef27e110d84476410cc11"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-100-disabled.png",
+      "sha256": "ec16f0231745c4b3dbc5ca878fbd804d81224240fc3cf2e9bb0fdce21812a15d"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-100-focus.png",
+      "sha256": "f9b0246c45357768b6c9e304be1bd5e02cf84395e561f8fc5a45eb57754b0324"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-100-loading.png",
+      "sha256": "8d1990d3d7751a8c53aa6dd982ddb78e1f042fbe55c8b77d75f5336957de4e61"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-200-default.png",
+      "sha256": "3c19ad3b4668f770ab66baa606d20d7ee71012eba857f2b9a07b096a66e6a20c"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-200-disabled.png",
+      "sha256": "f61f79c8b7627ad51070ca53b1d89953dfb9d9e58c7af2a245e7b7b7e4bc12ab"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-200-focus.png",
+      "sha256": "04e8e4eee2b6ae5c078e36d97c5d7071faa94ef9e02700d5f0d928c9602dd506"
+    },
+    {
+      "file": "driver-android/ds01-dark-384-200-loading.png",
+      "sha256": "9f3501ba7a6efaa52d15bd079c491a87a089cc05f147a26889943342ef1580c7"
+    },
+    {
+      "file": "driver-android/ds01-landscape-200-dark.png",
+      "sha256": "1ecf2f9a4482dc26c6f36e3a1e8fa22b574d68c34821603202cc99567ec082e1"
+    },
+    {
+      "file": "driver-android/ds01-landscape-200-light.png",
+      "sha256": "6db64718c1bac5dd349daad46c0a1e846308079c1bbb6073f0b309ad434c2616"
+    },
+    {
+      "file": "driver-android/ds01-light-360-100-default.png",
+      "sha256": "abb16d83cb77e8934ab2d9682340a849fd1a03222d96d491479f2c4a2c067b93"
+    },
+    {
+      "file": "driver-android/ds01-light-360-100-disabled.png",
+      "sha256": "a5a8b0eefc6b3ba64fe19e4e4ae014504391ad8c26d92bf3e90d6afa569e62a4"
+    },
+    {
+      "file": "driver-android/ds01-light-360-100-focus.png",
+      "sha256": "a9dff49358d81419e19fd92a38092692f369c1bd041c465f9a5d0238be488b17"
+    },
+    {
+      "file": "driver-android/ds01-light-360-100-loading.png",
+      "sha256": "db64f8a7deddc0fd6db6a869bb55e9bb1a2a7244408405ea1a986666e5145e10"
+    },
+    {
+      "file": "driver-android/ds01-light-360-200-default.png",
+      "sha256": "5408a7ca57bffea775dac2e7c8bda392762a711c5177ef58ce4c782cb6202504"
+    },
+    {
+      "file": "driver-android/ds01-light-360-200-disabled.png",
+      "sha256": "14fcee8e0b779ef87e2334a54c29eaa64c258760e9eb2b19e28e81fe8055fd16"
+    },
+    {
+      "file": "driver-android/ds01-light-360-200-focus.png",
+      "sha256": "fc1d2dca3aa9481322ecf51d8e77fa971a21ba90d89f9221225e8691ef9ffb37"
+    },
+    {
+      "file": "driver-android/ds01-light-360-200-loading.png",
+      "sha256": "03063f72124ab5835203911f0d7f3aba79191fd9769e7167a65ad3ebed47b801"
+    },
+    {
+      "file": "driver-android/ds01-light-384-100-default.png",
+      "sha256": "f26ad5296c3baffa53e9c9bb57cf69be5ac5223d397f6bcdda1cd029269058a3"
+    },
+    {
+      "file": "driver-android/ds01-light-384-100-disabled.png",
+      "sha256": "e4f0c49e07e199d049fe76a395b0be3d3cdac8c7cf730164d03a29c74690b59e"
+    },
+    {
+      "file": "driver-android/ds01-light-384-100-focus.png",
+      "sha256": "595c892d99736b71286d278e9e998a518934675f82f22ab50dd47b4b60a32ebc"
+    },
+    {
+      "file": "driver-android/ds01-light-384-100-loading.png",
+      "sha256": "249ba23ea65a3851bbaf7b3d18cd717f86b759b33893e5d08645e6f15b3a3f0b"
+    },
+    {
+      "file": "driver-android/ds01-light-384-200-default.png",
+      "sha256": "defe01ec84212e389c1bfe9b0e29b4411c6fc471100fcfbbffa75348c1a9fd40"
+    },
+    {
+      "file": "driver-android/ds01-light-384-200-disabled.png",
+      "sha256": "f0875c429fea700ee63140c974d288667865de86e3b47cb69aaa30cc96a17edc"
+    },
+    {
+      "file": "driver-android/ds01-light-384-200-focus.png",
+      "sha256": "3d41da4ae109a6d2502359ecae248cf6865d4fa99767f5bfe8384f4d8164f3dc"
+    },
+    {
+      "file": "driver-android/ds01-light-384-200-loading.png",
+      "sha256": "360e4eb4f3f0c0d9b2848dc211cfe9362af983c532279cb00347d8568967fc31"
+    },
+    {
+      "file": "web/1440-dark-100.png",
+      "sha256": "8a8e5b0999d9b8ebf3d2cd3a1189c978746639243ca79b9e0b560741175c0300"
+    },
+    {
+      "file": "web/1440-dark-200.png",
+      "sha256": "21f2de798166bc32e5f6608868e0b1ddfd1b4e30ef45f3842fd9c717a0e43b11"
+    },
+    {
+      "file": "web/1440-light-100.png",
+      "sha256": "1e76debe5af1c35ffac69147a12fdc671bcb4c8fdad970c347332b683d49f536"
+    },
+    {
+      "file": "web/1440-light-200.png",
+      "sha256": "68ca78ef0af4a1ac43e65f3b5e6db3c3ad28169848dfd24ae7da0412ead695ba"
+    },
+    {
+      "file": "web/320-dark-100.png",
+      "sha256": "82a6d96608349b30bd0aac026752671ce76d30c24cab9d55ac4014976cb64d40"
+    },
+    {
+      "file": "web/320-dark-200.png",
+      "sha256": "a9e5a7e7ecd49ef5d86d911eda2864066fe38cbf01dbd5bb7eae30a6843a2a08"
+    },
+    {
+      "file": "web/320-light-100.png",
+      "sha256": "8b3d5b4e560a9f64c057ed75ba25ba0b541cd6d28fde576ba59cb58c73303515"
+    },
+    {
+      "file": "web/320-light-200.png",
+      "sha256": "6688fb39a5ec7a46d8c6abe8bbc333d3da7b7ae2986ca8afd455307dda484bfb"
+    },
+    {
+      "file": "web/390-dark-100.png",
+      "sha256": "13f6f925e7ae550efc50959a2afe8698f3f035cd264a763a07257a8992758820"
+    },
+    {
+      "file": "web/390-dark-200.png",
+      "sha256": "18349c3a8217e40061122f1afee91ae8ccf0de969487193a3ddd9937a40150d1"
+    },
+    {
+      "file": "web/390-light-100.png",
+      "sha256": "f0fb550f0ef7d72c4aa3e6d7675974ee0fc6f10c523c69b59216b361541bcd60"
+    },
+    {
+      "file": "web/390-light-200.png",
+      "sha256": "1a68531739064a3980373365fa17b9353f2694f91e2ac91b0167d1525b27d2be"
+    },
+    {
+      "file": "web/768-dark-100.png",
+      "sha256": "20f1e9c795462d4cc6b8147a1fd5884a536fd8bbcc0e6b1314e0e0dbaa0640f5"
+    },
+    {
+      "file": "web/768-dark-200.png",
+      "sha256": "ab10ad6c54b80d27c87d43415b7158a79d838e76e297e710c3e1c14cd4ba75e6"
+    },
+    {
+      "file": "web/768-light-100.png",
+      "sha256": "393db94897b2970c6316529c9f6b7c9a9364938094af09e4dfa9827700d6a2c3"
+    },
+    {
+      "file": "web/768-light-200.png",
+      "sha256": "6be4ca42f8ac29284d2e8f2c49a50649f1a68f34c80d1da5dae2cd98163024fd"
+    }
+  ],
+  "apkArtifacts": [
+    {
+      "product": "customer",
+      "variant": "debug",
+      "sha256": "636f21fbe73aae0b6cc9d5018a1ef28c948c0d51d27fb6d86c227a7ad0fa264b",
+      "bytes": 21466742
+    },
+    {
+      "product": "customer",
+      "variant": "release",
+      "sha256": "0877759ec18e276c179a1c90549c4af48ceaa26ed5b225c22f05a262496185a2",
+      "bytes": 16619118
+    },
+    {
+      "product": "driver",
+      "variant": "debug",
+      "sha256": "783a6c1162e9fe4cea4303c7a1290e6636a231d56a720513ef864e80eb2a7a46",
+      "bytes": 71556281
+    },
+    {
+      "product": "driver",
+      "variant": "release",
+      "sha256": "867599493304a326b984bb68e4f7998d9f695d030be0df8d194f05bdc5feeb59",
+      "bytes": 65673088
+    }
+  ]
+}

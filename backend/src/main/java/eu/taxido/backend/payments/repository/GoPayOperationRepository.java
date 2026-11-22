@@ -1,0 +1,98 @@
+package eu.taxido.backend.payments.repository;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/** Provider-specific extension of PaymentIntent; no Booking or foreign-domain SQL. */
+@Repository
+public class GoPayOperationRepository {
+    private final JdbcTemplate jdbc;
+    public GoPayOperationRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
+    public record Provider(UUID intent,String environment,long merchant,String paymentId,UUID order,long cents,String state,String disposition,
+            Instant authorized,Instant captured,Instant voided,long refunded,int revision) {
+        @Override public String toString() {return "GoPayProvider[redacted]";}
+    }
+    public record Operation(UUID id,UUID intent,String kind,long cents,String state,UUID actor,byte[] key,UUID lease,int revision,String approval) {
+        @Override public String toString() {return "GoPayOperation[redacted]";}
+    }
+    public Optional<Operation> request(UUID actor,byte[] key) {
+        return jdbc.query("SELECT id FROM taxido.gopay_operation WHERE requested_by=? AND key_hash=?",(r,n)->r.getObject(1,UUID.class),actor,key).stream().findFirst().flatMap(id->operation(id,false));
+    }
+    public record Candidate(UUID operation,UUID intent,UUID owner) { }
+    public Optional<Candidate> notificationTarget(String environment,long merchant,long payment) {
+        return jdbc.query("SELECT g.intent_id,i.owner_account_id FROM taxido.gopay_payment g JOIN taxido.payment_intent i ON i.id=g.intent_id WHERE g.environment=? AND g.merchant_goid=? AND g.provider_payment_id=?",(r,n)->new Candidate(null,r.getObject(1,UUID.class),r.getObject(2,UUID.class)),environment,merchant,payment).stream().findFirst();
+    }
+    public void notification(String environment,long merchant,long payment) {
+        jdbc.update("INSERT INTO taxido.gopay_notification(environment,merchant_goid,provider_payment_id,minute_bucket) VALUES (?,?,?,date_trunc('minute',clock_timestamp())) ON CONFLICT(environment,merchant_goid,provider_payment_id,minute_bucket) DO UPDATE SET received_count=least(taxido.gopay_notification.received_count+1,100)",environment,merchant,payment);
+    }
+    public record Backlog(String operation,String state,long count,Instant oldest) { }
+    public List<Backlog> backlog() {return jdbc.query("SELECT kind,state,count(*) total,min(created_at) oldest FROM taxido.gopay_operation GROUP BY kind,state ORDER BY kind,state",(r,n)->new Backlog(r.getString(1),r.getString(2),r.getLong(3),r.getTimestamp(4).toInstant()));}
+    public long expiringHolds() {return jdbc.queryForObject("SELECT count(*) FROM taxido.gopay_payment p JOIN taxido.payment_intent i ON i.id=p.intent_id WHERE p.authorized_at IS NOT NULL AND p.captured_at IS NULL AND p.voided_at IS NULL AND i.created_at+interval '4 days'<=clock_timestamp()+interval '6 hours'",Long.class);}
+    public long stuckAuthorizations() {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_intent WHERE mode='GOPAY' AND status='AUTHORIZED' AND authorized_at<clock_timestamp()-interval '1 minute'",Long.class);}
+    public record Evidence(UUID intentId,String environment,String providerState,String disposition,long amountCents,
+            Instant authorizedAt,Instant capturedAt,Instant voidedAt,long refundedCents,long notifications,long observations) { }
+    public Optional<Evidence> evidence(UUID intent) {
+        return jdbc.query("SELECT p.*,(SELECT count(*) FROM taxido.gopay_notification n WHERE n.environment=p.environment AND n.merchant_goid=p.merchant_goid AND n.provider_payment_id=p.provider_payment_id) notifications,(SELECT count(*) FROM taxido.gopay_observation o WHERE o.intent_id=p.intent_id) observations FROM taxido.gopay_payment p WHERE intent_id=?",
+            (r,n)->new Evidence(intent,r.getString("environment"),r.getString("provider_state"),r.getString("disposition"),r.getLong("amount_cents"),time(r,"authorized_at"),time(r,"captured_at"),time(r,"voided_at"),r.getLong("refunded_cents"),r.getLong("notifications"),r.getLong("observations")),intent).stream().findFirst();
+    }
+    private static Instant time(java.sql.ResultSet r,String name) throws java.sql.SQLException {var t=r.getTimestamp(name);return t==null?null:t.toInstant();}
+    public Provider provider(UUID intent,boolean lock) {
+        return jdbc.queryForObject("SELECT * FROM taxido.gopay_payment WHERE intent_id=?"+(lock?" FOR UPDATE":""),(r,n)->new Provider(intent,r.getString("environment"),r.getLong("merchant_goid"),r.getString("provider_payment_id"),r.getObject("order_reference",UUID.class),r.getLong("amount_cents"),r.getString("provider_state"),r.getString("disposition"),time(r,"authorized_at"),time(r,"captured_at"),time(r,"voided_at"),r.getLong("refunded_cents"),r.getInt("revision")),intent);
+    }
+    public void insert(PaymentIntentRepository.Intent i,String environment,long merchant) {
+        jdbc.update("INSERT INTO taxido.gopay_payment(intent_id,environment,merchant_goid,order_reference,owner_account_id,quote_id,tariff_version_id,amount_cents,currency,quote_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)",i.id(),environment,merchant,i.id(),i.owner(),i.quote(),i.tariff(),i.amount().movePointRight(2).longValueExact(),i.currency(),Timestamp.from(i.expires()));
+    }
+    public void enqueue(UUID intent,String kind,long cents,UUID actor,byte[] key,String approval) {
+        jdbc.update("INSERT INTO taxido.gopay_operation(id,intent_id,kind,amount_cents,requested_by,key_hash,approval_reference) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",UUID.randomUUID(),intent,kind,cents,actor,key,approval);
+    }
+    public void status(UUID intent,Instant due) {
+        enqueue(intent,"STATUS",0,null,new byte[32],null);
+        jdbc.update("UPDATE taxido.gopay_operation SET state='READY',next_attempt_at=?,revision=revision+1 WHERE intent_id=? AND kind='STATUS' AND state IN ('UNKNOWN','FINISHED','FAILED')",Timestamp.from(due),intent);
+    }
+    public List<Candidate> candidates(int limit) {
+        return jdbc.query("SELECT o.id,o.intent_id,p.owner_account_id FROM taxido.gopay_operation o JOIN taxido.gopay_payment p ON p.intent_id=o.intent_id WHERE o.state='READY' AND o.next_attempt_at<=clock_timestamp() ORDER BY o.next_attempt_at,o.id LIMIT ?",(r,n)->new Candidate(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class)),limit);
+    }
+    public Optional<Operation> operation(UUID id,boolean lock) {
+        return jdbc.query("SELECT * FROM taxido.gopay_operation WHERE id=?"+(lock?" FOR UPDATE SKIP LOCKED":""),(r,n)->new Operation(r.getObject("id",UUID.class),r.getObject("intent_id",UUID.class),r.getString("kind"),r.getLong("amount_cents"),r.getString("state"),r.getObject("requested_by",UUID.class),r.getBytes("key_hash"),r.getObject("lease_token",UUID.class),r.getInt("revision"),r.getString("approval_reference")),id).stream().findFirst();
+    }
+    public Operation claim(Operation op) {
+        UUID lease=UUID.randomUUID();
+        jdbc.update("UPDATE taxido.gopay_operation SET state='IN_FLIGHT',lease_token=?,lease_until=clock_timestamp()+interval '90 seconds',attempts=attempts+1,revision=revision+1 WHERE id=? AND state='READY'",lease,op.id());
+        return operation(op.id(),false).orElseThrow();
+    }
+    public boolean ownsLease(Operation op) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.gopay_operation WHERE id=? AND state='IN_FLIGHT' AND lease_token=? AND lease_until>clock_timestamp())",Boolean.class,op.id(),op.lease()));
+    }
+    public void finish(Operation op,String state) {
+        jdbc.update("UPDATE taxido.gopay_operation SET state=?,lease_token=NULL,lease_until=NULL,revision=revision+1 WHERE id=? AND lease_token=? AND state='IN_FLIGHT'",state,op.id(),op.lease());
+    }
+    public UUID observe(Operation op,Provider p,GoPayPaymentGateway.Payment payment,Instant at) {
+        UUID observation=UUID.randomUUID();
+        jdbc.update("INSERT INTO taxido.gopay_observation(id,intent_id,operation_id,lease_token,environment,merchant_goid,provider_payment_id,order_reference,amount_cents,currency,provider_state,observed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",observation,p.intent(),op.id(),op.lease(),p.environment(),p.merchant(),Long.parseLong(payment.id()),payment.order(),payment.amountCents(),payment.currency(),payment.state().name(),Timestamp.from(at));return observation;
+    }
+    public void verified(Provider p,GoPayPaymentGateway.Payment payment,UUID observation,Instant at,Instant authorized,Instant captured,Instant voided,long refunded,String disposition) {
+        jdbc.update("UPDATE taxido.gopay_payment SET provider_payment_id=?,provider_state=?,checkout_url=?,last_observation_id=?,last_verified_at=?,authorized_at=?,captured_at=?,voided_at=?,refunded_cents=?,disposition=?,revision=revision+1 WHERE intent_id=?",Long.parseLong(payment.id()),payment.state().name(),authorized!=null?null:payment.checkoutUrl()==null?null:payment.checkoutUrl().toString(),observation,Timestamp.from(at),stamp(authorized),stamp(captured),stamp(voided),refunded,disposition,p.intent());
+    }
+    private static Timestamp stamp(Instant at) {return at==null?null:Timestamp.from(at);}
+    public void disposition(UUID intent,String disposition) {
+        jdbc.update("UPDATE taxido.gopay_payment SET disposition=?,revision=revision+1 WHERE intent_id=? AND disposition<>?",disposition,intent,disposition);
+    }
+    public List<Candidate> expiredLeases(int limit) {
+        return jdbc.query("SELECT o.id,o.intent_id,p.owner_account_id FROM taxido.gopay_operation o JOIN taxido.gopay_payment p ON p.intent_id=o.intent_id WHERE o.state='IN_FLIGHT' AND o.lease_until<=clock_timestamp() ORDER BY o.lease_until,o.id LIMIT ?",(r,n)->new Candidate(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class)),limit);
+    }
+    public boolean expireLease(UUID operation) {
+        return jdbc.update("UPDATE taxido.gopay_operation SET state='UNKNOWN',lease_token=NULL,lease_until=NULL,revision=revision+1 WHERE id=? AND state='IN_FLIGHT' AND lease_until<=clock_timestamp()",operation)>0;
+    }
+    public boolean unresolved(UUID intent,String kind) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.gopay_operation WHERE intent_id=? AND kind=? AND state IN ('IN_FLIGHT','UNKNOWN'))",Boolean.class,intent,kind));
+    }
+    public void resolved(UUID intent,String kind,String state) {
+        jdbc.update("UPDATE taxido.gopay_operation SET state=?,revision=revision+1 WHERE intent_id=? AND kind=? AND state='UNKNOWN'",state,intent,kind);
+    }
+}

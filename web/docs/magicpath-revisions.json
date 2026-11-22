@@ -1,0 +1,252 @@
+[
+  {
+    "screen": {
+      "shapeId": "47273958-b505-46f4-902f-b65c796391a5",
+      "type": "mp-component",
+      "x": 40,
+      "y": 39.99999999999994,
+      "w": 1440,
+      "h": 1100,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "b04i87zcl",
+      "componentId": "467300097420574720",
+      "name": "TAXIDO — Landing Page v2 (Refined)",
+      "selectedRevisionId": "467382860983201792",
+      "revisionCount": 12
+    },
+    "component": {
+      "id": "467300097420574720",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467382860983201792",
+      "baseRevisionId": "467382860983201792",
+      "generatedName": "serene-room-6738",
+      "name": "TAXIDO — Landing Page v2 (Refined)"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "af89042f-4b74-413b-bdfa-73ff6942ecc5",
+      "type": "mp-component",
+      "x": 1600,
+      "y": 40,
+      "w": 1440,
+      "h": 1350,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "azoFQ7iV",
+      "componentId": "467323986955612160",
+      "name": "TAXIDO — Landing Page v2 (Refined)",
+      "selectedRevisionId": "467383013584556032",
+      "revisionCount": 8
+    },
+    "component": {
+      "id": "467323986955612160",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467383013584556032",
+      "baseRevisionId": "467383013584556032",
+      "generatedName": "eager-sky-4864",
+      "name": "TAXIDO — Landing Page v2 (Refined)"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "eab3a60f-effe-4756-9b11-67527b8e12dd",
+      "type": "mp-component",
+      "x": 3290.832975205921,
+      "y": 73.03863010250518,
+      "w": 1440,
+      "h": 1350,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "asb9S9bV",
+      "componentId": "467324095969787904",
+      "name": "P0 · Potvrdenie objednávky",
+      "selectedRevisionId": "467383048565059584",
+      "revisionCount": 8
+    },
+    "component": {
+      "id": "467324095969787904",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467383048565059584",
+      "baseRevisionId": "467383048565059584",
+      "generatedName": "tender-wave-9130",
+      "name": "P0 · Potvrdenie objednávky"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "630e05a2-129d-4efc-86fc-48730183b5e5",
+      "type": "mp-component",
+      "x": 40,
+      "y": 1560,
+      "w": 1440,
+      "h": 1200,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "b02mkzVMl",
+      "componentId": "467324102408015872",
+      "name": "P0 · Prihlásenie a registrácia",
+      "selectedRevisionId": "467382874086211584",
+      "revisionCount": 7
+    },
+    "component": {
+      "id": "467324102408015872",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467382874086211584",
+      "baseRevisionId": "467382874086211584",
+      "generatedName": "cosmic-road-2110",
+      "name": "P0 · Prihlásenie a registrácia"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "595f04f8-11aa-461e-9ca1-b221ccf33b7a",
+      "type": "mp-component",
+      "x": 40,
+      "y": 2930,
+      "w": 1440,
+      "h": 1024,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "b03LkK0OV",
+      "componentId": "467351606350987264",
+      "name": "P1 · Môj účet",
+      "selectedRevisionId": "467383025328615424",
+      "revisionCount": 7
+    },
+    "component": {
+      "id": "467351606350987264",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467383025328615424",
+      "baseRevisionId": "467383025328615424",
+      "generatedName": "smooth-rock-6412",
+      "name": "P1 · Môj účet"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "df5f026a-1a32-4023-8384-d12bdea68ffc",
+      "type": "mp-component",
+      "x": 1600,
+      "y": 2950.1722526092517,
+      "w": 1440,
+      "h": 1024,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "ax9zqlXl",
+      "componentId": "467351612558548992",
+      "name": "P1 · Jazdiť s TAXIDO",
+      "selectedRevisionId": "467382990222270464",
+      "revisionCount": 8
+    },
+    "component": {
+      "id": "467351612558548992",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467382990222270464",
+      "baseRevisionId": "467382990222270464",
+      "generatedName": "merrily-bay-7082",
+      "name": "P1 · Jazdiť s TAXIDO"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "bc83cbf8-7890-413c-90e5-2463a9f14e74",
+      "type": "mp-component",
+      "x": 1600,
+      "y": 1560,
+      "w": 1440,
+      "h": 1250,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "b01EsgNmV",
+      "componentId": "467351774039261184",
+      "name": "P0 · Aktívna jazda — dokončené",
+      "selectedRevisionId": "467382884991381504",
+      "revisionCount": 7
+    },
+    "component": {
+      "id": "467351774039261184",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467382884991381504",
+      "baseRevisionId": "467382884991381504",
+      "generatedName": "rich-gulf-9922",
+      "name": "P0 · Aktívna jazda — dokončené"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "de6fd539-2e5c-4376-8e56-cd29a95fd9e2",
+      "type": "mp-component",
+      "x": 3160,
+      "y": 1560,
+      "w": 1440,
+      "h": 1250,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "avU6FOLl",
+      "componentId": "467351780427173888",
+      "name": "P0 · Moje jazdy — dokončené",
+      "selectedRevisionId": "467383001874055168",
+      "revisionCount": 7
+    },
+    "component": {
+      "id": "467351780427173888",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467383001874055168",
+      "baseRevisionId": "467383001874055168",
+      "generatedName": "happy-week-2460",
+      "name": "P0 · Moje jazdy — dokončené"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "f9073ba0-5d2d-49ea-a266-0e9f220a8377",
+      "type": "mp-component",
+      "x": 3160,
+      "y": 2930,
+      "w": 1440,
+      "h": 1024,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "aZvNzFll",
+      "componentId": "467351786668318720",
+      "name": "P1 · Pomoc a podpora",
+      "selectedRevisionId": "467383037273993217",
+      "revisionCount": 7
+    },
+    "component": {
+      "id": "467351786668318720",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467383037273993217",
+      "baseRevisionId": "467383037273993217",
+      "generatedName": "luckily-stone-9545",
+      "name": "P1 · Pomoc a podpora"
+    }
+  },
+  {
+    "screen": {
+      "shapeId": "3bc03ab8-88a0-4821-8baf-69c043d3b834",
+      "type": "mp-component",
+      "x": 40,
+      "y": 4300,
+      "w": 1440,
+      "h": 1250,
+      "rotation": 0,
+      "parentId": "shape:a9xxmP6RZvEw3EdIPnrMq",
+      "index": "anTpbyqV",
+      "componentId": "467351998065414144",
+      "name": "P1 · Právne stránky",
+      "selectedRevisionId": "467382978595680256",
+      "revisionCount": 6
+    },
+    "component": {
+      "id": "467351998065414144",
+      "projectId": "467263758293696512",
+      "selectedRevisionId": "467382978595680256",
+      "baseRevisionId": "467382978595680256",
+      "generatedName": "dreamily-space-2260",
+      "name": "P1 · Právne stránky"
+    }
+  }
+]

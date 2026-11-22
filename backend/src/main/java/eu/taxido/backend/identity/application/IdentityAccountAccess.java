@@ -29,6 +29,13 @@ public class IdentityAccountAccess {
         return identities.isActiveCustomer(accountId);
     }
 
+    /** Minimal payer contact for server-owned payment creation; never supplied by a client payload. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String paymentEmail(UUID accountId) {
+        requireActiveCustomer(accountId);
+        return identities.lockAccount(accountId).orElseThrow(this::forbidden).email();
+    }
+
     public void requireActiveCustomer(UUID accountId) {
         if (!isActiveCustomer(accountId)) throw forbidden();
     }
@@ -52,7 +59,27 @@ public class IdentityAccountAccess {
         return new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An active customer account is required.");
     }
 
+    /** Internal provenance for ride GPS; never exposes a credential. */
+    public UUID currentSessionId() {
+        requireAuthenticatedAccount();
+        return ((AuthenticatedIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal()).sessionId();
+    }
+    public boolean activeDriverSession(UUID accountId,UUID sessionId) {
+        return identities.isActiveDriver(accountId) && identities.hasActiveSession(accountId,sessionId,clock.instant());
+    }
+
     public boolean isActiveDriver(UUID accountId) { return identities.isActiveDriver(accountId); }
+
+    /** Device routing follows the refresh family, not the short-lived access token. */
+    public UUID requireMobileFamily() {
+        UUID account=requireAuthenticatedAccount();
+        var actor=(AuthenticatedIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return identities.mobileFamily(account,actor.sessionId(),clock.instant()).orElseThrow(()->
+                new IdentityException(HttpStatus.FORBIDDEN,"MOBILE_SESSION_REQUIRED","A mobile bearer session is required."));
+    }
+    public boolean activeMobileDriver(UUID accountId,UUID familyId) {
+        return familyId!=null && isActiveDriver(accountId) && identities.activeMobileFamily(accountId,familyId,clock.instant());
+    }
 
     /** Live server-side identity boundary for scoped domain permissions, without a new global role. */
     public UUID requireAuthenticatedAccount() {

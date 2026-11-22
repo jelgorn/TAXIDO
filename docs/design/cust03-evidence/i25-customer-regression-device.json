@@ -1,0 +1,101 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "avd": "taxido_cust02_api37",
+  "gates": [
+    {
+      "gate": "cust-ap01-360",
+      "tests": 6,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "cust02-360",
+      "tests": 4,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "cust01-360",
+      "tests": 5,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "ds01-360",
+      "tests": 3,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "cust-ap01-384",
+      "tests": 6,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "cust02-384",
+      "tests": 4,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "cust01-384",
+      "tests": 5,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "ds01-384",
+      "tests": 3,
+      "status": "PASS",
+      "source": "earlier verified execution in this I25 run"
+    },
+    {
+      "gate": "cust-ap01-landscape",
+      "tests": 6,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust02-landscape",
+      "tests": 4,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust01-landscape",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-landscape",
+      "tests": 1,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "google-places-offline-adapter",
+      "tests": 1,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "i23-ui-keystore",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "i24-route-quote",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    }
+  ],
+  "totalTests": 63,
+  "historicalEvidenceChanged": false,
+  "physicalAccessibility": "OPEN",
+  "liveGoogle": "BLOCKED"
+}

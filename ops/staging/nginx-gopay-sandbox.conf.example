@@ -1,0 +1,71 @@
+# http-context include; proposed configuration only, never automatically installed.
+map_hash_bucket_size 128;
+log_format taxido_sandbox '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
+limit_req_zone $binary_remote_addr zone=gopay_sandbox_callbacks:1m rate=10r/s;
+map $http_origin $taxido_sandbox_origin_allowed {
+    default 0;
+    "" 1;
+    "https://sandbox.taxido.eu" 1;
+}
+server {
+    listen 80 default_server;
+    server_name _;
+    access_log /var/log/nginx/taxido-sandbox-access.log taxido_sandbox;
+    error_log /dev/null emerg;
+    return 308 https://sandbox.taxido.eu$request_uri;
+}
+server {
+    listen 443 ssl default_server;
+    server_name sandbox.taxido.eu;
+    ssl_certificate /etc/taxido-sandbox/tls/fullchain.pem;
+    ssl_certificate_key /etc/taxido-sandbox/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    if ($host != sandbox.taxido.eu) { return 444; }
+    if ($taxido_sandbox_origin_allowed = 0) { return 403; }
+    client_max_body_size 64k;
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+    send_timeout 30s;
+    access_log /var/log/nginx/taxido-sandbox-access.log taxido_sandbox;
+    # Raw errors may include hosted/OAuth queries; observe sanitized status metrics.
+    error_log /dev/null emerg;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header X-Forwarded-Prefix "";
+    proxy_set_header X-Forwarded-Ssl "";
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 30s;
+    proxy_send_timeout 30s;
+    proxy_next_upstream off;
+    proxy_cache off;
+    proxy_buffering off;
+    proxy_hide_header Access-Control-Allow-Origin;
+    proxy_hide_header Access-Control-Allow-Credentials;
+    proxy_hide_header Strict-Transport-Security;
+    location = /api/v1/payments/gopay/notifications {
+        if ($request_method != GET) { return 405; }
+        client_max_body_size 1k;
+        client_body_timeout 2s;
+        limit_req zone=gopay_sandbox_callbacks burst=20 nodelay;
+        limit_req_status 429;
+        proxy_read_timeout 5s;
+        proxy_pass http://127.0.0.1:8081;
+    }
+    # Operator and Driver access use a private connection to Spring, never this ingress.
+    location ~* ^/(?:api/v1/(?:admin|drivers|control|payments/gopay)|actuator|swagger-ui|v3/api-docs)(?:/|$) {
+        return 404;
+    }
+    location / {
+        # Customer API routes retain the existing exact Next allowlist.
+        proxy_pass http://127.0.0.1:3001;
+    }
+}

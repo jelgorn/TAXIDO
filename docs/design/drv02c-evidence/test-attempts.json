@@ -1,0 +1,32 @@
+[
+  {
+    "gate": "navigation-recovery-768x1600",
+    "result": "FAIL",
+    "cause": "Screenshot test selector matched original booking reference in both the page and native dialog. Scoped selector to dialog; no production change or weakened assertion."
+  },
+  {
+    "gate": "initial-build",
+    "result": "FAIL",
+    "cause": "New presentation test omitted required accountId argument to existing DriverJson.driver; corrected test call."
+  },
+  {
+    "gate": "active-ride-1600x768",
+    "result": "FAIL",
+    "cause": "Retained recovery fixture still clicked fixed-position old dialog actions. New dialog deliberately scrolls content and actions together in landscape. Updated fixture to reveal Back and submit controls; command-count and original identity assertions retained."
+  },
+  {
+    "gate": "MN01 Android/Spring initial attempt",
+    "result": "FAIL",
+    "cause": "Legacy MN01 test still attempted to open navigation at server ARRIVED. Existing DRV-02B Active Ride disables that action. Updated test to assert disabled navigation and unchanged route count; added phase markers. No production navigation or business logic change."
+  },
+  {
+    "gate": "intermediate cross-app ACCEPT orchestration",
+    "result": "SUPERSEDED",
+    "cause": "Task-owned orchestrator was stopped to add the requested device FCM tap gate. Child instrumentation passed but complete server evidence export did not finish. This attempt is not counted; both races are rerun on the final unchanged APK identities."
+  },
+  {
+    "gate": "push runner first launch",
+    "result": "FAIL",
+    "cause": "Windows default code page wrote a middle-dot test selector as non-UTF-8. Changed it to an explicit Unicode escape; fixture and app were not started by this attempt."
+  }
+]

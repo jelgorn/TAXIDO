@@ -1,0 +1,122 @@
+{
+  "status": "PASS",
+  "unchangedContracts": [
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/auth/AuthRepository.kt",
+      "sha256": "6952b769e8f4f551b12b33bee3d617b82935e930c9e931e249a2a7cee529c4df",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidSessionStore.kt",
+      "sha256": "4dcfd3b4d34ba5b81ecf5ee75d8d6d9a015f4e62ac852e4d33db26ed4d14e0e0",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/SessionStore.kt",
+      "sha256": "f8a629b9078e3a799fec38dd65d10612421d8f907d0f6b8cf0e223329ec3c26a",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/core/network/MobileHttpApi.kt",
+      "sha256": "a1ba6239acc47090dc663ec6d40b633c3061e2716e17a3f4ff722dcaf64d2e9e",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication/AccountRepository.kt",
+      "sha256": "e7551447796b753c61ab71c4527d7722af0b320df88f88beda50f831c04b7245",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/profile/ProfileRepository.kt",
+      "sha256": "817e0939f445c493581347ecd8d3e6a495fd9ae2c1fa2fcfacf735aa45cf5826",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/profile/CustomerProfile.kt",
+      "sha256": "8cfe6bc39ae1bbeb44fa624b902e807dc1368e88a88f4d20d95ffb79fd4003a3",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteViewModel.kt",
+      "sha256": "2ac2c0bdfb296e2f9928a26d0e466447ec4f041deeaa1b0b91661ebe56e8b26f",
+      "unchanged": true
+    },
+    {
+      "file": "mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/quote/QuoteRepository.kt",
+      "sha256": "358343331a983289adf024641ae94707a10cc906eb7e3508764c88462ca0b6f9",
+      "unchanged": true
+    }
+  ],
+  "flagSecure": true,
+  "noLegacyAccountProfile": true,
+  "productionScopesUnchanged": [
+    "backend/src/main/",
+    "web/src/",
+    "mobile/driver-android/app/src/main/",
+    "docs/design/cust01-evidence/",
+    "docs/design/cust02-evidence/",
+    "docs/design/ds01-evidence/",
+    "docs/product/android-customer-evidence/",
+    "docs/product/android-customer-route-evidence/"
+  ],
+  "latoApkChecks": [
+    {
+      "product": "customer",
+      "variant": "debug",
+      "source": "Lato-Regular.ttf",
+      "apkEntry": "res/font/lato_regular.ttf",
+      "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251",
+      "status": "PASS"
+    },
+    {
+      "product": "customer",
+      "variant": "debug",
+      "source": "Lato-Bold.ttf",
+      "apkEntry": "res/font/lato_bold.ttf",
+      "sha256": "8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1",
+      "status": "PASS"
+    },
+    {
+      "product": "customer",
+      "variant": "debug",
+      "source": "OFL.txt",
+      "apkEntry": "assets/licenses/Lato-OFL.txt",
+      "sha256": "74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e",
+      "status": "PASS"
+    },
+    {
+      "product": "customer",
+      "variant": "release",
+      "source": "Lato-Regular.ttf",
+      "apkEntry": "res/jC.ttf",
+      "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251",
+      "status": "PASS"
+    },
+    {
+      "product": "customer",
+      "variant": "release",
+      "source": "Lato-Bold.ttf",
+      "apkEntry": "res/rB.ttf",
+      "sha256": "8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1",
+      "status": "PASS"
+    },
+    {
+      "product": "customer",
+      "variant": "release",
+      "source": "OFL.txt",
+      "apkEntry": "assets/licenses/Lato-OFL.txt",
+      "sha256": "74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e",
+      "status": "PASS"
+    }
+  ],
+  "lint": {
+    "Error": 0,
+    "Warning": 3
+  },
+  "fullBackendDriverWebRegression": "NOT RUN",
+  "liveGoogleD2B": "BLOCKED",
+  "i25": "NOT IMPLEMENTED",
+  "kmpIos": "ON HOLD",
+  "visualApproval": "VISUAL_APPROVAL_PENDING",
+  "physicalAccessibility": "OPEN"
+}

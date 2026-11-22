@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { PendingRide } from "../src/features/route/pending-ride.ts";
+import { WebSession } from "../src/lib/api/session.ts";
+import { ApiError } from "../src/lib/api/client.ts";
+import { quoteFrom } from "../src/lib/api/quotes.ts";
+import { rideOptionsFixture } from "./fixtures/ride-options.ts";
+import { quoteFixture, quoteOwner, quoteRequest } from "./fixtures/quote.ts";
+const identity = { accountId: quoteOwner, email: "fixture@example.test", roles: ["CUSTOMER" as const] };
+const transport = { restore: async () => null, login: async () => identity, logout: async () => {}, refresh: async () => identity, get: async () => ({}) };
+function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
+async function setup(t: { after: (f: () => void) => void }, api?: ConstructorParameters<typeof PendingRide>[1], owner = new WebSession(transport)) {
+  await owner.restore(); let now = Date.now(); const ride = new PendingRide(owner, api, () => now);
+  const off = owner.subscribe(ride.observeSession); t.after(() => { off(); ride.clear(); });
+  const estimate = rideOptionsFixture(); ride.start(quoteRequest, 7, estimate.categories[0], estimate);
+  return { ride, owner, advance: () => { now += 301000; }, rewind: () => { now -= 600000; } };
+}
+test("only explicit verified CUSTOMER login preserves intent; expired anonymous price remains comparison only", async t => {
+  const { ride, advance } = await setup(t); const id = ride.snapshot().intent!.id; advance();
+  await ride.login("fixture", "password"); assert.equal(ride.snapshot().status, "ready");
+  assert.equal(ride.snapshot().intent!.id, id); assert.equal(ride.snapshot().intent!.accountId, quoteOwner); assert.equal(ride.snapshot().quote, null);
+});
+for (const kind of ["logout", "changed", "refresh", "unmarked-login"] as const) test(`${kind} destroys route intent and acceptance`, async t => {
+  const { ride, owner } = await setup(t);
+  if (kind === "refresh") { await ride.login("x", "y"); await owner.refresh(); }
+  else if (kind === "unmarked-login") await owner.login("x", "y");
+  else owner.external(kind);
+  assert.equal(ride.snapshot().intent, null);
+});
+test("failed login and DRIVER login never produce a bound checkout", async t => {
+  for (const login of [async () => { throw new ApiError(401, "FAILED"); }, async () => ({ ...identity, roles: ["DRIVER" as const] })]) {
+    const owner = new WebSession({ ...transport, login }); const { ride } = await setup(t, undefined, owner);
+    await assert.rejects(ride.login("x", "y")); assert.equal(ride.snapshot().intent, null);
+  }
+});
+test("a completed DRIVER login does not receive the route-preservation exception", async t => {
+  const owner = new WebSession({ ...transport, login: async () => ({ ...identity, roles: ["DRIVER" as const] }) });
+  const { ride } = await setup(t, undefined, owner); const preserved: boolean[] = [];
+  const off = owner.subscribe(() => { preserved.push(ride.observeSession()); }); t.after(off);
+  await assert.rejects(ride.login("driver", "password")); assert.deepEqual(preserved, [true, false]);
+});
+test("external logout during delayed login cannot revive intent", async t => {
+  const wait = deferred<typeof identity>(); const owner = new WebSession({ ...transport, login: () => wait.promise });
+  const { ride } = await setup(t, undefined, owner); const login = ride.login("x", "y"), rejected = assert.rejects(login);
+  owner.external("logout"); wait.resolve(identity); await rejected; assert.equal(ride.snapshot().intent, null);
+});
+test("failure of an older login cannot clear a newly selected intent", async t => {
+  const wait = deferred<typeof identity>(); const owner = new WebSession({ ...transport, login: () => wait.promise });
+  const { ride } = await setup(t, undefined, owner); const login = ride.login("x", "y"), rejected = assert.rejects(login);
+  owner.external("logout"); const estimate = rideOptionsFixture(); ride.start(quoteRequest, 8, estimate.categories[0], estimate);
+  const id = ride.snapshot().intent!.id; wait.resolve(identity); await rejected; assert.equal(ride.snapshot().intent!.id, id);
+});
+test("registration/verification navigation retains pending login; leaving, cancellation or direct confirm cannot reuse it", async t => {
+  const { ride } = await setup(t); for (const path of ["/registracia", "/overenie-emailu", "/prihlasenie"]) { ride.navigate(path); assert.ok(ride.snapshot().intent); }
+  ride.navigate("/jazda/potvrdenie"); assert.equal(ride.snapshot().intent, null); await ride.calculate(); assert.equal(ride.snapshot().quote, null);
+});
+test("explicit quote is single flight, price acceptance is explicit and expires without automatic requests", async t => {
+  const wait = deferred<ReturnType<typeof quoteFrom>>(); let calls = 0;
+  const { ride, advance } = await setup(t, async () => { calls++; return wait.promise; }); await ride.login("x", "y");
+  const first = ride.calculate(); await ride.calculate(); assert.equal(calls, 1); assert.equal(ride.snapshot().status, "loading");
+  wait.resolve(quoteFrom(quoteFixture(), quoteOwner, quoteRequest)); await first;
+  assert.equal(ride.snapshot().status, "quoted"); await ride.calculate(); assert.equal(calls, 1);
+  ride.accept(); assert.equal(ride.snapshot().status, "accepted");
+  advance(); ride.accept(); assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null); assert.equal(calls, 1);
+});
+for (const change of ["account", "navigation", "route"] as const) test(`delayed quote cannot survive ${change} change`, async t => {
+  const wait = deferred<ReturnType<typeof quoteFrom>>(); let signal!: AbortSignal;
+  const { ride, owner } = await setup(t, async (_r, _a, _c, s) => { signal = s; return wait.promise; }); await ride.login("x", "y");
+  const pending = ride.calculate(); if (change === "account") owner.external("changed"); else if (change === "navigation") ride.navigate("/ucet"); else ride.clear();
+  assert.equal(signal.aborted, true); wait.resolve(quoteFrom(quoteFixture(), quoteOwner, quoteRequest)); await pending; assert.equal(ride.snapshot().intent, null);
+});
+test("uncertain quote error is never automatically retried", async t => {
+  let calls = 0; const { ride } = await setup(t, async () => { calls++; throw new ApiError(0, "NETWORK_UNAVAILABLE"); });
+  await ride.login("x", "y"); await ride.calculate(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
+  ride.accept(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
+});
+test("a backwards wall clock cannot extend the quote's bounded timer", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { ride, rewind } = await setup(t, async () => quoteFrom(quoteFixture(), quoteOwner, quoteRequest));
+  await ride.login("x", "y"); await ride.calculate(); rewind(); t.mock.timers.tick(300001);
+  assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null);
+});

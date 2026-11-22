@@ -1,0 +1,39 @@
+{
+  "source": "Downloads/TAXIDO-ALL-IN-ONE-DEMO-BUNDLE.zip",
+  "archiveSha256": "c5828f87d00d90403d39350c7b2e790fb19f9183eaca5ec1c86200003b7406ee",
+  "reviewed": [
+    {
+      "entry": "TAXIDO-03M-Customer-Interaction/03M-Interaction-Specification.md",
+      "sha256": "cb6fdcbbc5d97887964d936b256a00079e28832e5335c935df75cff511e036b9"
+    },
+    {
+      "entry": "TAXIDO-04B2-C2-Final-Candidate/04B2-C2-customer-select-light.png",
+      "sha256": "160d79126c1badb76358f7be08e41a396c8dde5931e6b44ab0953165e4c3fc46"
+    },
+    {
+      "entry": "TAXIDO-04B2-C2-Final-Candidate/04B2-C2-customer-search-light.png",
+      "sha256": "32252e78de7dc3ae476e69767602205f0df184bd9da8cb2105e1a0ce06bb0551"
+    },
+    {
+      "entry": "TAXIDO-04B2-C2-Final-Candidate/04B2-Design-Review-and-Handoff.md",
+      "sha256": "3ad0825dadba9133c753a221d6c2e7a9a8674421000f3f9acef156dc92f99c11"
+    },
+    {
+      "entry": "TAXIDO-04C-Component-System/04C-Component-Specification.md",
+      "sha256": "81ee9ec1d84be6bfe61e4173eb3207ad66778edb6a0c81ac085eeb463efb33f6"
+    }
+  ],
+  "original04AAbsent": true,
+  "authority": "visual references only; runtime contracts remain repository-owned",
+  "reviewDate": "2026-10-29",
+  "status": "VISUAL_REFERENCE_REVIEWED",
+  "observations": {
+    "select": "Map above rounded contextual sheet; C2 selected rows; price/vehicle illustrations are model data.",
+    "search": "Despite its filename, this PNG is a post-booking driver-search state, not AddressPicker.",
+    "approval": "VISUAL_APPROVAL_PENDING",
+    "missing": "Standalone original 04A absent."
+  },
+  "accountProfilePngAbsent": true,
+  "approval": "VISUAL_APPROVAL_PENDING",
+  "hashVerified": true
+}

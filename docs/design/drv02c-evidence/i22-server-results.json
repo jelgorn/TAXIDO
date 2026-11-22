@@ -1,0 +1,14 @@
+{
+  "realStartResponseLossAfterCommit": "PASS",
+  "contactRideAuthorizedLifecycleAndCapacityReleasedBeforeGps": "PASS",
+  "driverAndVehicleCapacityFreeBeforeReplacement": "PASS",
+  "androidPlatformGpsAndRealUpload": "PASS",
+  "newBLifecycleAndHistory": "PASS",
+  "adminAbortRevokesActiveContact": "PASS",
+  "realCompleteResponseLossAfterCommitAndActive404": "PASS",
+  "customerAutomaticOfferAndroidFullLifecycleHistory": "PASS",
+  "explicitCompleteAReplayPreservesActiveB": "PASS",
+  "contactOwnershipHttp": "PASS",
+  "oldContactResponseReleasedAfterReplacement": "PASS",
+  "suspendedReadWithoutContactOrLifecycle": "PASS"
+}

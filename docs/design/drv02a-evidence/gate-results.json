@@ -1,0 +1,53 @@
+{
+  "baseline": "93225b4f5d99350f4f051b16aba5f6a80008eb6a",
+  "branch": "dev",
+  "jvm": {
+    "status": "PASS",
+    "tests": 162,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "presentationAndRetainedDevice": {
+    "status": "PASS",
+    "tests": 33,
+    "api": 37
+  },
+  "nativeOfferProcessDeath": {
+    "status": "PASS",
+    "tests": 4,
+    "operations": [
+      "ACCEPT",
+      "DECLINE"
+    ],
+    "ciphertextPreserved": true,
+    "automaticMutationReplay": false
+  },
+  "finalAndroidCrossApp": {
+    "status": "PASS",
+    "instrumentationTests": 3,
+    "raceWinner": "ACCEPT",
+    "finalApkIdentitiesMatched": true
+  },
+  "earlierCancelWinnerCheckpoint": "PASS; separate APK identities retained",
+  "screenshots": 168,
+  "builds": {
+    "debug": "PASS",
+    "unsignedRelease": "PASS",
+    "testApk": "PASS",
+    "lintErrors": 0,
+    "lintWarnings": 3
+  },
+  "visual": "VISUAL_REFERENCE_REVIEWED / VISUAL_APPROVAL_PENDING",
+  "issue16": "OPEN / INCONCLUSIVE",
+  "liveGoogleFirebase": "BLOCKED",
+  "physicalAccessibilityOemGps": "NOT_RUN",
+  "otherAndroidApiLevels": "NOT_RUN",
+  "fullBackendWebAndHistoricI22Suite": "NOT_RUN",
+  "productionSigningD2BD2Live": "BLOCKED",
+  "releaseGate": "NOT_CLOSED",
+  "drv02b": "READY_FOR_SEPARATE_ASSIGNMENT_WITH_OPEN_GATES; NOT_STARTED",
+  "drv02c": "NOT_STARTED",
+  "businessSecurityRuntimeChanged": false,
+  "failedHarnessAttemptsRecorded": true
+}

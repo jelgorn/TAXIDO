@@ -1,0 +1,753 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "avd": "taxido_cust01_api37",
+  "gates": [
+    {
+      "gate": "cust01-360",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-360",
+      "tests": 3,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust01-384",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-384",
+      "tests": 3,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust01-landscape",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-landscape",
+      "tests": 1,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "i23-ui-keystore",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "i24-route-quote",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "cust01-360x800-backend-not-configured-dark-font200.png",
+      "sha256": "ca25fc0158159944fb2352afe69cdc5e7a6a080cc191dfde211479dbb776732e",
+      "bytes": 60365,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-configured-default-off.png",
+      "sha256": "f897e0e4f821a778993199d1ccfb4547b737c433eda7de6ed01bae62efde0b26",
+      "bytes": 55779,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-dark-font100-collapsed-not-configured.png",
+      "sha256": "96aeec687f0952f123da8468dcdac7a053d007219248780da7b58fd8b30ab3fc",
+      "bytes": 45692,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-dark-font100-expanded-not-configured.png",
+      "sha256": "434c831e6756abfd35a43cb3731680ed6b3e372a91ddb3aae97ecc6c9db6017e",
+      "bytes": 81460,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-dark-font200-collapsed-not-configured.png",
+      "sha256": "7fe8d6d62b16fa8e2abb52891de2f6024e6493687b792d51f3ed8fe075448797",
+      "bytes": 68441,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-dark-font200-expanded-not-configured.png",
+      "sha256": "dbfaf09c05cab7ed8863a61eb09d887225b62d6896b8a679ca153ac0121c0adb",
+      "bytes": 124413,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-keyboard-focus.png",
+      "sha256": "03bdb5a9f5b38ee8ce5724e3decbbfac8a530a3ff94805da11d8df37ecc1aa93",
+      "bytes": 47442,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-light-font100-collapsed-not-configured.png",
+      "sha256": "4850c9b4bfc45398afdc54aa236f691dbc0cb9583ec71d9ec1ddd606eb44391f",
+      "bytes": 45227,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-light-font100-expanded-not-configured.png",
+      "sha256": "02a7f6e07a94239b9d4a6857b1e6adf6c951602eeb230d6bef66d805b97143d2",
+      "bytes": 80683,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-light-font200-collapsed-not-configured.png",
+      "sha256": "025c1960649a5c0221fa38ca99d25aec77673e565f6ce134f7972b1b52b4f545",
+      "bytes": 67879,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-home-light-font200-expanded-not-configured.png",
+      "sha256": "170e4b1e1d42badf9d52ee8298f7716b2a47e853ce936ac62439410aeeb67077",
+      "bytes": 124622,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-profile-navigation.png",
+      "sha256": "bf966851f8f995669ca68b2eee89d501dc2cb103bb2927d53933b767803fbdcf",
+      "bytes": 37790,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-recovery-logout_unconfirmed-dark-font200.png",
+      "sha256": "9ad3e215894440fa1e6932ef31969c7b2a6995f705c9a45f7b691b60e1cbcfd9",
+      "bytes": 94252,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-recovery-role_denied-dark-font200.png",
+      "sha256": "6e25c791107ab070fe7e2330e6daa5b222e3d72609bb794fc851bede25b1e532",
+      "bytes": 71723,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-recovery-session_expired-dark-font200.png",
+      "sha256": "3f7932a148f9c3fa44778a6c124a400c454b0bb3c3a912f26cf8213ff4363e88",
+      "bytes": 59628,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-route-ime.png",
+      "sha256": "9d9de2c352268084d38689deab18c81eb35acfaf8cb33c1bf0c6805394d707ac",
+      "bytes": 49335,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-anonymous.png",
+      "sha256": "b1fa76c538995a3d84884fc491cc78a2a889e5be48edfa00c5cd97e4cbf60ffc",
+      "bytes": 26658,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-bootstrapping.png",
+      "sha256": "a48b7fa47dcc8ece03b67069115119e9efa477d6bd66380189ada6c619b63946",
+      "bytes": 27916,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-logging_out.png",
+      "sha256": "734fff4cc9a2fb86a92669931fd9627f4c3bb4842712e77cf4ecbd0208d9e6c5",
+      "bytes": 27207,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-logout_unconfirmed.png",
+      "sha256": "760528b7a22e8d433f112f1f629fc69d181e4e06acfef5843024ee5df4302482",
+      "bytes": 53180,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-refreshing.png",
+      "sha256": "a48b7fa47dcc8ece03b67069115119e9efa477d6bd66380189ada6c619b63946",
+      "bytes": 27916,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-role_denied.png",
+      "sha256": "36c8ff6e33a5c92d728fee6dcc6f7102dfc9ded54bdb49279c2701f67780c9dd",
+      "bytes": 44440,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-360x800-session-session_expired.png",
+      "sha256": "641f229d2addfc0bcad3f547d146cd81d6ccfb5fa7113982dcdae7ccaf20c906",
+      "bytes": 37875,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-backend-not-configured-dark-font200.png",
+      "sha256": "2148de05ddb51754504e80444c9b1169f0f8b0d875fd2b5204e18992b1ff85a4",
+      "bytes": 61361,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-configured-default-off.png",
+      "sha256": "8adf5a4ae7908ae6dc2f7229518658a51f8df6790564181bf8fa116f0d59f8df",
+      "bytes": 56633,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-dark-font100-collapsed-not-configured.png",
+      "sha256": "7cda8a9405302a14fd5c75c7a0e2b5d8eed6771a7ecd9bbab49768aa58c39282",
+      "bytes": 46331,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-dark-font100-expanded-not-configured.png",
+      "sha256": "31955a5267e02ca9587c676d20f65c70caf6f1baada1a8d15a281b99af54b814",
+      "bytes": 82148,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-dark-font200-collapsed-not-configured.png",
+      "sha256": "9d8ea52b136d6c35b93626eddc37613c0e435c2d5665f6122ba832f88f318c37",
+      "bytes": 68334,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-dark-font200-expanded-not-configured.png",
+      "sha256": "3e487b53bef735307156834277d4709af66de53bac92e8cf6bbb2c34831feba1",
+      "bytes": 126090,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-keyboard-focus.png",
+      "sha256": "bd127f4cd22d8f949d77b8839250d63efde62988527165e4ee437b262ebb1773",
+      "bytes": 47938,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-light-font100-collapsed-not-configured.png",
+      "sha256": "577ef48df55465b788babc5699df47a7c15897f6c4c0ad97d43800c275e5b3b8",
+      "bytes": 45803,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-light-font100-expanded-not-configured.png",
+      "sha256": "617dff229956b88f9069ba6e1155bd32b152fa10b9bdc4a12feafa236d0a882a",
+      "bytes": 81389,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-light-font200-collapsed-not-configured.png",
+      "sha256": "3381775fdd6e344fa59707cdab6622e8f181de32c78fba56ec9b1f2ccaf76cc0",
+      "bytes": 68446,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-home-light-font200-expanded-not-configured.png",
+      "sha256": "5eec99b70034a9aa52b7dae5d9cb22dfd8dc4bf02ae8e8a45b45e219d69af568",
+      "bytes": 125498,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-profile-navigation.png",
+      "sha256": "66ebba769f011f43a6e6e81cfe99ff474750141702fbcca4b897d915835b25f4",
+      "bytes": 38250,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-recovery-logout_unconfirmed-dark-font200.png",
+      "sha256": "08b880cce40920d12071a0cfbed8f8476f311dc594edafa3ecfb2d95e591e561",
+      "bytes": 91394,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-recovery-role_denied-dark-font200.png",
+      "sha256": "271a04f05928016a8cd693fbb8604d52a11b97ee88a4a0107f473a82fc24c09a",
+      "bytes": 72618,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-recovery-session_expired-dark-font200.png",
+      "sha256": "895db304b375f8ec32df714efd9ef3d9e5936ad9f154432d5d2beb0f9399b7d0",
+      "bytes": 60387,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-route-ime.png",
+      "sha256": "7f12debf077e7e2e4e38d205585788998d0410009a0d7075c4c9f65d1eb164dc",
+      "bytes": 49292,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-anonymous.png",
+      "sha256": "635445cc224cab474f80940d4275b58fd6c878c3e27d9e984cd3307a1d91c734",
+      "bytes": 27142,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-bootstrapping.png",
+      "sha256": "cb0906ad605f139b01b4ccfc60005e7ba5f404cc8681fbf245f618590793951d",
+      "bytes": 28410,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-logging_out.png",
+      "sha256": "217727829182cfcaad87afc434436c0a7324e514f0a255489ddfb96c53632f1e",
+      "bytes": 27708,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-logout_unconfirmed.png",
+      "sha256": "e50eb50614595d908b93e49f58b356bbd8b724591026ac4e886801ad27e72f50",
+      "bytes": 53716,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-refreshing.png",
+      "sha256": "cb0906ad605f139b01b4ccfc60005e7ba5f404cc8681fbf245f618590793951d",
+      "bytes": 28410,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-role_denied.png",
+      "sha256": "4de36f8a7756d59d5470d3b63112dcd5b5a7f8fa6bf8bce0932334422a2fa197",
+      "bytes": 45096,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-384x800-session-session_expired.png",
+      "sha256": "b776072d96e4e0ce19cb4e5be0c049b95fc6f851440cb3c66fe5e7ad15eda70e",
+      "bytes": 38390,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-backend-not-configured-dark-font200.png",
+      "sha256": "f3bf86aac936dcd8935e45c173f34f1c456e0296c569db359fc2c6329b5358ee",
+      "bytes": 51884,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-configured-default-off.png",
+      "sha256": "ed8dd69bbf578f112c3670dd54f09b65f21b20a39431c2ece38273494f6274db",
+      "bytes": 70631,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-dark-font100-collapsed-not-configured.png",
+      "sha256": "3660fc8a66234b9275f71ede3f95f6bab5eebc60659c391c2b8e3b0194fcbc22",
+      "bytes": 43415,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-dark-font100-expanded-not-configured.png",
+      "sha256": "fc25d334c01ffe0d8ca26b79173dc39e8ce7f1b7ce6829ae884f9d850bf42de7",
+      "bytes": 58336,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-dark-font200-collapsed-not-configured.png",
+      "sha256": "7aa84e8fb07101e34281af6adf6eed73c81e17805da00e8c06ff08eedacd0b30",
+      "bytes": 65001,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-dark-font200-expanded-not-configured.png",
+      "sha256": "2b6ea70fff36e8f2ff325b767ccf7cc9d1f124a8ef07a6d9652540236e65e0b7",
+      "bytes": 93416,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-keyboard-focus.png",
+      "sha256": "22caa28b28242e5a30b0a454659a084d065a9b83f249bc0c9521ca71ccfa0248",
+      "bytes": 46406,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-light-font100-collapsed-not-configured.png",
+      "sha256": "5b7ebc3c9836b63cca39f463d36384783215a082100b15a0598d05e834ff85cd",
+      "bytes": 43931,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-light-font100-expanded-not-configured.png",
+      "sha256": "5257b25ea8ab6daa7790b968939d12384c8a6ffff34940f9c34a080c89106d91",
+      "bytes": 58832,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-light-font200-collapsed-not-configured.png",
+      "sha256": "c05056fbbccc571d092975ef7907087fc1dd3ecd421b68502c21d21233344b8d",
+      "bytes": 65249,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-home-light-font200-expanded-not-configured.png",
+      "sha256": "26b87362b9d4c8ea2d8f7937afb76ccfb7428225fa30ceb33f562e9058e84680",
+      "bytes": 94421,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-profile-navigation.png",
+      "sha256": "10fa73807f86e36e618e36dd5c1de1cf726123e05b759471925724abfb7be4e6",
+      "bytes": 37601,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-recovery-logout_unconfirmed-dark-font200.png",
+      "sha256": "dc7d6db61b02d94f3e0d86c099949a15abac16ffdf6058ff548f734391aa5eaf",
+      "bytes": 69286,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-recovery-role_denied-dark-font200.png",
+      "sha256": "d867fdec9aa3d7194d4d01045841ebe9e62396f4b8c2647836cfb8b9cfd341ad",
+      "bytes": 58421,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-recovery-session_expired-dark-font200.png",
+      "sha256": "0ccf8f2c2a2ea33371b1eee49af7d4d4c13040b8d433388686e65f3c83ba1d13",
+      "bytes": 49476,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-route-ime.png",
+      "sha256": "3ea496d81bb2efa18c83250fab866c2ce35da2811cfb40f0f749350d0691c1af",
+      "bytes": 47565,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-anonymous.png",
+      "sha256": "2ec65ce0672acc9df0002804a3c54278a17958440b013ee0401368359f3d8c9c",
+      "bytes": 26294,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-bootstrapping.png",
+      "sha256": "c0602ac3219a64987a4557e73d26c69db893614bd16df4ad13ea1c5ea232988e",
+      "bytes": 27256,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-logging_out.png",
+      "sha256": "00f15aac5b0179ffba2264a8cba00e1da7b6cf7738b172eb1d9c563ac7c8423c",
+      "bytes": 26530,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-logout_unconfirmed.png",
+      "sha256": "7682e5ac890206918a268f1857b6bdd1332f367c85593e872a9f5a2a682d5625",
+      "bytes": 42028,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-refreshing.png",
+      "sha256": "c0602ac3219a64987a4557e73d26c69db893614bd16df4ad13ea1c5ea232988e",
+      "bytes": 27256,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-role_denied.png",
+      "sha256": "e20e4733a435d4b5b98ebb07ab9352cfdd3ed433c52b4c3c5f027628627e076f",
+      "bytes": 37073,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    },
+    {
+      "file": "cust01-800x384-session-session_expired.png",
+      "sha256": "661fc80396443c4641c513921cc6663b97428161fd90645bd594e385a28f0d44",
+      "bytes": 34850,
+      "functional": "FUNCTIONAL_PASS",
+      "accessibility": "NEOVEREN\u00c9; automated semantics/focus/touch checks PASS",
+      "visual": "VISUAL_APPROVAL_PENDING",
+      "visualReferenceMatch": "PENDING",
+      "liveProvider": "BLOCKED"
+    }
+  ],
+  "limits": [
+    "Synthetic capture host; production FLAG_SECURE unchanged",
+    "Not physical TalkBack/OEM",
+    "No live Google",
+    "Reference review pending"
+  ]
+}

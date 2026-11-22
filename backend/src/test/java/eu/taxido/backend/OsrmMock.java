@@ -19,6 +19,7 @@ final class OsrmMock implements AutoCloseable {
     final CopyOnWriteArrayList<String> paths=new CopyOnWriteArrayList<>();
     volatile String mode="OK";
     volatile long delayMillis;
+    volatile long legDistanceMeters=1000;
     OsrmMock() {
         try {
             server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.setExecutor(executor);
@@ -52,7 +53,7 @@ final class OsrmMock implements AutoCloseable {
         } catch(IOException failed) {throw new IllegalStateException(failed);}
     }
     String origin() {return "http://127.0.0.1:"+server.getAddress().getPort();}
-    void reset() {calls.set(0);paths.clear();mode="OK";delayMillis=0;}
+    void reset() {calls.set(0);paths.clear();mode="OK";delayMillis=0;legDistanceMeters=1000;}
     private String success(String path) {
         var raw=path.substring(path.lastIndexOf('/')+1).split(";");var waypoints=new ArrayList<Map<String,Object>>();
         for(String coordinate:raw) {
@@ -63,8 +64,8 @@ final class OsrmMock implements AutoCloseable {
         }
         if(mode.equals("WAYPOINTS")) java.util.Collections.reverse(waypoints);
         var legs=new ArrayList<Map<String,Object>>();
-        for(int i=1;i<raw.length;i++) legs.add(Map.of("distance",1000,"duration",60));
-        Object distance=mode.equals("ZERO")?0:mode.equals("NEGATIVE")?-1:mode.equals("STRING_METRIC")?"1000":1000*(raw.length-1);
+        for(int i=1;i<raw.length;i++) legs.add(Map.of("distance",legDistanceMeters,"duration",60));
+        Object distance=mode.equals("ZERO")?0:mode.equals("NEGATIVE")?-1:mode.equals("STRING_METRIC")?"1000":legDistanceMeters*(raw.length-1);
         Object duration=mode.equals("DURATION")?0:60*(raw.length-1);
         if(mode.equals("LEGS")) legs.clear();
         return new ObjectMapper().writeValueAsString(Map.of("code","Ok","routes",java.util.List.of(Map.of("distance",distance,"duration",duration,"legs",legs)),"waypoints",waypoints));

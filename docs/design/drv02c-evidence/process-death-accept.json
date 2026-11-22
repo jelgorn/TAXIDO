@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "operation": "ACCEPT",
+  "originalReceipt": true,
+  "activeRideOpened": true,
+  "processReplaced": true,
+  "ciphertextPreserved": true,
+  "bootstrapMutationReplay": false,
+  "reconciliationMutationReplay": false,
+  "piiLogScan": "PASS",
+  "ciphertextSha256": "32f7655c292b6e8cd5f0d68c45fa998822126452ed3817eb4142990696f3312b",
+  "instrumentationTests": 2,
+  "apkSha256": {
+    "debug/app-debug.apk": "7f19f38c1dd9bcc32eb09c62e017d4c9c001a14ca852b45606fda8d55b68b20a",
+    "androidTest/debug/app-debug-androidTest.apk": "73fa7b73b5435ef1e57ce996625fb4da9d1a8ddd58a0ca6eb050398487ef4406"
+  }
+}

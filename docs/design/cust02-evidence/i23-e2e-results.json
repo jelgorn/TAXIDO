@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "restoredServerProfile": true,
+  "logout": true,
+  "accountSwitch": true,
+  "realSpring": true,
+  "api": 37,
+  "processDeath": "PASS",
+  "credentialIsolation": "PASS",
+  "piiLogScan": "PASS"
+}

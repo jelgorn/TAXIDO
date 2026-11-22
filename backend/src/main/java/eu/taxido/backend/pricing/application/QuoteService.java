@@ -37,7 +37,12 @@ public class QuoteService {
     // Prevent routing from holding a caller's DB transaction open.
     @Transactional(propagation=Propagation.NEVER)
     public PriceQuote create(RouteRequest request,String service,String category) {
+        return create(request,service,category,java.util.List.of());
+    }
+    @Transactional(propagation=Propagation.NEVER)
+    public PriceQuote create(RouteRequest request,String service,String category,java.util.List<PlaceLabel> labels) {
         UUID owner=customer();
+        if(request==null || labels==null || !labels.isEmpty() && labels.size()!=request.orderedPoints().size())throw invalid();
         if(request==null || !"TAXI".equals(service) || !TariffService.category(category)) throw invalid();
         RoutingProvider.VerifiedRoute route;
         try {route=routing.route(request);}
@@ -55,7 +60,9 @@ public class QuoteService {
             var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
             var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl));
-            repository.insertQuote(quote);return quote;
+            repository.insertQuote(quote);
+            for(int i=0;i<labels.size();i++)repository.insertPlace(quote.quoteId(),i,labels.get(i));
+            return quote;
         });
     }
     @Transactional(readOnly=true)
@@ -72,13 +79,18 @@ public class QuoteService {
     }
     /** Authoritative creation input: Bookings supplies no client price/route expectation. */
     @Transactional(propagation=Propagation.MANDATORY)
-    public BookingQuoteSnapshot lockForBookingCreation(UUID id) {
-        var quote=get(id);repository.lockQuote(id);
-        validate(quote,new Expectation(quote.route().request(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),quote.currency(),quote.breakdown().grossTotal()));
-        var points=quote.route().request().orderedPoints().stream().map(p->new BookingQuoteSnapshot.Point(p.latitude(),p.longitude())).toList();
+    public BookingQuoteSnapshot lockForBookingCreation(UUID id) {return lockForBookingCreation(id,customer());}
+    /** Trusted application use after durable customer consent; no impersonated browser session. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public BookingQuoteSnapshot lockForBookingCreation(UUID id,UUID owner) {
+        accounts.requireActiveCustomer(owner);repository.lockQuote(id);
+        var quote=repository.ownQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
+        if(!clock.instant().isBefore(quote.expiresAt()))throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");
+        var routePoints=quote.route().request().orderedPoints();
+        var points=java.util.stream.IntStream.range(0,routePoints.size()).mapToObj(i->new BookingQuoteSnapshot.Point(routePoints.get(i).latitude(),routePoints.get(i).longitude(),repository.place(id,i))).toList();
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),points,
-                repository.ownQuoteJson(id,quote.ownerAccountId()).orElseThrow());
+                repository.ownQuoteJson(id,quote.ownerAccountId()).orElseThrow(),quote.expiresAt());
     }
     private PriceQuote validate(PriceQuote quote,Expectation expected) {
         if(!clock.instant().isBefore(quote.expiresAt())) throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");

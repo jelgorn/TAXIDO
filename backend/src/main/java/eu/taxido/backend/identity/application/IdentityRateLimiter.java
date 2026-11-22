@@ -30,7 +30,7 @@ public class IdentityRateLimiter {
             var now = clock.instant();
             int ipLimit = switch (operation) {
                 case "REGISTER" -> 20;
-                case "LOGIN" -> 30;
+                case "LOGIN", "REAUTH" -> 30;
                 case "VERIFY" -> 60;
                 case "RESET_REQUEST" -> 20;
                 default -> throw new IllegalArgumentException("Unknown identity operation");
@@ -41,11 +41,12 @@ public class IdentityRateLimiter {
             }
             int emailLimit = switch (operation) {
                 case "REGISTER" -> 3;
-                case "LOGIN" -> 5;
+                case "LOGIN", "REAUTH" -> 5;
                 case "RESET_REQUEST" -> 3;
+                case "VERIFY" -> 5;
                 default -> 10;
             };
-            var window = operation.equals("REGISTER") || operation.equals("RESET_REQUEST")
+            var window = operation.equals("REGISTER") || operation.equals("RESET_REQUEST") || operation.equals("VERIFY")
                     ? Duration.ofHours(1) : Duration.ofMinutes(15);
             return repository.consumeLimit(operation + "_EMAIL", tokens.hash(email), now,
                     now.plus(window)) <= emailLimit;
@@ -66,6 +67,14 @@ public class IdentityRateLimiter {
         if (!allowed) {
             throw new IdentityException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many attempts. Try again later.");
         }
+    }
+
+    public void checkGoogle(String address) {
+        boolean allowed = Boolean.TRUE.equals(transactions.execute(status -> {
+            var now = clock.instant();
+            return repository.consumeLimit("GOOGLE_IP", tokens.hash(address), now, now.plus(Duration.ofMinutes(15))) <= 60;
+        }));
+        if (!allowed) throw new IdentityException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many attempts. Try again later.");
     }
 
     public void checkResetConfirm(String token, String address) {

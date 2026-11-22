@@ -1,0 +1,122 @@
+package eu.taxido.customer
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import eu.taxido.customer.app.CustomerApplication
+import eu.taxido.customer.app.MainActivity
+import eu.taxido.customer.core.auth.SessionStatus
+import eu.taxido.customer.feature.route.RouteViewModel
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** Requires the opt-in isolated Spring/PostgreSQL/Mailpit/Routes fixture; no Google key. */
+class RouteE2eDeviceTest {
+    @get:Rule(order = 0) val privacy = RouteE2ePrivacyRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val auth get() = (context.applicationContext as CustomerApplication).auth!!
+    private fun model() = ViewModelProvider(compose.activity)[RouteViewModel::class.java]
+    private fun fixture(): JSONObject {
+        check(InstrumentationRegistry.getArguments().getString("i24Live") == "yes")
+        return JSONObject(File(context.noBackupFilesDir, "i24-test-fixture.json").readText())
+    }
+    private fun control(config: JSONObject, path: String): JSONObject {
+        val connection = URI("http://127.0.0.1:18141$path").toURL().openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"; connection.setRequestProperty("Authorization", "Bearer ${config.getString("controlKey")}")
+            connection.connectTimeout = 10000; connection.readTimeout = 10000
+            check(connection.responseCode == 200) { "I24 private server assertion failed" }
+            return JSONObject(connection.inputStream.bufferedReader().readText())
+        } finally { connection.disconnect() }
+    }
+    private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
+    private fun click(text: String) { waitText(text); compose.onNode(hasText(text) and hasClickAction()).scrollToVisible().performClick() }
+    private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(value) }
+    private fun coordinate(lat: String, lon: String) {
+        if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
+        fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon); click("Potvrdiť testovací bod")
+    }
+    private fun quote() { click("Potvrdiť výpočet ceny"); compose.waitUntil(30000) { !model().state.value.busy } }
+    @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
+        val config = fixture(); privacy.stage = "i24-login"
+        waitText("Vitajte v TAXIDO"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
+        waitText("Vaša cesta začína tu"); click("Profil"); waitText("Doplňte svoj profil"); click("Späť na úvod"); click("Kam cestujete?"); waitText("NOT_CONFIGURED")
+        coordinate("91", "17.1"); waitText("Neplatné súradnice.")
+        assertEquals(0, control(config, "/counts").getInt("posts"))
+        coordinate("48.1", "17.1"); click("DROPOFF · Cieľ"); coordinate("48.2", "17.2")
+        click("Pridať zastávku (0/8)"); coordinate("48.15", "17.15")
+        // Rotation recreates Activity while the memory-only ViewModel retains confirmed points.
+        compose.activityRule.scenario.recreate(); waitText("Kam cestujete?")
+        assertNotNull(model().state.value.draft.pickup); assertEquals(1, model().state.value.draft.stops.size)
+        compose.activityRule.scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        compose.waitUntil(15000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+        assertNotNull(model().state.value.draft.dropoff)
+        compose.activityRule.scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        compose.waitUntil(15000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT }
+        click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
+        privacy.stage = "i24-economy"; quote(); waitText("2.46 € s DPH"); control(config, "/assert-economy")
+        val economy = model().state.value.quote!!.quoteId
+        click("Späť na úvod"); waitText("Vaša cesta začína tu")
+        click("Rozbaliť panel"); click("Zbaliť panel"); click("Profil"); click("Späť na úvod"); click("Kam cestujete?")
+        waitText("2.46 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
+        assertEquals(1, control(config, "/counts").getInt("posts"))
+        click("Zmeniť kategóriu"); click("BUSINESS"); assertNull(model().state.value.quote)
+        assertNull(model().state.value.draft.quoteReference); assertEquals(1, control(config, "/counts").getInt("posts"))
+        click("Skontrolovať trasu a cenu"); quote(); waitText("4.92 € s DPH"); control(config, "/assert-business")
+        assertNotEquals(economy, model().state.value.quote!!.quoteId)
+        click("Overiť existujúcu ponuku"); waitText("4.92 € s DPH"); assertEquals(2, control(config, "/counts").getInt("posts"))
+        compose.waitUntil(35000) { model().state.value.expired }; waitText("Cenová ponuka už neplatí.")
+        privacy.stage = "i24-response-loss"; control(config, "/loss"); click("Vyžiadať novú cenu")
+        waitText("Odpoveď neprišla."); val counts = control(config, "/counts")
+        assertEquals(3, counts.getInt("posts")); assertEquals(3, counts.getInt("quotes")); assertNull(model().state.value.quote)
+        // No automatic business retry while idle or after a foreground revalidation.
+        compose.activityRule.scenario.recreate(); waitText("Cena a rekapitulácia")
+        assertEquals(3, control(config, "/counts").getInt("posts"))
+        privacy.stage = "i24-no-route"; control(config, "/no-route"); click("Vyžiadať novú cenu"); waitText("nenašla cestná trasa")
+        privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vyžiadať novú cenu"); waitText("Cestnú trasu teraz nemožno overiť.")
+        control(config, "/ok"); click("Upraviť body trasy"); click("PICKUP · Vyzdvihnutie"); coordinate("47.1", "17.1")
+        click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote(); waitText("mimo schváleného pokrytia")
+        privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Profil"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
+        click("Kam cestujete?"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
+        coordinate("48.1", "17.1") // A new private draft must disappear on true process death.
+        assertEquals(0, control(config, "/counts").getInt("bookings"))
+        File(context.noBackupFilesDir, "i24-stage-one.json").writeText("""{"realSpring":true,"serverPricing":true,"quoteLossNoRetry":true,"accountSwitch":true,"invalidRoute":true,"rotation":true,"processIdBefore":${android.os.Process.myPid()}}""")
+    }
+    @Test fun afterRealProcessDeathSessionRestoresButSensitiveDraftDoesNot() {
+        val config = fixture(); privacy.stage = "i24-process-death"
+        compose.waitUntil(30000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
+        waitText("Vaša cesta začína tu"); click("Kam cestujete?")
+        assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
+        val counts = control(config, "/counts"); assertEquals(0, counts.getInt("bookings")); assertEquals(6, counts.getInt("posts"))
+        val result = JSONObject(File(context.noBackupFilesDir, "i24-stage-one.json").readText())
+        assertNotEquals(result.getInt("processIdBefore"), android.os.Process.myPid())
+        result.put("processIdAfter", android.os.Process.myPid())
+        result.put("processDeath", true); result.put("bookingPosts", 0); result.put("quotePosts", counts.getInt("posts")); result.put("status", "PASS")
+        File(context.noBackupFilesDir, "i24-device-results.json").writeText(result.toString())
+        runBlocking { auth.logout() }
+    }
+}
+
+/** Keep actionable diagnostics private; Compose errors may contain credentials from login fields. */
+class RouteE2ePrivacyRule : org.junit.rules.TestRule {
+    var stage = "initial"
+    override fun apply(base: org.junit.runners.model.Statement, description: org.junit.runner.Description) = object : org.junit.runners.model.Statement() {
+        override fun evaluate() {
+            try { base.evaluate() }
+            catch (error: Throwable) {
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                File(context.noBackupFilesDir, "i24-private-failure.txt").writeText(error.stackTraceToString())
+                throw AssertionError("I24 device failure at $stage (${error.javaClass.simpleName}); details in private test storage")
+            }
+        }
+    }
+}

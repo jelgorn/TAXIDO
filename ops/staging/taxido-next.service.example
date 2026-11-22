@@ -1,0 +1,32 @@
+[Unit]
+Description=TAXIDO staging Next.js server
+After=network-online.target taxido-staging.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=taxido-web
+Group=taxido-web
+WorkingDirectory=/srv/taxido-staging/web-current
+Environment=NODE_ENV=production
+Environment=NEXT_PUBLIC_BACKEND_ENABLED=true
+Environment=TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081
+Environment=NODE_OPTIONS=--max-old-space-size=512
+ExecStartPre=/usr/bin/test -s /srv/taxido-staging/web-current/.next/BUILD_ID
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/taxido-staging/web-current/.next/cache
+UMask=0077
+# Next upstream errors may contain OAuth queries. Use sanitized edge status metrics.
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

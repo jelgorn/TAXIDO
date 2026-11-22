@@ -23,6 +23,8 @@ import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
+import eu.taxido.backend.pricing.infrastructure.PilotCoverage;
+import eu.taxido.backend.pricing.infrastructure.PilotTariffDraftPlan;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -60,7 +63,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Testcontainers
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
+        "taxido.pricing.public.enabled=true","taxido.pricing.public.verified-instance-count=1",
+        "taxido.pricing.public.client-requests-per-minute=10"})
 @Import(RoutingQuoteIntegrationTest.Configuration.class)
 class RoutingQuoteIntegrationTest {
     private static final String PASSWORD="Routing-integration-password";
@@ -68,7 +73,7 @@ class RoutingQuoteIntegrationTest {
     private static final String QUOTES="/api/v1/quotes",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final OsrmMock OSRM=new OsrmMock();
     private static Path coverage;
-    @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:17.11-alpine")
+    @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_routing_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
@@ -81,6 +86,7 @@ class RoutingQuoteIntegrationTest {
                 "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                 """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
+        registry.add("taxido.pricing.routing.provider",()->"OSRM");
         registry.add("taxido.pricing.osrm.enabled",()->true);registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
         registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
         registry.add("taxido.pricing.osrm.coverage-file",()->coverage.toString());registry.add("taxido.pricing.osrm.requests-per-minute",()->600);
@@ -108,6 +114,92 @@ class RoutingQuoteIntegrationTest {
     }
     @AfterEach void clear() {SecurityContextHolder.clearContext();}
     @AfterAll static void closeMock() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+
+    @ParameterizedTest @CsvSource({"2,5.00,7.00,10.00,9.00","5,5.00,7.00,10.00,9.00",
+            "10,10.00,13.00,18.00,15.00","15,15.00,19.50,27.00,22.50"})
+    void configuredPilotDraftsPriceAllCategoriesThroughHttpRoutingAndPostgres(int km,String economy,String business,String first,String xx7) throws Exception {
+        assertThat(post(TARIFFS+"/"+currentTariff+"/retire",null,admin).statusCode()).isEqualTo(200);
+        var ids=createPilotDrafts(1,clock.now.plusSeconds(3600));
+        // DRAFTs do not make a tariff selectable, including when routing succeeds.
+        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(409);
+        for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
+        OSRM.reset();OSRM.legDistanceMeters=km*1000L;
+        var response=publicEstimate(publicBody());assertThat(response.statusCode()).isEqualTo(200);
+        var estimate=tree(response);assertThat(OSRM.calls.get()).isEqualTo(1);
+        assertThat(estimate.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo(BigDecimal.valueOf(km*1000L));
+        assertThat(Instant.parse(estimate.get("expiresAt").asString())).isEqualTo(clock.now.plusSeconds(90));
+        assertThat(estimate.get("acceptanceGuaranteed").asBoolean()).isFalse();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class)).isZero();
+        var expected=List.of(economy,business,first,xx7);var categories=List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7");
+        assertThat(estimate.get("categories").size()).isEqualTo(4);
+        for(int i=0;i<4;i++) {
+            var option=estimate.get("categories").get(i);assertThat(option.get("category").asString()).isEqualTo(categories.get(i));
+            assertThat(option.get("grossTotal").asDecimal()).isEqualByComparingTo(expected.get(i));
+            assertThat(option.get("currency").asString()).isEqualTo("EUR");assertThat(option.get("availability").asString()).isEqualTo("SERVICE_NOT_READY");
+            var input=new HashMap<>(body(false));input.put("vehicleCategory",categories.get(i));
+            var result=post(QUOTES,input,customer);assertThat(result.statusCode()).isEqualTo(201);var quote=tree(result);
+            assertThat(quote.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo(option.get("grossTotal").asDecimal());
+            assertThat(quote.get("tariff").get("regionCode").asString()).isEqualTo("TEST");
+            assertThat(quote.get("tariff").get("id").asString()).isEqualTo(ids.get(i));
+            assertThat(quote.get("breakdown").get("netTotal").asDecimal().add(quote.get("breakdown").get("vatTotal").asDecimal())).isEqualByComparingTo(expected.get(i));
+        }
+        assertThat(OSRM.calls.get()).isEqualTo(5);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(4);
+    }
+    @Test void pilotRegionalPrecedenceExpiryAndRetirementPreserveHistoricalQuote() throws Exception {
+        var deadline=clock.now.plusSeconds(30);var ids=createPilotDrafts(1,deadline);
+        for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
+        OSRM.legDistanceMeters=10000;
+        var estimate=tree(publicEstimate(publicBody()));assertThat(Instant.parse(estimate.get("expiresAt").asString())).isEqualTo(deadline);
+        assertThat(estimate.get("categories").get(0).get("grossTotal").asDecimal()).isEqualByComparingTo("10.00");
+        var old=tree(post(QUOTES,body(false),customer));assertThat(old.get("tariff").get("id").asString()).isEqualTo(ids.getFirst());
+        clock.now=deadline;
+        var expired=tree(publicEstimate(publicBody())).get("categories");
+        // The pre-existing explicit global ECONOMY fixture remains the authoritative fallback.
+        assertThat(expired.get(0).get("grossTotal").asDecimal()).isEqualByComparingTo("12.30");
+        for(int i=1;i<4;i++) {assertThat(expired.get(i).get("grossTotal").isNull()).isTrue();assertThat(expired.get(i).get("availability").asString()).isEqualTo("UNPRICED");}
+        for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/retire",null,admin).statusCode()).isEqualTo(200);
+        var next=createPilotDrafts(2,clock.now.plusSeconds(3600));
+        for(String id:next) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
+        assertThat(tree(get(QUOTES+"/"+old.get("quoteId").asString(),customer))).isEqualTo(old);
+        assertThat(tree(post(QUOTES,body(false),customer)).get("tariff").get("id").asString()).isEqualTo(next.getFirst());
+    }
+    @Test void repeatedAndConcurrentPilotDraftSubmissionsNeverOverwriteOrActivate() throws Exception {
+        var plan=pilotPlan(1,clock.now.plusSeconds(3600));var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var a=pool.submit(()->{start.await();return post(TARIFFS,plan.getFirst(),admin).statusCode();});
+            var b=pool.submit(()->{start.await();return post(TARIFFS,plan.getFirst(),admin).statusCode();});start.countDown();
+            assertThat(List.of(a.get(15,java.util.concurrent.TimeUnit.SECONDS),b.get(15,java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(201,409);
+        }
+        for(var draft:plan.subList(1,4)) assertThat(post(TARIFFS,draft,admin).statusCode()).isEqualTo(201);
+        for(var draft:plan) assertThat(post(TARIFFS,draft,admin).statusCode()).isEqualTo(409);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE region_code='TEST' AND status='DRAFT' AND created_by=?",Integer.class,admin.id())).isEqualTo(4);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE region_code='TEST' AND activated_at IS NOT NULL",Integer.class)).isZero();
+    }
+    @Test void pilotTariffNeverExtendsCoverageOrBypassesInputAndRoleValidation() throws Exception {
+        for(String id:createPilotDrafts(1,clock.now.plusSeconds(3600))) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
+        OSRM.reset();var input=publicBody();input.put("dropoff",Map.of("latitude",47,"longitude",17));
+        assertThat(publicEstimate(input).statusCode()).isEqualTo(422);assertThat(OSRM.calls.get()).isZero();
+        assertThat(post(TARIFFS,pilotPlan(2,clock.now.plusSeconds(3600)).getFirst(),customer).statusCode()).isEqualTo(403);
+        var invalid=publicBody();invalid.put("tariffVersionId",UUID.randomUUID());assertThat(publicEstimate(invalid).statusCode()).isEqualTo(400);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
+    }
+    private List<PilotTariffDraftPlan.DraftRequest> pilotPlan(long version,Instant until) throws Exception {
+        return PilotTariffDraftPlan.generate(Path.of("config/pilot-tariffs.json"),new PilotCoverage(coverage,mapper),
+                new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),version,clock.now.minusSeconds(60),until);
+    }
+    private List<String> createPilotDrafts(long version,Instant until) throws Exception {
+        var ids=new java.util.ArrayList<String>();
+        for(var draft:pilotPlan(version,until)) {
+            var result=post(TARIFFS,draft,admin);assertThat(result.statusCode()).isEqualTo(201);var created=tree(result);
+            assertThat(created.get("status").asString()).isEqualTo("DRAFT");assertThat(created.get("algorithm").asString()).isEqualTo("LEGACY_KM_MIN_V1");
+            assertThat(created.get("entryFeeNet").asDecimal()).isZero();assertThat(created.get("fixedFeeNet").asDecimal()).isZero();assertThat(created.get("perMinuteNet").asDecimal()).isZero();
+            ids.add(created.get("id").asString());
+        }
+        return ids;
+    }
+    private Map<String,Object> publicBody() {var input=new HashMap<>(body(false));input.remove("serviceType");input.remove("vehicleCategory");return input;}
+    private HttpResponse<String> publicEstimate(Object input) throws Exception {return request("POST","/api/v1/public/ride-options",input,null,null,new LinkedHashMap<>());}
 
     @Test void customerPostThroughRealOsrmAdapterAndPostgresCanReadSameImmutableQuote() throws Exception {
         var created=post(QUOTES,body(false),customer);assertThat(created.statusCode()).isEqualTo(201);var q=tree(created);

@@ -1,0 +1,7 @@
+{
+  "bearerDeviceRegistration": "PASS",
+  "schedulerOfferAtomicOutboxProviderContract": "PASS",
+  "deniedPermissionSeparateFromRegistration": "PASS",
+  "logoutDeviceRevoked": "PASS",
+  "notificationTapFreshBearerGetExplicitAcceptSingleReservation": "PASS"
+}

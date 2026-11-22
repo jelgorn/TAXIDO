@@ -1,0 +1,34 @@
+{
+  "status": "PASS",
+  "restoredServerProfile": true,
+  "logout": true,
+  "accountSwitch": true,
+  "realSpring": true,
+  "api": 37,
+  "processDeath": "PASS",
+  "credentialIsolation": "PASS",
+  "piiLogScan": "PASS",
+  "accountProfileRecovery": {
+    "status": "PASS",
+    "wrongLogin": true,
+    "postResponseLoss": true,
+    "patchResponseLoss": true,
+    "cancelEdit": true,
+    "logoutResponseLoss": true,
+    "deliveredResetToken": true,
+    "invalidResetToken": true,
+    "invalidVerification": true,
+    "realResend429": true
+  },
+  "interruptedRefresh": {
+    "status": "PASS",
+    "committedRefreshInterrupted": true,
+    "noCredentialReplay": true,
+    "processIdAfter": 7914
+  },
+  "profileFieldsAfterProcessDeath": {
+    "status": "PASS",
+    "confirmedPhoneLanguageRestored": true,
+    "realProcessDeath": true
+  }
+}

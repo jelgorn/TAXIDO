@@ -5,3 +5,8 @@ spring:
 
 server:
   port: 0
+
+taxido:
+  identity:
+    verification:
+      hmac-secret: ${random.uuid}${random.uuid}${random.uuid}

@@ -86,6 +86,22 @@ public class DriverService {
     @Transactional
     public DriverView setOnline(UUID id, boolean online) {
         UUID actor=accounts.requireAdministrator(); var driver=lock(id);
+        return changeOnline(driver,online,actor);
+    }
+    /** Self-service locks Account before Driver, like Dispatch and administrative eligibility writers. */
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public DriverView setOwnOnline(boolean online) {
+        UUID actor=accounts.requireAuthenticatedAccount();
+        // NO KEY UPDATE serializes Identity writers without blocking audit actor FK checks.
+        accounts.lockExistingAccountForDispatch(actor);
+        accounts.requireAuthenticatedAccount(); accounts.requireActiveDriver(actor);
+        var own=drivers.findByAccountId(actor).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver profile has not been created."));
+        var driver=drivers.lockById(own.id()).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver profile has not been created."));
+        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
+        accounts.requireAuthenticatedAccount(); accounts.requireActiveDriver(actor);
+        return changeOnline(driver,online,actor);
+    }
+    private DriverView changeOnline(Driver driver,boolean online,UUID actor) {
         if (online) {
             accounts.requireActiveDriver(driver.accountId());
             if (driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_APPROVED", "Driver is not approved.");
@@ -94,6 +110,18 @@ public class DriverService {
         boolean before=driver.online();
         driver.setOnline(online, clock.instant()); drivers.flush();
         record(driver,"ONLINE_CHANGED",driver.approval().name(),before,actor,null,null,null); return view(driver);
+    }
+    /** Location writes share the existing Account -> Driver order and recheck live permissions after waiting. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID lockOwnLocationDriver() {
+        UUID actor=accounts.requireAuthenticatedAccount();accounts.lockExistingAccountForDispatch(actor);
+        accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
+        var own=drivers.findByAccountId(actor).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver profile has not been created."));
+        var driver=drivers.lockById(own.id()).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver profile has not been created."));
+        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
+        accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
+        if(driver.approval()!=Driver.Approval.APPROVED || !driver.online()) throw conflict("DRIVER_NOT_ELIGIBLE","An approved online driver is required for location updates.");
+        return driver.id();
     }
     @Transactional
     public AssignedVehicleView assignVehicle(UUID driverId, UUID vehicleId) {
@@ -161,6 +189,16 @@ public class DriverService {
         accounts.requireActiveDriver(accountId);
         return drivers.findByAccountId(accountId).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver profile has not been created."));
     }
+    /** Accepted-ride contact reads require today's live DRIVER role and approval, independent of online/assignment. */
+    public java.util.Optional<UUID> currentApprovedDriver() {
+        UUID actor=accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
+        return drivers.findByAccountId(actor).filter(d->d.approval()==Driver.Approval.APPROVED).map(Driver::id);
+    }
+    /** Accepted ride privacy gate: today's approval/role and the sample's live source session. */
+    public boolean authorizedRideLocationSource(UUID driverId,UUID sessionId) {
+        return drivers.findById(driverId).filter(d->d.approval()==Driver.Approval.APPROVED)
+                .filter(d->accounts.activeDriverSession(d.accountId(),sessionId)).isPresent();
+    }
     /** Trusted detached context. Online/eligible never means unoccupied ride capacity. */
     public DispatchCandidate dispatchCandidate(UUID id) {
         var found=drivers.findById(id);
@@ -191,19 +229,6 @@ public class DriverService {
         var driver=drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
         entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
         if(driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_ELIGIBLE","An approved driver is required for this booking action.");
-    }
-    /** Trusted recovery lookup; no current assignment, role or approval is inferred. */
-    public UUID recoveryAccountId(UUID id) {
-        accounts.requireAdministrator();
-        return drivers.accountIdFor(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
-    }
-    /** ADMIN recovery holds sorted Accounts and Booking; suspension does not block resource locking. */
-    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public UUID lockForRecovery(UUID id) {
-        accounts.requireAdministrator();
-        var driver=drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
-        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
-        return driver.accountId();
     }
     private Driver lock(UUID id) {
         UUID accountId=drivers.accountIdFor(id).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver was not found."));

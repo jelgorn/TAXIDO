@@ -1,0 +1,149 @@
+package eu.taxido.mobile
+
+import eu.taxido.mobile.core.navigation.*
+import eu.taxido.mobile.feature.ride.*
+import eu.taxido.mobile.navigation.FakeDriverNavigationEngine
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class DriverNavigationTest {
+    private val f = DriverFixtures
+    private fun ride(status: String = "ASSIGNED") = ActiveRideJson.ride(RideFixtures.ride(status), f.driver)
+    private fun plan(status: String = "ASSIGNED", epoch: Long = 7, generation: Long = 1) = NavigationPlan.from(
+        ride(status), f.account, epoch, generation, f.booking, f.driver, f.vehicle)
+    private fun invalid(block: () -> Unit) { try { block(); fail("Invalid plan accepted") } catch (_: IllegalArgumentException) { } }
+
+    @Test fun serverOrderAndZeroToEightViaArePreserved() {
+        for (vias in 0..8) {
+            val stops = (0..vias + 1).map { i -> RideStop(i, when (i) { 0 -> "PICKUP"; vias + 1 -> "DROPOFF"; else -> "VIA" }, 48.0 + i / 100.0, 17.0) }
+            val r = ride("IN_PROGRESS").copy(stops = stops)
+            val p = NavigationPlan.from(r, f.account, 7, 1, f.booking, f.driver, f.vehicle)
+            assertEquals(stops.drop(1), p.stops)
+            assertEquals(NavigationPhase.JOURNEY, p.phase)
+        }
+        assertEquals(listOf("PICKUP"), plan().stops.map { it.kind })
+    }
+    @Test fun invalidCoordinatesOrderingDuplicatesAndIdentityFailClosed() {
+        val r = ride("IN_PROGRESS")
+        fun build(value: ActiveRide) = NavigationPlan.from(value, f.account, 7, 1, f.booking, f.driver, f.vehicle)
+        for (coordinate in listOf(Double.NaN, Double.POSITIVE_INFINITY, 91.0)) invalid { build(r.copy(stops = r.stops.map { it.copy(latitude = coordinate) })) }
+        invalid { build(r.copy(stops = r.stops.reversed())) }
+        invalid { build(r.copy(stops = r.stops.map { it.copy(position = 0) })) }
+        invalid { build(r.copy(stops = r.stops.map { it.copy(latitude = 48.0, longitude = 17.0) })) }
+        invalid { build(r.copy(bookingId = UUID.randomUUID())) }
+        invalid { build(r.copy(driverId = UUID.randomUUID())) }
+        invalid { build(r.copy(vehicleId = UUID.randomUUID())) }
+        invalid { build(ride("ARRIVED")) }
+        invalid { plan(epoch = -1) }
+    }
+    @Test fun repeatedRefreshAndCompositionDoNotPurchaseRoutesAndPhaseChangeStops() = runTest {
+        val fake = FakeDriverNavigationEngine()
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan())
+        repeat(50) { owner.reconcile(plan(generation = it + 2L)); owner.start(plan(generation = it + 2L)) }
+        assertEquals(1, fake.requests); assertEquals(1, owner.destinationsRequested)
+        owner.reconcile(null) // Server ARRIVED has no navigable plan.
+        assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
+        owner.start(plan("IN_PROGRESS"))
+        assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
+        assertEquals(2, owner.routeRequests); assertEquals(3, owner.destinationsRequested)
+        owner.stop()
+    }
+    @Test fun arrivalRequiresMatchingWaypointAndExplicitViaContinueNeverMutatesBooking() = runTest {
+        val fake = FakeDriverNavigationEngine()
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan("IN_PROGRESS"))
+        fake.arrival!!(99); assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
+        fake.arrival!!(1); fake.arrival!!(1)
+        assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status); assertEquals(0, fake.advances)
+        owner.advanceWaypoint(); owner.advanceWaypoint()
+        assertEquals(1, fake.advances); assertEquals(1, fake.requests)
+        fake.arrival!!(1); assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
+        fake.arrival!!(2); owner.advanceWaypoint()
+        assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status); assertEquals(1, fake.advances)
+        assertEquals(RideStatus.IN_PROGRESS, owner.state.value.plan!!.serverStatus)
+        owner.stop(); assertNull(owner.state.value.plan)
+    }
+    @Test fun delayedCallbacksAfterLogoutAndDifferentOwnerCannotGuide() = runTest {
+        val fake = FakeDriverNavigationEngine().also { it.deferRoute = true }
+        var valid = true
+        val owner = DriverNavigationOwner(fake, backgroundScope, { valid }, { testScheduler.currentTime })
+        owner.start(plan()); val callback = fake.routeCallback!!
+        valid = false; callback(NavigationStatus.ROUTE_READY)
+        assertEquals(0, fake.starts); assertNull(owner.state.value.plan)
+        valid = true; owner.start(plan(epoch = 8)); callback(NavigationStatus.ROUTE_READY)
+        assertEquals(0, fake.starts)
+        fake.routeCallback!!(NavigationStatus.ROUTE_READY); assertEquals(1, fake.starts)
+        owner.reconcile(plan(epoch = 9)); assertNull(owner.state.value.plan)
+        owner.stop()
+    }
+    @Test fun failuresHaveNoSuccessfulEtaAndNoAutomaticRetry() = runTest {
+        for (failure in listOf(NavigationStatus.NO_ROUTE, NavigationStatus.LOCATION_UNAVAILABLE, NavigationStatus.NETWORK_UNAVAILABLE,
+            NavigationStatus.QUOTA_EXCEEDED, NavigationStatus.FAILED)) {
+            val fake = FakeDriverNavigationEngine().also { it.routeResult = failure }
+            val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+            owner.start(plan()); advanceTimeBy(60_000)
+            assertEquals(failure, owner.state.value.status); assertNull(owner.state.value.seconds)
+            assertEquals(1, fake.requests); assertEquals(0, fake.starts); owner.stop()
+        }
+    }
+    @Test fun configurationTermsTimeoutAndExpiredServerLease() = runTest {
+        val absent = FakeDriverNavigationEngine(false)
+        val a = DriverNavigationOwner(absent, backgroundScope, { true }, { testScheduler.currentTime })
+        a.start(plan()); assertEquals(NavigationStatus.NOT_CONFIGURED, a.state.value.status); assertNull(absent.initializeCallback)
+        val fake = FakeDriverNavigationEngine().also { it.deferInit = true }
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); advanceTimeBy(10_000); owner.reconcile(plan(generation = 2)); advanceTimeBy(10_000); owner.reconcile(plan(generation = 3))
+        advanceTimeBy(10_001); assertEquals(NavigationStatus.FAILED, owner.state.value.status)
+        owner.start(plan()); fake.initializeCallback!!(NavigationStatus.TERMS_REQUIRED)
+        assertEquals(0, fake.requests); assertEquals(0, fake.starts)
+        owner.stop(); owner.start(plan()); advanceTimeBy(15_001)
+        assertEquals(NavigationStatus.STOPPED, owner.state.value.status); assertNull(owner.state.value.plan)
+    }
+    @Test fun rejectedTermsAndStaleSnapshotCannotResumeOrExtendLease() = runTest {
+        val fake = FakeDriverNavigationEngine().also { it.initResult = NavigationStatus.PAUSED }
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); assertEquals(NavigationStatus.PAUSED, owner.state.value.status)
+        assertNull(owner.state.value.plan); assertEquals(0, fake.requests)
+        fake.initResult = NavigationStatus.READY
+        owner.start(plan(generation = 5)); advanceTimeBy(10_000); owner.reconcile(plan(generation = 4))
+        advanceTimeBy(5_001); assertNull(owner.state.value.plan)
+        assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
+    }
+    @Test fun progressReroutingMuteAndCancellationHaveNoExtraRequests() = runTest {
+        val fake = FakeDriverNavigationEngine()
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); fake.progress!!(100, 50); assertEquals(50, owner.state.value.seconds)
+        fake.rerouting!!(true); assertNull(owner.state.value.seconds)
+        fake.rerouting!!(false); assertEquals(1, fake.requests)
+        owner.mute(); assertTrue(fake.muted)
+        val arrival = fake.arrival!!; owner.stop(); arrival(0)
+        assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
+    }
+    @Test fun providerImportsAndFakeStayOutsideBusinessAndProductionBoundary() {
+        val main = File("src/main/java/eu/taxido/mobile")
+        assertTrue(main.isDirectory)
+        main.walkTopDown().filter { it.extension == "kt" && !it.invariantSeparatorsPath.contains("/core/navigation/google/") }.forEach {
+            assertFalse(it.path, it.readText().contains("import com.google.android.libraries.navigation"))
+            assertFalse(it.path, it.readText().contains("import com.google.android.gms.maps"))
+            assertFalse(it.path, it.readText().contains("FakeDriverNavigationEngine"))
+        }
+        File(main, "core/navigation").walkTopDown().filter { it.extension == "kt" }.forEach {
+            for (forbidden in listOf("DriverCommands", "CustomerContact", "repository.location", "LocationSample", "AuthRepository"))
+                assertFalse("${it.path}: $forbidden", it.readText().contains(forbidden))
+        }
+    }
+    @Test fun muteWaitsForReadyNavigatorAndNewOwnerResetsThePreviousAudioMode() = runTest {
+        val fake = FakeDriverNavigationEngine().also { it.deferInit = true; it.muted = true }
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); owner.mute(); assertFalse(owner.state.value.muted)
+        fake.initializeCallback!!(NavigationStatus.READY); assertFalse(fake.muted)
+        owner.mute(); assertTrue(fake.muted)
+        owner.stop(); owner.start(plan()); fake.initializeCallback!!(NavigationStatus.READY)
+        assertFalse(fake.muted); assertFalse(owner.state.value.muted); owner.stop()
+    }
+}

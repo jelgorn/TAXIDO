@@ -2,11 +2,23 @@
 
 Dátum: 25. 10. 2026. Auditovaný nový HEAD: `c76e55e3a1b39ecafd44760aac2b6f29bbe3cc62`. Zdrojom pravdy sú aktuálne Java controllery/DTO/služby, nie komentáre o „budúcej etape“. [Legacy inventár](legacy-feature-inventory.md) vysvetľuje dôkazové hranice a počet funkcií; [roadmapa](frontend-mvp-roadmap.md) určuje poradie práce.
 
+Aktualizácia I03 nad `1e6e01c`: registrácia/overenie/resend majú nižšie uvedený nový serverový kódový kontrakt a V22. Historické počty auditu na konci nie sú výsledkom aktuálnych testov; tie uvádza [web-registration.md](web-registration.md). Google OIDC zostáva podľa [I02.1](google-authentication.md).
+
+Aktualizácia I08 nad `27f8248`: owner-scoped Discovery API už existuje. [Kontrakt a overenie](customer-booking-list-api.md) dopĺňajú ACTIVE/HISTORY keyset list; klientská obnova a `/moje-jazdy` zostávajú pre I09. Historické počty pôvodného auditu sa nemenia.
+
 ## Rozhodnutie
 
 **Customer web sa dá začať dnes:** identity, základný profil, quote, booking, detail/polling známeho ID a zrušenie SEARCHING majú použiteľné HTTP kontrakty. Pred úplným samostatným pilotom treba doplniť obnovu customer objednávok medzi zariadeniami a prevádzkové routing/email nastavenie.
 
-**Reálnu jazdu nemožno dokončiť iba dostupnými produktovými HTTP operáciami od prázdneho stavu:** chýba oprávnená online/offline mutácia a bezpečné vytvorenie dispatch ponuky vrátane operátorského výberu kandidáta. Accept → arrive → start → complete už existuje a netreba ho implementovať znova. [Harness][N33] tieto dve medzery explicitne premostí internými službami; nemá sa stať produkčným endpointom.
+**Aktuálny stav po I19 (26. 10. 2026):** I12 poskytuje DRIVER self-service online/offline, I13 ADMIN queue/kandidátov, I14 bezpečný ADMIN create/replay offer a I16 internú fallback konzolu. [I17 Driver Web](web-driver-offers.md) používa vlastný profil/vozidlá, presence, page/size ponuky a explicitný accept/decline. [I18 Active Ride](web-driver-active-ride.md) dopĺňa presné serverové zastávky, I15 kontakt viazaný na konkrétny active snapshot, arrive/start/complete a CompletionView receipt. I17/I18 zdieľajú command lock aj spätne kompatibilný pending slot; active 404 nepotvrdzuje stratený COMPLETE a explicitný replay používa pôvodné ID aj pri novej jazde. [Aktuálny gate a izolovaná reprodukcia](web-driver-active-ride-evidence/README.md). [I19 kompletný gate](full-ride-integration.md) je dokončený: nezávislé skutočné HTTP a React/browser register → SMTP verify → profile → quote → CASH → ADMIN offer → DRIVER accept → arrive/start/complete → customer history, SQL/replay/security/concurrency a post-commit response loss. [I19 výsledky a reprodukcia](full-ride-evidence/README.md). Automatický matching/distribúcia ostávajú samostatnou budúcou backendovou etapou; I19 nedokazuje pripravenosť automatickej produkčnej taxislužby ani živých externých providerov. Pôvodné interné mostíky [Harness][N33] dokumentujú historický stav, nie dnešný produkčný postup.
+
+**AD01 foundation (26. 10. 2026):** [Driver GPS](driver-location-foundation.md) pridáva DRIVER-only vlastný PUT location, V24 current-record a internú matchable projekciu bez GPS v ADMIN/customer DTO. Zdieľa existujúcu operational/Fleet/capacity query. GPS základ je hotový; customer tracking sa nepridáva.
+
+**AD02 (27. 10. 2026):** [Geografický top K a pravý Google Matrix pickup ETA](automatic-dispatch-eta.md), [bezpečný SYSTEM offer-create](automatic-dispatch-system-offer.md) a interná explicitná evaluation operácia sú implementované, default DISABLED. [Presný gate/runbook](automatic-dispatch-ad02-evidence/README.md) zachováva pôvodnú evidenciu. I16 zostáva interný fallback.
+
+**AD03 (27. 10. 2026):** [Sekvenčný scheduler a persistentná PostgreSQL koordinácia](automatic-dispatch-orchestration.md) sú implementované default-off. I16 dopĺňa autorizovaný, auditovaný booking-scoped manual takeover; žiadny verejný evaluation trigger ani GPS/ETA DTO pre zákazníka/ADMIN nepribudol. Jeden foreground GPS owner pretrváva medzi `/vodic` a `/vodic/ponuky`, s pôvodnými privacy/session pravidlami. [Evidencia AD03](automatic-dispatch-ad03-evidence/README.md) uvádza reálny scheduler register-to-completion tok; fyzický GPS, živý Google a background mobile doručovanie zostávajú pilotné gates.
+
+AD02 gate dokončený: 1862 backend, 553 web unit, 314 mock browser, 11 standalone AD02 scenárov, 2 reálne AD01 a 3 reálne I19 browser regresie; všetky finálne FAIL/ERROR/SKIP = 0. Toto potvrdzuje explicitný use case a bezpečný SYSTEM command, nie automatický worker.
 
 ## Existujúce identity a customer operácie
 
@@ -15,7 +27,8 @@ Všetky cesty sú presné existujúce mapovania. `/api/v1/auth/*` je mobilný/pu
 | ID | Metóda a cesta | Request / response a podmienky | Dôkaz | Zmena backendu pre M1 |
 |---|---|---|---|---|
 | A01 | POST /api/v1/auth/register | email, password (12–128 znakov); 202 s neutrálnou správou, bez tokenu/role | [IdentityController][N01] | Nie |
-| A02 | POST /api/v1/auth/verify-email | email, token `[A-Za-z0-9_-]{43}`; 204; token doručuje server emailom | [controller][N01], [mail][N30] | Nie; email template dnes posiela token, nie hotový frontend deep link |
+| A02 | POST /api/v1/auth/verify-email | `{email,code}`; code `[0-9]{6}` zachová úvodné nuly; 204 bez session; 10 minút od serverového vydania, jednorazový | [controller][N01], [mail][N30] | I03 implementované; staré `{email,token}` sa odmieta 400 |
+| A02R | POST /api/v1/auth/verification/resend | `{email}` → neutrálne 202; cooldown 60 s, spoločný register/resend rozpočet, bez výmeny hesla | [controller][N01], [politika I03](web-registration.md) | I03 implementované vo V22 |
 | A03 | POST /api/v1/auth/login | email/password → accessToken, tokenType=Bearer, expiresAt, refreshToken, refreshExpiresAt | [IdentityController][N01] | Nie; pre mobil, web použije A07 |
 | A04 | POST /api/v1/auth/refresh | iba refreshToken v JSON, bez Authorization/cookies; rotácia | [IdentityController][N01], [filter][N04] | Nie |
 | A05 | POST /api/v1/auth/logout | platný bearer alebo iba refreshToken v tele; obe credentials naraz sú odmietnuté | [IdentityController][N01] | Nie |
@@ -33,6 +46,7 @@ Všetky cesty sú presné existujúce mapovania. `/api/v1/auth/*` je mobilný/pu
 | A17 | POST /api/v1/bookings | quoteId, paymentMethod=CASH; práve jeden Idempotency-Key; 201 aj pri zhodnom retry receipte | [controller][N09], [služba][N31] | Nie |
 | A18 | GET /api/v1/bookings/{id} | iba vlastná objednávka, vrátane terminálnej; neznáme/cudzie ID → 404 | [controller][N09], [DTO][N10] | Nie pre známe ID |
 | A19 | POST /api/v1/bookings/{id}/cancel | prázdne telo alebo {}; SEARCHING → CANCELLED; opakované vlastné CANCELLED je stabilné; iný stav → 409 | [controller][N09], [state machine][N11] | Nie pre rozsah SEARCHING |
+| A39 | GET /api/v1/bookings | I08: scope ACTIVE (default)/HISTORY, limit 1–50 (default 20), voliteľný opaque cursor; `{items,nextCursor}`, vlastný aktuálny kompaktný BookingListItem, bez kontaktov/GPS | [I08 kontrakt](customer-booking-list-api.md), [controller][N09] | Server implementovaný; I09 frontend nadväzuje |
 
 ### Cookie/CSRF sekvencia, ktorá musí byť implementovaná presne
 
@@ -40,7 +54,7 @@ Všetky cesty sú presné existujúce mapovania. `/api/v1/auth/*` je mobilný/pu
 2. POST web login poslať cez same-origin fetch s cookies a hlavičkou X-XSRF-TOKEN z tejto cookie. Web login nevracia accessToken v JSON; session a refresh cookie sú HttpOnly, Secure, SameSite=Lax, host-only, Path=/.
 3. Login a refresh starú CSRF cookie vymažú. Pred ďalšou mutáciou znovu GET csrf a načítať novú hodnotu; nepoužiť maskovaný request attribute ani starý header. GET web me potom potvrdí identitu a roly.
 4. Všetky cookie-auth mutácie na spoločných doménových cestách (/customers/me, /quotes, /bookings, driver/admin/fleet) musia poslať CSRF header. Ochrana nie je obmedzená na `/web/auth`.
-5. **Register a verify-email nemajú web alias.** Web ich volá na A01/A02 s `credentials: 'omit'` a bez bearer hlavičky. Filter na mobilných auth cestách odmieta session/refresh cookies, aj keď je operácia permitAll. Nevytvárať duplicitný /web/register endpoint len kvôli tomu.
+5. **Register, verify-email a verification/resend nemajú web alias.** Web ich volá na A01/A02/A02R s `credentials: 'omit'` a bez bearer hlavičky. Filter na mobilných auth cestách odmieta session/refresh cookies, aj keď je operácia permitAll. Nevytvárať duplicitný /web/register endpoint len kvôli tomu.
 6. Pri 401 koordinovať jednu refresh operáciu. Web refresh vyžaduje čerstvý CSRF bootstrap a refresh cookie; potom znovu csrf/me. Bez úspechu vyčistiť cache a zobraziť login. Cookie+Authorization kombinácia dá 400 AMBIGUOUS_CREDENTIALS.
 7. Logout serverovo revoke-ne session a zmaže cookies; vyčistiť customer/driver cache a drafty naviazané na účet. Po zmene účtu sa staré booking dáta nesmú zobraziť.
 8. Lokálny HTTP cookie režim je existujúca explicitná výnimka len pre loopback + local/test profiles. Vite /api proxy má zachovať rovnaký host a bezpečnostný transport; production má rovnaký origin cez HTTPS. V aktuálnom SecurityConfiguration nie je pridaný CORS tok pre ľubovoľný oddelený frontend origin.
@@ -66,6 +80,7 @@ Dôkazy: [QuoteController][N07], [RoutingProvider DTO][N39], [OSRM][N26], [Booki
 | ID | Metóda a cesta | Použitie a skutočný limit | Dôkaz |
 |---|---|---|---|
 | A20 | GET /api/v1/drivers/me | DriverView: driverId/accountId/approvalStatus/online/approvedAt/createdAt/updatedAt; session musí mať DRIVER | [DriverController][N12] |
+| A20a | PATCH /api/v1/drivers/me/presence | I12: povinný JSON boolean online; vlastná živá DRIVER identita, approval pre online, audit/no-op, offline bez release accepted kapacity | [kontrakt I12](driver-presence-api.md) |
 | A21 | GET /api/v1/drivers/me/vehicles; /active-vehicle | Zoznam vlastných priradení a aktuálne vozidlo; chýbajúce vozidlo nie je auth chyba | [DriverController][N12] |
 | A22 | GET /api/v1/drivers/me/offers?page=0&size=20 | OfferPage items/page/size/hasNext; validácia page 0–10000, size 1–100 | [controller][N13], [služba][N25] |
 | A23 | GET /api/v1/drivers/me/offers/{offerId} | iba vlastná ponuka, OfferView s effectiveStatus/actionable/expiresAt/unavailabilityReason, category a hrubým routePreview | [controller][N13], [DTO][N14] |
@@ -112,22 +127,22 @@ Driver a vehicle potrebujú zhodnú aktívnu fleet **alebo môžu byť obaja nez
 
 ## Medzery: blocker alebo odložiteľná funkcia
 
-Nasledujúce položky sú **návrhy budúcej práce**, nie existujúce endpointy. Nové URI/DTO sa majú schváliť v príslušnom malom Issue; tam, kde ekvivalent existuje, sa má znovu použiť.
+Nasledujúce položky rozlišujú **návrhy budúcej práce** a výslovne označené vyriešené medzery. Nové URI/DTO sa majú schváliť v príslušnom malom Issue; tam, kde ekvivalent existuje, sa má znovu použiť.
 
 | Gap | Čo existuje | Čo presne chýba / minimálny zásah | Dopad |
 |---|---|---|---|
-| G01 Driver online/offline | GET driver online a ADMIN-only DriverService.setOnline | Authenticated driver self-service use case odvodený z principal; zachovať audit a eligibility, definovať offline pri aktívnej jazde bez release kapacity | P0 pre M2/M3; neblokuje auth/profil/M1 UI |
-| G02 Bezpečné vytvorenie ponuky | DispatchService.offer(bookingId, driverId), transakčné guardy | ADMIN command s živou authorization, actor auditom, validovaným kandidátom a serverovým TTL/retry; služba dnes označuje vstup trusted, HTTP ju nesprístupňuje | P0 pre produktový HTTP lifecycle |
-| G03 Operátorská queue/kandidáti | ADMIN booking detail, fleet scoped vodiči/autá, známe ID | Bounded/filterovaný read model SEARCHING bookings a aktuálne eligible kandidáti; scope/PII minimalizácia; finálne eligibility vždy znova vo command transakcii | P0 pre použiteľný manuálny dispatch; samotné pole UUID nie je produktový dispečing |
+| G01 Driver online/offline | I12: GET driver a PATCH /drivers/me/presence; ADMIN-only setOnline zachovaný | Backend medzera vyriešená: vlastná živá identita, audit, no-op a eligibility/kapacitné súbehy; [kontrakt a testy](driver-presence-api.md) | [I17 DRIVER web](web-driver-offers.md) je implementovaný vrátane profile read recovery po strate PATCH |
+| G02 Bezpečné vytvorenie ponuky | I14: POST /admin/dispatch/offers, živý ADMIN, 201 create/200 pair replay | Backend medzera vyriešená: [ADMIN command](admin-dispatch-offer-command.md), V23 skutočný actor audit, eligibility/kapacita pod lockmi, HTTP create/accept E2E; bez rezervácie pri create | I16 interný fallback aj I17 DRIVER offer UI sú implementované; I19 úplný HTTP/browser gate je dokončený a overený |
+| G03 Operátorská queue/kandidáti | I13: GET /admin/dispatch/queue a /{bookingId}/candidates | Backend medzera vyriešená: [ADMIN read model](admin-dispatch-read-model.md), minimálne DTO, bounded keyset, eligibility/capacity snapshot bez mutácií; command musí eligibility znova overiť | I14 command je implementovaný; I16 interná fallback konzola je dokončená |
 | G04 Reálny routing a coverage | Hotový OsrmRoutingProvider, PilotCoverage a quote endpoint | Schválený provider, address allowlist, reálna coverage konfigurácia, tarifa a outage postup; neprepisovať routing adaptér ani nevytvárať druhý quote endpoint | P0 pre reálnu cenu/jazdu; konfiguračná/prevádzková brána |
 | G05 Address search/reverse | Súradnice v QuoteRequest | Provider rozhodnutie + bezpečný kontrakt/proxy pre vyhľadávanie a reverse, kvóty a atribúcia. M1 interný rez môže začať mapovým výberom bodov | P0 pre všeobecný adresný customer UX; nie blocker začatia implementácie |
-| G06 Customer discovery/history | Owner-scoped GET booking/{id} | Jeden paginovaný owner list s filtrom aktívnych/terminálnych, stabilným triedením; môže pokryť recovery aj históriu, netreba dva duplicitné discovery endpointy | P0 pre M1 samostatný pilot/relogin/iné zariadenie; plné historické filtre P2 |
-| G07 Údaje potrebné pri vyzdvihnutí | Customer DTO bez assigned driver/car; driver DTO iba body | Minimálny owner-scoped assigned driver/vehicle read model po pridelení a minimálny customer contact po prijatí; žiadna presná poloha pred oprávnením | P0 pred nesprevádzaným vyzdvihnutím; interný dohliadaný tok môže operátor overiť mimo UI |
-| G08 Foreground stav | GET booking, offers, active-booking | Žiadny chýbajúci backend kontrakt: klient môže periodicky čítať s backoffom, ručným refresh a revalidáciou po reconnect/resume | M1/M2 frontend práca; SSE/WebSocket nie je blocker |
+| G06 Customer discovery/history | I08: GET /bookings so scope ACTIVE/HISTORY, bounded keyset, owner z identity; zachovaný GET booking/{id} | Backend medzera vyriešená [I08](customer-booking-list-api.md); I09 pripojí zoznam, cursor a obnovenie prvej stránky po zmene, bez lokálnej autority vlastníctva | I09 frontend zostáva P0 pre M1 relogin/iné zariadenie; plné historické filtre P2 |
+| G07 Údaje potrebné pri vyzdvihnutí | I15: owner GET /bookings/{bookingId}/assignment a DRIVER GET /drivers/me/active-booking/customer-contact | Backend medzera vyriešená: [fulfillment kontrakt](booking-fulfillment-details.md), ACTIVE accepted reservation + ASSIGN receipt, pôvodné vozidlo, immutable kontakt iba pre prijímajúceho schváleného vodiča; po terminal nedostupné | I18 zobrazuje presné stops a korelovaný kontakt; po complete/abort/strate oprávnenia kontakt odpojí; bez driver mena/GPS/ETA |
+| G08 Foreground stav | GET booking, offers, active-booking | Žiadny chýbajúci backend kontrakt: klient môže periodicky čítať s backoffom, ručným refresh a revalidáciou po reconnect/resume | I17 používa 10 s klientsky foreground interval, hidden pause, read backoff a ručný refresh; SSE/WebSocket nie je blocker |
 | G09 GPS tracking | Iba route body, bez ingest/stream | Autorizovaný ingest a owner read, freshness/accuracy/TTL/retention a permission UX; verejné share tokeny len osobitne | M4; prevádzkový blocker iba ak schválený pilot vyžaduje live GPS |
 | G10 Push/ride notifikácie | Identity email queue; žiadny ride notification transport | Push/device registration alebo events až po rozhodnutí; email infra nie je ride event kontrakt | Odložiteľné pri foreground pollingu; M3 musí priznať foreground-only offer režim |
 | G11 Expiry a recovery prevádzka | Search/offer policy a workers existujú, default vypnuté | Nastaviť validné TTL/timeouts/workers, overiť expiry/backlog/recovery a incident vlastníka; worker nie je automatický matching | P0 pre samostatný pilot; klient nesmie sám zapísať EXPIRED |
-| G12 Identity email/recovery | SMTP dispatcher a token formulár kontrakty | Spoľahlivé provider nastavenie a delivery; voliteľné resend/deep links až po návrhu. Nevolať test deliverNext z webu | P0 pre reálnu registráciu; nový auth endpoint netreba |
+| G12 Identity email/recovery | I03 register/6-miestny HMAC kód/resend a SMTP dispatcher; password reset ponecháva vlastný opaque token | Pre produkciu nastaviť dedikovaný HMAC key, SMTP/TLS/sender/domain a prevádzkové doručovanie. Nevolať test deliverNext z webu | I03 implementované; produkčné SMTP je samostatná prevádzková konfigurácia |
 | G13 Payments/settlement/invoice | CASH metóda a lifecycle facts | Cash prevádzkový postup + dokladové rozhodnutie pred pilotom; elektronické platby/fakturačné API až samostatne | Payment gateway neblokuje cash MVP; bez prevádzkového rozhodnutia nie pilot |
 | G14 Admin katalógy/tariff browsing | Známe-ID detail/command response, Fleet paginácia | Globálne list/search iba ak potrebné operátorovi; active tariff/history browse pre plný editor | UI rozšírenie, nie dôvod duplikovať existujúce create/approve/activate |
 | G15 Route labels/geometry | Lat/lon stops, server distance/duration | Čitateľné labels cez geocoding; geometry iba ak produkt sľubuje priebeh cesty | Label UX podľa G05; geometry P2, neblokuje body/quote |
@@ -137,7 +152,7 @@ Nasledujúce položky sú **návrhy budúcej práce**, nie existujúce endpointy
 
 Profil /me, assigned vehicle, offer polling, accept/decline, driver active-booking, arrive/start/complete, ADMIN onboarding/approval/assignment, Fleet grants/affiliations aj tariff draft/activate/retire už majú kontrakt. UI test potrebuje pripravené dáta cez tieto API a oprávnenie, nie nový debug/forceAssign endpoint.
 
-Rovnako nemá vzniknúť univerzálne PATCH status/price/reservation API, customer complete, verejné offer-create ani HTTP grant ADMIN. Nové G01/G02 musia použiť vlastniace moduly a zachovať lock poradie/live role checks/kapacitné guardy. Úloha 4A ich neimplementuje a nemení Flyway V1–V20.
+Rovnako nemá vzniknúť univerzálne PATCH status/price/reservation API, customer complete, verejné offer-create ani HTTP grant ADMIN. I12 rieši G01 vo vlastniacom Drivers module so zachovaním lock poradia/live role checks/kapacitných guardov; G02 je vyriešené v I14; interná fallback konzola I16 je dokončená. Pôvodný audit 4A nemenil Flyway V1–V20; I12 nepotrebuje novú migráciu.
 
 ## Chyby a klientské retry hranice
 

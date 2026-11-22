@@ -8,6 +8,7 @@ import eu.taxido.backend.identity.api.IdentityErrorWriter;
 import eu.taxido.backend.identity.infrastructure.OpaqueTokenAuthenticationFilter;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.identity.infrastructure.GoogleOidcSecurity;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
@@ -18,16 +19,48 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
     @Bean
+    @Order(-1)
+    SecurityFilterChain goPayNotificationSecurity(HttpSecurity http) throws Exception {
+        return http.securityMatcher("/api/v1/payments/gopay/notifications")
+                .authorizeHttpRequests(authorize->authorize.anyRequest().permitAll())
+                .csrf(csrf->csrf.disable())
+                .sessionManagement(sessions->sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).build();
+    }
+
+    @Bean
+    @Order(0)
+    SecurityFilterChain publicRideOptions(HttpSecurity http,
+            eu.taxido.backend.pricing.application.PublicEstimateAdmission admission,
+            tools.jackson.databind.ObjectMapper mapper,org.springframework.core.env.Environment environment) throws Exception {
+        if(environment.getProperty("taxido.pricing.public.enabled",Boolean.class,false)
+                && (!"none".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","none"))
+                || environment.getProperty("taxido.google.pricing-reserve",Integer.class,20)<1))
+            throw new IllegalArgumentException("Public estimates require direct peer addressing and an authenticated pricing reserve");
+        return http.securityMatcher(request -> eu.taxido.backend.pricing.api.PublicRideOptionsFilter.PATH.equals(request.getServletPath()))
+                .authorizeHttpRequests(authorize -> authorize.requestMatchers(HttpMethod.POST,
+                        eu.taxido.backend.pricing.api.PublicRideOptionsFilter.PATH).permitAll().anyRequest().denyAll())
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable).httpBasic(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable)
+                .addFilterBefore(new eu.taxido.backend.pricing.api.PublicRideOptionsFilter(admission,mapper),CsrfFilter.class)
+                .build();
+    }
+
+    @Bean
     @Order(1)
     SecurityFilterChain webSecurity(HttpSecurity http, IdentityRepository identities,
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies,
-            CookieCsrfTokenRepository csrfTokens) throws Exception {
+            CookieCsrfTokenRepository csrfTokens, GoogleOidcSecurity google) throws Exception {
         http.securityMatcher(WebCookiePolicy::cookieTransport);
+        google.configure(http);
         return common(http, identities, tokens, clock, errors, cookies, true)
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
                 .build();
@@ -39,7 +72,7 @@ class SecurityConfiguration {
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies) throws Exception {
         return common(http, identities, tokens, clock, errors, cookies, false)
                 .csrf(csrf -> csrf
-                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email",
+                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend",
                                 "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm")
                         .ignoringRequestMatchers(request -> Boolean.TRUE.equals(
@@ -52,29 +85,43 @@ class SecurityConfiguration {
             boolean cookieTransport) throws Exception {
         return http
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf", "/api/v1/web/auth/google",
+                                "/api/v1/web/auth/google/authorize", "/api/v1/web/auth/google/callback").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
-                                "/api/v1/auth/verify-email", "/api/v1/auth/login",
-                                "/api/v1/web/auth/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
+                                "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/login",
+                                "/api/v1/web/auth/login", "/api/v1/web/auth/google/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
                                 "/api/v1/web/auth/logout", "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
                                 "/api/v1/web/auth/password-reset/request", "/api/v1/web/auth/password-reset/confirm").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me", "/api/v1/web/auth/methods").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/web/auth/google/link", "/api/v1/web/auth/google/unlink").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/web/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotes").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/quotes/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/methods", "/api/v1/bookings/*/payment").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payment-intents", "/api/v1/payment-intents/*/reconcile").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payment-intents/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel", "/api/v1/bookings/*/rating").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/driver-location", "/api/v1/bookings/*/driver-image").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/bookings/*/location").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/assignment").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking/customer-contact").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/offers", "/api/v1/drivers/me/offers/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/offers/*/decline", "/api/v1/drivers/me/offers/*/accept").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/bookings/*/demo-map-route").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/arrive", "/api/v1/drivers/me/bookings/*/start", "/api/v1/drivers/me/bookings/*/complete").hasRole("DRIVER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings", "/api/v1/bookings/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me", "/api/v1/drivers/me/vehicles",
-                                "/api/v1/drivers/me/active-vehicle").hasRole("DRIVER")
+                                "/api/v1/drivers/me/active-vehicle", "/api/v1/drivers/me/earnings", "/api/v1/drivers/me/earnings/summary").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/drivers/me/presence").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/location").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/fleets", "/api/v1/fleets/**").authenticated()
                         .requestMatchers("/api/v1/driver/**").hasRole("DRIVER")
@@ -89,6 +136,7 @@ class SecurityConfiguration {
                                 cookies, cookieTransport), CsrfFilter.class)
                 .sessionManagement(sessions -> sessions
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

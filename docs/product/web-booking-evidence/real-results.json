@@ -1,0 +1,13 @@
+{
+  "scenario": "Disposable Spring/PostgreSQL/local Google Routes stub; synthetic tariff",
+  "bookings": 1,
+  "receipts": 1,
+  "createAudits": 1,
+  "cancelAudits": 1,
+  "stops": 2,
+  "finalStatus": "CANCELLED",
+  "historicalReceiptStatus": "SEARCHING",
+  "csrfDenied": 403,
+  "externalRequests": 0,
+  "forbiddenRequests": 0
+}

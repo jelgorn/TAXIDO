@@ -22,7 +22,13 @@ spring:
   mail:
     host: ${TAXIDO_SMTP_HOST:127.0.0.1}
     port: ${TAXIDO_SMTP_PORT:11025}
+    username: ${TAXIDO_SMTP_USERNAME:}
+    password: ${TAXIDO_SMTP_PASSWORD:}
     properties:
+      mail.smtp.auth: ${TAXIDO_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${TAXIDO_SMTP_STARTTLS_ENABLED:false}
+      mail.smtp.starttls.required: ${TAXIDO_SMTP_STARTTLS_REQUIRED:false}
+      mail.smtp.ssl.enable: ${TAXIDO_SMTP_SSL_ENABLED:false}
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
@@ -51,10 +57,75 @@ management:
         enabled: false
 
 taxido:
+  payments:
+    gopay:
+      enabled: ${TAXIDO_GOPAY_ENABLED:false}
+      environment: ${TAXIDO_GOPAY_ENVIRONMENT:SANDBOX}
+      worker-enabled: ${TAXIDO_GOPAY_WORKER_ENABLED:false}
+      checkout-enabled: ${TAXIDO_GOPAY_CHECKOUT_ENABLED:false}
+      approved-quote-id: ${TAXIDO_GOPAY_APPROVED_QUOTE_ID:}
+      scenario-a-journal: ${TAXIDO_GOPAY_SCENARIO_A_JOURNAL:}
+      scenario-b-journal: ${TAXIDO_GOPAY_SCENARIO_B_JOURNAL:}
+      verification-reference: ${TAXIDO_GOPAY_VERIFICATION_REFERENCE:}
+      poll-delay: ${TAXIDO_GOPAY_POLL_DELAY:PT1S}
+      v3-preauthorization-confirmed: ${TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED:false}
+      production-approved: ${TAXIDO_GOPAY_PRODUCTION_APPROVED:false}
+      sandbox:
+        goid: ${TAXIDO_GOPAY_SANDBOX_GOID:}
+        client-id: ${TAXIDO_GOPAY_SANDBOX_CLIENT_ID:}
+        client-secret: ${TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET:}
+      production:
+        goid: ${TAXIDO_GOPAY_PRODUCTION_GOID:}
+        client-id: ${TAXIDO_GOPAY_PRODUCTION_CLIENT_ID:}
+        client-secret: ${TAXIDO_GOPAY_PRODUCTION_CLIENT_SECRET:}
+      return-url: ${TAXIDO_GOPAY_RETURN_URL:}
+      notification-url: ${TAXIDO_GOPAY_NOTIFICATION_URL:}
+  earnings:
+    demo:
+      enabled: ${TAXIDO_EARNINGS_DEMO_ENABLED:false}
+      policy-version: ${TAXIDO_EARNINGS_DEMO_POLICY_VERSION:}
+      commission-rate: ${TAXIDO_EARNINGS_DEMO_COMMISSION_RATE:}
+  tracking:
+    location:
+      freshness: ${TAXIDO_RIDE_LOCATION_FRESHNESS:PT45S}
+      future-skew: ${TAXIDO_RIDE_LOCATION_FUTURE_SKEW:PT2S}
+      max-accuracy-meters: ${TAXIDO_RIDE_LOCATION_MAX_ACCURACY_METERS:100}
+      min-interval: ${TAXIDO_RIDE_LOCATION_MIN_INTERVAL:PT10S}
+      retention: ${TAXIDO_RIDE_LOCATION_RETENTION:PT5M}
+      cleanup-enabled: ${TAXIDO_RIDE_LOCATION_CLEANUP_ENABLED:true}
+      cleanup-delay: ${TAXIDO_RIDE_LOCATION_CLEANUP_DELAY:PT1M}
+  drivers:
+    location:
+      freshness: ${TAXIDO_DRIVER_LOCATION_FRESHNESS:PT30S}
+      future-skew: ${TAXIDO_DRIVER_LOCATION_FUTURE_SKEW:PT2S}
+      max-accuracy-meters: ${TAXIDO_DRIVER_LOCATION_MAX_ACCURACY_METERS:100}
+      min-interval: ${TAXIDO_DRIVER_LOCATION_MIN_INTERVAL:PT2S}
+      retention: ${TAXIDO_DRIVER_LOCATION_RETENTION:PT5M}
+      cleanup-enabled: ${TAXIDO_DRIVER_LOCATION_CLEANUP_ENABLED:true}
+      cleanup-delay: ${TAXIDO_DRIVER_LOCATION_CLEANUP_DELAY:PT1M}
+  notifications:
+    push:
+      enabled: ${TAXIDO_PUSH_ENABLED:false}
+      registration-enabled: ${TAXIDO_PUSH_REGISTRATION_ENABLED:false}
+      project-id: ${TAXIDO_PUSH_PROJECT_ID:}
+      encryption-key: ${TAXIDO_PUSH_ENCRYPTION_KEY:}
+      application-id: ${TAXIDO_PUSH_APPLICATION_ID:eu.taxido.mobile.debug}
+      environment: ${TAXIDO_PUSH_ENVIRONMENT:test}
   dispatch:
+    automatic:
+      enabled: ${TAXIDO_DISPATCH_AUTOMATIC_ENABLED:false}
+      provider: ${TAXIDO_DISPATCH_AUTOMATIC_PROVIDER:GOOGLE}
+      worker-enabled: ${TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED:false}
+      api-key: ${TAXIDO_DISPATCH_AUTOMATIC_APIKEY:}
+      osrm:
+        base-url: ${TAXIDO_DISPATCH_OSRM_BASE_URL:}
+        allowed-addresses: ${TAXIDO_DISPATCH_OSRM_ALLOWED_ADDRESSES:}
+        allow-loopback: ${TAXIDO_DISPATCH_OSRM_ALLOW_LOOPBACK:false}
+        max-snap-meters: ${TAXIDO_DISPATCH_OSRM_MAX_SNAP_METERS:100}
+    geography:
+      zones-enabled: ${TAXIDO_DISPATCH_ZONES_ENABLED:false}
     offers:
       enabled: ${TAXIDO_DISPATCH_OFFERS_ENABLED:false}
-      ttl: ${TAXIDO_DISPATCH_OFFER_TTL:}
       worker-enabled: ${TAXIDO_DISPATCH_WORKER_ENABLED:false}
       batch-size: ${TAXIDO_DISPATCH_BATCH_SIZE:100}
       poll-delay: ${TAXIDO_DISPATCH_POLL_DELAY:PT30S}
@@ -67,6 +138,27 @@ taxido:
       poll-delay: ${TAXIDO_BOOKING_EXPIRATION_POLL_DELAY:PT30S}
   pricing:
     quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
+    public:
+      ttl: ${TAXIDO_PUBLIC_ESTIMATES_TTL:PT90S}
+      enabled: ${TAXIDO_PUBLIC_ESTIMATES_ENABLED:false}
+      verified-instance-count: ${TAXIDO_PUBLIC_ESTIMATES_VERIFIED_INSTANCE_COUNT:0}
+      requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_REQUESTS_PER_MINUTE:10}
+      client-requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_CLIENT_REQUESTS_PER_MINUTE:3}
+      max-concurrent: ${TAXIDO_PUBLIC_ESTIMATES_MAX_CONCURRENT:1}
+    routing:
+      provider: ${TAXIDO_ROUTING_PROVIDER:DISABLED}
+    google-routes:
+      api-key: ${TAXIDO_GOOGLE_ROUTES_API_KEY:}
+      endpoint: ${TAXIDO_GOOGLE_ROUTES_ENDPOINT:https://routes.googleapis.com/directions/v2:computeRoutes}
+      isolated-test: ${TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST:false}
+      coverage-file: ${TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE:}
+      connect-timeout: ${TAXIDO_GOOGLE_ROUTES_CONNECT_TIMEOUT:PT1S}
+      response-timeout: ${TAXIDO_GOOGLE_ROUTES_RESPONSE_TIMEOUT:PT3S}
+      retries: ${TAXIDO_GOOGLE_ROUTES_RETRIES:1}
+      max-response-bytes: ${TAXIDO_GOOGLE_ROUTES_MAX_RESPONSE_BYTES:262144}
+      max-concurrent: ${TAXIDO_GOOGLE_ROUTES_MAX_CONCURRENT:4}
+      requests-per-minute: ${TAXIDO_GOOGLE_ROUTES_REQUESTS_PER_MINUTE:60}
+      max-snap-meters: ${TAXIDO_GOOGLE_ROUTES_MAX_SNAP_METERS:100}
     osrm:
       enabled: ${TAXIDO_OSRM_ENABLED:false}
       base-url: ${TAXIDO_OSRM_BASE_URL:}
@@ -81,7 +173,15 @@ taxido:
       requests-per-minute: ${TAXIDO_OSRM_REQUESTS_PER_MINUTE:60}
       max-snap-meters: ${TAXIDO_OSRM_MAX_SNAP_METERS:100}
   identity:
-    delivery-enabled: false
+    google:
+      enabled: ${TAXIDO_GOOGLE_ENABLED:false}
+      client-id: ${TAXIDO_GOOGLE_CLIENT_ID:}
+      client-secret: ${TAXIDO_GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${TAXIDO_GOOGLE_REDIRECT_URI:}
+    delivery-enabled: ${TAXIDO_IDENTITY_DELIVERY_ENABLED:false}
+    mail-from: ${TAXIDO_IDENTITY_MAIL_FROM:no-reply@taxido.local}
+    verification:
+      hmac-secret: ${TAXIDO_VERIFICATION_HMAC_SECRET:}
     password-reset:
       token-ttl: PT15M
     refresh:

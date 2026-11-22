@@ -1,0 +1,1 @@
+{"committedResponseLossOneBookingOneReceipt":true,"explicitReplaySameKeyOneBookingOneReceipt":true,"multipleBookingsAndCommittedCancelLoss":true,"runtimeTaxidoApp":true,"flywayV1ThroughV26":true,"liveProviderCalls":0,"bookingPosts":3,"readRequests":17}

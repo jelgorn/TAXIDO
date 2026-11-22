@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "permissionDenial": true,
+  "backgroundNotification": true,
+  "duplicate": true,
+  "freshGetExplicitAccept": true,
+  "expiry": true,
+  "accountSwitch": true,
+  "activityRecreate": true,
+  "processReplaced": true,
+  "ciphertextPreserved": true,
+  "bootstrapMutationReplay": false,
+  "tests": 2,
+  "realFirebase": "NOT_RUN",
+  "provider": "isolated local stub",
+  "piiLogScan": "PASS",
+  "apkSha256": {
+    "debug/app-debug.apk": "7f19f38c1dd9bcc32eb09c62e017d4c9c001a14ca852b45606fda8d55b68b20a",
+    "androidTest/debug/app-debug-androidTest.apk": "d2c43c9464d9364aa6814de71993ad9a9685539094c6f012733a13dfdd4b4b32"
+  }
+}

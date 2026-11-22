@@ -1,0 +1,74 @@
+{
+  "infrastructure": {
+    "flyway": "V1–V25",
+    "runtime": "taxido_app verified",
+    "routing": "local isolated Google Routes HTTP stub",
+    "smtp": "fresh Mailpit and scheduled production delivery worker",
+    "offlineBootstrap": "first ADMIN identity/password only",
+    "separateBrowserContexts": 5
+  },
+  "integratedScenario": {
+    "passed": true,
+    "uiRegistration": 202,
+    "workerSmtpDelivered": true,
+    "uiVerification": 204,
+    "publicCredentialsOmitted": true,
+    "customerRole": true,
+    "serverQuote": true,
+    "uiCashBooking": 201,
+    "uiAdminOffer": 201,
+    "pairReplay": 200,
+    "uiDriverAccept": 200,
+    "uiLifecycle": [
+      "ARRIVED",
+      "IN_PROGRESS",
+      "COMPLETED"
+    ],
+    "reloginServerHistory": true,
+    "sql": {
+      "lifecycle": "COMPLETED|0|1|1|1|1|1",
+      "receiptsOwnershipTimesCapacity": "1|1|1|1|1|1|1|0"
+    }
+  },
+  "one integrated UI scenario: register → SMTP verify → profile → quote → CASH → ADMIN offer → accept → arrive → start → complete → history": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "security": {
+    "customerAdminDenied": 403,
+    "customerAndAdminLifecycleDenied": 403,
+    "foreignOwnerAndDriver": 404,
+    "wrongCsrf": 403,
+    "anonymousGet": 401,
+    "anonymousUnsafe": 403,
+    "suspendedContact": 404,
+    "suspendedLifecycle": 409,
+    "revokedSessionMe": 401,
+    "revokedSessionUnsafe": 403,
+    "browserBusinessPosts": 1,
+    "noUnauthorizedMutation": true
+  },
+  "real role/ownership/CSRF boundaries, live suspension and session revocation without automatic business replay": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "concurrencyAndLoss": {
+    "twoRealOffers": true,
+    "firstAccept": 200,
+    "secondAccept": 409,
+    "oneActiveReservation": true,
+    "responseDiscardedAfterCommit": true,
+    "active404DoesNotConfirm": true,
+    "reloadNoPost": true,
+    "originalReceiptOnReplay": true,
+    "completePosts": 2,
+    "newRideUnaffected": true,
+    "completionSql": "COMPLETED|0|1|1|1|1|1"
+  },
+  "competing offers and post-commit COMPLETE loss: reload does not POST; original replay cannot alter a new ride": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "externalRequests": 0,
+  "executedAt": "2026-10-27T11:44:26.869Z"
+}

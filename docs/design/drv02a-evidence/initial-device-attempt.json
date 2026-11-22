@@ -1,0 +1,11 @@
+{
+  "gate": "offers-720x1600",
+  "tests": 4,
+  "failures": 1,
+  "failure": "Espresso RootViewWithoutFocusException when targeting Back while a dialog held focus",
+  "classification": "TEST_INPUT_ROOT_SELECTION",
+  "change": "Target Espresso Back explicitly at the native dialog root; retain cancel count, no mutation and dismissal assertions",
+  "i22Issue16": "OPEN / INCONCLUSIVE; no claimed connection or fix",
+  "intermediateAttempt": "Raw Instrumentation key injection did not dismiss the dialog on API37; removed from final test",
+  "focusedVerification": "Explicit dialog-root Back: 1 test PASS"
+}

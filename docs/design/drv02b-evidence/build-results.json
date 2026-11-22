@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "driver": [
+    "testDebugUnitTest",
+    "assembleDebug",
+    "assembleRelease",
+    "assembleDebugAndroidTest",
+    "lintDebug"
+  ],
+  "lint": {
+    "errors": 0,
+    "warnings": 3
+  },
+  "customer": [
+    "assembleDebug",
+    "assembleDebugAndroidTest"
+  ],
+  "initialAttempt": {
+    "status": "FAIL",
+    "cause": "Only untracked local.properties SDK drive colon needed escaping; corrected before final PASS."
+  },
+  "pathAlias": "T: points to this checkout; R: belongs to another checkout and was not modified.",
+  "gradleUserHome": "C:/Android/Gradle/user-home",
+  "javaToolOptions": "-Djdk.net.unixdomain.tmpdir=C:\\Android",
+  "fixtureStartupAttempt": {
+    "status": "FAIL_BEFORE_DEVICE_OR_BUSINESS_MUTATIONS",
+    "cause": "Pre-existing target/i25-classpath.txt referred to missing cached artifacts. Regenerated a stage-specific classpath with mdep.regenerateFile=true and verified all 174 jar paths.",
+    "apkChanged": false
+  }
+}

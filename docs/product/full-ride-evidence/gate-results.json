@@ -1,0 +1,53 @@
+{
+  "baseCommit": "d27f066fd222f47f011296bc11bc59373c1455fa",
+  "date": "2026-10-26",
+  "timezone": "Europe/Bratislava",
+  "node": "24.19.0",
+  "npm": "10.9.0",
+  "frontend": {
+    "typecheck": {
+      "pass": 1,
+      "skip": 0,
+      "fail": 0
+    },
+    "lint": {
+      "pass": 1,
+      "skip": 0,
+      "fail": 0
+    },
+    "unit": {
+      "pass": 541,
+      "skip": 0,
+      "fail": 0
+    },
+    "build": {
+      "pass": 1,
+      "skip": 0,
+      "fail": 0
+    },
+    "mockBrowser": {
+      "pass": 314,
+      "skip": 0,
+      "fail": 0
+    }
+  },
+  "focused": {
+    "tests": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "verify": {
+    "tests": 1716,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "realBrowser": {
+    "pass": 3,
+    "skip": 0,
+    "fail": 0,
+    "executedAt": "2026-10-26T21:13:27.678Z",
+    "integratedRegisterToHistory": true
+  }
+}

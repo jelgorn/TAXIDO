@@ -5,7 +5,7 @@
 - `dev` je hlavná pracovná vetva pre každodenné commity a push.
 - `main` je stabilný checkpoint dokončených etáp. Zmeny doň prichádzajú cez PR z `dev`.
 
-Pracovný priečinok je `C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0`.
+Príkazy spúšťajte z koreňa vlastného checkoutu TAXIDO1.0 (`<repo>`); konkrétna lokálna cesta nie je podmienkou workflow.
 Po práci aj po synchronizácii nechávame checkout na `dev`.
 
 ## Bežný deň
@@ -48,6 +48,23 @@ gh run list --branch dev --limit 10
 
 Spúšťaj potrebný workflow podľa zmeny; pri overení celej etapy oba.
 Úspešné existujúce behy netreba opakovať bez novej zmeny.
+
+## Provenance a rozsah CI
+
+Oba workflowy po checkout vypíšu do logu a job summary udalosť, PR head SHA, PR base SHA
+a skutočný `tested_checkout` z `git rev-parse HEAD`. Pri PR môže ísť o merge commit;
+výsledok patrí tomuto checkoutu. Pri manuálnom dispatch sú PR hodnoty `not-applicable`
+a testuje sa checkout zvolenej vetvy/ref. Súhrn nevypisuje obsah environmentu ani secrets.
+
+Názvy kontrol zostávajú `Backend verify (Java 21)` a `Frontend verify (Node 24)`.
+Backend overí sanitizačný nástroj ešte pred Java/Docker setupom; Maven verify,
+Testcontainers a podmienený upload iba úspešne sanitizovaných failure reportov zostávajú zachované.
+
+Aj docs-only PR do `main` spustí oba joby. Nepridávajú sa workflow-level path filtre ani
+podmienené preskakovanie testov. Výkon šetria existujúce cache, rušenie starších behov toho istého PR
+a absencia duplicitných push triggerov. Neoverené required-check pravidlá sa nemenia.
+Android JVM, browser/HTTPS integračné, fyzické zariadenia a live providery zostávajú samostatné
+lokálne/manuálne gates; nový Android hosted job vyžaduje overený JDK/SDK/Gradle setup pre obe APK.
 
 ## Dokončená etapa a PR do main
 
@@ -110,9 +127,10 @@ npm run build
 Pop-Location
 ```
 
-Pri zmenách navigácie alebo vzhľadu možno po builde spustiť z `web/`
-`npm run test:browser`. Existujúca Playwright konfigurácia používa nainštalovaný
-Microsoft Edge (`msedge`); browser testy nie sú súčasťou Frontend CI.
+Pri zmenách navigácie alebo vzhľadu možno spustiť z `web/` `npm run test:browser`.
+Predvolená [Playwright konfigurácia](../../web/playwright.config.ts) používa nainštalovaný
+Google Chrome (`chrome`) a sama spúšťa vlastný Next dev server v explicitnom preview režime;
+produkčný build nie je predpokladom tohto preview gate. Browser testy nie sú súčasťou Frontend CI.
 
 Podrobnosti prostredia: [backend](../../backend/README.md) a
 [web vrátane lokálneho výberu Node na Windows](../../web/README.md).

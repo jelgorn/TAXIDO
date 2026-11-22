@@ -1,0 +1,91 @@
+{
+  "tests": 153,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "status": "PASS",
+  "originalTests": 140,
+  "newTests": 13,
+  "classes": [
+    {
+      "name": "eu.taxido.mobile.ActiveRideCommandsTest",
+      "tests": 10
+    },
+    {
+      "name": "eu.taxido.mobile.ActiveRideHttpTest",
+      "tests": 4
+    },
+    {
+      "name": "eu.taxido.mobile.ActiveRideJsonTest",
+      "tests": 5
+    },
+    {
+      "name": "eu.taxido.mobile.ActiveRideViewModelTest",
+      "tests": 5
+    },
+    {
+      "name": "eu.taxido.mobile.AuthRepositoryTest",
+      "tests": 25
+    },
+    {
+      "name": "eu.taxido.mobile.DriverCommandsTest",
+      "tests": 11
+    },
+    {
+      "name": "eu.taxido.mobile.DriverHttpTest",
+      "tests": 4
+    },
+    {
+      "name": "eu.taxido.mobile.DriverJsonTest",
+      "tests": 4
+    },
+    {
+      "name": "eu.taxido.mobile.DriverLocationTest",
+      "tests": 7
+    },
+    {
+      "name": "eu.taxido.mobile.DriverNavigationTest",
+      "tests": 11
+    },
+    {
+      "name": "eu.taxido.mobile.DriverPresentationTest",
+      "tests": 10
+    },
+    {
+      "name": "eu.taxido.mobile.DriverShellOwnerTest",
+      "tests": 3
+    },
+    {
+      "name": "eu.taxido.mobile.DriverShiftTest",
+      "tests": 20
+    },
+    {
+      "name": "eu.taxido.mobile.DriverViewModelTest",
+      "tests": 5
+    },
+    {
+      "name": "eu.taxido.mobile.EncryptedCommandStoreTest",
+      "tests": 4
+    },
+    {
+      "name": "eu.taxido.mobile.EncryptedSessionStoreTest",
+      "tests": 5
+    },
+    {
+      "name": "eu.taxido.mobile.MobileHttpApiTest",
+      "tests": 10
+    },
+    {
+      "name": "eu.taxido.mobile.NavigationViewModelTest",
+      "tests": 2
+    },
+    {
+      "name": "eu.taxido.mobile.PushTest",
+      "tests": 7
+    },
+    {
+      "name": "eu.taxido.mobile.TaxidoContrastTest",
+      "tests": 1
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+package eu.taxido.customer
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.network.*
+import eu.taxido.customer.core.security.*
+import eu.taxido.customer.core.ui.design.*
+import eu.taxido.customer.feature.booking.*
+import eu.taxido.customer.feature.profile.*
+import eu.taxido.customer.feature.quote.*
+import eu.taxido.customer.feature.route.*
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** Synthetic composition/capture, never production FLAG_SECURE or a real credential. */
+class BookingConfirmationDeviceTest {
+    @get:Rule val compose = createComposeRule()
+    private val state = mutableStateOf(BookingState(ready = true, cardAvailable = true))
+    private val dark = mutableStateOf(false)
+    private val font = mutableFloatStateOf(1f)
+    private val route = mutableStateOf(RouteState())
+    private lateinit var model: BookingViewModel
+    private fun open() {
+        val api = RouteDeviceApi(); val auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
+        val store = object : PendingBookingStore { override fun load(account: UUID): PendingBooking? = null; override fun save(value: PendingBooking) {}; override fun clear(account: UUID) {} }
+        model = BookingViewModel(auth, BookingCommands(auth, store))
+        val now = Instant.now(); val id = UUID.fromString("43e4567e-e89b-12d3-a456-426614174000")
+        val draft = RouteDraft(syntheticPoint(), syntheticPoint("48.2", "17.2"), listOf(Via(point = syntheticPoint("48.15", "17.15"))), quoteReference = id)
+        val quote = QuoteView(id, auth.state.value.identity!!.accountId, draft.vehicleCategory, 2000.toBigDecimal(), 120.toBigDecimal(),
+            "2.46".toBigDecimal(), "2.00".toBigDecimal(), "0.46".toBigDecimal(), 23.toBigDecimal(), now, now.plusSeconds(300))
+        route.value = RouteState(draft = draft, quote = quote, epoch = auth.state.value.epoch)
+        val profile = CustomerProfile(UUID.randomUUID(), auth.state.value.identity!!.accountId, "Žofia", "Testová", "+421900000025", "sk", now, now)
+        val profileState = ProfileState(profile, profile.form(), loaded = true, epoch = auth.state.value.epoch)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
+                TaxidoDesignTheme(dark.value) {
+                    Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = LocalTaxidoColors.current.background) {
+                        BookingScreen(state.value, route.value, profileState, model, {}, {})
+                    }
+                }
+            }
+        }
+    }
+    private fun capture(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = context.resources.configuration
+        java.io.File(context.noBackupFilesDir, "cust03-a-${config.screenWidthDp}x${config.screenHeightDp}-$name.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+    @Test fun cardConfirmationRecoveryAndExpiredQuoteRemainAccessible() {
+        open()
+        for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+            compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
+            val suffix = "${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}"
+            compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
+            compose.onNodeWithText("Hotovosť").assertDoesNotExist(); capture("confirmation-$suffix")
+        }
+        compose.runOnIdle { route.value = route.value.copy(expired = true) }
+        compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().assertIsNotEnabled(); capture("expired")
+        compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())) }
+        compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().performClick()
+        compose.onNodeWithText("Overiť pôvodnú objednávku?").assertExists()
+        compose.onNodeWithText("Späť").performClick()
+        compose.onNodeWithText("Načítať stav objednávky").performScrollTo().assertIsDisplayed(); capture("unknown")
+        compose.runOnIdle { state.value = BookingState(failure = Failure.STORAGE) }
+        compose.onNodeWithText("Bezpečný záznam objednávky sa nedá overiť.", substring = true).performScrollTo().assertExists(); capture("storage-blocker")
+    }
+    @Test fun unreadableAndLostKeyIntentsRemainRecoveryBlockers() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val account = UUID.randomUUID(); val intent = PendingBooking(account, UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())
+        val store = androidBookingStore(context); store.save(intent)
+        val name = java.security.MessageDigest.getInstance("SHA-256").digest(account.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+        val file = java.io.File(context.noBackupFilesDir, "booking-intents.v1/$name")
+        try {
+            assertTrue(file.setReadable(false, true))
+            try { store.load(account); fail("Unreadable intent treated as absent") } catch (error: AuthException) { assertEquals(Failure.STORAGE, error.failure) }
+            assertTrue(file.exists())
+        } finally { file.setReadable(true, true); store.clear(account) }
+        val keys = AndroidSecretKeyProvider("taxido.customer.instrumentation.booking.only")
+        val privateFile = java.io.File(context.noBackupFilesDir, "instrumentation-booking-only")
+        val encrypted = EncryptedBookingStore({ AndroidAtomicBlob(privateFile) }, keys)
+        try {
+            encrypted.save(intent); assertNull(keys.get().encoded); keys.delete()
+            try { encrypted.load(account); fail("Missing key treated as absent") } catch (error: AuthException) { assertEquals(Failure.STORAGE, error.failure) }
+            assertTrue(privateFile.exists())
+        } finally { encrypted.clear(account); keys.delete() }
+    }
+}

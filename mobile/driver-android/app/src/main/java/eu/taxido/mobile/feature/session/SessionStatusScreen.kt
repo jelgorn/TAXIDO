@@ -1,0 +1,55 @@
+package eu.taxido.mobile.feature.session
+
+import eu.taxido.mobile.core.auth.*
+import eu.taxido.mobile.feature.session.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.*
+import eu.taxido.mobile.core.model.Identity
+import eu.taxido.mobile.core.model.Role
+import eu.taxido.mobile.core.ui.*
+import eu.taxido.mobile.feature.driver.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.CircularProgressIndicator
+
+/** Existing security gates have no full reference screen; reuse its session-recovery composition. */
+@Composable
+fun SessionStatusScreen(title: String, message: String, primary: String? = null, onPrimary: () -> Unit = {},
+    secondary: String? = null, onSecondary: () -> Unit = {}, loading: Boolean = false) {
+    Column(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.SpaceBetween) {
+        DriverBrand()
+        Column {
+            if(loading) { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) { CircularProgressIndicator(Modifier.size(16.dp),color=DriverStyle.accent,strokeWidth=2.dp); DriverText(title,16) } }
+            else { DriverHeading(title,heavy=true); Spacer(Modifier.height(12.dp)); DriverText(message,15,color=DriverStyle.muted) }
+            if(primary!=null) { Spacer(Modifier.height(24.dp)); DriverButton(primary,onPrimary) }
+            if(secondary!=null) { Spacer(Modifier.height(12.dp)); DriverButton(secondary,onSecondary,secondary=true) }
+        }
+    }
+}
+
+@Composable
+fun DriverAccessGate(identity: Identity, onLogout: () -> Unit, onRevalidate: () -> Unit, driverContent: @Composable () -> Unit = {}) {
+    if (Role.DRIVER in identity.roles) driverContent()
+    else eu.taxido.mobile.feature.session.SessionStatusScreen("Účet nemá vodičské oprávnenie", "Pre túto aplikáciu potrebujete serverom overenú rolu DRIVER.",
+        "Overiť prístup", onRevalidate, "Odhlásiť sa", onLogout)
+}
+
+enum class DriverSessionPresentation { BOOTSTRAPPING, LOGIN, AUTHENTICATED, ROLE_DENIED, REFRESHING,
+    SESSION_EXPIRED, LOGGING_OUT, LOGOUT_UNCONFIRMED }
+
+fun SessionState.driverPresentation(): DriverSessionPresentation = when (status) {
+    SessionStatus.BOOTSTRAPPING -> DriverSessionPresentation.BOOTSTRAPPING
+    SessionStatus.ANONYMOUS -> DriverSessionPresentation.LOGIN
+    SessionStatus.AUTHENTICATED -> if (identity?.roles?.contains(Role.DRIVER) == true)
+        DriverSessionPresentation.AUTHENTICATED else DriverSessionPresentation.ROLE_DENIED
+    SessionStatus.REFRESHING -> DriverSessionPresentation.REFRESHING
+    SessionStatus.SESSION_EXPIRED -> DriverSessionPresentation.SESSION_EXPIRED
+    SessionStatus.LOGGING_OUT -> DriverSessionPresentation.LOGGING_OUT
+    SessionStatus.LOGOUT_UNCONFIRMED -> DriverSessionPresentation.LOGOUT_UNCONFIRMED
+}

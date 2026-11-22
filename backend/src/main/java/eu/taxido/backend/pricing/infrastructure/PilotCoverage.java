@@ -14,7 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Explicitly approved conservative pilot cells, not inferred municipal boundaries or a geocoding fallback. */
 public final class PilotCoverage {
     private final List<Cell> cells;
-    private final String providerTag;
+    private final String fingerprint;
     public PilotCoverage(Path file,ObjectMapper mapper) {
         try {
             byte[] bytes;
@@ -26,14 +26,23 @@ public final class PilotCoverage {
             cells=List.copyOf(definition.cells());
             for(var cell:cells) cell.validate();
             for(int i=0;i<cells.size();i++) for(int j=i+1;j<cells.size();j++) if(cells.get(i).overlaps(cells.get(j))) throw new IllegalArgumentException();
-            providerTag="osrm_"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0,32);
+            fingerprint=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).substring(0,32);
         } catch(Exception invalid) {throw new IllegalArgumentException("Approved pilot coverage configuration is invalid.");}
     }
     public Cell resolve(Point point) {
         return cells.stream().filter(c->c.contains(point)).findFirst()
                 .orElseThrow(()->new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTING_OUTSIDE_COVERAGE","Route point is outside approved pilot coverage."));
     }
-    public String providerTag() {return providerTag;}
+    public Cell resolve(BigDecimal latitude,BigDecimal longitude) {
+        return cells.stream().filter(c->latitude.compareTo(c.minLatitude())>0 && latitude.compareTo(c.maxLatitude())<0
+                        && longitude.compareTo(c.minLongitude())>0 && longitude.compareTo(c.maxLongitude())<0).findFirst()
+                .orElseThrow(()->new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTING_OUTSIDE_COVERAGE","Route point is outside approved pilot coverage."));
+    }
+    public String providerTag() {return providerTag("osrm");}
+    public String providerTag(String provider) {
+        if(!List.of("osrm","google").contains(provider)) throw new IllegalArgumentException("Unsupported coverage provider.");
+        return provider+"_"+fingerprint;
+    }
     public record Definition(String approvalReference,List<Cell> cells) { }
     public record Cell(String regionCode,String municipalityCode,BigDecimal minLatitude,BigDecimal maxLatitude,
                        BigDecimal minLongitude,BigDecimal maxLongitude) {

@@ -10,6 +10,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -19,7 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes={DriverController.class,DriverAdministrationController.class})
+@RestControllerAdvice(assignableTypes={DriverController.class,DriverAdministrationController.class,DriverCustomerProfileController.class,DriverLocationController.class})
 class DriverExceptionHandler {
     private static final Logger log=LoggerFactory.getLogger(DriverExceptionHandler.class);
     @ExceptionHandler(DriverException.class)
@@ -39,7 +40,7 @@ class DriverExceptionHandler {
     ResponseEntity<Error> invalid() { return response(400,"INVALID_REQUEST","Request data is invalid."); }
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<Error> contentType() { return response(415,"UNSUPPORTED_MEDIA_TYPE","Use application/json."); }
-    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ExceptionHandler({DataIntegrityViolationException.class,PessimisticLockingFailureException.class})
     ResponseEntity<Error> conflict() { return response(409,"ADMINISTRATION_CONFLICT","The requested change conflicts with existing data."); }
     private ResponseEntity<Error> response(int status, String code, String message) {
         return ResponseEntity.status(status).header("Cache-Control", "no-store").body(new Error(status, code, message));

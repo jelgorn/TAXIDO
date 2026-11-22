@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "realDriverUiAcceptArriveStartComplete": true,
+  "realMd02Gps": true,
+  "localPushContract": true,
+  "realAndroidCancelAcceptRace": true,
+  "googleInitialized": false,
+  "piiLogScan": "PASS"
+}

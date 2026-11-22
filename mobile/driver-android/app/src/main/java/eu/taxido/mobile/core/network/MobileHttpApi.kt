@@ -1,0 +1,117 @@
+package eu.taxido.mobile.core.network
+
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okhttp3.Response
+import okio.BufferedSink
+
+/** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
+class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi {
+    private val base = baseUrl.toHttpUrl().also {
+        require(requestTimeoutMillis > 0)
+        require(it.encodedPath == "/" && it.query == null && it.fragment == null && it.username.isEmpty() && it.password.isEmpty())
+        require(it.isHttps || (debug && it.scheme == "http" && it.host in setOf("10.0.2.2", "127.0.0.1", "localhost")))
+    }
+    private val client = OkHttpClient.Builder()
+        .cookieJar(CookieJar.NO_COOKIES)
+        .retryOnConnectionFailure(false)
+        .followRedirects(false).followSslRedirects(false)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
+
+    override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, 200))
+    override suspend fun refresh(token: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, 200))
+    override suspend fun me(access: String, epoch: Long) = AuthJson.identity(send("GET", "/api/v1/auth/me", null, access, epoch, 200))
+    // Always the refresh-only logout form, including when the access token has expired.
+    override suspend fun logout(refresh: String, epoch: Long) {
+        send("POST", "/api/v1/auth/logout", AuthJson.body("refreshToken" to refresh), null, epoch, 204)
+    }
+    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
+        require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
+        require(path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/") && !path.startsWith("/api/v1/web/"))
+        require(!path.contains("..") && !path.contains('%') && !path.contains('\\') && !path.contains('#') && !path.contains('?'))
+        require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
+        query?.validate(method, path)
+        return send(method, path, body, access, epoch, 200, query)
+    }
+    override fun cancelBefore(epoch: Long) {
+        (client.dispatcher.queuedCalls() + client.dispatcher.runningCalls())
+            .filter { (it.request().tag(Long::class.javaObjectType) ?: Long.MIN_VALUE) < epoch }.forEach { it.cancel() }
+    }
+
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?, query: OfferQuery? = null): String {
+        val url = base.newBuilder().encodedPath(path).apply {
+            query?.let { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
+        }.build()
+        val request = Request.Builder().url(url)
+            .tag(Long::class.javaObjectType, epoch).header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+        if (access != null) request.header("Authorization", "Bearer $access")
+        val requestBody = if (method == "GET") null else {
+            val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
+            object : RequestBody() {
+                override fun contentType() = delegate.contentType()
+                override fun contentLength() = delegate.contentLength()
+                override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
+                // retryOnConnectionFailure=false alone does not prevent 503 Retry-After: 0 follow-ups.
+                override fun isOneShot() = true
+            }
+        }
+        request.method(method, requestBody)
+        // A cancelled Call can leave its callback pending on DNS. Bound the coroutine independently.
+        // withTimeoutOrNull consumes only this deadline; parent cancellation still propagates.
+        return withTimeoutOrNull(requestTimeoutMillis) { suspendCancellableCoroutine<String> { continuation ->
+            val call = client.newCall(request.build())
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(AuthException(Failure.NETWORK))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    if (!continuation.isActive) { response.close(); return }
+                    try {
+                        val result = response.use { read(it, expected) }
+                        continuation.resume(result)
+                    } catch (error: Exception) {
+                        continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))
+                    }
+                }
+            })
+        } } ?: throw AuthException(Failure.NETWORK)
+    }
+
+    private fun read(response: Response, expected: Int?): String {
+        if (!response.isSuccessful) throw AuthException(when (response.code) {
+            400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN
+            404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
+            429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
+            in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
+        }) // Never expose untrusted server text or include auth response bodies in exceptions.
+        if (expected != null && response.code != expected) throw AuthException(Failure.PROTOCOL)
+        val source = response.body.source()
+        val limit = 64L * 1024
+        if (response.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
+        val bytes = source.readByteArray()
+        if (response.code == 204) {
+            if (bytes.isNotEmpty()) throw AuthException(Failure.PROTOCOL)
+            return ""
+        }
+        if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true) throw AuthException(Failure.PROTOCOL)
+        return bytes.toString(Charsets.UTF_8)
+    }
+}

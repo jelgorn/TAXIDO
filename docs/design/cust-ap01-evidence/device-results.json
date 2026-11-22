@@ -1,0 +1,1280 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "avd": "taxido_cust02_api37",
+  "gates": [
+    {
+      "gate": "cust-ap01-360",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust02-360",
+      "tests": 4,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust01-360",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-360",
+      "tests": 3,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust-ap01-384",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust02-384",
+      "tests": 4,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust01-384",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-384",
+      "tests": 3,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust-ap01-landscape",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust02-landscape",
+      "tests": 4,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "cust01-landscape",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "ds01-landscape",
+      "tests": 1,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "google-places-offline-adapter",
+      "tests": 1,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "i23-ui-keystore",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    },
+    {
+      "gate": "i24-route-quote",
+      "tests": 5,
+      "status": "PASS",
+      "failures": 0
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "cust-ap01-360x800-detail-dark-font100.png",
+      "sha256": "917ab5fbb3669bd6712106dbe1f2751f01606bee0b86507be5aec1870d719e3e",
+      "bytes": 73176,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-detail-dark-font200-actions.png",
+      "sha256": "5a3d5f7d0064e91f3541cd08011ec62ef992e93aa51617e6ffab2f3bca7c6182",
+      "bytes": 103448,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-detail-dark-font200.png",
+      "sha256": "5a3d5f7d0064e91f3541cd08011ec62ef992e93aa51617e6ffab2f3bca7c6182",
+      "bytes": 103448,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-detail-light-font100.png",
+      "sha256": "8c80b18e4bba955c8bb1c1a4439fffff7e26add707fa8ff5e279e3ce97ce6ce8",
+      "bytes": 71468,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-detail-light-font200-actions.png",
+      "sha256": "4a05a9e8c05317db8ffe534d85ee854b97e4b48d237b3a878a9115acb97d180e",
+      "bytes": 101929,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-detail-light-font200.png",
+      "sha256": "4a05a9e8c05317db8ffe534d85ee854b97e4b48d237b3a878a9115acb97d180e",
+      "bytes": 101929,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-edit-dark-font100.png",
+      "sha256": "c6f799ac5bb1480c4867d2e912c4f938f6da0c67340b5997e64261f189553c32",
+      "bytes": 92094,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-edit-dark-font200-actions.png",
+      "sha256": "ce6efaf75adecd92be4dbc72426abc22aab589e8607cb65f6210797a84b26e70",
+      "bytes": 95099,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-edit-dark-font200.png",
+      "sha256": "a4a0e1f11532ffa4fa23ac431d87a8c59e3fc022f7569ebd1f19b83c0d18a116",
+      "bytes": 110310,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-edit-light-font100.png",
+      "sha256": "ac3fc506e3164d58a3c4f5916d4c85cbf266ecb080d0e2bef1b214ab9009f700",
+      "bytes": 91089,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-edit-light-font200-actions.png",
+      "sha256": "979017129e3a8eb83d7c1cb868879f01ced2ef11e3b65c91c56f50496966cd0a",
+      "bytes": 94256,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-edit-light-font200.png",
+      "sha256": "5ede57269993fee8a20c349e549f5aacc695398f054872e26f19e3a2aa570eb3",
+      "bytes": 109307,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-field-validation.png",
+      "sha256": "199ce595a63f63762556f45fde924acc54feaff16546628882b4eea72c1ad444",
+      "bytes": 72748,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-dark-font100.png",
+      "sha256": "bb0812ebbde5ae43af1ed5f2fcd0ca16f39bed0c06a96125feec7f826fd5dd3f",
+      "bytes": 69142,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-dark-font200-actions.png",
+      "sha256": "d75f24816bb3fd8e20b6127c1510d97ece1b6dc7e931140176ba8dd1e9b6c951",
+      "bytes": 85148,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-dark-font200.png",
+      "sha256": "d75f24816bb3fd8e20b6127c1510d97ece1b6dc7e931140176ba8dd1e9b6c951",
+      "bytes": 85148,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-light-font100.png",
+      "sha256": "554163f57461ead96da864a4d4521e29f4acc0c17ef3835301f1590fd3200312",
+      "bytes": 67920,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-light-font200-actions.png",
+      "sha256": "c8acde7effcf53d558e531429c51f2cabe0dcca0b306479e24b61c602646c806",
+      "bytes": 84292,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-light-font200.png",
+      "sha256": "c8acde7effcf53d558e531429c51f2cabe0dcca0b306479e24b61c602646c806",
+      "bytes": 84292,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-login-loading.png",
+      "sha256": "2f31881d06e9f01bc11b583a642eabeb73ac11b9b29ebc601da89538c5a81a01",
+      "bytes": 69140,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-logout-unconfirmed-font200.png",
+      "sha256": "6d880beb755678e18316f8cc8241a09e02b3752d5fadc98b50bd255a5e30fbdc",
+      "bytes": 75576,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-long-email-server-error-font200.png",
+      "sha256": "da09697dab328015a1cdc9388f430dc1907a0f313ca2262731d4a064b1516bb2",
+      "bytes": 95370,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-long-name-save-unconfirmed-font200.png",
+      "sha256": "0311cb6928e826d4743b97862b68ef30f20613af2899b2bac3f4f5ec46479649",
+      "bytes": 85566,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-onboarding-dark-font100.png",
+      "sha256": "7bd2c7b3e50ddaf9385c54eaae5ba08cbfea45f1fdba20d928dcfede1bfab99c",
+      "bytes": 86769,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-onboarding-dark-font200-actions.png",
+      "sha256": "ff9360e38df93214bdc11db624896ee7b16bb418382e9f67afaec089cd00eeb9",
+      "bytes": 81280,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-onboarding-dark-font200.png",
+      "sha256": "72c67a586043241aee3f8fd576700ae12359aab522b8d000d6b6181e3803b177",
+      "bytes": 100307,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-onboarding-light-font100.png",
+      "sha256": "dd87ff3837bb526e5e98ad7a138d26e4179be4cbad5967639ae8d05c81a6892a",
+      "bytes": 85452,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-onboarding-light-font200-actions.png",
+      "sha256": "de825bdec57bcdab98404ee2b9d73715a2a0a6203bb4c83f191f7377e154c271",
+      "bytes": 80317,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-onboarding-light-font200.png",
+      "sha256": "a33f39d5ea497a37f0247a4dd1f22e25b6d4980a2c292f7e9948ca6479509788",
+      "bytes": 99195,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-profile-loading.png",
+      "sha256": "0db01c2e66f6bdd64d89a2872a6602ed4bc8e6c626714d8dacfc907294b752bd",
+      "bytes": 84548,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-dark-font100.png",
+      "sha256": "eaa4383d33cc5496f491be6e232f5cd00268f9e3313ab0ee237562efcfc4b7db",
+      "bytes": 69819,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-dark-font200-actions.png",
+      "sha256": "3d11459e3e556add7ea6cb77798b855789f6e64e4e0d00e875a5ef5ca386eb7f",
+      "bytes": 105940,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-dark-font200.png",
+      "sha256": "4d81d2a4ebec3839dae3c053a3652e1423947cd18a63f16953584b9bbe1a7186",
+      "bytes": 105952,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-ime-font200.png",
+      "sha256": "994a30c026f71298a4627b481e07a706d66292264c993500e7b36ccdd3fd6ef9",
+      "bytes": 100050,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-light-font100.png",
+      "sha256": "fcc66705e0863fba9451d97551222ee5b94e43c0c70f1dfeeb52c3deecb7d886",
+      "bytes": 69300,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-light-font200-actions.png",
+      "sha256": "1cd1838172274b12b8f36d07dfb6188a54ad5f87aa27b5bb3bb9117064c12a26",
+      "bytes": 105063,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-register-light-font200.png",
+      "sha256": "695314c49fd761c37541e88f24f52e5eba34c17cb4c1e8ae3f8656b6ccf870bc",
+      "bytes": 105075,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_confirm-dark-font100.png",
+      "sha256": "8d09daaaed16d12c806014041d4b8f69f5dadc95132080500fceba38edb7cc5e",
+      "bytes": 75052,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_confirm-dark-font200-actions.png",
+      "sha256": "5cecfddc608aa4b61083f7318c3269393b41db55f7b1e7f9d1cf06c75889b7bf",
+      "bytes": 96333,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_confirm-dark-font200.png",
+      "sha256": "bbecce401cb28e77a514ecd3366ab33c9223e08c858107bbf03a60464e6e6725",
+      "bytes": 102885,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_confirm-light-font100.png",
+      "sha256": "6aa8097e47f0073c85e9cea416455ae1f435de49061514e19ae2782c1eabdc9d",
+      "bytes": 74231,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_confirm-light-font200-actions.png",
+      "sha256": "b816d62ee0ee826f216b847744b3243d91fa128e83eb0a45dc2700792e5a8e16",
+      "bytes": 95688,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_confirm-light-font200.png",
+      "sha256": "19f0a1901783edaef1f5eec7d932fb18ae3a851bbc9f74746bcff27f87ca5726",
+      "bytes": 102192,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_request-dark-font100.png",
+      "sha256": "e4a490c485612d49c4a8e10cb9c0adce85efe2ee2d48b457f064a5cf63c34540",
+      "bytes": 63932,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_request-dark-font200-actions.png",
+      "sha256": "23194b2433e1e5b38a0912db0c8048ac38bd6718e59e81b83fe04e5f2aaddc60",
+      "bytes": 106791,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_request-dark-font200.png",
+      "sha256": "23194b2433e1e5b38a0912db0c8048ac38bd6718e59e81b83fe04e5f2aaddc60",
+      "bytes": 106791,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_request-light-font100.png",
+      "sha256": "99b8ac61cf6c0700b26b6045edafa3b7ee4a019b4aa35d74871920185d28fddb",
+      "bytes": 62862,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_request-light-font200-actions.png",
+      "sha256": "abc1a5e1f15e22cd931e2a609159c748de1fefa563051688b0de8c14a6086a52",
+      "bytes": 105408,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-reset_request-light-font200.png",
+      "sha256": "abc1a5e1f15e22cd931e2a609159c748de1fefa563051688b0de8c14a6086a52",
+      "bytes": 105408,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-dark-font100.png",
+      "sha256": "2fda65aef011f01805787226a75c344dd140d2d8be5f586fb78ab553be2da905",
+      "bytes": 70138,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-dark-font200-actions.png",
+      "sha256": "44ebad378f57b3c21ae49efd7e774be899481b5178091770e8d70799362488a5",
+      "bytes": 106333,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-dark-font200.png",
+      "sha256": "3ff60950b453acdabcdb24c4eed73d46722817171177acba1e38be9516aa17d7",
+      "bytes": 106224,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-light-font100.png",
+      "sha256": "9eb527a752c718725f56130d5eb93ea5e79eb0e2c719c8188765d63e94a8ecd1",
+      "bytes": 69453,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-light-font200-actions.png",
+      "sha256": "2675c7c7a69310edbfcbf66a332698b1884c7d255307fba97870d494e2089287",
+      "bytes": 105717,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-light-font200.png",
+      "sha256": "c62340c3df7c7544c2c6416db7ef4875fb4bb41e3d8ce4b1e7340db447520b50",
+      "bytes": 105582,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-360x800-verify-rate-limit.png",
+      "sha256": "bc7c7c484cb410341f59e18e75c06fbc5bc4a0947fb6d004aa6d46ca056fa993",
+      "bytes": 87606,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-detail-dark-font100.png",
+      "sha256": "38b8bf5d48754a006e0027e23873d29987e7028c0d9e98bd719adfcc42cf278c",
+      "bytes": 73948,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-detail-dark-font200-actions.png",
+      "sha256": "b8bd42c45db95492093c8aa02c653f43d3e9fb26650aedc5030ecaae9e60b329",
+      "bytes": 104413,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-detail-dark-font200.png",
+      "sha256": "b8bd42c45db95492093c8aa02c653f43d3e9fb26650aedc5030ecaae9e60b329",
+      "bytes": 104413,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-detail-light-font100.png",
+      "sha256": "1209a733d4f53342651b1c62f8b4109524355510eddbcfe3563ea6f6a8e68ef6",
+      "bytes": 72210,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-detail-light-font200-actions.png",
+      "sha256": "2f3d2be509f7a907206626f0737e97b79eb94963fa260f68af2f43173c9e6f9c",
+      "bytes": 102878,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-detail-light-font200.png",
+      "sha256": "2f3d2be509f7a907206626f0737e97b79eb94963fa260f68af2f43173c9e6f9c",
+      "bytes": 102878,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-edit-dark-font100.png",
+      "sha256": "2e40aa513c4a37fd30d5ffce5cd395a4309cafc4039313c1c1489e2162daa264",
+      "bytes": 92903,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-edit-dark-font200-actions.png",
+      "sha256": "dce151e48318890e7eef3fa167cd2aa0b6e47b912a9f25012b91eb883bc920b3",
+      "bytes": 95190,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-edit-dark-font200.png",
+      "sha256": "c1f5ea641af7093459965cd99a8b12d12201c0658ebfdadeee53b91a2465506e",
+      "bytes": 110635,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-edit-light-font100.png",
+      "sha256": "5325944aae5f60f01748c111250af6e395800462f41ada247de50acba8888060",
+      "bytes": 91818,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-edit-light-font200-actions.png",
+      "sha256": "49fb53979cad6b1cdac3eb562d7d8550197741b448782e25431465e00d812c25",
+      "bytes": 94350,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-edit-light-font200.png",
+      "sha256": "9bea51e64322e710ee5ab02cb03ebe2cac897a1de7a3045599a4caed2560796f",
+      "bytes": 109563,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-field-validation.png",
+      "sha256": "0dcf08248c0ee7fe3cc6efc400b179cde5c376a4f25774fdd7a1ed379f1a611e",
+      "bytes": 73565,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-dark-font100.png",
+      "sha256": "214489dbbe1ac6897dd82a6b327794315ffbbd105dac7bcae6eaf00019693a43",
+      "bytes": 69688,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-dark-font200-actions.png",
+      "sha256": "3986ba82b2d8eb0c88bf05d7e2bae0c21bd87f4721b056c3be1c0a53148f8c0e",
+      "bytes": 86397,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-dark-font200.png",
+      "sha256": "3986ba82b2d8eb0c88bf05d7e2bae0c21bd87f4721b056c3be1c0a53148f8c0e",
+      "bytes": 86397,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-light-font100.png",
+      "sha256": "00188d556ff610b8fba2dad522fa039705f7431df9dad3dc4a495187e9c9dd9a",
+      "bytes": 68621,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-light-font200-actions.png",
+      "sha256": "d58ba0d6f7abfe187f9a2ab3217bff2f37354e8b372fde386d7243756207318c",
+      "bytes": 85505,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-light-font200.png",
+      "sha256": "d58ba0d6f7abfe187f9a2ab3217bff2f37354e8b372fde386d7243756207318c",
+      "bytes": 85505,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-login-loading.png",
+      "sha256": "7de613bd5c752a83b781326e7fbf137bce68249d7a0569ad4ba0f9ff38be2d25",
+      "bytes": 69867,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-logout-unconfirmed-font200.png",
+      "sha256": "749250df56d673f86ad2bd4e42177d9f71fc13f6779d37973df8bb4f0b2591c6",
+      "bytes": 72664,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-long-email-server-error-font200.png",
+      "sha256": "31168e29eaeadee6bd5191e941825d3bd02c714b7445767d4c5c247e0d38d93f",
+      "bytes": 99248,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-long-name-save-unconfirmed-font200.png",
+      "sha256": "a776d69d50446c04548e9480383884df2759ee21fce8ccce89d84d81ce91afaa",
+      "bytes": 86034,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-onboarding-dark-font100.png",
+      "sha256": "602fcd5684b2324ced6ebff1a44fecb24ae217f0a306e689a440dc1c900a7064",
+      "bytes": 87629,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-onboarding-dark-font200-actions.png",
+      "sha256": "6e5dc04e2e0ad5f2d7506031fa9134fa1b29e3ec3060c1124adec45ef39556ac",
+      "bytes": 81351,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-onboarding-dark-font200.png",
+      "sha256": "a29828b1bc7b7d325bdbe56c32876dcc12299a4e5dcc2f80cd7b0cc74d5d668e",
+      "bytes": 100490,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-onboarding-light-font100.png",
+      "sha256": "fc08b15e85a6a988c0c7e4c648e518113d1c743a5f6d4767db607874175739c7",
+      "bytes": 86275,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-onboarding-light-font200-actions.png",
+      "sha256": "7b85c87fc5edb0067301a12a85be9897213c29267561d7b1df24e9f74a5c8777",
+      "bytes": 80375,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-onboarding-light-font200.png",
+      "sha256": "9c1648ad1ccc871f9bb5f71a3fabf97f0780000d718a4d263ed8354cbed55cc6",
+      "bytes": 99339,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-profile-loading.png",
+      "sha256": "5911406661faf9d95b1fb23ec4d4d82ad5b0834c72c066401d78e2770897c230",
+      "bytes": 85367,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-dark-font100.png",
+      "sha256": "0fecb6eb1f1eb570f60174e6b07f1568a0900c59ed80fb449da8b45e3bb4dc57",
+      "bytes": 70474,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-dark-font200-actions.png",
+      "sha256": "6c45c0abbb11d4a961a85879f1c12d637dbb6b083c2150d472c067e931cfb48e",
+      "bytes": 105691,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-dark-font200.png",
+      "sha256": "e92b4a7d19820b622f68d87dba302e18571ee9049a232838e23657ccf1018275",
+      "bytes": 105907,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-ime-font200.png",
+      "sha256": "bf6f1491a106b579b95a4a769efe80ef4fc86e317dbbcac590b2c1fbf01810f2",
+      "bytes": 98577,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-light-font100.png",
+      "sha256": "defb54612833019cc119557a1eeb2ae509bc78f324492406e264c434faea4856",
+      "bytes": 69916,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-light-font200-actions.png",
+      "sha256": "85a67a6d9367ec8330d6a975c0db5c433a25960190164e4e8240187da68b92e0",
+      "bytes": 104922,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-register-light-font200.png",
+      "sha256": "796de75dc74609c73e5b58b6fb1cc4d8bbc9f415e503d86e62306a1dbaf530db",
+      "bytes": 105036,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_confirm-dark-font100.png",
+      "sha256": "ddb6390ea24e56ddd99fcaa44cb6e9daad9ad976fa9712398337f251363d1387",
+      "bytes": 75903,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_confirm-dark-font200-actions.png",
+      "sha256": "a3ac8bc48bbb9864b400c2aabc3bc2f154f5a35f1f7dc730076a29d5100c93df",
+      "bytes": 113304,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_confirm-dark-font200.png",
+      "sha256": "c7e979551428b6fa789fb762005e5f3eb8d8842313debadb22f65be3a8512a98",
+      "bytes": 112570,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_confirm-light-font100.png",
+      "sha256": "339d1731c8a4d116a8bd57447c99835c2ac3440e167f98b7e4f53859e82c40bf",
+      "bytes": 75081,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_confirm-light-font200-actions.png",
+      "sha256": "7ffd944a9546fea54b411b4bd3d6c14164a4cb90f49ba6013fd025b45b0b899a",
+      "bytes": 112821,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_confirm-light-font200.png",
+      "sha256": "743564d4967ee5fa10223aa8e76dcad302e4950244e7d99823e09d1d171a17d9",
+      "bytes": 111884,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_request-dark-font100.png",
+      "sha256": "87c7f00814dfc6e5cba644ce08743979d70b4646a9e64fe0e27a9e15ad9e8d89",
+      "bytes": 64631,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_request-dark-font200-actions.png",
+      "sha256": "32fc19b986cecdc115d71a6f95df23544e25d7159f2e71a31594919d7dc2dae7",
+      "bytes": 108124,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_request-dark-font200.png",
+      "sha256": "32fc19b986cecdc115d71a6f95df23544e25d7159f2e71a31594919d7dc2dae7",
+      "bytes": 108124,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_request-light-font100.png",
+      "sha256": "381b6e67865941434a04c0525a75116fc5c3a43873eeea2c50c875fdf2885a23",
+      "bytes": 63432,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_request-light-font200-actions.png",
+      "sha256": "e4371f1dd07271c539f527c2d888d24b8cb1d8d38a5aeb93d65fa8c62d443cbb",
+      "bytes": 106677,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-reset_request-light-font200.png",
+      "sha256": "e4371f1dd07271c539f527c2d888d24b8cb1d8d38a5aeb93d65fa8c62d443cbb",
+      "bytes": 106677,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-dark-font100.png",
+      "sha256": "54f29bee4a9ee1e297e8a638dc88ee187d09cb20e6c8fbf2fa1c04229512b378",
+      "bytes": 69843,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-dark-font200-actions.png",
+      "sha256": "0d2001b0f1b6e8b4bba21db9c0047cb2b82d02d750f0bdb8bd6d061615609e91",
+      "bytes": 106797,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-dark-font200.png",
+      "sha256": "20d2ae014becde04124cc52fa33638ef239c8586b633b90f84410dc089e06b71",
+      "bytes": 111927,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-light-font100.png",
+      "sha256": "dd0ca991dd0f9033e8a693bfb266aea5e84755446349dd162097ce1e3aea6d81",
+      "bytes": 68911,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-light-font200-actions.png",
+      "sha256": "f3e467918cee301d0735d2442682a55bc263771230dceb3235e2d570c64c6e01",
+      "bytes": 106061,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-light-font200.png",
+      "sha256": "2cd4b46d46d96029e1ffb3b735ed09286dded54cb58a4c009be8a2f27d0f9567",
+      "bytes": 111121,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-384x800-verify-rate-limit.png",
+      "sha256": "6b4eda4ce8d50cff225e94638f59750b508237c970607302fb049ff38ca6a9be",
+      "bytes": 84891,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-detail-dark-font100.png",
+      "sha256": "a924dcb1b9afb5df7a8a411ac8de043efb9969a5a99e8cddd6e891b813ff2957",
+      "bytes": 48407,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-detail-dark-font200-actions.png",
+      "sha256": "2c7453d871704bbd34f9cb45f21df49e4bdfabb3413b425beac1b45285e48e27",
+      "bytes": 54059,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-detail-dark-font200.png",
+      "sha256": "75bbeea95d71f81d6ca06c7f01909b8e01122a6ed9237f336676b13706cf7ef7",
+      "bytes": 56651,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-detail-light-font100.png",
+      "sha256": "8c194ff44ff43785433e6be6015d16dcd8e55ec2c2b25a68918806f0484b2832",
+      "bytes": 47521,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-detail-light-font200-actions.png",
+      "sha256": "8f1b2946e6f8c7180001c3ee354af293729a544a448259dcee58314cb21fced0",
+      "bytes": 53417,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-detail-light-font200.png",
+      "sha256": "3eff1dca4ccdb41d01baf0f1f7332ff162276d76b1002c22d86e833197c46f3d",
+      "bytes": 55640,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-edit-dark-font100.png",
+      "sha256": "b0e1fad4f9053b03f77136bcaef961560e7810598da4fa28cadce45341ae4b4c",
+      "bytes": 47157,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-edit-dark-font200-actions.png",
+      "sha256": "27b105014ac28bd0f23ad87d0c9520086b6c676863225cc92b0e75b48fa48ab9",
+      "bytes": 51666,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-edit-dark-font200.png",
+      "sha256": "a7687aec8d70c5930e029bfc953498d87f321ed884aafbc49ee109199d56284c",
+      "bytes": 65655,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-edit-light-font100.png",
+      "sha256": "0fa38635fff613ca28c9d339ca6e55806e7d1aadc2812641b982677a97fe9f8d",
+      "bytes": 46618,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-edit-light-font200-actions.png",
+      "sha256": "3e0ce6231e533f7a149a07742fa52d3052fbb40808baf38ecf17e9d2976974ee",
+      "bytes": 51236,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-edit-light-font200.png",
+      "sha256": "d96c799655f6ab868bf428df34f78de294114f520761bda0a2360553bdfdfde1",
+      "bytes": 64759,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-field-validation.png",
+      "sha256": "77fbf530fb284866e74d91c1acf6d7ec6c03b54a786c6d4de063fd91e1128bb7",
+      "bytes": 39522,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-dark-font100.png",
+      "sha256": "5a82d4edb1d4c4a0265fc0e77d00cb6d3fe96705a9a3719a7804628224dcc628",
+      "bytes": 43124,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-dark-font200-actions.png",
+      "sha256": "8ff63ca7ce9246ff0ba423a7a0b2d1d4ce3c83307ec1109bfe406e4519b59edd",
+      "bytes": 42753,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-dark-font200.png",
+      "sha256": "a0752e0589b292ef257e5db5e2972c4e7d91f13cc07b5edba3067e78d27b1bf0",
+      "bytes": 54416,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-light-font100.png",
+      "sha256": "e41727c6429eb69ce5ba70f493d5b1fc77cd3adee5af4b9edda814e41e2dc102",
+      "bytes": 42754,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-light-font200-actions.png",
+      "sha256": "7378032b1032fce44bbbf78d66b61b7858df9617bd16776e537585ac311b6ca5",
+      "bytes": 42570,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-light-font200.png",
+      "sha256": "450dbf9faf72284c7c764a69af505be3bfaeb7e2d62d24d4e0bd87f04473e57b",
+      "bytes": 54199,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-login-loading.png",
+      "sha256": "18d9df8c0a9ddd4a7f522a2733058d4fcd02538989ac0f23f69f97b8aa301176",
+      "bytes": 37218,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-logout-unconfirmed-font200.png",
+      "sha256": "7830ffa9be19661b6b22c09ef04d594fae406e033bffbc1f4952db29a7711fa6",
+      "bytes": 52134,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-long-email-server-error-font200.png",
+      "sha256": "8d5188dc809db3ca6a75c9372bb93b853a3386f4dbcdb8e77f8be7f3e872d93c",
+      "bytes": 54173,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-long-name-save-unconfirmed-font200.png",
+      "sha256": "491c33a09bcdf19f9e524c163d76fb69322423fa9f7c84ec10f4ee87073131d3",
+      "bytes": 59392,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-onboarding-dark-font100.png",
+      "sha256": "033d24757e9ee68a8f3328ce851789e3e6a01151532dedfd85696773d28e8c7f",
+      "bytes": 44222,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-onboarding-dark-font200-actions.png",
+      "sha256": "27b105014ac28bd0f23ad87d0c9520086b6c676863225cc92b0e75b48fa48ab9",
+      "bytes": 51666,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-onboarding-dark-font200.png",
+      "sha256": "cbb29262d726dff9cdb40a850476bf76231394309f49229beb64b37909f3528d",
+      "bytes": 65996,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-onboarding-light-font100.png",
+      "sha256": "964729711906e6bdbb326a2eaea8702131f05f737ff82db3a57a86c9183ba007",
+      "bytes": 43391,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-onboarding-light-font200-actions.png",
+      "sha256": "3e0ce6231e533f7a149a07742fa52d3052fbb40808baf38ecf17e9d2976974ee",
+      "bytes": 51236,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-onboarding-light-font200.png",
+      "sha256": "aebede5046d3da9ea858709435bb290425b18b853c6be91b01b07a63074b1877",
+      "bytes": 65081,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-profile-loading.png",
+      "sha256": "a5f18c534fe7c0870ab675b4d5019bcc0d7698af0a60a38bb5965d4819078aa4",
+      "bytes": 58989,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-dark-font100.png",
+      "sha256": "467734706845a3ed4692d31a5c782622f9f60cc85800165f666fd4aa2bd36437",
+      "bytes": 50386,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-dark-font200-actions.png",
+      "sha256": "73d934dbf0b8296cf9a64d10d5a427974feef1a673aa71232a80b870eb5592ac",
+      "bytes": 47719,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-dark-font200.png",
+      "sha256": "048428df3a7c9e7b5f47a50624f0b1a39fdcb61349ca5c4603090bc45c55549d",
+      "bytes": 61469,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-ime-font200.png",
+      "sha256": "95a87a47fd53f228c7c0450dceb11847ffc45e1893ed99fb544282cf1cc6471e",
+      "bytes": 65538,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-light-font100.png",
+      "sha256": "c2ad1be9a034904a5e9eee556dec2f36469520ba68c1dd00d20cffa725837e40",
+      "bytes": 49920,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-light-font200-actions.png",
+      "sha256": "8aab3cff14082396e2928996bc4221e5e25c25ef809b92d45adf57a2c406e2ad",
+      "bytes": 47520,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-register-light-font200.png",
+      "sha256": "9f961f8ce2abd04e8260790ceeb4d869fd82de2bcaf0e3964ab6d919a66c2062",
+      "bytes": 60899,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_confirm-dark-font100.png",
+      "sha256": "938b700c31b5e94d0c251bccaf90abaafc6096a0a6019489c18b4c0ab7996e4d",
+      "bytes": 54448,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_confirm-dark-font200-actions.png",
+      "sha256": "bd5748b47887817fc1121b7a79d18fde680d5b5e310fcf18f48f56edcb909d4a",
+      "bytes": 46993,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_confirm-dark-font200.png",
+      "sha256": "d86020b68193ebb8398dacf2474cb74516037ad304db1baee036865c81828569",
+      "bytes": 58774,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_confirm-light-font100.png",
+      "sha256": "bcb469c327b215088c664fb8e47aac402cea94d8fd7648c2cffd816cfa7406d0",
+      "bytes": 54021,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_confirm-light-font200-actions.png",
+      "sha256": "4a577ffc1052ab12a8fadd61e07fb3a45b5c03cf607e8c0f6a665470eadfc29c",
+      "bytes": 46950,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_confirm-light-font200.png",
+      "sha256": "f08c9824c2ea4445d51fe2a2bfe787c4fdd9f248249c72533dc696cc63224409",
+      "bytes": 58322,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_request-dark-font100.png",
+      "sha256": "ea2689e8a2058f8977c73e457c3aa9d583d3dba7f692cac2206a69df62cf934b",
+      "bytes": 49536,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_request-dark-font200-actions.png",
+      "sha256": "ca45d441a805970c25e00e8a29316a61776f853f7cdbd3ce0005c584c1116d37",
+      "bytes": 70193,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_request-dark-font200.png",
+      "sha256": "92a44bf5a368632b2c56886fa1e68b6adabf75242d8f58c37d732316d8768871",
+      "bytes": 65966,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_request-light-font100.png",
+      "sha256": "9c1a7986ab202b1c7650df02c6cd08428302a30d073cf4fe2390d98debdf2341",
+      "bytes": 48709,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_request-light-font200-actions.png",
+      "sha256": "045d5800f8d6337557bb64e08340b7781b0f5090d6446ddab8067b9ac142b7a7",
+      "bytes": 69894,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-reset_request-light-font200.png",
+      "sha256": "f9d03c8d9ddf26b9a03dbd16fc6b151da700dde03e6eb3f1243422d01640a432",
+      "bytes": 65542,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-dark-font100.png",
+      "sha256": "210355f715e36e913f2da2da6e50bae9a7791546f3090f45ccf08af166e714ba",
+      "bytes": 54081,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-dark-font200-actions.png",
+      "sha256": "d68b0da3db639ed2681795f065e4638963904703e2984e392015758d24456746",
+      "bytes": 60390,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-dark-font200.png",
+      "sha256": "33cef05e5e8267d0ba5bf6d6b22a3926731dab47c0634fd3a9ce10b624ba897f",
+      "bytes": 59104,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-light-font100.png",
+      "sha256": "67718b4fecb5ec25fc58acad407877a644a0ac537beebb4f5667dadf75856649",
+      "bytes": 53351,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-light-font200-actions.png",
+      "sha256": "fe95eabba2f30db5477474add7540423e244d5377e0c2910a2b251db964d504c",
+      "bytes": 60219,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-light-font200.png",
+      "sha256": "d62964fa63f97dd41239b09f7c1911fc0d34a4704eb5700ffae35b4d67b1048d",
+      "bytes": 58599,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    },
+    {
+      "file": "cust-ap01-800x384-verify-rate-limit.png",
+      "sha256": "f1f53e560afefe8bd9c6ed7f8e1962c7935ee81d1a618162f0d523aa48f7fa73",
+      "bytes": 56463,
+      "visualApproval": "PENDING",
+      "liveGoogle": "BLOCKED"
+    }
+  ],
+  "limits": [
+    "Synthetic account/profile data in isolated test host only",
+    "No physical TalkBack/OEM or live Google approval",
+    "Production FLAG_SECURE unchanged"
+  ]
+}

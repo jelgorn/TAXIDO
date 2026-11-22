@@ -59,7 +59,7 @@ class RefreshSessionIntegrationTest {
     private static final String MIGRATION_PASSWORD = UUID.randomUUID().toString();
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgisTestContainer()
             .withDatabaseName("taxido_refresh_test").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)
@@ -79,7 +79,7 @@ class RefreshSessionIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("2").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(39);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }
@@ -459,7 +459,7 @@ class RefreshSessionIntegrationTest {
         var first = mobileLogin(EMAIL);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("20");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         for (String sql : new String[] {
                 "CREATE TABLE taxido.bad_refresh(id integer)",
                 "ALTER TABLE taxido.identity_refresh_family ADD bad integer",

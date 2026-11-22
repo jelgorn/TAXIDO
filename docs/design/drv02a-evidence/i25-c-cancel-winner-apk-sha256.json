@@ -1,0 +1,6 @@
+{
+  "customer-android/debug/app-debug.apk": "bcbab4d969fc87720816af6d7811c0da1ec728ddcb14a91efd7def35d42dfd8c",
+  "customer-android/androidTest/debug/app-debug-androidTest.apk": "6fe80c590d26d5fdc85c98e2634fe99e606b116fffdc1d21ccd6803e6da9268f",
+  "driver-android/debug/app-debug.apk": "ce106a17a2097ef0a0c265b464423249797ea5fe8aa77c966b3a454311baba9e",
+  "driver-android/androidTest/debug/app-debug-androidTest.apk": "b8307e767acf95b5bca524dd65195ac0b9a6e33b730370ecc30545cc5e2454bd"
+}

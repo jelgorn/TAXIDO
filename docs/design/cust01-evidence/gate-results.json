@@ -1,0 +1,131 @@
+{
+  "wrapper": "PASS",
+  "wrapperSha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+  "jvm": {
+    "tests": 88,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baseline": "cc3b414fca3ae23ff75e60953109b44422ca8b2f",
+  "build": {
+    "assembleDebug": "PASS",
+    "assembleRelease": "PASS (unsigned)",
+    "lint": {
+      "errors": 0,
+      "warnings": 3,
+      "status": "PASS"
+    },
+    "assembleDebugAndroidTest": "PASS"
+  },
+  "ds01Mapping": "PASS",
+  "i23RealE2e": "PASS",
+  "i24RealE2e": "PASS",
+  "bookingPosts": 0,
+  "fullBackendRegression": "NOT RUN (no source impact)",
+  "webRegression": "NOT RUN (no source impact)",
+  "driverRegression": "NOT RUN; production unchanged; UID/private store isolation PASS",
+  "liveGoogle": "BLOCKED",
+  "D2B/D2-LIVE": "BLOCKED",
+  "I25": "TODO",
+  "KMP/iOS": "ON HOLD",
+  "visualReferenceMatch": "PENDING",
+  "physicalTalkBack": "NEOVERENE",
+  "apk": [
+    {
+      "file": "mobile/customer-android/app/build/outputs/apk/debug/app-debug.apk",
+      "sha256": "ef6c52998eccfe1a1b4d6705bff5543e73c253b49436f2627254d39e67cf9b12",
+      "bytes": 21628790
+    },
+    {
+      "file": "mobile/customer-android/app/build/outputs/apk/release/app-release-unsigned.apk",
+      "sha256": "8a16be3e0dd7b8cbe741d8fc75965f862412d86ce573cd768982113f5a06dcd8",
+      "bytes": 16651886
+    },
+    {
+      "file": "mobile/customer-android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+      "sha256": "e223db3128960784e7ab23beb55a084357f94fbd48ad1daf6cbf64f22a0e8d71",
+      "bytes": 1206766
+    }
+  ],
+  "jvmSuites": [
+    {
+      "name": "eu.taxido.customer.AccountHttpTest",
+      "tests": 6,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.AuthRepositoryTest",
+      "tests": 21,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.CustomerNavigationTest",
+      "tests": 8,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.CustomerRoleTest",
+      "tests": 2,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.EncryptedSessionStoreTest",
+      "tests": 5,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.MobileHttpApiTest",
+      "tests": 10,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.PlacesAndLocationTest",
+      "tests": 7,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.ProfileRepositoryTest",
+      "tests": 6,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.QuoteTest",
+      "tests": 9,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.RouteDraftTest",
+      "tests": 5,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.RouteViewModelTest",
+      "tests": 8,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "name": "eu.taxido.customer.TaxidoContrastTest",
+      "tests": 1,
+      "failures": 0,
+      "skipped": 0
+    }
+  ],
+  "status": "TECHNICAL_PASS",
+  "androidUiExecutions": 32,
+  "realE2ePhases": 4,
+  "screenshotCount": 69,
+  "flagSecure": "UNCHANGED",
+  "sensitivePersistence": "UNCHANGED; navigation and camera memory only"
+}

@@ -1,0 +1,14 @@
+{
+  "scenario": "Real Spring/PostgreSQL, two separate browser contexts; synthetic identities/tariff, local Google Routes HTTP stub",
+  "createdOnDeviceA": 2,
+  "deviceALogout": true,
+  "deviceBInitiallyEmptyStorage": true,
+  "discoveredActiveOnDeviceB": 2,
+  "activeAfterCancel": 1,
+  "historyAfterCancel": 1,
+  "listMutations": 0,
+  "detailFetchedOnlyAfterClick": true,
+  "deviceBStorageAfterFlow": 0,
+  "externalRequests": 0,
+  "forbiddenRequests": 0
+}

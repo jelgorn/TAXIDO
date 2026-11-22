@@ -1,0 +1,14 @@
+{
+  "realSpring": true,
+  "serverPricing": true,
+  "quoteLossNoRetry": true,
+  "accountSwitch": true,
+  "invalidRoute": true,
+  "rotation": true,
+  "processIdBefore": 8307,
+  "processIdAfter": 8413,
+  "processDeath": true,
+  "bookingPosts": 0,
+  "quotePosts": 6,
+  "status": "PASS"
+}

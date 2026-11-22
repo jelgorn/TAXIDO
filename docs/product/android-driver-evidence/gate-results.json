@@ -1,0 +1,127 @@
+{
+  "stage": "I21",
+  "date": "2026-10-27",
+  "baseCommit": "c102ab8c2a35ce86f43ae2abc4a6229747f73dfd",
+  "branch": "dev",
+  "wrapper": {
+    "wrapperSha256": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+    "distributionSha256": "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14",
+    "wrapperJar": "PASS",
+    "distribution": "PASS"
+  },
+  "android": {
+    "assembleDebug": "PASS",
+    "assembleRelease": "PASS",
+    "releaseSigning": "UNSIGNED",
+    "unitTests": {
+      "tests": 67,
+      "failures": 0,
+      "skipped": 0,
+      "errors": 0,
+      "status": "PASS"
+    },
+    "lint": {
+      "warnings": 2,
+      "errors": 0,
+      "status": "PASS"
+    },
+    "instrumentation": {
+      "api": 37,
+      "avd": "ScandiTrack_API_37",
+      "skipped": 0,
+      "failures": 0,
+      "tests": 14,
+      "errors": 0,
+      "status": "PASS"
+    },
+    "hostProcessDeath": {
+      "pendingProcessDeath": "PASS",
+      "bootstrapMutationReplay": false
+    },
+    "logScan": {
+      "secretFreeLogcat": "PASS",
+      "gpsFreeLogcat": "PASS",
+      "instrumentationLogs": 14
+    },
+    "releaseFixtureExclusion": "PASS",
+    "releaseManifest": "PASS"
+  },
+  "realAndroidSpring": {
+    "backgroundLocationStopped": "PASS",
+    "offlineLocationStopped": "PASS",
+    "serverFreshnessFailClosedWhileOnline": "PASS",
+    "androidDeclineThenSchedulerNextDriver": "PASS",
+    "androidSchedulerSystemOfferAccepted": "PASS",
+    "responseWindowSeconds": 20,
+    "responseLossAfterCommit": "PASS",
+    "androidLocationHttpAndSql": "PASS",
+    "acceptedWithinResponseWindow": true
+  },
+  "postCommitTransport": {
+    "dropped": 2,
+    "commands": [
+      "decline:200",
+      "accept:200"
+    ],
+    "blocked": false
+  },
+  "backend": {
+    "focusedMobileHttp": {
+      "tests": 1,
+      "failures": 0,
+      "skipped": 0,
+      "errors": 0,
+      "status": "PASS"
+    },
+    "fullVerify": {
+      "status": "PASS",
+      "command": "sh mvnw -B -ntp verify",
+      "tests": 1895,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "postgres": "17.11",
+    "flyway": "V1-V25",
+    "runtimeUser": "taxido_app",
+    "mailpit": "1.32.0",
+    "pricingAndMatrix": "ISOLATED_STUB_ONLY",
+    "schedulerCreatesSystemOffer": true,
+    "adminOfferCreated": false,
+    "directEvaluateCalled": false
+  },
+  "web": {
+    "unit": {
+      "tests": 560,
+      "status": "PASS"
+    },
+    "build": "PASS",
+    "typecheck": "PASS",
+    "npm": "10.9.0",
+    "browser": {
+      "tests": 314,
+      "status": "PASS"
+    },
+    "node": "24.22.1",
+    "lint": "PASS"
+  },
+  "physical": {
+    "gps": "NEOVERENÉ",
+    "strongBox": "NEOVERENÉ",
+    "talkBackAndOemPower": "NEOVERENÉ",
+    "productionHttpsAndGoogle": "NEOVERENÉ",
+    "hardwareBackedKeystore": "NEOVERENÉ"
+  },
+  "scope": {
+    "newMigrations": 0,
+    "backgroundLocation": false,
+    "i22Lifecycle": false,
+    "foregroundService": false,
+    "pullRequest": false,
+    "newProductionBackendEndpoints": 0,
+    "githubActions": false,
+    "worktree": false,
+    "newBranch": false,
+    "fcm": false
+  }
+}

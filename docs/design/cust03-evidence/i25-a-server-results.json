@@ -1,0 +1,9 @@
+{
+  "committedResponseLossOneBookingOneReceipt": true,
+  "explicitReplaySameKeyOneBookingOneReceipt": true,
+  "runtimeTaxidoApp": true,
+  "flywayV1ThroughV26": true,
+  "liveProviderCalls": 0,
+  "bookingPosts": 2,
+  "readRequests": 6
+}

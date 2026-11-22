@@ -1,0 +1,12 @@
+{
+  "driver": "PASS",
+  "customerDebugAndTest": "PASS",
+  "lintErrors": 0,
+  "lintWarnings": 3,
+  "release": "UNSIGNED",
+  "pathAlias": "R:",
+  "gradleUserHome": "C:/Android/Gradle/user-home",
+  "jdkUnixDomainTmpdir": "C:/Android",
+  "sdk": 37,
+  "liveProviderKeysConfigured": false
+}

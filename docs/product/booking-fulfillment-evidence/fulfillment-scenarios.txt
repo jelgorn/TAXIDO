@@ -1,0 +1,34 @@
+32 fulfillment scenarios: 0 failures/errors/skipped
+
+terminalStatesCannotExposeFulfillment(String)[1] — PASS
+terminalStatesCannotExposeFulfillment(String)[2] — PASS
+terminalStatesCannotExposeFulfillment(String)[3] — PASS
+terminalStatesCannotExposeFulfillment(String)[4] — PASS
+applicationBoundaryRequiresLiveRoleEvenWithoutHttpMatchers — PASS
+immutableBookingContactSurvivesCustomerProfileEdits — PASS
+suspendedDriverLosesContactButRideAndOwnerAssignmentRemain — PASS
+customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet — PASS
+repeatedAcceptDoesNotChangeFulfillmentOrCreateNewReservation — PASS
+bothReadsUseActiveAcceptedContext(String)[1] — PASS
+bothReadsUseActiveAcceptedContext(String)[2] — PASS
+bothReadsUseActiveAcceptedContext(String)[3] — PASS
+unavailableOwningStoreReturnsSafe503(String)[1] — PASS
+unavailableOwningStoreReturnsSafe503(String)[2] — PASS
+unavailableOwningStoreReturnsSafe503(String)[3] — PASS
+liveIdentityRevocationDeniesReadsWithoutReleasingCapacity(String)[1] — PASS
+liveIdentityRevocationDeniesReadsWithoutReleasingCapacity(String)[2] — PASS
+liveIdentityRevocationDeniesReadsWithoutReleasingCapacity(String)[3] — PASS
+liveIdentityRevocationDeniesReadsWithoutReleasingCapacity(String)[4] — PASS
+liveIdentityRevocationDeniesReadsWithoutReleasingCapacity(String)[5] — PASS
+liveIdentityRevocationDeniesReadsWithoutReleasingCapacity(String)[6] — PASS
+httpOnlyFulfillmentLifecycleAndPrivacy — PASS
+finishingAAndAcceptingBNeverLeaksAContactIntoB — PASS
+fleetColleagueAndLosingOfferNeverGrantCustomerContact — PASS
+offlineAndAdministrativeReassignmentKeepOriginalAcceptedVehicle — PASS
+foreignAndUnknownBookingAreIndistinguishableAndRolesExplicit — PASS
+contactReadCannotMixReleasedReservationWithDifferentBookingSnapshot(String)[1] — PASS
+contactReadCannotMixReleasedReservationWithDifferentBookingSnapshot(String)[2] — PASS
+missingAcceptanceOrAssignmentConfirmationFailsClosed — PASS
+concurrentWritesAndCustomerReadUseOneConsistentSnapshot(String)[1] — PASS
+concurrentWritesAndCustomerReadUseOneConsistentSnapshot(String)[2] — PASS
+concurrentWritesAndCustomerReadUseOneConsistentSnapshot(String)[3] — PASS

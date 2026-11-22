@@ -1,0 +1,43 @@
+{
+  "infrastructure": {
+    "postgres": 17,
+    "flyway": "V1–V23",
+    "runtime": "taxido_app (verified active datasource connections)",
+    "customerDenied": 403,
+    "driverDenied": 403,
+    "csrfDenied": 403,
+    "routing": "explicit isolated local Google Routes HTTP stub",
+    "origin": "http://127.0.0.1:4186"
+  },
+  "A": {
+    "create": 201,
+    "replay": 200,
+    "sameOfferId": true,
+    "counts": "1|1|0|SEARCHING",
+    "cookieSession": true,
+    "csrf": true
+  },
+  "B": {
+    "lostAfterCommit": true,
+    "retry": 200,
+    "sameOfferId": true,
+    "counts": "1|1|0|SEARCHING"
+  },
+  "C": {
+    "abort": 200,
+    "replay": 200,
+    "sameDecision": true,
+    "counts": "1|1|0|ABORTED",
+    "transitions": 1
+  },
+  "CResponseLoss": {
+    "lostAfterCommit": true,
+    "recoveryGet": 404,
+    "stableKey": true,
+    "identicalPayload": true,
+    "sameDecision": true,
+    "replay": 200,
+    "counts": "1|1|0|ABORTED",
+    "transitions": 1
+  }
+}

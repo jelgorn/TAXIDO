@@ -1,0 +1,23 @@
+[Unit]
+Description=TAXIDO isolated staging backend
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=taxido-staging
+Group=taxido-staging
+WorkingDirectory=/srv/taxido-staging
+EnvironmentFile=/etc/taxido-staging/backend.env
+ExecStartPre=/usr/bin/python3 /srv/taxido-staging/ops/preflight.py --env-file /etc/taxido-staging/backend.env --jar /srv/taxido-staging/backend.jar
+ExecStart=/usr/bin/java -Xmx512m -jar /srv/taxido-staging/backend.jar
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

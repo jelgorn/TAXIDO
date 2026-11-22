@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
 
 import eu.taxido.backend.identity.infrastructure.IdentityEmailDispatcher;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
+import eu.taxido.backend.identity.infrastructure.VerificationCodes;
+import jakarta.mail.internet.MimeMessage;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +33,6 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
@@ -52,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doReturn;
 
 @Testcontainers
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
@@ -64,7 +66,7 @@ class IdentityIntegrationTest {
     private static final String MIGRATION_PASSWORD = UUID.randomUUID().toString();
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine")
+    static final PostgreSQLContainer POSTGRES = new PostgisTestContainer()
             .withDatabaseName("taxido_identity_test").withUsername("test_bootstrap")
             .withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)
@@ -105,6 +107,8 @@ class IdentityIntegrationTest {
     private JavaMailSender mail;
     @MockitoSpyBean
     private IdentityRepository repository;
+    @MockitoSpyBean private VerificationCodes codes;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
     @LocalServerPort
     private int port;
 
@@ -197,7 +201,10 @@ class IdentityIntegrationTest {
         register("verify@example.test");
         String token = deliverToken();
         byte[] hash = jdbc.queryForObject("SELECT token_hash FROM taxido.identity_email_verification", byte[].class);
-        assertThat(hash).isEqualTo(tokens.hash(token));
+        UUID account=jdbc.queryForObject("SELECT id FROM taxido.identity_account",UUID.class);
+        UUID challenge=jdbc.queryForObject("SELECT id FROM taxido.identity_email_verification",UUID.class);
+        assertThat(hash).isEqualTo(codes.hash(account,challenge,token)).isNotEqualTo(tokens.hash(token));
+        assertThat(jdbc.queryForObject("SELECT extract(epoch FROM expires_at-issued_at)::integer FROM taxido.identity_email_verification",Integer.class)).isEqualTo(600);
         assertThat(verify("verify@example.test", token).statusCode()).isEqualTo(204);
         assertThat(verify("verify@example.test", token).statusCode()).isEqualTo(400);
         assertThat(jdbc.queryForObject("SELECT consumed_at IS NOT NULL FROM taxido.identity_email_verification",
@@ -209,8 +216,8 @@ class IdentityIntegrationTest {
     void expiredVerificationIsRejectedAndRegistrationCanQueueANewChallenge() throws Exception {
         register("expired@example.test");
         String oldToken = deliverToken();
-        migrationJdbc.update("UPDATE taxido.identity_email_verification SET created_at = now() - interval '2 hours', "
-                + "expires_at = now() - interval '1 hour'");
+        migrationJdbc.update("UPDATE taxido.identity_email_verification SET created_at=now()-interval '2 hours',issued_at=now()-interval '70 minutes', "
+                + "expires_at=now()-interval '1 hour',window_expires_at=now()-interval '1 minute'");
         assertThat(verify("expired@example.test", oldToken).statusCode()).isEqualTo(400);
         assertThat(register("expired@example.test").statusCode()).isEqualTo(202);
         String newToken = deliverToken();
@@ -224,10 +231,10 @@ class IdentityIntegrationTest {
         register("attempts@example.test");
         String token = deliverToken();
         for (int attempt = 0; attempt < 5; attempt++) {
-            assertThat(verify("attempts@example.test", tokens.generate()).statusCode()).isEqualTo(400);
+            assertThat(verify("attempts@example.test", token.equals("000000") ? "999999" : "000000").statusCode()).isEqualTo(400);
         }
         register("attempts@example.test");
-        assertThat(verify("attempts@example.test", token).statusCode()).isEqualTo(400);
+        assertThat(verify("attempts@example.test", token).statusCode()).isEqualTo(429);
         assertThat(jdbc.queryForObject("SELECT failed_attempts FROM taxido.identity_email_verification", Integer.class))
                 .isEqualTo(5);
         assertThat(dispatcher.deliverNext()).isFalse();
@@ -239,8 +246,8 @@ class IdentityIntegrationTest {
         String first = deliverToken();
         register("resend@example.test");
         assertThat(dispatcher.deliverNext()).isFalse();
-        migrationJdbc.update("UPDATE taxido.identity_email_verification SET last_sent_at = now() - interval '61 seconds'");
-        register("resend@example.test");
+        migrationJdbc.update("UPDATE taxido.identity_email_verification SET last_requested_at=now()-interval '61 seconds',issued_at=now()-interval '61 seconds',expires_at=now()+interval '539 seconds'");
+        assertThat(post("/verification/resend",Map.of("email","resend@example.test"),null).statusCode()).isEqualTo(202);
         String second = deliverToken();
         assertThat(verify("resend@example.test", first).statusCode()).isEqualTo(400);
         assertThat(verify("resend@example.test", second).statusCode()).isEqualTo(204);
@@ -249,7 +256,7 @@ class IdentityIntegrationTest {
     @Test
     void failedMailIsRetriedOnlyThreeTimesAndNeverStoresPlaintext() throws Exception {
         register("mail-failure@example.test");
-        doThrow(new MailSendException("simulated SMTP outage")).when(mail).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("simulated SMTP outage")).when(mail).send(any(MimeMessage.class));
         for (int attempt = 0; attempt < 3; attempt++) {
             assertThat(dispatcher.deliverNext()).isTrue();
             migrationJdbc.update("UPDATE taxido.identity_email_verification SET next_attempt_at = now() - interval '1 second'");
@@ -354,9 +361,18 @@ class IdentityIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/v1/admin/accounts", "/api/v1/driver/me", "/api/v1/bookings", "/actuator/env"})
-    void customerCannotUsePrivilegedOrUnimplementedApi(String path) throws Exception {
+    void customerApiAccessMatchesRoleAndImplementedEndpoints(String path) throws Exception {
         verifiedAccount("rbac@example.test");
-        assertThat(request("GET", path, null, accessToken("rbac@example.test")).statusCode()).isEqualTo(403);
+        var response = request("GET", path, null, accessToken("rbac@example.test"));
+        if (path.equals("/api/v1/bookings")) {
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("cache-control")).contains("no-store");
+            assertThat(tree(response).get("items").isArray()).isTrue();
+            assertThat(tree(response).get("items").size()).isZero();
+            assertThat(tree(response).get("nextCursor").isNull()).isTrue();
+        } else {
+            assertThat(response.statusCode()).isEqualTo(403);
+        }
     }
 
     @Test
@@ -474,12 +490,87 @@ class IdentityIntegrationTest {
         assertThat(verify(email, deliverToken()).statusCode()).isEqualTo(204);
     }
 
+    @Test void leadingZerosArePreservedAndVerificationDoesNotIssueAnySession() throws Exception {
+        doReturn("004281").when(codes).generate();
+        register("zeros@example.test");
+        assertThat(deliverToken()).isEqualTo("004281");
+        var response=verify("zeros@example.test","004281");
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.headers().allValues("set-cookie")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM taxido.identity_session",Integer.class)).isZero();
+        assertThat(jdbc.queryForList("SELECT role FROM taxido.identity_account_role",String.class)).containsExactly("CUSTOMER");
+    }
+
+    @Test void resendAndRegistrationShareBudgetsAndDoNotResetWrongAttemptsOrPassword() throws Exception {
+        register("shared@example.test"); String first=deliverToken();
+        String wrong=first.equals("000000") ? "999999" : "000000";
+        assertThat(verify("shared@example.test",wrong).statusCode()).isEqualTo(400);
+        migrationJdbc.update("UPDATE taxido.identity_email_verification SET last_requested_at=now()-interval '61 seconds',issued_at=now()-interval '61 seconds',expires_at=now()+interval '539 seconds'");
+        assertThat(post("/verification/resend",Map.of("email","shared@example.test"),null).statusCode()).isEqualTo(202);
+        // Resend immediately invalidates the old proof before a worker sends the replacement.
+        assertThat(verify("shared@example.test",first).statusCode()).isEqualTo(400);
+        String second=deliverToken(); assertThat(second).isNotEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT failed_attempts FROM taxido.identity_email_verification",Integer.class)).isEqualTo(1);
+        assertThat(post("/register",Map.of("email","shared@example.test","password","a-different-long-password"),null).statusCode()).isEqualTo(202);
+        assertThat(post("/verification/resend",Map.of("email","shared@example.test"),null).statusCode()).isEqualTo(429);
+        assertThat(passwords.matches(PASSWORD,jdbc.queryForObject("SELECT password_hash FROM taxido.identity_credentials",String.class))).isTrue();
+        assertThat(verify("shared@example.test",second).statusCode()).isEqualTo(204);
+    }
+
+    @Test void staleSmtpAcknowledgementCannotCancelQueuedResendOrExtendItsCode() throws Exception {
+        register("stale-mail@example.test");
+        var old=transactions.execute(status -> repository.claimDelivery(codes,java.time.Instant.now()).orElseThrow());
+        migrationJdbc.update("UPDATE taxido.identity_email_verification SET last_requested_at=now()-interval '61 seconds',issued_at=now()-interval '61 seconds',expires_at=now()+interval '539 seconds'");
+        post("/verification/resend",Map.of("email","stale-mail@example.test"),null);
+        repository.confirmDelivery(old.challengeId(),old.hash(),java.time.Instant.now());
+        assertThat(jdbc.queryForObject("SELECT next_attempt_at IS NOT NULL AND issued_at IS NULL FROM taxido.identity_email_verification",Boolean.class)).isTrue();
+        String fresh=deliverToken();
+        assertThat(verify("stale-mail@example.test",old.code()).statusCode()).isEqualTo(400);
+        assertThat(verify("stale-mail@example.test",fresh).statusCode()).isEqualTo(204);
+    }
+
+    @Test void disabledPendingAccountAndLegacyTokenRequestCannotActivateOrSendMail() throws Exception {
+        register("disabled-pending@example.test"); String code=deliverToken();
+        migrationJdbc.update("UPDATE taxido.identity_account SET state='DISABLED'");
+        assertThat(verify("disabled-pending@example.test",code).statusCode()).isEqualTo(400);
+        assertThat(post("/verify-email",Map.of("email","disabled-pending@example.test","token",tokens.generate()),null).statusCode()).isEqualTo(400);
+        var unknown=post("/verification/resend",Map.of("email","unknown@example.test"),null);
+        var disabled=post("/verification/resend",Map.of("email","disabled-pending@example.test"),null);
+        assertThat(disabled.statusCode()).isEqualTo(202); assertThat(disabled.body()).isEqualTo(unknown.body());
+        assertThat(dispatcher.deliverNext()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT state FROM taxido.identity_account",String.class)).isEqualTo("DISABLED");
+    }
+
+    @Test void v21UpgradeInvalidatesLegacyChallengesWithoutChangingAccountsPasswordsOrRoles() {
+        try(var db=new PostgisTestContainer().withDatabaseName("taxido_otp_upgrade_test").withUsername("test_bootstrap")
+                .withPassword(UUID.randomUUID().toString()).withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql")) {
+            db.start();
+            Flyway.configure().dataSource(db.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("21").load().migrate();
+            var owner=new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
+            UUID id=UUID.randomUUID(); String hash=passwords.encode(PASSWORD);
+            owner.update("INSERT INTO taxido.identity_account(id,email_normalized,state,created_at) VALUES (?,?,'PENDING_VERIFICATION',now())",id,"upgrade-otp@example.test");
+            owner.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",id,hash);
+            owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",id);
+            owner.update("INSERT INTO taxido.identity_email_verification(id,account_id,token_hash,created_at,expires_at,next_attempt_at) VALUES (?,?,?,now(),now()+interval '15 minutes',now())",UUID.randomUUID(),id,tokens.hash(tokens.generate()));
+            var latest=Flyway.configure().dataSource(db.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(20); assertThat(latest.migrate().migrationsExecuted).isZero(); latest.validate();
+            assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_email_verification",Integer.class)).isZero();
+            assertThat(owner.queryForObject("SELECT password_hash FROM taxido.identity_credentials",String.class)).isEqualTo(hash);
+            assertThat(owner.queryForObject("SELECT role FROM taxido.identity_account_role",String.class)).isEqualTo("CUSTOMER");
+            var app=new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(),"taxido_app",APP_PASSWORD));
+            assertThatThrownBy(()->app.update("UPDATE taxido.identity_email_verification SET account_id=account_id")).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThatThrownBy(()->app.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",id)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        }
+    }
+
     private String deliverToken() throws Exception {
         assertThat(dispatcher.deliverNext()).isTrue();
         var response = mailRequest("GET", "/api/v1/message/latest");
         assertThat(response.statusCode()).isEqualTo(200);
         String text = tree(response).get("Text").asString();
-        var match = Pattern.compile("(?m)^([A-Za-z0-9_-]{43})\\r?$").matcher(text);
+        var match = Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(text);
         assertThat(match.find()).isTrue();
         return match.group(1);
     }
@@ -489,7 +580,7 @@ class IdentityIntegrationTest {
     }
 
     private HttpResponse<String> verify(String email, String token) throws Exception {
-        return post("/verify-email", Map.of("email", email, "token", token), null);
+        return post("/verify-email", Map.of("email", email, "code", token), null);
     }
 
     private HttpResponse<String> login(String email, String password) throws Exception {

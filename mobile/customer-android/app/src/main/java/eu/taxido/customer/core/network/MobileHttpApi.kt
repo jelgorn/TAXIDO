@@ -1,0 +1,198 @@
+package eu.taxido.customer.core.network
+
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okhttp3.Response
+import okio.BufferedSink
+import kotlinx.serialization.json.jsonObject
+
+/** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
+class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
+    private val epochGuard = Any()
+    private var minimumEpoch = Long.MIN_VALUE
+    private val base = baseUrl.toHttpUrl().also {
+        require(it.encodedPath == "/" && it.query == null && it.fragment == null && it.username.isEmpty() && it.password.isEmpty())
+        require(it.isHttps || (debug && it.scheme == "http" && it.host in setOf("10.0.2.2", "127.0.0.1", "localhost")))
+    }
+    private val client = OkHttpClient.Builder()
+        .cookieJar(CookieJar.NO_COOKIES)
+        .retryOnConnectionFailure(false)
+        .addNetworkInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            // OkHttp may otherwise replay GET on 503 Retry-After: 0 inside a single call.
+            if (response.code == 503 && chain.request().url.encodedPath.endsWith("/driver-location"))
+                response.newBuilder().header("Retry-After", "60").build()
+            else response
+        }
+        .followRedirects(false).followSslRedirects(false)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build()
+
+    override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(200)))
+    override suspend fun refresh(token: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, setOf(200)))
+    override suspend fun me(access: String, epoch: Long) = AuthJson.identity(send("GET", "/api/v1/auth/me", null, access, epoch, setOf(200)))
+    // Always the refresh-only logout form, including when the access token has expired.
+    override suspend fun logout(refresh: String, epoch: Long) {
+        send("POST", "/api/v1/auth/logout", AuthJson.body("refreshToken" to refresh), null, epoch, setOf(204))
+    }
+    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
+        val quote = path == "/api/v1/quotes" && method == "POST" ||
+            path.matches(Regex("/api/v1/quotes/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) && method == "GET"
+        require(quote || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
+        return send(method, path, body, access, epoch, if (quote && method == "POST") setOf(201) else if (method == "POST") setOf(200, 201) else setOf(200))
+    }
+    override suspend fun register(email: String, password: String, epoch: Long) {
+        accepted(send("POST", "/api/v1/auth/register", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(202)))
+    }
+    override suspend fun verify(email: String, code: String, epoch: Long) {
+        send("POST", "/api/v1/auth/verify-email", AuthJson.body("email" to email, "code" to code), null, epoch, setOf(204))
+    }
+    override suspend fun resend(email: String, epoch: Long) {
+        accepted(send("POST", "/api/v1/auth/verification/resend", AuthJson.body("email" to email), null, epoch, setOf(202)))
+    }
+    override suspend fun requestReset(email: String, epoch: Long) {
+        accepted(send("POST", "/api/v1/auth/password-reset/request", AuthJson.body("email" to email), null, epoch, setOf(202)))
+    }
+    override suspend fun confirmReset(token: String, password: String, epoch: Long) {
+        send("POST", "/api/v1/auth/password-reset/confirm", AuthJson.body("token" to token, "newPassword" to password), null, epoch, setOf(204))
+    }
+    private fun accepted(body: String) {
+        try {
+            val message = kotlinx.serialization.json.Json.parseToJsonElement(body).jsonObject["message"] as? kotlinx.serialization.json.JsonPrimitive
+            require(message?.isString == true)
+        } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
+    }
+    override fun cancelBefore(epoch: Long) {
+        synchronized(epochGuard) {
+            minimumEpoch = maxOf(minimumEpoch, epoch)
+            (client.dispatcher.queuedCalls() + client.dispatcher.runningCalls())
+                .filter { (it.request().tag(Long::class.javaObjectType) ?: Long.MIN_VALUE) < minimumEpoch }.forEach { it.cancel() }
+        }
+    }
+
+    override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String {
+        val path = when (request) {
+            is BookingRequest.Cancel -> "/api/v1/bookings/${request.id}/cancel"
+            is BookingRequest.Assignment -> "/api/v1/bookings/${request.id}/assignment"
+            is BookingRequest.Detail -> "/api/v1/bookings/${request.id}"
+            is BookingRequest.DriverLocation -> "/api/v1/bookings/${request.id}/driver-location"
+            else -> "/api/v1/bookings"
+        }
+        val create = request as? BookingRequest.Create
+        val list = request as? BookingRequest.List
+        return send(request.method, path, create?.let { AuthJson.body("quoteId" to it.quoteId.toString(), "paymentMethod" to "CASH") },
+            access, epoch, if (create != null) setOf(201) else if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), create?.key, list)
+    }
+
+    override suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String {
+        val path = when (request) {
+            PaymentIntentRequest.Methods -> "/api/v1/payments/methods"
+            is PaymentIntentRequest.Create -> "/api/v1/payment-intents"
+            is PaymentIntentRequest.Read -> "/api/v1/payment-intents/${request.id}"
+            is PaymentIntentRequest.Reconcile -> "/api/v1/payment-intents/${request.id}/reconcile"
+        }
+        val body = when (request) {
+            is PaymentIntentRequest.Create -> AuthJson.body("intentId" to request.intentId.toString(), "quoteId" to request.quoteId.toString())
+            is PaymentIntentRequest.Reconcile -> "{}"
+            else -> null
+        }
+        val key = when (request) { is PaymentIntentRequest.Create -> request.key; is PaymentIntentRequest.Reconcile -> request.key; else -> null }
+        return send(request.method, path, body, access, epoch, setOf(200), key)
+    }
+
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
+        bookingKey: String? = null, list: BookingRequest.List? = null): String {
+        val url = base.newBuilder().encodedPath(path).apply {
+            list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
+        }.build()
+        val request = Request.Builder().url(url)
+            .tag(Long::class.javaObjectType, epoch).header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+        if (access != null) request.header("Authorization", "Bearer $access")
+        if (bookingKey != null) request.header("Idempotency-Key", bookingKey)
+        val requestBody = if (method == "GET") null else {
+            val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
+            object : RequestBody() {
+                override fun contentType() = delegate.contentType()
+                override fun contentLength() = delegate.contentLength()
+                override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
+                // retryOnConnectionFailure=false alone does not prevent 503 Retry-After: 0 follow-ups.
+                override fun isOneShot() = true
+            }
+        }
+        request.method(method, requestBody)
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request.build())
+            continuation.invokeOnCancellation { call.cancel() }
+            val callback = object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    val stale = synchronized(epochGuard) { epoch < minimumEpoch }
+                    continuation.resumeWithException(AuthException(if (stale) Failure.STALE else Failure.NETWORK))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val result = response.use { read(it, expected) }
+                        continuation.resume(result)
+                    } catch (error: Exception) {
+                        continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))
+                    }
+                }
+            }
+            // Enqueue and cancellation share a boundary: an old owner cannot enqueue a mutation
+            // after its epoch has already been cancelled, even if its coroutine was delayed.
+            synchronized(epochGuard) {
+                if (epoch < minimumEpoch) continuation.resumeWithException(AuthException(Failure.STALE))
+                else if (continuation.isActive) call.enqueue(callback)
+            }
+        }
+    }
+
+    private fun read(response: Response, expected: Set<Int>): String {
+        if (!response.isSuccessful) {
+            // Only allowlisted machine codes cross this boundary; never server text.
+            val code = if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } == true) try {
+                val source = response.body.source()
+                if (response.body.contentLength() > 65536 || source.request(65537)) null
+                else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
+                    ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
+                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTING_OUTSIDE_COVERAGE",
+                        "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
+                        "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
+                        "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "BOOKING_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",
+                        "IDEMPOTENCY_CONFLICT", "QUOTE_ALREADY_USED", "BOOKING_STATE_CONFLICT", "CUSTOMER_PROFILE_REQUIRED") }?.content
+            } catch (_: Exception) { null } else null
+            throw AuthException(when (response.code) {
+            400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN
+            404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
+            429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
+            in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
+        }, code)
+        } // Never expose untrusted server text or include auth response bodies in exceptions.
+        if (response.code !in expected) throw AuthException(Failure.PROTOCOL)
+        val source = response.body.source()
+        val limit = 64L * 1024
+        if (response.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
+        val bytes = source.readByteArray()
+        if (response.code == 204) {
+            if (bytes.isNotEmpty()) throw AuthException(Failure.PROTOCOL)
+            return ""
+        }
+        if (bytes.isEmpty()) throw AuthException(Failure.PROTOCOL)
+        if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true) throw AuthException(Failure.PROTOCOL)
+        return bytes.toString(Charsets.UTF_8)
+    }
+}

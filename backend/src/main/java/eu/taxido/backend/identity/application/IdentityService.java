@@ -10,6 +10,7 @@ import eu.taxido.backend.identity.domain.Account;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import eu.taxido.backend.identity.domain.SessionTransport;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
+import eu.taxido.backend.identity.infrastructure.VerificationCodes;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,10 +30,11 @@ public class IdentityService {
     private final Clock clock;
     private final String dummyPasswordHash;
     private final RefreshSessionService refresh;
+    private final VerificationCodes codes;
 
     public IdentityService(IdentityRepository repository, PasswordEncoder passwords, TokenSecrets tokens,
                            IdentityRateLimiter limiter, TransactionTemplate transactions, Clock clock,
-                           RefreshSessionService refresh) {
+                           RefreshSessionService refresh, VerificationCodes codes) {
         this.repository = repository;
         this.passwords = passwords;
         this.tokens = tokens;
@@ -41,38 +43,49 @@ public class IdentityService {
         this.clock = clock;
         this.dummyPasswordHash = passwords.encode(tokens.generate());
         this.refresh = refresh;
+        this.codes = codes;
     }
 
     public void register(String email, String password, String address) {
+        codes.requireAvailable();
         email = Account.normalizeEmail(email);
         limiter.check("REGISTER", email, address);
         // Also perform password work for duplicates, without replacing their credentials.
         String passwordHash = passwords.encode(password);
         String normalizedEmail = email;
         transactions.executeWithoutResult(status -> {
-            var now = clock.instant();
-            repository.insertAccount(UUID.randomUUID(), normalizedEmail, passwordHash, now);
-            var account = repository.lockAccount(normalizedEmail).orElseThrow();
-            if (account.state() != Account.State.PENDING_VERIFICATION) {
-                return;
-            }
-            var challenge = repository.lockChallenge(account.id());
-            if (challenge.isEmpty() || !challenge.get().expiresAt().isAfter(now)) {
-                repository.replaceChallenge(account.id(), tokens.hash(tokens.generate()), now,
-                        now.plus(TOKEN_TTL));
-            } else {
-                var current = challenge.get();
-                if (current.consumedAt() == null && current.failedAttempts() < 5
-                        && current.sendAttempts() < 3 && current.nextAttemptAt() == null
-                        && current.lastSentAt() != null
-                        && !current.lastSentAt().plusSeconds(60).isAfter(now)) {
-                    repository.queueChallenge(current.id(), now);
-                }
-            }
+            repository.insertAccount(UUID.randomUUID(), normalizedEmail, passwordHash, clock.instant());
+            queueVerification(normalizedEmail);
         });
     }
 
-    public void verifyEmail(String email, String token, String address) {
+    public void resendVerification(String email, String address) {
+        codes.requireAvailable();
+        String normalized=Account.normalizeEmail(email);
+        // Shared with registration: changing endpoint never resets the email/IP sending budget.
+        limiter.check("REGISTER",normalized,address);
+        transactions.executeWithoutResult(status -> queueVerification(normalized));
+    }
+
+    private void queueVerification(String email) {
+        var account=repository.lockAccount(email);
+        if(account.isEmpty() || account.get().state()!=Account.State.PENDING_VERIFICATION || !account.get().hasPassword()) return;
+        var now=clock.instant();
+        var challenge=repository.lockChallenge(account.get().id());
+        if(challenge.isEmpty() || !challenge.get().windowExpiresAt().isAfter(now)) {
+            repository.replaceChallenge(account.get().id(),tokens.hash(tokens.generate()),now,now.plusSeconds(600));
+        } else {
+            var current=challenge.get();
+            if(current.consumedAt()==null && current.failedAttempts()<5 && current.sendAttempts()<3
+                    && !current.lastRequestedAt().plusSeconds(60).isAfter(now)
+                    && (current.issuedAt()==null || !current.issuedAt().plusSeconds(60).isAfter(now))) {
+                repository.queueChallenge(current.id(),now);
+            }
+        }
+    }
+
+    public void verifyEmail(String email, String code, String address) {
+        codes.requireAvailable();
         String normalizedEmail = Account.normalizeEmail(email);
         limiter.check("VERIFY", normalizedEmail, address);
         boolean verified = Boolean.TRUE.equals(transactions.execute(status -> {
@@ -86,11 +99,11 @@ public class IdentityService {
                 return false;
             }
             var current = challenge.get();
-            if (current.consumedAt() != null || !current.expiresAt().isAfter(now)
+            if (current.consumedAt() != null || current.issuedAt()==null || !current.expiresAt().isAfter(now)
                     || current.failedAttempts() >= 5) {
                 return false;
             }
-            if (!MessageDigest.isEqual(current.tokenHash(), tokens.hash(token))) {
+            if (!MessageDigest.isEqual(current.tokenHash(), codes.hash(account.get().id(),current.id(),code))) {
                 repository.recordVerificationFailure(current.id());
                 return false;
             }
@@ -114,22 +127,48 @@ public class IdentityService {
             var account = repository.lockAccount(normalizedEmail);
             boolean matches = passwords.matches(password,
                     account.map(Account::passwordHash).orElse(dummyPasswordHash));
-            if (!matches || account.isEmpty() || account.get().state() != Account.State.ACTIVE) {
+            if (!matches || account.isEmpty() || !account.get().hasPassword() || account.get().state() != Account.State.ACTIVE) {
                 return null;
             }
-            var now = clock.instant();
-            String token = tokens.generate();
-            var expiresAt = now.plus(TOKEN_TTL);
-            UUID session = UUID.randomUUID();
-            var credential = refresh.start(account.get().id(), transport, now);
-            repository.insertSession(session, account.get().id(), credential.familyId(), tokens.hash(token), now, expiresAt);
-            return new LoginResult(token, expiresAt, credential.token(), credential.expiresAt());
+            return issueSession(account.get().id(), transport);
         });
         if (result == null) {
             throw new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
                     "Unable to sign in with these credentials.");
         }
         return result;
+    }
+
+    /** Trusted identity proof from the validated OIDC flow only; never exposed as an HTTP command. */
+    public LoginResult loginVerifiedAccount(UUID accountId) {
+        return transactions.execute(status -> {
+            var account = repository.lockAccount(accountId);
+            if (account.isEmpty() || account.get().state() != Account.State.ACTIVE) {
+                throw new IdentityException(HttpStatus.UNAUTHORIZED, "ACCOUNT_NOT_ELIGIBLE", "Account is not available.");
+            }
+            return issueSession(accountId, SessionTransport.WEB);
+        });
+    }
+
+    private LoginResult issueSession(UUID account, SessionTransport transport) {
+        var now = clock.instant();
+        String token = tokens.generate();
+        var expiresAt = now.plus(TOKEN_TTL);
+        var credential = refresh.start(account, transport, now);
+        repository.insertSession(UUID.randomUUID(), account, credential.familyId(), tokens.hash(token), now, expiresAt);
+        return new LoginResult(token, expiresAt, credential.token(), credential.expiresAt());
+    }
+
+    public void reauthenticate(AuthenticatedIdentity actor, String password, String address) {
+        limiter.check("REAUTH", actor.email(), address);
+        boolean valid = Boolean.TRUE.equals(transactions.execute(status -> {
+            var account = repository.lockAccount(actor.accountId());
+            boolean matches = passwords.matches(password, account.map(Account::passwordHash).orElse(dummyPasswordHash));
+            return matches && account.isPresent() && account.get().hasPassword()
+                    && account.get().state() == Account.State.ACTIVE
+                    && repository.hasActiveSession(actor.accountId(), actor.sessionId(), clock.instant());
+        }));
+        if (!valid) throw new IdentityException(HttpStatus.UNAUTHORIZED, "REAUTH_REQUIRED", "Confirm your current sign-in method.");
     }
 
     public void logout(AuthenticatedIdentity identity) {

@@ -1,0 +1,9 @@
+package eu.taxido.backend.payments.application;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public record PaymentView(UUID paymentId,UUID bookingId,String method,String mode,String status,BigDecimal amount,String currency,Instant createdAt,Instant authorizedAt,Instant settledAt,String environment) {
+    @Override public String toString() {return "PaymentView[redacted]";}
+}

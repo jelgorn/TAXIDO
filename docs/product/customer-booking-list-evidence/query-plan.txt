@@ -1,0 +1,22 @@
+FIRST PAGE
+Limit  (cost=0.27..27.39 rows=21 width=74) (actual time=0.015..0.023 rows=21 loops=1)
+  Buffers: shared hit=5
+  ->  Index Scan Backward using booking_owner_created_idx on booking  (cost=0.27..100.98 rows=78 width=74) (actual time=0.014..0.022 rows=21 loops=1)
+        Index Cond: (owner_account_id = '<synthetic-uuid>'::uuid)
+        Filter: ((status)::text = ANY ('{SEARCHING,ASSIGNED,ARRIVED,IN_PROGRESS}'::text[]))
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=283
+Planning Time: 0.850 ms
+Execution Time: 0.040 ms
+CURSOR PAGE
+Limit  (cost=0.27..27.44 rows=21 width=74) (actual time=0.016..0.024 rows=21 loops=1)
+  Buffers: shared hit=5
+  ->  Index Scan Backward using booking_owner_created_idx on booking  (cost=0.27..101.18 rows=78 width=74) (actual time=0.015..0.023 rows=21 loops=1)
+        Index Cond: ((owner_account_id = '<synthetic-uuid>'::uuid) AND (ROW(created_at, id) < ROW('2026-10-26 13:51:08.221584+00'::timestamp with time zone, '<synthetic-uuid>'::uuid)))
+        Filter: ((status)::text = ANY ('{SEARCHING,ASSIGNED,ARRIVED,IN_PROGRESS}'::text[]))
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=282
+Planning Time: 0.887 ms
+Execution Time: 0.059 ms

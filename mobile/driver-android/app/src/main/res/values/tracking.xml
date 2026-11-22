@@ -1,0 +1,4 @@
+<resources>
+    <string name="ride_tracking_notification_title">TAXIDO — zdieľanie polohy počas jazdy</string>
+    <string name="ride_tracking_notification_text">Poloha sa zdieľa so zákazníkom prijatej jazdy. Zdieľanie môžete zastaviť.</string>
+</resources>

@@ -1,0 +1,145 @@
+{
+  "metrics" : [ {
+    "name" : "taxido.dispatch.eta.duration",
+    "tags" : { },
+    "values" : {
+      "COUNT" : 14.0,
+      "MAX" : 3.992974973,
+      "TOTAL_TIME" : 4.245094107
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.elements",
+    "tags" : { },
+    "values" : {
+      "COUNT" : 25.0
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.requests",
+    "tags" : { },
+    "values" : {
+      "COUNT" : 15.0
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.results",
+    "tags" : {
+      "outcome" : "BUDGET_EXHAUSTED"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.results",
+    "tags" : {
+      "outcome" : "NO_ROUTE"
+    },
+    "values" : {
+      "COUNT" : 2.0
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.results",
+    "tags" : {
+      "outcome" : "PROVIDER_FAILURE"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.results",
+    "tags" : {
+      "outcome" : "SUCCESS"
+    },
+    "values" : {
+      "COUNT" : 15.0
+    }
+  }, {
+    "name" : "taxido.dispatch.eta.results",
+    "tags" : {
+      "outcome" : "TIMEOUT"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.evaluations",
+    "tags" : {
+      "outcome" : "CREATED"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.evaluations",
+    "tags" : {
+      "outcome" : "ETA_PROVIDER_UNAVAILABLE"
+    },
+    "values" : {
+      "COUNT" : 2.0
+    }
+  }, {
+    "name" : "taxido.dispatch.evaluations",
+    "tags" : {
+      "outcome" : "NO_VALID_ETA"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.evaluations",
+    "tags" : {
+      "outcome" : "STALE_SNAPSHOT"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.system.offers",
+    "tags" : {
+      "outcome" : "CONFLICT"
+    },
+    "values" : {
+      "COUNT" : 1.0
+    }
+  }, {
+    "name" : "taxido.dispatch.system.offers",
+    "tags" : {
+      "outcome" : "CREATED"
+    },
+    "values" : {
+      "COUNT" : 5.0
+    }
+  }, {
+    "name" : "taxido.dispatch.system.offers",
+    "tags" : {
+      "outcome" : "REPLAY"
+    },
+    "values" : {
+      "COUNT" : 2.0
+    }
+  }, {
+    "name" : "taxido.dispatch.system.offers",
+    "tags" : {
+      "outcome" : "STALE"
+    },
+    "values" : {
+      "COUNT" : 2.0
+    }
+  } ],
+  "error" : 0,
+  "fail" : 0,
+  "pass" : 11,
+  "scenarios" : {
+    "A_B_road_selection_system_offer_driver_http_accept" : "PASS",
+    "C_changed_gps" : "PASS",
+    "C_capacity_reserved_after_eta" : "PASS",
+    "D_terminal_pair_replay" : "PASS",
+    "D_parallel_system_pair" : "PASS",
+    "D_system_admin_pair" : "PASS",
+    "D_accept_create_capacity" : "PASS",
+    "provider_503_bounded_retry" : "PASS",
+    "provider_timeout_deadline" : "PASS",
+    "provider_no_route" : "PASS",
+    "provider_booking_round_budget" : "PASS"
+  },
+  "skip" : 0,
+  "scope" : "isolated per-JVM Google-contract stub; no live Google or AD03 worker"
+}

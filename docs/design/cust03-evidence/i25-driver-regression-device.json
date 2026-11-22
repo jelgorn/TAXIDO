@@ -1,0 +1,37 @@
+{
+  "status": "PASS",
+  "api": 37,
+  "driverRuntimeChanged": false,
+  "jvmTests": 140,
+  "gates": [
+    {
+      "gate": "i21-native-permission-gps",
+      "tests": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": "i20-real-auth",
+      "tests": 1,
+      "status": "PASS"
+    },
+    {
+      "gate": "driver-offline-384",
+      "tests": 22,
+      "status": "PASS"
+    },
+    {
+      "gate": "driver-offline-360",
+      "tests": 22,
+      "status": "PASS"
+    },
+    {
+      "gate": "driver-landscape-large",
+      "tests": 5,
+      "status": "PASS"
+    }
+  ],
+  "totalTests": 51,
+  "liveGoogleFcm": "BLOCKED",
+  "physicalAccessibility": "OPEN",
+  "crossAppMd01Md02I22": "SEPARATE_REAL_I25_C"
+}

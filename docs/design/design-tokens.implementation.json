@@ -1,0 +1,44 @@
+{
+  "referenceSha256": "c0799ff3333d2cb2e1c41ce0ed39864d21ab73094aa9f13f8172210331a0832f",
+  "semantic": {
+    "background": "page",
+    "surface": "surface",
+    "surfaceAlt": "alt",
+    "surfaceRaised": "deeper",
+    "foreground": "text",
+    "mutedForeground": "muted",
+    "primary": "primary",
+    "onPrimary": "onPrimary",
+    "primaryPressed": "pressed",
+    "border": "muted",
+    "divider": "line",
+    "focus": "primary",
+    "selected": "soft",
+    "onSelected": "onSoft",
+    "success": "success",
+    "successBackground": "successBg",
+    "warning": "warning",
+    "warningBackground": "warningBg",
+    "danger": "danger",
+    "dangerBackground": "dangerBg",
+    "disabled": "alt",
+    "onDisabled": "muted"
+  },
+  "technical": {
+    "focusWidth": 3,
+    "focusGap": 4,
+    "motionMs": 160,
+    "fontWeightBody": 400,
+    "fontWeightStrong": 700
+  },
+  "decisions": {
+    "border": "Use reference muted for interactive boundaries: reference line fails 3:1 against surface in both themes. Keep line as a decorative divider only.",
+    "focus": "Primary outer ring with a surface gap; supported hosts are page, surface, alt and selected. Map overlays must supply an opaque surface before reuse.",
+    "disabled": "Opaque alt/muted pair, no whole-control opacity. Meet the internal 4.5:1 text target even though inactive controls are exempt from WCAG contrast requirements.",
+    "destructive": "Reference danger/onPrimary is verified in both themes; hover/pressed invert to dangerBg/danger without deriving a new color.",
+    "motion": "160ms is a technical choice inside blueprint 120-220ms range; web reduced motion sets it to zero.",
+    "focusDimensions": "3-unit ring and 4-unit gap are explicit implementation additions, not source JSON values; remain outside minimum interactive bounds.",
+    "fontWeights": "Pilot uses unmodified Lato Regular 400 and Bold 700. No synthetic intermediate weights.",
+    "shape": "Button uses reference option radius 14; Surface/Card 20; future TextField 12 and BottomSheet 28 are token contracts only."
+  }
+}

@@ -4,9 +4,14 @@ import java.math.BigDecimal;
 
 public interface RoutingProvider {
     VerifiedRoute route(RouteRequest request);
+    default VerifiedRoute publicRoute(RouteRequest request) {return route(request);}
     /** Metrics and geography must be resolved by the trusted adapter, never copied from client hints. */
     record VerifiedRoute(RouteRequest request,BigDecimal distanceMeters,BigDecimal durationSeconds,
-                         String pickupRegionCode,String pickupMunicipalityCode,String dropoffMunicipalityCode,String provider) {
+                         String pickupRegionCode,String pickupMunicipalityCode,String dropoffMunicipalityCode,String provider,String encodedPolyline) {
+        public VerifiedRoute(RouteRequest request,BigDecimal distanceMeters,BigDecimal durationSeconds,
+                             String pickupRegionCode,String pickupMunicipalityCode,String dropoffMunicipalityCode,String provider) {
+            this(request,distanceMeters,durationSeconds,pickupRegionCode,pickupMunicipalityCode,dropoffMunicipalityCode,provider,null);
+        }
         public boolean validFor(RouteRequest expected) {
             return expected.equals(request) && metric(distanceMeters,"10000000") && metric(durationSeconds,"604800")
                     && code(pickupRegionCode) && code(pickupMunicipalityCode) && code(dropoffMunicipalityCode)

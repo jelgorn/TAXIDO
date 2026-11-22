@@ -1,0 +1,59 @@
+# HISTORICAL Vite SPA example. Canonical Next.js uses nginx-next.conf.example.
+# nginx http-context include. Replace staging.invalid and certificate paths after ownership approval.
+# Run nginx -t BEFORE reload. No access query strings, cookies, auth headers or request bodies in logs.
+log_format taxido_staging '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
+map $http_origin $taxido_origin_allowed {
+    default 0;
+    "" 1;
+    "https://staging.invalid" 1;
+}
+server {
+    listen 80 default_server;
+    server_name _;
+    return 308 https://staging.invalid$request_uri;
+}
+server {
+    listen 443 ssl default_server;
+    server_name staging.invalid;
+    ssl_certificate /etc/taxido-staging/tls/fullchain.pem;
+    ssl_certificate_key /etc/taxido-staging/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    if ($host != staging.invalid) { return 444; }
+    if ($taxido_origin_allowed = 0) { return 403; }
+    client_max_body_size 64k;
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+    send_timeout 15s;
+    access_log /var/log/nginx/taxido-staging-access.log taxido_staging;
+    error_log /var/log/nginx/taxido-staging-error.log warn;
+    # Enable only AFTER domain/TLS verification: no includeSubDomains or preload.
+    # add_header Strict-Transport-Security "max-age=86400" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    add_header Cache-Control no-store always;
+    root /srv/taxido-staging/web;
+    location / { try_files $uri $uri/ /index.html; }
+    # ADMIN uses SSH tunnel to loopback + existing ADMIN bearer/cookie/CSRF authorization.
+    location = /api/v1/admin { return 404; }
+    location ^~ /api/v1/admin/ { return 404; }
+    location /actuator { return 404; }
+    location /api/ {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_set_header Host staging.invalid;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host staging.invalid;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_set_header X-Forwarded-Ssl "";
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 15s;
+        proxy_send_timeout 15s;
+        proxy_next_upstream off;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        # Spring Security also supplies HSTS; the verified edge owns staged HSTS activation.
+        proxy_hide_header Strict-Transport-Security;
+    }
+}

@@ -17,9 +17,17 @@
 
     <properties>
         <java.version>21</java.version>
+        <taxido.migration.location>db/migration</taxido.migration.location>
+        <taxido.migration.table>flyway_schema_history</taxido.migration.table>
+        <taxido.migration.baseline>false</taxido.migration.baseline>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.google.auth</groupId>
+            <artifactId>google-auth-library-oauth2-http</artifactId>
+            <version>1.54.0</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
@@ -27,6 +35,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -104,8 +116,11 @@
                             <createSchemas>false</createSchemas>
                             <cleanDisabled>true</cleanDisabled>
                             <validateOnMigrate>true</validateOnMigrate>
+                            <table>${taxido.migration.table}</table>
+                            <baselineOnMigrate>${taxido.migration.baseline}</baselineOnMigrate>
+                            <baselineVersion>0</baselineVersion>
                             <locations>
-                                <location>filesystem:${project.basedir}/src/main/resources/db/migration</location>
+                                <location>filesystem:${project.basedir}/src/main/resources/${taxido.migration.location}</location>
                             </locations>
                         </configuration>
                         <dependencies>

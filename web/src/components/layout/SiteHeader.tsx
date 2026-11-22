@@ -1,0 +1,78 @@
+"use client";
+import Image from "next/image";
+import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useExperience } from "@/features/experience/ExperienceProvider";
+import Link from "next/link";
+import { names, routes } from "@/lib/routes";
+export function SiteHeader() {
+  const { page, auth, logged, setAuthNext, backendEnabled, authSession } = useExperience();
+  const pathname = usePathname();
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const open = menuPath === pathname;
+  const close = () => setMenuPath(null);
+  return (
+    <header onKeyDown={event => { if (event.key === "Escape" && open) { close(); toggle.current?.focus(); } }}>
+      <Link className="logo" href={routes.home} aria-label="TAXIDO – úvod">
+        <Image
+          src="/assets/5fef80d076cbb52be79304e8.png"
+          alt="TAXIDO"
+          width={110}
+          height={24}
+        />
+      </Link>
+      <button ref={toggle} className="site-menu-toggle textbtn" type="button" aria-label={open ? "Zavrieť navigáciu" : "Otvoriť navigáciu"} aria-expanded={open} aria-controls="customer-navigation" onClick={() => setMenuPath(open ? null : pathname)}>
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d={open ? "M6 6l12 12M6 18L18 6" : "M4 6h16M4 12h16M4 18h16"} /></svg>
+      </button>
+      <div id="customer-navigation" className={"site-menu" + (open ? " open" : "")} onClick={event => { if ((event.target as HTMLElement).closest("a")) close(); }}>
+      <nav aria-label="Hlavná navigácia">
+        {(["ride", "active", "rides", "driver", "help"] as const).filter((p) => !["active", "rides"].includes(p) || !backendEnabled || (logged && authSession.identity?.roles.includes("CUSTOMER"))).map((p) => (
+          <Link
+            key={p}
+            className={"textbtn " + (page === p ? "selected" : "")}
+            aria-current={page === p ? "page" : undefined}
+            href={routes[p]}
+          >
+            {p === "ride"
+              ? "Objednať jazdu"
+              : p === "driver"
+                ? "Pre vodičov"
+                : names[p]}
+          </Link>
+        ))}
+      </nav>
+      <div className="nav-account">
+        {logged ? (
+          <Link className="btn outline" href={routes.account}>
+            Môj účet ↗
+          </Link>
+        ) : (
+          <>
+            <Link
+              className={
+                "textbtn nav-login " +
+                (page === "auth" && auth === "login" ? "selected" : "")
+              }
+              href={routes.login}
+              onClick={() => setAuthNext("account")}
+            >
+              Prihlásenie
+            </Link>
+            <Link
+              className={
+                "btn outline nav-register " +
+                (page === "auth" && auth === "register" ? "selected" : "")
+              }
+              href={routes.register}
+              onClick={() => setAuthNext("account")}
+            >
+              Registrácia <span aria-hidden="true">↗</span>
+            </Link>
+          </>
+        )}
+      </div>
+      </div>
+    </header>
+  );
+}

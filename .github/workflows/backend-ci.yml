@@ -27,6 +27,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Report checkout provenance
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          tested_sha=$(git rev-parse HEAD)
+          printf 'event=%s\npr_head=%s\npr_base=%s\ntested_checkout=%s\n' \
+            "$GITHUB_EVENT_NAME" "${PR_HEAD_SHA:-not-applicable}" \
+            "${PR_BASE_SHA:-not-applicable}" "$tested_sha" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Test report sanitization
+        run: python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
+
       - name: Set up Java 21 and Maven dependency cache
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
@@ -39,9 +52,6 @@ jobs:
         run: |
           docker version
           test "$(docker info --format '{{.OSType}}')" = linux
-
-      - name: Test report sanitization
-        run: python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
 
       - name: Maven verify with Testcontainers
         id: verify

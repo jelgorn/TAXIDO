@@ -1,0 +1,515 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-28",
+  "timezone": "Europe/Bratislava",
+  "source": {
+    "branch": "dev",
+    "baseCommit": "470a087a757629ba083c73c2cbdffadfe0785a01",
+    "originDevAtStart": "470a087a757629ba083c73c2cbdffadfe0785a01",
+    "initialWorkingTreeClean": true,
+    "newBranchWorktreePrActions": false,
+    "productionSourceFilesChanged": 0,
+    "migrations": 26,
+    "historicalEvidenceFilesProtected": 258
+  },
+  "decisions": {
+    "D1-TECH": {
+      "status": "PASS",
+      "decision": "GO",
+      "scope": "Isolated real React + API37 Android + Spring + PostgreSQL with explicit local provider contracts only"
+    },
+    "D1-LIVE": {
+      "status": "BLOCKED",
+      "decision": "NO-GO",
+      "reason": "No approved staging provider configuration or live opt-in; no physical phone evidence"
+    },
+    "COMMERCIAL-PILOT": {
+      "status": "BLOCKED",
+      "decision": "NO-GO",
+      "reason": "Separate security/privacy/operations/legal/CASH/signing approvals are absent"
+    }
+  },
+  "gates": {
+    "backendVerify": {
+      "status": "PASS",
+      "tests": 1911,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "reports": 62,
+      "passed": 1911,
+      "staleReports": 0,
+      "exitCode": 0,
+      "startedAtUtc": "2026-10-28T12:10:00.442455+00:00",
+      "command": "sh mvnw -B -ntp verify",
+      "minutesSeconds": "15:34"
+    },
+    "d1SchedulerFocused": {
+      "status": "PASS",
+      "tests": 2,
+      "passed": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "webTypecheck": {
+      "status": "PASS"
+    },
+    "webLint": {
+      "status": "PASS"
+    },
+    "webBuild": {
+      "status": "PASS"
+    },
+    "webUnit": {
+      "status": "PASS",
+      "tests": 560,
+      "passed": 560,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "webBrowser": {
+      "status": "PASS",
+      "tests": 314,
+      "passed": 314,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "androidWrapper": {
+      "status": "PASS",
+      "distribution": "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14",
+      "wrapper": "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7",
+      "distributionMatches": true,
+      "wrapperMatches": true
+    },
+    "androidBuild": {
+      "status": "PASS",
+      "assembleDebug": true,
+      "assembleRelease": true,
+      "bundleRelease": true,
+      "signedRelease": false
+    },
+    "androidLint": {
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 2
+    },
+    "androidJvm": {
+      "status": "PASS",
+      "tests": 139,
+      "passed": 139,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "androidConnectedUi": {
+      "status": "PASS",
+      "tests": 20,
+      "passed": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "crossClient": {
+      "status": "PASS",
+      "tests": 1,
+      "passed": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "customerBrowser": "real React in Edge/Playwright",
+      "driver": "real API37 Android APK",
+      "server": "real Spring Java21",
+      "database": "real PostgreSQL17.11, Flyway V1-V26, taxido_app",
+      "localProvidersOnly": true,
+      "customerUi": {
+        "status": "PASS",
+        "uiRegistrationVerificationLoginProfile": true,
+        "serverQuoteCashBooking": true,
+        "searchingRefresh": true,
+        "completedHistoryRefreshRelogin": true,
+        "sameBookingId": true,
+        "cashNotPaid": true,
+        "mobileWidth": 390,
+        "externalBrowserRequests": 0
+      },
+      "serverAssertions": {
+        "realSchedulerSystemOfferDurableOutboxLocalFcm": "PASS",
+        "safeAdminBootstrapAndLoopbackPorts": "PASS",
+        "androidPlatformGpsAndRealUpload": "PASS",
+        "singleBookingAcceptedOfferReservationReleaseImmutableQuoteTimestampsOutbox": "PASS",
+        "allSessionContainerPortsIncludingRyukLoopback": "PASS"
+      },
+      "android": {
+        "status": "PASS",
+        "api": 37,
+        "realSpring": true,
+        "realMd02Shift": true,
+        "systemOffer": true,
+        "fakeRouteRequests": 2,
+        "fakeDestinations": 3,
+        "googleInitialized": false,
+        "googleRoutes": 0,
+        "googleGuidance": false,
+        "noAutoArriveComplete": true,
+        "accountSwitch": true,
+        "recreateNoAutoRoute": true,
+        "orientation": true
+      }
+    },
+    "i21Full": {
+      "status": "PASS",
+      "tests": 14,
+      "passed": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "pendingProcessDeath": "PASS"
+    },
+    "i22Full": {
+      "status": "PASS",
+      "tests": 8,
+      "passed": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "prepareTests": 7,
+      "recoveryTests": 1,
+      "pendingCompleteProcessDeath": "PASS",
+      "oldCompletePreservesNewBooking": "PASS",
+      "pushSendEnabled": false
+    },
+    "md01Full": {
+      "status": "PASS",
+      "tests": 3,
+      "passed": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "mainTests": 1,
+      "uiTests": 1,
+      "recoveryTests": 1,
+      "expiredPush": "PASS",
+      "processDeath": "PASS",
+      "liveFirebase": "NEOVERENE"
+    },
+    "md02Full": {
+      "status": "PASS",
+      "tests": 6,
+      "passed": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "mainTests": 1,
+      "recoveryTests": 5,
+      "device": {
+        "status": "PASS",
+        "api": 37,
+        "lockedNewReceipt": true,
+        "backendFresh": true,
+        "lockedAd03": true,
+        "activeRidePrivacy": true,
+        "naturalExpiry": true,
+        "networkRecovery": true,
+        "notificationStop": true,
+        "activityRecreate": true,
+        "backgroundStartRejected": true,
+        "logoutAccountSwitch": true,
+        "liveFirebase": false
+      },
+      "host": {
+        "abruptKill": "PASS",
+        "taskManagerStop": "PASS",
+        "status": "PASS",
+        "api": 37,
+        "liveFirebase": "NEOVERENE",
+        "physicalOEM": "NEOVERENE",
+        "processDeath": "PASS",
+        "mainTests": 1,
+        "permissionRevoke": "PASS",
+        "logs": "PASS",
+        "reboot": "PASS"
+      },
+      "lockedIntervalSeconds": 12,
+      "dozeIntervalSeconds": 12,
+      "stopExpiryWaitSeconds": 31,
+      "physicalMinutesMeasured": 0
+    },
+    "fixtureExclusion": {
+      "status": "PASS",
+      "backendJarTestFixtures": 0,
+      "backendJarMigrations": 26,
+      "apkAndAabTestFixtures": 0,
+      "backendJarSha256": "d7a30d4fab1188af0dba572359819d3039c8a06943816ab685377228687ffe97"
+    },
+    "credentialSignatureScan": {
+      "status": "PASS",
+      "localLinkMissing": 0,
+      "credentialSignatureFindings": 0,
+      "filesScanned": 22
+    }
+  },
+  "liveGates": [
+    {
+      "id": "L-ROUTES",
+      "status": "BLOCKED",
+      "reason": "No approved staging Cloud project/billing/server credential/coverage",
+      "owner": "unassigned"
+    },
+    {
+      "id": "L-MATRIX",
+      "status": "BLOCKED",
+      "reason": "No approved real ETA/quota/cost smoke",
+      "owner": "unassigned"
+    },
+    {
+      "id": "L-NAV",
+      "status": "BLOCKED",
+      "reason": "Android keys empty; no Terms/init/route/guidance smoke",
+      "owner": "unassigned"
+    },
+    {
+      "id": "L-FCM",
+      "status": "BLOCKED",
+      "reason": "No staging Firebase project/app/ADC or observed physical delivery",
+      "owner": "unassigned"
+    },
+    {
+      "id": "L-PHYSICAL",
+      "status": "NEOVERENE",
+      "reason": "Only an API37 emulator is connected; no OEM/battery/thermal/audio test",
+      "owner": "unassigned"
+    },
+    {
+      "id": "L-DELIVERY",
+      "status": "BLOCKED",
+      "reason": "Mailpit only; no approved staging SMTP/TLS delivery",
+      "owner": "unassigned"
+    }
+  ],
+  "artifacts": {
+    "debug": {
+      "bytes": 70969971,
+      "sha256": "ae80b621a14fc88b647270f7b9a169704ef971d81259062055c1cc6ef693b8c9",
+      "native": {
+        "arm64-v8a": {
+          "compressed": 10232528,
+          "uncompressed": 10232528,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "armeabi-v7a": {
+          "compressed": 6617748,
+          "uncompressed": 6617748,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "x86": {
+          "compressed": 12750496,
+          "uncompressed": 12750496,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "x86_64": {
+          "compressed": 10813072,
+          "uncompressed": 10813072,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        }
+      },
+      "testFixturesPresent": false,
+      "googleNavigator": true,
+      "noticesMatch": {
+        "LICENSE": true,
+        "NOTICE.txt": true
+      }
+    },
+    "release": {
+      "bytes": 64982402,
+      "sha256": "737c527cf72f2522dbceae61747c62189b9460a14a748660c7bf34f541f6df80",
+      "native": {
+        "arm64-v8a": {
+          "compressed": 10232528,
+          "uncompressed": 10232528,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "armeabi-v7a": {
+          "compressed": 6617748,
+          "uncompressed": 6617748,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "x86": {
+          "compressed": 12750496,
+          "uncompressed": 12750496,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "x86_64": {
+          "compressed": 10813072,
+          "uncompressed": 10813072,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        }
+      },
+      "testFixturesPresent": false,
+      "googleNavigator": true,
+      "noticesMatch": {
+        "LICENSE": true,
+        "NOTICE.txt": true
+      }
+    },
+    "bundle": {
+      "bytes": 38905291,
+      "sha256": "644ff492fb3b9b811d31e55da56d4f6eaac9f2f44711ed351793fa0c3dce39f5",
+      "native": {
+        "arm64-v8a": {
+          "compressed": 4359036,
+          "uncompressed": 10232528,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "armeabi-v7a": {
+          "compressed": 3605279,
+          "uncompressed": 6617748,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "x86": {
+          "compressed": 5088049,
+          "uncompressed": 12750496,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        },
+        "x86_64": {
+          "compressed": 4435290,
+          "uncompressed": 10813072,
+          "libraries": [
+            "libandroidx.graphics.path.so",
+            "libdatastore_shared_counter.so",
+            "libgmm-jni.so"
+          ]
+        }
+      },
+      "testFixturesPresent": false,
+      "googleNavigator": true,
+      "noticesMatch": {
+        "LICENSE": true,
+        "NOTICE.txt": true
+      }
+    }
+  },
+  "releaseRebuildByteIdentical": true,
+  "productionBuildOptimizationsChanged": false,
+  "developmentAttempts": [
+    {
+      "gate": "D1 cross-client",
+      "unsuccessfulAttempts": 6,
+      "preHardeningPasses": 1,
+      "finalLauncherPasses": 1,
+      "reasons": [
+        "UTF-8 selector encoding",
+        "Wrong expected SEARCHING text",
+        "Logout/relogin synchronization and history tab selection"
+      ]
+    },
+    {
+      "gate": "first full backend verify",
+      "tests": 1911,
+      "passed": 1910,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "reason": "New D1 test sent unnecessary GPS sample before throttle elapsed"
+    },
+    {
+      "gate": "loopback SPI compile",
+      "status": "ERROR",
+      "testsExecuted": 0,
+      "reason": "Docker Java host port requires int; corrected before focused PASS"
+    },
+    {
+      "gate": "first web browser regression",
+      "tests": 314,
+      "passed": 313,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "reason": "Navigation network failure during concurrent dist rebuilds; cause inferred; full rerun PASS"
+    }
+  ],
+  "recoveryRuns": [
+    {
+      "seconds": 126.0,
+      "status": "PASS",
+      "gate": "i21"
+    },
+    {
+      "seconds": 102.3,
+      "status": "PASS",
+      "gate": "i22"
+    },
+    {
+      "seconds": 71.0,
+      "status": "PASS",
+      "gate": "md01"
+    },
+    {
+      "seconds": 314.7,
+      "status": "PASS",
+      "gate": "md02"
+    }
+  ],
+  "sdkAudit": {
+    "navigationVersion": "8.0.0",
+    "resolvedAarSha256": "81a801cf035f54096f24df4da768b0072faaf96e68ebd7d8fc5d01d9f991c04d",
+    "noticesMatchResolvedAar": {
+      "LICENSE": true,
+      "NOTICE.txt": true
+    },
+    "consumerRulesSha256": "a18c40752aae791e0567094cf33cba8ac53a125ad523806d86bf93cffe8f06b9",
+    "jniKeepRulesPresent": true
+  },
+  "completedAtUtc": "2026-10-28T12:26:54.682987+00:00",
+  "cleanup": {
+    "ownAndroidDataCleared": true,
+    "ownEmulatorStopped": true,
+    "historicalFilesRegeneratedThenRestored": 36
+  }
+}

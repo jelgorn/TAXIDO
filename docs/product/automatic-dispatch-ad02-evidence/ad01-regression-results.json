@@ -1,0 +1,35 @@
+{
+  "location": {
+    "consentRequired": true,
+    "httpPut": 200,
+    "csrfAndHttpOnly": true,
+    "latestRecord": 1,
+    "hiddenAndResume": true,
+    "noAutomaticReplay": true,
+    "freshnessExpiresOnRealServer": true,
+    "stopAndAccountBoundary": true,
+    "puts": 2,
+    "noGpsInStorage": true
+  },
+  "explicit consent → real PUT → one SQL sample; visibility pause, real freshness expiry, stop and logout/account boundary": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "security": {
+    "permissionDeniedStopsWatch": true,
+    "inaccurate": 422,
+    "customerAndAdmin": 403,
+    "identityField": 400,
+    "csrf": 403,
+    "noMutationFromDeniedRequests": true,
+    "adminGpsDisclosure": false,
+    "gpsStorage": false
+  },
+  "permission denial, server accuracy policy, role/CSRF/identity fields rejected with no GPS disclosure": {
+    "status": "passed",
+    "expectedStatus": "passed"
+  },
+  "externalRequests": 0,
+  "executedAt": "2026-10-26T22:58:46.478Z",
+  "physicalGpsSmoke": "NOT PERFORMED — test-only synthetic Geolocation source"
+}

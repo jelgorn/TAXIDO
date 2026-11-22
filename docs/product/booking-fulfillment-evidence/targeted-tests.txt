@@ -1,0 +1,15 @@
+BUILD SUCCESS
+Tests run: 612, Failures: 0, Errors: 0, Skipped: 0
+Total time: 07:53 min
+
+Suite | Tests | Failures | Errors | Skipped
+eu.taxido.backend.AdminDispatchOfferIntegrationTest | 80 | 0 | 0 | 0
+eu.taxido.backend.BookingCreationIntegrationTest | 49 | 0 | 0 | 0
+eu.taxido.backend.BookingFulfillmentIntegrationTest | 32 | 0 | 0 | 0
+eu.taxido.backend.DispatchAcceptanceIntegrationTest | 73 | 0 | 0 | 0
+eu.taxido.backend.DriverArrivalIntegrationTest | 49 | 0 | 0 | 0
+eu.taxido.backend.IdentityIntegrationTest | 44 | 0 | 0 | 0
+eu.taxido.backend.ModuleBoundaryTest | 13 | 0 | 0 | 0
+eu.taxido.backend.RideCompletionIntegrationTest | 91 | 0 | 0 | 0
+eu.taxido.backend.RideRecoveryIntegrationTest | 129 | 0 | 0 | 0
+eu.taxido.backend.RideStartIntegrationTest | 52 | 0 | 0 | 0

@@ -17,13 +17,20 @@ public class DispatchRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     public DispatchRepository(JdbcTemplate jdbc,ObjectMapper json) {this.jdbc=jdbc;this.json=json;}
+    /** Transaction-local bound on all dispatch command lock waits; expiry never becomes an automatic retry. */
+    public void commandLockTimeout() {jdbc.query("SELECT set_config('lock_timeout','5s',true)",(rs,row)->rs.getString(1));}
     public Optional<DispatchOffer> pair(UUID booking,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",this::map,booking,driver).stream().findFirst();}
+    public int countBookingOffers(UUID booking) {return jdbc.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE booking_id=?",Integer.class,booking);}
+    public boolean hasManualHistory(UUID booking) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_offer WHERE booking_id=? AND NOT automatic) OR EXISTS (SELECT 1 FROM taxido.automatic_dispatch_state WHERE booking_id=? AND mode='MANUAL_TAKEOVER')",Boolean.class,booking,booking));
+    }
+    public int pendingBookingOffers(UUID booking) {return jdbc.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE booking_id=? AND status='OFFERED'",Integer.class,booking);}
     public Optional<DispatchOffer> own(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=?",this::map,id,driver).stream().findFirst();}
     public Optional<DispatchOffer> lockOwn(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=? FOR UPDATE",this::map,id,driver).stream().findFirst();}
     public List<DispatchOffer> ownPage(UUID driver,int offset,int limit) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE driver_id=? ORDER BY created_at DESC,id DESC OFFSET ? LIMIT ?",this::map,driver,offset,limit);}
     public void insert(DispatchOffer o) {
-        jdbc.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,CAST(? AS jsonb),?)",
-                o.id(),o.bookingId(),o.driverId(),o.vehicleId(),o.assignmentId(),Timestamp.from(o.createdAt()),Timestamp.from(o.expiresAt()),json.writeValueAsString(o.routePreview()),o.vehicleCategory());
+        jdbc.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category,automatic) VALUES (?,?,?,?,?,'OFFERED',?,?,CAST(? AS jsonb),?,?)",
+                o.id(),o.bookingId(),o.driverId(),o.vehicleId(),o.assignmentId(),Timestamp.from(o.createdAt()),Timestamp.from(o.expiresAt()),json.writeValueAsString(o.routePreview()),o.vehicleCategory(),o.automatic());
     }
     public List<DispatchOffer> lockBatch(Instant now,int limit) {
         return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE status='OFFERED' AND id IN "
@@ -35,6 +42,18 @@ public class DispatchRepository {
     }
     public boolean occupied(UUID driver,UUID vehicle) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation WHERE status='ACTIVE' AND (driver_id=? OR vehicle_id=?))",Boolean.class,driver,vehicle));
+    }
+    public boolean pendingAutomaticCapacity(UUID driver,UUID vehicle) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_offer WHERE automatic AND status='OFFERED' AND (driver_id=? OR vehicle_id=?))",Boolean.class,driver,vehicle));
+    }
+    public Optional<eu.taxido.backend.bookings.application.BookingRideData.Snapshot> customerSnapshot(UUID booking,boolean completed) {
+        var reservation=completed?bookingReservation(booking):activeBookingReservation(booking);
+        if(reservation.isEmpty() || !acceptedReceipt(reservation.get()))return Optional.empty();
+        var r=reservation.get();
+        if(completed && !(r.status().equals("RELEASED") && "RIDE_COMPLETED".equals(r.releaseReason())))return Optional.empty();
+        return jdbc.query("SELECT * FROM taxido.dispatch_ride_snapshot WHERE reservation_id=? AND booking_id=? AND driver_id=? AND vehicle_id=?",(rs,row)->
+                new eu.taxido.backend.bookings.application.BookingRideData.Snapshot(r.id(),r.driverId(),rs.getString("display_name"),rs.getObject("image_id",UUID.class),
+                new eu.taxido.backend.bookings.application.BookingRideData.Vehicle(r.vehicleId(),rs.getString("brand"),rs.getString("model"),rs.getString("color"),rs.getString("registration_number"),rs.getString("category"))),r.id(),booking,r.driverId(),r.vehicleId()).stream().findFirst();
     }
     public Optional<Reservation> activeReservation(UUID booking,UUID driver) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE driver_id=? AND status='ACTIVE' AND (?::uuid IS NULL OR booking_id=?)",this::reservation,driver,booking,booking).stream().findFirst();
@@ -48,20 +67,8 @@ public class DispatchRepository {
     public Optional<Reservation> bookingReservation(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",this::reservation,booking).stream().findFirst();
     }
-    public Optional<Reservation> lockBookingReservation(UUID booking) {
-        return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? FOR UPDATE",this::reservation,booking).stream().findFirst();
-    }
-    public boolean releaseAborted(Reservation r,Instant now) {
-        return jdbc.update("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=?,release_reason='RIDE_ABORTED' WHERE id=? AND booking_id=? AND driver_id=? AND vehicle_id=? AND accepted_offer_id=? AND status='ACTIVE' AND released_at IS NULL AND release_reason IS NULL",
-                Timestamp.from(now),r.id(),r.bookingId(),r.driverId(),r.vehicleId(),r.acceptedOfferId())==1;
-    }
-    public void abortReleaseAudit(Reservation r,UUID actor,UUID decision,Instant now) {
-        jdbc.update("INSERT INTO taxido.dispatch_capacity_release_audit(id,reservation_id,booking_id,driver_id,actor_account_id,occurred_at,reason_code,decision_id) VALUES (?,?,?,?,?,?,'RIDE_ABORTED',?)",
-                UUID.randomUUID(),r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now),decision);
-    }
-    public boolean abortReleaseConfirmed(Reservation r,UUID actor,UUID decision,Instant now) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_release_audit WHERE reservation_id=? AND booking_id=? AND driver_id=? AND actor_account_id=? AND occurred_at=? AND reason_code='RIDE_ABORTED' AND decision_id=?)",
-                Boolean.class,r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now),decision));
+    public Optional<Reservation> activeBookingReservation(UUID booking) {
+        return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",this::reservation,booking).stream().findFirst();
     }
     public boolean acceptedReceipt(Reservation r) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_offer o JOIN taxido.dispatch_offer_audit a ON a.offer_id=o.id WHERE o.id=? AND o.booking_id=? AND o.driver_id=? AND o.vehicle_id=? AND o.status='ACCEPTED' AND o.responded_at=? AND a.new_state='ACCEPTED' AND a.actor_driver_id=o.driver_id AND a.occurred_at=o.responded_at)",
@@ -105,7 +112,7 @@ public class DispatchRepository {
     private DispatchOffer map(ResultSet rs,int row) throws SQLException {
         var points=json.readValue(rs.getString("route_preview"),DispatchOffer.AreaPoint[].class);
         return new DispatchOffer(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getObject("driver_id",UUID.class),rs.getObject("vehicle_id",UUID.class),rs.getObject("assignment_id",UUID.class),
-                rs.getString("status"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),instant(rs,"responded_at"),instant(rs,"closed_at"),rs.getString("reason_code"),rs.getString("vehicle_category"),List.of(points));
+                rs.getString("status"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),instant(rs,"responded_at"),instant(rs,"closed_at"),rs.getString("reason_code"),rs.getString("vehicle_category"),List.of(points),rs.getBoolean("automatic"));
     }
     private Instant instant(ResultSet rs,String column) throws SQLException {var value=rs.getTimestamp(column);return value==null?null:value.toInstant();}
 }
