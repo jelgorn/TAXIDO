@@ -7,9 +7,72 @@
 | owner | Maintainer repozitára; výsledky potvrdzuje vlastník príslušného gate |
 | scope | Baseline, rozpracovaná práca, register overení a readiness hranice |
 | sources | [Backend CI](../.github/workflows/backend-ci.yml), [Frontend CI](../.github/workflows/frontend-ci.yml), [runtime config](../backend/src/main/resources/application.yaml), [governance](GOVERNANCE.md) |
-| checked_at | 2026-11-21 |
-| checked_scope | CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola, bez nového aplikačného/live behu. Historické sekcie zachovávajú vlastnú revíziu. |
+| checked_at | 2026-11-24 |
+| checked_scope | MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
+| checked_ref | d69bf5188bc973bbf02a7efd231e13d1fd8e7153 + MOBILE-BRAND-01 WIP; nový rozsah nižšie má vlastnú source identity. Historické sekcie zachovávajú pôvodnú provenance. |
+
+<a id="mobile-brand-01"></a>
+## MOBILE-BRAND-01 — Android branding (2026-11-24)
+
+**PASS — MOBILE-BRAND-01 uzavreté v rozsahu aktuálnej vývojovej etapy.**
+Používateľ 2026-11-24 výslovne schválil implementáciu a prijal existujúce build/lint výsledky,
+491 JVM testov, 6 device testov a 12 offline startup kontrol ako dostatočné pre túto etapu.
+Týmto rozhodnutím nahradil pôvodný verdikt NEEDS_CHANGES; nové testy ani hĺbkový audit sa nevykonali.
+Customer používa prvý žltý originál s postavičkou a volantom, Driver druhý fialový s autom.
+Originály, ich hash a reprodukovateľný generátor sú v `mobile/branding/`;
+konfiguráciu vlastní [Android referencia](architecture/customer-android.md#natívny-branding-a-štart-mobile-brand-01).
+Schválenie etapy nie je release GO ani finálny vizuálny súhlas. `FLAG_SECURE` zostáva bez zmien.
+
+Testovaný checkout: `dev`, `d69bf5188bc973bbf02a7efd231e13d1fd8e7153` + MOBILE-BRAND-01 WIP.
+Source-state SHA-256 je `41f17fd89ad552f166010de3930c6205d64ae7fe89825f7f24a07ca1386a2e06`:
+59 zmenených/pridaných/odstránených implementačných, testových, asset a generátor ciest pod `mobile/`,
+bez README a ostatnej dokumentácie. Digest je SHA-256 zoradených UTF-8 riadkov
+`relative_path + NUL + file_sha256_or_DELETED + LF`. Lokálny `source-state.json` obsahuje položky aj APK hashe;
+výstupy sú mimo Git. PR head/base: NOT_APPLICABLE, PR nebol vytvorený.
+
+| Kontrola | Customer | Driver | Rozsah |
+|---|---|---|---|
+| Build | PASS | PASS | `assembleDebug`, `assembleRelease`, `assembleDebugAndroidTest`; release APK zostávajú unsigned |
+| Android lint | PASS, 0 errors / 7 warnings | PASS, 0 errors / 17 warnings | `lintDebug`; bez nového potláčania alebo zmeny assertions |
+| JVM regresie | 190/190 PASS | 301/301 PASS | `testDebugUnitTest`, 0 failures/errors/skipped |
+| API 37 instrumentation | 2/2 PASS | 4/4 PASS | BrandingResourcesDeviceTest v oboch APK; Driver navyše existujúci LoginUiDeviceTest, bez screenshot capture |
+| Offline startup | 6/6 PASS | 6/6 PASS | Každá APK: cold štart v Light/Dark na 1080×2400 / 420 dpi a 720×1280 / 320 dpi; warm CLEAR_TASK v rovnakom procese; hot zachoval Activity aj proces |
+| Session vstup | PASS, anonymous login | PASS, anonymous login | Izolovaný nový emulátor, airplane mode ON / Wi-Fi OFF; prítomnosť prihlasovacej obrazovky overená cez accessibility hierarchy |
+| Assets a manifest | PASS | PASS | Adaptive/round/monochrome resource odkazy; default a night splash theme; generátor kontroluje každý významovo viditeľný pixel v 66 dp launcher / 192 dp splash safe kruhu |
+| Natívny splash capture | PASS v uvedenom rozsahu | PASS v uvedenom rozsahu | Čierne pozadie a centrovanie (540,1200), resp. (539.5,1200) px na 1080×2400; viditeľná šírka 150.10 / 149.71 dp |
+| Launcher capture | PASS pre dostupnú masku | PASS pre dostupnú masku | Spoločný záber oboch nainštalovaných ikon, bez vonkajšej bielej plochy |
+
+Prostredie: Windows, JDK 21, Gradle wrapper 9.6.1, SDK/build tools podľa projektov,
+nový izolovaný `TAXIDO_BRAND_API_37`, bez live providerov alebo platieb.
+Použitý je existujúci ASCII Gradle user-home postup, externý ASCII `app` build adresár cez init script,
+UTF-8 a `--max-workers=2`. Prvý pokus s Unicode worker cestou zlyhal ešte pri class loadingu;
+nový theme NewApi lint nález bol opravený qualifierom `values-v27`, bez oslabenia kontrol.
+Finálny Customer beh použil čistý task build adresár po presune adaptive resources.
+Gradle locky sú regenerované vrátane lint scopes; jediná nová dependency verzia je `core-splashscreen:1.2.0`.
+
+Natívne screenshoty oboch aplikácií a dva krátke záznamy vznikli iba v explicitnom rozsahu zadania.
+V dekódovaných záznamoch po plne zobrazenom natívnom splashi nebol detegovaný biely frame;
+**FLAG_SECURE zostal zapnutý a následný Compose obsah v capture nie je viditeľný.**
+Tento výsledok preto nepotvrdzuje celý prechod do prvej obrazovky ani absenciu jej prípadného flashu.
+Nepribudla ďalšia Activity/Compose splash obrazovka, keep-on-screen podmienka ani hardcoded startup delay.
+
+### Všeobecná predprodukčná validácia a samostatné schválenia
+
+Nasledujúce nevykonané kontroly zostávajú evidované bez zmeny výsledkov. API 26–30,
+prihlásený používateľ a fyzické zariadenia sú podľa rozhodnutia používateľa presunuté
+do všeobecnej predprodukčnej validácie; neblokujú uzavretie MOBILE-BRAND-01 ako PASS.
+Vizuálny súhlas zostáva samostatný a zo schválenia implementácie sa neodvodzuje.
+
+| Predprodukčný alebo samostatný gate | Stav a dôvod |
+|---|---|
+| API 26–30 runtime | NOT_RUN: žiadny dostupný nainštalovaný system image pred API 31 |
+| Prihlásený používateľ | NOT_RUN: nový izolovaný emulátor nemá autentifikovaný účet; backend/auth fixture sa v tejto úlohe nespúšťali |
+| Online/backend recovery | NOT_RUN: startup kontroly zámerne prebehli offline; session/business logika sa nemenila |
+| Alternatívne launcher masky a zapnuté themed icons v launcheri | NOT_RUN na zariadení; safe-circle a monochrome resources overené programmaticky, nie ako launcher UI test všetkých masiek |
+| Fyzické zariadenie | NOT_RUN: žiadne pripojené fyzické zariadenie |
+| Úplný first-frame/flash vizuálny gate | PENDING: FLAG_SECURE skrýva obsah; potrebuje priamu kontrolu na zariadení |
+| Vizuálny súhlas | PENDING: používateľ schválil implementáciu a PASS etapy, nie výslovne výsledné UI |
+| Release | PENDING: release signing/aktivácia neboli predmetom zmeny ani schválenia etapy |
 
 <a id="cleanup-15"></a>
 ## CLEANUP-01 až 15 — aktuálny lokálny checkpoint (2026-11-21)

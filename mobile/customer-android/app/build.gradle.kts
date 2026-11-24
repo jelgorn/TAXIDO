@@ -58,6 +58,7 @@ buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 dependencyLocking { lockAllConfigurations() }
 
 dependencies {
+    implementation(libs.core.splashscreen)
     implementation(libs.android.core)
     implementation(libs.android.browser)
     implementation(libs.maps.compose)

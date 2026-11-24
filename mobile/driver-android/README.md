@@ -329,3 +329,15 @@ Výsledok čistenia, 2026-11-04:
 Porovnanie kontroluje regresiu po čistení, nie pixelovú zhodu s pôvodným webovým exportom. Historické SHA-256 pôvodného, dnes odstráneného ZIP bolo `778c8a650c77c56e4f284afd1ff83879f21c53a1251732a21c678eb1da1641da`. Prihlásenie, úložisko session/príkazov, GPS/foreground service, FCM, SDK adaptér a existujúce ViewModel/Repository/Commands zostali zachované; 27 kontrolovaných súborov infraštruktúry je bajtovo totožných s pracovným stavom pred čistením.
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Natívny branding a splash
+
+MOBILE-BRAND-01 používa pre Driver druhý dodaný originál: fialové pozadie, biele auto
+so žltými detailmi. Customer má prvý žltý originál s postavičkou a volantom.
+Adaptive/round/themed ikony a samostatný 150 dp splash asset sa generujú z nezmenených
+[originálov](../branding/source/provenance.json) cez `python mobile/branding/generate_assets.py`
+z koreňa repozitára (závislosť `mobile/branding/requirements.txt`).
+AndroidX SplashScreen má čierne pozadie v Light/Dark mode a 200 ms fade-out pri prvom frame;
+nezadržiava štart na backend a nemení session, push ani navigáciu.
+[Technická konfigurácia](../../docs/architecture/customer-android.md#natívny-branding-a-štart-mobile-brand-01)
+a [overenia/gates](../../docs/STATUS.md#mobile-brand-01) rozlišujú implementáciu od vizuálneho súhlasu.

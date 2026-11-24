@@ -1,0 +1,19 @@
+{
+  "scope": "MOBILE-BRAND-01; original user PNGs, no generated or redrawn symbols",
+  "sources": [
+    {
+      "app": "customer",
+      "file": "customer.png",
+      "original_name": "Obrázok ChatGPT 24. 11. 2026, 12_58_58.png",
+      "sha256": "5867e01091721be8d99f6e84e8e7d1f7473f5b215f220e5c83fe1d8b0c8c95b6"
+    },
+    {
+      "app": "driver",
+      "file": "driver.png",
+      "original_name": "Obrázok ChatGPT 24. 11. 2026, 12_58_41.png",
+      "sha256": "39da816bcfdf97a4cd86a33937b75f8b6070584634f64169ef670901bd98daec"
+    }
+  ],
+  "generator": "../generate_assets.py",
+  "dependency": "../requirements.txt"
+}

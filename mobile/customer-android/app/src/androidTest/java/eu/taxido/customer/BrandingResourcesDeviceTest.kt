@@ -1,0 +1,45 @@
+package eu.taxido.customer
+
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+
+class BrandingResourcesDeviceTest {
+    @Test fun launchThemeIsBlackInBothSystemModes() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        for (mode in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+            val config = Configuration(base.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+            }
+            val context = base.createConfigurationContext(config)
+            val theme = context.resources.newTheme().apply { applyStyle(R.style.Theme_Taxido_Starting, true) }
+            val attrs = theme.obtainStyledAttributes(intArrayOf(
+                androidx.core.splashscreen.R.attr.windowSplashScreenBackground,
+                androidx.core.splashscreen.R.attr.windowSplashScreenAnimatedIcon,
+                androidx.core.splashscreen.R.attr.postSplashScreenTheme))
+            try {
+                assertEquals(Color.BLACK, attrs.getColor(0, Color.WHITE))
+                assertEquals(R.drawable.splash_logo, attrs.getResourceId(1, 0))
+                assertEquals(R.style.Theme_Taxido, attrs.getResourceId(2, 0))
+            } finally { attrs.recycle() }
+            val logo = context.resources.getDrawable(R.drawable.splash_logo, theme) as BitmapDrawable
+            val density = context.resources.displayMetrics.density
+            assertEquals(288f, logo.intrinsicWidth / density, 1f)
+            assertEquals(288f, logo.intrinsicHeight / density, 1f)
+        }
+    }
+
+    @Test fun manifestUsesAdaptiveLauncherAndRoundIcons() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals(R.mipmap.ic_launcher, context.applicationInfo.icon)
+        assertTrue(context.getDrawable(R.mipmap.ic_launcher) is AdaptiveIconDrawable)
+        assertTrue(context.getDrawable(R.mipmap.ic_launcher_round) is AdaptiveIconDrawable)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            assertNotNull((context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable).monochrome)
+        }
+    }
+}

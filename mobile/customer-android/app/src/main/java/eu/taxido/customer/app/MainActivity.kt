@@ -1,5 +1,6 @@
 package eu.taxido.customer.app
 
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -25,7 +26,12 @@ import eu.taxido.customer.feature.route.RouteScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splash.setOnExitAnimationListener { provider ->
+            provider.view.animate().alpha(0f).setDuration(200L)
+                .withEndAction { provider.remove() }.start()
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val graph = application as CustomerApplication
         val auth = graph.auth

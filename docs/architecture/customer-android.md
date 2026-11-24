@@ -7,9 +7,9 @@
 | owner | Customer Android maintainer, Backend maintainer pre integračné hranice |
 | scope | Vnútorná architektúra Customer APK, mobilná relácia, quote a booking, lokálne recovery a tracking |
 | sources | [Gradle projekt](../../mobile/customer-android/settings.gradle.kts), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/), [backend](backend.md), [dátový model](data-model.md), [matica](../FEATURE_MATRIX.md) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: P3 CARD intent, V1/V2 recovery a testová provenance; historické I23–I26 zostávajú svojimi checkpointmi. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. |
+| checked_at | 2026-11-24 |
+| checked_ref | d69bf5188bc973bbf02a7efd231e13d1fd8e7153 + MOBILE-BRAND-01 WIP; iba nový branding scope. Predchádzajúce sekcie zachovávajú vlastnú provenance. |
+| checked_scope | MOBILE-BRAND-01: iba natívny branding oboch APK; výsledky v STATUS#mobile-brand-01. Predchádzajúci scope: CLEANUP-15: P3 CARD intent, V1/V2 recovery a testová provenance; historické I23–I26 zostávajú svojimi checkpointmi. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. |
 
 ## 1. Rozsah a baseline
 
@@ -330,3 +330,29 @@ budúcej adaptácie Places labelov majú UNKNOWN/UNVERIFIED nullable opisy. Rati
 `POST /api/v1/bookings/{id}/rating` a booking-scoped fotografia sú dostupné aj s existujúcim bearer
 transportom, no Android na ne touto úlohou nepridáva UI ani duplikovanú business logiku.
 Statická kompatibilita nie je fyzický device PASS. Výsledky/hranice: [STATUS](../STATUS.md#ride-detail-01).
+
+## Natívny branding a štart (MOBILE-BRAND-01)
+
+Testovaná implementácia na `d69bf5188bc973bbf02a7efd231e13d1fd8e7153` + MOBILE-BRAND-01 WIP
+používa prvý dodaný originál (žltá plocha, postavička s volantom) pre Customer.
+Driver používa druhý originál (fialová plocha, biele auto); ich identity ani session stores sa nemenia.
+Originály a SHA-256 sú v [mobile/branding/source](../../mobile/branding/source/provenance.json).
+Resources sa reprodukujú z koreňa cez `python -m pip install -r mobile/branding/requirements.txt`
+a `python mobile/branding/generate_assets.py`; výstupy sa neupravujú ručne.
+
+Obe APK majú adaptive foreground/background, round odkazy a API 33 monochrome vrstvu.
+`minSdk=26` znamená, že raster fallback pre staršie nepodporované verzie netreba.
+Symboly sú odsadené do 66 dp safe kruhu na 108 dp ploche. Splash má samostatnú 288 dp
+transparentnú plochu s približne 150 dp originálnym zaobleným logom v 192 dp kruhu;
+pomer strán aj vnútorná biela zostávajú zachované. Launcher pozadie vypĺňa celú vrstvu.
+
+AndroidX `core-splashscreen:1.2.0` je pripnutý v katalógoch a Gradle lockoch.
+Existujúca `MainActivity` volá `installSplashScreen()` pred `super.onCreate()`.
+`Theme.Taxido.Starting` určuje čierne pozadie a systémové lišty v oboch režimoch;
+`Theme.Taxido` má čierne window pozadie, kým sa vykreslí existujúci Compose obsah.
+Splash sa odstráni pri prvom frame s 200 ms fade-outom bez časového zadržiavania.
+Asynchrónny bootstrap a jeho existujúce recovery/session obrazovky ostávajú vlastníkmi auth toku;
+splash nečaká na sieť. Nepribudla Activity, Compose splash ani zmena edge-to-edge/routingu.
+Etapa MOBILE-BRAND-01 je podľa výslovného schválenia používateľa 2026-11-24 uzavretá ako PASS.
+Existujúce výsledky, NOT_RUN kontroly presunuté do všeobecnej predprodukčnej validácie
+a samostatný vizuálny súhlas PENDING vlastní [STATUS](../STATUS.md#mobile-brand-01).
