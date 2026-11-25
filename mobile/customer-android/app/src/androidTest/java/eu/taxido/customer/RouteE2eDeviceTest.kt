@@ -19,6 +19,7 @@ import org.junit.Test
 
 /** Requires the opt-in isolated Spring/PostgreSQL/Mailpit/Routes fixture; no Google key. */
 class RouteE2eDeviceTest {
+    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = RouteE2ePrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -38,7 +39,7 @@ class RouteE2eDeviceTest {
         } finally { connection.disconnect() }
     }
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
-    private fun click(text: String) { waitText(text); compose.onNode(hasText(text) and hasClickAction()).scrollToVisible().performClick() }
+    private fun click(text: String) { waitText(text); compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick() }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(value) }
     private fun coordinate(lat: String, lon: String) {
         if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
@@ -47,11 +48,11 @@ class RouteE2eDeviceTest {
     private fun quote() { click("Potvrdiť výpočet ceny"); compose.waitUntil(30000) { !model().state.value.busy } }
     @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
         val config = fixture(); privacy.stage = "i24-login"
-        waitText("Vitajte v TAXIDO"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
-        waitText("Vaša cesta začína tu"); click("Profil"); waitText("Doplňte svoj profil"); click("Späť na úvod"); click("Kam cestujete?"); waitText("NOT_CONFIGURED")
+        waitText("Prihlásenie"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
+        waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil"); click("Späť na účet"); click("Domov"); click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); waitText("Mapa teraz nie je dostupná")
         coordinate("91", "17.1"); waitText("Neplatné súradnice.")
         assertEquals(0, control(config, "/counts").getInt("posts"))
-        coordinate("48.1", "17.1"); click("DROPOFF · Cieľ"); coordinate("48.2", "17.2")
+        coordinate("48.1", "17.1"); click("Cieľ jazdy"); coordinate("48.2", "17.2")
         click("Pridať zastávku (0/8)"); coordinate("48.15", "17.15")
         // Rotation recreates Activity while the memory-only ViewModel retains confirmed points.
         compose.activityRule.scenario.recreate(); waitText("Kam cestujete?")
@@ -64,11 +65,11 @@ class RouteE2eDeviceTest {
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
         privacy.stage = "i24-economy"; quote(); waitText("2.46 € s DPH"); control(config, "/assert-economy")
         val economy = model().state.value.quote!!.quoteId
-        click("Späť na úvod"); waitText("Vaša cesta začína tu")
-        click("Rozbaliť panel"); click("Zbaliť panel"); click("Profil"); click("Späť na úvod"); click("Kam cestujete?")
+        click("Späť na úvod"); waitText("Kam to bude?")
+        compose.onNodeWithText("Vyhľadať cieľ").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť na účet"); click("Domov"); click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu")
         waitText("2.46 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(1, control(config, "/counts").getInt("posts"))
-        click("Zmeniť kategóriu"); click("BUSINESS"); assertNull(model().state.value.quote)
+        click("Zmeniť kategóriu"); click("Business"); assertNull(model().state.value.quote)
         assertNull(model().state.value.draft.quoteReference); assertEquals(1, control(config, "/counts").getInt("posts"))
         click("Skontrolovať trasu a cenu"); quote(); waitText("4.92 € s DPH"); control(config, "/assert-business")
         assertNotEquals(economy, model().state.value.quote!!.quoteId)
@@ -82,11 +83,11 @@ class RouteE2eDeviceTest {
         assertEquals(3, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-no-route"; control(config, "/no-route"); click("Vyžiadať novú cenu"); waitText("nenašla cestná trasa")
         privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vyžiadať novú cenu"); waitText("Cestnú trasu teraz nemožno overiť.")
-        control(config, "/ok"); click("Upraviť body trasy"); click("PICKUP · Vyzdvihnutie"); coordinate("47.1", "17.1")
+        control(config, "/ok"); click("Upraviť body trasy"); click("Miesto nástupu"); coordinate("47.1", "17.1")
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote(); waitText("mimo schváleného pokrytia")
-        privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Profil"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
-        fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
-        click("Kam cestujete?"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
+        privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Kam to bude?")
+        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         coordinate("48.1", "17.1") // A new private draft must disappear on true process death.
         assertEquals(0, control(config, "/counts").getInt("bookings"))
         File(context.noBackupFilesDir, "i24-stage-one.json").writeText("""{"realSpring":true,"serverPricing":true,"quoteLossNoRetry":true,"accountSwitch":true,"invalidRoute":true,"rotation":true,"processIdBefore":${android.os.Process.myPid()}}""")
@@ -94,7 +95,7 @@ class RouteE2eDeviceTest {
     @Test fun afterRealProcessDeathSessionRestoresButSensitiveDraftDoesNot() {
         val config = fixture(); privacy.stage = "i24-process-death"
         compose.waitUntil(30000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
-        waitText("Vaša cesta začína tu"); click("Kam cestujete?")
+        waitText("Kam to bude?"); click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu")
         assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         val counts = control(config, "/counts"); assertEquals(0, counts.getInt("bookings")); assertEquals(6, counts.getInt("posts"))
         val result = JSONObject(File(context.noBackupFilesDir, "i24-stage-one.json").readText())

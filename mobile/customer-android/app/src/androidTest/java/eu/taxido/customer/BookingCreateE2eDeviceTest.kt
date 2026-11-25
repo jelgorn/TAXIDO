@@ -20,6 +20,7 @@ import org.junit.Test
 
 /** Real production Activity, bearer and Keystore; private isolated fixture, no capture bypass. */
 class BookingCreateE2eDeviceTest {
+    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -42,7 +43,7 @@ class BookingCreateE2eDeviceTest {
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(text: String) {
         compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText(text) and hasClickAction()).scrollToVisible().performClick()
+        compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
     }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(value) }
     private fun coordinate(lat: String, lon: String) {
@@ -50,15 +51,15 @@ class BookingCreateE2eDeviceTest {
         fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon); click("Potvrdiť testovací bod")
     }
     private fun login(email: String, password: String) {
-        waitText("Vitajte v TAXIDO"); fill("E-mail", email); fill("Heslo", password); click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
+        waitText("Prihlásenie"); fill("E-mail", email); fill("Heslo", password); click("Prihlásiť sa"); waitText("Kam to bude?")
     }
     private fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
     @Test fun createLostResponseAccountIsolationAndPrepareProcessDeath() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "i25-a-login"
         login(c.getString("email"), c.getString("password"))
-        click("Kam cestujete?"); coordinate("48.1", "17.1"); click("DROPOFF · Cieľ"); coordinate("48.2", "17.2")
+        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); coordinate("48.1", "17.1"); click("Cieľ jazdy"); coordinate("48.2", "17.2")
         click("Pridať zastávku (0/8)"); coordinate("48.15", "17.15")
-        click("Pokračovať ku kategórii"); click("ECONOMY"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
+        click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertExists()
         assertEquals(0, control(c, "/counts").getInt("posts"))
@@ -70,14 +71,14 @@ class BookingCreateE2eDeviceTest {
         val bytes = File(context.noBackupFilesDir, "booking-intents.v1").listFiles()!!.single().readBytes()
         assertFalse(bytes.toString(Charsets.UTF_8).contains(pending.key)); assertFalse(bytes.toString(Charsets.UTF_8).contains(a.toString()))
         privacy.stage = "i25-a-account-switch"
-        click("Späť na úvod"); click("Profil"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        click("Späť na úvod"); click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         login(c.getString("otherEmail"), c.getString("password")); compose.onNodeWithText("Overiť objednávku").assertDoesNotExist()
         val foreign = UUID.fromString(control(c, "/booking").getString("bookingId"))
         try { auth.booking(BookingRequest.Detail(foreign), auth.state.value.epoch); fail("Foreign booking exposed") }
         catch (error: AuthException) { assertEquals(Failure.NOT_FOUND, error.failure) }
         assertNull(androidBookingStore(context).load(auth.state.value.identity!!.accountId))
         assertNotNull(androidBookingStore(context).load(a))
-        click("Profil"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         login(c.getString("email"), c.getString("password")); click("Overiť objednávku"); waitText("Výsledok pôvodnej objednávky nie je potvrdený.")
         assertEquals(1, control(c, "/counts").getInt("posts"))
         File(context.noBackupFilesDir, "i25-a-prepared.json").writeText(JSONObject().put("keyHash", keyHash).put("processIdBefore", android.os.Process.myPid()).put("accountIsolation", true).toString())
@@ -89,7 +90,7 @@ class BookingCreateE2eDeviceTest {
         assertNotEquals(prepared.getInt("processIdBefore"), android.os.Process.myPid())
         val account = auth.state.value.identity!!.accountId
         assertEquals(prepared.getString("keyHash"), digest(androidBookingStore(context).load(account)!!.key))
-        waitText("Vaša cesta začína tu"); click("Overiť objednávku"); waitText("Výsledok pôvodnej objednávky nie je potvrdený.")
+        waitText("Kam to bude?"); click("Overiť objednávku"); waitText("Výsledok pôvodnej objednávky nie je potvrdený.")
         assertEquals(1, control(c, "/counts").getInt("posts"))
         privacy.stage = "i25-a-explicit-replay"
         click("Overiť pôvodnú objednávku opätovným odoslaním"); waitText("Overiť pôvodnú objednávku?")

@@ -70,7 +70,7 @@ fun locationLabel(status: LocationStatus): String = when (status) {
     LocationStatus.WAITING_PERMISSION -> "Čaká sa na povolenie"
     LocationStatus.DENIED -> "Prístup odmietnutý"
     LocationStatus.DISABLED -> "Lokalizácia zariadenia vypnutá"
-    LocationStatus.UNAVAILABLE -> "Lokalizačný provider nie je dostupný"
+    LocationStatus.UNAVAILABLE -> "Polohu sa nepodarilo zistiť"
     LocationStatus.NOT_READY -> "Zdieľanie pozastavené; vyžaduje foreground, ONLINE a pripravený profil a vozidlo"
     LocationStatus.SEARCHING -> "Hľadá sa poloha"
     LocationStatus.INACCURATE -> "Poloha nepresná"
@@ -83,7 +83,7 @@ fun locationLabel(status: LocationStatus): String = when (status) {
 }
 fun driverFailure(failure: Failure) = when (failure) {
     Failure.NETWORK -> "Sieť je nedostupná. Výsledok príkazu sa nepredpokladá."
-    Failure.STORAGE -> "Pending úložisko nie je dostupné. Nový príkaz sa neodošle."
+    Failure.STORAGE -> "Bezpečný záznam sa nedá načítať. Ďalšia akcia je zablokovaná."
     Failure.UNAVAILABLE -> "Server je dočasne nedostupný."
     Failure.CONFLICT -> "Serverový stav sa zmenil. Obnovte údaje."
     Failure.FORBIDDEN -> "Vodičské oprávnenie bolo odmietnuté."

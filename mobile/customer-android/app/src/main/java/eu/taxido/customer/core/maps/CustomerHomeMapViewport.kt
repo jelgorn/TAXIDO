@@ -39,7 +39,7 @@ internal fun CustomerHomeMapViewport(configured: Boolean, modifier: Modifier) {
             if (maxHeight < compactThreshold) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = TaxidoSpacing.base, vertical = TaxidoSpacing.xs), verticalArrangement = Arrangement.Center) {
-                    Text(when { !configured -> "NOT_CONFIGURED"; failed -> "Mapa nedostupná"; else -> "Google mapa" },
+                    Text(when { !configured -> "Mapa teraz nie je dostupná"; failed -> "Mapa nedostupná"; else -> "Google mapa" },
                         style = MaterialTheme.typography.bodySmall)
                     if (configured && !enabled) TaxidoButton("Zobraziť Google mapu", { enabled = true }, variant = TaxidoButtonVariant.SECONDARY)
                 }
@@ -49,7 +49,7 @@ internal fun CustomerHomeMapViewport(configured: Boolean, modifier: Modifier) {
                     modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(TaxidoSpacing.sm))
                 Text(when {
-                    !configured -> "NOT_CONFIGURED · Google mapa nie je nastavená."
+                    !configured -> "Pokračujte vyhľadaním cieľovej adresy."
                     failed -> "Pokračujte zadaním adresy. Mapa teraz nie je dostupná."
                     else -> "Google mapu môžete načítať na požiadanie. Trasu pripravíte aj bez nej."
                 }, style = MaterialTheme.typography.bodyMedium)

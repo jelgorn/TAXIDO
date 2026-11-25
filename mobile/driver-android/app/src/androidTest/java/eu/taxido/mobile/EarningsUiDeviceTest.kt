@@ -34,13 +34,13 @@ class EarningsUiDeviceTest {
                 }, {})
             }
         }
-        compose.onNodeWithText("Načítavame zárobky…").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Načítavame zárobky…").assertIsDisplayed().assert(hasClickAction().not())
         compose.runOnIdle { state.value = EarningsState.Failed(Failure.UNAVAILABLE) }
         compose.onNodeWithText("Služba zárobkov je dočasne nedostupná.").assertIsDisplayed()
         compose.onNodeWithTag("earnings-total").assertDoesNotExist()
         compose.onNodeWithText("Skúsiť znova").performClick()
         compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
-        reveal("Zatiaľ nemáte evidované zárobky.").assertIsDisplayed()
+        reveal("Zatiaľ bez záznamov").assertIsDisplayed()
     }
 
     @Test fun compactLandscapeAtLargeFontScrollsCashAndCardPagesAndRefreshes() {
@@ -61,14 +61,14 @@ class EarningsUiDeviceTest {
                 }
             }
         }
-        reveal("Hotovosť (CASH)").assertIsDisplayed()
-        reveal("Evidované · čaká na potvrdenie").assertIsDisplayed()
+        reveal("Hotovosť").assertIsDisplayed()
+        reveal("Čaká na potvrdenie").assertIsDisplayed()
         reveal("Načítať ďalšie").assertHasClickAction().performClick()
-        reveal("Karta (CARD)").assertIsDisplayed()
-        reveal("Koniec histórie").assertIsDisplayed()
+        reveal("Karta").assertIsDisplayed()
+        reveal("Obnoviť zárobky").assertIsDisplayed()
         reveal("Obnoviť zárobky").performClick()
-        reveal("Obnovujeme zárobky…").assertIsNotEnabled()
-        compose.onNodeWithText("Karta (CARD)").assertDoesNotExist()
+        reveal("Obnovujeme zárobky…").assert(hasClickAction().not())
+        compose.onNodeWithText("Karta").assertDoesNotExist()
     }
 
     private fun reveal(label: String): SemanticsNodeInteraction {

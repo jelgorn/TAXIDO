@@ -30,7 +30,7 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
     key(form.page) {
         TaxidoFormLayout(form.page.title(), form.page.supporting()) {
             session.logoutResult?.let { TaxidoFormFeedback(it.message()) }
-            TaxidoSurface(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
                     if (form.page != AccountPage.RESET_CONFIRM) TaxidoTextField(form.email, model::email, "E-mail",
                         modifier = Modifier.semantics { contentType = ContentType.EmailAddress },

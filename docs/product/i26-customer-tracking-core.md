@@ -1,8 +1,10 @@
 # I26-CUST01 — Customer Android tracking read core
 
 31 October 2026. Baseline: `dev` / `dd3655534fc9fef190c0fd500b1c6b1004dc3dfe`.
-Production activation is **OFF**. No tracking renderer, marker, new screen or visual changes.
-The uncommitted DRV-QA-01 files are excluded from this delivery. No screenshots were generated.
+Production activation is **OFF**. At the original I26-CUST01 checkpoint there was no tracking renderer, marker, new screen or visual change.
+
+CUST-UI-02 (2026-11-24, `22cc021` + local WIP) adds a Customer map renderer and collects the existing core state. Activation remains OFF; no new polling, persistence or provider enablement. Current scope and gates: [STATUS](../STATUS.md#cust-ui-02).
+At the original I26-CUST01 checkpoint, the uncommitted DRV-QA-01 files were excluded and no screenshots were generated. CUST-UI-02 has its own PREVIEW evidence and source identity in STATUS.
 
 ## Audit and ownership
 

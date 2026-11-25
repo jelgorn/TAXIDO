@@ -64,10 +64,10 @@ class RidePresentationDeviceTest {
                     state.value = RideState(id = id, detail = detail(status), fresh = true, assignment = if (status == BookingStatus.ASSIGNED)
                         BookingAssignment(id, status, UUID.randomUUID(), UUID.randomUUID(), "TEST123", "Test", "Sedan", VehicleCategory.ECONOMY) else null)
                 }
-                compose.onNodeWithText(status.label()).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
                 if (status == BookingStatus.SEARCHING) compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHeightIsAtLeast(48.dp)
                 else compose.onNodeWithText("EČV TEST123").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText(status.label()).performScrollTo()
+                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
                 capture("${status.name.lowercase()}-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
             }
         }
@@ -77,14 +77,14 @@ class RidePresentationDeviceTest {
         Espresso.pressBack(); compose.waitForIdle(); assertEquals(0, cancelled)
         for (status in BookingStatus.entries.filter { it != BookingStatus.SEARCHING && it != BookingStatus.ASSIGNED }) {
             compose.runOnIdle { state.value = RideState(id = id, detail = detail(status), fresh = true) }
-            compose.onNodeWithText(status.label()).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
         }
         capture("unknown")
         compose.runOnIdle { state.value = state.value.copy(fresh = false, cancelUnknown = true) }
         compose.onNodeWithText("Výsledok zrušenia nie je potvrdený.", substring = true).performScrollTo().assertExists(); capture("cancel-unknown")
         compose.runOnIdle { list.value = true }
-        compose.onNodeWithText("Detail jazdy 63e4567e").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Detail jazdy 73e4567e").performScrollTo().assertIsDisplayed(); capture("history-multiple")
+        compose.onAllNodesWithContentDescription("Detail jazdy").assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Detail jazdy")[1].performScrollTo().assertIsDisplayed(); capture("history-multiple")
     }
 }

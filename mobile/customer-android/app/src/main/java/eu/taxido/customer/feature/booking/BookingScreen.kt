@@ -18,6 +18,7 @@ import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.feature.profile.ProfileState
 import eu.taxido.customer.feature.route.RouteState
+import eu.taxido.customer.feature.route.displayName
 
 @Composable
 fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState, model: BookingViewModel,
@@ -92,7 +93,7 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, cardAvail
             Text("Vaša trasa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             route.draft.entries().forEach { Text("${it.title}\n${it.point?.label ?: "Vyberte miesto"}") }
             if (quote != null) {
-                Text(quote.category.name)
+                Text(quote.category.displayName())
                 Text("${quote.grossTotal.toPlainString()} € s DPH", style = TaxidoType.price)
             }
             Text("Platba kartou cez GoPay", style = MaterialTheme.typography.titleMedium)
@@ -115,7 +116,7 @@ private fun BookingReceipt(booking: BookingView) {
             style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(TaxidoSpacing.base))
         Text("${booking.price.gross.toPlainString()} € s DPH", style = TaxidoType.price)
-        Text("${if (booking.paymentMethod == "CARD") "Karta" else "Hotovosť"} · ${booking.price.category.name}")
+        Text("${if (booking.paymentMethod == "CARD") "Karta" else "Hotovosť"} · ${booking.price.category.displayName()}")
         Text("Pridelenie vodiča potvrdí až server. Čas príchodu zatiaľ nie je dostupný.")
     }
 }

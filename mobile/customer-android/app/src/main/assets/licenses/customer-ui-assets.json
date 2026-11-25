@@ -1,0 +1,25 @@
+{
+  "revision": "470407397555445760",
+  "assets": [
+    {
+      "destination": "mobile/customer-android/app/src/main/res/drawable-nodpi/vehicle_economy.webp",
+      "source": "web/public/assets/c01e00ecb6b9f2e76decc53b.webp",
+      "sha256": "c01e00ecb6b9f2e76decc53ba8dc3df594492b5a11a1154f244b967abd1810c4",
+      "authority": "Existing TAXIDO supplied asset; exact same hash as the requested MagicPath prototype. No runtime hotlink. Separate third-party license not established; release provenance review remains open."
+    },
+    {
+      "destination": "mobile/customer-android/app/src/main/res/drawable-nodpi/vehicle_business.webp",
+      "source": "web/public/assets/6351901584fcdad8b8dacaa1.webp",
+      "sha256": "6351901584fcdad8b8dacaa146cf4bc86490d4792e78be73c5f2893b32ab144b",
+      "authority": "Existing TAXIDO supplied asset; exact same hash as the requested MagicPath prototype. No runtime hotlink. Separate third-party license not established; release provenance review remains open."
+    },
+    {
+      "destination": "mobile/customer-android/app/src/main/res/drawable-nodpi/vehicle_xx7.webp",
+      "source": "web/public/assets/50e68f11fa98c9ece6a58cdc.webp",
+      "sha256": "50e68f11fa98c9ece6a58cdce0dfeb5030519904ac9976d47afa0202524e7f4a",
+      "authority": "Existing TAXIDO supplied asset; exact same hash as the requested MagicPath prototype. No runtime hotlink. Separate third-party license not established; release provenance review remains open."
+    }
+  ],
+  "icons": "Native vectors adapted from user-supplied MagicPath IconGeometry.ts (same revision); Lato retains existing OFL.",
+  "firstClass": "No local approved original found; uses neutral car glyph, not an invented replacement bitmap."
+}

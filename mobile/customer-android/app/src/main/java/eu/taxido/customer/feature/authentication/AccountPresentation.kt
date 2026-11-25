@@ -4,15 +4,15 @@ import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.auth.LogoutResult
 
 fun AccountPage.title() = when (this) {
-    AccountPage.LOGIN -> "Vitajte v TAXIDO"
+    AccountPage.LOGIN -> "Prihlásenie"
     AccountPage.REGISTER -> "Vytvorte si účet"
     AccountPage.VERIFY -> "Overte svoj e-mail"
     AccountPage.RESET_REQUEST -> "Obnovte si heslo"
     AccountPage.RESET_CONFIRM -> "Nastavte nové heslo"
 }
 fun AccountPage.supporting() = when (this) {
-    AccountPage.LOGIN -> "Prihláste sa a pripravte si cestu."
-    AccountPage.REGISTER -> "Začnite e-mailom a heslom. Ďalším krokom je overenie e-mailu."
+    AccountPage.LOGIN -> ""
+    AccountPage.REGISTER -> ""
     AccountPage.VERIFY -> "Vložte šesťmiestny kód z doručenej správy."
     AccountPage.RESET_REQUEST -> "Ak je obnova účtu dostupná, pošleme vám jednorazový token e-mailom."
     AccountPage.RESET_CONFIRM -> "Vložte jednorazový token z e-mailu a zvoľte nové heslo."

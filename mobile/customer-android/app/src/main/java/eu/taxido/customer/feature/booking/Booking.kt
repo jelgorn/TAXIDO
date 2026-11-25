@@ -11,14 +11,19 @@ import kotlinx.serialization.json.*
 
 enum class BookingStatus { SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, EXPIRED, ABORTED, WAITING_PAYMENT, UNKNOWN }
 data class BookingPrice(val tariffVersionId: UUID, val category: VehicleCategory, val net: BigDecimal, val vat: BigDecimal, val gross: BigDecimal)
-data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates) { override fun toString() = "BookingStop[redacted]" }
+data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates, val name: String? = null, val formattedAddress: String? = null) { override fun toString() = "BookingStop[redacted]" }
+data class BookingRouteLabel(val position: Int, val kind: String, val name: String?, val formattedAddress: String?) {
+    override fun toString() = "BookingRouteLabel[redacted]"
+}
 data class BookingContact(val name: String, val phone: String) { override fun toString() = "BookingContact[redacted]" }
 data class BookingView(val id: UUID, val customerId: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant,
     val contact: BookingContact, val price: BookingPrice, val stops: List<BookingStop>, val arrivedAt: Instant? = null,
     val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val paymentMethod: String = "CASH") {
     override fun toString() = "BookingView[redacted]"
 }
-data class BookingListItem(val id: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant, val category: VehicleCategory, val gross: BigDecimal, val paymentMethod: String = "CASH")
+data class BookingListItem(val id: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant, val category: VehicleCategory, val gross: BigDecimal, val paymentMethod: String = "CASH", val stops: List<BookingRouteLabel> = emptyList()) {
+    override fun toString() = "BookingListItem[redacted]"
+}
 data class BookingPage(val items: List<BookingListItem>, val nextCursor: String?) { override fun toString() = "BookingPage[redacted]" }
 
 internal fun JsonObject.text(key: String) = (getValue(key) as JsonPrimitive).also { require(it.isString) }.content
@@ -39,6 +44,8 @@ private fun JsonObject.status(): BookingStatus {
 }
 private fun JsonObject.instant(key: String) = Instant.parse(text(key))
 private fun JsonObject.optionalInstant(key: String) = if (this[key] == null || this[key] == JsonNull) null else instant(key)
+private fun JsonObject.placeText(key: String): String? = if (this[key] == null || this[key] == JsonNull) null else
+    text(key).also { require(it.length <= 2048 && it.none(Character::isISOControl)) }.trim().takeIf { it.isNotEmpty() }
 private inline fun <T> parsed(block: () -> T): T = try { block() } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
 fun BookingStatus.active() = this in setOf(BookingStatus.SEARCHING, BookingStatus.ASSIGNED, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS)
@@ -79,7 +86,7 @@ object BookingJson {
                 require(number.abs() <= (if (key == "latitude") 90 else 180).toBigDecimal())
                 return number.stripTrailingZeros().toPlainString()
             }
-            BookingStop(index, kind, requireNotNull(Coordinates.parse(coordinate("latitude"), coordinate("longitude"))))
+            BookingStop(index, kind, requireNotNull(Coordinates.parse(coordinate("latitude"), coordinate("longitude"))), stop.placeText("name"), stop.placeText("formattedAddress"))
         }
         val status = root.status(); val created = root.instant("createdAt")
         val arrived = root.optionalInstant("arrivedAt"); val started = root.optionalInstant("startedAt")
@@ -106,7 +113,18 @@ object BookingJson {
         val items = root.getValue("items").jsonArray; require(items.size <= 20)
         val parsed = items.map { element ->
             val item = element.jsonObject; require(item.text("paymentMethod") in setOf("CASH", "CARD") && item.text("currency") == "EUR")
-            BookingListItem(item.uuid("bookingId"), item.uuid("quoteId"), item.status(), item.instant("createdAt"), VehicleCategory.valueOf(item.text("vehicleCategory")), item.amount("grossTotal"), item.text("paymentMethod"))
+            val stops = item["stops"]?.takeUnless { it == JsonNull }?.jsonArray?.let { points ->
+                require(points.isEmpty() || points.size in 2..10)
+                points.mapIndexed { index, point ->
+                    val stop = point.jsonObject
+                    val position = stop.getValue("position").jsonPrimitive
+                    require(!position.isString && position.int == index)
+                    val kind = stop.text("kind")
+                    require(kind == if (index == 0) "PICKUP" else if (index == points.lastIndex) "DROPOFF" else "VIA")
+                    BookingRouteLabel(index, kind, stop.placeText("name"), stop.placeText("formattedAddress"))
+                }
+            }.orEmpty()
+            BookingListItem(item.uuid("bookingId"), item.uuid("quoteId"), item.status(), item.instant("createdAt"), VehicleCategory.valueOf(item.text("vehicleCategory")), item.amount("grossTotal"), item.text("paymentMethod"), stops)
         }
         require(parsed.map { it.id }.distinct().size == parsed.size)
         BookingPage(parsed, cursor)

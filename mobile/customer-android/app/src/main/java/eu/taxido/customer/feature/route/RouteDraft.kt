@@ -40,9 +40,9 @@ data class RouteDraft(
     val vehicleCategory: VehicleCategory = VehicleCategory.ECONOMY, val revision: Long = 0,
     val quoteReference: UUID? = null,
 ) {
-    fun entries() = listOf(RouteEntry("pickup", "PICKUP · Vyzdvihnutie", pickup)) +
-        stops.mapIndexed { index, via -> RouteEntry(via.id, "VIA ${index + 1} · Zastávka", via.point) } +
-        RouteEntry("dropoff", "DROPOFF · Cieľ", dropoff)
+    fun entries() = listOf(RouteEntry("pickup", "Miesto nástupu", pickup)) +
+        stops.mapIndexed { index, via -> RouteEntry(via.id, "Zastávka ${index + 1}", via.point) } +
+        RouteEntry("dropoff", "Cieľ jazdy", dropoff)
     fun error(): String? {
         if (stops.size > 8) return "Povolených je najviac 8 zastávok."
         val points = entries().map { it.point?.coordinates ?: return "Vyberte a potvrďte všetky body trasy." }

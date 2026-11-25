@@ -19,7 +19,10 @@ class CustomerNavigationTest {
         model.sheet(HomeSheet.EXPANDED)
         for (destination in CustomerDestination.entries.filter { it != CustomerDestination.HOME }) {
             model.open(destination); assertEquals(destination, model.navigation.value.destination)
-            assertTrue(model.back()); assertEquals(CustomerDestination.HOME, model.navigation.value.destination)
+            assertTrue(model.back())
+            val parent = if (destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT)) CustomerDestination.ACCOUNT else CustomerDestination.HOME
+            assertEquals(parent, model.navigation.value.destination)
+            if (parent == CustomerDestination.ACCOUNT) { assertTrue(model.back()); assertEquals(CustomerDestination.HOME, model.navigation.value.destination) }
         }
         assertTrue(model.back()); assertEquals(HomeSheet.COLLAPSED, model.navigation.value.sheet); assertFalse(model.back())
     }
@@ -66,4 +69,20 @@ class CustomerNavigationTest {
         route.viewModelScope.cancel(); Dispatchers.resetMain()
     }
     @Test fun mapNotConfiguredDoesNotNeedProviderAccess() { assertFalse(eu.taxido.customer.core.maps.GoogleCustomerMapAdapter(false).configured) }
+    @Test fun bottomNavigationIsLimitedToMainSections() {
+        assertTrue(CustomerDestination.HOME.isMainSection())
+        assertTrue(CustomerDestination.ACCOUNT.isMainSection())
+        assertTrue(CustomerDestination.ACTIVE_BOOKINGS.isMainSection())
+        assertTrue(CustomerDestination.BOOKING_HISTORY.isMainSection())
+        for (page in listOf(CustomerDestination.ROUTE, CustomerDestination.PROFILE, CustomerDestination.BOOKING_DETAIL,
+            CustomerDestination.BOOKING_CONFIRMATION, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) assertFalse(page.isMainSection())
+    }
+    @Test fun notificationsReturnToTheirActualMainSection() {
+        val model = CustomerShellViewModel(); model.session(session())
+        model.open(CustomerDestination.NOTIFICATIONS); assertTrue(model.back())
+        assertEquals(CustomerDestination.HOME, model.navigation.value.destination)
+        model.open(CustomerDestination.ACCOUNT); model.open(CustomerDestination.NOTIFICATIONS); assertTrue(model.back())
+        assertEquals(CustomerDestination.ACCOUNT, model.navigation.value.destination)
+        model.session(session(6)); assertEquals(CustomerNavigation(), model.navigation.value)
+    }
 }

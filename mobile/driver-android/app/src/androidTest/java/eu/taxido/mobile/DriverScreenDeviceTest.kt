@@ -32,6 +32,7 @@ class DriverScreenDeviceTest {
         completedAt = "9:41", vehicleLocked = false)
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
+        if (InstrumentationRegistry.getArguments().getString("polishCapture") == "true" && name !in setOf("offline","online","offer","pickup","arrived","active","completed","profile","vehicle","history","login","drawer")) return
         compose.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.noBackupFilesDir,"driver-ui-$name.png").outputStream().use {
@@ -96,9 +97,10 @@ class DriverScreenDeviceTest {
             compose.runOnIdle { width=w;font=f;ui=fixture(DriverPage.OFFER) }
             compose.onNodeWithText("Prijať jazdu").assertIsDisplayed().assertIsEnabled()
             compose.runOnIdle { ui=fixture(DriverPage.PROFILE) }
-            compose.onNodeWithText("Vodičský preukaz").performScrollTo().performClick()
-            compose.onNodeWithText("Vybrať doklad").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-            compose.onNodeWithText("Uložiť údaje").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            compose.onNodeWithText("Osobné údaje a doklady spravuje správca.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Vybrať doklad").assertDoesNotExist()
+            compose.onNodeWithText("Uložiť údaje").assertDoesNotExist()
+            compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         }
     }
     @Test fun actionsDoNotChangeServerPhaseAndCriticalScreensHaveNoMenu() {

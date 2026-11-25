@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class CrossAppE2eDeviceTest {
+    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -40,7 +41,7 @@ class CrossAppE2eDeviceTest {
     private fun click(text: String) {
         privacy.stage = "i25-c-click-" + text
         compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText(text) and hasClickAction()).scrollToVisible().performClick()
+        compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
     }
     private fun fill(label: String, text: String) = compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(text)
     private fun coordinate(lat: String, lon: String) {
@@ -48,9 +49,9 @@ class CrossAppE2eDeviceTest {
         fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon); click("Potvrdiť testovací bod")
     }
     private fun create(): String {
-        click("Kam cestujete?"); coordinate("48.123456", "17.123456"); click("DROPOFF · Cieľ"); coordinate("48.4", "17.4")
+        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); coordinate("48.123456", "17.123456"); click("Cieľ jazdy"); coordinate("48.4", "17.4")
         click("Pridať zastávku (0/8)"); coordinate("48.234567", "17.234567")
-        click("Pokračovať ku kategórii"); click("ECONOMY"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
+        click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertExists(); click("Potvrdiť objednávku"); waitText("Objednávka je potvrdená")
         var id = ""
@@ -59,8 +60,8 @@ class CrossAppE2eDeviceTest {
         return id
     }
     @Test fun customerCreatesCashAndObservesEveryDriverAndroidTransition() = runBlocking<Unit> {
-        val c = config(); waitText("Vitajte v TAXIDO"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
-        click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
+        val c = config(); waitText("Prihlásenie"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
+        click("Prihlásiť sa"); waitText("Kam to bude?")
         val id = create(); control("/c/adopt/$id"); control("/c/observed/SEARCHING")
         for ((status, text) in listOf("ASSIGNED" to "Vodič prijal jazdu.", "ARRIVED" to "Vodič dorazil.", "IN_PROGRESS" to "Jazda prebieha.", "COMPLETED" to "Jazda bola dokončená.")) {
             waitText(text)
@@ -73,8 +74,8 @@ class CrossAppE2eDeviceTest {
     @Test fun completedHistoryAfterHostDeathAndRealCancelAcceptRace() = runBlocking<Unit> {
         config(); val before = JSONObject(File(context.noBackupFilesDir, "i25-c-prepared.json").readText())
         assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
-        waitText("Vaša cesta začína tu"); click("Moje jazdy"); click("História"); waitText("Jazda bola dokončená.")
-        click("Detail jazdy " + before.getString("bookingId").take(8)); waitText("Jazda bola dokončená."); control("/c/history")
+        waitText("Kam to bude?"); click("Moje jazdy"); waitText("Dokončená")
+        compose.onNodeWithTag("booking-" + before.getString("bookingId")).performScrollTo().performClick(); waitText("Jazda dokončená"); control("/c/history")
         click("Úvod"); awaitState { it.getBoolean("raceShiftReady") }
         val race = create(); control("/c/race-adopt/$race")
         click("Zrušiť jazdu"); waitText("Zrušiť hľadanie vodiča?"); control("/c/race-customer-ready")

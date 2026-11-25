@@ -60,6 +60,8 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         window.navigationBarColor = DriverStyle.background.toArgb()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val auth = (application as TaxidoApplication).auth
         val model = auth?.let {
             ViewModelProvider(this, object : ViewModelProvider.Factory {

@@ -58,6 +58,7 @@ class BookingConfirmationDeviceTest {
     }
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
+        if (InstrumentationRegistry.getArguments().getString("polishCapture") == "true" && name !in setOf("confirmation-light-font100","unknown")) return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val config = context.resources.configuration
         java.io.File(context.noBackupFilesDir, "cust03-a-${config.screenWidthDp}x${config.screenHeightDp}-$name.png").outputStream().use {

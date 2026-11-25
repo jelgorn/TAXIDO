@@ -14,7 +14,8 @@ data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScop
     val items: List<BookingListItem> = emptyList(), val cursor: String? = null, val loaded: Boolean = false,
     val id: UUID? = null, val detail: BookingView? = null, val assignment: BookingAssignment? = null,
     val loading: Boolean = false, val cancelling: Boolean = false, val fresh: Boolean = false,
-    val cancelUnknown: Boolean = false, val failure: Failure? = null) {
+    val cancelUnknown: Boolean = false, val failure: Failure? = null,
+    val overview: Boolean = false, val activeItems: List<BookingListItem> = emptyList(), val activeCursor: String? = null) {
     override fun toString() = "RideState[redacted]"
 }
 
@@ -44,7 +45,8 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         if (session.status == SessionStatus.AUTHENTICATED && visible && mutation?.isActive != true) refresh()
     } } }
 
-    fun show(scope: BookingScope, id: UUID?, foreground: Boolean) {
+    fun show(scope: BookingScope, id: UUID?, foreground: Boolean, overview: Boolean = false) {
+        if (!foreground && (scope != mutable.value.scope || id != mutable.value.id || overview != mutable.value.overview)) return
         tracking.show(id, scope == BookingScope.ACTIVE, foreground)
         // A disposed old screen must never restore its selection into a new account epoch.
         if (!foreground) {
@@ -52,10 +54,10 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             mutable.value = mutable.value.copy(fresh = false, loading = false)
             return
         }
-        val changed = scope != mutable.value.scope || id != mutable.value.id
+        val changed = scope != mutable.value.scope || id != mutable.value.id || overview != mutable.value.overview
         if (changed) {
             generation++; read?.cancel(); cursors.clear()
-            mutable.value = RideState(epoch = auth.state.value.epoch, scope = scope, id = id)
+            mutable.value = RideState(epoch = auth.state.value.epoch, scope = scope, id = id, overview = overview)
         }
         val resumed = foreground && !visible
         visible = foreground
@@ -70,7 +72,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         load(false)
     }
     fun more() {
-        if (allowed() && !mutable.value.loading && mutable.value.id == null && mutable.value.cursor != null) load(true)
+        if (allowed() && !mutable.value.loading && mutable.value.id == null && (mutable.value.cursor != null || mutable.value.activeCursor != null)) load(true)
     }
     private fun load(append: Boolean) {
         val ticket = generation; val snapshot = mutable.value; val epoch = snapshot.epoch
@@ -81,13 +83,26 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                 try {
                     withTimeout(35_000) {
                         if (snapshot.id == null) {
-                            val cursor = if (append) snapshot.cursor else null
-                            val page = withContext(io) { commands.page(snapshot.scope, cursor, epoch) }
+                            val appendActive = snapshot.overview && append && snapshot.activeCursor != null
+                            val cursor = if (appendActive) snapshot.activeCursor else if (append) snapshot.cursor else null
+                            if (snapshot.overview && !append) {
+                                val active = withContext(io) { commands.page(BookingScope.ACTIVE, null, epoch) }
+                                if (ticket != generation || !allowed()) return@withTimeout
+                                mutable.value = mutable.value.copy(activeItems = active.items, activeCursor = active.nextCursor)
+                            }
+                            val readScope = if (appendActive) BookingScope.ACTIVE else if (snapshot.overview) BookingScope.HISTORY else snapshot.scope
+                            val page = withContext(io) { commands.page(readScope, cursor, epoch) }
                             if (ticket != generation || !allowed()) return@withTimeout
-                            if (page.nextCursor != null && (page.nextCursor == cursor || page.nextCursor in cursors)) throw AuthException(Failure.PROTOCOL)
-                            cursor?.let { cursors += it }
+                            if (page.nextCursor != null && (page.nextCursor == cursor || "${readScope}:${page.nextCursor}" in cursors)) throw AuthException(Failure.PROTOCOL)
+                            cursor?.let { cursors += "${readScope}:$it" }
+                            if (appendActive) {
+                                mutable.value = mutable.value.copy(activeItems = (snapshot.activeItems + page.items).distinctBy { it.id },
+                                    activeCursor = page.nextCursor, loading = false, fresh = true, failure = null)
+                                return@withTimeout
+                            }
                             val items = (if (append) snapshot.items else emptyList()) + page.items
                             mutable.value = mutable.value.copy(items = items.distinctBy { it.id }, cursor = page.nextCursor, loaded = true,
+                                activeItems = if (snapshot.overview) mutable.value.activeItems.filterNot { active -> items.any { it.id == active.id } } else mutable.value.activeItems,
                                 loading = false, fresh = true, failure = null)
                         } else {
                             val detail = withContext(io) { commands.detail(snapshot.id, epoch) }

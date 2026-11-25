@@ -35,6 +35,7 @@ class CustomerRouteDeviceTest {
     private var home = mutableStateOf(false)
     private val dark = mutableStateOf(false)
     private val font = mutableFloatStateOf(1f)
+    private val diagnostics = mutableStateOf(true)
     private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = GoogleCustomerMapAdapter(false)) {
         auth = AuthRepository(api, RouteTestStore())
         runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
@@ -46,7 +47,7 @@ class CustomerRouteDeviceTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-                        if (!home.value) RouteScreen(model, map) { home.value = true }
+                        if (!home.value) RouteScreen(model, map, allowDiagnostics = diagnostics.value, book = { home.value = true }) { home.value = true }
                         else eu.taxido.customer.core.ui.design.TaxidoButton("Znovu otvoriť trasu", { home.value = false })
                     }
                 }
@@ -55,16 +56,20 @@ class CustomerRouteDeviceTest {
         compose.waitUntil(10000) { model.state.value.epoch == auth.state.value.epoch }
     }
     private fun click(label: String) {
-        val node = compose.onNode(hasText(label) and hasClickAction())
+        val node = compose.onNode((if (label in listOf("Späť", "Späť na úvod")) hasContentDescription(label) else hasText(label)) and hasClickAction())
         if (label !in listOf("Späť", "Späť na úvod", "Znovu otvoriť trasu")) node.scrollToVisible()
         node.performClick(); compose.waitForIdle()
     }
     private fun capture(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("polishCapture") == "true" && name !in setOf("empty-light-font100","category-selected","quote-light-font100","via")) return
         if (!home.value && !model.state.value.searching) {
             compose.onNodeWithText(model.state.value.stepTitle()).scrollToVisible()
             if (model.state.value.step == 1) compose.onNodeWithText(model.state.value.draft.entries().first { it.id == model.state.value.target }.title).performScrollTo()
-            if (model.state.value.step == 2) compose.onNodeWithText(model.state.value.draft.vehicleCategory.name).scrollToVisible()
+            if (model.state.value.step == 2) compose.onNodeWithText(model.state.value.draft.vehicleCategory.displayName()).scrollToVisible()
         }
+        // Opt-in evidence shows the normal app, while assertions can still use fixture inputs.
+        val polishCapture = InstrumentationRegistry.getArguments().getString("polishCapture") == "true"
+        if (polishCapture) compose.runOnIdle { diagnostics.value = false }
         compose.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val config = context.resources.configuration
@@ -73,6 +78,7 @@ class CustomerRouteDeviceTest {
                 else compose.onRoot().captureToImage().asAndroidBitmap()
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
+        if (polishCapture) compose.runOnIdle { diagnostics.value = true }
     }
     @Test fun routeStatesAndQuoteMatrix() {
         val api = RouteDeviceApi(); open(api)
@@ -86,7 +92,7 @@ class CustomerRouteDeviceTest {
         compose.runOnIdle { model.point(syntheticPoint()) }; capture("pickup-selected")
         compose.runOnIdle { model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")) }; capture("dropoff-selected")
         compose.runOnIdle { model.add(); model.point(syntheticPoint("48.15", "17.15")) }; capture("via")
-        click("Pokračovať ku kategórii"); click("BUSINESS"); capture("category-selected")
+        click("Pokračovať ku kategórii"); click("Business"); capture("category-selected")
         click("Skontrolovať trasu a cenu"); assertEquals(0, api.posts)
         click("Potvrdiť výpočet ceny"); compose.waitUntil(10000) { model.state.value.quote != null }
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
@@ -155,11 +161,11 @@ class CustomerRouteDeviceTest {
         }
         val ids = model.state.value.draft.stops.map { it.id }
         compose.onNodeWithText("Pridať zastávku (8/8)").scrollToVisible().assertIsNotEnabled()
-        click("Vyššie: VIA 8")
+        click("Vyššie: zastávka 8")
         assertEquals(ids.last(), model.state.value.draft.stops[6].id)
-        click("Odstrániť: VIA 7"); compose.onNodeWithText("Ponechať").performClick()
+        click("Odstrániť: zastávka 7"); compose.onNodeWithText("Ponechať").performClick()
         assertEquals(8, model.state.value.draft.stops.size)
-        click("Odstrániť: VIA 7"); compose.onNodeWithText("Odstrániť").performClick()
+        click("Odstrániť: zastávka 7"); compose.onNodeWithText("Odstrániť").performClick()
         assertEquals(ids.dropLast(1), model.state.value.draft.stops.map { it.id })
         assertEquals("pickup", model.state.value.target)
         compose.onNodeWithText("Späť na úvod").assertIsDisplayed().assertHeightIsAtLeast(48.dp)

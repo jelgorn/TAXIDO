@@ -7,11 +7,24 @@
 | owner | Customer Android maintainer, Backend maintainer pre integračné hranice |
 | scope | Vnútorná architektúra Customer APK, mobilná relácia, quote a booking, lokálne recovery a tracking |
 | sources | [Gradle projekt](../../mobile/customer-android/settings.gradle.kts), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/), [backend](backend.md), [dátový model](data-model.md), [matica](../FEATURE_MATRIX.md) |
-| checked_at | 2026-11-24 |
-| checked_ref | d69bf5188bc973bbf02a7efd231e13d1fd8e7153 + MOBILE-BRAND-01 WIP; iba nový branding scope. Predchádzajúce sekcie zachovávajú vlastnú provenance. |
-| checked_scope | MOBILE-BRAND-01: iba natívny branding oboch APK; výsledky v STATUS#mobile-brand-01. Predchádzajúci scope: CLEANUP-15: P3 CARD intent, V1/V2 recovery a testová provenance; historické I23–I26 zostávajú svojimi checkpointmi. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. |
+| checked_at | 2026-11-25 |
+| checked_ref | 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+| checked_scope | ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: iba natívny branding oboch APK; výsledky v STATUS#mobile-brand-01. Predchádzajúci scope: CLEANUP-15: P3 CARD intent, V1/V2 recovery a testová provenance; historické I23–I26 zostávajú svojimi checkpointmi. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. |
 
 ## 1. Rozsah a baseline
+
+Oprava IME z 2026-11-24: MainActivity explicitne vypína decor fitting cez
+`WindowCompat.setDecorFitsSystemWindows(window, false)`. Compose safeDrawing/IME padding zostáva
+vlastníkom insets aj na starších Androidoch; systémový resize nesmie druhýkrát zmenšiť formulár.
+Fyzické overenie API 29 a vlastnú source identity uvádza [STATUS](../STATUS.md#android-ime-fix).
+
+Vstupné polia od opravy 2026-11-25 kreslia iba natívny rámik `OutlinedTextField`
+v `TaxidoTextField`; vonkajší focus rámik sa na ne nepridáva. Focus používa primary,
+chyba danger a disabled utlmený border. Shell zostáva vlastníkom safeDrawing/IME
+paddingu, formuláre vlastnia scroll a spoločné pole cez `BringIntoViewRequester`
+zviditeľňuje aj label a supporting/error text pri focuse a zmene IME. Nevkladá ďalší IME padding.
+Adresy a diagnostické súradnice používajú rovnaké pole; telefón v profile ukončuje vstup cez Done.
+Rozsah overenia a neoverené gates: [STATUS](../STATUS.md#android-input-ime-20261125).
 
 Aktuálna statická referencia vychádza z `8a6a3cd8bcb59d34c8daef37125be57b137a530a` + P6 dokumentačný WIP.
 P3 je commitnutý v `6913f663bf1386a4e1fe73f3b46e6b501a2e0f78`; jeho predchádzajúce JVM 190/190,
@@ -356,3 +369,110 @@ splash nečaká na sieť. Nepribudla Activity, Compose splash ani zmena edge-to-
 Etapa MOBILE-BRAND-01 je podľa výslovného schválenia používateľa 2026-11-24 uzavretá ako PASS.
 Existujúce výsledky, NOT_RUN kontroly presunuté do všeobecnej predprodukčnej validácie
 a samostatný vizuálny súhlas PENDING vlastní [STATUS](../STATUS.md#mobile-brand-01).
+
+<a id="cust-ui-02"></a>
+## CUST-UI-02 — natívny Customer redesign
+
+Lokálny základ `22cc02157703266eda28432f5e1bdf12f8443cc2` zodpovedá CUST-UI-AUDIT-01.
+Dizajnová referencia bola načítaná read-only z MagicPath projektu `470045774672199680`:
+interaktívny prototyp `470045833962881024` / revízia `470407397555445760`, prehľad
+`470045839339958272` / `470205337249681408`, komponenty `470045828577390592` / `470205359718555648`.
+Archív uvedený v zadaní nebol lokálne dostupný; všetky tri zdroje nahradil autentifikovaný export.
+TSX/CSS zostávajú referenciou mimo repozitára, nie sú runtime kódom APK.
+
+Customer používa jeden existujúci Taxido Compose design systém. Nové Customer-only palette/shape
+hodnoty sú v implementation mapovaní DS-01; generátor vlastní TaxidoTokens.kt. Pôvodný importovaný
+reference JSON zostáva nezmenený, Web/Driver výstupy sa negenerujú. Lato OFL je zachované.
+MagicPath vnútorné glyphy sú lokálne Android vektory. Tri vozidlá sú bajtovo zhodné s existujúcimi
+TAXIDO assetmi a hashmi prototypu; First Class má neutrálny car glyph bez náhradnej vymyslenej bitmapy.
+Provenance a otvorené samostatné licenčné review sú v Customer assets/licenses/customer-ui-assets.json.
+
+Hlavné sekcie sú Domov, Moje jazdy (aktuálne jazdy a história v jednom zozname) a Účet. Spodná navigácia je iba na týchto
+root pohľadoch; profil, plánovanie, potvrdenie, detail a doplnkové stránky sú vnorené.
+Session/role/epoch gate je pred obsahom aj spodnou navigáciou. ViewModels držia rozpracované údaje
+pri zmene sekcie. Home používa existujúcu RideViewModel foreground read slučku pre aktívne jazdy;
+likvidácia starého pohľadu nesmie zastaviť novú selection. Žiadny druhý polling alebo GPS owner nepribudol.
+
+Home začína cieľovou adresou, potom miesto nástupu potvrdí existujúci RouteViewModel. Polohu získava
+existujúci jednorazový provider až cez natívne oprávnenie. Chýbajúca mapa má kompaktný textový fallback
+s prístupnou cestou do plánovania. Chýbajúci Places provider neumožní predstierať overenú adresu.
+Mapové body, 8 zastávok, reorder/remove, quote validácia, serverové ceny a GoPay CARD-only zámer/recovery
+zostávajú pôvodné. Nové UI nezbiera PAN/CVC/expiráciu ani neobsahuje demo wallet alebo CASH voľbu.
+
+Detail oddeľuje stav, potvrdené body, vozidlo a platbu. Pôvodný CUST-UI-02 checkpoint ešte nečítal
+textové adresy. Aktuálna korekcia Mojich jázd nižšie mapuje existujúce serverové `name` a
+`formattedAddress`; pri starých null/missing údajoch používa názov bodu, nie domyslenú adresu. Všetkých 10 BookingStatus
+má zobrazenie; cancel je naďalej iba pre čerstvý SEARCHING podľa existujúceho kontraktu.
+RideScreen odoberá existujúci driverLocation StateFlow a posúva bod do natívneho mapového renderera
+iba pre zhodné aktívne ID, čerstvý detail a assigned fázy. Stale/terminal/history bod skryjú.
+**Tracking activation zostáva OFF** cez pôvodný default RideViewModel/CustomerTrackingCore; tento redesign
+neautorizuje provider/deployment/physical gates. Renderer nepridáva sieťové volania, interpolovaný pohyb ani perzistenciu polohy.
+
+Účet zobrazuje iba potvrdené profilové údaje alebo neutrálny nadpis. Profil/jazyk používa existujúci
+repository. Nastavenia otvárajú reálne Android app permissions; podpora obsahuje statické FAQ bez
+vymyslených kontaktov alebo právnych dokumentov. Zvonček je na Domove, prístup je aj z Účtu.
+Customer nemá zapojený notification inbox/event kontrakt ani schválenú lokálnu históriu. Preto stránka
+Upozornenia otvorene uvádza nepripojené centrum a ponúka Moje jazdy / systémové nastavenia.
+Nezobrazuje fake udalosti, počty, unread badge alebo falošnú operáciu mark-all-read.
+
+### Samostatné follow-up kontrakty a gates
+
+- **CUST-NOTIFY-01:** Customer event/inbox API a doručenie: stabilné event ID, booking ID, timestamp,
+  account isolation, chronológia/pagination, read state a deduplikácia. Až potom plný inbox, badge,
+  Dnes/Včera/Staršie a serverové loading/error stavy; lokálna história potrebuje samostatne schválenú persistenciu.
+- **CUST-RIDE-DATA-01:** adresná časť zapojená korekciou Mojich jázd; driver name/photo/rating/ETA/contact
+  zostávajú samostatným mapovaním a overením mobilného kontraktu.
+- **CUST-SAVED-01 / CUST-RATING-01:** zapojenie uložených miest a hodnotenia až po samostatnom overení
+  dostupného kontraktu a UX; žiadne falošné ukladanie alebo nefunkčné menu položky.
+- **CUST-TRACK-ACTIVATION:** existujúce I26 aktivačné/privacy/live/physical gates ostávajú otvorené;
+  renderovanie syntetického bodu nie je aktivácia produkčného trackingu.
+- Samostatné licenčné overenie distribuovaných vozidiel pred release; nahradiť glyph First Class iba schváleným originálom.
+
+MOBILE-BRAND-01 (splash, približne 150 dp logo, fade-out, launcher vrstvy) a FLAG_SECURE sa nemenia.
+Vykonané kontroly, source identity a vizuálne schválenie vlastní [STATUS](../STATUS.md#cust-ui-02).
+
+<a id="customer-rides-magicpath"></a>
+### Moje jazdy — korekcia podľa priloženého MagicPath ZIP (2026-11-24)
+
+Autoritou prezentácie je používateľom znovu dodaný `TAXIDO-MagicPath.zip`, najmä
+`03-interaktivny-prototyp/RideViews.tsx`, `ride-views.css`, `ride-review.css`, `StateArt.tsx`
+a `Taxido.tsx` / history a detail. Jeden pohľad bez tabov zobrazuje aktuálne jazdy a históriu
+po mesiacoch. Celá karta otvára konkrétne ID; aktuálna je zvýraznená, dokončená zobrazuje cenu,
+zrušená/ukončená ju nepredstiera. Prázdny stav používa existujúci lokálny Economy asset a cestu do objednania.
+Detail má súhrnný nadpis, route rows a oddelené sekcie platby/kategórie; zachováva fresh/cancel/error/tracking pravidlá.
+
+RideViewModel ostáva jediným read ownerom. Iba overview režim postupne načíta existujúce
+ACTIVE a HISTORY endpointy, s oddelenými cursormi; Home naďalej číta iba ACTIVE. Jazda, ktorá sa
+medzi odpoveďami presunie do histórie, sa zobrazí raz. História na Home nesmie vystupovať ako aktívna jazda.
+Epoch zmena/logout vyčistí oba zoznamy, oneskorený Home dispose nezastaví overview.
+Adresy sa čítajú z existujúcich BookingListItem.Stop a BookingView.Stop DTO, nullable a validované;
+nepribudol backend endpoint, migrácia, reverse geocoding ani query na každý detail zoznamu.
+Základné booking/cursor/security projekcie zostávajú regresne porovnávané aj pri aditívnych adresách.
+Session, platby, provider flags, IME oprava a branding zostávajú zachované.
+Overenia a zostávajúce obmedzenia: [STATUS](../STATUS.md#customer-rides-magicpath).
+
+<a id="mobile-ux-polish-01"></a>
+### MOBILE-UX-POLISH-01 — stavové ilustrácie a UX cleanup (2026-11-24)
+
+Customer zachováva existujúci dizajnový smer, tokeny, Lato a navigačné ownery.
+Auth/profil nemajú duplicitné podnadpisy, FAQ používa typografiu a deliace čiary.
+`TaxidoIllustratedEmpty` zjednocuje dekoratívny obrázok, stručný názov, voliteľné vysvetlenie
+a reálnu akciu v existujúcom design systéme. Jazdy používajú cestu do objednania,
+úspešné vyhľadávanie bez výsledkov výzvu na zmenu adresy. `PlaceSearchState.noResults`
+vzniká iba po úspešnej prázdnej odpovedi; nový dotaz alebo chyba sa za empty nevydávajú.
+Centrum upozornení je stále pravdivo nedostupné; Moje jazdy a Android nastavenia sú reálne ciele.
+Nepribudol inbox, unread stav, polling, perzistencia ani nový backend kontrakt.
+
+3D glossy ilustrácie jazdy/inbox/search sú lokálne transparentné PNG, vytvorené na výslovnú
+žiadosť používateľa built-in image_gen. Úplné prompty, pôvod a hashe vlastní
+`mobile/customer-android/app/src/main/assets/licenses/empty-state-art.json`.
+Ilustrácie sa nepoužívajú namiesto funkčných ikoniek, launcherov alebo natívneho splashu.
+Pôvodný Economy asset z historického checkpointu Mojich jázd ostáva súčasťou vozidiel;
+iba jeho empty-state použitie nahradila nová ilustrácia.
+
+Manuálne súradnicové vstupy plánovača sú dostupné iba pri `BuildConfig.DEBUG` a explicitnom
+testovom Activity extra `taxido.test.routeDiagnostics=true`. Normálny debug aj release tok
+ich skrývajú. Existujúce syntetické E2E testy opt-in zadávajú výslovne; bezpečnostné assertiony
+a provider flagy sa nemenili. Serverové quote/booking/payment a recovery pravidlá zostávajú pôvodné.
+Natívny splash, `FLAG_SECURE` a predchádzajúca IME oprava sú zachované.
+Rozsah overení, dirty source identity a PREVIEW dôkazy: [STATUS](../STATUS.md#mobile-ux-polish-01).

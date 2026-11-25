@@ -37,7 +37,9 @@ class AccountProfilePresentationTest {
     }
     @Test fun everyAccountStepHasTitleActionAndBackWithoutRequests() {
         for (page in AccountPage.entries) {
-            assertTrue(page.title().isNotBlank()); assertTrue(page.action().isNotBlank()); assertTrue(page.supporting().isNotBlank())
+            assertTrue(page.title().isNotBlank()); assertTrue(page.action().isNotBlank())
+            if (page in setOf(AccountPage.LOGIN, AccountPage.REGISTER)) assertEquals("", page.supporting())
+            else assertTrue(page.supporting().isNotBlank()) // Code/reset instructions remain available.
             assertEquals(if (page == AccountPage.LOGIN) null else AccountPage.LOGIN, AccountForm(page).previousPage())
             assertNull(AccountForm(page, busy = true).previousPage())
         }

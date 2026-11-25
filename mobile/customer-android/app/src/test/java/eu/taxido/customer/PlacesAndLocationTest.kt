@@ -28,6 +28,16 @@ internal class FakeLocationProvider : CustomerLocationProvider {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlacesAndLocationTest {
+    @Test fun emptyPredictionsAreDistinctFromFailureAndNewQuery() = runTest {
+        val provider = FakePlacesProvider().apply { respond = { emptyList() } }
+        val search = PlaceSearchController(provider, backgroundScope)
+        search.query("nothing"); advanceTimeBy(350); runCurrent()
+        assertTrue(search.state.value.noResults); assertFalse(search.state.value.busy)
+        provider.respond = { throw PlaceException(PlaceFailure.NETWORK) }
+        search.query("failure"); assertFalse(search.state.value.noResults)
+        advanceTimeBy(350); runCurrent()
+        assertFalse(search.state.value.noResults); assertNotNull(search.state.value.message)
+    }
     @Test fun minimumLengthBoundedDebounceAndSessionReuse() = runTest {
         val provider = FakePlacesProvider(); val search = PlaceSearchController(provider, backgroundScope)
         search.query("ab"); advanceTimeBy(1000); runCurrent(); assertTrue(provider.queries.isEmpty())
@@ -50,7 +60,7 @@ class PlacesAndLocationTest {
         search.query("test"); advanceTimeBy(350); runCurrent()
         assertTrue(search.state.value.suggestions.isEmpty()); assertTrue(search.state.value.message!!.contains("Nenašli"))
         provider.configured = false; search.query("test"); runCurrent()
-        assertTrue(search.state.value.message!!.contains("NOT_CONFIGURED")); assertEquals(1, provider.queries.size)
+        assertTrue(search.state.value.message!!.contains("Vyhľadávanie adries teraz nie je dostupné")); assertEquals(1, provider.queries.size)
     }
     @Test fun staleResponseCannotReplaceLatestSearchOrReviveCancelledLookup() = runTest {
         val provider = FakePlacesProvider(); val deferred = CompletableDeferred<List<PlaceSuggestion>>()

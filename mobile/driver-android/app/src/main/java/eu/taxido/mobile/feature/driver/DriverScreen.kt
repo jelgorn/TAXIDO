@@ -115,8 +115,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             DriverHeading(if (ui.page == DriverPage.ONLINE) "Ste online" else "Ste offline", heavy = true)
                             Box(Modifier.size(10.dp).background(if (ui.page == DriverPage.ONLINE) Color(0xFF9BCEB1) else Color(0xFF90949F), RoundedCornerShape(10.dp)))
                         }
-                        Spacer(Modifier.height(4.dp)); DriverText(if (ui.page == DriverPage.ONLINE) "Čakáte na nové ponuky jázd." else "Momentálne neprijímate ponuky jázd.", 15)
-                        Spacer(Modifier.height(12.dp)); VehicleSummaryRow(ui.vehicle)
+                        if (ui.vehicle.name.isNotBlank() && ui.vehicle.name != "—") { Spacer(Modifier.height(12.dp)); VehicleSummaryRow(ui.vehicle) }
                         a.offers?.let { DriverTextButton("Ponuky jázd", it) }
                         if (ui.inlineError.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             DriverText(ui.inlineError, 14, color = DriverStyle.muted, modifier = Modifier.weight(1f)); DriverTextButton(if (ui.inlineError.contains("poloh", ignoreCase = true)) "Zapnúť polohu" else "Môj profil", { if(ui.inlineError.contains("poloh", ignoreCase = true)) a.gps() else a.navigate(DriverPage.PROFILE) }, color = DriverStyle.accent, size = 14)

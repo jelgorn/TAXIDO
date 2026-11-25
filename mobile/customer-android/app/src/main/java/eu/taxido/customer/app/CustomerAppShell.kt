@@ -19,6 +19,7 @@ fun CustomerAppShell(
     logout: () -> Unit, recover: () -> Unit, forget: () -> Unit,
     home: @Composable () -> Unit, route: @Composable () -> Unit,
     profile: @Composable () -> Unit, account: @Composable () -> Unit, booking: @Composable () -> Unit = {}, rides: @Composable () -> Unit = {},
+    accountRoot: @Composable () -> Unit = profile, extra: @Composable (CustomerDestination) -> Unit = {},
 ) {
     val visibleNavigation = if (shell.matches(session)) navigation else CustomerNavigation()
     // Immediate render gate uses the current session, never the previous navigation permission.
@@ -30,12 +31,21 @@ fun CustomerAppShell(
                 SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Bezpečne ukončujeme reláciu…", busy = true)
                 SessionStatus.AUTHENTICATED -> if (session.customerAccess()) key(session.epoch) {
                     BackHandler(visibleNavigation.destination != CustomerDestination.HOME) { shell.back() }
+                    Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (visibleNavigation.destination) {
                         CustomerDestination.HOME -> home()
                         CustomerDestination.ROUTE -> route()
                         CustomerDestination.PROFILE -> profile()
+                        CustomerDestination.ACCOUNT -> accountRoot()
+                        CustomerDestination.NOTIFICATIONS, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT -> extra(visibleNavigation.destination)
                         CustomerDestination.BOOKING_CONFIRMATION -> booking()
                         CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY, CustomerDestination.BOOKING_DETAIL -> rides()
+                    }
+                    }
+                    if (visibleNavigation.destination.isMainSection()) CustomerBottomNavigation(visibleNavigation.destination,
+                        { shell.open(CustomerDestination.HOME) }, { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) },
+                        { shell.open(CustomerDestination.ACCOUNT) })
                     }
                 } else CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
                 SessionStatus.ROLE_DENIED -> CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Tento účet nemá zákaznícky prístup. Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }

@@ -25,6 +25,53 @@ internal fun assignmentBody() = """{"bookingId":"$bookingId","status":"ASSIGNED"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RideLifecycleTest {
+    @Test fun overviewLoadsActiveAndHistoryAndKeepsTheirPaginationSeparate() = runTest { fixture { api, _, _, model ->
+        val historyId = UUID.randomUUID()
+        api.reply = { request ->
+            request as BookingRequest.List
+            val page = if (request.scope == BookingScope.ACTIVE) bookingPage() else bookingPage().replace(bookingId.toString(), historyId.toString()).replace("SEARCHING", "COMPLETED")
+            if (request.cursor == null) page.replace("\"nextCursor\":null", "\"nextCursor\":\"${request.scope}-next\"") else page
+        }
+        model.show(BookingScope.ACTIVE, null, true, overview = true); runCurrent()
+        assertEquals(listOf(BookingScope.ACTIVE, BookingScope.HISTORY), api.calls.map { (it as BookingRequest.List).scope })
+        assertEquals(bookingId, model.state.value.activeItems.single().id)
+        assertEquals(historyId, model.state.value.items.single().id)
+        model.more(); runCurrent(); assertNull(model.state.value.activeCursor); assertNotNull(model.state.value.cursor)
+        model.more(); runCurrent(); assertNull(model.state.value.cursor)
+        assertEquals(4, api.calls.size)
+        // A late Home disposal must not stop the overview, even though scope/id match.
+        model.show(BookingScope.ACTIVE, null, false)
+        model.refresh(); runCurrent(); assertEquals(6, api.calls.size)
+    } }
+
+    @Test fun logoutClearsBothOverviewSections() = runTest { fixture { api, auth, _, model ->
+        api.reply = { request -> bookingPage((request as BookingRequest.List).scope == BookingScope.ACTIVE) }
+        model.show(BookingScope.ACTIVE, null, true, overview = true); runCurrent()
+        assertTrue(model.state.value.activeItems.isNotEmpty())
+        auth.logout(); runCurrent()
+        assertTrue(model.state.value.activeItems.isEmpty()); assertTrue(model.state.value.items.isEmpty())
+        model.refresh(); runCurrent(); assertEquals(2, api.calls.size)
+    } }
+
+    @Test fun rideMovingToHistoryBetweenOverviewReadsAppearsOnlyOnce() = runTest { fixture { api, _, _, model ->
+        api.reply = { request -> if ((request as BookingRequest.List).scope == BookingScope.ACTIVE) bookingPage() else bookingPage().replace("SEARCHING", "COMPLETED") }
+        model.show(BookingScope.ACTIVE, null, true, overview = true); runCurrent()
+        assertTrue(model.state.value.activeItems.isEmpty())
+        assertEquals(BookingStatus.COMPLETED, model.state.value.items.single().status)
+    } }
+
+    @Test fun listAndDetailReadServerPlaceLabelsAndRejectMalformedPlaceData() {
+        val labels = """"stops":[{"position":0,"kind":"PICKUP","name":"Stanica","formattedAddress":"Testovacia 1"},{"position":1,"kind":"DROPOFF","name":"Centrum","formattedAddress":"Testovacia 2"}],"""
+        val body = bookingPage().replace("\"grossTotal\":", labels + "\"grossTotal\":")
+        val item = BookingJson.page(body).items.single()
+        assertEquals("Stanica", item.stops.first().name); assertEquals("Testovacia 2", item.stops.last().formattedAddress)
+        assertFalse(item.toString().contains("Stanica"))
+        assertTrue(BookingJson.page(bookingPage()).items.single().stops.isEmpty())
+        assertEquals("Centrum", BookingJson.view(bookingBody().replace("\"longitude\":", "\"name\":\"Centrum\",\"longitude\":")).stops.last().name)
+        for (bad in listOf(body.replace("\"position\":1", "\"position\":4"), body.replace("\"position\":1", "\"position\":\"1\""), body.replace("\"Stanica\"", "42"), body.replace("Stanica", "Stanica\\n"))) {
+            try { BookingJson.page(bad); fail("Malformed place data accepted") } catch (error: AuthException) { assertEquals(Failure.PROTOCOL, error.failure) }
+        }
+    }
     private suspend fun TestScope.fixture(block: suspend TestScope.(BookingApi, AuthRepository, BookingCommands, RideViewModel) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler); Dispatchers.setMain(dispatcher)
         val api = BookingApi(); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
@@ -94,6 +141,14 @@ class RideLifecycleTest {
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); entered.await()
         model.show(BookingScope.ACTIVE, other, true); runCurrent(); release.complete(Unit); runCurrent()
         assertEquals(other, model.state.value.detail!!.id)
+    } }
+    @Test fun disposedHomeCannotStopNewlySelectedRide() = runTest { fixture { api, _, _, model ->
+        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertEquals(1, api.calls.size)
+        model.show(BookingScope.ACTIVE, null, false)
+        advanceTimeBy(5_000); runCurrent(); assertEquals(2, api.calls.size)
+        assertEquals(bookingId, model.state.value.id)
+        model.show(BookingScope.ACTIVE, bookingId, false)
+        advanceTimeBy(60_000); runCurrent(); assertEquals(2, api.calls.size)
     } }
     @Test fun foregroundPollingStopsWhenHiddenAndRefreshesOnResume() = runTest { fixture { api, _, _, model ->
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertEquals(1, api.calls.size)

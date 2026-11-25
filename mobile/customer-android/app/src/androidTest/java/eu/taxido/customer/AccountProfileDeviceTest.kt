@@ -110,6 +110,8 @@ class AccountProfileDeviceTest {
     }
     private fun click(label: String) = compose.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
     private fun capture(name: String, heading: String? = null) {
+        if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
+        if (InstrumentationRegistry.getArguments().getString("polishCapture") == "true" && !name.endsWith("light-font100")) return
         if (heading != null) compose.onNodeWithText("TAXIDO").performScrollTo()
         compose.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -190,7 +192,7 @@ class AccountProfileDeviceTest {
         Espresso.pressBack(); compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
         assertEquals(AccountPage.REGISTER, model.form.value.page); Espresso.pressBack()
         compose.waitUntil(5000) { model.form.value.page == AccountPage.LOGIN }
-        compose.onNodeWithText("Vitajte v TAXIDO").assertExists()
+        compose.onNodeWithText("Prihlásenie").assertExists()
     }
     @Test fun extendedTextFieldKeepsAddressDefaultsAndSupportsReadOnlyDisabledError() {
         compose.setContent { TaxidoDesignTheme { Column {
@@ -204,6 +206,39 @@ class AccountProfileDeviceTest {
         compose.onNode(hasSetTextAction() and hasText("Adresa")).assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Search))
         compose.onNodeWithText("Heslo").assertIsNotEnabled().assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Povinné pole"))
         compose.onNodeWithText("synthetic").assertExists().assert(hasSetTextAction().not())
+    }
+    @Test fun everyAccountFormUsesNextThenDoneWithoutBypassingValidation() {
+        open(true)
+        for (page in AccountPage.entries) {
+            compose.runOnIdle { model.open(page) }
+            val first = if (page == AccountPage.RESET_CONFIRM) "Token z e-mailu" else "E-mail"
+            val last = when (page) {
+                AccountPage.LOGIN, AccountPage.REGISTER -> "Heslo"
+                AccountPage.VERIFY -> "Overovací kód"
+                AccountPage.RESET_REQUEST -> "E-mail"
+                AccountPage.RESET_CONFIRM -> "Nové heslo"
+            }
+            compose.onNode(hasSetTextAction() and hasText(first)).performScrollTo().performClick().assertIsFocused()
+            if (first != last) compose.onNode(hasSetTextAction() and hasText(first)).performImeAction()
+            compose.onNode(hasSetTextAction() and hasText(last)).assertIsFocused().performImeAction()
+            compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
+            assertEquals(page, model.form.value.page)
+            assertTrue(model.form.value.errors.isNotEmpty())
+            compose.onNode(hasText(page.action()) and hasClickAction()).performScrollTo().assertIsDisplayed()
+        }
+        model.viewModelScope.cancel(); profiles.viewModelScope.cancel()
+    }
+    @Test fun profileImeOrderEndsAtPhoneAndKeepsSaveReachable() {
+        api.profile = exampleProfile(); open(useProfile = true)
+        compose.waitUntil(10000) { profiles.state.value.loaded }
+        click("Upraviť profil")
+        compose.onNode(hasSetTextAction() and hasText("Meno")).performScrollTo().performClick().performImeAction()
+        compose.onNode(hasSetTextAction() and hasText("Priezvisko")).assertIsFocused().performImeAction()
+        compose.onNode(hasSetTextAction() and hasText("Telefón")).assertIsFocused().performImeAction()
+        compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
+        compose.onNodeWithText("Uložiť profil").performScrollTo().assertIsDisplayed()
+        assertEquals(0, api.profileWrites)
+        model.viewModelScope.cancel(); profiles.viewModelScope.cancel()
     }
     @Test fun profileEditSystemBackCancelsThenReturnsHomeAndBusySaveConsumesBack() {
         api.profile = exampleProfile(); open(useProfile = true)

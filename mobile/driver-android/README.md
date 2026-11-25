@@ -6,6 +6,16 @@ Tento adresár je jediný zdroj aplikačného UI. Staré renderery, alternatívn
 
 ## Stav a backend
 
+MainActivity explicitne používa `WindowCompat.setDecorFitsSystemWindows(window, false)`;
+existujúce Compose safeDrawing/IME padding spravujú systémové a klávesnicové insets aj na starších
+Androidoch. Zabraňuje to dvojitému zmenšeniu textových formulárov pri `adjustResize`.
+Oprava a cielené fyzické overenie API 29: [STATUS](../../docs/STATUS.md#android-ime-fix).
+
+`DriverTextField` vlastní jediný rámik pre default/focus/error/disabled stav a natívne
+zviditeľnenie celého poľa cez `BringIntoViewRequester`. IME padding zostáva v prihlasovacom
+hoste. E-mail používa Next, heslo Done; Done používa rovnakú validáciu a prihlasovaciu akciu
+ako tlačidlo. Rozsah overenia: [STATUS](../../docs/STATUS.md#android-input-ime-20261125).
+
 ```text
 Compose obrazovka -> DriverViewModel -> DriverCommands / DriverRepository
                    -> AuthRepository / MobileHttpApi -> Java Spring Boot API
@@ -25,7 +35,7 @@ session sama neudeľuje nové overenie. Úspešná bezpečná rotácia naďalej 
 
 `DriverCommands` má predvolený kontext `Dispatchers.IO`; aj aplikačný vlastník ho dodáva explicitne. Čítanie, Keystore/šifrovanie, atómový zápis a čistenie ostávajú pod jediným mutexom mimo Main. Pred HTTP musí úspešne skončiť zápis pôvodného intentu, kontrola zrušenia a kontrola session/epochu. Zrušenie počas blokujúceho zápisu ho nemusí prerušiť: zapísaný intent ostáva na obnovu, bez následného HTTP. Návrat do ViewModelu zachováva jeho dispatcher. JVM fixtures s pamäťovým úložiskom a virtuálnym časom dodávajú svoj testovací dispatcher explicitne.
 
-Zápis osobných údajov/dokladov, registrácia vodiča a vlastná zmena priradeného vozidla zatiaľ nemajú podporovaný kontrakt v tomto klientovi. UI tieto akcie označuje ako nedostupné.
+Zápis osobných údajov/dokladov, registrácia vodiča a vlastná zmena priradeného vozidla zatiaľ nemajú podporovaný kontrakt v tomto klientovi. Profil a registračná pomoc preto odkazujú na správcu; nezbierajú údaje do neukladateľného formulára. Prihlásenie a zobrazenie potvrdenej identity/vozidla zostávajú zapojené.
 
 ## Poloha počas ONLINE služby
 
@@ -55,6 +65,23 @@ Obrazovka číta EARN-01 súhrn a históriu cez existujúci bearer transport. Ob
 Stav patrí cieľu Earnings v rámci existujúceho workspace. Vstup, návrat do popredia a tlačidlo obnovy načítajú prvú stránku. Odchod, pozastavenie a zmena session zrušia čítanie a vyčistia stav. História používa veľkosť 20, serverové `hasMore` a poradie podľa času dokončenia a ID. Záznamy sa pri posune stránok deduplikujú. Stav sa neukladá na disk.
 
 `EARNING_RECORDED` je evidovaný zárobok. `PAYMENT_CONFIRMED_DEMO` je simulované potvrdenie platby. Zobrazenie rozlišuje CASH a CARD a označuje internú DEMO evidenciu.
+
+MOBILE-UX-POLISH-01 (2026-11-24) prenáša hierarchiu Driver predlohy MagicPath
+`468745397620326400`, prototyp `468745431694856192`, revízia `472044952008921088`:
+charcoal pozadie, Lato, lavender akcent, jedna dominantná suma a oddelené riadky histórie.
+Read-only export nie je runtime kód. Prvý údaj je serverový zárobok za **celé obdobie**,
+nasleduje počet dokončených jázd. Potvrdené/čakajúce DEMO sumy, hrubá hodnota a provízia
+sú v rozbaliteľnom rozpise. UI zachováva stručné upozornenie, že nejde o zostatok na vyplatenie.
+Denné/týždenné súhrny, filtre, grafy a výplaty sa bez príslušného kontraktu nezobrazujú;
+nepočítajú sa z neúplnej stránky histórie. Potvrdená nula, prázdna história, loading a chyba
+sú odlišné stavy. Existujúce retry/refresh/paging callbacky a autorizovaný read owner sa nemenili.
+
+Prázdne ponuky a nedostupná história používajú `DriverEmptyState` s lokálnou dekoratívnou
+3D glossy ilustráciou; chyba ponúk sa nevydáva za úspešný prázdny zoznam. História jázd bez
+API je výslovne nedostupná, nie „nula jázd“. Provenance, úplné image_gen prompty a SHA-256
+sú v `app/src/main/assets/licenses/empty-state-art.json`. Nejde o launcher/splash assety.
+Research oficiálnych Uber/Bolt/Lyft help stránok, výsledky kontrol a zostávajúce gates:
+[STATUS](../../docs/STATUS.md#mobile-ux-polish-01). Vizuálny súhlas zostáva PENDING.
 
 Izolované overenie aktuálneho APK, V31 a serverového DEMO potvrdenia používa existujúci snapshot runner:
 

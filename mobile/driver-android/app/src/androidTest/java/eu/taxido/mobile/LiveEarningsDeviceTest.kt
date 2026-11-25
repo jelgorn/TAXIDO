@@ -31,23 +31,23 @@ class LiveEarningsDeviceTest {
         openEarnings()
         compose.onNodeWithTag("earnings-total").assertTextEquals(amount)
         assertAmount("earnings-pending", amount)
-        reveal("Evidované · čaká na potvrdenie").assertIsDisplayed()
-        reveal("Hotovosť (CASH)").assertIsDisplayed()
+        reveal("Čaká na potvrdenie").assertIsDisplayed()
+        reveal("Hotovosť").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-settle").getBoolean("confirmed"))
         reveal("Obnoviť zárobky").performClick()
-        await("Celkové evidované zárobky")
+        await("Celé obdobie")
         assertAmount("earnings-confirmed", amount)
-        val confirmed = hasText("DEMO potvrdené") and hasAnyAncestor(hasTestTag("earnings-entry"))
+        val confirmed = hasText("Potvrdené v DEMO") and hasAnyAncestor(hasTestTag("earnings-entry"))
         compose.onNodeWithTag("earnings-list").performScrollToNode(confirmed)
         compose.onNode(confirmed).assertIsDisplayed()
-        reveal("Koniec histórie").assertIsDisplayed()
+        reveal("Obnoviť zárobky").assertIsDisplayed()
     }
 
     @Test fun restoredSessionLoadsConfirmedEarnings() = runBlocking<Unit> {
         val fixture = fixture()
         openEarnings()
         reveal("Dokončené jazdy: 1").assertIsDisplayed()
-        val confirmed = hasText("DEMO potvrdené") and hasAnyAncestor(hasTestTag("earnings-entry"))
+        val confirmed = hasText("Potvrdené v DEMO") and hasAnyAncestor(hasTestTag("earnings-entry"))
         compose.onNodeWithTag("earnings-list").performScrollToNode(confirmed)
         compose.onNode(confirmed).assertIsDisplayed()
         auth.logout()
@@ -55,7 +55,7 @@ class LiveEarningsDeviceTest {
         compose.onNodeWithTag("earnings-list").assertDoesNotExist()
         auth.login(fixture.getString("otherEmail"), fixture.getString("password"))
         openEarnings()
-        reveal("Zatiaľ nemáte evidované zárobky.").assertIsDisplayed()
+        reveal("Zatiaľ bez záznamov").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-verify").getBoolean("foreignOwnerIsolated"))
     }
 
@@ -81,7 +81,7 @@ class LiveEarningsDeviceTest {
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
         compose.onNodeWithText("Zárobky").performClick()
-        await("Celkové evidované zárobky")
+        await("Celé obdobie")
     }
 
     private fun await(text: String) = compose.waitUntil(30_000) {
@@ -94,6 +94,10 @@ class LiveEarningsDeviceTest {
     }
 
     private fun assertAmount(tag: String, amount: String) {
+        if (tag != "earnings-total" && compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Rozpis zárobkov"))
+            compose.onNodeWithText("Rozpis zárobkov").performClick()
+        }
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag(tag))
         compose.onNode(hasText(amount) and hasAnyAncestor(hasTestTag(tag))).assertIsDisplayed()
     }

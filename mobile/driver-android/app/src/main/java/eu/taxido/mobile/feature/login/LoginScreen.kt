@@ -3,9 +3,13 @@ package eu.taxido.mobile.feature.login
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.auth.*
@@ -17,43 +21,51 @@ import eu.taxido.mobile.feature.driver.*
 fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
     modifier: Modifier = Modifier, initialRegistration: Boolean = false) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val passwordFocus = remember { FocusRequester() }
     var registration by remember { mutableStateOf(initialRegistration) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     var validation by remember { mutableStateOf("") }
-    BackHandler(registration) { registration = false; password = ""; confirmation = "" }
+    val submit = {
+        validation = if(email.trim().let { it.length !in 3..254 || !Regex("[!-~]+@[!-~]+\\.[!-~]+").matches(it) } || password.isBlank() || password.length>128) "Zadajte platný e-mail a heslo." else ""
+        if(validation.isEmpty()&&!state.busy) { val submitted=password;password="";focus.clearFocus();onLogin(email.trim(),submitted) }
+    }
+    val fieldError = validation.takeIf { it.isNotEmpty() }
+        ?: if (state.failure == Failure.UNAUTHORIZED) "Nesprávny e-mail alebo heslo." else null
+    BackHandler(registration) { registration = false; password = "" }
     BoxWithConstraints(modifier.fillMaxSize().background(DriverStyle.background)) {
+        if (registration) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                DriverIconButton("back", "Späť na prihlásenie", { registration=false;password="" })
+                Spacer(Modifier.height(24.dp))
+                DriverHeading("Registrácia vodiča",22,heavy=true)
+                Spacer(Modifier.height(16.dp))
+                DriverText("Registráciu vodiča zabezpečuje správca. Prijímanie jázd vyžaduje schválenie účtu.",15,color=DriverStyle.muted)
+            }
+            return@BoxWithConstraints
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
             .padding(start = 20.dp,end = 20.dp,top = 24.dp,bottom = 32.dp),verticalArrangement = Arrangement.SpaceBetween) {
             Column {
-                if(registration) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 28.dp),verticalAlignment = Alignment.CenterVertically) { DriverIconButton("back","Späť na prihlásenie",{registration=false;password="";confirmation=""}); DriverText("TAXIDO Driver",15,color = Color(0xFFC9BECF)) }
-                    DriverHeading("Registrácia vodiča",22,heavy = true); Spacer(Modifier.height(12.dp)); DriverText("Vytvorte si vodičský účet TAXIDO.",15,color = DriverStyle.muted); Spacer(Modifier.height(24.dp))
-                } else {
-                    Spacer(Modifier.height(20.dp)); DriverBrand(); Spacer(Modifier.height(56.dp)); DriverText("Vitajte za volantom",12,true,Color(0xFFBDA5C5)); Spacer(Modifier.height(12.dp))
-                    DriverHeading("Prihlásenie vodiča",22,heavy = true); Spacer(Modifier.height(12.dp)); DriverText("Prihláste sa do svojho vodičského účtu.",15,color = DriverStyle.muted); Spacer(Modifier.height(32.dp))
-                }
-                DriverTextField("E-mail",email,{email=it},placeholder = "vas@email.sk",enabled = !state.busy,keyboardType = KeyboardType.Email)
+                Spacer(Modifier.height(20.dp)); DriverBrand(); Spacer(Modifier.height(40.dp))
+                DriverHeading("Prihlásenie vodiča",22,heavy = true); Spacer(Modifier.height(24.dp))
+                DriverTextField("E-mail",email,{email=it;validation=""},placeholder = "vas@email.sk",enabled = !state.busy,keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next, keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }), error = fieldError)
                 Spacer(Modifier.height(20.dp))
-                DriverTextField("Heslo",password,{password=it;validation=""},placeholder = if(registration) "Vytvorte heslo" else "Zadajte heslo",password = true,visible = visible,onVisible = {visible=!visible},enabled = !state.busy,keyboardType = KeyboardType.Password)
-                if(registration) { Spacer(Modifier.height(20.dp)); DriverTextField("Potvrdenie hesla",confirmation,{confirmation=it;validation=""},placeholder = "Zopakujte heslo",password = true,visible = visible,enabled = !state.busy,keyboardType = KeyboardType.Password) }
-                if(validation.isNotEmpty()) { Spacer(Modifier.height(20.dp)); DriverText(validation,14,color = Color(0xFFF2B7B1)) }
+                DriverTextField("Heslo",password,{password=it;validation=""},placeholder = "Zadajte heslo",password = true,visible = visible,onVisible = {visible=!visible},enabled = !state.busy,keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done, keyboardActions = KeyboardActions(onDone = { submit() }), error = fieldError, focusRequester = passwordFocus)
+                if(validation.isNotEmpty()) { Spacer(Modifier.height(20.dp)); DriverText(validation,14,color = Color(0xFFF2B7B1),modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 state.logoutResult?.let { result ->
                     Spacer(Modifier.height(20.dp))
                     DriverText(when(result) { LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."; LogoutResult.CREDENTIAL_REJECTED -> "Server prihlasovací údaj už neakceptuje. Lokálna session bola vymazaná."; LogoutResult.LOCAL_ONLY -> "Lokálne prihlásenie bolo vymazané. Serverová revokácia nebola potvrdená." },14,color=DriverStyle.muted)
                 }
                 state.failure?.let { failure -> Spacer(Modifier.height(20.dp)); DriverText(when(failure) { Failure.UNAUTHORIZED -> "Nesprávny e-mail alebo heslo."; Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."; Failure.UNAVAILABLE -> "Server je dočasne nedostupný."; Failure.STORAGE -> "Zabezpečené úložisko nie je dostupné. Prihláste sa znova."; Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."; else -> "Požiadavku sa nepodarilo bezpečne dokončiť." },14,color = Color(0xFFF2B7B1)) }
                 Spacer(Modifier.height(28.dp))
-                DriverButton(if(registration) "Zaregistrovať sa" else if(state.busy) "Overujeme účet…" else "Prihlásiť sa",{
-                    validation = if(email.trim().let { it.length !in 3..254 || !Regex("[!-~]+@[!-~]+\\.[!-~]+").matches(it) } || password.isBlank() || password.length>128) "Zadajte platný e-mail a heslo." else ""
-                    if(validation.isEmpty()&&!state.busy) { val submitted=password;password="";focus.clearFocus();onLogin(email.trim(),submitted) }
-                },enabled = !registration && !state.busy,loading = state.busy)
-                if(!registration && state.status != SessionStatus.SESSION_EXPIRED) { Spacer(Modifier.height(12.dp)); DriverTextButton("Zaregistrovať sa",{registration=true;password=""},Modifier.fillMaxWidth(),Color(0xFFD7C0DF)) }
-                if(registration) { Spacer(Modifier.height(36.dp)); DriverText("Registráciu vodiča zatiaľ zabezpečuje správca. Prijímanie jázd vyžaduje schválenie účtu.",14,color = DriverStyle.muted,height = 1.5f) }
+                DriverButton(if(state.busy) "Overujeme účet…" else "Prihlásiť sa",submit,enabled = !state.busy,loading = state.busy)
+                if(state.status != SessionStatus.SESSION_EXPIRED) { Spacer(Modifier.height(12.dp)); DriverTextButton("Zaregistrovať sa",{registration=true;password=""},Modifier.fillMaxWidth(),Color(0xFFD7C0DF)) }
             }
-            if(!registration) Box(Modifier.fillMaxWidth().padding(top = 40.dp),contentAlignment = Alignment.Center) { DriverText("Pre schválených vodičov TAXIDO.",13,color = DriverStyle.muted) }
+
         }
     }
 }

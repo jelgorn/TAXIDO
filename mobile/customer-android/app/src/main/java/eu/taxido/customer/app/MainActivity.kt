@@ -2,6 +2,14 @@ package eu.taxido.customer.app
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
+import eu.taxido.customer.BuildConfig
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import eu.taxido.customer.feature.profile.AccountOverview
+import eu.taxido.customer.feature.profile.CustomerAccountPage
+import eu.taxido.customer.feature.route.LocationPermissionRequest
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +41,8 @@ class MainActivity : ComponentActivity() {
                 .withEndAction { provider.remove() }.start()
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val graph = application as CustomerApplication
         val auth = graph.auth
         val provider = if (auth == null) null else ViewModelProvider(this, object : ViewModelProvider.Factory {
@@ -70,16 +80,42 @@ class MainActivity : ComponentActivity() {
                         lifecycle.addObserver(observer)
                         onDispose { lifecycle.removeObserver(observer) }
                     }
+                    var locationRequest by remember { mutableStateOf<LocationPermissionRequest?>(null) }
+                    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+                        locationRequest?.let { route.locationPermissionResult(it, result[Manifest.permission.ACCESS_COARSE_LOCATION] == true || result[Manifest.permission.ACCESS_FINE_LOCATION] == true) }
+                        locationRequest = null
+                    }
                     CustomerAppShell(state, navigation, shell, model::logout, model::recover, model::forgetLocal,
-                        home = { HomeScreen(graph.map, navigation.sheet, shell::sheet,
-                            { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) },
-                            if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null, { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) }) },
-                        route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) { shell.open(CustomerDestination.HOME) } },
+                        home = {
+                            DisposableEffect(rides, state.epoch) {
+                                fun show() = rides.show(eu.taxido.customer.core.network.BookingScope.ACTIVE, null, lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                                val observer = LifecycleEventObserver { _, _ -> show() }
+                                lifecycle.addObserver(observer); show()
+                                onDispose { lifecycle.removeObserver(observer); rides.show(eu.taxido.customer.core.network.BookingScope.ACTIVE, null, false) }
+                            }
+                            HomeScreen(graph.map, navigation.sheet, shell::sheet,
+                                { route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() },
+                                { shell.open(CustomerDestination.ACCOUNT) },
+                                if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,
+                                { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) },
+                                notifications = { shell.open(CustomerDestination.NOTIFICATIONS) },
+                                locate = {
+                                    route.target("pickup"); locationRequest = route.locationPermissionRequest()
+                                    shell.open(CustomerDestination.ROUTE)
+                                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                                },
+                                active = ride.items.takeIf { ride.epoch == state.epoch && !ride.overview && ride.scope == eu.taxido.customer.core.network.BookingScope.ACTIVE }?.maxByOrNull { it.createdAt }, openActive = { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) })
+                        },
+                        accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout) },
+                        extra = { destination -> CustomerAccountPage(destination, { shell.back() },
+                            { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) }, { shell.open(CustomerDestination.PROFILE) }) },
+                        route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) },
+                            allowDiagnostics = BuildConfig.DEBUG && intent.getBooleanExtra("taxido.test.routeDiagnostics", false)) { shell.open(CustomerDestination.HOME) } },
                         profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
-                            { shell.open(CustomerDestination.HOME) }, model::logout) },
+                            { shell.open(CustomerDestination.ACCOUNT) }, model::logout) },
                         account = { AccountScreen(form, state, model) },
                         booking = { BookingScreen(if (booking.epoch == state.epoch) booking else BookingState(), routeState, profile, bookings,
-                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }, shell::detail) },
+                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }, { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) }) },
                         rides = { RideScreen(if (ride.epoch == state.epoch) ride else RideState(), navigation.bookingScope, navigation.bookingId,
                             rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) }) })
                 }

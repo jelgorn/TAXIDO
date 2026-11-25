@@ -20,7 +20,10 @@ class RideDetailCompatibilityTest {
             "payment" to buildJsonObject { put("status", "AUTHORIZED"); put("mode", "GOPAY"); put("environment", "SANDBOX") },
             "rating" to JsonNull
         ))
-        assertEquals(BookingJson.view(bookingBody().replace("\"CASH\"", "\"CARD\"")), BookingJson.view(enriched.toString()))
+        val parsed = BookingJson.view(enriched.toString())
+        assertEquals("Adresa vybraná zákazníkom", parsed.stops.first().formattedAddress)
+        assertEquals(BookingJson.view(bookingBody().replace("\"CASH\"", "\"CARD\"")),
+            parsed.copy(stops = parsed.stops.map { it.copy(name = null, formattedAddress = null) }))
     }
 
     @Test fun addressSummariesDoNotChangeHistoryPaginationOrExistingItems() {
@@ -31,6 +34,8 @@ class RideDetailCompatibilityTest {
                 add(buildJsonObject { put("position", 1); put("kind", "DROPOFF"); put("name", JsonNull); put("formattedAddress", "Cieľová adresa") })
             }))
         })))
-        assertEquals(BookingJson.page(bookingPage()), BookingJson.page(enriched.toString()))
+        val parsed = BookingJson.page(enriched.toString())
+        assertEquals("Cieľová adresa", parsed.items.single().stops.last().formattedAddress)
+        assertEquals(BookingJson.page(bookingPage()), parsed.copy(items = parsed.items.map { it.copy(stops = emptyList()) }))
     }
 }

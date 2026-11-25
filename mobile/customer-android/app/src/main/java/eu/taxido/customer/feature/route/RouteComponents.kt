@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.places.*
@@ -38,9 +41,9 @@ internal fun RoutePointsEditor(state: RouteState, target: (String) -> Unit, add:
                 RouteSelectionRow(entry.title, entry.point?.label ?: "Vyberte miesto", entry.id == state.target, Role.Button, { target(entry.id) })
                 val index = state.draft.stops.indexOfFirst { it.id == entry.id }
                 if (index >= 0 && entry.id == state.target) {
-                    TaxidoButton("Vyššie: VIA ${index + 1}", { move(entry.id, -1) }, variant = TaxidoButtonVariant.TEXT, enabled = index > 0)
-                    TaxidoButton("Nižšie: VIA ${index + 1}", { move(entry.id, 1) }, variant = TaxidoButtonVariant.TEXT, enabled = index < state.draft.stops.lastIndex)
-                    TaxidoButton("Odstrániť: VIA ${index + 1}", { remove(entry.id) }, variant = TaxidoButtonVariant.TEXT)
+                    TaxidoButton("Vyššie: zastávka ${index + 1}", { move(entry.id, -1) }, variant = TaxidoButtonVariant.TEXT, enabled = index > 0)
+                    TaxidoButton("Nižšie: zastávka ${index + 1}", { move(entry.id, 1) }, variant = TaxidoButtonVariant.TEXT, enabled = index < state.draft.stops.lastIndex)
+                    TaxidoButton("Odstrániť: zastávka ${index + 1}", { remove(entry.id) }, variant = TaxidoButtonVariant.TEXT)
                 }
             }
         }
@@ -73,10 +76,13 @@ private fun RouteSelectionRow(title: String, description: String?, selected: Boo
 internal fun AddressPicker(state: PlaceSearchState, query: (String) -> Unit, select: (PlaceSuggestion) -> Unit, google: Boolean) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    TaxidoTextField(state.query, query, "Adresa alebo miesto", Modifier.fillMaxWidth(), focus)
-    Text("Zadajte aspoň 3 znaky. Miesto sa potvrdí až po overení súradníc.", style = MaterialTheme.typography.bodyMedium)
+    val focusManager = LocalFocusManager.current
+    TaxidoTextField(state.query, query, "Adresa alebo miesto", Modifier.fillMaxWidth(), focus,
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }))
+    if (state.query.trim().length < 3) Text("Zadajte aspoň 3 znaky.", style = MaterialTheme.typography.bodyMedium)
     if (state.busy) RouteStatusPanel("Overujeme miesto…")
-    state.message?.let { RouteStatusPanel(it, warning = true) }
+    if (state.noResults) TaxidoIllustratedEmpty(eu.taxido.customer.R.drawable.empty_search, "Adresa sa nenašla", "Skúste iný názov alebo ulicu.")
+    else state.message?.let { RouteStatusPanel(it, warning = true) }
     state.suggestions.forEach { suggestion ->
         TaxidoButton(suggestion.label, { select(suggestion) }, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT, enabled = !state.busy)
     }
@@ -85,10 +91,33 @@ internal fun AddressPicker(state: PlaceSearchState, query: (String) -> Unit, sel
 
 @Composable
 internal fun VehicleCategorySelector(selected: VehicleCategory, change: (VehicleCategory) -> Unit) {
+    val c = LocalTaxidoColors.current
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
         VehicleCategory.entries.forEach { category ->
-            RouteSelectionRow(category.name, if (category == selected) "Vybrané" else null,
-                selected == category, Role.RadioButton, { change(category) })
+            val active = category == selected
+            val image = when (category) {
+                VehicleCategory.ECONOMY -> eu.taxido.customer.R.drawable.vehicle_economy
+                VehicleCategory.BUSINESS -> eu.taxido.customer.R.drawable.vehicle_business
+                VehicleCategory.XX7 -> eu.taxido.customer.R.drawable.vehicle_xx7
+                else -> null
+            }
+            Surface(color = if (active) c.selected else c.surface, contentColor = c.foreground,
+                shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
+                border = BorderStroke(if (active) 2.dp else 1.dp, if (active) c.primary else c.divider)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).selectable(active, role = Role.RadioButton) { change(category) }
+                    .padding(TaxidoSpacing.base), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+                    if (image != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(image), null,
+                        Modifier.size(80.dp, 48.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    else TaxidoGlyph(eu.taxido.customer.R.drawable.ui_car)
+                    Column(Modifier.weight(1f)) {
+                        Text(category.displayName(), style = MaterialTheme.typography.titleMedium)
+                        Text(category.description(), style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
+                        if (active) Text("Vybrané", style = MaterialTheme.typography.bodySmall, color = c.primary)
+                    }
+                    RadioButton(active, onClick = null)
+                }
+            }
         }
     }
 }
@@ -113,7 +142,7 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
             Text(entry.point?.label ?: "Vyberte miesto")
         }
     }
-    Text("Kategória: ${state.draft.vehicleCategory.name}")
+    Text("Kategória: ${state.draft.vehicleCategory.displayName()}")
     if (state.quote == null && state.knownQuoteId != null) TaxidoButton("Obnoviť známu ponuku", { recover(state.knownQuoteId) }, variant = TaxidoButtonVariant.SECONDARY, enabled = !state.busy)
     if (status == QuotePresentation.VALID) state.quote?.let { quote ->
         TaxidoButton("Overiť existujúcu ponuku", { recover(quote.quoteId) }, variant = TaxidoButtonVariant.TEXT, enabled = !state.busy)
