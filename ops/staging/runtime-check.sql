@@ -3,6 +3,7 @@ BEGIN READ ONLY;
 SELECT 'D2_DB_PASS'
 WHERE current_user='taxido_app' AND session_user='taxido_app'
 AND EXISTS (SELECT 1 FROM pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl)
+AND EXISTS (SELECT 1 FROM pg_extension WHERE extname='postgis')
 AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE pg_has_role(current_user,r.oid,'MEMBER')
     AND (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls))
 AND NOT pg_has_role(current_user,'taxido_migration','MEMBER')
@@ -18,14 +19,19 @@ AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnames
          OR (has_table_privilege(c.oid,'DELETE') AND c.relname NOT IN (
              'identity_session','identity_email_verification','identity_rate_limit',
              'identity_refresh_family','identity_password_reset','identity_password_reset_notice',
-             'identity_external_identity','identity_oauth_transaction','driver_current_location'))))
+             'identity_external_identity','identity_oauth_transaction','driver_current_location','ride_current_location'))))
 AND NOT has_table_privilege('taxido.flyway_schema_history','SELECT')
+AND has_table_privilege('taxido.payment_intent','SELECT')
+AND has_table_privilege('taxido.gopay_operation','SELECT')
+AND NOT has_column_privilege('taxido.gopay_operation','approval_reference','UPDATE')
 AND has_table_privilege('taxido.automatic_dispatch_state','SELECT')
 AND has_table_privilege('taxido.automatic_dispatch_quota','SELECT')
 AND has_table_privilege('taxido.automatic_dispatch_quota_slot','SELECT')
 AND has_table_privilege('taxido.mobile_device_registration','SELECT')
 AND has_table_privilege('taxido.push_event','SELECT')
 AND has_table_privilege('taxido.push_delivery','SELECT')
+AND has_column_privilege('taxido.push_event','recipient_account_id','INSERT')
+AND NOT has_column_privilege('taxido.push_event','recipient_account_id','UPDATE')
 AND has_column_privilege('taxido.push_delivery','status','UPDATE')
 AND NOT has_column_privilege('taxido.push_delivery','id','UPDATE')
 AND NOT has_column_privilege('taxido.dispatch_offer_audit','occurred_at','UPDATE');

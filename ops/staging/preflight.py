@@ -136,29 +136,36 @@ def validate(env, android=None, allow_live=False, jar=None):
     mutable = {"TAXIDO_DB_URL", "TAXIDO_DB_APP_PASSWORD", "TAXIDO_VERIFICATION_HMAC_SECRET",
                "TAXIDO_IDENTITY_MAIL_FROM", "TAXIDO_SMTP_HOST", "TAXIDO_SMTP_USERNAME", "TAXIDO_SMTP_PASSWORD",
                "TAXIDO_GOOGLE_ROUTES_API_KEY", "TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE",
-               "TAXIDO_DISPATCH_AUTOMATIC_APIKEY", "TAXIDO_PUSH_PROJECT_ID", "TAXIDO_PUSH_ENCRYPTION_KEY",
+               "TAXIDO_DISPATCH_AUTOMATIC_APIKEY", "TAXIDO_PUSH_PROJECT_ID", "TAXIDO_PUSH_CUSTOMER_PROJECT_ID", "TAXIDO_PUSH_ENCRYPTION_KEY",
                "GOOGLE_APPLICATION_CREDENTIALS", "SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_ROUTING_PROVIDER",
                "TAXIDO_GOPAY_SANDBOX_GOID", "TAXIDO_GOPAY_SANDBOX_CLIENT_ID", "TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET",
-               "TAXIDO_GOPAY_RETURN_URL", "TAXIDO_GOPAY_NOTIFICATION_URL", "TAXIDO_GOPAY_VERIFICATION_REFERENCE"}
+               "TAXIDO_GOPAY_RETURN_URL", "TAXIDO_GOPAY_NOTIFICATION_URL", "TAXIDO_GOPAY_VERIFICATION_REFERENCE",
+               "TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN"}
     flags = {k for k, v in contract.items() if v in {"true", "false"}}
     check("STRICT_BOOLEANS", lambda: all(env[k] in {"true", "false"} for k in flags))
     check("REVIEWED_SMOKE_LIMITS", lambda: all(env[k] == v for k, v in contract.items() if k not in mutable | flags))
     check("NO_TEST_OR_OIDC_BYPASS", lambda: all(env[k] == "false" for k in (
         "TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST", "TAXIDO_DISPATCH_AUTOMATIC_ISOLATEDTEST",
         "TAXIDO_OSRM_ENABLED", "TAXIDO_GOOGLE_ENABLED")))
+    reset_origin = env.get("TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN", "")
+    check("PASSWORD_RESET_HTTPS_ORIGIN", lambda: not reset_origin or (
+        https_origin(reset_origin) and re.fullmatch(r"https://[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]{2,}", reset_origin)))
     enabling = {"TAXIDO_IDENTITY_DELIVERY_ENABLED", "TAXIDO_DISPATCH_OFFERS_ENABLED", "TAXIDO_DISPATCH_WORKER_ENABLED",
                 "TAXIDO_BOOKING_SEARCH_ENABLED", "TAXIDO_BOOKING_EXPIRATION_WORKER_ENABLED",
                 "TAXIDO_DISPATCH_AUTOMATIC_ENABLED", "TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED",
-                "TAXIDO_PUSH_ENABLED", "TAXIDO_PUSH_REGISTRATION_ENABLED", "TAXIDO_GOPAY_ENABLED",
+                "TAXIDO_PUSH_ENABLED", "TAXIDO_PUSH_REGISTRATION_ENABLED", "TAXIDO_PUSH_DRIVER_UPDATES_ENABLED",
+                "TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED", "TAXIDO_GOPAY_ENABLED",
                 "TAXIDO_GOPAY_WORKER_ENABLED", "TAXIDO_GOPAY_CHECKOUT_ENABLED"}
     check("DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW", lambda: allow_live or (
-        all(env[k] == "false" for k in enabling) and env["TAXIDO_ROUTING_PROVIDER"] == "DISABLED"))
+        all(env[k] == "false" for k in enabling) and env["TAXIDO_ROUTING_PROVIDER"] == "DISABLED"
+        and not env["TAXIDO_PUSH_CUSTOMER_PROJECT_ID"]))
     gopay = env.get("TAXIDO_GOPAY_ENABLED") == "true"
     worker = env.get("TAXIDO_GOPAY_WORKER_ENABLED") == "true"
     checkout = env.get("TAXIDO_GOPAY_CHECKOUT_ENABLED") == "true"
     check("GOPAY_SANDBOX_ONLY", lambda: env["TAXIDO_GOPAY_ENVIRONMENT"] == "SANDBOX"
           and env["TAXIDO_GOPAY_PRODUCTION_APPROVED"] == "false"
           and not any(env[k] for k in ("TAXIDO_GOPAY_PRODUCTION_GOID", "TAXIDO_GOPAY_PRODUCTION_CLIENT_ID", "TAXIDO_GOPAY_PRODUCTION_CLIENT_SECRET")))
+    check("NATIVE_ADMISSION_OFF", lambda: env["TAXIDO_GOPAY_NATIVE_ADMISSION_FILE"] == "")
     check("GOPAY_CREDENTIALS", lambda: not gopay or (re.fullmatch(r"[1-9][0-9]{0,17}", env["TAXIDO_GOPAY_SANDBOX_GOID"])
           and env["TAXIDO_GOPAY_SANDBOX_CLIENT_ID"] and ":" not in env["TAXIDO_GOPAY_SANDBOX_CLIENT_ID"] and env["TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET"]))
     check("GOPAY_WORKER_DEPENDENCIES", lambda: not worker or gopay)
@@ -182,10 +189,14 @@ def validate(env, android=None, allow_live=False, jar=None):
         matrix and all(env[k] == "true" for k in ("TAXIDO_DISPATCH_OFFERS_ENABLED", "TAXIDO_DISPATCH_WORKER_ENABLED",
             "TAXIDO_BOOKING_SEARCH_ENABLED", "TAXIDO_BOOKING_EXPIRATION_WORKER_ENABLED"))))
     push = any(env.get(k) == "true" for k in ("TAXIDO_PUSH_ENABLED", "TAXIDO_PUSH_REGISTRATION_ENABLED"))
+    customer_push = env.get("TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED") == "true" or bool(env.get("TAXIDO_PUSH_CUSTOMER_PROJECT_ID"))
     check("PUSH_REGISTRATION_BEFORE_SEND", lambda: env["TAXIDO_PUSH_ENABLED"] != "true" or env["TAXIDO_PUSH_REGISTRATION_ENABLED"] == "true")
-    check("PUSH_SECRETS", lambda: not push or (re.fullmatch(r"[a-z][a-z0-9-]{4,62}", env["TAXIDO_PUSH_PROJECT_ID"])
-          and decoded_size(env["TAXIDO_PUSH_ENCRYPTION_KEY"]) == 32))
-    check("INDEPENDENT_KEYS", lambda: not push or base64.b64decode(env["TAXIDO_PUSH_ENCRYPTION_KEY"], validate=True)
+    check("PUSH_SECRETS", lambda: (not push or re.fullmatch(r"[a-z][a-z0-9-]{4,62}", env["TAXIDO_PUSH_PROJECT_ID"]))
+          and (not (push or customer_push) or decoded_size(env["TAXIDO_PUSH_ENCRYPTION_KEY"]) == 32))
+    check("CUSTOMER_PUSH_SCOPE", lambda: not customer_push or (
+        re.fullmatch(r"[a-z][a-z0-9-]{4,62}", env["TAXIDO_PUSH_CUSTOMER_PROJECT_ID"])
+        and env["TAXIDO_PUSH_CUSTOMER_PROJECT_ID"] != env["TAXIDO_PUSH_PROJECT_ID"]))
+    check("INDEPENDENT_KEYS", lambda: not (push or customer_push) or base64.b64decode(env["TAXIDO_PUSH_ENCRYPTION_KEY"], validate=True)
           != base64.b64decode(env["TAXIDO_VERIFICATION_HMAC_SECRET"] + "=" * (-len(env["TAXIDO_VERIFICATION_HMAC_SECRET"]) % 4),
                               altchars=b"-_", validate=True))
     if env.get("TAXIDO_PUSH_ENABLED") == "true":
@@ -208,12 +219,7 @@ def validate(env, android=None, allow_live=False, jar=None):
               and not any(v for k, v in android.items() if k.startswith("taxido.release.") and not k.endswith("environment")))
         check("ANDROID_PROVIDER_OPT_IN", lambda: allow_live or not any(v for k, v in android.items()
               if k.startswith("taxido.debug.") and k not in {"taxido.debug.baseUrl", "taxido.debug.firebase.environment"}))
-        check("ANDROID_FIREBASE", lambda: not push or (
-            android["taxido.debug.firebase.projectId"] == env["TAXIDO_PUSH_PROJECT_ID"]
-            and re.fullmatch(r"1:[0-9]+:android:[a-f0-9]+", android["taxido.debug.firebase.appId"])
-            and re.fullmatch(r"[0-9]+", android["taxido.debug.firebase.senderId"])
-            and android["taxido.debug.firebase.appId"].split(":")[1] == android["taxido.debug.firebase.senderId"]
-            and re.fullmatch(r"[A-Za-z0-9_-]{20,200}", android["taxido.debug.firebase.apiKey"])))
+        check("ANDROID_FIREBASE", lambda: not push or firebase_debug(android, env["TAXIDO_PUSH_PROJECT_ID"]))
         check("ANDROID_KEY_SEPARATION", lambda: not any(
             android.get(k) and android[k] == env.get(s) for k in ("taxido.debug.navigation.apiKey", "taxido.debug.firebase.apiKey")
             for s in ("TAXIDO_GOOGLE_ROUTES_API_KEY", "TAXIDO_DISPATCH_AUTOMATIC_APIKEY")))
@@ -227,10 +233,50 @@ def validate(env, android=None, allow_live=False, jar=None):
                 names = z.namelist()
                 return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
                     "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
-                    and len([n for n in names if n.startswith("BOOT-INF/classes/db/migration/V")]) == 26
-                    and not any("DeviceFixture" in n or "D1ProviderConfiguration" in n for n in names))
-        check("PACKAGED_LIBRARIES_AND_V1_V26", libraries)
+                    and sorted(int(m[1]) for n in names if (m := re.fullmatch(r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n))) == list(range(1, 46))
+                    and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
+                        ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
+        check("PACKAGED_LIBRARIES_AND_V1_V45", libraries)
     return checks
+
+
+def firebase_debug(properties, project):
+    prefix = "taxido.debug.firebase."
+    app, sender, key = (properties.get(prefix + k, "") for k in ("appId", "senderId", "apiKey"))
+    return (properties.get(prefix + "projectId") == project
+            and re.fullmatch(r"1:[0-9]+:android:[a-f0-9]+", app)
+            and app.split(":")[1] == sender
+            and re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key))
+
+
+def android_pair_checks(env, customer, driver, allow_live):
+    expected = read_pairs(HERE / "customer-android.properties.example", True)
+    origin = customer.get("taxido.debug.baseUrl", "")
+    key = customer.get("taxido.debug.google.key", "")
+    enabled = customer.get("taxido.debug.google.enabled") == "true"
+    link = customer.get("taxido.auth.linkHost", "")
+    distinct_from = [env.get(k) for k in ("TAXIDO_GOOGLE_ROUTES_API_KEY", "TAXIDO_DISPATCH_AUTOMATIC_APIKEY")]
+    distinct_from += [driver.get(k) for k in ("taxido.debug.navigation.apiKey", "taxido.debug.firebase.apiKey")]
+    firebase_key = customer.get("taxido.debug.firebase.apiKey", "")
+    firebase_project = env.get("TAXIDO_PUSH_CUSTOMER_PROJECT_ID", "")
+    firebase_values = [customer.get("taxido.debug.firebase." + k, "") for k in ("appId", "apiKey", "projectId", "senderId")]
+    results = {
+        "CUSTOMER_ANDROID_KEYS": set(customer) - {"sdk.dir"} == set(expected),
+        "ANDROID_SHARED_HTTPS_ORIGIN": https_origin(origin) and origin.rstrip("/") == driver.get("taxido.debug.baseUrl", "").rstrip("/"),
+        "CUSTOMER_AUTH_LINK_HOST": bool(re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]{2,}", link))
+        and https_origin("https://" + link)
+        and env.get("TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN", "") in {"", "https://" + link},
+        "CUSTOMER_RELEASE_DISABLED": all(customer.get(k) == v for k, v in expected.items() if k.startswith("taxido.release.")),
+        "CUSTOMER_FIREBASE": customer.get("taxido.debug.firebase.environment") == "staging" and (
+            not firebase_project and not any(firebase_values) or
+            bool(allow_live and firebase_project and firebase_debug(customer, firebase_project)
+                 and firebase_project != env.get("TAXIDO_PUSH_PROJECT_ID")
+                 and firebase_key not in distinct_from and firebase_key != key)),
+        "CUSTOMER_MAPS_OPT_IN": customer.get("taxido.debug.google.enabled") in {"true", "false"} and (
+            allow_live and enabled and re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key) and key not in distinct_from
+            or not enabled and not key),
+    }
+    return [{"code": code, "status": "PASS" if ok else "BLOCKED"} for code, ok in results.items()]
 
 
 def check_database(env):
@@ -249,6 +295,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env-file", required=True)
     parser.add_argument("--android-properties")
+    parser.add_argument("--customer-android-properties", help="Check Customer debug config against the Driver Android origin")
     parser.add_argument("--jar")
     parser.add_argument("--allow-live-config", action="store_true", help="Validate enabled configuration; makes no provider calls")
     parser.add_argument("--check-db", action="store_true", help="Read-only connection to the explicitly supplied staging DB")
@@ -257,6 +304,9 @@ def main():
         env = read_pairs(args.env_file)
         android = read_pairs(args.android_properties, True) if args.android_properties else None
         checks = validate(env, android, args.allow_live_config, args.jar)
+        if args.customer_android_properties:
+            customer = read_pairs(args.customer_android_properties, True)
+            checks.extend(android_pair_checks(env, customer, android or {}, args.allow_live_config))
         checks.append({"code": "PRIVATE_EXTERNAL_ENV_FILE", "status": "PASS" if private_external_file(args.env_file) else "BLOCKED"})
         if args.check_db:
             # Never connect if any offline check failed.

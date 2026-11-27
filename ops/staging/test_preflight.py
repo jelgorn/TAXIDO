@@ -149,6 +149,34 @@ class PreflightTest(unittest.TestCase):
         self.android["taxido.debug.navigation.apiKey"] = "synthetic-navigation-key-123"
         self.blocked("ANDROID_PROVIDER_OPT_IN", android=self.android)
 
+    def test_both_apps_require_same_secure_origin_and_separate_keys(self):
+        customer = p.read_pairs(p.HERE / "customer-android.properties.example", True)
+        customer.update({"taxido.debug.baseUrl":"https://staging.example.test/", "taxido.auth.linkHost":"sandbox.example.test"})
+        self.assertTrue(all(c["status"] == "PASS" for c in p.android_pair_checks(self.env,customer,self.android,False)))
+        customer["taxido.debug.baseUrl"]="https://other.example.test"
+        self.assertIn({"code":"ANDROID_SHARED_HTTPS_ORIGIN","status":"BLOCKED"},p.android_pair_checks(self.env,customer,self.android,False))
+        key="controlled-example-key-000"
+        self.env["TAXIDO_GOOGLE_ROUTES_API_KEY"]=key
+        customer.update({"taxido.debug.google.enabled":"true","taxido.debug.google.key":key})
+        self.assertIn({"code":"CUSTOMER_MAPS_OPT_IN","status":"BLOCKED"},p.android_pair_checks(self.env,customer,self.android,True))
+
+    def test_general_staging_does_not_accept_native_financial_admission(self):
+        self.env["TAXIDO_GOPAY_NATIVE_ADMISSION_FILE"]="/private/native-admission.json"
+        self.blocked("NATIVE_ADMISSION_OFF",allow_live=True)
+
+    def test_password_reset_origin_matches_the_customer_link_host(self):
+        customer = p.read_pairs(p.HERE / "customer-android.properties.example", True)
+        customer.update({"taxido.debug.baseUrl": "https://staging.example.test",
+                         "taxido.auth.linkHost": "sandbox.example.test"})
+        self.env["TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN"] = "https://sandbox.example.test"
+        self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env)))
+        self.assertTrue(all(c["status"] == "PASS" for c in p.android_pair_checks(self.env, customer, self.android, False)))
+        customer["taxido.auth.linkHost"] = "other.example.test"
+        self.assertIn({"code": "CUSTOMER_AUTH_LINK_HOST", "status": "BLOCKED"},
+                      p.android_pair_checks(self.env, customer, self.android, False))
+        self.env["TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN"] += "/"
+        self.blocked("PASSWORD_RESET_HTTPS_ORIGIN")
+
     def test_secret_mount_must_be_external(self):
         self.assertFalse(p.private_external_file(p.HERE / "backend.env.example"))
 
@@ -167,6 +195,21 @@ class PreflightTest(unittest.TestCase):
         self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, self.android, True)))
         self.android["taxido.debug.firebase.senderId"] = "456"
         self.blocked("ANDROID_FIREBASE", android=self.android, allow_live=True)
+
+    def test_customer_push_requires_review_and_separate_project(self):
+        customer = p.read_pairs(p.HERE / "customer-android.properties.example", True)
+        customer.update({"taxido.debug.baseUrl": "https://staging.example.test", "taxido.auth.linkHost": "sandbox.example.test",
+                         "taxido.debug.firebase.projectId": "synthetic-customer", "taxido.debug.firebase.appId": "1:456:android:abc",
+                         "taxido.debug.firebase.senderId": "456", "taxido.debug.firebase.apiKey": "synthetic-customer-key-00000"})
+        self.env.update(TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED="true", TAXIDO_PUSH_PROJECT_ID="synthetic-driver",
+                        TAXIDO_PUSH_CUSTOMER_PROJECT_ID="synthetic-customer",
+                        TAXIDO_PUSH_ENCRYPTION_KEY=base64.b64encode(b"p" * 32).decode())
+        self.blocked("DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW")
+        self.assertIn({"code": "CUSTOMER_FIREBASE", "status": "BLOCKED"},
+                      p.android_pair_checks(self.env, customer, self.android, False))
+        self.assertTrue(all(c["status"] == "PASS" for c in p.android_pair_checks(self.env, customer, self.android, True)))
+        self.env["TAXIDO_PUSH_CUSTOMER_PROJECT_ID"] = self.env["TAXIDO_PUSH_PROJECT_ID"]
+        self.blocked("CUSTOMER_PUSH_SCOPE", allow_live=True)
 
     def test_secret_values_never_appear_in_cli_output_and_no_db_on_failure(self):
         file = self.folder / "env"

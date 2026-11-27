@@ -11,6 +11,9 @@ WorkingDirectory=/srv/taxido-staging/web-current
 Environment=NODE_ENV=production
 Environment=NEXT_PUBLIC_BACKEND_ENABLED=true
 Environment=TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081
+# Configure real uppercase SHA-256 fingerprints outside Git for App Links; empty publishes no association.
+# Environment=TAXIDO_CUSTOMER_RELEASE_SHA256=
+# Environment=TAXIDO_CUSTOMER_DEBUG_SHA256=
 Environment=NODE_OPTIONS=--max-old-space-size=512
 ExecStartPre=/usr/bin/test -s /srv/taxido-staging/web-current/.next/BUILD_ID
 ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
