@@ -55,7 +55,7 @@ final class D1IntegratedDeviceFixture extends AndroidActiveRideDeviceFixture {
             case "/d1/push" -> {
                 UUID offer=offered(first);
                 await(()->provider.requests.stream().anyMatch(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())));
-                require(count("push_event","offer_id=? AND driver_id=?",offer,driver.id())==1);
+                require(count("push_event","offer_id=? AND driver_id=? AND event_type='OFFER_AVAILABLE'",offer,driver.id())==1);
                 require(count("dispatch_capacity_reservation","booking_id=?",first)==0);
                 var payload=provider.requests.stream().filter(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())).findFirst().orElseThrow().get("message").get("data");
                 evidence.put("realSchedulerSystemOfferDurableOutboxLocalFcm","PASS");yield Map.of("payload",payload);
