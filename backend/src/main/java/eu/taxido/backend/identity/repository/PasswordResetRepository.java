@@ -38,10 +38,14 @@ public class PasswordResetRepository {
         jdbc.update("DELETE FROM taxido.identity_password_reset WHERE account_id=? AND (expires_at<=? OR consumed_at IS NOT NULL)",
                 account, ts(now));
         return jdbc.update("""
-                INSERT INTO taxido.identity_password_reset(id, account_id, token_hash, created_at, expires_at, next_attempt_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT (account_id) DO NOTHING
-                """, UUID.randomUUID(), account, placeholder, ts(now), ts(expiry), ts(now)) == 1;
+                INSERT INTO taxido.identity_password_reset(id, account_id, token_hash, created_at, expires_at, next_attempt_at,last_requested_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (account_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,
+                    next_attempt_at=EXCLUDED.next_attempt_at,last_requested_at=EXCLUDED.last_requested_at
+                WHERE identity_password_reset.last_requested_at<=EXCLUDED.last_requested_at-interval '60 seconds'
+                    AND identity_password_reset.next_attempt_at IS NULL
+                    AND identity_password_reset.send_attempts<3 AND identity_password_reset.failed_attempts<5
+                """, UUID.randomUUID(), account, placeholder, ts(now), ts(expiry), ts(now), ts(now)) == 1;
     }
 
     public void fail(UUID id) {

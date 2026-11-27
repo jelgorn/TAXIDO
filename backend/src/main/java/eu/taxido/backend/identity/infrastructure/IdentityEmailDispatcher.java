@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import jakarta.mail.MessagingException;
@@ -29,11 +28,12 @@ public class IdentityEmailDispatcher {
     private final PasswordResetRepository resets;
     private final VerificationCodes codes;
     private final String sender;
+    private final PasswordResetLinks links;
 
     public IdentityEmailDispatcher(IdentityRepository repository, TokenSecrets tokens,
             TransactionTemplate transactions, JavaMailSender mail, Clock clock,
             @Value("${taxido.identity.delivery-enabled:false}") boolean enabled, PasswordResetRepository resets,
-            VerificationCodes codes,@Value("${taxido.identity.mail-from:no-reply@taxido.local}") String sender) {
+            VerificationCodes codes,@Value("${taxido.identity.mail-from:no-reply@taxido.local}") String sender, PasswordResetLinks links) {
         this.repository = repository;
         this.tokens = tokens;
         this.transactions = transactions;
@@ -43,6 +43,7 @@ public class IdentityEmailDispatcher {
         this.resets = resets;
         this.codes=codes;
         this.sender=sender;
+        this.links=links;
     }
 
     @Scheduled(fixedDelay = 1000, initialDelay = 1000)
@@ -69,8 +70,8 @@ public class IdentityEmailDispatcher {
             helper.setSubject("TAXIDO – Overenie e-mailovej adresy");
             helper.setText("TAXIDO – Overte svoj e-mail\n\n"+job.code()+"\n\nKód platí 10 minút od vydania a možno ho použiť iba raz. "
                     +"Ak ste registráciu nevyžiadali, túto správu môžete ignorovať.","""
-                    <!doctype html><html lang="sk"><body style="margin:0;background:#F7F6F2;color:#15262D;font-family:Arial,sans-serif;padding:24px">
-                    <main style="max-width:520px;margin:auto;background:#ffffff;border-top:4px solid #F97848;padding:32px">
+                    <!doctype html><html lang="sk"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#F8F7F8;color:#262329;font-family:Arial,sans-serif;padding:24px">
+                    <main style="max-width:520px;margin:auto;background:#ffffff;border-top:4px solid #664B68;padding:32px">
                     <p style="font-size:24px;font-weight:bold">TAXIDO</p><h1 style="font-size:24px">Overte svoj e-mail</h1>
                     <p>Váš jednorazový overovací kód:</p><p style="font-size:36px;letter-spacing:8px;font-weight:bold">%s</p>
                     <p>Kód platí 10 minút od vydania. Z bezpečnostných dôvodov ho s nikým nezdieľajte.</p>
@@ -94,20 +95,26 @@ public class IdentityEmailDispatcher {
     }
 
     public boolean deliverPasswordReset() {
+        if (!links.available()) return false;
         String token = tokens.generate();
         byte[] hash = tokens.hash(token);
+        String link = links.link(token);
         var job = transactions.execute(status -> resets.claimReset(hash, clock.instant()));
         if (job == null || job.isEmpty()) return false;
-        var message = new SimpleMailMessage();
-        message.setFrom(sender);
-        message.setTo(job.get().email());
-        message.setSubject("TAXIDO - password reset");
-        message.setText("Your single-use password reset token (use promptly before expiration):\n" + token
-                + "\nEnter it in the password reset form. If you did not request this, ignore this message.");
         try {
+            var message = mail.createMimeMessage();
+            var helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(sender);
+            helper.setTo(job.get().email());
+            helper.setSubject("TAXIDO – Obnovenie hesla");
+            helper.setText("TAXIDO – Obnovenie hesla\n\nOtvorte jednorazový odkaz a nastavte si nové heslo:\n" + link
+                    + "\n\nOdkaz použite pred vypršaním platnosti. Ak ste o zmenu nežiadali, správu ignorujte.",
+                    emailHtml("Obnovenie hesla", "Kliknite na odkaz a nastavte si nové heslo. Odkaz je jednorazový a platí iba obmedzený čas."
+                            + "</p><p><a href=\"" + link + "\" style=\"color:#262329;font-weight:bold\">Nastaviť nové heslo</a></p><p>"
+                            + "Ak ste o zmenu nežiadali, správu ignorujte."));
             mail.send(message);
             transactions.executeWithoutResult(status -> resets.resetDelivered(job.get().id(), hash));
-        } catch (MailException exception) {
+        } catch (MailException | MessagingException exception) {
             log.warn("Password reset email delivery failed; bounded retry remains queued");
         }
         return true;
@@ -116,18 +123,29 @@ public class IdentityEmailDispatcher {
     public boolean deliverPasswordChangeNotice() {
         var job = transactions.execute(status -> resets.claimNotice(clock.instant()));
         if (job == null || job.isEmpty()) return false;
-        var message = new SimpleMailMessage();
-        message.setFrom(sender);
-        message.setTo(job.get().email());
-        message.setSubject("TAXIDO - password changed");
-        message.setText("Your TAXIDO password was reset and all existing sessions were revoked. "
-                + "If you did not make this change, use account recovery and contact TAXIDO support.");
         try {
+            var message = mail.createMimeMessage();
+            var helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(sender);
+            helper.setTo(job.get().email());
+            helper.setSubject("TAXIDO – Heslo bolo zmenené");
+            String text = "Vaše heslo TAXIDO bolo zmenené a všetky existujúce relácie boli zneplatnené. "
+                    + "Ak ste zmenu nevykonali vy, obnovte si heslo a kontaktujte podporu TAXIDO.";
+            helper.setText("TAXIDO – Heslo bolo zmenené\n\n" + text, emailHtml("Heslo bolo zmenené", text));
             mail.send(message);
             transactions.executeWithoutResult(status -> resets.noticeDelivered(job.get().id(), clock.instant()));
-        } catch (MailException exception) {
+        } catch (MailException | MessagingException exception) {
             log.warn("Password change notice delivery failed; bounded retry remains queued");
         }
         return true;
+    }
+
+    private static String emailHtml(String title, String content) {
+        return """
+                <!doctype html><html lang="sk"><meta name="viewport" content="width=device-width,initial-scale=1">
+                <body style="margin:0;background:#F8F7F8;color:#262329;font-family:Arial,sans-serif;padding:24px">
+                <main style="max-width:520px;margin:auto;background:#fff;border-top:4px solid #664B68;padding:24px;overflow-wrap:anywhere">
+                <p style="font-size:24px;font-weight:bold">TAXIDO</p><h1 style="font-size:24px">%s</h1><p>%s</p></main></body></html>
+                """.formatted(title, content);
     }
 }

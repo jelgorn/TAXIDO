@@ -1,8 +1,9 @@
 import { session } from "@/lib/api/session";
+import { validResetPassword } from "@/lib/api/password-policy";
 import { spring, apiMessage } from "@/lib/api/client";
 import Image from "next/image";
 const authIllustration = "/assets/ae743fe6bce56b17ec76f2b8.png";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 function GoogleMark() {
   return (
@@ -58,6 +59,20 @@ export function AuthPanel({
     confirmInput = useRef<HTMLInputElement>(null);
   const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
   const [pending, setPending] = useState(false);
+  const resetToken = useRef("");
+  const [invalidLink, setInvalidLink] = useState(false);
+  useEffect(() => {
+    if (mode !== "newpass") return;
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const query = new URLSearchParams(window.location.search);
+    // Legacy query links remain usable; remove credentials from the visible URL immediately.
+    const incoming = fragment.get("token") ?? query.get("token");
+    if (incoming !== null) {
+      resetToken.current = /^[A-Za-z0-9_-]{43}$/.test(incoming) ? incoming : "";
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    setInvalidLink(!resetToken.current);
+  }, [mode]);
   const standard = mode === "login" || mode === "register";
   const creating = mode === "register" || mode === "newpass";
   const rules = [
@@ -82,12 +97,15 @@ export function AuthPanel({
       met: /[^\p{L}\p{N}\s]/u.test(password),
     },
   ];
+  if (mode === "newpass") rules.splice(0, rules.length,
+    { text: "12–128 znakov", met: validResetPassword(password) });
   const count = rules.filter((r) => r.met).length,
     valid = count === rules.length,
     matches = confirm !== "" && password === confirm;
   const passwordError = creating && (touched || attempted) && !valid;
   const confirmError = creating && (confirmTouched || attempted) && !matches;
   function switchMode(m: string) {
+    if (m !== "newpass") resetToken.current = "";
     setMode(m);
     setNotice("");
     setShowPassword(false);
@@ -133,9 +151,10 @@ export function AuthPanel({
           );
         } else {
           await spring.confirmPasswordReset(
-            new URLSearchParams(window.location.search).get("token") ?? "",
+            resetToken.current,
             password,
           );
+          resetToken.current = "";
           switchMode("login");
           setNotice("Heslo bolo zmenené. Prihláste sa novým heslom.");
         }
@@ -223,6 +242,10 @@ export function AuthPanel({
             role={standard ? "tabpanel" : undefined}
             aria-labelledby={standard ? "tab-" + mode : undefined}
           >
+            {mode === "newpass" && (invalidLink || notice) && <p className="status" role="status">
+              {invalidLink && "Odkaz je neplatný, použitý alebo expirovaný. "}
+              <button type="button" className="textbtn" onClick={() => { resetToken.current = ""; switchMode("reset"); }}>Vyžiadať nový odkaz</button>
+            </p>}
             <form
               key={mode}
               onSubmit={submit}

@@ -80,6 +80,9 @@ public class IdentityAccountAccess {
     public boolean activeMobileDriver(UUID accountId,UUID familyId) {
         return familyId!=null && isActiveDriver(accountId) && identities.activeMobileFamily(accountId,familyId,clock.instant());
     }
+    public boolean activeMobileCustomer(UUID accountId,UUID familyId) {
+        return familyId!=null && isActiveCustomer(accountId) && identities.activeMobileFamily(accountId,familyId,clock.instant());
+    }
 
     /** Live server-side identity boundary for scoped domain permissions, without a new global role. */
     public UUID requireAuthenticatedAccount() {
