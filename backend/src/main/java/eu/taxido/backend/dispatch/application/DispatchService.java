@@ -181,6 +181,14 @@ public class DispatchService {
         return accountId.equals(candidate.accountId()) && repository.own(offerId,driverId)
                 .filter(o->o.status().equals("OFFERED") && validity(o,offerNow(o))==null).isPresent();
     }
+    public boolean pushUnavailable(UUID offer,UUID driver,UUID account) {
+        return account.equals(drivers.dispatchCandidate(driver).accountId()) && repository.own(offer,driver)
+                .filter(o->o.status().equals("REVOKED") || o.status().equals("EXPIRED")).isPresent();
+    }
+    public boolean pushReleased(UUID booking,UUID driver,UUID account,String status) {
+        return account.equals(drivers.dispatchCandidate(driver).accountId()) && repository.history(driver,booking)
+                .filter(r->("RIDE_"+status).equals(r.releaseReason()) && repository.acceptedReceipt(r)).isPresent();
+    }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DriverBookingView activeBooking() {
         UUID driver=currentDriver();
@@ -217,8 +225,54 @@ public class DispatchService {
         }
         if(!reservation.status().equals("RELEASED") || !"RIDE_COMPLETED".equals(reservation.releaseReason())
                 || !result.completedAt().equals(reservation.releasedAt()) || !repository.releaseConfirmed(reservation,actor,result.completedAt())) throw conflict("BOOKING_STATE_CONFLICT","Completion has no consistent release receipt.");
-        if(!retry) earnings.completed(id,driver,actor,reservation.vehicleId(),reservation.id(),reservation.acceptedOfferId());
+        if(!retry) {
+            earnings.completed(id,driver,actor,reservation.vehicleId(),reservation.id(),reservation.acceptedOfferId());
+            pushEvents.driverRideReleased(id,driver,reservation.id(),true,result.completedAt());
+        }
         return new CompletionView(id,"COMPLETED",result.arrivedAt(),result.startedAt(),result.completedAt(),driver,reservation.vehicleId(),true);
+    }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public AbortView abortAssignedRide(UUID id,UUID expectedDriver,UUID expectedVehicle,BookingService.AbortReason reason) {
+        UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();
+        if(!driver.equals(expectedDriver)) throw missingAssignedBooking();
+        var preliminary=repository.ownReservation(id,driver).orElseThrow(this::missingAssignedBooking);
+        accounts.lockExistingAccountForDispatch(actor);
+        var booking=bookings.lockForDispatch(id).orElseThrow(this::missingAssignedBooking);
+        accounts.requireActiveDriver(actor);
+        if(!currentDriver().equals(driver)) throw missingAssignedBooking();
+        drivers.lockForBookingAction(driver);
+        vehicles.lockForDispatch(preliminary.vehicleId());
+        var reservation=repository.lockOwnReservation(id,driver).orElseThrow(this::missingAssignedBooking);
+        if(!reservation.vehicleId().equals(expectedVehicle) || !repository.acceptedReceipt(reservation))
+            throw conflict("BOOKING_STATE_CONFLICT","Abort requires the original accepted reservation.");
+        if(booking.status().equals("ABORTED")) {
+            var view=verifiedAbort(reservation,actor);
+            if(view.reason()!=reason) throw conflict("BOOKING_STATE_CONFLICT","Abort reason differs from the original command.");
+            return view;
+        }
+        if(!reservation.status().equals("ACTIVE")) throw conflict("BOOKING_STATE_CONFLICT","Abort requires an active reservation.");
+        var receipt=bookings.abortAssigned(id,actor,driver,reservation.id(),reservation.createdAt(),reason);
+        if(!repository.releaseAborted(reservation,receipt.at())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
+        repository.abortReleaseAudit(reservation,actor,receipt.at(),receipt.decision());
+        coordination.terminal(id,"BOOKING_TERMINAL");
+        pushEvents.driverRideReleased(id,driver,reservation.id(),false,receipt.at());
+        return verifiedAbort(repository.ownReservation(id,driver).orElseThrow(this::missingAssignedBooking),actor);
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public AbortView abortReceipt(UUID id) {
+        UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();
+        accounts.requireActiveDriver(actor);
+        var reservation=repository.ownReservation(id,driver).filter(repository::acceptedReceipt).orElseThrow(this::missingAssignedBooking);
+        return verifiedAbort(reservation,actor);
+    }
+    private AbortView verifiedAbort(DispatchRepository.Reservation reservation,UUID actor) {
+        var receipt=bookings.driverAbortReceipt(reservation.bookingId(),actor,reservation.driverId(),reservation.id(),reservation.createdAt())
+                .orElseThrow(this::missingAssignedBooking);
+        if(!reservation.status().equals("RELEASED") || !"RIDE_ABORTED".equals(reservation.releaseReason())
+                || !receipt.at().equals(reservation.releasedAt())
+                || !repository.abortReleaseConfirmed(reservation,actor,receipt.at(),receipt.decision()))
+            throw conflict("BOOKING_STATE_CONFLICT","Abort has no consistent release receipt.");
+        return new AbortView(reservation.bookingId(),"ABORTED",reservation.driverId(),reservation.vehicleId(),receipt.reason(),receipt.at());
     }
     private DispatchRepository.Reservation lockAssignedBooking(UUID id) {
         UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();
@@ -230,7 +284,8 @@ public class DispatchService {
         return repository.activeReservation(id,driver).orElseThrow(this::missingAssignedBooking);
     }
     private DriverBookingView driverBookingView(DispatchRepository.Reservation reservation,BookingService.DriverBookingContext booking) {
-        return new DriverBookingView(booking.bookingId(),booking.status(),booking.arrivedAt(),booking.startedAt(),reservation.driverId(),reservation.vehicleId(),booking.stops());
+        return new DriverBookingView(booking.bookingId(),booking.status(),booking.arrivedAt(),booking.startedAt(),reservation.driverId(),reservation.vehicleId(),
+                booking.stops(),booking.trip());
     }
     private DispatchException missingAssignedBooking() {return new DispatchException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Assigned booking was not found.");}
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -241,7 +296,10 @@ public class DispatchService {
         UUID actor=accounts.requireAuthenticatedAccount();currentDriver();
         // Replays require live ownership, but must survive TTL/eligibility changes after the original commit.
         var current=repository.own(id,driver).orElseThrow(this::missing);
-        if(current.status().equals("ACCEPTED")) return repository.accepted(id,driver).orElseThrow(()->new IllegalStateException("Accepted offer has no reservation"));
+        if(current.status().equals("ACCEPTED")) {
+            if(context.status().equals("ABORTED")) throw conflict("OFFER_NOT_ACTIONABLE","The accepted booking was aborted.");
+            return repository.accepted(id,driver).orElseThrow(()->new IllegalStateException("Accepted offer has no reservation"));
+        }
         if(!current.automatic() || !current.status().equals("OFFERED") || !context.ready() || !offerNow(current).isBefore(current.expiresAt())) throw conflict("OFFER_NOT_ACTIONABLE","Offer can no longer be accepted.");
         var candidate=drivers.lockForDispatch(driver,context.vehicleCategory());
         if(!current.vehicleId().equals(candidate.vehicleId()) || !current.assignmentId().equals(candidate.assignmentId())) throw conflict("CANDIDATE_NOT_ELIGIBLE","Offer assignment is no longer current.");
@@ -296,6 +354,7 @@ public class DispatchService {
     private void close(DispatchOffer offer,String target,String reason,Instant now) {
         if(!offer.status().equals("OFFERED") || !repository.close(offer.id(),target,reason,now)) throw conflict("OFFER_STATE_CONFLICT","Offer state changed.");
         repository.audit(offer,target,reason,now);
+        if(target.equals("REVOKED") || target.equals("EXPIRED")) pushEvents.offerUnavailable(offer.id(),offer.driverId(),now);
     }
     private UUID currentDriver() {return drivers.me(accounts.requireAuthenticatedAccount()).driverId();}
     private String validity(DispatchOffer offer,Instant time) {

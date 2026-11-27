@@ -92,6 +92,22 @@ public class GoPayOperationRepository {
     public boolean unresolved(UUID intent,String kind) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.gopay_operation WHERE intent_id=? AND kind=? AND state IN ('IN_FLIGHT','UNKNOWN'))",Boolean.class,intent,kind));
     }
+    public boolean capturePending(UUID intent) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM taxido.gopay_operation
+                    WHERE intent_id=? AND kind='CAPTURE' AND state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW'))
+                """,Boolean.class,intent));
+    }
+    public String historyReconciliation(UUID intent) {
+        return jdbc.queryForObject("""
+                SELECT CASE
+                  WHEN p.disposition='REVIEW' OR EXISTS (SELECT 1 FROM taxido.gopay_operation o
+                    WHERE o.intent_id=p.intent_id AND o.kind IN ('CAPTURE','VOID','REFUND') AND o.state='REVIEW') THEN 'REVIEW'
+                  WHEN EXISTS (SELECT 1 FROM taxido.gopay_operation o
+                    WHERE o.intent_id=p.intent_id AND o.kind IN ('CAPTURE','VOID','REFUND') AND o.state='UNKNOWN') THEN 'UNKNOWN'
+                END FROM taxido.gopay_payment p WHERE p.intent_id=?
+                """,String.class,intent);
+    }
     public void resolved(UUID intent,String kind,String state) {
         jdbc.update("UPDATE taxido.gopay_operation SET state=?,revision=revision+1 WHERE intent_id=? AND kind=? AND state='UNKNOWN'",state,intent,kind);
     }

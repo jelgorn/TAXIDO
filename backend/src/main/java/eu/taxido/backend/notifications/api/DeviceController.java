@@ -10,17 +10,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/drivers/me/devices/{installationId}")
+@RequestMapping("/api/v1/{scope:customers|drivers}/me/devices/{installationId}")
 public class DeviceController {
     private final DeviceService devices;
     public DeviceController(DeviceService devices) {this.devices=devices;}
     @PutMapping(consumes="application/json")
-    public ResponseEntity<DeviceService.Receipt> register(@PathVariable UUID installationId,@Valid @RequestBody Request request) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(devices.register(installationId,request.applicationId(),request.environment(),request.contextId(),request.firebaseInstallationId(),request.notificationsEnabled(),request.installationSecret()));
+    public ResponseEntity<DeviceService.Receipt> register(@PathVariable String scope,@PathVariable UUID installationId,@Valid @RequestBody Request request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(devices.register(scope.equals("customers"),installationId,request.applicationId(),request.environment(),request.contextId(),request.firebaseInstallationId(),request.notificationsEnabled(),request.installationSecret()));
     }
     @DeleteMapping
-    public ResponseEntity<DeviceService.Receipt> revoke(@PathVariable UUID installationId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(devices.revoke(installationId));
+    public ResponseEntity<DeviceService.Receipt> revoke(@PathVariable String scope,@PathVariable UUID installationId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(devices.revoke(scope.equals("customers"),installationId));
     }
     public record Request(@NotNull @Size(max=80) String applicationId,@NotNull @Size(max=16) String environment,
             @NotNull UUID contextId,@NotNull @Size(min=22,max=22) String firebaseInstallationId,@NotNull Boolean notificationsEnabled,

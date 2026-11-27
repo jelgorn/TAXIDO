@@ -23,9 +23,11 @@ public class PaymentIntentService {
     private final PaymentService payments;private final eu.taxido.backend.payments.infrastructure.GoPayConfiguration config;
     private final eu.taxido.backend.payments.repository.GoPayOperationRepository operations;private final org.springframework.transaction.support.TransactionTemplate transactions;private final java.time.Clock clock;
     private final ObjectMapper json;
-    public PaymentIntentService(PaymentIntentRepository repository,CustomerService customers,IdentityAccountAccess accounts,eu.taxido.backend.pricing.application.QuoteService quotes,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,PaymentService payments,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,org.springframework.transaction.support.TransactionTemplate transactions,java.time.Clock clock,ObjectMapper json) {
+    private final NativeCheckoutAdmission admission;
+    public PaymentIntentService(PaymentIntentRepository repository,CustomerService customers,IdentityAccountAccess accounts,eu.taxido.backend.pricing.application.QuoteService quotes,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,PaymentService payments,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,org.springframework.transaction.support.TransactionTemplate transactions,java.time.Clock clock,ObjectMapper json,NativeCheckoutAdmission admission) {
         this.repository=repository;this.customers=customers;this.accounts=accounts;this.quotes=quotes;this.bookings=bookings;this.payments=payments;this.config=config;this.operations=operations;this.transactions=transactions;this.clock=clock;
         this.json=json;
+        this.admission=admission;
     }
     public record Backlog(String status,long count,Instant oldestCreatedAt) { }
     public record Cleanup(UUID batchId,int removed) { }
@@ -65,11 +67,15 @@ public class PaymentIntentService {
             eu.taxido.backend.bookings.application.BookingService.validateContact(customers.requireActiveCustomer(owner),owner);
             var q=quotes.lockForBookingCreation(quote);bookings.requireUnusedQuote(quote);
             Instant at=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            String approval=null;
+            if(config.scenarioAJournal()==null && approvedQuote==null) {
+                approval=admission.require(owner,q.grossTotal(),q.currency());
+            }
             if(repository.recent(owner,at.minusSeconds(60))>=30)throw new PaymentException(HttpStatus.TOO_MANY_REQUESTS,"PAYMENT_RATE_LIMITED","Too many payment requests.");
             repository.insert(id,owner,quote,q.tariffVersionId(),q.grossTotal(),q.currency(),at,q.expiresAt(),hash);
             var i=repository.own(id,owner,false).orElseThrow();repository.event(i,"CREATE",null,hash,at);
             operations.insert(i,config.environment(),config.merchantGoId());
-            operations.enqueue(id,"CREATE",q.grossTotal().movePointRight(2).longValueExact(),owner,hash,null);
+            operations.enqueue(id,"CREATE",q.grossTotal().movePointRight(2).longValueExact(),owner,hash,approval);
             return i.view();
         });
     }

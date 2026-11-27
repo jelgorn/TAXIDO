@@ -30,6 +30,19 @@ class FcmHttpProviderTest {
             assertThat(adapter.send("c"+"a".repeat(21),payload(),Duration.ofSeconds(19)).outcome()).isEqualTo(PushProvider.Outcome.INVALID_PAYLOAD);
         }
     }
+    @Test void distinctProjectsAndPackageRestrictionsAreEnforcedBeforeNetworkIo() throws Exception {
+        try(var stub=new FcmHttpStub();var adapter=FcmContractAdapter.pair(stub.endpoint(),stub.customerEndpoint(),Duration.ofSeconds(2))) {
+            var customer=new java.util.HashMap<>(payload());
+            customer.remove("offerId");
+            customer.put("bookingId",UUID.randomUUID().toString());
+            customer.put("eventType","ASSIGNED");
+            assertThat(adapter.send("c"+"a".repeat(21),customer,Duration.ofSeconds(19)).outcome()).isEqualTo(PushProvider.Outcome.INVALID_PAYLOAD);
+            assertThat(stub.requests).isEmpty();
+            customer.put("applicationId","eu.taxido.customer.debug");
+            assertThat(adapter.send("c"+"a".repeat(21),customer,Duration.ofSeconds(19)).outcome()).isEqualTo(PushProvider.Outcome.ACCEPTED);
+            assertThat(stub.requests).hasSize(1);
+        }
+    }
     @Test void timeoutIsUnknownAndNeverRetriesInsideAdapter() throws Exception {
         try(var stub=new FcmHttpStub();var adapter=FcmContractAdapter.create(stub.endpoint(),Duration.ofMillis(100))) {
             stub.delay=1000;

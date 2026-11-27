@@ -88,7 +88,7 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(41);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(45);
         complete(far,booking);
     }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {
@@ -146,7 +146,8 @@ class AutomaticDispatchAd02IntegrationTest {
         else near.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
         dispatch.reconcileBatch();assertThat(env.sql.queryForObject("SELECT status FROM taxido.dispatch_offer WHERE id=?",String.class,first.offerId())).isEqualTo(terminal);
         var replay=dispatch.createAutomaticOffer(decision);assertThat(replay.offerId()).isEqualTo(first.offerId());assertThat(replay.created()).isFalse();
-        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=?",Integer.class,first.offerId())).isEqualTo(1);
+        assertThat(env.sql.queryForList("SELECT event_type FROM taxido.push_event WHERE offer_id=?",String.class,first.offerId()))
+                .containsExactlyInAnyOrder("OFFER_AVAILABLE","OFFER_UNAVAILABLE");
         assertThat(replay.createdAt()).isEqualTo(first.createdAt());assertThat(replay.expiresAt()).isEqualTo(first.expiresAt());
         assertThat(count("dispatch_offer",booking,"true")).isEqualTo(1);assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
     }

@@ -24,11 +24,13 @@ public class PaymentRepository {
         jdbc.update("UPDATE taxido.payment_record SET status='AUTHORIZED',authorized_at=?,revision=1 WHERE id=?",Timestamp.from(now),payment);
         event(payment,"AUTHORIZE","AUTHORIZED",b.owner(),authorization.reference(),now);
     }
-    public void financial(UUID booking,String status,UUID owner,UUID reference,Instant at) {
+    public boolean financial(UUID booking,String status,UUID owner,UUID reference,Instant at) {
         var payment=find(booking,true).orElseThrow();
-        if(payment.status().equals(status))return;
-        jdbc.update("UPDATE taxido.payment_record SET status=?,settled_at=CASE WHEN ?='CAPTURED' AND settled_at IS NULL THEN ? ELSE settled_at END,revision=revision+1 WHERE id=? AND mode='GOPAY'",status,status,Timestamp.from(at),payment.paymentId());
+        if(payment.status().equals(status))return false;
+        if(jdbc.update("UPDATE taxido.payment_record SET status=?,settled_at=CASE WHEN ?='CAPTURED' AND settled_at IS NULL THEN ? ELSE settled_at END,revision=revision+1 WHERE id=? AND mode='GOPAY'",status,status,Timestamp.from(at),payment.paymentId())!=1)
+            throw new IllegalStateException("Missing verified GoPay payment");
         event(payment.paymentId(),status.equals("CAPTURED")?"CAPTURE":status.equals("VOIDED")?"VOID":status.equals("REFUNDED")?"REFUND":"RECONCILE",status,owner,reference,at);
+        return true;
     }
     private void event(UUID payment,String operation,String status,UUID owner,UUID reference,Instant at) {
         byte[] key;

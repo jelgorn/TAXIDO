@@ -25,6 +25,19 @@ public class DriverCustomerProfile {
         return driver;
     }
     public Profile administration(UUID driver){accounts.requireAdministrator();drivers.administration(driver);return repository.profile(driver);}
+    public DriverView own(UUID account,RatingReader ratings) {
+        var driver=drivers.me(account);
+        var profile=repository.profile(driver.driverId());
+        var rating=ratings.read(driver.driverId());
+        return driver.withCustomerProfile(profile.displayName(),profile.imageId()!=null,rating);
+    }
+    public byte[] ownImage(UUID account) {
+        var driver=drivers.me(account);
+        return Optional.ofNullable(repository.profile(driver.driverId()).imageId()).flatMap(repository::image)
+                .orElseThrow(()->new DriverException(HttpStatus.NOT_FOUND,"IMAGE_NOT_FOUND","Driver image was not found."));
+    }
+    public interface RatingReader { Rating read(UUID driver); }
+    public record Rating(java.math.BigDecimal average,long count) { }
     @Transactional
     public void name(UUID driver,String name){
         accounts.requireAdministrator();drivers.administration(driver);

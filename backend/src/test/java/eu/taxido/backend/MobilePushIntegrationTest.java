@@ -94,7 +94,7 @@ class MobilePushIntegrationTest {
     }
     UUID offer() throws Exception {
         gps();UUID booking=fixture.booking();searching.add(booking);
-        await(()->env.sql.queryForObject("SELECT count(*) FROM taxido.push_event e JOIN taxido.dispatch_offer o ON e.offer_id=o.id WHERE o.booking_id=?",Integer.class,booking)==1);
+        await(()->env.sql.queryForObject("SELECT count(*) FROM taxido.push_event e JOIN taxido.dispatch_offer o ON e.offer_id=o.id WHERE o.booking_id=? AND e.event_type='OFFER_AVAILABLE'",Integer.class,booking)==1);
         UUID offer=env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",UUID.class,booking,fixture.b.id());
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE offer_id=? AND actor_type='SYSTEM' AND reason_code='OFFER_CREATED'",Integer.class,offer)).isEqualTo(1);
         return offer;
@@ -103,7 +103,7 @@ class MobilePushIntegrationTest {
         var received=env.sql.queryForObject("SELECT received_at FROM taxido.driver_current_location WHERE driver_id=?",java.sql.Timestamp.class,fixture.b.id());
         if(received.toInstant().isBefore(Instant.now().minusSeconds(5))) fixture.gps(fixture.b,48.1235,17.1235);
     }
-    String status(UUID offer) {return env.sql.queryForObject("SELECT d.status FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=? AND d.registration_id=?",String.class,offer,registration);}
+    String status(UUID offer) {return env.sql.queryForObject("SELECT d.status FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=? AND e.event_type='OFFER_AVAILABLE' AND d.registration_id=?",String.class,offer,registration);}
     void drain(UUID offer) throws Exception {await(()->{delivery.processOne();return !Set.of("PENDING","CLAIMED").contains(status(offer));});}
     void cancel(UUID offer) throws Exception {
         UUID booking=env.sql.queryForObject("SELECT booking_id FROM taxido.dispatch_offer WHERE id=?",UUID.class,offer);
@@ -129,15 +129,15 @@ class MobilePushIntegrationTest {
         UUID revoked=offer();call("DELETE","/drivers/me/devices/"+installation,null,bearer);drain(revoked);assertThat(status(revoked)).isEqualTo("STALE");
         cancel(revoked);
         call("PUT","/drivers/me/devices/"+installation,body(fid,context,false),bearer);
-        UUID denied=offer();assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=?",Integer.class,denied)).isZero();
+        UUID denied=offer();assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=? AND e.event_type='OFFER_AVAILABLE'",Integer.class,denied)).isZero();
         assertThat(provider.requests.size()).isEqualTo(before);register(installation,fid,context,bearer);
     }
     @Test @Order(4) void rollbackAndReplayCannotCreateAnotherBusinessEvent() throws Exception {
         UUID offer=offer();
         assertThatThrownBy(()->tx.executeWithoutResult(transaction->{env.app.getBean(PushEvents.class).offerCreated(offer,fixture.b.id(),Instant.now().plusSeconds(10));throw new IllegalStateException("rollback");})).isInstanceOf(IllegalStateException.class);
-        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=?",Integer.class,offer)).isEqualTo(1);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",Integer.class,offer)).isEqualTo(1);
         tx.executeWithoutResult(transaction->env.app.getBean(PushEvents.class).offerCreated(offer,fixture.b.id(),Instant.now().plusSeconds(10)));
-        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=?",Integer.class,offer)).isEqualTo(1);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",Integer.class,offer)).isEqualTo(1);
         cancel(offer);
         // The scheduler's real Dispatch transaction throws AFTER both INSERTs, before commit.
         Md01ProviderConfiguration.rolledBackOffer=null;Md01ProviderConfiguration.rollbackCreates=true;
@@ -146,21 +146,21 @@ class MobilePushIntegrationTest {
             await(()->Md01ProviderConfiguration.rolledBackOffer!=null);
             UUID rolledBack=Md01ProviderConfiguration.rolledBackOffer;
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE id=?",Integer.class,rolledBack)).isZero();
-            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=?",Integer.class,rolledBack)).isZero();
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",Integer.class,rolledBack)).isZero();
         } finally {Md01ProviderConfiguration.rollbackCreates=false;}
     }
     @Test @Order(5) void quotaExpiryInvalidRegistrationAndBoundedCleanup() throws Exception {
         UUID quota=offer();provider.status=429;provider.retryAfter="61";drain(quota);
         assertThat(status(quota)).isEqualTo("EXPIRED");
-        assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=?",Integer.class,quota)).isEqualTo(1);
+        assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=? AND e.event_type='OFFER_AVAILABLE'",Integer.class,quota)).isEqualTo(1);
         cancel(quota);
         env.sql.update("UPDATE taxido.push_pacing SET next_send_at=clock_timestamp()");provider.status=404;
         UUID invalid=offer();drain(invalid);assertThat(status(invalid)).isEqualTo("TERMINAL");assertThat(repository.device(registration).orElseThrow().revoked()).isTrue();
         cancel(invalid);
         register(installation,fid,context,bearer);provider.status=200;
-        UUID expired=offer();env.sql.update("UPDATE taxido.push_event SET expires_at=clock_timestamp()-interval '1 second' WHERE offer_id=?",expired);drain(expired);assertThat(status(expired)).isEqualTo("EXPIRED");
-        env.sql.update("UPDATE taxido.push_event SET expires_at=clock_timestamp()-interval '8 days' WHERE offer_id=?",expired);
-        delivery.cleanup();assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=?",Integer.class,expired)).isZero();
+        UUID expired=offer();env.sql.update("UPDATE taxido.push_event SET expires_at=clock_timestamp()-interval '1 second' WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",expired);drain(expired);assertThat(status(expired)).isEqualTo("EXPIRED");
+        env.sql.update("UPDATE taxido.push_event SET expires_at=clock_timestamp()-interval '8 days' WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",expired);
+        delivery.cleanup();assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",Integer.class,expired)).isZero();
         assertThat(env.sql.queryForObject("SELECT has_table_privilege('taxido_app','taxido.push_event','DELETE')",Boolean.class)).isFalse();
         assertThat(env.sql.queryForObject("SELECT has_schema_privilege('taxido_app','taxido','CREATE')",Boolean.class)).isFalse();
     }
@@ -179,9 +179,9 @@ class MobilePushIntegrationTest {
             UUID offer=offer();int before=provider.requests.size();
             peer.invoke("PROCESS");assertThat(peer.process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();assertThat(peer.process.exitValue()).isEqualTo(72);
             assertThat(provider.requests.size()).isEqualTo(before+1);assertThat(status(offer)).isEqualTo("CLAIMED");
-            env.sql.update("UPDATE taxido.push_delivery SET lease_until=clock_timestamp()-interval '1 second' WHERE event_id=(SELECT id FROM taxido.push_event WHERE offer_id=?)",offer);
+            env.sql.update("UPDATE taxido.push_delivery SET lease_until=clock_timestamp()-interval '1 second' WHERE event_id=(SELECT id FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE')",offer);
             drain(offer);assertThat(status(offer)).isEqualTo("ACCEPTED");assertThat(provider.requests.size()).isEqualTo(before+2);
-            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=?",Integer.class,offer)).isEqualTo(1);
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE'",Integer.class,offer)).isEqualTo(1);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE id=?",Integer.class,offer)).isEqualTo(1);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=(SELECT booking_id FROM taxido.dispatch_offer WHERE id=?)",Integer.class,offer)).isZero();
         }
@@ -226,14 +226,14 @@ class MobilePushIntegrationTest {
         UUID credentials=offer();provider.status=401;drain(credentials);assertThat(status(credentials)).isEqualTo("TERMINAL");
         assertThat(repository.device(registration).orElseThrow().revoked()).isFalse();cancel(credentials);
         UUID queued=offer();delivery.processOne();assertThat(status(queued)).isEqualTo("PENDING");
-        assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=?",Integer.class,queued)).isZero();
+        assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=? AND e.event_type='OFFER_AVAILABLE'",Integer.class,queued)).isZero();
         // Fault injection changes queue metadata only, never offer TTL or business state.
         env.sql.update("UPDATE taxido.push_pacing SET next_send_at=clock_timestamp()");provider.status=200;provider.delay=3000;
-        env.sql.update("UPDATE taxido.push_delivery SET next_attempt_at=clock_timestamp() WHERE event_id=(SELECT id FROM taxido.push_event WHERE offer_id=?)",queued);
+        env.sql.update("UPDATE taxido.push_delivery SET next_attempt_at=clock_timestamp() WHERE event_id=(SELECT id FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE')",queued);
         assertThat(delivery.processOne()).isTrue();assertThat(status(queued)).isEqualTo("PENDING");
-        assertThat(env.sql.queryForObject("SELECT next_attempt_at>clock_timestamp()+interval '8 seconds' FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=?",Boolean.class,queued)).isTrue();
+        assertThat(env.sql.queryForObject("SELECT next_attempt_at>clock_timestamp()+interval '8 seconds' FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id WHERE e.offer_id=? AND e.event_type='OFFER_AVAILABLE'",Boolean.class,queued)).isTrue();
         int afterTimeout=provider.requests.size();delivery.processOne();assertThat(provider.requests.size()).isEqualTo(afterTimeout);
-        env.sql.update("UPDATE taxido.push_delivery SET attempts=5,next_attempt_at=clock_timestamp() WHERE event_id=(SELECT id FROM taxido.push_event WHERE offer_id=?)",queued);
+        env.sql.update("UPDATE taxido.push_delivery SET attempts=5,next_attempt_at=clock_timestamp() WHERE event_id=(SELECT id FROM taxido.push_event WHERE offer_id=? AND event_type='OFFER_AVAILABLE')",queued);
         delivery.processOne();assertThat(status(queued)).isEqualTo("EXHAUSTED");provider.delay=0;
     }
     @Test @Order(9) void blockedPushSchedulerCannotBlockExistingApplicationJobs() throws Exception {

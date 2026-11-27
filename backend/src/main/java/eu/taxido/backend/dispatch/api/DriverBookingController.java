@@ -1,10 +1,14 @@
 package eu.taxido.backend.dispatch.api;
 
 import java.util.UUID;
+import eu.taxido.backend.bookings.application.BookingService.AbortReason;
+import eu.taxido.backend.dispatch.application.AbortView;
 import eu.taxido.backend.dispatch.application.DispatchService;
 import eu.taxido.backend.dispatch.application.DriverBookingView;
 import eu.taxido.backend.dispatch.application.CompletionView;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,4 +33,13 @@ class DriverBookingController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.completeRide(bookingId));
     }
     record CompletionRequest() { }
+    @PostMapping("/bookings/{bookingId}/abort") ResponseEntity<AbortView> abort(@PathVariable UUID bookingId,@Valid @RequestBody AbortRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(dispatch.abortAssignedRide(bookingId,request.driverId(),request.vehicleId(),AbortReason.valueOf(request.reason())));
+    }
+    @GetMapping("/bookings/{bookingId}/abort") ResponseEntity<AbortView> abortReceipt(@PathVariable UUID bookingId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.abortReceipt(bookingId));
+    }
+    record AbortRequest(@NotNull UUID driverId,@NotNull UUID vehicleId,
+            @NotNull @Pattern(regexp="DRIVER_UNAVAILABLE|VEHICLE_BREAKDOWN|SAFETY_INCIDENT") String reason) { }
 }

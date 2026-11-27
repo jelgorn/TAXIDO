@@ -12,6 +12,6 @@ class CustomerRideData implements BookingRideData {
     private final DispatchRepository dispatch;
     private final DriverCustomerProfile profiles;
     CustomerRideData(DispatchRepository dispatch,DriverCustomerProfile profiles){this.dispatch=dispatch;this.profiles=profiles;}
-    public Optional<Snapshot> snapshot(UUID booking,boolean completed){return dispatch.customerSnapshot(booking,completed);}
+    public Optional<Snapshot> snapshot(UUID booking,Phase phase){return dispatch.customerSnapshot(booking,phase);}
     public Optional<byte[]> image(UUID image){return profiles.image(image);}
 }

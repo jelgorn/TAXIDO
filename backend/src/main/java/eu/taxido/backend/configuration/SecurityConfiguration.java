@@ -72,7 +72,7 @@ class SecurityConfiguration {
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies) throws Exception {
         return common(http, identities, tokens, clock, errors, cookies, false)
                 .csrf(csrf -> csrf
-                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend",
+                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email",
                                 "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm")
                         .ignoringRequestMatchers(request -> Boolean.TRUE.equals(
@@ -88,7 +88,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf", "/api/v1/web/auth/google",
                                 "/api/v1/web/auth/google/authorize", "/api/v1/web/auth/google/callback").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
-                                "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/login",
+                                "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email", "/api/v1/auth/login",
                                 "/api/v1/web/auth/login", "/api/v1/web/auth/google/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
                                 "/api/v1/web/auth/logout", "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
@@ -99,6 +99,8 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/customers/me").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me/devices/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/customers/me/devices/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotes").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/quotes/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/methods", "/api/v1/bookings/*/payment").hasRole("CUSTOMER")
@@ -114,10 +116,14 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/offers/*/decline", "/api/v1/drivers/me/offers/*/accept").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/bookings/*/demo-map-route").hasRole("DRIVER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/arrive", "/api/v1/drivers/me/bookings/*/start", "/api/v1/drivers/me/bookings/*/complete").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/bookings/history", "/api/v1/drivers/me/bookings/history/*").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/bookings/*/abort").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/arrive", "/api/v1/drivers/me/bookings/*/start", "/api/v1/drivers/me/bookings/*/complete", "/api/v1/drivers/me/bookings/*/abort").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings", "/api/v1/bookings/*").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me", "/api/v1/drivers/me/vehicles",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me", "/api/v1/drivers/me/profile", "/api/v1/drivers/me/profile-image", "/api/v1/drivers/me/vehicles",
                                 "/api/v1/drivers/me/active-vehicle", "/api/v1/drivers/me/earnings", "/api/v1/drivers/me/earnings/summary").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/earnings/sandbox",
+                                "/api/v1/drivers/me/earnings/sandbox/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/drivers/me/presence").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/location").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")

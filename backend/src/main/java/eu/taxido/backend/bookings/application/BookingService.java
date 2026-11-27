@@ -19,6 +19,8 @@ import eu.taxido.backend.customers.application.BookingCustomerDetails;
 import eu.taxido.backend.customers.application.CustomerService;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.notifications.application.PushEvents;
+import eu.taxido.backend.notifications.application.PushEventType;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -36,8 +38,11 @@ public class BookingService {
     private final IdentityAccountAccess accounts;
     private final eu.taxido.backend.payments.application.PaymentService payments;
     private final eu.taxido.backend.payments.application.AuthorizedIntentAccess intents;
-    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents) {
-        this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;
+    private final eu.taxido.backend.earnings.application.EarningsService earnings;
+    private final PushEvents push;
+    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings,PushEvents push) {
+        this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;this.earnings=earnings;
+        this.push=push;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView create(UUID quoteId,String paymentMethod,String key) {return create(quoteId,paymentMethod,key,null);}
@@ -76,7 +81,10 @@ public class BookingService {
         for(var stop:stops) repository.insertStop(booking.id(),stop,quote.points().get(stop.position()).label());
         repository.audit(booking.id(),owner,now);
         if(authorization==null)payments.created(booking.id(),key);
-        else payments.bindAuthorized(booking.id(),key,authorization);
+        else {
+            payments.bindAuthorized(booking.id(),key,authorization);
+            earnings.bookingCreated(booking.id(),now);
+        }
         var result=view(booking);repository.complete(owner,keyHash,requestHash,result);return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -116,8 +124,10 @@ public class BookingService {
         if(!BookingStateMachine.permits(booking.status(),target) || !repository.transition(booking.id(),target)) {
             throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow this operation in its current state.");
         }
-        repository.transitionAudit(booking.id(),target,actor,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        repository.transitionAudit(booking.id(),target,actor,now);
         payments.lifecycle(booking.id(),target.name());
+        push.customerRide(PushEventType.valueOf(target.name()),booking.id(),booking.ownerAccountId(),now);
     }
     /** Trusted internal read for future Dispatch, with no customer contact data or state mutation. */
     public Optional<DispatchContext> dispatchContext(UUID id) {
@@ -151,6 +161,7 @@ public class BookingService {
                 || driver==null || reservation==null || !BookingStateMachine.permits(booking.status(),BookingStatus.ASSIGNED)
                 || !repository.transition(id,BookingStatus.ASSIGNED)) throw conflict("BOOKING_STATE_CONFLICT","Booking is no longer assignable.");
         repository.assignmentAudit(id,actor,driver,reservation,confirmedAt);
+        push.customerRide(PushEventType.ASSIGNED,id,booking.ownerAccountId(),confirmedAt);
     }
     /** Trusted Dispatch read: the reservation must match the immutable acceptance audit. */
     public DriverBookingContext driverBooking(UUID id,UUID driver,UUID reservation) {
@@ -171,7 +182,8 @@ public class BookingService {
         if(!BookingStateMachine.permits(booking.status(),BookingStatus.ARRIVED) || now.isBefore(acceptedAt)
                 || !repository.arrive(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow arrival in its current state.");
         repository.arrivalAudit(id,actor,driver,reservation,now);
-        return new DriverBookingContext(id,"ARRIVED",now,null,stopViews(booking));
+        push.customerRide(PushEventType.ARRIVED,id,booking.ownerAccountId(),now);
+        return driverContext(booking,"ARRIVED",now,null);
     }
     /** Same Account -> Booking -> Driver boundary as arrival; accepted capacity remains ACTIVE. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -188,14 +200,20 @@ public class BookingService {
                 || confirmed.isEmpty() || !arrived.equals(confirmed.get()) || now.isBefore(arrived)
                 || !repository.startRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow starting in its current state.");
         repository.startAudit(id,actor,driver,reservation,now);
-        return new DriverBookingContext(id,"IN_PROGRESS",arrived,now,stopViews(booking));
+        push.customerRide(PushEventType.IN_PROGRESS,id,booking.ownerAccountId(),now);
+        return driverContext(booking,"IN_PROGRESS",arrived,now);
     }
     private DriverBookingContext driverContext(Booking booking) {
         var arrived=repository.arrivedAt(booking.id());
         var started=repository.startedAt(booking.id());
         if((booking.status()==BookingStatus.ARRIVED || booking.status()==BookingStatus.IN_PROGRESS) && arrived==null
                 || booking.status()==BookingStatus.IN_PROGRESS && started==null) throw conflict("BOOKING_STATE_CONFLICT","Booking lifecycle has no confirmation time.");
-        return new DriverBookingContext(booking.id(),booking.status().name(),arrived,started,stopViews(booking));
+        return driverContext(booking,booking.status().name(),arrived,started);
+    }
+    private DriverBookingContext driverContext(Booking booking,String status,java.time.Instant arrived,java.time.Instant started) {
+        var metrics=repository.quoteMetrics(booking.price().quoteJson());
+        var trip=new DriverTrip(metrics.distanceMeters(),metrics.durationSeconds());
+        return new DriverBookingContext(booking.id(),status,arrived,started,stopViews(booking),trip);
     }
     /** Dispatch holds Account -> Booking -> Driver -> accepted Vehicle -> Reservation, in one transaction.
      * Deferred audit FKs require the matching release and release audit at commit. */
@@ -219,11 +237,40 @@ public class BookingService {
                 || !repository.completeRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow completion in its current state.");
         repository.completionAudit(id,actor,driver,reservation,now);
         payments.lifecycle(id,"COMPLETED");
+        push.customerRide(PushEventType.COMPLETED,id,booking.ownerAccountId(),now);
         return new CompletionContext(id,"COMPLETED",arrived,started,now);
     }
     public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt) { }
+    public enum AbortReason { DRIVER_UNAVAILABLE, VEHICLE_BREAKDOWN, SAFETY_INCIDENT }
+    public record AbortReceipt(UUID decision,java.time.Instant at,AbortReason reason) { }
+    /** Same accepted-capacity lock boundary as completion. Dispatch writes the linked release. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public AbortReceipt abortAssigned(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt,AbortReason reason) {
+        if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Abort actor changed.");
+        accounts.requireActiveDriver(actor);
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        if(!confirmedAssignment(id,driver,reservation,acceptedAt)
+                || (booking.status()!=BookingStatus.ASSIGNED && booking.status()!=BookingStatus.ARRIVED)
+                || !BookingStateMachine.permits(booking.status(),BookingStatus.ABORTED))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow abort in its current state.");
+        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if(!repository.abortAssigned(id,driver,reservation,now))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking could not be aborted.");
+        UUID decision=UUID.randomUUID();
+        repository.driverAbortAudit(decision,id,booking.status().name(),actor,driver,reservation,now,reason.name(),
+                hash("DRIVER_ABORT_V1\n"+id),hash("DRIVER_ABORT_V1\n"+id+"\n"+reservation+"\n"+reason));
+        payments.lifecycle(id,"ABORTED");
+        push.customerRide(PushEventType.ABORTED,id,booking.ownerAccountId(),now);
+        return new AbortReceipt(decision,now,reason);
+    }
+    public Optional<AbortReceipt> driverAbortReceipt(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
+        if(!confirmedAssignment(id,driver,reservation,acceptedAt)) return Optional.empty();
+        return repository.driverAbort(id,actor,driver,reservation)
+                .map(a->new AbortReceipt(a.decision(),a.at(),AbortReason.valueOf(a.reason())));
+    }
     private BookingException missingDriverBooking() {return new BookingException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Assigned booking was not found.");}
-    public record DriverBookingContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,List<BookingView.Stop> stops) {
+    public record DriverTrip(java.math.BigDecimal distanceMeters,java.math.BigDecimal durationSeconds) { }
+    public record DriverBookingContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,List<BookingView.Stop> stops,DriverTrip trip) {
         public DriverBookingContext {stops=List.copyOf(stops);}
     }
     public Optional<DispatchBookingSnapshot> dispatchRead(UUID id) {return repository.dispatchRead(id).map(this::paymentRead);}
@@ -237,6 +284,18 @@ public class BookingService {
     /** Existing immutable ASSIGN receipt; caller must separately prove the ACTIVE accepted reservation in Dispatch. */
     public boolean confirmedAssignment(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
         return repository.assignmentTime(id,driver,reservation).filter(acceptedAt::equals).isPresent();
+    }
+    /** Dispatch supplies its authenticated, accepted terminal reservation. */
+    public Optional<HistoricalRide> historicalRide(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt,
+            String status,java.time.Instant endedAt,boolean detail) {
+        if(!List.of("COMPLETED","ABORTED").contains(status) || !confirmedAssignment(id,driver,reservation,acceptedAt))
+            return Optional.empty();
+        return repository.historicalRide(id,status,endedAt,detail);
+    }
+    public record HistoricalRide(UUID bookingId,String status,java.time.Instant createdAt,java.time.Instant arrivedAt,
+            java.time.Instant startedAt,java.time.Instant endedAt,String vehicleCategory,java.math.BigDecimal grossTotal,
+            String currency,String paymentMethod,List<BookingListItem.Stop> stops) {
+        @Override public String toString() {return "HistoricalRide[redacted]";}
     }
     /** Trusted Dispatch boundary, after live DRIVER ownership and ACTIVE accepted-capacity verification. */
     public Optional<BookingView.Contact> fulfillmentContact(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
@@ -255,13 +314,24 @@ public class BookingService {
     }
     private static boolean name(String name) {return name!=null && !name.isBlank() && name.equals(name.strip()) && name.length()<=100 && name.matches("[^\\p{Cc}]+");}
     private Optional<BookingRideData.Snapshot> ride(Booking b){
-        return List.of(BookingStatus.ASSIGNED,BookingStatus.ARRIVED,BookingStatus.IN_PROGRESS,BookingStatus.COMPLETED).contains(b.status())?rideData.snapshot(b.id(),b.status()==BookingStatus.COMPLETED):Optional.empty();
+        return switch(b.status()) {
+            case ASSIGNED,ARRIVED,IN_PROGRESS -> rideData.snapshot(b.id(),BookingRideData.Phase.ACTIVE);
+            case COMPLETED -> rideData.snapshot(b.id(),BookingRideData.Phase.COMPLETED);
+            case ABORTED -> rideData.snapshot(b.id(),BookingRideData.Phase.ABORTED);
+            default -> Optional.empty();
+        };
+    }
+    public record DriverRating(java.math.BigDecimal average,long count) { }
+    public DriverRating driverRating(UUID driver) {
+        var summary=repository.ratingSummary(driver);
+        return new DriverRating(summary.average(),summary.count());
     }
     private BookingView detail(Booking b){
         var v=view(b);var snapshot=ride(b).orElse(null);
         var ratings=snapshot==null?null:repository.ratingSummary(snapshot.driverId());
         var driver=snapshot==null?null:new BookingView.Driver(snapshot.driverId(),snapshot.displayName(),snapshot.imageId()==null?null:"/api/v1/bookings/"+b.id()+"/driver-image",ratings.average(),ratings.count());
-        return new BookingView(v.bookingId(),v.customerId(),v.quoteId(),v.status(),v.paymentMethod(),v.createdAt(),v.arrivedAt(),v.startedAt(),v.completedAt(),v.abortedAt(),v.contact(),v.price(),v.stops(),driver,snapshot==null?null:snapshot.vehicle(),payments.own(b.id()),repository.rating(b.id()));
+        return new BookingView(v.bookingId(),v.customerId(),v.quoteId(),v.status(),v.paymentMethod(),v.createdAt(),v.arrivedAt(),v.startedAt(),v.completedAt(),v.abortedAt(),v.contact(),v.price(),v.stops(),driver,snapshot==null?null:snapshot.vehicle(),payments.own(b.id()),repository.rating(b.id()),
+                b.status()==BookingStatus.ABORTED && repository.abortedByDriver(b.id())?Boolean.TRUE:null);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView rate(UUID id,int stars){

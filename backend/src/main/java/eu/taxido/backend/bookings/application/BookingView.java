@@ -15,10 +15,11 @@ public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String sta
                           @JsonInclude(JsonInclude.Include.NON_NULL) Driver driver,
                           @JsonInclude(JsonInclude.Include.NON_NULL) BookingRideData.Vehicle vehicle,
                           @JsonInclude(JsonInclude.Include.NON_NULL) eu.taxido.backend.payments.application.PaymentView payment,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) Integer rating) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Integer rating,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean abortedByDriver) {
     public BookingView {stops=List.copyOf(stops);}
     public BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,String paymentMethod,Instant createdAt,Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt,Contact contact,Price price,List<Stop> stops){
-        this(bookingId,customerId,quoteId,status,paymentMethod,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null);
+        this(bookingId,customerId,quoteId,status,paymentMethod,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null,null);
     }
     public record Driver(UUID driverId,String displayName,String profileImageReference,BigDecimal ratingAverage,long ratingCount){
         @Override public String toString(){return "Driver[redacted]";}

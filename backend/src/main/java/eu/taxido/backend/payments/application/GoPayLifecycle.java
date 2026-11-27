@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import eu.taxido.backend.notifications.application.PushEvents;
+import eu.taxido.backend.notifications.application.PushEventType;
 
 /** Durable consent and provider evidence, without impersonating a customer's live browser session. */
 @Service
@@ -24,9 +26,11 @@ public class GoPayLifecycle {
     private final PaymentIntentRepository intents;private final GoPayOperationRepository operations;
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
     private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final eu.taxido.backend.payments.repository.PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
+    private final PushEvents push;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
-            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,eu.taxido.backend.payments.repository.PaymentRepository records,TransactionTemplate transactions,Clock clock) {
+            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,eu.taxido.backend.payments.repository.PaymentRepository records,TransactionTemplate transactions,Clock clock,PushEvents push) {
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
+        this.push=push;
     }
     private record Work(Intent intent,Provider provider,Operation operation,String email) {
         @Override public String toString() {return "GoPayWork[redacted]";}
@@ -147,7 +151,9 @@ public class GoPayLifecycle {
     private void lockBooking(UUID intent) {var i=intents.byId(intent).orElseThrow();if(i.booking()!=null)bookingReads.read(i.booking(),null,true);}
     private boolean eligible(Intent i,Provider p,Operation op) {
         if(p.paymentId()==null || p.authorized()==null)return false;
-        if(op.kind().equals("VOID"))return p.captured()==null && p.voided()==null && (i.booking()==null && i.status().equals("EXPIRED") || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status()));
+        if(op.kind().equals("VOID"))return p.captured()==null && p.voided()==null && !"PAID".equals(p.state())
+                && !operations.capturePending(i.id())
+                && (i.booking()==null && i.status().equals("EXPIRED") || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status()));
         if(i.booking()==null || !bookingReads.read(i.booking(),null,false).status().equals("COMPLETED"))return false;
         if(op.kind().equals("CAPTURE"))return p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
         return op.kind().equals("REFUND") && p.captured()!=null && p.refunded()==0 && op.actor()!=null && op.approval()!=null;
@@ -162,7 +168,9 @@ public class GoPayLifecycle {
         else if(result.state()==GoPayPaymentGateway.State.REFUNDED && refund && captured!=null) {refunded=p.cents();record="REFUNDED";disposition="OPEN";}
         else if(result.state()==GoPayPaymentGateway.State.PARTIALLY_REFUNDED || result.state()==GoPayPaymentGateway.State.PAID && captured==null)disposition="REVIEW";
         operations.verified(p,result,observation,at,p.authorized(),captured,voided,refunded,disposition);
-        if(record!=null && i.booking()!=null)records.financial(i.booking(),record,i.owner(),op.id(),at);
+        if(record!=null && i.booking()!=null && records.financial(i.booking(),record,i.owner(),op.id(),at)
+                && (record.equals("CAPTURED") || record.equals("VOIDED")))
+            push.customerRide(PushEventType.valueOf(record),i.booking(),i.owner(),at);
         boolean finished=op.kind().equals("STATUS") || record!=null;
         operations.finish(op,finished?"FINISHED":"UNKNOWN");
         if(record!=null)operations.resolved(i.id(),record.equals("CAPTURED")?"CAPTURE":record.equals("VOIDED")?"VOID":"REFUND","FINISHED");

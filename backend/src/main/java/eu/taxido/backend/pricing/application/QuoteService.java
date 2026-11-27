@@ -23,16 +23,17 @@ public class QuoteService {
     private final PricingRepository repository;
     private final IdentityAccountAccess accounts;
     private final RoutingProvider routing;
+    private final PublicAvailability availability;
     private final Clock clock;
     private final Duration ttl;
     private final TransactionTemplate transactions;
     private final PriceCalculator calculator=new PriceCalculator();
-    public QuoteService(PricingRepository repository,IdentityAccountAccess accounts,RoutingProvider routing,Clock clock,
+    public QuoteService(PricingRepository repository,IdentityAccountAccess accounts,RoutingProvider routing,PublicAvailability availability,Clock clock,
                         TransactionTemplate transactions,@Value("${taxido.pricing.quote-ttl:PT5M}") Duration ttl) {
         if(ttl.isNegative() || ttl.isZero() || ttl.compareTo(Duration.ofDays(1))>0 || ttl.toNanosPart()%1000!=0) {
             throw new IllegalArgumentException("Quote TTL must be positive, at most one day and use microsecond precision");
         }
-        this.repository=repository;this.accounts=accounts;this.routing=routing;this.clock=clock;this.ttl=ttl;this.transactions=transactions;
+        this.repository=repository;this.accounts=accounts;this.routing=routing;this.availability=availability;this.clock=clock;this.ttl=ttl;this.transactions=transactions;
     }
     // Prevent routing from holding a caller's DB transaction open.
     @Transactional(propagation=Propagation.NEVER)
@@ -49,6 +50,7 @@ public class QuoteService {
         catch(PricingException unavailable) {throw unavailable;}
         catch(RuntimeException unavailable) {throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");}
         if(route==null || !route.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");
+        var sampledAvailability=sampleAvailability(request,category);
         return transactions.execute(status->{
             if(!customer().equals(owner)) throw invalid();accounts.lockActiveCustomerForQuote(owner);
             var tariff=repository.activeTariff(route.pickupRegionCode(),category,clock.instant().truncatedTo(ChronoUnit.MICROS))
@@ -59,11 +61,16 @@ public class QuoteService {
             if(tariff.validFrom().isAfter(now) || !tariff.validUntil().isAfter(now)) throw tariffUnavailable();
             var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
-            var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl));
+            var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name());
             repository.insertQuote(quote);
             for(int i=0;i<labels.size();i++)repository.insertPlace(quote.quoteId(),i,labels.get(i));
             return quote;
         });
+    }
+    private PublicAvailability.State sampleAvailability(RouteRequest request,String category) {
+        var pickup=request.pickup();
+        try {return availability.inspect(pickup.latitude(),pickup.longitude(),category);}
+        catch(RuntimeException unavailable) {return PublicAvailability.State.AVAILABILITY_UNKNOWN;}
     }
     @Transactional(readOnly=true)
     public PriceQuote get(UUID id) {

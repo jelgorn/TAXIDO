@@ -57,8 +57,8 @@ public class AutomaticDispatchRepository {
                 offer,created?1:0,Timestamp.from(expiresAt),delay.toMillis(),created?"OFFER_CREATED":"OFFER_REPLAYED",id);
     }
     public void terminal(UUID id,String outcome) {
-        jdbc.update("UPDATE taxido.automatic_dispatch_state SET mode='TERMINAL',claim_owner=NULL,lease_until=NULL,active_offer_id=NULL,last_outcome=?,updated_at=clock_timestamp() WHERE booking_id=? AND mode='AUTO'",outcome,id);
-        audit(id,null,"AUTO","TERMINAL",outcome);
+        if(jdbc.update("UPDATE taxido.automatic_dispatch_state SET mode='TERMINAL',claim_owner=NULL,lease_until=NULL,active_offer_id=NULL,last_outcome=?,updated_at=clock_timestamp() WHERE booking_id=? AND mode='AUTO'",outcome,id)==1)
+            audit(id,null,"AUTO","TERMINAL",outcome);
     }
 
     public boolean finish(AutomaticDispatchClaim claim,String outcome,Duration delay) {
