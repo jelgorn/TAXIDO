@@ -12,7 +12,8 @@ enum class PaymentIntentStatus { PENDING_AUTHORIZATION, UNKNOWN, AUTHORIZED, REJ
 
 /** Provider status is trusted only through the owned TAXIDO API. */
 data class PaymentIntent(val id: UUID, val quoteId: UUID, val amount: BigDecimal, val status: PaymentIntentStatus,
-    val createdAt: Instant, val expiresAt: Instant, val authorizedAt: Instant?, val bookingId: UUID?, val revision: Int, val gwUrl: URI?, val environment: String) {
+    val createdAt: Instant, val expiresAt: Instant, val authorizedAt: Instant?, val bookingId: UUID?, val revision: Int, val gwUrl: URI?, val environment: String,
+    val providerState: String? = null, val checkoutResolved: Boolean = false) {
     override fun toString() = "PaymentIntent[redacted]"
 }
 
@@ -40,6 +41,10 @@ object PaymentIntentJson {
             require(it.scheme == "https" && it.host == (if (environment == "SANDBOX") "gw.sandbox.gopay.com" else "gate.gopay.cz") &&
                 it.rawUserInfo == null && it.fragment == null && it.port in setOf(-1, 443))
         }
-        PaymentIntent(expectedId, expectedQuote, amount.setScale(2), status, created, expires, authorized, booking, revision.int, url, environment)
+        val providerState = root["providerState"]?.takeUnless { it == JsonNull }?.let { root.text("providerState") }
+        require(providerState == null || providerState in setOf("CREATED", "PAYMENT_METHOD_CHOSEN", "AUTHORIZED", "PAID", "CANCELED", "TIMEOUTED", "REFUNDED", "PARTIALLY_REFUNDED"))
+        val resolved = root["checkoutResolved"]?.let { it.jsonPrimitive.also { value -> require(!value.isString) }.boolean } ?: false
+        require(!resolved || status in setOf(PaymentIntentStatus.REJECTED, PaymentIntentStatus.EXPIRED))
+        PaymentIntent(expectedId, expectedQuote, amount.setScale(2), status, created, expires, authorized, booking, revision.int, url, environment, providerState, resolved)
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 }

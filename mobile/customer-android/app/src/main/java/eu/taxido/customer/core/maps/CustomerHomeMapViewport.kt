@@ -10,26 +10,47 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
 import eu.taxido.customer.core.ui.design.*
+import eu.taxido.customer.feature.route.HomeLocation
 import kotlinx.coroutines.delay
 
-/** One memory-only camera per mounted Home. No location, points, persistence or quote effects. */
+internal class CustomerHomeMapState {
+    var enabled by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    var centeredRequest = 0L
+    val camera = CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7,19.5),6f))
+}
+internal val LocalCustomerHomeMapState = compositionLocalOf<CustomerHomeMapState?> { null }
+
+/** One memory-only camera per authenticated shell. */
 @Composable
-internal fun CustomerHomeMapViewport(configured: Boolean, modifier: Modifier) {
-    var enabled by remember { mutableStateOf(false) }
+internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation, modifier: Modifier) {
+    val retained = LocalCustomerHomeMapState.current ?: remember { CustomerHomeMapState() }
+    var enabled by retained::enabled
     var loaded by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
+    var failed by retained::failed
+    val camera = retained.camera
     Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt, contentColor = LocalTaxidoColors.current.foreground) {
         if (configured && enabled && !failed) {
             LaunchedEffect(Unit) { delay(15_000); if (!loaded) failed = true }
+            val marker = location.fix?.coordinates?.let { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) }
+            LaunchedEffect(loaded, location.request) {
+                if (loaded && marker != null && retained.centeredRequest != location.request) {
+                    camera.move(CameraUpdateFactory.newLatLngZoom(marker, if (location.fix?.approximate == true) 12f else 16f))
+                    retained.centeredRequest = location.request
+                }
+            }
             Box(Modifier.fillMaxSize()) {
                 GoogleMap(Modifier.fillMaxSize(), cameraPositionState = camera,
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
-                    onMapLoaded = { loaded = true })
+                    onMapLoaded = { loaded = true }) {
+                    if (marker != null) Marker(state = rememberUpdatedMarkerState(marker),
+                        title = if (location.fix?.approximate == true) "Približná vlastná poloha" else "Vlastná poloha")
+                }
                 if (!loaded) Text("Načítavame mapu…", Modifier.padding(TaxidoSpacing.base))
             }
         } else BoxWithConstraints {

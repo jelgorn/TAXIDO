@@ -67,6 +67,8 @@ class CustomerRouteDeviceTest {
             if (model.state.value.step == 1) compose.onNodeWithText(model.state.value.draft.entries().first { it.id == model.state.value.target }.title).performScrollTo()
             if (model.state.value.step == 2) compose.onNodeWithText(model.state.value.draft.vehicleCategory.displayName()).scrollToVisible()
         }
+        if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true" &&
+            InstrumentationRegistry.getArguments().getString("polishCapture") != "true") return
         // Opt-in evidence shows the normal app, while assertions can still use fixture inputs.
         val polishCapture = InstrumentationRegistry.getArguments().getString("polishCapture") == "true"
         if (polishCapture) compose.runOnIdle { diagnostics.value = false }
@@ -123,6 +125,33 @@ class CustomerRouteDeviceTest {
         // Existing protocol validation is exercised by the original I24 suite and JVM parser tests.
         model.viewModelScope.cancel()
     }
+    @Test fun quotedRoadReachesMapAdapterInOrderAndCancelRetainsIt() {
+        val api = RouteDeviceApi()
+        api.road = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+        val map = FakeMapProvider()
+        open(api, map)
+        compose.runOnIdle {
+            model.point(syntheticPoint("38.5", "-120.2"))
+            model.add()
+            model.point(syntheticPoint("40.7", "-120.95"))
+            model.target("dropoff")
+            model.point(syntheticPoint("43.252", "-126.453"))
+            model.step(3)
+        }
+        click("Potvrdiť výpočet ceny")
+        compose.waitUntil(10_000) { map.quoteRoad?.size == 3 }
+        val expected = model.state.value.draft.entries().map { it.point!!.coordinates }
+        assertEquals(expected, map.quoteRoad)
+        val id = model.state.value.quote!!.quoteId
+        click("Upraviť body trasy")
+        click("Vyhľadať / zmeniť adresu")
+        click("Zrušiť vyhľadávanie")
+        compose.runOnIdle { model.step(3) }
+        compose.waitUntil(10_000) { map.quoteRoad == expected }
+        assertEquals(id, model.state.value.draft.quoteReference)
+        assertEquals(1, api.posts)
+        model.viewModelScope.cancel()
+    }
     @Test fun addressFocusImeBackAndSheetGesture() {
         open(map = FakeMapProvider())
         compose.runOnIdle { font.floatValue = 2f }
@@ -168,7 +197,8 @@ class CustomerRouteDeviceTest {
         click("Odstrániť: zastávka 7"); compose.onNodeWithText("Odstrániť").performClick()
         assertEquals(ids.dropLast(1), model.state.value.draft.stops.map { it.id })
         assertEquals("pickup", model.state.value.target)
-        compose.onNodeWithText("Späť na úvod").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Späť na úvod").scrollToVisible()
+            .assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
         capture("long-address-font200-via-recovery")
         model.viewModelScope.cancel()
     }

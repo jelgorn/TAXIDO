@@ -42,13 +42,14 @@ class GooglePlacesProvider(private val context: Context, private val key: String
     override suspend fun details(suggestion: PlaceSuggestion, session: PlaceSession): RoutePoint {
         if (!configured) throw PlaceException(PlaceFailure.NOT_CONFIGURED)
         val cancellation = CancellationTokenSource()
-        val request = FetchPlaceRequest.builder(suggestion.id, listOf(Place.Field.ID, Place.Field.LOCATION))
+        val request = FetchPlaceRequest.builder(suggestion.id, listOf(Place.Field.ID, Place.Field.LOCATION, Place.Field.FORMATTED_ADDRESS))
             .setSessionToken((session as Session).token).setCancellationToken(cancellation.token).build()
         val place = await(cancellation) { client().fetchPlace(request) }.place
         val location = place.location ?: throw PlaceException(PlaceFailure.INVALID_DETAILS)
         if (place.id != suggestion.id) throw PlaceException(PlaceFailure.INVALID_DETAILS)
         val coordinates = Coordinates.from(location.latitude, location.longitude) ?: throw PlaceException(PlaceFailure.INVALID_DETAILS)
-        return RoutePoint(coordinates, suggestion.label, googlePlace = true, attributions = place.attributions.orEmpty())
+        return RoutePoint(coordinates, suggestion.label, googlePlace = true, attributions = place.attributions.orEmpty(),
+            formattedAddress = place.formattedAddress, placeId = place.id)
     }
     private suspend fun <T> await(cancellation: CancellationTokenSource, call: () -> Task<T>): T = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancellation.cancel() }

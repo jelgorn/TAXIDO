@@ -5,6 +5,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,20 +29,28 @@ interface CustomerMapAdapter {
     @Composable fun HomeViewport(modifier: Modifier = Modifier) {
         Column(modifier) { Content(RouteDraft(), "pickup", {}, {}) }
     }
+    @Composable fun HomeViewport(location: HomeLocation, modifier: Modifier) { HomeViewport(modifier) }
     @Composable fun BookingViewport(draft: RouteDraft, modifier: Modifier) {
         RouteViewport(draft, "", {}, {}, modifier)
     }
-    @Composable fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, modifier: Modifier) {
+    @Composable fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
         BookingViewport(draft, modifier)
     }
     @Composable fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit)
     @Composable fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         Column(modifier.verticalScroll(rememberScrollState())) { Content(draft, target, select, point) }
     }
+    @Composable fun QuoteViewport(draft: RouteDraft, road: List<Coordinates>?, modifier: Modifier) {
+        BookingViewport(draft, modifier)
+    }
 }
 
 class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAdapter {
-    @Composable override fun HomeViewport(modifier: Modifier) { CustomerHomeMapViewport(configured, modifier) }
+    @Composable override fun HomeViewport(modifier: Modifier) { HomeViewport(HomeLocation(), modifier) }
+    @Composable override fun HomeViewport(location: HomeLocation, modifier: Modifier) { CustomerHomeMapViewport(configured, location, modifier) }
+    @Composable override fun QuoteViewport(draft: RouteDraft, road: List<Coordinates>?, modifier: Modifier) {
+        RouteMap(draft, "", {}, {}, modifier, true, road = road)
+    }
     @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {
         RouteViewport(draft, target, select, point, Modifier.fillMaxWidth().height(220.dp))
     }
@@ -47,21 +58,28 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         RouteMap(draft, target, select, point, modifier, false)
     }
     @Composable override fun BookingViewport(draft: RouteDraft, modifier: Modifier) { RouteMap(draft, "", {}, {}, modifier, true) }
-    @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, modifier: Modifier) {
-        RouteMap(draft, "", {}, {}, modifier, true, location)
+    @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
+        RouteMap(draft, "", {}, {}, modifier, true, location, stale)
     }
-    @Composable private fun RouteMap(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier, readOnly: Boolean, location: DriverLocationSnapshot? = null) {
+    @Composable private fun RouteMap(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier, readOnly: Boolean,
+        location: DriverLocationSnapshot? = null, stale: Boolean = false, road: List<Coordinates>? = null) {
         var enabled by remember { mutableStateOf(false) }
         var loaded by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         // SDK rememberCameraPositionState uses rememberSaveable; keep precise camera coordinates out of Bundle.
         val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
-        val positions = draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } }.plus(location?.let { listOf(LatLng(it.latitude, it.longitude)) } ?: emptyList()).distinct()
+        var viewport by remember { mutableStateOf(IntSize.Zero) }
+        val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
+        val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
+        val lineColor = LocalTaxidoColors.current.primary
+        val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
+            listOfNotNull(location?.let { LatLng(it.latitude, it.longitude) }) + line).distinct()
         fun fit() {
-            if (!loaded || positions.isEmpty()) return
+            if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return
             camera.move(if (positions.size == 1) CameraUpdateFactory.newLatLngZoom(positions.first(), 15f)
-                else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(), 64))
+                else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(),
+                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 4)))
         }
         Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt) {
         Column(Modifier.fillMaxSize()) {
@@ -76,13 +94,16 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             }
             else -> {
                 LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
-                LaunchedEffect(loaded, draft.revision, location != null) { if (loaded) fit() }
-                GoogleMap(Modifier.fillMaxWidth().weight(1f), cameraPositionState = camera,
+                LaunchedEffect(loaded, draft.revision, location != null, line, viewport) { if (loaded) fit() }
+                GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape")) } }) {
+                    if (line.isNotEmpty()) Polyline(points = line, color = lineColor, width = 8f)
                     location?.let { driver ->
-                        Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)), title = "Potvrdená poloha vodiča",
+                        Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),
+                            title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
+                            alpha = if (stale) 0.55f else 1f,
                             icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))
                     }
                     draft.entries().forEach { entry -> entry.point?.let { value ->

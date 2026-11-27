@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ride_push_title">Aktualizácia jazdy</string>
+    <string name="ride_push_body">Otvorte TAXIDO a pozrite si aktuálny stav.</string>
+    <string name="ride_push_unavailable">Jazdu z upozornenia sa nepodarilo otvoriť. Skúste Moje jazdy.</string>
+</resources>

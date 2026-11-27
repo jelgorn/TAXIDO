@@ -14,11 +14,13 @@ interface AuthApi {
     suspend fun logout(refresh: String, epoch: Long)
     suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String
     suspend fun booking(request: BookingRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
+    suspend fun bookingDriverImage(id: java.util.UUID, access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
     suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }
 
 interface AccountApi {
+    suspend fun correctEmail(email: String, password: String, newEmail: String, epoch: Long) { throw AuthException(Failure.PROTOCOL) }
     suspend fun register(email: String, password: String, epoch: Long)
     suspend fun verify(email: String, code: String, epoch: Long)
     suspend fun resend(email: String, epoch: Long)

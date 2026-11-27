@@ -34,15 +34,37 @@ class KeyboardInsetsDeviceTest {
     private fun imeBottom() = ViewCompat.getRootWindowInsets(view)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
     private fun visibleAboveIme(tag: String) {
         compose.waitUntil(5_000) { imeBottom() > 0 }
-        compose.waitUntil(5_000) {
-            val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-            bounds.top >= 0 && bounds.bottom <= view.rootView.height - imeBottom() + 1
+        try {
+            compose.waitUntil(5_000) {
+                val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                val frame = android.graphics.Rect(); view.getWindowVisibleDisplayFrame(frame)
+                val location = IntArray(2); view.getLocationOnScreen(location)
+                // API 29 may pan the window: compare field and visible viewport in screen coordinates.
+                bounds.top + location[1] >= frame.top - 1 && bounds.bottom + location[1] <= frame.bottom + 1
+            }
+        } catch (failure: ComposeTimeoutException) {
+            val frame = android.graphics.Rect(); view.getWindowVisibleDisplayFrame(frame)
+            val location = IntArray(2); view.getLocationOnScreen(location)
+            throw AssertionError("$tag unclipped=${compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()} frame=$frame location=${location.toList()} density=${view.resources.displayMetrics.density} ime=${imeBottom()}", failure)
         }
+    }
+
+    private fun entirelyAboveIme(node: SemanticsNodeInteraction) {
+        compose.waitUntil(5_000) {
+            val bounds = node.getUnclippedBoundsInRoot()
+            val frame = android.graphics.Rect(); view.getWindowVisibleDisplayFrame(frame)
+            val location = IntArray(2); view.getLocationOnScreen(location)
+            val density = view.resources.displayMetrics.density
+            imeBottom() > 0 && bounds.top.value * density + location[1] >= frame.top - 1 &&
+                bounds.bottom.value * density + location[1] <= frame.bottom + 1
+        }
+        node.assertIsDisplayed()
     }
 
     @Test fun fullFieldAndValidationStayAboveImeAndDoneRestoresViewport() {
         val dark = mutableStateOf(false)
         val error = mutableStateOf<String?>(null)
+        val doneActions = java.util.concurrent.atomic.AtomicInteger()
         compose.setContent {
             view = LocalView.current
             val focus = LocalFocusManager.current
@@ -56,7 +78,8 @@ class KeyboardInsetsDeviceTest {
                                 TaxidoTextField(value, { value = it }, "Pole ${index + 1}", Modifier.testTag("field-$index"),
                                     singleLine = true, error = if (index == 2) error.value else null,
                                     keyboardOptions = KeyboardOptions(imeAction = if (index == 2) ImeAction.Done else ImeAction.Next),
-                                    keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { focus.clearFocus() }))
+                                    keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) },
+                                        onDone = { doneActions.incrementAndGet(); defaultKeyboardAction(ImeAction.Done) }))
                             }
                             TaxidoButton("Potvrdiť", {}, Modifier.testTag("submit"))
                         }
@@ -73,9 +96,32 @@ class KeyboardInsetsDeviceTest {
             compose.onNodeWithText("Pole 3").assertIsFocused()
             compose.runOnIdle { error.value = "Skontrolujte zadanú hodnotu. Táto validačná správa musí zostať dostupná." }
             visibleAboveIme("field-2")
+            val field = compose.onNodeWithTag("field-2")
+            val frame = android.graphics.Rect(); view.getWindowVisibleDisplayFrame(frame)
+            val density = view.resources.displayMetrics.density
+            val fieldBounds = field.getUnclippedBoundsInRoot()
+            if ((fieldBounds.bottom.value - fieldBounds.top.value) * density <= frame.height()) {
+                entirelyAboveIme(field)
+            } else {
+                // At 200% a field plus long error can exceed the viewport; both parts must be readable by scrolling.
+                entirelyAboveIme(compose.onNodeWithText("Pole 3", useUnmergedTree = true))
+                val help = compose.onNodeWithText(error.value!!, useUnmergedTree = true)
+                val location = IntArray(2); view.getLocationOnScreen(location)
+                assertTrue(help.getUnclippedBoundsInRoot().top.value * density + location[1] <= frame.bottom + 1)
+                help.performScrollTo()
+                entirelyAboveIme(help)
+                compose.onNodeWithText("Pole 3").assertIsFocused()
+            }
             if (!theme) capture()
             compose.onNodeWithText("Pole 3").performImeAction()
-            compose.waitUntil(5_000) { imeBottom() == 0 }
+            org.junit.Assert.assertEquals(if (theme) 2 else 1, doneActions.get())
+            try {
+                compose.waitUntil(5_000) { imeBottom() == 0 }
+            } catch (failure: ComposeTimeoutException) {
+                val frame = android.graphics.Rect(); view.getWindowVisibleDisplayFrame(frame)
+                val fields = (1..3).map { compose.onNodeWithText("Pole $it").fetchSemanticsNode().config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Focused) { false } }
+                throw AssertionError("Done theme=$theme actions=${doneActions.get()} ime=${imeBottom()} visible=${ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime())} frame=$frame rootHeight=${view.rootView.height} touch=${view.isInTouchMode} fields=$fields", failure)
+            }
             compose.onNodeWithTag("submit").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(TaxidoDimensions.touchMin)
             assertTrue(compose.onNodeWithTag("field-2").fetchSemanticsNode().boundsInRoot.height > 0)
         }

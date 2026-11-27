@@ -48,9 +48,9 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     DisposableEffect(lifecycle, model) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancelInput() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancelEdit() }
         lifecycle.lifecycle.addObserver(observer)
-        onDispose { lifecycle.lifecycle.removeObserver(observer); model.cancelInput() }
+        onDispose { lifecycle.lifecycle.removeObserver(observer); model.cancelEdit() }
     }
     var permissionRequest by remember { mutableStateOf<LocationPermissionRequest?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
@@ -63,10 +63,10 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         RouteStatusPanel("Overujeme zákaznícku reláciu…")
         return
     }
-    fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelInput() }
+    fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelEdit() }
     fun goBack() {
         when {
-            state.searching || state.locating -> closeInput()
+            state.searching || state.locating || state.pendingVia != null -> closeInput()
             state.previousStep() != null -> model.step(requireNotNull(state.previousStep()))
             else -> back()
         }
@@ -84,12 +84,17 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
             dismissButton = { TaxidoButton("Ponechať", { remove = null }, variant = TaxidoButtonVariant.TEXT) })
     }
     CustomerRouteLayout(state, imeVisible, mapAvailable = map.configured,
-        mapContent = { modifier -> map.RouteViewport(state.draft, state.target, model::target, model::point, modifier) },
+        mapContent = { modifier ->
+            val quote = state.quote?.takeIf { state.step == 3 && !state.expired && state.draft.quoteReference == it.quoteId }
+            if (quote != null) map.QuoteViewport(state.draft, quote.road, modifier)
+            else map.RouteViewport(state.draft, state.target, model::target, model::point, modifier)
+        },
         back = ::goBack, home = { closeInput(); back() },
         primary = {
             when {
                 state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
-                state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(), enabled = !state.locating)
+                state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
+                    enabled = !state.locating && state.pendingVia == null)
                 state.step == 2 -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
                 else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
                     { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
@@ -101,7 +106,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
             state.step == 1 -> {
                 RoutePointsEditor(state, model::target, model::add, { remove = it }, model::move)
                 RouteAttributions(state.draft)
-                val entry = state.draft.entries().first { it.id == state.target }
+                val entry = state.editingDraft.entries().first { it.id == state.target }
                 Text("Upravujete: ${entry.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 TaxidoButton("Vyhľadať / zmeniť adresu", model::openSearch, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
                 TaxidoButton("Použiť moju polohu", {
@@ -116,7 +121,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 if (BuildConfig.DEBUG && allowDiagnostics) DiagnosticCoordinates(state.target, model)
             }
             state.step == 2 -> {
-                Text("Voľba slúži na výpočet ceny. Nepotvrdzuje dostupnosť auta ani vodiča.", style = MaterialTheme.typography.bodyMedium)
+                Text("Cenu a dostupnosť pre zvolenú kategóriu overí server. Kapacita závisí od konkrétneho vozidla.",
+                    style = MaterialTheme.typography.bodyMedium)
                 VehicleCategorySelector(state.draft.vehicleCategory, model::category)
                 TaxidoButton("Upraviť body trasy", { model.step(1) }, variant = TaxidoButtonVariant.TEXT)
             }
@@ -161,12 +167,14 @@ private fun DiagnosticCoordinates(target: String, model: RouteViewModel) {
         if (coordinates == null) invalid = true else { focus.clearFocus(); model.point(RoutePoint(coordinates, "Ručne zadaný testovací bod")) }
     }
     Text("Testovací režim. Ručné súradnice nenahrádzajú adresné UX taxislužby.")
+    val latitudeError = if (invalid && Coordinates.parse(latitude.trim(), "0") == null) "Neplatné súradnice." else null
+    val longitudeError = if (invalid && Coordinates.parse("0", longitude.trim()) == null) "Neplatné súradnice." else null
     TaxidoTextField(latitude, { latitude = it.take(32); invalid = false }, "Zemepisná šírka", Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next), singleLine = true,
-        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }), error = if (invalid) "Neplatné súradnice." else null)
+        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }), error = latitudeError)
     TaxidoTextField(longitude, { longitude = it.take(32); invalid = false }, "Zemepisná dĺžka", Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), singleLine = true,
-        keyboardActions = KeyboardActions(onDone = { confirm() }), error = if (invalid) "Neplatné súradnice." else null)
+        keyboardActions = KeyboardActions(onDone = { confirm() }), error = longitudeError)
     if (invalid) Notice("Neplatné súradnice. Šírka −90 až 90, dĺžka −180 až 180; bodka, najviac 7 desatinných miest.")
     TextButton(confirm) { Text("Potvrdiť testovací bod") }
 }

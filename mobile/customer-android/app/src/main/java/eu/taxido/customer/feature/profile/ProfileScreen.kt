@@ -89,7 +89,7 @@ private fun ProfileEditor(state: ProfileState, change: (ProfileForm) -> Unit, sa
             TaxidoTextField(form.phoneNumber, { change(form.copy(phoneNumber = it)) }, "Telefón", enabled = !state.busy,
                 singleLine = true, error = state.errors["phoneNumber"], supportingText = "Medzinárodný formát, napríklad +421900000000.",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+                keyboardActions = KeyboardActions(onDone = { save() }))
             Text("Preferovaný jazyk", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
                 for ((value, label) in listOf("sk" to "Slovenčina", "en" to "English")) {

@@ -48,6 +48,7 @@ class RouteUiDeviceTest {
     }
     private fun click(text: String) { compose.onNodeWithText(text, substring = false).scrollToVisible().performClick() }
     private fun snapshot(name: String) {
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.noBackupFilesDir, name).outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -108,7 +109,11 @@ class RouteUiDeviceTest {
         compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).scrollToVisible().performTextInput("91")
         compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).scrollToVisible().performTextInput("17")
         click("Potvrdiť testovací bod")
-        compose.onNodeWithText("Neplatné súradnice.", substring = true).scrollToVisible().assertIsDisplayed()
+        compose.onNodeWithText("Šírka −90 až 90", substring = true).scrollToVisible().assertIsDisplayed()
+        val error = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Error, "Neplatné súradnice.")
+        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).assert(error)
+        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).assert(
+            SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsProperties.Error))
         assertNull(model.state.value.draft.pickup); model.viewModelScope.cancel()
     }
     @Test fun sessionTimeoutClearsQuoteAndSensitiveDraft() {

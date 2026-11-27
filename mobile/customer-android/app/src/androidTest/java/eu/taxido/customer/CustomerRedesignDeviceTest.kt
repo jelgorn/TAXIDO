@@ -178,15 +178,27 @@ class CustomerRedesignDeviceTest {
     @Test fun staleOrTerminalRideNeverPassesLocationToRenderer() {
         val state = mutableStateOf(RideState(id = id, detail = detail(BookingStatus.ASSIGNED), fresh = true))
         val point = DriverLocationSnapshot(48.1, 17.1, 5.0, now, now.plusSeconds(30))
+        val tracking = mutableStateOf(TrackingReading(TrackingStatus.CONFIRMED, point))
         val map = object : CustomerMapAdapter {
             override val configured = true
             @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {}
-            @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, modifier: Modifier) {
-                Text(if (location != null) "Test renderer: confirmed point" else "Test renderer: no point", modifier)
+            @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
+                Text(when {
+                    location == null -> "Test renderer: no point"
+                    stale -> "Test renderer: stale point"
+                    else -> "Test renderer: confirmed point"
+                }, modifier)
             }
         }
-        compose.setContent { Host { ActiveBookingScreen(state.value, map, {}, {}, {}, {}, point) } }
+        compose.setContent { Host { ActiveBookingScreen(state.value, map, {}, {}, {}, {}, tracking.value) } }
         compose.onNodeWithText("Test renderer: confirmed point").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { tracking.value = TrackingReading(TrackingStatus.STALE, point) }
+        compose.onNodeWithText("Test renderer: stale point").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Posledná potvrdená poloha vodiča je staršia.").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { tracking.value = TrackingReading(TrackingStatus.EXPIRED) }
+        compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platnosť poslednej polohy vodiča vypršala.").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { tracking.value = TrackingReading(TrackingStatus.CONFIRMED, point) }
         compose.runOnIdle { state.value = state.value.copy(fresh = false) }
         compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(fresh = true, detail = detail(BookingStatus.COMPLETED)) }

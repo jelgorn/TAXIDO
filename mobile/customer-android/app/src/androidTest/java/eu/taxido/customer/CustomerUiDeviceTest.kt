@@ -60,6 +60,7 @@ class CustomerUiDeviceTest {
         override fun clear() { value = null }
     }
     private fun snapshot(name: String) {
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.noBackupFilesDir, name).outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
@@ -75,17 +76,17 @@ class CustomerUiDeviceTest {
             }
         }
         compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
-        compose.onNodeWithText("Zadajte platný e-mail a heslo s dĺžkou 12–128 znakov.").assertExists()
+        compose.onNodeWithText("Skontrolujte označené údaje.").assertExists()
         snapshot("i23-registration-light.png")
         assertEquals(0, api.registrations)
         compose.onNode(hasSetTextAction() and hasText("E-mail")).performTextInput("synthetic@example.test")
         compose.onNode(hasSetTextAction() and hasText("Heslo")).performTextInput("synthetic-password")
-        compose.onNodeWithText("Zobraziť heslo").performClick()
+        compose.onNodeWithContentDescription("Zobraziť heslo").performClick()
         compose.onNodeWithText("synthetic-password").assertExists()
         compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
         compose.waitUntil(10000) { model.form.value.page == AccountPage.VERIFY }
         compose.onNodeWithText("Overovací kód").assertExists()
-        compose.onNodeWithText("Poslať kód znova").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Poslať znova o", substring = true).performScrollTo().assertIsDisplayed()
         assertEquals("", model.form.value.password)
     }
     @Test fun darkTwoHundredPercentFontProfileValidationAndControlsFitScrollableScreen() = runBlocking {
@@ -113,10 +114,11 @@ class CustomerUiDeviceTest {
         model.open(AccountPage.RESET_CONFIRM)
         compose.setContent {
             TaxidoDesignTheme {
-                AccountScreen(AccountForm(page = AccountPage.RESET_CONFIRM, busy = true), SessionState(SessionStatus.ANONYMOUS), model)
+                AccountScreen(AccountForm(page = AccountPage.RESET_CONFIRM, busy = true, token = "t".repeat(43)), SessionState(SessionStatus.ANONYMOUS), model)
             }
         }
-        compose.onNodeWithText("Token z e-mailu").assertIsNotEnabled()
+        compose.onNodeWithText("Token z e-mailu").assertDoesNotExist()
+        compose.onNodeWithText("Nové heslo").assertIsNotEnabled()
         compose.onNodeWithText("Zmeniť heslo", substring = true).performScrollTo().assertIsNotEnabled()
         assertFalse(AccountForm(password = "private-password", token = "private-token").toString().contains("private"))
     }

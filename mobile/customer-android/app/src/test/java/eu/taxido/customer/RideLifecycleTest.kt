@@ -86,6 +86,45 @@ class RideLifecycleTest {
         }
         assertFalse(BookingStatus.UNKNOWN.active()); assertFalse(BookingStatus.UNKNOWN.assigned())
     }
+    @Test fun ratingDoubleTapAndLostReceiptRecoverWithGetWithoutAnotherPost() = runTest { fixture { api, _, _, model ->
+        val unblock = CompletableDeferred<Unit>()
+        var stored: Int? = null
+        api.reply = { request ->
+            if (request is BookingRequest.Rate) {
+                unblock.await()
+                stored = request.stars
+                throw AuthException(Failure.NETWORK)
+            }
+            customerDetailBody(rating = stored)
+        }
+        model.show(BookingScope.HISTORY, bookingId, true); runCurrent()
+        model.rate(4); model.rate(5); runCurrent()
+        assertTrue(model.state.value.ratingBusy)
+        assertEquals(1, api.calls.count { it is BookingRequest.Rate })
+        unblock.complete(Unit); runCurrent()
+        assertEquals(4, model.state.value.detail?.rating)
+        assertFalse(model.state.value.ratingBusy)
+        assertTrue(api.calls.last() is BookingRequest.Detail)
+        model.rate(3); runCurrent()
+        assertEquals(1, api.calls.count { it is BookingRequest.Rate })
+    } }
+    @Test fun oldRatingReceiptCannotReachTheNextSession() = runTest { fixture { api, auth, _, model ->
+        val entered = CompletableDeferred<Unit>()
+        val unblock = CompletableDeferred<Unit>()
+        api.reply = {
+            if (it is BookingRequest.Rate) {
+                entered.complete(Unit)
+                withContext(NonCancellable) { unblock.await() }
+                customerDetailBody(rating = 4)
+            } else customerDetailBody()
+        }
+        model.show(BookingScope.HISTORY, bookingId, true); runCurrent()
+        model.rate(4); runCurrent(); entered.await()
+        auth.logout(); runCurrent()
+        unblock.complete(Unit); runCurrent()
+        assertNull(model.state.value.detail)
+        assertFalse(model.state.value.ratingBusy)
+    } }
     @Test fun malformedLifecycleTimestampsCannotBecomeConfirmed() {
         try { BookingJson.view(bookingBody("COMPLETED")); fail() } catch (e: AuthException) { assertEquals(Failure.PROTOCOL, e.failure) }
         try { BookingJson.view(lifecycleBody("IN_PROGRESS").replace("12:02:00", "11:02:00")); fail() } catch (e: AuthException) { assertEquals(Failure.PROTOCOL, e.failure) }

@@ -28,7 +28,7 @@ data class Coordinates private constructor(val latitude: BigDecimal, val longitu
 }
 
 data class RoutePoint(val coordinates: Coordinates, val label: String, val googlePlace: Boolean = false,
-    val attributions: List<String> = emptyList()) {
+    val attributions: List<String> = emptyList(), val formattedAddress: String? = null, val placeId: String? = null) {
     override fun toString() = "RoutePoint[redacted]"
 }
 data class Via(val id: String = UUID.randomUUID().toString(), val point: RoutePoint? = null)
@@ -50,6 +50,7 @@ data class RouteDraft(
         return null
     }
     fun point(id: String, value: RoutePoint?): RouteDraft = when {
+        entries().firstOrNull { it.id == id }?.point == value -> return this
         id == "pickup" -> copy(pickup = value)
         id == "dropoff" -> copy(dropoff = value)
         stops.any { it.id == id } -> copy(stops = stops.map { if (it.id == id) it.copy(point = value) else it })
@@ -71,6 +72,16 @@ data class RouteDraft(
             put("pickup", requireNotNull(pickup).coordinates.json()); put("dropoff", requireNotNull(dropoff).coordinates.json())
             put("stops", JsonArray(stops.map { requireNotNull(it.point).coordinates.json() }))
             put("serviceType", "TAXI"); put("vehicleCategory", vehicleCategory.name)
+            if (entries().any { it.point?.googlePlace == true }) put("labels", buildJsonArray {
+                for (entry in entries()) add(buildJsonObject {
+                    entry.point?.takeIf { it.googlePlace }?.let {
+                        put("source", "PLACES")
+                        if (it.label.length in 1..200 && it.label.isNotBlank() && it.label.none(Char::isISOControl)) put("name", it.label)
+                        it.formattedAddress?.takeIf { value -> value.length in 1..500 && value.isNotBlank() && value.none(Char::isISOControl) }?.let { put("formattedAddress", it) }
+                        it.placeId?.takeIf { value -> value.length in 1..300 && value.isNotBlank() && value.none(Char::isISOControl) }?.let { put("placeId", it) }
+                    }
+                })
+            })
         }.toString()
     }
     override fun toString() = "RouteDraft[revision=$revision]"

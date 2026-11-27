@@ -1,0 +1,15 @@
+<resources>
+    <string name="payment_polling_paused">Automatické overovanie je pozastavené. Pôvodný zámer zostáva uložený; načítajte jeho stav bez vytvárania náhradnej platby.</string>
+    <string name="payment_canceled">Platba bola zrušená. Objednávka nevznikla.</string>
+    <string name="payment_timed_out">Čas na dokončenie platby vypršal. Objednávka nevznikla.</string>
+    <string name="payment_release_pending">Cenová ponuka vypršala. Čakáme na potvrdenie bezpečného ukončenia pôvodnej platby; nový zámer zatiaľ nevytvárajte.</string>
+    <string name="payment_authorized">Suma je rezervovaná. Úhrada zatiaľ nie je potvrdená.</string>
+    <string name="ride_payment_release_pending">Uvoľnenie rezervovanej sumy ešte čaká na potvrdenie poskytovateľa.</string>
+    <string name="payment_captured">Platba bola potvrdená.</string>
+    <string name="payment_voided">Rezervácia sumy bola uvoľnená.</string>
+    <string name="payment_refunded">Platba bola vrátená.</string>
+    <string name="payment_unconfirmed">Úhrada nie je potvrdená. Načítajte aktuálny platobný stav.</string>
+    <string name="payment_under_review">Platbu overujeme. Úhrada zatiaľ nie je potvrdená.</string>
+    <string name="payment_historical">Historický platobný záznam nie je potvrdením novej kartovej úhrady.</string>
+    <string name="payment_sandbox_receipt">GoPay Sandbox · testovací platobný stav</string>
+</resources>

@@ -20,9 +20,16 @@ data class DriverLocationSnapshot(val latitude: Double, val longitude: Double, v
     override fun toString() = "DriverLocationSnapshot[redacted]"
 }
 
+enum class TrackingStatus { WAITING, CONFIRMED, STALE, EXPIRED, UNAVAILABLE, NETWORK }
+
+data class TrackingReading(val status: TrackingStatus = TrackingStatus.UNAVAILABLE,
+    val point: DriverLocationSnapshot? = null, val bookingId: UUID? = null, val epoch: Long = -1) {
+    override fun toString() = "TrackingReading[$status]"
+}
+
 /** Separate schema: Booking DTOs and their parser never carry GPS. */
 object DriverLocationJson {
-    fun parse(body: String, now: Instant): DriverLocationSnapshot = try {
+    fun parse(body: String, now: Instant, requestedAt: Instant = now): DriverLocationSnapshot = try {
         val root = Json.parseToJsonElement(body).jsonObject
         require(root.keys == setOf("latitude", "longitude", "accuracyMeters", "observedAt", "expiresAt"))
         // JsonObject keeps the last duplicate key. Count JSON member names as well, so a
@@ -36,8 +43,8 @@ object DriverLocationJson {
         val lat = number("latitude"); val lon = number("longitude"); val accuracy = number("accuracyMeters")
         require(lat in -90.0..90.0 && lon in -180.0..180.0 && accuracy > 0 && accuracy <= 100)
         val observed = Instant.parse(root.text("observedAt")); val expires = Instant.parse(root.text("expiresAt"))
-        require(!observed.isAfter(now.plusSeconds(2)) && observed.isAfter(now.minusSeconds(45)))
-        require(expires.isAfter(now) && expires.isAfter(observed) && !expires.isAfter(observed.plusSeconds(45)))
+        require(!observed.isAfter(now.plusSeconds(2)) && observed.isAfter(requestedAt.minusSeconds(45)))
+        require(expires.isAfter(requestedAt) && expires.isAfter(observed) && !expires.isAfter(observed.plusSeconds(45)))
         DriverLocationSnapshot(lat, lon, accuracy, observed, expires)
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 }
@@ -49,7 +56,7 @@ object DriverLocationJson {
 class CustomerTrackingCore(private val auth: AuthRepository, private val scope: CoroutineScope,
     private val enabled: Boolean = false, private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     private val wall: () -> Instant = Instant::now) {
-    private val mutable = MutableStateFlow<DriverLocationSnapshot?>(null)
+    private val mutable = MutableStateFlow(TrackingReading())
     val state = mutable.asStateFlow()
     private val flight = Mutex()
     private var expiry: Job? = null
@@ -63,21 +70,27 @@ class CustomerTrackingCore(private val auth: AuthRepository, private val scope: 
     private var anchorElapsed: Long? = null
     private var anchorWall: Instant? = null
 
-    private fun clear() { expiry?.cancel(); expiry = null; mutable.value = null }
+    private fun clear(status: TrackingStatus = TrackingStatus.UNAVAILABLE) {
+        expiry?.cancel()
+        expiry = null
+        mutable.value = TrackingReading(status, bookingId = selected, epoch = selectedEpoch)
+    }
     fun show(id: UUID?, activeScope: Boolean, resumed: Boolean) {
         val next = id.takeIf { activeScope && resumed && enabled }
         if (next != selected || selectedEpoch != auth.state.value.epoch) {
-            generation++; clear(); stopped = false; failures = 0
+            generation++; stopped = false; failures = 0
             selected = next; selectedEpoch = auth.state.value.epoch
+            clear(if (next == null) TrackingStatus.UNAVAILABLE else TrackingStatus.WAITING)
         }
     }
     fun sessionChanged(session: SessionState) {
-        if (session.status != SessionStatus.AUTHENTICATED || session.revision != sessionRevision) {
+        val changedAccount = session.epoch != selectedEpoch
+        if (changedAccount) { selected = null; stopped = false }
+        if (changedAccount || session.status != SessionStatus.AUTHENTICATED || session.revision != sessionRevision) {
             generation++; clear(); sessionRevision = session.revision
         }
-        if (session.epoch != selectedEpoch) { selected = null; stopped = false }
     }
-    fun unavailable() { generation++; clear() }
+    fun unavailable(status: TrackingStatus = TrackingStatus.UNAVAILABLE) { generation++; clear(status) }
     private fun authorized(id: UUID, epoch: Long, revision: Long): Boolean {
         val session = auth.state.value
         return enabled && !stopped && selected == id && selectedEpoch == epoch &&
@@ -104,21 +117,42 @@ class CustomerTrackingCore(private val auth: AuthRepository, private val scope: 
             val body = auth.booking(BookingRequest.DriverLocation(id), epoch)
             currentCoroutineContext().ensureActive()
             if (ticket != generation || !authorized(id, epoch, revision)) return
-            clear()
             failures = 0
-            if (body.isEmpty()) return // Transport returns empty only for a validated HTTP 204.
+            if (body.isEmpty()) {
+                val previous = mutable.value
+                val expired = previous.status == TrackingStatus.EXPIRED ||
+                    previous.point?.expiresAt?.let { !it.isAfter(conservativeNow(elapsed())) } == true
+                if (expired) clear(TrackingStatus.EXPIRED)
+                // A server 204 can arrive just before the local monotonic deadline.
+                else mutable.value = previous.copy(status = TrackingStatus.UNAVAILABLE, point = null)
+                return
+            }
             val received = elapsed(); val now = conservativeNow(received)
-            val point = DriverLocationJson.parse(body, now)
+            // A point that expires in flight is valid protocol data, but cannot be rendered.
+            val point = DriverLocationJson.parse(body, now, startedAt)
             // Charge response latency against both the server expiry and a 45 s monotonic cap.
             val ttl = minOf(45_000L - (received - start), Duration.between(startedAt, point.expiresAt).toMillis() - (received - start),
                 Duration.between(now, point.expiresAt).toMillis())
-            if (ttl <= 0) return
-            mutable.value = point
-            expiry = scope.launch { delay(ttl); if (ticket == generation) clear() }
+            if (ttl <= 0) { clear(TrackingStatus.EXPIRED); return }
+            expiry?.cancel()
+            // The existing Driver stationary heartbeat is 30 s. Past that age, label the
+            // still-authorized point as old until the original server expiry removes it.
+            val freshFor = Duration.between(now, point.observedAt.plusSeconds(30)).toMillis().coerceIn(0, ttl)
+            val reading = TrackingReading(
+                if (freshFor > 0) TrackingStatus.CONFIRMED else TrackingStatus.STALE, point, id, epoch)
+            mutable.value = reading
+            expiry = scope.launch {
+                if (freshFor in 1 until ttl) {
+                    delay(freshFor)
+                    if (ticket == generation && mutable.value.point != null) mutable.value = reading.copy(status = TrackingStatus.STALE)
+                    delay(ttl - freshFor)
+                } else delay(ttl)
+                if (ticket == generation) clear(TrackingStatus.EXPIRED)
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: AuthException) {
             if (ticket != generation || !authorized(id, epoch, revision)) return
-            clear()
+            clear(if (error.failure == Failure.NETWORK) TrackingStatus.NETWORK else TrackingStatus.UNAVAILABLE)
             if (error.failure in setOf(Failure.NETWORK, Failure.RATE_LIMITED, Failure.UNAVAILABLE)) {
                 failures = (failures + 1).coerceAtMost(3)
                 nextAttempt = elapsed() + (15_000L shl (failures - 1))

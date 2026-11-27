@@ -55,7 +55,7 @@ class CustomerTrackingTest {
     @Test fun defaultOffPreservesExistingReadsWithZeroTracking() = runTest { fixture(false) { api, _, model ->
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); advanceTimeBy(1_800_000)
         assertEquals(0, api.trackingCount()); assertEquals(360, api.calls.count { it is BookingRequest.Detail })
-        assertEquals(360, api.calls.count { it is BookingRequest.Assignment }); assertNull(model.driverLocation.value)
+        assertEquals(360, api.calls.count { it is BookingRequest.Assignment }); assertNull(model.driverLocation.value.point)
     } }
     @Test fun onlyThreeConfirmedActiveStatusesCanTrack() = runTest { fixture { api, _, model ->
         for (status in BookingStatus.entries) {
@@ -71,8 +71,8 @@ class CustomerTrackingTest {
         }
     } }
     @Test fun listHistoryAndBackgroundNeverTrackAndPauseErasesPoint() = runTest { fixture { api, _, model ->
-        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value)
-        model.show(BookingScope.ACTIVE, bookingId, false); assertNull(model.driverLocation.value)
+        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value.point)
+        model.show(BookingScope.ACTIVE, bookingId, false); assertNull(model.driverLocation.value.point)
         advanceTimeBy(60_000); runCurrent(); assertEquals(1, api.trackingCount())
         api.reply = { if (it is BookingRequest.List) bookingPage() else lifecycleBody("ASSIGNED") }
         model.show(BookingScope.HISTORY, bookingId, true); runCurrent()
@@ -80,10 +80,10 @@ class CustomerTrackingTest {
         assertEquals(1, api.trackingCount())
     } }
     @Test fun fifteenSecondGateAnd204ClearsImmediately() = runTest { fixture { api, _, model ->
-        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value)
+        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value.point)
         advanceTimeBy(14_999); runCurrent(); assertEquals(1, api.trackingCount())
         val previous = api.reply; api.reply = { if (it is BookingRequest.DriverLocation) "" else previous(it) }
-        advanceTimeBy(1); runCurrent(); assertEquals(2, api.trackingCount()); assertNull(model.driverLocation.value)
+        advanceTimeBy(1); runCurrent(); assertEquals(2, api.trackingCount()); assertNull(model.driverLocation.value.point)
     } }
     @Test fun temporaryFailuresClearAndBackOff15Then30Then60() = runTest { fixture { api, _, model ->
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
@@ -92,7 +92,7 @@ class CustomerTrackingTest {
             times += testScheduler.currentTime
             throw AuthException(listOf(Failure.RATE_LIMITED, Failure.UNAVAILABLE, Failure.NETWORK)[failures++.coerceAtMost(2)])
         } else previous(it) }
-        advanceTimeBy(15_000); runCurrent(); assertNull(model.driverLocation.value)
+        advanceTimeBy(15_000); runCurrent(); assertNull(model.driverLocation.value.point)
         advanceTimeBy(180_000); runCurrent()
         assertEquals(listOf(15_000L, 30_000L, 60_000L, 120_000L, 180_000L), times)
     } }
@@ -100,19 +100,19 @@ class CustomerTrackingTest {
         for (reason in listOf(Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.CONFLICT, Failure.PROTOCOL)) fixture { api, _, model ->
             val previous = api.reply; api.reply = { if (it is BookingRequest.DriverLocation) throw AuthException(reason) else previous(it) }
             model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); advanceTimeBy(120_000); runCurrent()
-            assertEquals(1, api.trackingCount()); assertNull(model.driverLocation.value)
+            assertEquals(1, api.trackingCount()); assertNull(model.driverLocation.value.point)
         }
     }
     @Test fun terminalConfirmationClearsBeforeFurtherLocationRead() = runTest { fixture { api, _, model ->
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
         api.reply = { lifecycleBody("COMPLETED") }; advanceTimeBy(5_000); runCurrent()
-        assertNull(model.driverLocation.value); advanceTimeBy(60_000); assertEquals(1, api.trackingCount())
+        assertNull(model.driverLocation.value.point); advanceTimeBy(60_000); assertEquals(1, api.trackingCount())
     } }
     @Test fun malformedOrExpired200ErasesPublishedPointAndStops() = runTest {
         for (body in listOf("not json", "{}", trackingBody(trackingTime.minusSeconds(60)))) fixture { api, _, model ->
-            model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value)
+            model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value.point)
             val previous = api.reply; api.reply = { if (it is BookingRequest.DriverLocation) body else previous(it) }
-            advanceTimeBy(15_000); runCurrent(); assertNull(model.driverLocation.value)
+            advanceTimeBy(15_000); runCurrent(); assertNull(model.driverLocation.value.point)
             advanceTimeBy(60_000); runCurrent(); assertEquals(2, api.trackingCount())
         }
     }
@@ -122,28 +122,28 @@ class CustomerTrackingTest {
             else previous(it).replace(bookingId.toString(), if (it is BookingRequest.Detail) it.id.toString() else other.toString()) }
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertEquals(1, api.trackingCount())
         model.show(BookingScope.ACTIVE, other, true); runCurrent(); advanceTimeBy(30_000); runCurrent()
-        assertEquals(1, api.trackingCount()); assertNull(model.driverLocation.value)
-        release.complete(Unit); runCurrent(); assertNull(model.driverLocation.value)
+        assertEquals(1, api.trackingCount()); assertNull(model.driverLocation.value.point)
+        release.complete(Unit); runCurrent(); assertNull(model.driverLocation.value.point)
     } }
     @Test fun logoutAccountSwitchAndReloginRequireNewExplicitSelection() = runTest { fixture { api, auth, model ->
-        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value)
+        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); assertNotNull(model.driverLocation.value.point)
         api.identity = customer.copy(accountId = UUID.randomUUID()); auth.login(customer.email, "synthetic-password"); runCurrent()
-        assertNull(model.driverLocation.value); advanceTimeBy(30_000); runCurrent(); assertEquals(1, api.trackingCount())
-        auth.logout(); runCurrent(); assertNull(model.driverLocation.value)
+        assertNull(model.driverLocation.value.point); advanceTimeBy(30_000); runCurrent(); assertEquals(1, api.trackingCount())
+        auth.logout(); runCurrent(); assertNull(model.driverLocation.value.point)
     } }
     @Test fun fastRevalidationRejectsLate200EvenIfRefreshingWasConflated() = runTest { fixture { api, auth, model ->
         val release = CompletableDeferred<Unit>(); val previous = api.reply
         api.reply = { if (it is BookingRequest.DriverLocation) { withContext(NonCancellable) { release.await() }; trackingBody() } else previous(it) }
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
-        auth.revalidate(); release.complete(Unit); runCurrent(); assertNull(model.driverLocation.value)
+        auth.revalidate(); release.complete(Unit); runCurrent(); assertNull(model.driverLocation.value.point)
         assertEquals(1, api.trackingCount())
     } }
     @Test fun tracking401RotatesOnceWithoutImmediateReplayAndResumesSameDetail() = runTest { fixture { api, auth, model ->
         var first = true; val previous = api.reply
         api.reply = { if (it is BookingRequest.DriverLocation && first) { first = false; throw AuthException(Failure.UNAUTHORIZED) } else previous(it) }
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
-        assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status); assertEquals(1, api.trackingCount()); assertNull(model.driverLocation.value)
-        advanceTimeBy(15_000); runCurrent(); assertEquals(2, api.trackingCount()); assertNotNull(model.driverLocation.value)
+        assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status); assertEquals(1, api.trackingCount()); assertNull(model.driverLocation.value.point)
+        advanceTimeBy(15_000); runCurrent(); assertEquals(2, api.trackingCount()); assertNotNull(model.driverLocation.value.point)
     } }
     @Test fun heldRefreshPausesAndFailedIdentityRevalidationCannotResume() = runTest {
         val base = CustomerApi(); val api = BookingApi(base); val auth = AuthRepository(api, MemorySession())
@@ -151,14 +151,16 @@ class CustomerTrackingTest {
         val core = CustomerTrackingCore(auth, backgroundScope, true, { testScheduler.currentTime }, { trackingTime.plusMillis(testScheduler.currentTime) })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { auth.state.collect { core.sessionChanged(it) } }
         core.show(bookingId, true, true); api.reply = { trackingBody() }
-        core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNotNull(core.state.value)
+        core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNotNull(core.state.value.point)
         val held = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
         base.onMe = { held.complete(Unit); release.await(); throw AuthException(Failure.UNAVAILABLE) }
         api.reply = { throw AuthException(Failure.UNAUTHORIZED) }; advanceTimeBy(15_000)
         val request = launch { core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch) }
-        runCurrent(); held.await(); assertEquals(SessionStatus.REFRESHING, auth.state.value.status); assertNull(core.state.value)
+        runCurrent(); held.await(); assertEquals(SessionStatus.REFRESHING, auth.state.value.status); assertNull(core.state.value.point)
         val count = api.trackingCount(); core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertEquals(count, api.trackingCount())
-        release.complete(Unit); request.join(); assertEquals(SessionStatus.SESSION_EXPIRED, auth.state.value.status)
+        val epoch = auth.state.value.epoch
+        release.complete(Unit); request.join(); assertEquals(SessionStatus.UNAVAILABLE, auth.state.value.status)
+        assertEquals(epoch, auth.state.value.epoch); assertNull(core.state.value.point)
         advanceTimeBy(60_000); core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertEquals(count, api.trackingCount())
     }
     @Test fun nonCustomerAndNewCoreAfterProcessLossCannotInheritSelection() = runTest {
@@ -173,17 +175,56 @@ class CustomerTrackingTest {
         api.reply = { if (it is BookingRequest.DriverLocation) { withContext(NonCancellable) { release.await() }; trackingBody() } else previous(it) }
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
         api.identity = customer.copy(accountId = UUID.randomUUID()); auth.login(customer.email, "synthetic-password"); runCurrent()
-        release.complete(Unit); runCurrent(); assertNull(model.driverLocation.value)
+        release.complete(Unit); runCurrent(); assertNull(model.driverLocation.value.point)
         advanceTimeBy(60_000); runCurrent(); assertEquals(1, api.trackingCount())
     } }
+    @Test fun server204ClearsMarkerWithoutLosingItsOriginalExpiry() = runTest {
+        val api = BookingApi(); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
+        val core = CustomerTrackingCore(auth, backgroundScope, true, { testScheduler.currentTime }, { trackingTime.plusMillis(testScheduler.currentTime) })
+        val epoch = auth.state.value.epoch
+        core.sessionChanged(auth.state.value); core.show(bookingId, true, true)
+        api.reply = { trackingBody() }
+        core.read(bookingId, BookingStatus.ASSIGNED, epoch); runCurrent()
+        assertEquals(TrackingStatus.CONFIRMED, core.state.value.status)
+        api.reply = { "" }
+        advanceTimeBy(29_990)
+        core.read(bookingId, BookingStatus.ASSIGNED, epoch)
+        assertEquals(TrackingStatus.UNAVAILABLE, core.state.value.status); assertNull(core.state.value.point)
+        advanceTimeBy(15_000); runCurrent()
+        assertNull(core.state.value.point)
+        core.read(bookingId, BookingStatus.ASSIGNED, epoch)
+        advanceTimeBy(10); runCurrent()
+        assertEquals(TrackingStatus.EXPIRED, core.state.value.status); assertNull(core.state.value.point)
+    }
     @Test fun monotonicExpiryAndRollbackCannotRenewTheSamePoint() = runTest {
         val api = BookingApi(); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
         var clock = trackingTime; val core = CustomerTrackingCore(auth, backgroundScope, true, { testScheduler.currentTime }, { clock })
         core.sessionChanged(auth.state.value); core.show(bookingId, true, true); api.reply = { trackingBody() }
-        core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNotNull(core.state.value)
-        advanceTimeBy(44_999); runCurrent(); assertNotNull(core.state.value)
-        clock = trackingTime.minusSeconds(3600); advanceTimeBy(1); runCurrent(); assertNull(core.state.value)
-        core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNull(core.state.value)
+        core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNotNull(core.state.value.point)
+        assertEquals(TrackingStatus.CONFIRMED, core.state.value.status)
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(TrackingStatus.STALE, core.state.value.status)
+        assertNotNull(core.state.value.point)
+        advanceTimeBy(14_999); runCurrent(); assertNotNull(core.state.value.point)
+        clock = trackingTime.minusSeconds(3600); advanceTimeBy(1); runCurrent(); assertNull(core.state.value.point)
+        assertEquals(TrackingStatus.EXPIRED, core.state.value.status)
+        core.read(bookingId, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNull(core.state.value.point)
+    }
+    @Test fun pointExpiringInFlightDoesNotStopTheNextFreshRead() = runTest {
+        val api = BookingApi(); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
+        fun now() = trackingTime.plusMillis(testScheduler.currentTime)
+        val core = CustomerTrackingCore(auth, backgroundScope, true, { testScheduler.currentTime }, ::now)
+        val epoch = auth.state.value.epoch
+        core.sessionChanged(auth.state.value); core.show(bookingId, true, true)
+        api.reply = { delay(2_000); trackingBody(trackingTime.minusSeconds(44)) }
+        core.read(bookingId, BookingStatus.ASSIGNED, epoch)
+        assertEquals(TrackingStatus.EXPIRED, core.state.value.status)
+        assertNull(core.state.value.point)
+        advanceTimeBy(13_000)
+        api.reply = { trackingBody(now()) }
+        core.read(bookingId, BookingStatus.ASSIGNED, epoch)
+        assertEquals(TrackingStatus.CONFIRMED, core.state.value.status)
+        assertNotNull(core.state.value.point)
     }
     @Test fun thirtyMinuteCombinedBudgetIsMeasuredOnExistingLoop() = runTest {
         var me = 0; val base = CustomerApi().apply { onMe = { me++ } }
@@ -212,7 +253,7 @@ class CustomerTrackingTest {
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); advanceTimeBy(1_800_000)
         assertEquals(32, api.trackingCount()); assertEquals(360, api.calls.count { it is BookingRequest.Detail })
         assertEquals(360, api.calls.count { it is BookingRequest.Assignment }); assertEquals(752, api.calls.size)
-        assertNull(model.driverLocation.value)
+        assertNull(model.driverLocation.value.point)
     } }
     @Test fun typedTransportSeparates204FromEmpty200AndNeverRetries503() = runTest {
         MockWebServer().use { server ->

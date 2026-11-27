@@ -28,7 +28,8 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
 }
 
 @Composable
-fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, rides: () -> Unit, profile: () -> Unit) {
+fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, rides: () -> Unit, profile: () -> Unit,
+    notificationControls: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val title = when (destination) {
         CustomerDestination.NOTIFICATIONS -> "Upozornenia"
@@ -40,8 +41,9 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, ride
         TaxidoFormLayout("", "", showBrand = false) {
             when (destination) {
                 CustomerDestination.NOTIFICATIONS -> {
-                    TaxidoIllustratedEmpty(R.drawable.empty_inbox, "Upozornenia zatiaľ nie sú dostupné",
-                        "Stav jazdy nájdete v Mojich jazdách.")
+                    if (notificationControls != null) notificationControls()
+                    else TaxidoIllustratedEmpty(R.drawable.empty_inbox, "Upozornenia zatiaľ nie sú dostupné",
+                            "Stav jazdy nájdete v Mojich jazdách.")
                     TaxidoButton("Otvoriť moje jazdy", rides, Modifier.fillMaxWidth())
                     TaxidoMenuRow(R.drawable.ui_bell, "Systémové upozornenia", "Nastavenia Androidu") {
                         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

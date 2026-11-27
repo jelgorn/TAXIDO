@@ -47,6 +47,21 @@ class QuoteTest {
         val body = quoteBody(draft)
         rejected(body, draft.move(draft.stops.last().id, -1)); rejected(body, draft.remove(draft.stops.last().id))
     }
+    @Test fun encodedE5UsesLatThenLonAndCorruptGeometryKeepsThePrice() {
+        val draft = RouteDraft().point("pickup", routePoint("38.5", "-120.2")).add()
+        val route = draft.point(draft.stops.single().id, routePoint("40.7", "-120.95"))
+            .point("dropoff", routePoint("43.252", "-126.453"))
+        val encoded = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+        fun body(line: JsonElement) = quoteBody(route).replace(
+            "\"provider\":\"google_test\"", "\"provider\":\"google_test\",\"encodedPolyline\":$line")
+        val quote = QuoteJson.parse(body(JsonPrimitive(encoded)), route, customer.accountId, quoteNow)
+        assertEquals(route.entries().map { it.point!!.coordinates }, quote.road)
+        for (line in listOf(JsonNull, JsonPrimitive(encoded.dropLast(1)), JsonPrimitive("~".repeat(24_001)), JsonPrimitive(42))) {
+            val fallback = QuoteJson.parse(body(line), route, customer.accountId, quoteNow)
+            assertNull(fallback.road)
+            assertEquals(quote.grossTotal, fallback.grossTotal)
+        }
+    }
     @Test fun rejectsNegativeFractionalCentsAndWrongNumericTypes() {
         for (value in listOf("-1", "0", "2.461", "\"2.46\"", "null", "1e100")) rejected(quoteBody().replace("\"grossTotal\":2.46", "\"grossTotal\":$value"))
         rejected(quoteBody().replace("\"netTotal\":2.00", "\"netTotal\":3"))

@@ -27,7 +27,7 @@ fun TaxidoTextField(value: String, onChange: (String) -> Unit, label: String, mo
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    supportingText: String? = null, error: String? = null) {
+    supportingText: String? = null, error: String? = null, trailingIcon: (@Composable () -> Unit)? = null) {
     val c = LocalTaxidoColors.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -44,7 +44,7 @@ fun TaxidoTextField(value: String, onChange: (String) -> Unit, label: String, mo
             label = { Text(label) }, interactionSource = interactions, shape = RoundedCornerShape(TaxidoDimensions.inputRadius),
             enabled = enabled, readOnly = readOnly, singleLine = singleLine,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation, isError = error != null,
+            trailingIcon = trailingIcon, visualTransformation = visualTransformation, isError = error != null,
             supportingText = (error ?: supportingText)?.let { help -> { Text(help) } },
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = c.background, unfocusedContainerColor = c.background,
                 disabledContainerColor = c.disabled, disabledTextColor = c.onDisabled, disabledLabelColor = c.onDisabled,

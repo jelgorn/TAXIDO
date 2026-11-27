@@ -9,6 +9,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PaymentIntentTest {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun exhaustedForegroundBudgetStopsReadsAndReportsPauseWithoutAMutation() = kotlinx.coroutines.test.runTest {
+        var reads = 0; var paused = false
+        eu.taxido.customer.feature.booking.pollCheckout({ reads++ }, { paused = true })
+        assertEquals(300, reads); assertTrue(paused); assertEquals(900000, testScheduler.currentTime)
+    }
     private val id = UUID.fromString("01ae7e41-04cf-4125-92aa-973608b5b4e2")
     private val quote = UUID.fromString("648bda1d-10f8-4380-afc7-fd980efb1094")
     private val body = """{"intentId":"$id","quoteId":"$quote","method":"CARD","mode":"GOPAY","environment":"SANDBOX","amount":7.38,"currency":"EUR","status":"PENDING_AUTHORIZATION","createdAt":"2026-11-12T10:00:00Z","expiresAt":"2026-11-12T10:01:30Z","authorizedAt":null,"bookingId":null,"revision":0,"gwUrl":"https://gw.sandbox.gopay.com/gw/v3/checkout?token=opaque"}"""
@@ -39,6 +45,12 @@ class PaymentIntentTest {
     @Test fun sandboxAuthorityCannotOpenAProductionCheckout() {
         assertThrows(AuthException::class.java) { PaymentIntentJson.view(body.replace("gw.sandbox.gopay.com", "gate.gopay.cz"),id,quote) }
         assertThrows(AuthException::class.java) { PaymentIntentJson.view(body.replace("SANDBOX", "DEMO"),id,quote) }
+    }
+    @Test fun missingResolutionIsUnresolvedAndOnlyTerminalIntentCanBeResolved() {
+        assertFalse(PaymentIntentJson.view(body, id, quote).checkoutResolved)
+        assertThrows(AuthException::class.java) { PaymentIntentJson.view(body.dropLast(1)+",\"checkoutResolved\":true}",id,quote) }
+        assertThrows(AuthException::class.java) { PaymentIntentJson.view(body.dropLast(1)+",\"checkoutResolved\":\"false\"}",id,quote) }
+        assertThrows(AuthException::class.java) { PaymentIntentJson.view(body.dropLast(1)+",\"providerState\":\"CLIENT_AUTHORIZED\"}",id,quote) }
     }
     @Test fun registeredTransportUsesExactIntentContractsAndNeverRetriesFinancialMutation() = kotlinx.coroutines.test.runTest {
         mockwebserver3.MockWebServer().use { server ->

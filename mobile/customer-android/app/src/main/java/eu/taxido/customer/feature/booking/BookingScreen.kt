@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import eu.taxido.customer.R
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.design.*
@@ -20,12 +22,18 @@ import eu.taxido.customer.feature.profile.ProfileState
 import eu.taxido.customer.feature.route.RouteState
 import eu.taxido.customer.feature.route.displayName
 
+internal suspend fun pollCheckout(read: () -> Unit, exhausted: () -> Unit) {
+    repeat(300) { delay(3000); read() }
+    exhausted()
+}
+
 @Composable
 fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState, model: BookingViewModel,
     back: () -> Unit, openProfile: () -> Unit, openBooking: ((java.util.UUID) -> Unit)? = null) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var launchFailed by remember { mutableStateOf(false) }
+    var launchFailed by remember(state.pending?.key) { mutableStateOf(false) }
+    var pollingPaused by remember(state.pending?.key) { mutableStateOf(false) }
     DisposableEffect(lifecycle, model) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) model.restore() }
         lifecycle.addObserver(observer)
@@ -33,7 +41,8 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     }
     LaunchedEffect(state.pending?.intentId, lifecycle) {
         if (state.pending?.intentId != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            repeat(300) { delay(3000); model.restore() }
+            pollingPaused = false
+            pollCheckout(model::restore) { pollingPaused = true }
         }
     }
     BackHandler { if (!state.busy) back() }
@@ -56,17 +65,24 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
                 PaymentIntentStatus.UNKNOWN -> "Overenie platby prebieha. Nevytvárajte náhradný zámer."
                 PaymentIntentStatus.AUTHORIZED -> "Karta je autorizovaná. Server vytvára objednávku."
                 PaymentIntentStatus.BOOKING_CREATED -> "Objednávku potvrdil server."
-                PaymentIntentStatus.REJECTED -> "Platba bola zamietnutá. Objednávka nevznikla."
-                PaymentIntentStatus.EXPIRED -> "Platobný zámer vypršal. Vyžiadajte novú cenu; prípadnú autorizáciu rieši server."
+                PaymentIntentStatus.REJECTED -> when (payment.providerState) {
+                    "CANCELED" -> stringResource(R.string.payment_canceled)
+                    "TIMEOUTED" -> stringResource(R.string.payment_timed_out)
+                    else -> "Platba bola zamietnutá. Objednávka nevznikla."
+                }
+                PaymentIntentStatus.EXPIRED -> if (payment.checkoutResolved) "Platobný zámer vypršal. Vyžiadajte a potvrďte novú cenu."
+                    else stringResource(R.string.payment_release_pending)
             }
             TaxidoFormFeedback(message)
             if (payment.status in setOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN) && payment.gwUrl != null)
                 TaxidoButton("Pokračovať na GoPay", {
                     try { CustomTabsIntent.Builder().build().launchUrl(context, android.net.Uri.parse(payment.gwUrl.toASCIIString())); launchFailed = false }
                     catch (_: android.content.ActivityNotFoundException) { launchFailed = true }
-                }, Modifier.fillMaxWidth(), enabled = !state.busy)
+                    catch (_: SecurityException) { launchFailed = true }
+                }, Modifier.fillMaxWidth(), enabled = !state.busy && java.time.Instant.now().isBefore(payment.expiresAt))
         }
         if (launchFailed) TaxidoFormFeedback("Platobnú bránu sa nepodarilo otvoriť. Stav môžete bezpečne overiť bez nového zámeru.", TaxidoFeedbackTone.ERROR)
+        if (pollingPaused) TaxidoFormFeedback(stringResource(R.string.payment_polling_paused), TaxidoFeedbackTone.WARNING)
         when {
             state.busy -> TaxidoFormFeedback("Overujeme objednávku… Neodosielajte nový zámer.")
             state.pending != null -> {

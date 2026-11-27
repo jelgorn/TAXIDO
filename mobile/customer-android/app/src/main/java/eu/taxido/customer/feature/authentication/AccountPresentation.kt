@@ -1,40 +1,54 @@
 package eu.taxido.customer.feature.authentication
 
+import eu.taxido.customer.R
 import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.auth.LogoutResult
 
 fun AccountPage.title() = when (this) {
-    AccountPage.LOGIN -> "Prihlásenie"
-    AccountPage.REGISTER -> "Vytvorte si účet"
-    AccountPage.VERIFY -> "Overte svoj e-mail"
-    AccountPage.RESET_REQUEST -> "Obnovte si heslo"
-    AccountPage.RESET_CONFIRM -> "Nastavte nové heslo"
+    AccountPage.LOGIN -> R.string.auth_login
+    AccountPage.REGISTER -> R.string.auth_register_title
+    AccountPage.VERIFY -> R.string.auth_verify_title
+    AccountPage.CHANGE_EMAIL -> R.string.auth_change_email
+    AccountPage.VERIFIED -> R.string.auth_verified_title
+    AccountPage.RESET_REQUEST -> R.string.auth_reset_title
+    AccountPage.RESET_SENT -> R.string.auth_reset_sent_title
+    AccountPage.RESET_CONFIRM -> R.string.auth_new_password_title
+    AccountPage.RESET_SUCCESS -> R.string.auth_reset_success_title
 }
 fun AccountPage.supporting() = when (this) {
-    AccountPage.LOGIN -> ""
-    AccountPage.REGISTER -> ""
-    AccountPage.VERIFY -> "Vložte šesťmiestny kód z doručenej správy."
-    AccountPage.RESET_REQUEST -> "Ak je obnova účtu dostupná, pošleme vám jednorazový token e-mailom."
-    AccountPage.RESET_CONFIRM -> "Vložte jednorazový token z e-mailu a zvoľte nové heslo."
+    AccountPage.LOGIN, AccountPage.REGISTER -> R.string.auth_empty
+    AccountPage.VERIFY -> R.string.auth_verify_description
+    AccountPage.CHANGE_EMAIL -> R.string.auth_change_email_description
+    AccountPage.VERIFIED -> R.string.auth_verified_description
+    AccountPage.RESET_REQUEST -> R.string.auth_reset_description
+    AccountPage.RESET_SENT -> R.string.auth_reset_sent_description
+    AccountPage.RESET_CONFIRM -> R.string.auth_new_password_description
+    AccountPage.RESET_SUCCESS -> R.string.auth_reset_success_description
 }
 fun AccountPage.action() = when (this) {
-    AccountPage.LOGIN -> "Prihlásiť sa"
-    AccountPage.REGISTER -> "Zaregistrovať sa"
-    AccountPage.VERIFY -> "Overiť e-mail"
-    AccountPage.RESET_REQUEST -> "Odoslať obnovu hesla"
-    AccountPage.RESET_CONFIRM -> "Zmeniť heslo"
+    AccountPage.LOGIN, AccountPage.VERIFIED, AccountPage.RESET_SUCCESS -> R.string.auth_sign_in
+    AccountPage.REGISTER -> R.string.auth_register
+    AccountPage.VERIFY -> R.string.auth_verify
+    AccountPage.CHANGE_EMAIL -> R.string.auth_save_email
+    AccountPage.RESET_REQUEST -> R.string.auth_send_link
+    AccountPage.RESET_SENT -> R.string.auth_open_mail
+    AccountPage.RESET_CONFIRM -> R.string.auth_save_password
 }
 fun AccountForm.enabled(session: SessionState) = !busy && !session.busy
-fun AccountForm.previousPage(): AccountPage? = if (!busy && page != AccountPage.LOGIN) AccountPage.LOGIN else null
-
-/** Errors use the existing wire validation, including UTF-16 length. */
-fun AccountForm.inputErrors(): Map<String, String> = buildMap {
-    if (page != AccountPage.RESET_CONFIRM && !AccountValidation.email(email.trim())) put("email", "Zadajte platný e-mail.")
-    if (page in setOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.RESET_CONFIRM) &&
-        !AccountValidation.password(password, page != AccountPage.LOGIN)) put("password",
-        if (page == AccountPage.LOGIN) "Zadajte heslo (najviac 128 znakov)." else "Heslo musí mať 12–128 znakov.")
-    if (page == AccountPage.VERIFY && !AccountValidation.code(code)) put("code", "Vložte presne 6 číslic od 0 do 9.")
-    if (page == AccountPage.RESET_CONFIRM && !AccountValidation.resetToken(token)) put("token", "Vložte celý 43-znakový token z e-mailu.")
+fun AccountForm.previousPage(): AccountPage? = if (busy || page == AccountPage.LOGIN) null else if (page == AccountPage.CHANGE_EMAIL) AccountPage.VERIFY else AccountPage.LOGIN
+fun AccountForm.inputErrors(): Map<String, Int> = buildMap {
+    if (page in setOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.VERIFY, AccountPage.RESET_REQUEST, AccountPage.CHANGE_EMAIL)
+        && !AccountValidation.email(email.trim())) put("email", R.string.auth_email_error)
+    if (page in setOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.RESET_CONFIRM, AccountPage.CHANGE_EMAIL) &&
+        !AccountValidation.password(password, page in setOf(AccountPage.REGISTER, AccountPage.RESET_CONFIRM))) put("password",
+        if (page in setOf(AccountPage.LOGIN, AccountPage.CHANGE_EMAIL)) R.string.auth_current_password_error else R.string.auth_password_error)
+    if (page == AccountPage.VERIFY && !AccountValidation.code(code)) put("code", R.string.auth_code_error)
+    if (page == AccountPage.RESET_CONFIRM) {
+        if (!AccountValidation.resetToken(token)) put("token", R.string.auth_invalid_link)
+        if (confirmation != password || confirmation.isEmpty()) put("confirmation", R.string.auth_confirmation_error)
+    }
+    if (page == AccountPage.CHANGE_EMAIL && (!AccountValidation.email(newEmail.trim()) || newEmail.trim().equals(email.trim(), true)))
+        put("newEmail", R.string.auth_new_email_error)
 }
 fun LogoutResult.message() = when (this) {
     LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."

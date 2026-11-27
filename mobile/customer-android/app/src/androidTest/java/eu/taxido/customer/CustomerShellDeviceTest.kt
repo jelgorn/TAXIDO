@@ -158,4 +158,23 @@ class CustomerShellDeviceTest {
         compose.onNodeWithText("Vymazať iba lokálnu reláciu").performScrollTo().performClick()
         compose.onNodeWithText("Prihlásenie").assertExists()
     }
+    @Test fun offlineRecoveryHidesProtectedContentAndRestoresSameOwnerNavigation() {
+        open()
+        compose.runOnIdle { font.floatValue = 2f; shell.open(CustomerDestination.PROFILE) }
+        compose.onNodeWithText("Súkromný testovací profil").assertExists()
+        for ((failure, title) in listOf(
+            eu.taxido.customer.core.network.Failure.NETWORK to "Bez internetového pripojenia",
+            eu.taxido.customer.core.network.Failure.UNAVAILABLE to "Server je dočasne nedostupný",
+        )) {
+            compose.runOnIdle { session.value = SessionState(SessionStatus.UNAVAILABLE, epoch = 10, failure = failure) }
+            compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Súkromný testovací profil").assertDoesNotExist()
+            compose.onNodeWithText("Prihlásenie").assertDoesNotExist()
+            compose.onNodeWithText("Skúsiť znova").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+            compose.runOnIdle { session.value = SessionState(SessionStatus.REVALIDATING, epoch = 10) }
+            compose.onNodeWithText("Súkromný testovací profil").assertDoesNotExist()
+            compose.runOnIdle { session.value = SessionState(SessionStatus.AUTHENTICATED, identity, 10) }
+            compose.onNodeWithText("Súkromný testovací profil").assertIsDisplayed()
+        }
+    }
 }

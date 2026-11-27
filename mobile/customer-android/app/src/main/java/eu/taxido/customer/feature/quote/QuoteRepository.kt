@@ -14,10 +14,13 @@ import kotlinx.coroutines.flow.first
 class QuoteView(val quoteId: UUID, val owner: UUID, val category: VehicleCategory,
     val distanceMeters: BigDecimal, val durationSeconds: BigDecimal, val grossTotal: BigDecimal,
     val netTotal: BigDecimal, val vatTotal: BigDecimal, val vatPercent: BigDecimal,
-    val createdAt: Instant, val expiresAt: Instant) {
+    val createdAt: Instant, val expiresAt: Instant, val road: List<Coordinates>? = null,
+    val availability: QuoteAvailability? = null) {
     fun expired(now: Instant) = !now.isBefore(expiresAt)
     override fun toString() = "QuoteView[redacted]"
 }
+
+enum class QuoteAvailability { SERVICE_NOT_READY, NO_NEARBY_DRIVER, CANDIDATE_DETECTED, AVAILABILITY_UNKNOWN }
 
 object QuoteJson {
     fun parse(body: String, draft: RouteDraft, owner: UUID, now: Instant = Instant.now()): QuoteView = try {
@@ -68,7 +71,10 @@ object QuoteJson {
         require((net + vat).compareTo(gross) == 0 && tariff.decimal("vatPercent", "100", 4).compareTo(percent) == 0)
         val created = Instant.parse(root.text("createdAt")); val expires = Instant.parse(root.text("expiresAt"))
         require(expires.isAfter(created) && !created.isAfter(now.plusSeconds(60)) && expires <= created.plusSeconds(86400))
-        QuoteView(id, owner, draft.vehicleCategory, distance, duration, gross, net, vat, percent, created, expires)
+        val road = (route["encodedPolyline"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::decodeRoutePolyline)
+        val availability = (root["availability"] as? JsonPrimitive)?.takeIf { it.isString }
+            ?.let { value -> QuoteAvailability.entries.firstOrNull { it.name == value.content } }
+        QuoteView(id, owner, draft.vehicleCategory, distance, duration, gross, net, vat, percent, created, expires, road, availability)
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 }
 
@@ -80,7 +86,7 @@ class QuoteRepository(private val auth: AuthRepository) {
         val path = "/api/v1/quotes" + (existing?.let { "/$it" } ?: "")
         val body = auth.request(if (existing == null) "POST" else "GET", path, if (existing == null) draft.request() else null, epoch)
         // Foreground /me may overlap an already-sent POST. Await its verdict without replaying POST.
-        val verified = auth.state.first { it.epoch != epoch || it.status != SessionStatus.REFRESHING }
+        val verified = auth.state.first { it.epoch != epoch || !it.status.checking }
         if (verified.epoch != epoch || verified.status != SessionStatus.AUTHENTICATED || verified.identity?.accountId != owner) throw AuthException(Failure.STALE)
         return QuoteJson.parse(body, draft, owner).also { if (existing != null && it.quoteId != existing) throw AuthException(Failure.PROTOCOL) }
     }

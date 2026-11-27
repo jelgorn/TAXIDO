@@ -36,18 +36,21 @@ internal fun RouteStatusPanel(message: String, warning: Boolean = false) {
 internal fun RoutePointsEditor(state: RouteState, target: (String) -> Unit, add: () -> Unit,
     remove: (String) -> Unit, move: (String, Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-        state.draft.entries().forEach { entry ->
+        val draft = state.editingDraft
+        draft.entries().forEach { entry ->
             key(entry.id) {
                 RouteSelectionRow(entry.title, entry.point?.label ?: "Vyberte miesto", entry.id == state.target, Role.Button, { target(entry.id) })
-                val index = state.draft.stops.indexOfFirst { it.id == entry.id }
+                val index = draft.stops.indexOfFirst { it.id == entry.id }
                 if (index >= 0 && entry.id == state.target) {
-                    TaxidoButton("Vyššie: zastávka ${index + 1}", { move(entry.id, -1) }, variant = TaxidoButtonVariant.TEXT, enabled = index > 0)
-                    TaxidoButton("Nižšie: zastávka ${index + 1}", { move(entry.id, 1) }, variant = TaxidoButtonVariant.TEXT, enabled = index < state.draft.stops.lastIndex)
+                    val confirmed = state.pendingVia == null
+                    TaxidoButton("Vyššie: zastávka ${index + 1}", { move(entry.id, -1) }, variant = TaxidoButtonVariant.TEXT, enabled = confirmed && index > 0)
+                    TaxidoButton("Nižšie: zastávka ${index + 1}", { move(entry.id, 1) }, variant = TaxidoButtonVariant.TEXT, enabled = confirmed && index < draft.stops.lastIndex)
                     TaxidoButton("Odstrániť: zastávka ${index + 1}", { remove(entry.id) }, variant = TaxidoButtonVariant.TEXT)
                 }
             }
         }
-        TaxidoButton("Pridať zastávku (${state.draft.stops.size}/8)", add, variant = TaxidoButtonVariant.TEXT, enabled = state.draft.stops.size < 8)
+        TaxidoButton("Pridať zastávku (${draft.stops.size}/8)", add, variant = TaxidoButtonVariant.TEXT,
+            enabled = state.pendingVia == null && draft.stops.size < 8)
     }
 }
 
@@ -145,6 +148,13 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
     Text("Kategória: ${state.draft.vehicleCategory.displayName()}")
     if (state.quote == null && state.knownQuoteId != null) TaxidoButton("Obnoviť známu ponuku", { recover(state.knownQuoteId) }, variant = TaxidoButtonVariant.SECONDARY, enabled = !state.busy)
     if (status == QuotePresentation.VALID) state.quote?.let { quote ->
+        if (quote.road == null) Text("Cestná geometria nie je dostupná. Potvrdené zastávky zostávajú v prehľade.")
+        Text(when (quote.availability) {
+            eu.taxido.customer.feature.quote.QuoteAvailability.NO_NEARBY_DRIVER -> "Pri overení sa nenašiel vhodný vodič v okolí."
+            eu.taxido.customer.feature.quote.QuoteAvailability.SERVICE_NOT_READY -> "Dostupnosť tejto kategórie sa teraz nedá overiť."
+            eu.taxido.customer.feature.quote.QuoteAvailability.CANDIDATE_DETECTED -> "Pri overení bol v okolí vhodný vodič. Prijatie jazdy ešte nie je potvrdené."
+            else -> "Aktuálnu dostupnosť vodiča nepoznáme."
+        })
         TaxidoButton("Overiť existujúcu ponuku", { recover(quote.quoteId) }, variant = TaxidoButtonVariant.TEXT, enabled = !state.busy)
     }
     RouteStatusPanel(if (bookingAvailable) "Čas jazdy nie je čas príjazdu vodiča. Jazdu objednáte až samostatným potvrdením."

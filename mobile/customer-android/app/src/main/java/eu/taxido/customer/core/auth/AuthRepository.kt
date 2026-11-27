@@ -11,12 +11,21 @@ import eu.taxido.customer.core.security.Recovery
 import eu.taxido.customer.core.security.SessionStore
 import eu.taxido.customer.core.security.StoredRefresh
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-enum class SessionStatus { BOOTSTRAPPING, ANONYMOUS, ROLE_DENIED, AUTHENTICATED, REFRESHING, SESSION_EXPIRED, LOGGING_OUT, LOGOUT_UNCONFIRMED }
+enum class SessionStatus {
+    BOOTSTRAPPING, ANONYMOUS, ROLE_DENIED, AUTHENTICATED, REVALIDATING, REFRESHING, UNAVAILABLE,
+    SESSION_EXPIRED, ROTATION_UNCERTAIN, LOGGING_OUT, LOGOUT_UNCONFIRMED;
+
+    val checking get() = this == REVALIDATING || this == REFRESHING
+    val keepsOwner get() = checking || this == UNAVAILABLE
+}
 enum class LogoutResult { CONFIRMED, CREDENTIAL_REJECTED, LOCAL_ONLY }
 data class SessionState(
     val status: SessionStatus = SessionStatus.BOOTSTRAPPING,
@@ -26,23 +35,28 @@ data class SessionState(
     val failure: Failure? = null,
     val logoutResult: LogoutResult? = null,
     val revision: Long = 0,
+    val failureCode: String? = null,
 )
 
 /** One instance per Application. Auth mutations share one mutex, including refresh and logout. */
 class AuthRepository(private val api: AuthApi, private val store: SessionStore) {
-    private class Active(val tokens: Tokens, val identity: Identity, val epoch: Long, val revision: Long)
+    private class Active(val tokens: Tokens, val identity: Identity, val epoch: Long)
+    private class Verification(val tokens: Tokens, val epoch: Long, val previous: Active?, val afterRotation: Boolean)
     private val operations = Mutex()
     private val guard = Any()
     private var epoch = 0L
     private var revision = 0L
     private var active: Active? = null
+    private var verification: Verification? = null
     private val mutable = MutableStateFlow(SessionState())
     val state = mutable.asStateFlow()
+    internal var revokePushDevice: (suspend (String?, Long) -> Unit)? = null
 
     private fun checkEpoch(expected: Long) { if (epoch != expected) throw AuthException(Failure.STALE) }
     private fun begin(status: SessionStatus, busy: Boolean = false): Long = synchronized(guard) {
         epoch++
         active = null
+        verification = null
         mutable.value = SessionState(status, epoch = epoch, busy = busy)
         api.cancelBefore(epoch)
         epoch
@@ -55,17 +69,21 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         }
     }
     private fun commit(tokens: Tokens, identity: Identity, expected: Long) = update(expected) {
-        active = Active(tokens, identity, epoch, ++revision)
+        verification = null
+        active = Active(tokens, identity, epoch)
+        revision++
         mutable.value = SessionState(if (Role.CUSTOMER in identity.roles) SessionStatus.AUTHENTICATED else SessionStatus.ROLE_DENIED, identity, epoch, revision = revision)
     }
-    private fun expire(expected: Long, failure: Failure) = synchronized(guard) {
+    private fun expire(expected: Long, failure: Failure, status: SessionStatus = SessionStatus.SESSION_EXPIRED) = synchronized(guard) {
         if (epoch != expected) return@synchronized
         active = null
+        verification = null
         epoch++
         api.cancelBefore(epoch)
-        mutable.value = SessionState(SessionStatus.SESSION_EXPIRED, epoch = epoch, failure = failure)
+        mutable.value = SessionState(status, epoch = epoch, failure = failure)
     }
     private fun Exception.failure() = if (this is AuthException) failure else Failure.STORAGE
+    private fun Failure.transientMe() = this == Failure.NETWORK || this == Failure.UNAVAILABLE || this == Failure.RATE_LIMITED
 
     suspend fun bootstrap() {
         val expected = begin(SessionStatus.BOOTSTRAPPING)
@@ -79,7 +97,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
                     }
                     saved.recovery == Recovery.ROTATING || !saved.expiresAt.isAfter(Instant.now()) -> {
                         update(expected) { store.clear() }
-                        expire(expected, Failure.UNAUTHORIZED)
+                        expire(expected, Failure.UNAUTHORIZED, if (saved.recovery == Recovery.ROTATING)
+                            SessionStatus.ROTATION_UNCERTAIN else SessionStatus.SESSION_EXPIRED)
                     }
                     else -> rotate(saved, expected, null)
                 }
@@ -104,51 +123,53 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
                 synchronized(guard) {
                     if (epoch == expected) {
                         active = null
-                        mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, failure = error.failure())
+                        mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, failure = error.failure(), failureCode = (error as? AuthException)?.code)
                     }
                 }
             }
         }
     }
 
-    private suspend fun rotate(saved: StoredRefresh, expected: Long, old: Active?): Active {
+    private suspend fun rotate(saved: StoredRefresh, expected: Long, old: Active?) {
         update(expected) {
-            active = null
+            verification = null
             mutable.value = SessionState(SessionStatus.REFRESHING, epoch = epoch)
             // This durable record MUST succeed before the one-use token is sent.
             store.save(saved.withRecovery(Recovery.ROTATING))
         }
-        val tokens = api.refresh(saved.token, expected)
-        update(expected) { store.save(StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY)) }
-        val identity = api.me(tokens.access, expected)
-        var nextEpoch = expected
-        update(expected) {
-            if (old != null && old.identity != identity) {
-                epoch++ // Disposes feature state on account, role or email change.
-                nextEpoch = epoch
-                api.cancelBefore(epoch)
+        val tokens = try { api.refresh(saved.token, expected) }
+        catch (error: AuthException) {
+            if (error.failure.transientMe() || error.failure == Failure.PROTOCOL) {
+                expire(expected, error.failure, SessionStatus.ROTATION_UNCERTAIN)
             }
+            throw error
         }
-        commit(tokens, identity, nextEpoch)
-        return snapshot()
+        val check = Verification(tokens, expected, old, afterRotation = true)
+        update(expected) {
+            store.save(StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY))
+            verification = check
+        }
+        verify(check, retryNetwork = false)
     }
 
-    private suspend fun recover(original: Active): Active = operations.withLock {
+    private suspend fun recover(original: Active): Active = withContext(NonCancellable) { operations.withLock {
         try {
             synchronized(guard) {
                 checkEpoch(original.epoch)
-                active?.takeIf { it.revision != original.revision }?.let { return@withLock it }
+                if (verification?.afterRotation == true || active == null) throw AuthException(Failure.STALE)
+                active?.takeIf { it.tokens.access != original.tokens.access }?.let { return@withLock snapshot() }
             }
             val saved = synchronized(guard) { checkEpoch(original.epoch); store.load() }
             if (saved == null || saved.recovery != Recovery.READY || !saved.expiresAt.isAfter(Instant.now())) {
                 throw AuthException(Failure.UNAUTHORIZED)
             }
             rotate(saved, original.epoch, original)
+            snapshot()
         } catch (error: Exception) {
-            expire(original.epoch, error.failure())
+            if (error.failure() != Failure.STALE) expire(original.epoch, error.failure())
             throw error
         }
-    }
+    } }
 
     /** Only safe GET may be replayed, once, after refresh + a stable server identity. */
     suspend fun request(method: String, path: String, body: String? = null, expectedEpoch: Long? = null): String =
@@ -156,11 +177,13 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
 
     suspend fun booking(request: BookingRequest, expectedEpoch: Long): String =
         authorized(request.method, expectedEpoch, replay = request !is BookingRequest.DriverLocation) { access, epoch -> api.booking(request, access, epoch) }
+    suspend fun bookingDriverImage(id: java.util.UUID, expectedEpoch: Long): ByteArray =
+        authorized("GET", expectedEpoch) { access, epoch -> api.bookingDriverImage(id, access, epoch) }
 
     suspend fun payment(request: eu.taxido.customer.core.network.PaymentIntentRequest, expectedEpoch: Long): String =
         authorized(request.method, expectedEpoch) { access, epoch -> api.payment(request, access, epoch) }
 
-    private suspend fun authorized(method: String, expectedEpoch: Long?, replay: Boolean = true, send: suspend (String, Long) -> String): String {
+    private suspend fun <T> authorized(method: String, expectedEpoch: Long?, replay: Boolean = true, send: suspend (String, Long) -> T): T {
         val original = snapshot()
         if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
         try {
@@ -171,7 +194,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             if (error.failure != Failure.UNAUTHORIZED) throw error
             // Tracking is cancelled on REFRESHING. Complete the existing one-use rotation safely,
             // but leave the next location GET to the foreground budget rather than replaying it.
-            val recovered = if (replay) recover(original) else kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { recover(original) }
+            val recovered = recover(original)
             if (!replay) throw AuthException(Failure.STALE)
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error
             try {
@@ -179,7 +202,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
                 synchronized(guard) { checkEpoch(recovered.epoch) }
                 return result
             } catch (second: AuthException) {
-                if (second.failure == Failure.UNAUTHORIZED) expire(recovered.epoch, second.failure)
+                if (second.failure == Failure.UNAUTHORIZED) synchronized(guard) {
+                    if (active === recovered && verification?.afterRotation != true) expire(recovered.epoch, second.failure)
+                }
                 throw second
             }
         }
@@ -187,32 +212,58 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
 
     /** Used on foreground return and explicitly by Home; roles always come from a fresh /me. */
     suspend fun revalidate() {
-        val original = synchronized(guard) { active } ?: return
+        val check = synchronized(guard) {
+            val status = mutable.value.status
+            if (status != SessionStatus.AUTHENTICATED && status != SessionStatus.UNAVAILABLE) return
+            val current = verification ?: active?.let { Verification(it.tokens, it.epoch, it, afterRotation = false) } ?: return
+            verification = current
+            mutable.value = SessionState(SessionStatus.REVALIDATING, epoch = epoch, revision = revision)
+            current
+        }
         try {
-            update(original.epoch) { mutable.value = SessionState(SessionStatus.REFRESHING, epoch = epoch) }
-            val identity = try { api.me(original.tokens.access, original.epoch) }
-            catch (error: AuthException) {
-                if (error.failure != Failure.NETWORK) throw error
-                // A resumed connection can have been closed by Doze. Retry this safe read once;
-                // never rotate/replay credentials or revive an owner changed during the first attempt.
-                if (!synchronized(guard) { epoch == original.epoch && active?.revision == original.revision }) return
-                api.me(original.tokens.access, original.epoch)
+            verify(check, retryNetwork = true)
+        } catch (cancelled: CancellationException) {
+            unavailable(check, Failure.NETWORK)
+            throw cancelled
+        } catch (error: AuthException) {
+            if (error.failure == Failure.UNAUTHORIZED && !check.afterRotation && check.previous != null) {
+                if (synchronized(guard) { verification !== check }) return
+                try { recover(check.previous) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Recovery published the failure. */ }
+            } else synchronized(guard) {
+                if (verification === check) expire(check.epoch, error.failure)
             }
-            update(original.epoch) {
-                if (active?.revision != original.revision) return@update
-                if (original.identity != identity) { epoch++; api.cancelBefore(epoch) }
-                active = Active(original.tokens, identity, epoch, ++revision)
-                mutable.value = SessionState(if (Role.CUSTOMER in identity.roles) SessionStatus.AUTHENTICATED else SessionStatus.ROLE_DENIED, identity, epoch, revision = revision)
+        }
+    }
+
+    private suspend fun verify(check: Verification, retryNetwork: Boolean) {
+        suspend fun read() = api.me(check.tokens.access, check.epoch)
+        try {
+            val identity = try { read() } catch (error: AuthException) {
+                if (!retryNetwork || error.failure != Failure.NETWORK) throw error
+                if (synchronized(guard) { verification !== check }) return
+                read()
+            }
+            update(check.epoch) {
+                if (verification !== check) return@update
+                if (check.previous != null && check.previous.identity != identity) { epoch++; api.cancelBefore(epoch) }
+                commit(check.tokens, identity, epoch)
             }
         } catch (error: AuthException) {
-            if (error.failure == Failure.UNAUTHORIZED) {
-                try { recover(original) } catch (_: Exception) { /* Recovery published the failure. */ }
-            } else expire(original.epoch, error.failure)
+            if (!error.failure.transientMe()) throw error
+            unavailable(check, error.failure)
+        }
+    }
+
+    private fun unavailable(check: Verification, failure: Failure) = synchronized(guard) {
+        if (verification === check) {
+            mutable.value = SessionState(SessionStatus.UNAVAILABLE, epoch = check.epoch, revision = revision, failure = failure)
         }
     }
 
     suspend fun logout() {
-        val expected = begin(SessionStatus.LOGGING_OUT)
+        val (access, expected) = synchronized(guard) { active?.tokens?.access to begin(SessionStatus.LOGGING_OUT) }
         operations.withLock {
             try {
                 val saved = synchronized(guard) { checkEpoch(expected); store.load() }
@@ -229,6 +280,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
                         throw error
                     }
                 }
+                revokePushDevice?.invoke(access, expected)
                 api.logout(saved.token, expected)
                 finishLogout(expected, LogoutResult.CONFIRMED)
             } catch (error: Exception) {
