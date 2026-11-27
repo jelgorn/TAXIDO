@@ -25,7 +25,6 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
     var registration by remember { mutableStateOf(initialRegistration) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var visible by remember { mutableStateOf(false) }
     var validation by remember { mutableStateOf("") }
     val submit = {
         validation = if(email.trim().let { it.length !in 3..254 || !Regex("[!-~]+@[!-~]+\\.[!-~]+").matches(it) } || password.isBlank() || password.length>128) "Zadajte platný e-mail a heslo." else ""
@@ -53,7 +52,7 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
                 DriverTextField("E-mail",email,{email=it;validation=""},placeholder = "vas@email.sk",enabled = !state.busy,keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next, keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }), error = fieldError)
                 Spacer(Modifier.height(20.dp))
-                DriverTextField("Heslo",password,{password=it;validation=""},placeholder = "Zadajte heslo",password = true,visible = visible,onVisible = {visible=!visible},enabled = !state.busy,keyboardType = KeyboardType.Password,
+                DriverTextField("Heslo",password,{password=it;validation=""},placeholder = "Zadajte heslo",password = true,enabled = !state.busy,keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done, keyboardActions = KeyboardActions(onDone = { submit() }), error = fieldError, focusRequester = passwordFocus)
                 if(validation.isNotEmpty()) { Spacer(Modifier.height(20.dp)); DriverText(validation,14,color = Color(0xFFF2B7B1),modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 state.logoutResult?.let { result ->

@@ -18,7 +18,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 
 @Composable
-fun DriverDialog(title: String, message: String, button: String, confirm: () -> Unit, back: () -> Unit, busy: String = "", details: (@Composable () -> Unit)? = null) {
+fun DriverDialog(title: String, message: String, button: String, confirm: () -> Unit, back: () -> Unit,
+    busy: String = "", confirmEnabled: Boolean = true, details: (@Composable () -> Unit)? = null) {
     BackHandler { if(busy.isEmpty()) back() }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(DriverStyle.raised)
@@ -27,7 +28,7 @@ fun DriverDialog(title: String, message: String, button: String, confirm: () -> 
             DriverHeading(title,24); Spacer(Modifier.height(12.dp)); DriverText(message, 15, color = DriverStyle.muted,height = 1.5f)
             if(details!=null) { Spacer(Modifier.height(16.dp)); details() }
             Spacer(Modifier.height(24.dp))
-            DriverButton(busy.ifEmpty { button }, confirm, loading = busy.isNotEmpty()); DriverTextButton("Späť", back, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy.isEmpty())
+            DriverButton(busy.ifEmpty { button }, confirm, enabled = confirmEnabled, loading = busy.isNotEmpty()); DriverTextButton("Späť", back, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy.isEmpty())
         }
     }
 }

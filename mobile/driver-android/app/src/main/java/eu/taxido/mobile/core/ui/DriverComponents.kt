@@ -115,11 +115,11 @@ fun DriverTextButton(label: String, onClick: () -> Unit, modifier: Modifier = Mo
 
 @Composable
 fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier,
-    placeholder: String = "", password: Boolean = false, visible: Boolean = false,
-    onVisible: (() -> Unit)? = null, enabled: Boolean = true, profile: Boolean = false,
+    placeholder: String = "", password: Boolean = false, enabled: Boolean = true, profile: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Done,
     keyboardActions: KeyboardActions = KeyboardActions.Default, error: String? = null,
     focusRequester: FocusRequester? = null) {
+    var visible by remember { mutableStateOf(false) }
     val requester = focusRequester ?: remember { FocusRequester() }
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -148,7 +148,7 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
         Spacer(Modifier.height(8.dp))
         val shape = RoundedCornerShape(10.dp)
         Row(Modifier.fillMaxWidth().heightIn(min = if (profile) 52.dp else 56.dp)
-            .background(DriverStyle.surface, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (onVisible == null && !date) 14.dp else 4.dp),
+            .background(DriverStyle.surface, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (!password && !date) 14.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(value, onValue, Modifier.weight(1f).focusRequester(requester).padding(vertical = 14.dp).semantics { contentDescription = label; error?.let { error(it) }; if(password) contentType = ContentType.Password else if(keyboardType == KeyboardType.Email) contentType = ContentType.EmailAddress },
                 enabled = enabled, readOnly = date, singleLine = true, textStyle = DriverStyle.style(14, color = if (enabled) DriverStyle.text else DriverStyle.muted),
@@ -159,7 +159,7 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
                 visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
                 decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(if(date) "dd. mm. rrrr" else placeholder, 14, color = if(date) DriverStyle.text else Color(0xFF989BA6)); inner() } })
             if (date) DriverIconButton("date", "Vybrať dátum", { pickDate() }, Modifier.width(36.dp), enabled = enabled, size = 16)
-            if (onVisible != null) DriverIconButton("eye", if (visible) "Skryť heslo" else "Zobraziť heslo", onVisible, enabled = enabled, size = 24)
+            if (password) PasswordVisibilityToggle(visible, enabled) { visible = !visible }
         }
     }
 }

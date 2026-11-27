@@ -1,9 +1,11 @@
 package eu.taxido.mobile.feature.driver
 
+import eu.taxido.mobile.feature.ride.AbortReason
+import java.util.UUID
 
-
-enum class DriverPage { OFFLINE, ONLINE, OFFER, PICKUP, ARRIVED, ACTIVE, COMPLETED, PROFILE, VEHICLE, EARNINGS, HISTORY, CANCELLED, SESSION }
-data class DriverVehicleUi(val name: String = "—", val plate: String = "—", val category: String = "Economy", val approved: Boolean = false)
+enum class DriverPage { OFFLINE, ONLINE, OFFER, PICKUP, ARRIVED, ACTIVE, COMPLETED, PROFILE, VEHICLE, EARNINGS, HISTORY, CANCELLED, SESSION, ABORTED }
+data class DriverVehicleUi(val name: String = "—", val plate: String = "—", val category: String = "Economy",
+    val approved: Boolean = false, val passengerCapacity: Int? = null)
 data class DriverUiState(val page: DriverPage, val name: String = "—", val email: String = "", val approval: String = "Čaká na schválenie",
     val vehicle: DriverVehicleUi = DriverVehicleUi(), val alternatives: List<DriverVehicleUi> = emptyList(), val pickup: String = "—", val destination: String = "—",
     val customer: String? = null, val category: String = "Economy", val pickupMetric: String? = null, val tripMetric: String? = null,
@@ -12,10 +14,12 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val feedback: String = "", val inlineError: String = "", val snackbar: String = "", val completedAt: String = "—",
     val confirmation: String? = null, val vehicleLocked: Boolean = true, val feedbackMessage: String? = null,
     val viaStops: List<String> = emptyList(), val locationWarning: String = "", val locationRecovery: Boolean = false,
-    val routePreview: Boolean = false)
+    val routePreview: Boolean = false, val profilePhoto: android.graphics.Bitmap? = null,
+    val driverRating: String? = null, val tripEstimate: String? = null,
+    val canAbort: Boolean = false, val abortBookingId: UUID? = null)
 data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -> Unit = {}, val logout: () -> Unit = {},
     val presence: () -> Unit = {}, val accept: () -> Unit = {}, val decline: () -> Unit = {}, val arrive: () -> Unit = {},
     val start: () -> Unit = {}, val complete: () -> Unit = {}, val confirm: () -> Unit = {}, val cancel: () -> Unit = {},
     val call: () -> Unit = {}, val gps: () -> Unit = {}, val navigation: () -> Unit = {}, val recenter: (() -> Unit)? = null,
     val retry: () -> Unit = {}, val settings: (() -> Unit)? = null,
-    val offers: (() -> Unit)? = null)
+    val offers: (() -> Unit)? = null, val abort: () -> Unit = {}, val confirmAbort: (AbortReason) -> Unit = {})

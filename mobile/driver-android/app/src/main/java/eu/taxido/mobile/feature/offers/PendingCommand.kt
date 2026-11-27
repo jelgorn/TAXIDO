@@ -5,22 +5,26 @@ import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.security.AtomicBlob
 import eu.taxido.mobile.core.security.SecretKeyProvider
 import eu.taxido.mobile.feature.driver.DriverJson
+import eu.taxido.mobile.feature.ride.AbortReason
 import java.time.Instant
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.json.*
 
-enum class DriverOperation { PRESENCE, ACCEPT, DECLINE, ARRIVE, START, COMPLETE;
-    val isLifecycle: Boolean get() = this == ARRIVE || this == START || this == COMPLETE
+enum class DriverOperation { PRESENCE, ACCEPT, DECLINE, ARRIVE, START, COMPLETE, ABORT;
+    val isLifecycle: Boolean get() = this == ARRIVE || this == START || this == COMPLETE || this == ABORT
 }
 data class PendingCommand(val accountId: UUID, val driverId: UUID, val operation: DriverOperation, val createdAt: Instant,
-    val offerId: UUID? = null, val bookingId: UUID? = null, val vehicleId: UUID? = null, val online: Boolean? = null) {
+    val offerId: UUID? = null, val bookingId: UUID? = null, val vehicleId: UUID? = null, val online: Boolean? = null,
+    val abortReason: AbortReason? = null) {
     init {
+        require((operation == DriverOperation.ABORT) == (abortReason != null))
         require(when (operation) {
             DriverOperation.PRESENCE -> online != null && offerId == null && bookingId == null && vehicleId == null
             DriverOperation.ACCEPT, DriverOperation.DECLINE -> online == null && offerId != null && bookingId != null && vehicleId != null
-            DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE -> online == null && offerId == null && bookingId != null && vehicleId != null
+            DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE, DriverOperation.ABORT ->
+                online == null && offerId == null && bookingId != null && vehicleId != null
         })
     }
 }
@@ -44,10 +48,13 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 val v = Json.parseToJsonElement(plain.toString(Charsets.UTF_8)).jsonObject
                 fun text(k: String) = (v.getValue(k) as JsonPrimitive).also { require(it.isString) }.content
                 fun id(k: String) = if (v.getValue(k) == JsonNull) null else DriverJson.uuid(text(k))
-                require(v.keys == setOf("accountId", "driverId", "operation", "createdAt", "offerId", "bookingId", "vehicleId", "online"))
+                val operation = DriverOperation.valueOf(text("operation"))
+                val required = setOf("accountId", "driverId", "operation", "createdAt", "offerId", "bookingId", "vehicleId", "online")
+                require(v.keys == if (operation == DriverOperation.ABORT) required + "abortReason" else required)
                 val online = v.getValue("online").let { if (it == JsonNull) null else (it as JsonPrimitive).also { p -> require(!p.isString) }.boolean }
-                PendingCommand(DriverJson.uuid(text("accountId")), DriverJson.uuid(text("driverId")), DriverOperation.valueOf(text("operation")),
-                    DriverJson.instant(text("createdAt")), id("offerId"), id("bookingId"), id("vehicleId"), online)
+                val reason = if (operation == DriverOperation.ABORT) AbortReason.valueOf(text("abortReason")) else null
+                PendingCommand(DriverJson.uuid(text("accountId")), DriverJson.uuid(text("driverId")), operation,
+                    DriverJson.instant(text("createdAt")), id("offerId"), id("bookingId"), id("vehicleId"), online, reason)
             } finally { plain.fill(0) }
         }
     } catch (_: Exception) { throw AuthException(Failure.STORAGE) } // Do not silently lose an uncertain command.
@@ -60,6 +67,7 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 put("bookingId", value.bookingId?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
                 put("vehicleId", value.vehicleId?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
                 put("online", value.online?.let { JsonPrimitive(it) } ?: JsonNull)
+                value.abortReason?.let { put("abortReason", it.name) }
             }.toString().toByteArray()
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")

@@ -21,13 +21,14 @@ fun DriverDrawer(ui: DriverUiState, close: () -> Unit, a: DriverActions) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .53f)).clickable(onClick = close))
         Column(Modifier.fillMaxHeight().width(minOf(320.dp,maxWidth - 48.dp)).background(DriverStyle.surface)
-            .clickable(enabled = false, onClick = {}).padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 16.dp)
+            .clickable(enabled = false, onClick = {}).verticalScroll(rememberScrollState())
+            .heightIn(min = maxHeight).padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 16.dp)
             .semantics { paneTitle = "Navigácia vodiča" }) {
             Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 28.dp)) { DriverText("TAXIDO", 25, true, height = 1.1f); DriverText(".", 25, true, Color(0xFFC2A8CA), height = 1.1f) }
             Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DriverAvatar(ui.name, 40); Column { DriverText(ui.name, 17, true); Spacer(Modifier.height(2.dp)); DriverText("Vodič TAXIDO", 13, color = DriverStyle.muted) }
             }
-            for ((page, icon, label) in listOf(Triple(DriverPage.OFFLINE,"home","Domov"), Triple(DriverPage.EARNINGS,"earnings","Zárobky"),Triple(DriverPage.VEHICLE,"car","Moje vozidlo"),Triple(DriverPage.PROFILE,"user","Môj profil"))) {
+            for ((page, icon, label) in listOf(Triple(DriverPage.OFFLINE,"home","Domov"), Triple(DriverPage.HISTORY,"pin","História jázd"), Triple(DriverPage.EARNINGS,"earnings","Zárobky"),Triple(DriverPage.VEHICLE,"car","Moje vozidlo"),Triple(DriverPage.PROFILE,"user","Môj profil"))) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp))
                     .background(if (page == DriverPage.OFFLINE) Color(0xFF34303C) else Color.Transparent)
                     .clickable(role = Role.Button) { close(); a.navigate(page) }.padding(16.dp,12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

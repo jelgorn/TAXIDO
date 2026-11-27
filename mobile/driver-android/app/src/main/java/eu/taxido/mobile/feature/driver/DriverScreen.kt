@@ -3,6 +3,8 @@ package eu.taxido.mobile.feature.driver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,11 +24,14 @@ import eu.taxido.mobile.feature.account.DriverAccountScreen
 import eu.taxido.mobile.feature.vehicle.VehicleSummaryRow
 import eu.taxido.mobile.feature.earnings.EarningsScreen
 import eu.taxido.mobile.feature.earnings.EarningsState
+import eu.taxido.mobile.feature.ride.AbortReason
 
 @Composable
 fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
     map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m.background(DriverStyle.background)) },
-    earnings: @Composable (() -> Unit) -> Unit = { back -> EarningsScreen(EarningsState.Initial, back, {}, {}) }) {
+    earnings: @Composable (() -> Unit) -> Unit = { back -> EarningsScreen(EarningsState.Initial, back, {}, {}) },
+    history: @Composable (() -> Unit) -> Unit = { DriverAccountScreen(ui, actions) },
+    completionEarning: @Composable () -> Unit = {}) {
     var drawer by remember { mutableStateOf(false) }
     var expanded by remember(ui.page) { mutableStateOf(false) }
     var localDialog by remember(ui.page) { mutableStateOf("") }
@@ -36,8 +41,8 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
     val account = ui.page in setOf(DriverPage.PROFILE, DriverPage.VEHICLE, DriverPage.EARNINGS, DriverPage.HISTORY)
     val home = ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE)
     LaunchedEffect(ui.page) { drawer = false }
-    BackHandler(drawer || localDialog.isNotEmpty() || expanded || account || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED)) {
-        when { drawer -> drawer = false; localDialog.isNotEmpty() -> localDialog = ""; expanded -> expanded = false; account || ui.page==DriverPage.COMPLETED -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice="Jazda pokračuje"; else -> Unit }
+    BackHandler(drawer || localDialog.isNotEmpty() || expanded || account || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED,DriverPage.ABORTED)) {
+        when { drawer -> drawer = false; localDialog.isNotEmpty() -> localDialog = ""; expanded -> expanded = false; account || ui.page in setOf(DriverPage.COMPLETED,DriverPage.ABORTED) -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice="Jazda pokračuje"; else -> Unit }
     }
     BoxWithConstraints(modifier.fillMaxSize().background(DriverStyle.background).semantics { testTagsAsResourceId = true }.testTag("driver-screen")) {
         val landscape = maxWidth > maxHeight
@@ -45,6 +50,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         if (!account && ui.page != DriverPage.SESSION) map(Modifier.fillMaxSize(), if(landscape) 0 else measuredSheet, if(landscape) with(LocalDensity.current) { 316.dp.roundToPx() } else 0)
         if (ui.page == DriverPage.OFFER) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 2f/15f)))
         if (ui.page == DriverPage.EARNINGS) earnings(actions.back)
+        else if (ui.page == DriverPage.HISTORY) history(actions.back)
         else if (account) DriverAccountScreen(ui, actions)
         else if (ui.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
             DriverBrand(28)
@@ -78,12 +84,28 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
                     actions.recenter?.let { DriverIconButton("target", "Vycentrovať mapu na vozidlo", it, filled = true) }
                 }
-                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { localDialog = "call" },landscape,short)
+                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { localDialog = "call" },landscape,short,completionEarning)
             }
         }
         if (drawer && home) DriverDrawer(ui, { drawer = false }, actions)
         val dialog = ui.confirmation ?: localDialog.takeIf { it.isNotEmpty() }
-        if (dialog != null) DriverDialog(if (dialog == "call") "Zavolať zákazníkovi" else dialog,
+        if (ui.abortBookingId != null) key(ui.abortBookingId) {
+            var selected by remember { mutableStateOf<AbortReason?>(null) }
+            DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Server ukončí jazdu a uvoľní rezervované vozidlo.",
+                "Potvrdiť zrušenie", { selected?.let(actions.confirmAbort) }, actions.cancel, ui.busy,
+                confirmEnabled = selected != null) {
+                Column(Modifier.selectableGroup()) {
+                    AbortReason.entries.forEach { reason ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .selectable(selected == reason, enabled = ui.busy.isEmpty(), role = Role.RadioButton) { selected = reason },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected == reason, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
+                            DriverText(reason.label, 16)
+                        }
+                    }
+                }
+            }
+        } else if (dialog != null) DriverDialog(if (dialog == "call") "Zavolať zákazníkovi" else dialog,
             if (dialog == "Dokončiť jazdu?") "Potvrďte, že zákazník vystúpil na cieľovom mieste."
             else if (dialog == "call") "Kontakt je dostupný až po pridelení jazdy." else "Potvrďte vykonanie úkonu.",
             if (dialog == "call") "Rozumiem" else if (dialog == "Dokončiť jazdu?") "Potvrdiť dokončenie" else "Potvrdiť",
@@ -94,7 +116,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
 
 @Composable
 private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boolean, expand: () -> Unit, call: () -> Unit,
-    landscape: Boolean, short: Boolean) {
+    landscape: Boolean, short: Boolean, completionEarning: @Composable () -> Unit) {
     val horizontal = if(landscape) 16.dp else 20.dp
     val shape = RoundedCornerShape(topStart = if(landscape) 16.dp else 20.dp, topEnd = if(landscape) 0.dp else 20.dp)
     val offer = ui.page == DriverPage.OFFER
@@ -126,8 +148,14 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         Spacer(Modifier.height(12.dp)); DriverHeading("Jazda dokončená", heavy = true); Spacer(Modifier.height(6.dp)); DriverText("Jazda bola úspešne ukončená.", 15)
                         Spacer(Modifier.height(16.dp)); RouteStopRow("Vyzdvihnutie", ui.pickup,compact=true); Spacer(Modifier.height(12.dp)); RouteStopRow("Cieľ", ui.destination, true,compact=true)
                         Spacer(Modifier.height(16.dp)); HorizontalDivider(color=DriverStyle.border); Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { DriverText(ui.category, 14, color = DriverStyle.muted); DriverText("Dokončené o ${ui.completedAt}", 14, color = DriverStyle.muted) }
+                        Spacer(Modifier.height(12.dp)); completionEarning()
                     }
                     DriverPage.CANCELLED -> { Spacer(Modifier.height(8.dp)); DriverHeading("Jazda bola zrušená",heavy=true); Spacer(Modifier.height(8.dp)); DriverText("Zákazník zrušil objednávku.", 15,height=1.5f); Spacer(Modifier.height(12.dp)) }
+                    DriverPage.ABORTED -> {
+                        DriverHeading("Zrušenie potvrdené", heavy = true)
+                        Spacer(Modifier.height(8.dp))
+                        DriverText("Server potvrdil ukončenie jazdy a uvoľnil vozidlo.", 15, height = 1.5f)
+                    }
                     else -> {
                         Row(Modifier.fillMaxWidth().heightIn(min=28.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             DriverHeading(when (ui.page) { DriverPage.PICKUP -> "Na ceste k zákazníkovi"; DriverPage.ARRIVED -> "Ste na mieste"; else -> "Prebieha jazda" }, 21, Modifier.weight(1f), heavy = true)
@@ -146,6 +174,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         }
                         if (expanded) {
                             Spacer(Modifier.height(16.dp))
+                            ui.tripEstimate?.let { DriverText("Odhad jazdy · $it", 14, color = DriverStyle.muted) }
                             RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) ui.pickup else ui.destination, ui.page != DriverPage.ACTIVE,compact=true)
                             ui.viaStops.forEachIndexed { index, stop ->
                                 Spacer(Modifier.height(12.dp)); RouteStopRow("Medzizastávka ${index+1}",stop,compact=true)
@@ -157,6 +186,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             DriverText("Kategória: ${ui.category}",14)
                         }
                         if (ui.page == DriverPage.ARRIVED) { Spacer(Modifier.height(8.dp)); DriverText("Začnite jazdu po nastúpení zákazníka.", 13, color = DriverStyle.muted) }
+                        if (ui.canAbort) DriverTextButton("Zrušiť jazdu", a.abort, Modifier.fillMaxWidth())
                     }
                 }
             }

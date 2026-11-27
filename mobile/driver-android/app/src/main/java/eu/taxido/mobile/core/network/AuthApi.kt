@@ -9,7 +9,8 @@ enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, 
 data class OfferQuery(val page: Int, val size: Int = 20) {
     init { require(page in 0..10000 && size in 1..100) }
     fun validate(method: String, path: String) {
-        require(method == "GET" && (path == "/api/v1/drivers/me/offers" || path == "/api/v1/drivers/me/earnings"))
+        require(method == "GET" && path in setOf("/api/v1/drivers/me/offers", "/api/v1/drivers/me/earnings",
+            "/api/v1/drivers/me/bookings/history", "/api/v1/drivers/me/earnings/sandbox"))
     }
 }
 
@@ -21,5 +22,6 @@ interface AuthApi {
     suspend fun me(access: String, epoch: Long): Identity
     suspend fun logout(refresh: String, epoch: Long)
     suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery? = null): String
+    suspend fun profileImage(access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }

@@ -54,12 +54,27 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             .filter { (it.request().tag(Long::class.javaObjectType) ?: Long.MIN_VALUE) < epoch }.forEach { it.cancel() }
     }
 
-    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?, query: OfferQuery? = null): String {
+    override suspend fun profileImage(access: String, epoch: Long): ByteArray =
+        exchange("GET", "/api/v1/drivers/me/profile-image", null, access, epoch, accept = "image/png") {
+            if (!it.isSuccessful) read(it, 200)
+            val type = it.body.contentType()
+            val source = it.body.source()
+            val limit = 2L * 1024 * 1024
+            if (it.code != 200 || type?.type != "image" || type.subtype != "png" ||
+                it.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
+            source.readByteArray().also { bytes -> if (bytes.isEmpty()) throw AuthException(Failure.PROTOCOL) }
+        }
+
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?, query: OfferQuery? = null): String =
+        exchange(method, path, body, access, epoch, query) { read(it, expected) }
+
+    private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
+        query: OfferQuery? = null, accept: String = "application/json", decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
         }.build()
         val request = Request.Builder().url(url)
-            .tag(Long::class.javaObjectType, epoch).header("Accept", "application/json")
+            .tag(Long::class.javaObjectType, epoch).header("Accept", accept)
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
         val requestBody = if (method == "GET") null else {
@@ -75,7 +90,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         request.method(method, requestBody)
         // A cancelled Call can leave its callback pending on DNS. Bound the coroutine independently.
         // withTimeoutOrNull consumes only this deadline; parent cancellation still propagates.
-        return withTimeoutOrNull(requestTimeoutMillis) { suspendCancellableCoroutine<String> { continuation ->
+        return withTimeoutOrNull(requestTimeoutMillis) { suspendCancellableCoroutine<T> { continuation ->
             val call = client.newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -85,7 +100,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 override fun onResponse(call: Call, response: Response) {
                     if (!continuation.isActive) { response.close(); return }
                     try {
-                        val result = response.use { read(it, expected) }
+                        val result = response.use(decode)
                         continuation.resume(result)
                     } catch (error: Exception) {
                         continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))

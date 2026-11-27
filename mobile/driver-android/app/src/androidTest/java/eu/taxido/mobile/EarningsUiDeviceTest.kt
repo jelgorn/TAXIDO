@@ -71,6 +71,28 @@ class EarningsUiDeviceTest {
         compose.onNodeWithText("Karta").assertDoesNotExist()
     }
 
+    @Test fun sandboxShowsDailyNetAndRefundBreakdownWithLegacySwitch() {
+        val booking = UUID.randomUUID()
+        val day = EarningsSummary("EUR", 1, zero, zero, zero, zero, zero)
+        val totals = day.copy(sandbox = SandboxEarningsScope(java.time.LocalDate.of(2026, 11, 26), day, 0))
+        val record = DriverEarning(booking, booking, Instant.parse("2026-11-26T12:00:00Z"),
+            EarningsPaymentMethod.CARD, "EUR", BigDecimal("2.46"), BigDecimal("0.25"), BigDecimal("2.21"),
+            EarningsStatus.REFUNDED, SandboxEarningTerms(1, BigDecimal("0.10"), "REFUNDED", BigDecimal("-2.21"), zero))
+        val switched = mutableStateOf(false)
+        compose.setContent { TaxidoTheme {
+            EarningsScreen(EarningsState.Ready(totals, EarningsPage(listOf(record), 0, 20, false)),
+                {}, {}, {}, sandboxSelected = true) { switched.value = true }
+        } }
+        reveal("Historická DEMO evidencia").performClick()
+        compose.runOnIdle { org.junit.Assert.assertTrue(switched.value) }
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("earnings-today"))
+        compose.onNodeWithTag("earnings-today").assertTextEquals(formatEarnings(zero))
+        reveal("Rozpis jazdy").performClick()
+        reveal("Korekcia").assertIsDisplayed()
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("sandbox-entry-status"))
+        compose.onNodeWithTag("sandbox-entry-status").assertTextEquals("Platba vrátená")
+    }
+
     private fun reveal(label: String): SemanticsNodeInteraction {
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasText(label))
         return compose.onNodeWithText(label)

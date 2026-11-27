@@ -1,10 +1,14 @@
 package eu.taxido.mobile
 
 import eu.taxido.mobile.core.location.*
+import eu.taxido.mobile.core.navigation.DriverNavigationOwner
+import eu.taxido.mobile.core.navigation.NavigationStatus
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.recovery.*
+import eu.taxido.mobile.feature.ride.AbortReason
+import eu.taxido.mobile.navigation.FakeDriverNavigationEngine
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.*
@@ -16,6 +20,38 @@ class DriverViewModelTest {
     private val f = DriverFixtures
     private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
         object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock())
+    @Test fun confirmedAbortStopsGuidanceAndClearsTheActiveDetail() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val (repo, api) = f.repository()
+        val engine = FakeDriverNavigationEngine()
+        val owner = DriverNavigationOwner(engine, backgroundScope, { true }, { testScheduler.currentTime })
+        val m = DriverViewModel(repo, DriverCommands(DriverFixtures.Store(), Dispatchers.Main),
+            object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() },
+            DriverLocationTest.Clock(), navigation = owner)
+        try {
+            api.hasActive = true
+            api.activeBody = RideFixtures.ride()
+            api.contactBody = RideFixtures.contact()
+            m.section(DriverSection.ACTIVE)
+            m.foreground(true, true, false)
+            runCurrent()
+            m.navigate()
+            runCurrent()
+            assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
+            m.prepareRide(DriverOperation.ABORT)
+            assertNotNull(m.state.value.rideDecision)
+            assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
+            api.lifecycleBody = """{"bookingId":"${f.booking}","driverId":"${f.driver}","vehicleId":"${f.vehicle}","status":"ABORTED","reason":"VEHICLE_BREAKDOWN","abortedAt":"${f.time}"}"""
+            api.onMutation = { api.hasActive = false }
+            m.confirmRide(AbortReason.VEHICLE_BREAKDOWN)
+            runCurrent()
+            assertEquals(f.booking, m.state.value.aborted?.bookingId)
+            assertNull(m.state.value.ride)
+            assertNull(m.state.value.contact)
+            assertNull(owner.state.value.plan)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+    }
     @Test fun offerSelectionMovesFromHomeAndReusesTheSameVerifiedDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val (repo, api) = f.repository()

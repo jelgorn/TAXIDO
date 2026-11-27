@@ -166,11 +166,16 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     } }
 
     /** Only safe GET may be replayed, once, after refresh + a stable server identity. */
-    suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null, expectedEpoch: Long? = null): String {
+    suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null, expectedEpoch: Long? = null): String =
+        authorized(method, expectedEpoch) { access, epoch -> api.request(method, path, body, access, epoch, query) }
+
+    suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, api::profileImage)
+
+    private suspend fun <T> authorized(method: String, expectedEpoch: Long?, send: suspend (String, Long) -> T): T {
         val original = snapshot()
         if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
         try {
-            val result = http { api.request(method, path, body, original.tokens.access, original.epoch, query) }
+            val result = http { send(original.tokens.access, original.epoch) }
             synchronized(guard) { checkEpoch(original.epoch) }
             return result
         } catch (error: AuthException) {
@@ -179,7 +184,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             currentCoroutineContext().ensureActive()
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error
             try {
-                val result = http { api.request(method, path, body, recovered.tokens.access, recovered.epoch, query) }
+                val result = http { send(recovered.tokens.access, recovered.epoch) }
                 synchronized(guard) { checkEpoch(recovered.epoch) }
                 return result
             } catch (second: AuthException) {

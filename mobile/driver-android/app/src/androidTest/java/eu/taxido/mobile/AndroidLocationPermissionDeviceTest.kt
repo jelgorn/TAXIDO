@@ -15,11 +15,14 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Rule
 
-/** Run first after pm clear in Run-DriverDeviceGate; real grants, real provider callbacks, no fake production mode. */
+/** The host prepares denied grants before this instrumentation process and restores them after it exits. */
 class AndroidLocationPermissionDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun deniedApproximateDisabledAndPrecisePlatformSample() = runBlocking {
         val i = InstrumentationRegistry.getInstrumentation(); val context = i.targetContext
+        val manager = context.getSystemService(LocationManager::class.java)
+        val previouslyEnabled = if (Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled
+            else manager.allProviders.any(manager::isProviderEnabled)
         fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         assertFalse(granted(Manifest.permission.ACCESS_FINE_LOCATION)); assertFalse(granted(Manifest.permission.ACCESS_COARSE_LOCATION))
         val denied = withTimeout(5000) { AndroidLocationSource(context).events().first() }
@@ -36,11 +39,12 @@ class AndroidLocationPermissionDeviceTest {
             services(false)
             val disabled = withTimeout(5000) { AndroidLocationSource(context).events().first() }
             assertEquals(LocationStatus.DISABLED, (disabled as LocationEvent.Status).value)
-        } finally { services(true) }
-        i.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
-        assertTrue(granted(Manifest.permission.ACCESS_FINE_LOCATION))
-        val sample = withTimeout(15000) { AndroidLocationSource(context).events().filterIsInstance<LocationEvent.Sample>().first().value }
-        assertTrue(sample.accuracyMeters > 0); assertTrue(sample.elapsedRealtimeNanos > 0)
+            services(true)
+            i.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+            assertTrue(granted(Manifest.permission.ACCESS_FINE_LOCATION))
+            val sample = withTimeout(15000) { AndroidLocationSource(context).events().filterIsInstance<LocationEvent.Sample>().first().value }
+            assertTrue(sample.accuracyMeters > 0); assertTrue(sample.elapsedRealtimeNanos > 0)
+        } finally { services(previouslyEnabled) }
         // The synthetic emulator measurement is never emitted into assertion messages or screenshots.
     }
 }

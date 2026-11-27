@@ -104,14 +104,14 @@ abstract class ActiveRideDeviceSupport {
         val active = runBlocking { JSONObject(auth.request("GET", "/api/v1/drivers/me/active-booking")) }
         assertEquals(id, active.getString("bookingId")); assertEquals(status, active.getString("status"))
     }
-    protected fun consent() {
+    protected fun consent(shareWithCustomer: Boolean = false) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
         automation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         val shift = (context.applicationContext as TaxidoApplication).currentShift
-        if (shift?.state?.value?.active != true) activateTestShift(compose) {
+        if (shift?.state?.value?.active != true) activateTestShift(compose, shareWithCustomer) {
             click(when {
                 compose.onAllNodesWithText("Prejsť online").fetchSemanticsNodes().isNotEmpty() -> "Prejsť online"
                 compose.onAllNodesWithText("Obnoviť polohu").fetchSemanticsNodes().isNotEmpty() -> "Obnoviť polohu"

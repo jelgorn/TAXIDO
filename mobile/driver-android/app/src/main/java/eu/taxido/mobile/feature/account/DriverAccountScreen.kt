@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -26,7 +27,19 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
         when(ui.page) {
             DriverPage.PROFILE -> {
                 Row(Modifier.fillMaxWidth().padding(bottom = 28.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    DriverAvatar(ui.name); Column { DriverHeading(ui.name,22); Spacer(Modifier.height(6.dp)); Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) { DriverIcon(if(ui.approval=="Schválený vodič") "check" else "info",16,Color(0xFFA8D2BA)); DriverText(ui.approval,13,color = Color(0xFFA8D2BA)) } }
+                    if (ui.profilePhoto == null) DriverAvatar(ui.name)
+                    else Image(ui.profilePhoto.asImageBitmap(), "Profilová fotografia vodiča",
+                        Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    Column(Modifier.weight(1f)) {
+                        DriverHeading(if (ui.name == "—") "Meno nie je dostupné" else ui.name,22)
+                        ui.driverRating?.let { DriverText(it, 13, color = DriverStyle.muted) }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DriverIcon(if(ui.approval=="Schválený vodič") "check" else "info",16,Color(0xFFA8D2BA))
+                            DriverText(ui.approval,13,color = Color(0xFFA8D2BA))
+                        }
+                    }
                 }
                 Column(Modifier.padding(top = 12.dp,bottom = 24.dp)) { DriverText("E-mail",13,color = DriverStyle.muted); Spacer(Modifier.height(4.dp)); DriverText(ui.email,16); Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Color(0xFF30313A)) }
                 DriverText("Osobné údaje a doklady spravuje správca.",14,color = DriverStyle.muted)

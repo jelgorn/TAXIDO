@@ -63,6 +63,48 @@ class ActiveRideCommandsTest {
             assertEquals(1, api.calls.count { it.method == "POST" })
         }
     }
+    @Test fun abortPersistsReasonBeforePostAndOnlyCorrelatedReceiptClearsAfterRestart() = runTest {
+        val (repo, api) = repository()
+        val intent = f.intent(DriverOperation.ABORT)
+        val store = DriverFixtures.Store()
+        api.onMutation = { assertEquals(intent, store.value) }
+        api.mutateFailure = Failure.NETWORK
+        api.onRequest = {
+            if (it.method == "GET" && (it.path.endsWith("/abort") || "/bookings/history/" in it.path)) throw AuthException(Failure.NOT_FOUND)
+        }
+        assertEquals(intent, DriverCommands(store).execute(repo, intent).pending)
+        val post = api.calls.single { it.method == "POST" }
+        assertTrue(post.body!!.contains("\"reason\":\"VEHICLE_BREAKDOWN\""))
+        api.activeBody = r.ride("ASSIGNED", r.nextBooking)
+        val restarted = DriverCommands(store)
+        assertEquals(intent, restarted.restore(repo).pending)
+        api.onRequest = null
+        val receipt = """{"bookingId":"${f.booking}","driverId":"${f.driver}","vehicleId":"${f.vehicle}","status":"ABORTED","reason":"VEHICLE_BREAKDOWN","abortedAt":"${f.time}"}"""
+        api.lifecycleBody = receipt.replace(f.booking.toString(), r.nextBooking.toString())
+        assertEquals(intent, restarted.restore(repo).pending)
+        api.lifecycleBody = receipt
+        assertEquals(f.booking, restarted.restore(repo).aborted?.bookingId)
+        assertNull(store.value)
+        assertEquals(1, api.calls.count { it.method == "POST" })
+    }
+    @Test fun losingAbortRecoversOnlyFromTheOriginalStartedRide() = runTest {
+        val (repo, api) = repository("IN_PROGRESS")
+        val intent = f.intent(DriverOperation.ABORT)
+        val store = DriverFixtures.Store().apply { value = intent }
+        api.onRequest = {
+            if (it.path.endsWith("/abort") || "/bookings/history/" in it.path) throw AuthException(Failure.NOT_FOUND)
+        }
+        val commands = DriverCommands(store)
+        api.activeBody = r.ride("IN_PROGRESS", r.nextBooking)
+        assertEquals(intent, commands.restore(repo).pending)
+        api.activeBody = r.ride("IN_PROGRESS")
+        val result = commands.restore(repo)
+        assertEquals(RideStatus.IN_PROGRESS, result.ride?.status)
+        assertEquals(Failure.CONFLICT, result.failure)
+        assertNull(result.aborted)
+        assertNull(store.value)
+        assertTrue(api.calls.all { it.method == "GET" })
+    }
     @Test fun processDeathReadRestoreThenOriginalCompleteAReplayPreservesB() = runTest {
         val (repo, api) = repository(); api.activeBody = r.ride(booking = r.nextBooking)
         val store = DriverFixtures.Store().apply { value = r.intent() }; val restarted = DriverCommands(store)

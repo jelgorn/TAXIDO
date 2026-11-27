@@ -15,6 +15,9 @@ import org.junit.Test
 internal object EarningsFixture {
     const val summary = """{"currency":"EUR","totalCompletedRides":1,"grossRideValue":10.00,"totalPlatformCommission":1.00,"totalDriverEarnings":9.00,"pendingDemoConfirmation":9.00,"confirmedDemoEarnings":0.00}"""
     const val item = """{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","paymentMethod":"CASH","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}"""
+    const val sandboxItem = """{"bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-26T12:00:00Z","grossAmount":2.46,"platformCommission":0.25,"driverEarning":2.21,"adjustment":-2.21,"netDriverEarning":0.00,"currency":"EUR","paymentMethod":"CARD","environment":"SANDBOX","policyVersion":1,"commissionRate":0.10000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"REFUNDED","status":"REFUNDED"}"""
+    const val sandboxTotals = """{"totalCompletedRides":1,"grossRideValue":0.00,"totalPlatformCommission":0.00,"totalDriverEarnings":0.00,"pendingEarnings":0.00,"confirmedEarnings":0.00,"reconciliationRequired":0,"refundedRides":1}"""
+    const val sandboxSummary = """{"currency":"EUR","timeZone":"Europe/Bratislava","date":"2026-11-26","allTime":$sandboxTotals,"day":$sandboxTotals}"""
     fun body(item: String = this.item, page: Int = 0, more: Boolean = false, size: Int = 20) =
         """{"items":[$item],"page":$page,"size":$size,"hasMore":$more}"""
 }
@@ -37,6 +40,17 @@ class EarningsTest {
         assertEquals(0, EarningsJson.page(fixture.body(""), 0, 20).items.size)
         assertEquals(0L, EarningsJson.summary(fixture.summary.replace("Rides\":1", "Rides\":0")
             .replace(Regex("10\\.00|9\\.00|1\\.00"), "0.00")).totalCompletedRides)
+    }
+
+    @Test fun sandboxRefundKeepsOriginalAndRejectsWrongBookingOrCorrection() {
+        val booking = java.util.UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val result = EarningsJson.sandboxDetail(fixture.sandboxItem, booking)
+        assertEquals(EarningsStatus.REFUNDED, result.status)
+        assertEquals(BigDecimal("2.21"), result.driverEarning)
+        assertEquals(BigDecimal("0.00"), result.sandbox?.netDriverEarning)
+        assertEquals(BigDecimal("0.00"), EarningsJson.sandboxSummary(fixture.sandboxSummary).sandbox?.day?.totalDriverEarnings)
+        protocol { EarningsJson.sandboxDetail(fixture.sandboxItem, java.util.UUID.randomUUID()) }
+        protocol { EarningsJson.sandboxDetail(fixture.sandboxItem.replace("-2.21", "-0.25"), booking) }
     }
 
     @Test fun rejectsMalformedCurrencyAmountsMetadataIdentityAndPrivateFields() {
