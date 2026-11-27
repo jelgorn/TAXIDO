@@ -1,6 +1,76 @@
 # D2 — staging architektúra a deployment runbook
 
-> Canonical Next.js deployment: see [WEB-NEXT-01C](../development/web-next-https-deployment-gate.md), `ops/staging/nginx-next.conf.example` and `ops/staging/taxido-next.service.example`. Vite/static-web assumptions below are historical. Backend preflight and staging approval gates still apply; no deployment is authorized here.
+## Aktuálny Android baseline V45
+
+DEMO-02-PREP overil migrácie V1–V42. Aktuálny staging baseline je V45. Presné lokálne overenie
+PostgreSQL 17/PostGIS, TLS `verify-full`, baleného JAR-u, grantov a neaktívneho ingressu
+eviduje STATUS. Cieľ hosta, certifikát a spoločný HTTPS origin oboch APK vyžadujú samostatný
+dôkaz pri schválenom nasadení. [Rozsah a identity](../STATUS.md#demo-rc-01).
+
+| Vrstva | Aktuálny stav a cieľ |
+| --- | --- |
+| Android | Dve samostatné debug APK a session úložiská. V controlled APK boli rozdielne loopback porty; pri schválenom nasadení nastaviť rovnakú HTTPS hodnotu `taxido.debug.baseUrl` v oboch buildoch. Preflight kontroluje zhodu a izoláciu release. |
+| Mobilný HTTPS | [Neaktívny nginx template](../../ops/staging/nginx-android.conf.example). Samostatný host → nginx na 443 → Spring na loopback 8081. Nasadiť iba s potvrdeným DNS/CA a privátnym kľúčom, po nahradení všetkých výskytov placeholder hosta aj ciest k certifikátu. |
+| Customer web | Next.js na vlastnom HTTPS origine, loopback 3001 a jeho existujúce presné rewrites/cookie/CSRF. Historický `sandbox.taxido.eu` je oddelená web/reset a GoPay Sandbox hranica. Overenie tejto hranice zostáva vo vlastnom runbooku. [Next HTTPS](../development/web-next-https-deployment-gate.md). |
+| GoPay return/notification | Osobitný uzavretý Sandbox ingress s presným return odkazom a existujúcim notification kontraktom. Otvoriť až po samostatnom povolení. Mobilný host obsluhuje owner intent/reconcile a receipt `GET /api/v1/bookings/{id}/payment`. [GoPay](../operations/gopay-sandbox.md). |
+| DB a interné operácie | Nová oddelená DB s PostGIS, auditovaným bootstrapom a samostatnými `taxido_migration` a `taxido_app`. ADMIN onboarding, 8081/5432, health/readiness, debugging a Mailpit ostávajú privátne. Historické DB/volumes treba zachovať na pôvodnej revízii. |
+
+Mobilný ingress povoľuje presné metódy a raw cesty pre bearer auth vrátane refresh/logout,
+Customer profil a quote, owner booking/payment, Driver profil, vozidlo, presence/GPS upload,
+ponuky a výslovný lifecycle jazdy. Iné cesty vrátia 404, browser Origin 403 a cookie/CSRF hlavičky
+sa nepreposielajú. Customer aj Driver device registrácia majú presné `PUT` a `DELETE` cesty.
+Driver GPS upload a Customer owner tracking majú presné cesty. Živé doručenie a fyzické meranie
+podliehajú samostatným bránam. Spring na loopbacku dôveruje len hlavičkám prepisovaným týmto priamo
+pripojeným nginx. Pri ďalšom proxy/LB treba vopred overiť trust model. Access log vynecháva
+URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempotency a serverové prechody.
+
+### Príprava a overenie runtime
+
+1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre V1–V45.
+   Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
+   `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
+2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
+   [systemd šablónu](../../ops/staging/taxido-staging.service.example) a [env príklad](../../ops/staging/backend.env.example).
+   Reprodukcia na vývojovom stroji je `pwsh -File ops/staging/Run-LocalDbGate.ps1 -OpenSsl <openssl> -Jar <JAR> -OutputDirectory <nový-privátny-adresár>`.
+   Vyžaduje lokálny pripnutý PostGIS image a Maven cache. Runner vlastní iba svoju jednorazovú DB
+   a dočasné súbory. Preflight s oboma Android properties
+   skontroluje offline zhodu originov, balenú schému a provider OFF. Prepínač `--check-db`
+   je až druhý, explicitne autorizovaný read-only krok voči cieľovej DB.
+3. Štart baseline so zakázanými providermi a workermi. Interný health musí byť UP bez detailov
+   a runtime SQL musí potvrdiť identitu, TLS a granty. Overiť korektné zastavenie služby.
+   Pri nesúlade ponechať ingress uzavretý a zachovať databázu. Pre rollback vopred overiť
+   kompatibilitu artefaktu so skutočnou schémou. Vypnutie nového platobného admission a dobeh
+   rozpracovaných operácií sa riadia osobitným platobným runbookom.
+4. Po schválení hosta vykonať `nginx -t`. Overiť DNS/SAN, chain, platnosť a Android system trust
+   zo skutočného Customer aj Driver artefaktu vrátane odmietnutia neplatnej identity certifikátu.
+   Obe APK musia prejsť prihlásením, refresh, owner GET a logout nad rovnakou DB.
+   Overiť, že ADMIN, management, cookie-web a GoPay callback na mobilnom hoste zostávajú uzavreté.
+   Uložiť iba výsledné statusy a identity artefaktov. [Poradie live brán](d2-live-validation.md).
+
+### Syntetický onboarding po schválení stagingu
+
+1. DBA dodá auditovaného syntetického ADMIN cez schválený provisioning postup. Lokálny
+   `bootstrap_initial_admin` je viazaný na `_local`. Operátor potrebuje autentifikovaný
+   privátny prístup a izolované staging identity.
+2. Pre dva rôzne schválené testovacie účty použiť `POST /api/v1/auth/register`, privátne
+   doručenie kódu a `POST /api/v1/auth/verify-email`. Overiť login a `GET /api/v1/auth/me`.
+   Customer dokončí vlastný profil cez `POST /api/v1/customers/me` a overí ho cez GET.
+3. ADMIN použije `POST /api/v1/admin/drivers` s verifikovaným account ID a schváleným
+   testovacím menom, potom `POST /api/v1/admin/drivers/{id}/approve`. Cez
+   `POST /api/v1/admin/vehicles` vytvorí syntetické vozidlo, potvrdí `POST .../{id}/approve`
+   a `POST .../{id}/activity` s `active=true`. Priradenie urobí cez
+   `POST /api/v1/admin/drivers/{id}/vehicle-assignments`.
+4. Driver sa znovu autentifikuje a overí rolu DRIVER cez `GET /api/v1/auth/me`, stav cez
+   `GET /api/v1/drivers/me` a aktívne vozidlo cez `GET /api/v1/drivers/me/active-vehicle`.
+   Použije `PATCH /api/v1/drivers/me/presence` pre online/offline a existujúci
+   `PUT /api/v1/drivers/me/location` na čerstvú polohu v rámci povolenej pilotnej trasy.
+   Overí serverovú eligibility a ukončí test offline. Heslá, OTP, GPS a identifikátory ostávajú privátne.
+
+## Historický D2A / V26 checkpoint
+
+Nasledujúce odseky zachovávajú pôvodný V26 návrh, pôvodný Driver-only ingress a merania z októbra.
+Pre aktuálny Android deployment platí baseline V45 vyššie.
 
 Audit 28. 10. 2026; základ `dev`/`origin/dev` `0133c3b9f3bb9c84273c1fb446f454effc8dafdf`.
 **D2A** pripravuje reprodukovateľný staging bez platených volaní. **D2B / D2-LIVE je BLOCKED**,

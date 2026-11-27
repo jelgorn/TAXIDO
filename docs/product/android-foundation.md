@@ -29,6 +29,12 @@ I22 pridá active booking, exact stops, oprávnený customer kontakt, ARRIVE/STA
 reconciliation. Dispatch UI, GPS, polling ponúk, active ride, push, background location a foreground
 service sa v I20 neimplementujú. Backend zostáva jedinou business autoritou.
 
+DEMO-08-I rozširuje neskorší MD01 adaptér o tiché korekcie Driver ponuky a uvoľnenej rezervácie.
+Príjem používa rovnaký Firebase service, binding a notifikačný kanál. Tap ide cez čerstvú
+revalidáciu a owner GET ponuky v `DriverViewModel`. Tiché aktualizácie používajú owner čítanie
+aktuálne zobrazenej ponuky alebo histórie dotknutej jazdy. Vlastníci GPS, foreground služby, navigácie
+a Driver príkazov zostávajú v existujúcich životných cykloch. [Aktuálny push kontrakt](mobile-push-delivery.md).
+
 ## Uzamknutý toolchain
 
 | Súčasť | Verzia / rozhodnutie |

@@ -1,8 +1,55 @@
 # I22 — Android driver: aktívna jazda a bezpečná obnova
 
 Implementované na `dev` 27. 10. 2026 nad I20/I21 a AD03. [Výsledky a reprodukcia](android-driver-active-ride-evidence/README.md).
-Backend zostáva jedinou autoritou stavov, časov, kontaktu a rezervovanej kapacity. Nepribudol endpoint,
-migrácia, background worker ani ďalší Android modul.
+Backend je jedinou autoritou stavov, časov, kontaktu a rezervovanej kapacity. DEMO-06 rozširuje
+údaje v existujúcom kontrakte aktívnej jazdy.
+
+## Predštartové storno DEMO-07
+
+Vodič môže zrušiť vlastnú ASSIGNED alebo ARRIVED jazdu. Vyberie jeden dôvod
+`DRIVER_UNAVAILABLE`, `VEHICLE_BREAKDOWN` alebo `SAFETY_INCIDENT` a potvrdí akciu.
+
+| Metóda | Cesta | Payload |
+|---|---|---|
+| POST | `/api/v1/drivers/me/bookings/{bookingId}/abort` | Povinné `driverId`, `vehicleId` a `reason` z pôvodnej aktívnej jazdy |
+| GET | `/api/v1/drivers/me/bookings/{bookingId}/abort` | Server číta pôvodný Driver receipt pre uvedené booking UUID |
+
+Obe odpovede 200 majú `bookingId`, `driverId`, `vehicleId`, `status=ABORTED`, `reason` a
+`abortedAt` z atómového zápisu. Vyžadujú živé Driver oprávnenie, vlastníctvo, ACCEPTED a
+ASSIGN dôkazy a zhodný release. 404 pri chýbajúcom receipte ponechá neistý intent.
+Pôvodný POST sa dá výslovne zopakovať, pričom zmena dôvodu alebo vozidla vyvolá konflikt.
+
+Jediný `DriverCommands` uloží ABORT pred odoslaním. V1 envelope pre ABORT pridáva povinný
+`abortReason`. Ostatné V1 záznamy si zachovajú osem kľúčov a čítajú sa bez prepisu.
+Pri strate odpovede alebo reštarte sa vykoná owner GET. Potvrdenie viaže pôvodné UUID
+a platný dôvod zo servera. Pri súbehu platí dôvod víťazného abortu. Overený IN_PROGRESS
+alebo COMPLETED pôvodnej jazdy uzavrie zámer ako konflikt. Nová aktívna jazda ani chýbajúci
+active read nepotvrdzujú výsledok pôvodného abortu.
+Potvrdený receipt odpojí starý detail, navigáciu a ride upload. Dispatch GPS obnovuje
+existujúca služba podľa serverovej presence, oprávnenia a súhlasu.
+
+[Stavový kontrakt V44](../migration/booking-state-machine.md#storno-a-ukončenie-podľa-dec-04) ·
+[Overenie](../STATUS.md#demo-07)
+
+## Projekcie DEMO-06
+
+Pred ACCEPT ostáva `OfferView.routePreview` v presnosti 0,01°. Existujúca privacy politika
+ponuky vylučuje presné adresy, cenu zákazníka a odmenu. Pickup distance/ETA zostávajú
+vo vyhodnotení AD03 s časom platnosti. Súčasný uložený OfferView ich neobsahuje.
+
+Po ACCEPT vlastná aktívna rezervácia sprístupní `DriverBookingView.stops` s voliteľným
+`formattedAddress` a `name` v pôvodnom poradí. Klient uprednostní adresu, potom názov a
+nakoniec potvrdené súradnice. Rovnaký údaj použije pre aktuálny navigačný waypoint.
+Štítky Places sú opisné. Navigácia používa potvrdené súradnice.
+
+Aditívne `DriverBookingView.trip` číta `distanceMeters` a `durationSeconds` z uloženého quote
+snapshotu. Staré snapshoty môžu mať metriky null. Vzdialenosť a čas celej jazdy sa prezentujú
+ako odhad z pôvodnej cenovej ponuky. Cena zákazníka v EUR s DPH je dostupná vo vlastnej
+terminálnej histórii. Oprávnenie a čerstvosť aktívneho serverového detailu riadi pôvodný Driver
+session/booking guard. Odhad nepoužíva žiadny ďalší provider request. Evidovaný earning vzniká
+pod pôvodnou 10 % Sandbox policy po COMPLETED.
+
+[Vlastný Driver profil a fotografia](android-driver-operations.md#vlastný-profil-demo-06).
 
 ## Architektúra
 
@@ -40,15 +87,15 @@ automatického unsafe replay; 403/404/409 a chybný 200 nepredstavujú úspešn�
 `Retry-After: 0` nespúšťa druhý POST. Suspendovaný vodič môže mať active 200, contact 404 a command 409.
 Cudzí DRIVER, ADMIN-only a CUSTOMER-only nemajú oprávnenie ovládať túto vlastnú DRIVER rezerváciu.
 
-`DriverBookingView`: bookingId, status, arrivedAt, startedAt, driverId, vehicleId, stops.
+`DriverBookingView`: bookingId, status, arrivedAt, startedAt, driverId, vehicleId, stops, voliteľné trip.
 UUID a ISO timestampy sa striktne parsujú. ASSIGNED má oba časy null; ARRIVED iba arrivedAt;
 IN_PROGRESS oba s `startedAt ≥ arrivedAt`. Command response musí mať očakávaný stav a všetky tri pôvodné identity.
 
 Stops: 2–10 objektov s číselnou celočíselnou position 0…n−1, prvý PICKUP, posledný DROPOFF,
 vnútri 0–8 VIA. Latitude/longitude musia byť JSON čísla, finite, v −90…90 / −180…180.
 Duplicitná/chýbajúca pozícia, nesprávny kind, numeric string či nesprávny typ sú protocol failure.
-Sú to presné body zo servera, oddelené od offer `APPROXIMATE_0_01_DEGREE`; UI ich neoznačuje
-za adresy ani turn-by-turn navigáciu. Bez Maps SDK, geocodingu a klientského výpočtu ceny.
+Presné body zo servera patria do autorizovaného detailu. UI zobrazuje `formattedAddress`,
+`name` alebo súradnice, podľa dostupnosti údajov. Navigačný adaptér dostáva súradnice bodu.
 
 `CompletionView`: bookingId, status=COMPLETED, arrivedAt, startedAt, completedAt, driverId,
 vehicleId, completed=true. Boolean musí byť JSON boolean a platí `arrivedAt ≤ startedAt ≤ completedAt`.
@@ -62,11 +109,12 @@ stateDiagram-v2
     IN_PROGRESS --> IN_PROGRESS: START replay
     IN_PROGRESS --> COMPLETED: potvrdený COMPLETE / release
     COMPLETED --> COMPLETED: pôvodný oprávnený COMPLETE replay
-    ASSIGNED --> ABORTED: externý ADMIN abort
-    ARRIVED --> ABORTED: externý ADMIN abort
-    IN_PROGRESS --> ABORTED: externý ADMIN abort
+    ASSIGNED --> ABORTED: potvrdený Driver abort
+    ARRIVED --> ABORTED: potvrdený Driver abort
+    ABORTED --> ABORTED: pôvodný oprávnený ABORT replay
 ```
 
+Historický ADMIN diagram je v [etape 3D.4](../migration/ride-recovery-implementation.md).
 Každý prechod má samostatné explicitné potvrdenie bookingId. COMPLETE vysvetľuje uzatvorenie
 jazdy a uvoľnenie kapacity. Pred otvorením a potvrdením sa znovu overí profil, pôvodná jazda,
 fáza a serverové časy. OFFLINE samo jazdu nekončí. Conflict po externom abort nespôsobí lokálny prechod.
@@ -130,6 +178,10 @@ nikdy nie sú dôkazom úspechu COMPLETE. To je overené na skutočnej transakci
 PAUSE/STOP ruší polling a in-flight GET, odpája kontakt aj GPS podľa I21. RESUME spustí jediný
 read cyklus. Po process death nie je uložený GPS súhlas; nutný je nový vedomý súhlas. Žiadna
 offline mutation queue, background location, foreground service ani push delivery nie sú súčasťou I22.
+
+Po potvrdenom ukončení jazdy vie Driver otvoriť vlastný read-only detail z histórie.
+DEMO-04-H číta pôvodnú RELEASED rezerváciu a serverový platobný stav vo vlastnom
+lifecycle. [História v Driver architektúre](../../mobile/driver-android/README.md#história-jázd).
 
 ## Overenie a produkčné limity
 

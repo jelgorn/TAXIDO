@@ -1,5 +1,9 @@
 # MD01 — prevádzka, opt-in a rollback
 
+Rozšírenie DEMO-08-I používa V45 a oddelené staging Firebase projekty pre obe APK.
+Aktuálne požiadavky a dôkazy vlastní [DEMO-08-V checklist](mobile-push-delivery.md#demo-08-v--predpoklady-a-dôkazy).
+Nasledujúce historické MD01 kroky Driver zariadenia majú svoj pôvodný rozsah.
+
 Predpoklady: existujúci AD03/I20–I22 a migrácie V1–V26, oddelený migration/runtime principal,
 staging Firebase projekt a schválená Driver Android app. MD01 nepovoľuje produkčný pilot ani platené
 Google Routes/FCM volania automaticky. Výsledky [evidencie](mobile-push-evidence/README.md) odlišujú
@@ -12,6 +16,10 @@ lokálny provider contract a skutočný Firebase delivery.
 | `taxido.notifications.push.enabled` / `TAXIDO_PUSH_ENABLED` | false; povoľuje send worker |
 | `registration-enabled` / `TAXIDO_PUSH_REGISTRATION_ENABLED` | false; povoľuje PUT |
 | `project-id` / `TAXIDO_PUSH_PROJECT_ID` | prázdne; validovaný Firebase project ID |
+| `driver-updates-enabled` / `TAXIDO_PUSH_DRIVER_UPDATES_ENABLED` | false · Driver tiché korekcie |
+| `customer-registration-enabled` / `TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED` | false · Customer PUT |
+| `customer-project-id` / `TAXIDO_PUSH_CUSTOMER_PROJECT_ID` | prázdne · schválený projekt odlišný od Driver projektu |
+| `customer-application-id` / `TAXIDO_PUSH_CUSTOMER_APPLICATION_ID` | eu.taxido.customer.debug |
 | `encryption-key` / `TAXIDO_PUSH_ENCRYPTION_KEY` | prázdne; štandardné base64 32 náhodných bajtov |
 | `application-id` / `TAXIDO_PUSH_APPLICATION_ID` | eu.taxido.mobile.debug |
 | `environment` / `TAXIDO_PUSH_ENVIRONMENT` | test; test/staging/production |
@@ -40,7 +48,7 @@ Zálohy DB a starých kľúčov podliehajú prevádzkovej retention/secrets poli
 ## Android build konfigurácia
 
 Toolchain sa nemení: Gradle 9.6.1 wrapper s SHA-256, AGP 9.4.1, Kotlin 2.4.21, API 37, minSdk 26.
-Messaging 26.0.1 a transitívne knižnice sú v committed Gradle lockfile. Jeden app modul zostáva Driver APK.
+Messaging 26.0.1 a transitívne knižnice sú vo verzovaných Gradle lockfile oboch APK.
 Firebase sa inicializuje programaticky, bez povinného google-services Gradle pluginu a bez falošného JSON assetu.
 
 Do **ignorovaného** `mobile/driver-android/local.properties` dodá schválený build proces Firebase Android client

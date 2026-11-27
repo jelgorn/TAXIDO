@@ -162,6 +162,33 @@ Reprodukcia používa existujúci [Linux Maven runner](google-routes-pricing.md)
 po cielených testoch `sh mvnw -B -ntp verify` bez skip flags vrátane JAR repackage.
 Žiadna migrácia, nový grant ani zmena V1–V23. Historické dôkazy sa neprepisujú.
 
+<a id="driver-ride-history"></a>
+## DEMO-04-H Driver história jázd
+
+| Read | Kontrakt |
+|---|---|
+| `GET /api/v1/drivers/me/bookings/history?page=0&size=10` | `{items,page,size,hasMore}`. Veľkosť 1–10, stránka 0–10000, poradie `released_at DESC, booking_id DESC`. Každá položka obsahuje identifikátor, stav, časy, kategóriu, `grossTotal`, menu, metódu a štítky pickup/dropoff. Prázdna história vracia `items:[]`. |
+| `GET /api/v1/drivers/me/bookings/history/{bookingId}` | `{ride,vehicle,payment}`. `ride` pridáva zoradené VIA zastávky, ak boli uložené. `vehicle` je V41 snapshot popisu a EČV alebo `null`. `payment` je `{status,mode,environment,reconciliation}`, s `UNRECORDED` pri chýbajúcom potvrdení a voliteľným `UNKNOWN` alebo `REVIEW` pri otvorenej CAPTURE/VOID/REFUND operácii. |
+
+Obe čítania používajú existujúcu autorizáciu DRIVER, schválený profil odvodený zo session
+a `Cache-Control: no-store`. Neplatná stránka vracia 400, chýbajúca autentifikácia 401,
+iná rola alebo neschválený profil 403. Cudzí alebo neexistujúci booking vracia rovnakú 404
+`BOOKING_NOT_FOUND`. ONLINE a aktuálne pridelené vozidlo sa na čítanie nevyžadujú.
+
+`BookingFulfillmentReads` používa read-only repeatable-read transakciu. Dispatch vyžaduje
+vlastnú RELEASED rezerváciu s dôvodom RIDE_COMPLETED alebo RIDE_ABORTED a zhodný ACCEPTED
+receipt. Bookings potvrdzuje rovnaký driver/reservation/time cez ASSIGN receipt a terminálny
+stav COMPLETED alebo ABORTED. `endedAt` je čas uvoľnenia rezervácie. Údaje kategórie, ceny
+a metódy sú zo zmrazených údajov bookingu. Zmena vozidla alebo administratívne preradenie
+pred jazdou preto spätne nezmení atribúciu. Neprijaté ponuky, CANCELLED a EXPIRED rezervácie
+sú mimo histórie. Dostupná jazda zostáva čitateľná počas potvrdenia platby.
+
+Platby dodáva vlastná application hranica Payments z uloženého receiptu a interného stavu
+reconciliation. Páruje sa až po overení vlastníctva. AUTHORIZED, CAPTURED, VOIDED a historické
+DEMO majú vlastné významy. Odpoveď neobsahuje kontakty, identity zákazníka, GPS, súradnice,
+identifikátory providera ani platobné odkazy. Earn-01 číta historický ledger vlastným API.
+Implementácia a overenie nasadenia majú samostatné brány. [Evidencia](../STATUS.md#demo-04-h).
+
 ## Otvorené obmedzenia
 
 I16/I17/I18 frontend zostáva mimo scope. Klient má načítať detaily až po potvrdenom accept/aktívnom stave,

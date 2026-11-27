@@ -1,5 +1,30 @@
 # I25-C — Customer Android ↔ Driver Android
 
+## Current controlled CARD runner
+
+The DEMO-13-I two-APK runner uses CARD on a fresh Spring/PostGIS fixture with Flyway V1–V42.
+Customer confirms the server quote and sends the real intent POST from the app. A private test
+control updates only the test provider. Its notification and authenticated status then pass through
+the existing worker before a Booking can exist. No hosted URL is opened in this cross-app run.
+Custom Tabs return and unavailable-browser behavior are covered separately with intercepted intents.
+
+The Driver app accepts an automatic offer and performs ARRIVE, START and COMPLETE. The existing
+CAPTURE and provider status path produce the controlled receipt. Customer reads it in the ride
+detail and, after process death, starts a separate checkout for the cancel/accept race. The test
+class path supplies the provider and authentication for controls. SQL checks the workflow outcomes.
+
+Start `AndroidCrossAppFixture` with the two existing fixture opt-ins and a private work directory
+set via `-Dtaxido.test.cross-app.directory`. Use distinct disposable API 37 emulators. The runner
+requires `--disposable-emulators` because it resets test app data. Pass the work directory and APK
+roots when using external build directories. It compares installed APK SHA-256 and restores the
+emulator settings. Use an external output directory to preserve the original I25 evidence.
+
+DEMO-02-PREP separately verified a packaged V42 JAR on disposable PostGIS and a local
+mobile nginx allowlist. Both signed staging APKs on one approved HTTPS origin remain a live gate.
+[DEMO-13-I results and identities](../STATUS.md#demo-13-i), [DEMO-02-PREP](../STATUS.md#demo-02-prep).
+
+## Historical CASH checkpoint
+
 Samostatný test `AndroidCrossAppFixture` rozširuje existujúci I22/D1 harness. Spúšťa disposable PostgreSQL17.11,
 Mailpit1.32.0 a Spring s Flyway V1–V26, runtime taxido_app a skutočnými AD03 scheduler/worker vláknami.
 Syntetické identity, customer profil, schválený vodič, vozidlo, fleet a tarifa vznikajú cez existujúce HTTP kontrakty.

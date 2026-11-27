@@ -6,12 +6,12 @@
 | status | CURRENT |
 | owner | Backend/payments maintainer; Web and Customer Android maintainers |
 | scope | New card-only bookings, durable GoPay operations, historical payment reads |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: P3/P4 a Full-App sú commitnuté; staršie scenáre si zachovávajú vlastnú revíziu. |
+| checked_at | 2026-11-26 |
+| checked_ref | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + WIP. [DEMO-13-I](../STATUS.md#demo-13-i), [DEMO-02-PREP](../STATUS.md#demo-02-prep). |
+| checked_scope | V42 controlled native checkout/recovery, general staging admission OFF and Next.js controlled payment regressions. Historical provider and Full-App runs keep their own revisions. |
 | sources | [ADR-004](adr-004-card-only-gopay.md), [payments module](../../backend/src/main/java/eu/taxido/backend/payments), [V36–V40](../../backend/src/main/resources/db/migration), [verification](../STATUS.md#gopay04a), [Sandbox runbook](../operations/gopay-sandbox.md) |
 
-## Committed delivery and verification boundary
+## Historical CLEANUP-15 delivery and verification boundary
 
 P3 Customer CARD/recovery, P4 Driver and the V41 Full-App test repair are locally committed.
 [STATUS](../STATUS.md#cleanup-15) owns their prior tested identities and distinct results; CLEANUP-15 adds no application run.
@@ -107,6 +107,26 @@ No production readiness, physical-device or visual approval follows from local c
 
 ## Durable ownership and persistence
 
+### DEMO-13-I — admission for native checkout
+
+The general Sandbox transport and worker settings do not grant new Customer checkout. Configure a private
+approval file through `TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` for that purpose. It is exclusive with A/B
+journals and the existing specific approved quote option. The authenticated account, current approval
+window and count determine the CARD capability. On a new CREATE the server locks the account and quote,
+checks the exact EUR charge against the configured cap and rejects any unresolved checkout without a
+Booking for that account. The same key and intent/quote pair replay their persisted result. Operation and
+quote uniqueness still apply. The durable CREATE records the approval reference and file hash.
+
+The owner intent response adds `providerState` and `checkoutResolved`. Terminal intent status alone
+cannot establish that the hold was released. An expired authorization remains unresolved until verified
+VOID, and UNKNOWN without a provider ID remains blocked. A confirmed Booking is followed by an owner
+Booking GET. The Android detail uses the existing `BookingView.payment` projection and validates the
+booking, method, amount and currency before rendering a payment state.
+
+Removing the private file or reaching its closing time closes new admission. Keep binding, status,
+notification and compensation available for existing consent. See the [runbook](../operations/gopay-sandbox.md#demo-13-i-native-admission)
+and [verification](../STATUS.md#demo-13-i).
+
 `PaymentIntent` remains the booking consent owner. V36–V39 add provider snapshots, leased
 operations, verified observations, callback coalescing, reconciliation request identities and
 append-only revision audit. New intents use mode GOPAY and generated integer EUR cents.
@@ -167,7 +187,8 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
 | Late AUTHORIZED or eligibility invalidation | EXPIRED + durable VOID; no Booking from expired quote |
 | Persisted COMPLETED | Atomically enqueue full immutable-fare CAPTURE |
 | Verified PAID after eligible capture | CAPTURED receipt with settledAt; no driver earning or payout |
-| CANCELLED / EXPIRED / ABORTED before capture | Atomically enqueue VOID; CANCELED observation establishes VOIDED |
+| CANCELLED / EXPIRED / ABORTED with eligible authorization | Atomically enqueue one logical VOID. A verified CANCELED observation establishes VOIDED. |
+| Terminal booking with a pending CAPTURE or observed PAID | Existing captured receipt stays authoritative. Otherwise payment remains in REVIEW. The enqueue and worker guards prevent a competing VOID. |
 | Approved ADMIN full refund of captured completed fare | Durable REFUND; only verified REFUNDED establishes full refund |
 | ACCEPTED / FINISHED operation reply | Never settlement proof; status inquiry still required |
 | Financial timeout or unresolved reply | UNKNOWN operation and safe status reconciliation; never repeat the POST blindly |

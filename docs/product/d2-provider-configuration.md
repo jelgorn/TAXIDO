@@ -4,6 +4,41 @@ Audit zdrojov a oficiálnych požiadaviek 28. 10. 2026. [Deployment](d2-staging-
 [smoke a blockery](d2-live-validation.md), [cost controls](d2-cost-controls.md).
 `ops/staging` je externý deployment vstup; nemení packaged defaults. Žiadne live credentials dodané ani použité.
 
+## DEMO-02-PREP — checklist pre vlastníka
+
+Overenie 26. 11. 2026 pre V42, debug APK a neaktívny config. Kľúče, účty a schválenia patria
+do privátneho registra. Nákladový dopad opisuje jednotky, z ktorých treba schváliť strop.
+[Identity a výsledky](../STATUS.md#demo-02-prep).
+
+| Služba | Konfiguračný názov | Účel | Existuje | Chýba | Restrictions | Potrebné schválenie | Nákladový dopad |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Google Cloud | Projekt/owner v privátnom registri | Oddelené API/IAM | Klientské a serverové adaptéry | Potvrdený projekt a vlastník | Bez zdieľania s produkciou. API, kľúče aj billing pod oddeleným ownership | Projekt, owner, API a egress | Schváliť billing, rozpočet a alerty pred použitím |
+| Customer Maps SDK | `taxido.debug.google.enabled`, `taxido.debug.google.key` | Natívna mapa a potvrdenie bodu | Adaptér, release OFF, controlled debug OFF | API entitlement a samostatný Customer key | Android package + podpis; len potrebné Maps/Places API | Debug cert, povolené API, trasa a počet načítaní | Načítania mapy podľa schváleného limitu |
+| Customer Places | Rovnaký Customer Google config | Autocomplete, details, výber bodu | Adaptér, fallback pri OFF/chybách | Skutočný PLACES výber a detail | Customer Android key, žiadne serverové kľúče; schválené sessions/details | Počet sessions a details, pilotná lokalita | Autocomplete sessions a details |
+| Server Routes | `TAXIDO_ROUTING_PROVIDER`, `TAXIDO_GOOGLE_ROUTES_API_KEY`, `TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE` | Autoritatívna cestná vzdialenosť, trvanie, quote | HTTP fixture PASS, staging DISABLED; samostatný OSRM route adaptér zostáva | Schválený Google projekt/kľúč/coverage a skutočná trasa | Statická egress IP, iba Routes API, read-only coverage, bez fallbacku pri chybe | Coverage, verzia tarify, server owner, request strop | Compute Routes requesty |
+| Server Matrix | `TAXIDO_DISPATCH_AUTOMATIC_APIKEY`, `TAXIDO_DISPATCH_AUTOMATIC_ENABLED/WORKERENABLED` | Dispatch ETA a poradie kandidátov | Fixture PASS, workers OFF; existuje samostatný OSRM Table adaptér | Skutočné validné matrix elementy a schválený dispatch envelope | Server IP, Routes API, oddelené od APK; limity calls/elements/concurrency a nulové transport retry | Kandidáti, počet requestov/elementov, search okno | Matrix elementy a requesty podľa schváleného limitu |
+| Driver Navigation SDK | `taxido.debug.navigation.apiKey` | Vedomý štart, guidance pickup → VIA → dropoff a cleanup | Jeden NavigationOwner, controlled OFF/fake ETA/GPS/cleanup | Schválený SDK key a reálna jazda | Driver Android package + podpis, iba Navigation SDK | Forma súhlasu/terms, count destinations, testovacie zariadenie | Navigačné destinations a povolené testovacie jazdy |
+| APK podpisy | `eu.taxido.customer.debug`, `eu.taxido.mobile.debug` | Android application restrictions | Lokálne overené APK/cert SHA-1 a SHA-256 | Schválené fingerprints konkrétneho staging build signer certu | Porovnať `apksigner verify --print-certs`; release identita samostatná | Obe app ID a podpisy v Console | Bez provider volania pri kontrole podpisu |
+| Serverové credentials | Routes/Matrix kľúče, SMTP env, `GOOGLE_APPLICATION_CREDENTIALS` | Server access a custody | Príklady mien, validácia OFF a tvaru | Privátny mount, allowlist egress, rotácia | Žiadny server kľúč v APK, minimálne IAM; systemd read-only, operátorské zmeny | IAM/key owner, egress IP, expiry/rotácia | Spotreba podľa konkrétnej služby |
+| Billing a kvóty | Console quotas/budgets, reviewed env limity | Oddelenie usage a súhlasu | Aplikačné throttles, timeout a outage handling | Console billing, stropy, alert owner, časové a peňažné limity | Aplikačný limiter a billing alert samy nevynucujú peňažný strop | Počet Maps loads, Places sessions/details, Routes calls, Matrix elements, Navigation destinations a suma | Maximum zapísať pred prvým live requestom |
+| Firebase/FCM | Driver `taxido.debug.firebase.appId/apiKey/projectId/senderId/environment`, backend `TAXIDO_PUSH_*` a ADC | Príprava DEMO-08 | Driver adaptér/binding, sends aj registration OFF. Dve samostatné APK identity | Registrácie pre obe debug ID; Customer prijímanie/registrácia patrí do DEMO-08 | Oddelené registrácie a client keys, send-only IAM, žiadne SA JSON v APK | Projekt/owners, app IDs, serverová identita, scoped počet sends v DEMO-08 | Schváliť prevádzkové limity a súvisiace služby osobitne |
+| HTTPS a certifikát | Obe `taxido.debug.baseUrl`, Customer `taxido.auth.linkHost`, server `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` | Jeden mobilný origin, samostatný reset host | Šablóna, TLS a config fixture PASS | Spoločný schválený origin, CA chain, SAN, platnosť a reset App Links | Android system trust, bez bypassu; reset host zhodný s voliteľným web HTTPS originom v Spring | Doména, cert owner, obnova a APK smoke | Hosting, cert a prevádzka |
+| DNS a ingress | `nginx-android.conf.example`, web a GoPay samostatne | Viesť bearer API na privátny Spring | Presný loopback nginx allowlist | Potvrdený DNS/firewall, log retention, operator access | Len potrebné 443, privátne ADMIN/management/DB/SMTP, dôveryhodné forwarded headers | Hosta, firewall a ingress review | Hosting a sieť |
+| SMTP/identity | `TAXIDO_IDENTITY_DELIVERY_ENABLED`, `TAXIDO_SMTP_*` | Verifikácia a obnova | Privátny Mailpit fixture, delivery OFF v staging šablóne | Sender, dostupný SMTP, kontrolovaný cohort | AUTH + povinné STARTTLS a hostname check; len schválené schránky | Sender/doména a max správ | Doručenia a SMTP plán |
+| GoPay Sandbox | `TAXIDO_GOPAY_ENABLED/WORKER_ENABLED/CHECKOUT_ENABLED`, `TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` | Oddelený owner checkout a recovery v DEMO-13-V | CARD-only a controlled guardy; všeobecný staging má native admission OFF | DEC-02, merchant, schválený budget/okno/účty, zavretie, presný return/notification host | Samostatný Sandbox merchant a DB, A/B režim izolovaný od native; privátny admission file | Samostatná finančná a prevádzková autorizácia | Otvorené autorizácie a agregátny EUR strop |
+| Testovacie identity | Identity API + privátne ADMIN onboard/vehicle | Customer/Driver/vehicle eligibility | Existujúce API, controlled syntetický onboarding | Schválený ADMIN provisioning, syntetické účty/schránky/vozidlo | Oddelené roly, žiadne priame seeding SQL, žiadna produkčná PII | DBA, testeri, vlastníci identít a vozidla | SMTP/prevádzka |
+| Coverage a tarifa | Approved coverage file, backend kategórie a účinná tarifa | Bratislava, najprv Economy, cena EUR | Existujúca Pricing a dispatch logika; 15 s response window | Hranica/cells, pickup/VIA/dropoff, reálne dostupné kategórie, identita tarify a účinnosť | Backend vlastní cenu a podmienky, GPS čerstvosť a eligible vozidlo | Pilotná oblasť, schválená tarifa, dátumy od–do, testovací interval | Routes/Matrix podľa pokrytia a počtu pokusov |
+| Fyzické zariadenia | OS/device/signer v privátnom testovacom pláne | GPS, permissions, TLS, Navigation, cleanup | Controlled API 37 emulátor. Historické gates majú vlastný scope | Dve schválené zariadenia, oprávnenia, vonkajšia trasa a okno | Merania bez osobných exportov. Capture vypnutý | Model/OS, testeri, testovacie miesto a čas | Prevádzka testu a schválené provider jednotky |
+
+Customer backendový quote používa vzdialenosť a trvanie. Natívny mapping polyline a Home GPS/recenter
+zostávajú v DEMO-06. Driver používa jediný NavigationOwner a existujúci zdroj polohy/FGS.
+Arrival callback mení guidance UI. ARRIVE, START a COMPLETE spúšťa výslovná používateľská akcia.
+
+## Historický D2A kontrakt a zdroje
+
+Nasledujúce limity 60 s a V26 granty opisujú starý checkpoint. Aktuálny príklad má
+`TAXIDO_DISPATCH_AUTOMATIC_RESPONSEWINDOW=PT15S` a schému V42.
+
 ## Presné názvy a vstupy
 
 [Backend env](../../ops/staging/backend.env.example), [Android properties](../../ops/staging/android.properties.example),

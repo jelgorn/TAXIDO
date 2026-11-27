@@ -58,7 +58,33 @@ diagnostika sú v nastaveniach, Stop aj v notifikácii. Nastavenie možno upravi
 najprv zastaví službu. Ride gate zostáva existujúci explicitný debug/UAT opt-in, release OFF.
 [Kontrakt](../../docs/product/android-driver-shift-service.md), [testy](../../docs/STATUS.md#drv-location-ux01).
 
+## História jázd
+
+Side menu otvára `DriverDestination.HISTORY` aj pri OFFLINE stave. `DriverHistoryRoute` viaže
+`DriverHistoryOwner` na aktuálny `DriverRepository`, identitu a epochu. Pri otvorení a ON_RESUME
+načíta prvú stránku. Odchod, ON_PAUSE, logout a zmena účtu rušia požiadavku a čistia pamäťový
+stav. Po novom procese sekcia načíta serverové dáta. Zoznam podporuje loading, empty, error,
+retry, obnovu a stránkovanie cez serverové `hasMore`. Detail má vlastný GET, návrat a obnovu.
+
+`DriverHistoryJson` overuje tvar oboch odpovedí aj identitu detailu. Obrazovka zobrazuje
+dokončené a ukončené jazdy, cenu zákazníka, metódu a osobitný stav platby. Dátumy sú
+v Europe/Bratislava. Pri chýbajúcom historickom štítku alebo snímke vozidla je dostupný
+textový fallback. Zobrazenie používa C2/Lato, existujúce prístupnostné komponenty a FLAG_SECURE.
+História má vlastný lifecycle čítania a nepoužíva GPS, foreground service ani mapové SDK.
+
+[API](../../docs/product/booking-fulfillment-details.md#driver-ride-history),
+[overenie](../../docs/STATUS.md#demo-04-h).
+
 ## Zárobky
+
+Sandbox je predvolený pohľad v existujúcej sekcii Zárobky. Číta serverový denný súhrn
+Europe/Bratislava, celé obdobie a stránkovanú históriu. Rozpis jazdy ukazuje cenu s DPH,
+províziu podľa uloženého snapshotu, evidovaný zárobok a payment/reconciliation stav.
+Plný refund ukáže korekciu a nulový čistý zárobok. Prehľad a detail sú označené
+ako nevyplatiteľná demo evidencia. Completion a história čítajú ten istý owner earning
+detail. Pri chýbajúcom receipte zobrazia nedostupnosť. Klient prenáša a formátuje serverové sumy.
+Prepínač **Historická DEMO evidencia** používa pôvodné V31 API.
+[Sandbox kontrakt](../../docs/architecture/backend.md#sandbox-driver-earnings).
 
 Obrazovka číta EARN-01 súhrn a históriu cez existujúci bearer transport. Oba GET používajú aktuálnu identitu a epochu. Sumu uchováva `BigDecimal` a zobrazuje ju v EUR na dve desatinné miesta. Súhrn a história sú dva samostatné serverové čítania.
 
@@ -76,9 +102,8 @@ Denné/týždenné súhrny, filtre, grafy a výplaty sa bez príslušného kontr
 nepočítajú sa z neúplnej stránky histórie. Potvrdená nula, prázdna história, loading a chyba
 sú odlišné stavy. Existujúce retry/refresh/paging callbacky a autorizovaný read owner sa nemenili.
 
-Prázdne ponuky a nedostupná história používajú `DriverEmptyState` s lokálnou dekoratívnou
-3D glossy ilustráciou; chyba ponúk sa nevydáva za úspešný prázdny zoznam. História jázd bez
-API je výslovne nedostupná, nie „nula jázd“. Provenance, úplné image_gen prompty a SHA-256
+Prázdne ponuky a stavy histórie používajú `DriverEmptyState` s lokálnou dekoratívnou
+3D glossy ilustráciou. História rozlišuje prázdnu serverovú odpoveď a chybu čítania. Sandbox zárobok jednotlivého bookingu môže byť nedostupný. Provenance, úplné image_gen prompty a SHA-256
 sú v `app/src/main/assets/licenses/empty-state-art.json`. Nejde o launcher/splash assety.
 Research oficiálnych Uber/Bolt/Lyft help stránok, výsledky kontrol a zostávajúce gates:
 [STATUS](../../docs/STATUS.md#mobile-ux-polish-01). Vizuálny súhlas zostáva PENDING.
@@ -180,11 +205,8 @@ Pripravené OSRM dáta určuje `TAXIDO_WEB_SEC_OSRM_DATA`; použije sa vlastný 
 čerstvá PostGIS DB a jediný Spring backend. [Web README](../../web/README.md#full-app-e2e-01-web-card--native-driver--customer-history)
 vlastní úplný príkaz a predpoklady.
 
-Aktuálny full-app gate je blokovaný nesúladom databázovej provenance: `FullRideTestEnvironment`
-aplikuje migrácie až po V41, ale `FullAppE2eFixture.identity()` stále deklaruje V40.
-Runner vyžaduje celočíselnú V41 a starý manifest odmietne; nejde o úspešný E2E výsledok.
-Pred opakovaním musí samostatná backendová oprava odvodiť identitu zo skutočne aplikovanej
-Flyway verzie a overiť ju voči očakávanej schéme. Historický výsledok nižšie sa neprepisuje.
+Historický V41 beh odmietol manifest, ktorý deklaroval V40. Aktuálny runner očakáva V45
+a overenú identitu Flyway manifestu. Výsledky konkrétnych behov eviduje STATUS.
 
 Browser vytvára nový CARD intent/Booking cez skutočný UI/API tok s kontrolovaným test-only
 providerom. Dve cielené Android metódy vykonajú ONLINE/GPS, prijatie SYSTEM ponuky so stratou
