@@ -38,7 +38,14 @@ V [prvom manuálnom CI na main](https://github.com/jelgorn/TAXIDO/actions/runs/4
 Web vyčerpal 30 sekúnd v jednom Playwright teste, ktorý prechádzal 20 trás v dvoch
 viewportoch. Sedem ostatných browser testov prešlo. Samostatný prípad pre každý viewport
 zachováva všetkých 40 navigácií, kontroly HTTP, titulku, overflow, obrázkov a chýb konzoly
-aj pôvodný 30-sekundový limit. AC-11 ostáva PARTIAL a interné live demo NO-GO.
+aj pôvodný 30-sekundový limit.
+
+V rovnakom behu zlyhal aj Customer JVM pred vstupom do testu obnovy profilu s
+`UncaughtExceptionsBeforeTest`. Fixture rušil oba ViewModel scopes a okamžite obnovil
+`Dispatchers.Main`, hoci návrat z IO ešte mohol dobiehať. Cleanup pred resetom čaká na
+ukončenie oboch scopes. Hosted log nezachoval pôvodnú potlačenú výnimku. Aktuálny stav
+opravy a hosted gate sú v [PR #19](https://github.com/jelgorn/TAXIDO/pull/19).
+AC-11 ostáva PARTIAL a interné live demo NO-GO.
 
 <a id="demo-rc-final"></a>
 ## DEMO-RC-FINAL — GitHub Flow, CI/CD a staging readiness (2026-11-28)

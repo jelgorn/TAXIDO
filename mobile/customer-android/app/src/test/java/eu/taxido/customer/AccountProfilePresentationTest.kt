@@ -24,12 +24,23 @@ class AccountProfilePresentationTest {
         override suspend fun confirmReset(token: String, password: String, epoch: Long) = call("confirm")
     }
     private fun withModels(test: suspend TestScope.(CustomerApi, AuthRepository, Accounts, AccountViewModel, ProfileViewModel) -> Unit) = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val api = CustomerApi(); val auth = AuthRepository(api, MemorySession()); val accounts = Accounts()
         auth.bootstrap()
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val account = AccountViewModel(auth, AccountRepository(accounts)); val profile = ProfileViewModel(auth, ProfileRepository(auth))
         try { runCurrent(); test(api, auth, accounts, account, profile) }
-        finally { account.viewModelScope.cancel(); profile.viewModelScope.cancel(); Dispatchers.resetMain() }
+        finally {
+            val jobs = listOf(account.viewModelScope.coroutineContext.job, profile.viewModelScope.coroutineContext.job)
+            try {
+                // IO continuations can still return to Main after the scope is cancelled.
+                withContext(NonCancellable) {
+                    jobs.forEach { it.cancel() }
+                    jobs.joinAll()
+                }
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
     }
     private fun TestScope.until(predicate: () -> Boolean) {
         repeat(1000) { runCurrent(); if (predicate()) return; Thread.sleep(5) }
