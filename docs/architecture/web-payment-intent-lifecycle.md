@@ -107,7 +107,9 @@ No production readiness, physical-device or visual approval follows from local c
 
 ## Durable ownership and persistence
 
-### DEMO-13-I — admission for native checkout
+### DEMO-13-I — historical V42 admission for native checkout
+
+V46 stores the approval and cumulative reservation in PostgreSQL. Use the current native admission contract in the [GoPay Sandbox runbook](../operations/gopay-sandbox.md#demo-13-i-native-admission).
 
 The general Sandbox transport and worker settings do not grant new Customer checkout. Configure a private
 approval file through `TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` for that purpose. It is exclusive with A/B

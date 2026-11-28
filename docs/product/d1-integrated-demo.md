@@ -58,8 +58,8 @@ Windows PowerShell7, Java21, Git sh, Docker Linux engine, Node24, npm lock depen
 Android SDK37/build-tools36 a existujúci Gradle wrapper. Linux port launchera tu nie je overený.
 Prvý beh potrebuje Maven/Gradle/npm balíky a Docker images. Neotvárať produkčné `.env`.
 
-1. Overiť `git status --short`, `git rev-parse HEAD`, `git fetch origin dev`, `git rev-parse origin/dev`.
-   Fast-forward iba pri čistom strome; žiadny reset/force/branch/worktree/PR/Actions.
+1. Overiť `git status --short`, `git rev-parse HEAD`, `git fetch origin main`, `git rev-parse origin/main`.
+   Ak ide o reprodukciu historického behu, použiť jeho evidovanú revíziu. Fast-forward iba pri čistom strome.
 2. V novom shelli bez `TAXIDO_*`, `SPRING_*` a ADC konfigurácie nastaviť Node24 na PATH.
    U: je iba ASCII `subst` alias tohto checkoutu; pred použitím overiť cieľ cez `subst`.
    Neobsadiť písmeno patriace inému checkoutu.

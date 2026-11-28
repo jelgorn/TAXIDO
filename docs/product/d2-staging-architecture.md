@@ -1,11 +1,27 @@
 # D2 — staging architektúra a deployment runbook
 
-## Aktuálny Android baseline V45
+## Aktuálny Android baseline V46
 
-DEMO-02-PREP overil migrácie V1–V42. Aktuálny staging baseline je V45. Presné lokálne overenie
-PostgreSQL 17/PostGIS, TLS `verify-full`, baleného JAR-u, grantov a neaktívneho ingressu
-eviduje STATUS. Cieľ hosta, certifikát a spoločný HTTPS origin oboch APK vyžadujú samostatný
-dôkaz pri schválenom nasadení. [Rozsah a identity](../STATUS.md#demo-rc-01).
+DEMO-02-PREP overil migrácie V1–V42. Pre aktuálny V46 kandidát existuje lokálny controlled dôkaz
+PostgreSQL 17/PostGIS, TLS `verify-full`, baleného JAR-u a runtime grantov. Cieľový host, certifikát,
+ingress a spoločný HTTPS origin oboch APK vyžadujú vlastný dôkaz pri schválenom nasadení.
+[Rozsah a identity V46](../STATUS.md#demo-pay-guard-01).
+
+| Prostredie | Konfigurácia a hranica |
+| --- | --- |
+| DEV | Lokálny Spring `local` alebo `test`, lokálny PostgreSQL/PostGIS alebo jednorazový Testcontainers, controlled provider adaptéry a fixture identities. Next lokálny controlled preview, debug APK s lokálnym originom. |
+| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V46 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox, Google a Firebase vlastné aktivačné brány. |
+| PROD | Samostatné dáta, host/config, credentials, signery a schválenia. Produkčný profil, merchant, Firebase, routing a účty zostávajú mimo staging runtime. |
+
+**V43 a V46.** V46 migrácia a runtime granty sú kompatibilné s provider-OFF `staging`.
+Rozpočet V46 sa čerpá až pri samostatne otvorenom natívnom Sandbox admission. Všeobecný staging
+preflight vyžaduje prázdny natívny selektor aj v režime `--allow-live-config`. Finančná aktivácia
+preto vyžaduje vlastnú overenú prevádzkovú cestu a samostatný súhlas.
+`SandboxCommissionPolicy` pri zapnutej V43 earnings policy vyžaduje izolované `local/test`
+a povolený Sandbox checkout. Profil `staging` preto s touto policy neštartuje. Je to otvorený
+blocker pre úplné earnings demo. Použiť provider-OFF staging baseline a samostatne schváliť
+technické riešenie V43. Nemiešať `staging` s `local/test` ani neuvoľňovať guard pri deployi.
+[Implementácia a aktivácia](../FEATURE_MATRIX.md#android-demo-baseline).
 
 | Vrstva | Aktuálny stav a cieľ |
 | --- | --- |
@@ -27,7 +43,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre V1–V45.
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre V1–V46.
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
@@ -47,6 +63,70 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
    Obe APK musia prejsť prihlásením, refresh, owner GET a logout nad rovnakou DB.
    Overiť, že ADMIN, management, cookie-web a GoPay callback na mobilnom hoste zostávajú uzavreté.
    Uložiť iba výsledné statusy a identity artefaktov. [Poradie live brán](d2-live-validation.md).
+
+### Manuálny staging CD po samostatnej autorizácii
+
+Workflow **Staging deploy** povyšuje existujúci backend JAR do provider-OFF stagingu. Prvý
+host setup a HTTPS, Next a oba staging APK zostávajú podľa svojich existujúcich runbookov.
+CD sa nespúšťa pri merge. Potrebuje schválený čistý `main` commit, jeho úspešný úplný
+manuálny CI beh na `main`, číslo behu a SHA-256 JAR-u. Artefakt končí 14 dní od uploadu.
+Nový manuálny beh na tom istom schválenom SHA má nový run ID/digest a vlastnú autorizáciu.
+
+1. Vlastník/DBA potvrdí VPS, DNS a certifikát, privátnu DB a CA, role, kapacitu a uchovanie
+   záloh, restore rehearsal, maintenance okno a scope provider-OFF. V GitHub Environment
+   `staging` pripnúť branch `main`, `STAGING_SSH_TARGET` (user@host na porte 22),
+   `STAGING_SSH_PRIVATE_KEY`, `STAGING_SSH_KNOWN_HOSTS` získaný dôveryhodným kanálom a
+   dočasne `STAGING_CD_ENABLED=true`. Secrets nevkladať ako repo-level fallback.
+   [GitHub nastavenia](../development/workflow.md#github-nastavenia-pre-jedného-vývojára).
+2. Na schválenom VPS nainštalovať Java 21, Python 3.11+, Maven a PostgreSQL 17 client tools.
+   Použiť existujúci `taxido-staging.service`. Root nasadí príslušný checkout `ops/staging`
+   do `/srv/taxido-staging/ops` vrátane `backend/pom.xml` ako `ops/backend-pom.xml` a naplní
+   Maven cache pre existujúci `migration` profil. Príkaz používa Maven offline a SQL výhradne
+   z vybraného JAR-u. `/usr/local/sbin/taxido-stage-backend` je root-owned spúšťač s jediným
+   riadkom `exec /usr/bin/python3 -B /srv/taxido-staging/ops/deploy_backend.py "$@"` po shebangu.
+   Priečinky, skripty, POM a systemd jednotku smie meniť iba root. Existujúci `backend.env`
+   a nový `migration.env` sú samostatné root:root 0600 súbory. `migration.env` obsahuje iba
+   `TAXIDO_DB_MIGRATION_PASSWORD` pre `taxido_migration`. Systemd spúšťa offline preflight
+   s prefixom `+`, aby preflight mohol čítať root-only `backend.env`. Samotná Java služba
+   beží pod `taxido-staging` a dostáva iba runtime env cez `EnvironmentFile`. Privátny adresár `/srv/taxido-staging/releases`
+   je root:root 0700 a na rovnakom filesystéme ako `backend.jar`.
+3. Deploy SSH účet má iba tento release príkaz. Nastaviť root-owned wrapper s nasledujúcim obsahom.
+   V `authorized_keys` použiť `restrict,command="/usr/local/libexec/taxido-staging-ssh"` pre dedikovaný
+   public key. Cez `visudo` povoliť deploy účtu `NOPASSWD: NOSETENV: /usr/local/sbin/taxido-stage-backend`
+   ako root bez ďalších programov alebo shellu. Host key musí sedieť s GitHub Environment.
+   Host provisioning vrátane negatívneho testu iného príkazu potrebuje schválenie a vlastné overenie.
+
+   ```bash
+   #!/bin/bash
+   pattern='^sudo -n /usr/local/sbin/taxido-stage-backend ([0-9a-f]{64})$'
+   [[ ${SSH_ORIGINAL_COMMAND-} =~ $pattern ]] || exit 1
+   exec /usr/bin/sudo -n /usr/local/sbin/taxido-stage-backend "${BASH_REMATCH[1]}"
+   ```
+4. Operátor uzavrie staging ingress a zaháji dobeh podľa [GoPay runbooku](../operations/gopay-sandbox.md).
+   Ak existujú jazdy, holdy alebo neistá finančná práca, rieši ich pred maintenance. Potom koreluje
+   `main` SHA, run ID a JAR digest s approval a vytvorí root:root 0600
+   `/etc/taxido-staging/deployment.approved` s jediným riadkom schváleného JAR SHA-256.
+   Host tento jednorazový súhlas spotrebuje pred zastavením služby.
+5. V **Actions → CI → Run workflow** zvoľ `main` a úspešný beh na schválenej revízii. Stiahni
+   `backend-jar-<commit>-<run>-<attempt>`, over `provenance.txt` a `SHA256SUMS`. V **Actions →
+   Staging deploy → Run workflow** zvoľ `main` a zadaj `revision`, `ci_run_id`, `jar_sha256`
+   a `confirmation=DEPLOY-STAGING`. Workflow znovu overí pôvod a SHA, vyžaduje staging Environment
+   a jeho enable premennú a pošle iba JAR na schválený host s pripnutým host key.
+6. Host skontroluje provider-OFF preflight, TLS/PostGIS/roly a Flyway históriu, overí dobeh,
+   zastaví službu, potom overí aj absenciu runtime spojení. Uloží privátny `pg_dump -Fc`,
+   overí čitateľnosť obsahu katalógu archívu cez `pg_restore --list` a zapíše digest. Aplikuje iba SQL z JAR-u
+   a po migrácii potvrdí V1–V46 a runtime granty. Až potom atomicky vymení JAR a vyžaduje
+   `UP` na loopback health. Zaznamenať run/host, JAR hash, výsledok, backup/hash a následný schválený
+   HTTPS smoke. Po okne odstrániť `STAGING_CD_ENABLED=true` a nepoužitý host approval.
+   [Predmigračná výnimka iba pre ešte neaplikované migrácie](https://documentation.red-gate.com/fd/flyway-ignore-migration-patterns-setting-277579002.html).
+7. Zlyhanie má neúspešný workflow. Pri chybe štartu alebo health sa automaticky skúsi vrátiť
+   predchádzajúci spravovaný JAR iba pri overenom hashi a zhodných V1–V46 SQL. Inak služba
+   ostane zastavená. Pri chybe zálohy/migrácie držať ingress zavretý a postup vyhodnotí DBA.
+   Starší kompatibilný CI artefakt možno povýšiť samostatným schváleným dispatchom.
+   Automatika nikdy nemení DB späť, nemaže zálohy a nespúšťa `clean` ani `repair`.
+
+Host setup, prvý hosted workflow, SSH a systemd zostávajú pred prvým schváleným deploymentom
+samostatnými overovacími krokmi.
 
 ### Syntetický onboarding po schválení stagingu
 
@@ -70,7 +150,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ## Historický D2A / V26 checkpoint
 
 Nasledujúce odseky zachovávajú pôvodný V26 návrh, pôvodný Driver-only ingress a merania z októbra.
-Pre aktuálny Android deployment platí baseline V45 vyššie.
+Pre aktuálny Android deployment platí baseline V46 vyššie.
 
 Audit 28. 10. 2026; základ `dev`/`origin/dev` `0133c3b9f3bb9c84273c1fb446f454effc8dafdf`.
 **D2A** pripravuje reprodukovateľný staging bez platených volaní. **D2B / D2-LIVE je BLOCKED**,
@@ -202,7 +282,7 @@ Systemd override najprv vymaže pôvodný zoznam, potom vloží nový preflight:
 ```ini
 [Service]
 ExecStartPre=
-ExecStartPre=/usr/bin/python3 /srv/taxido-staging/ops/preflight.py --env-file /etc/taxido-staging/backend.env --jar /srv/taxido-staging/backend.jar --allow-live-config
+ExecStartPre=+/usr/bin/python3 -B /srv/taxido-staging/ops/preflight.py --env-file /etc/taxido-staging/backend.env --jar /srv/taxido-staging/backend.jar --allow-live-config
 ```
 
 Po úprave aj rollbacku vykonať `systemctl daemon-reload` a riadený restart; samotný env edit nestačí.

@@ -52,7 +52,7 @@ Priložený `design-tokens.reference.json` je snapshot **referenčného** C2 var
 
 ## Git a rollout
 
-Handoff navrhuje malé feature PR, zatiaľ však **existujúci TAXIDO vývojový režim** v tomto projekte používa prácu priamo na `dev` a push po overení (bez novej branch, worktree, PR či Actions). Zmena Git workflow si vyžaduje samostatné rozhodnutie. Implementácie deliť na malé, jasne reviewovateľné commity.
+Historický handoff vznikol pri práci priamo na `dev`. Aktuálny proces definuje krátke pracovné vetvy, PR do `main` a CI gate. Implementácie deliť na malé, jasne reviewovateľné commity. [Git workflow](../development/workflow.md).
 
 **D2B/D2-LIVE** zostáva BLOCKED až do skutočného Google/Firebase/SMTP/TLS/physical-device overenia. Visual design PASS nikdy nezmení live/provider/pilot verdikt.
 

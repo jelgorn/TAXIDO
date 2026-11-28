@@ -7,9 +7,10 @@
 | owner | Backend/payments maintainer; authorized Sandbox operator |
 | scope | Explicit isolated Sandbox E2E, callback ingress, uncertain-operation handling and rollback |
 | sources | [Lifecycle](../architecture/web-payment-intent-lifecycle.md), [runner](../../ops/staging/Run-GoPaySandboxGate.ps1), [configuration](../../backend/src/main/resources/application.yaml), [verification](../STATUS.md#gopay04a) |
-| checked_at | 2026-11-26 |
+| checked_at | 2026-11-28 |
 | checked_ref | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + WIP. [Presný V42 rozsah a identity](../STATUS.md#demo-02-prep). |
-| checked_scope | DEMO-13-I controlled native checkout a DEMO-02-PREP V42 admission/A/B/ingress regresie. CLEANUP-15 a staršie V40/V41 checkpointy zachovávajú pôvodné identity. |
+| checked_ref_demo_pay_guard_01 | `dev` / `6488d1fdd2046097b51141ec60cf0936de0d418c` + V46 working-tree changes. [Evidence](../STATUS.md#demo-pay-guard-01). |
+| checked_scope | DEMO-PAY-GUARD-01 V46 durable native budget. Historical DEMO-13-I controlled native checkout a DEMO-02-PREP V42 admission/A/B/ingress regresie. CLEANUP-15 a staršie V40/V41 checkpointy zachovávajú pôvodné identity. |
 
 ## Historical CLEANUP-15 tooling checkpoint — P5 committed, providers OFF
 
@@ -58,66 +59,71 @@ connector identity and secret-free logs before enabling a tunnel. Local preparat
 Google, FCM, production PKI, CAPTURE or release. Historical callback sender provenance stays NOT_VERIFIED.
 
 <a id="demo-13-i-native-admission"></a>
-## DEMO-13-I and DEMO-02-PREP — native admission
+## Native Sandbox admission — V46 durable financial budget
 
-The default is OFF. For a separately approved Sandbox run only, set
-`TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` to an absolute normalized path ending in
-`native-admission.json` outside the checkout. Use service read access and restrict writes to the
-authorized operator. A/B journals and the specific approved quote mode are separate and cannot be
-combined with the native file.
+Default OFF. Only a separately approved DEC-02 run can use native admission. The database holds
+the approved Sandbox GoID, account UUID cohort, immutable window and limits. Provision a row in
+`taxido.sandbox_financial_budget` through the authorized database owner procedure after recording
+DEC-02. Use a fresh UUID and unique approval reference. Review prior approvals and every open
+merchant hold before provisioning new authority. PostgreSQL permits one unclosed budget per merchant.
+A new window or cohort requires new approval and permanent closure of the previous budget.
 
-| Required JSON field | Value from the approval |
+| Budget field | Approved value or meaning |
 | --- | --- |
-| `accounts` | Array of allowed authenticated account UUIDs |
-| `maxAmountCents` | Positive exact integer EUR-cent ceiling per intent |
-| `maxIntentsPerAccount` | Positive integer count per account in the window, including rejected and expired attempts |
-| `opensAt`, `closesAt` | ISO-8601 instants with inclusive start and exclusive end |
-| `approvalReference` | Operator approval identifier accepted by the deployment |
-| `operations` | Exactly `CREATE`, `CAPTURE`, `VOID` for the admitted lifecycle |
+| `id`, `approval_reference` | Immutable budget UUID and unique audit reference to the approval |
+| `merchant_goid`, `accounts` | Sandbox GoID and fixed authenticated customer account UUID cohort |
+| `opens_at`, `closes_at` | Inclusive opening and exclusive deadline using PostgreSQL time |
+| `max_intent_cents` | Per-intent ceiling on the authoritative EUR quote |
+| `max_intents_per_account` | Cumulative admitted CREATEs per account within this approval |
+| `max_intents`, `max_total_cents` | Cumulative count and EUR cents across the whole cohort |
+| `closed_at` | Permanent closure timestamp, set by the authorized database owner |
 
-The runtime reads the file when checking capability and again before a new durable CREATE. Publish it
-atomically. Missing, expired or invalid input fails closed. A successful CREATE records the reference
-and SHA-256 of that document in its durable operation. Use a fresh, isolated DB and treat a change
-to the approval window as a new authority decision. The count applies to the approved window.
+The approval must also name the operator and handover, the quote/consent process, separate
+credentials and HTTPS return/notification routing, and the treatment of existing holds and
+unknown work. Refunding, voiding, rejecting, expiring or reconciling an intent never replenishes
+the cumulative budget. The reservation ledger records the full approved quote before external
+CREATE. Open holds and confirmed CAPTURE, VOID and REFUND are determined from the existing provider
+observations and operations. UNKNOWN and REVIEW remain unresolved exposure.
 
-The V42 controlled regression raced two distinct intents for one account at a cap of one.
-One durable CREATE was admitted. After its terminal rejection and a Spring restart on the
-same DB, the second attempt remained blocked. Editing the approval reference with the same
-window and cap also preserved the count. Invalid or closed input stays fail-closed.
-The current topology uses one JVM. Simultaneous native multi-JVM execution remains unverified.
-Existing A/B closed-ingress/journal regressions and reconciliation after closure were verified
-with controlled fixtures. [Verification](../STATUS.md#demo-02-prep).
+For the approved runtime only, point `TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` to an absolute normalized
+path ending in `native-admission.json` outside the checkout. The file contains exactly `budgetId`
+(the canonical UUID) and `approvalReference` (the same approval reference as the row). The previous
+file schema fails closed on V46. The file selects existing authority. Window, cohort, merchant
+and limits come from the database. Missing or malformed files, mismatched rows and exhausted or
+closed approvals deny new CREATE. Existing A/B journals and approved-quote mode are mutually
+exclusive with the native file and continue to use their own explicitly approved identities.
+The general staging preflight continues to block the native selector and financial flags.
 
-For a fixed, approved cohort, cap and window, the calculated ceiling is account count × per-account
-intent cap × per-intent amount. The application has no durable aggregate merchant EUR ceiling
-across accounts or edited windows. Moving the start forward, raising limits, or adding accounts
-changes the envelope. Before DEMO-13-V, approve and record the aggregate EUR ceiling, enforce a
-fixed window/cohort/cap under operator control or supply a reviewed durable aggregate control,
-and define handling for unresolved holds and previous approvals. Keep native admission OFF until
-then. The general D2 staging preflight rejects a native admission file even in config-review mode.
+Use an operator-owned directory and atomically publish an operator-created regular file on the
+same filesystem. The runtime needs read/traversal access. Verify that it cannot replace the file
+or change the budget, counters or reservation history. Verify effective target host ACLs separately.
+The runtime database identity reads budget data and executes the narrow reservation function.
+The function uses existing durable CREATE and payment facts, and commits in the account and quote
+transaction with the intent, event, provider record and READY work.
 
-For the separately approved host, put the file in an operator-owned directory. Allow the service
-only read access to the file and traversal of its directory. Keep the directory and file writable
-only to authorized operators, including replacement or deletion. Publish an operator-created
-regular file atomically on the same filesystem with owner/group/mode already applied.
-Verify effective file and directory access as the runtime service and as the operator, including
-denial of symlink substitution and service writes/replacement. The disposable POSIX probe used
-an operator-owned `0750` directory and a `0640` file with a service read group. Target service
-ACLs, including Windows ACLs if applicable, still require host verification.
+### Close admission and drain the accepted work
 
-Close the approval by removing the file and close new CREATE at ingress. Drain already accepted requests
-before taking the final audit. Preserve private owner/admin reads, worker, status and notification paths,
-and keep the deployment flags needed for accepted authorization binding. The runtime can finish an already
-committed CREATE after closure if the quote and owner are still valid. Before stopping, verify zero READY,
-IN_FLIGHT, UNKNOWN and REVIEW financial work, no unbound authorization and no open holds. If the evidence
-is missing or unsettled, keep reconciliation available and hand over to the assigned operator.
+1. Close new CREATE at ingress, remove the selector and set `closed_at=clock_timestamp()` for the
+   approved budget with the authorized database owner. Confirm that precisely the intended row
+   was closed, record the closure in the operations evidence and verify that new CARD admission
+   is unavailable. The database closure serializes with in-flight reservations. Removing the file
+   alone leaves a database approval that could be selected again.
+2. Keep private owner/admin reads, binding, worker, status and notification routes available.
+   Preserve the checkout configuration required to bind valid accepted authorizations. An already
+   admitted CREATE may complete under its original consent. Use reconciliation for UNKNOWN or
+   REVIEW. An uncertain CAPTURE must never receive a competing VOID or blind repeat.
+3. Verify zero READY, IN_FLIGHT, UNKNOWN and REVIEW financial work, no unbound authorizations and
+   no open holds before stopping the worker. Hand unresolved items over to the named operator and
+   keep reconciliation available until resolved. Retain the approval, cumulative totals, reservations
+   and provider evidence.
 
-DEC-08 remains PARTIALLY_APPROVED. The real run needs DEMO-02, DEC-02 approval, explicit merchant,
-account, time, count and amount limits, an approved quote/consent process, isolated credentials and
-HTTPS return/notification routing. Use the ingress-generated correlation ID, redacted application evidence
-and authenticated provider-owned delivery evidence described below. Callback receipt and worker status
-evidence are separate. A missing independent delivery record leaves sender provenance unverified.
-Results are owned by [STATUS](../STATUS.md#demo-13-i).
+DEMO-RC-FINAL approves the internal-demo ceilings of 1,500 EUR cents per intent, 5 intents per
+customer account, 10 intents total and 10,000 EUR cents cumulative across the two approved account
+slots. DEC-02 still requires the actual account UUIDs, merchant, credentials, budget UUID/reference,
+time window and activation authorization. DEC-08 requires individual manual quote and financial
+operation approval, separate callback provenance and
+authenticated S2S evidence. [Controlled verification and historical V42 evidence](../STATUS.md#demo-pay-guard-01).
+[Previous DEMO-02-PREP scope](../STATUS.md#demo-02-prep).
 
 ## Present result — historical V40 Sandbox A closure
 
