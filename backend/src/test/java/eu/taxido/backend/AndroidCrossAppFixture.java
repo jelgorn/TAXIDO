@@ -87,9 +87,8 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         this.provider=provider;
         customerEmail="i25-c-customer-"+env.suffix+"@example.test";
         owner=env.client();customerAccount=owner.register(customerEmail);
-        Files.writeString(env.app.getBean(GoPayConfiguration.class).nativeAdmissionFile(),env.mapper.writeValueAsString(Map.of(
-            "accounts",List.of(customerAccount),"maxAmountCents",10000,"maxIntentsPerAccount",termination?4:2,"opensAt",java.time.Instant.now().minusSeconds(1).toString(),
-            "closesAt",java.time.Instant.now().plusSeconds(2700).toString(),"approvalReference","CONTROLLED_DUAL_APK_ONLY","operations",List.of("CREATE","CAPTURE","VOID"))));
+        int intentCount=termination?4:2;
+        GoPayTestConfiguration.admit(env,List.of(customerAccount),10000,intentCount,intentCount,10000L*intentCount,"CONTROLLED_DUAL_APK_ONLY");
         owner.call("POST","/customers/me",Map.of("firstName","Žofia","lastName","Testová","phoneNumber","+421900000025","preferredLanguage","sk"),201);
         require(env.sql.queryForObject("SELECT count(*) FROM taxido.identity_role_grant_audit WHERE source='LOCAL_BOOTSTRAP'",Integer.class)==1);
         if(customerDetail) prepareCustomerDriverIdentity();
@@ -665,7 +664,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                 "foreignCustomerEmail","i22-customer-b-"+fixture.env.suffix+"@example.test","password",fixture.env.password,"controlKey",fixture.controlKey)));
             Runtime.getRuntime().addShutdownHook(new Thread(fixture.stop::countDown));System.out.println("ISOLATED_I25_C_READY");
             fixture.stop.await(45,TimeUnit.MINUTES);
-            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV45",true);fixture.evidence.put("liveProviderCalls",0);
+            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV46",true);fixture.evidence.put("liveProviderCalls",0);
             Files.writeString(folder.resolve("server-results.json"),fixture.env.mapper.writeValueAsString(fixture.evidence));
         } finally {Files.deleteIfExists(manifest);}
     }

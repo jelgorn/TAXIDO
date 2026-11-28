@@ -67,15 +67,16 @@ public class PaymentIntentService {
             eu.taxido.backend.bookings.application.BookingService.validateContact(customers.requireActiveCustomer(owner),owner);
             var q=quotes.lockForBookingCreation(quote);bookings.requireUnusedQuote(quote);
             Instant at=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-            String approval=null;
+            NativeCheckoutAdmission.Approval approval=null;
             if(config.scenarioAJournal()==null && approvedQuote==null) {
-                approval=admission.require(owner,q.grossTotal(),q.currency());
+                approval=admission.require(owner);
             }
             if(repository.recent(owner,at.minusSeconds(60))>=30)throw new PaymentException(HttpStatus.TOO_MANY_REQUESTS,"PAYMENT_RATE_LIMITED","Too many payment requests.");
             repository.insert(id,owner,quote,q.tariffVersionId(),q.grossTotal(),q.currency(),at,q.expiresAt(),hash);
             var i=repository.own(id,owner,false).orElseThrow();repository.event(i,"CREATE",null,hash,at);
             operations.insert(i,config.environment(),config.merchantGoId());
-            operations.enqueue(id,"CREATE",q.grossTotal().movePointRight(2).longValueExact(),owner,hash,approval);
+            operations.enqueue(id,"CREATE",q.grossTotal().movePointRight(2).longValueExact(),owner,hash,approval==null?null:approval.reference());
+            if(approval!=null)admission.reserve(approval,id);
             return i.view();
         });
     }

@@ -23,24 +23,29 @@ class GoPayTestConfiguration {
     @Bean @Primary eu.taxido.backend.payments.application.NativeCheckoutAdmission legacyControlledAdmission() {
         var admission=mock(eu.taxido.backend.payments.application.NativeCheckoutAdmission.class);
         when(admission.available(any(UUID.class))).thenReturn(true);
-        when(admission.require(any(UUID.class),any(java.math.BigDecimal.class),eq("EUR"))).thenReturn("LEGACY_CONTROLLED_TEST_ONLY");
+        when(admission.require(any(UUID.class))).thenReturn(new eu.taxido.backend.payments.application.NativeCheckoutAdmission.Approval(null,"LEGACY_CONTROLLED_TEST_ONLY"));
         return admission;
     }
-    /** Explicit synthetic accounts/limits only; the runtime admission parser and DB guards still execute. */
-    static synchronized void admit(UUID owner,GoPayConfiguration config,tools.jackson.databind.ObjectMapper json) throws java.io.IOException {
-        if(!org.mockito.Mockito.mockingDetails(config).isMock())return;
+    /** Provision synthetic approval with the migration owner, then publish its selector. */
+    static UUID admit(FullRideTestEnvironment env, java.util.List<UUID> accounts,
+                      long maxIntentCents, int perAccount, int count, long totalCents, String reference) throws java.io.IOException {
+        var config=env.app.getBean(GoPayConfiguration.class);
         var file=config.nativeAdmissionFile();
         if(file==null) {
             file=java.nio.file.Files.createTempDirectory("taxido-controlled-admission-").resolve("native-admission.json");
             when(config.nativeAdmissionFile()).thenReturn(file);
         }
-        var accounts=new java.util.TreeSet<String>();
-        if(java.nio.file.Files.exists(file))for(var account:json.readTree(java.nio.file.Files.readString(file)).get("accounts"))accounts.add(account.asString());
-        accounts.add(owner.toString());
-        java.nio.file.Files.writeString(file,json.writeValueAsString(java.util.Map.of("accounts",accounts,"maxAmountCents",100000000,
-            "maxIntentsPerAccount",1000,"opensAt",java.time.Instant.now().minusSeconds(366L*86400).toString(),
-            "closesAt",java.time.Instant.now().plusSeconds(366L*86400).toString(),"approvalReference","CONTROLLED_FIXTURE_ONLY",
-            "operations",java.util.List.of("CREATE","CAPTURE","VOID"))));
+        UUID id=UUID.randomUUID();
+        String cohort=accounts.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(","));
+        env.sql.update("""
+                INSERT INTO taxido.sandbox_financial_budget
+                    (id,merchant_goid,approval_reference,accounts,opens_at,closes_at,max_intent_cents,
+                     max_intents_per_account,max_intents,max_total_cents)
+                VALUES (?,?,?,string_to_array(?,',')::uuid[],clock_timestamp()-interval '1 hour',
+                    clock_timestamp()+interval '1 hour',?,?,?,?)
+                """,id,config.merchantGoId(),reference,cohort,maxIntentCents,perAccount,count,totalCents);
+        java.nio.file.Files.writeString(file,env.mapper.writeValueAsString(java.util.Map.of("budgetId",id,"approvalReference",reference)));
+        return id;
     }
     // Provider facts survive application restarts, as they do outside the test JVM.
     private static final ConcurrentHashMap<String,GoPayPaymentGateway.Payment> payments=new ConcurrentHashMap<>();
