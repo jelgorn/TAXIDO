@@ -1,0 +1,5 @@
+ALTER TABLE taxido.identity_rate_limit DROP CONSTRAINT identity_rate_limit_scope_check;
+ALTER TABLE taxido.identity_rate_limit ADD CONSTRAINT identity_rate_limit_scope_check CHECK (scope IN (
+    'REGISTER_IP','REGISTER_EMAIL','LOGIN_IP','LOGIN_EMAIL','VERIFY_IP','VERIFY_EMAIL','REFRESH_IP',
+    'RESET_REQUEST_IP','RESET_REQUEST_EMAIL','RESET_CONFIRM_IP','RESET_CONFIRM_TOKEN',
+    'REAUTH_IP','REAUTH_EMAIL','GOOGLE_IP','GOOGLE_QUOTE_ACCOUNT'));

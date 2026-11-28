@@ -57,6 +57,21 @@ management:
         enabled: false
 
 taxido:
+  google:
+    usage:
+      paid-calls-enabled: ${TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED:false}
+      billing-scope: ${TAXIDO_GOOGLE_USAGE_BILLING_SCOPE:}
+      owned-quote:
+        max-requests: ${TAXIDO_GOOGLE_USAGE_OWNED_QUOTE_MAX_REQUESTS:5}
+        window: ${TAXIDO_GOOGLE_USAGE_OWNED_QUOTE_WINDOW:PT60S}
+      routes:
+        daily-limit: ${TAXIDO_GOOGLE_USAGE_ROUTES_DAILY_LIMIT:}
+        monthly-limit: ${TAXIDO_GOOGLE_USAGE_ROUTES_MONTHLY_LIMIT:}
+        daily-owned-reserve: ${TAXIDO_GOOGLE_USAGE_ROUTES_DAILY_OWNED_RESERVE:}
+        monthly-owned-reserve: ${TAXIDO_GOOGLE_USAGE_ROUTES_MONTHLY_OWNED_RESERVE:}
+      matrix:
+        daily-element-limit: ${TAXIDO_GOOGLE_USAGE_MATRIX_DAILY_ELEMENT_LIMIT:}
+        monthly-element-limit: ${TAXIDO_GOOGLE_USAGE_MATRIX_MONTHLY_ELEMENT_LIMIT:}
   payments:
     gopay:
       enabled: ${TAXIDO_GOPAY_ENABLED:false}

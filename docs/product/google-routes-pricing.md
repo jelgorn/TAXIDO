@@ -3,6 +3,8 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_01c | 2026-11-28. FINOPS-DEC-01, V49 admission a globálne SKU. [Rozsah a zdrojový stav](../STATUS.md#finops-01c). |
+| checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend/pricing maintainer; Web maintainer |
 | scope | Google Routes metriky, geometria, quote kontrakt a historický I06 |
@@ -58,6 +60,50 @@ Overené existujúce `RouteRequest`, `RoutingProvider.VerifiedRoute`, `PilotCove
 Bežná Spring konfigurácia vytvorí jeden bean. Existujúce test-only overrides cez `ConditionalOnMissingBean` zostávajú podporované. Staré `TAXIDO_OSRM_ENABLED=true` už samo neaktivuje adaptér; všetky existujúce OSRM integračné fixtures teraz explicitne volia OSRM. OSRM implementácia a jej testy zostávajú. **Neexistuje Google → OSRM, Haversine, syntetická cena ani automatická zmena providera.** Neplatná aktívna konfigurácia zlyhá pri štarte.
 
 ## Google Routes request a overenie
+
+### FINOPS-DEC-01 — Free-tier-only
+
+Vlastník TAXIDO schválil 28. 11. 2026 rozpočet Google Maps Platform **0 EUR mesačne**.
+DEV primárne používa OSRM a syntetické providery. STAGING môže čerpať overenú bezplatnú
+alokáciu po samostatnom aktivačnom schválení. PROD je OFF. Po vyčerpaní príslušnej alokácie
+aplikácia zamietne nové Google operácie. Automatické zvýšenie limitov a prechod do platenej
+spotreby sú zakázané. Pred komerčným pilotom je povinná brána
+[FINOPS-PROD-REVIEW](d1-pilot-gates.md#finops-prod-review).
+
+Globálne limity boli overené v oficiálnom cenníku 28. 11. 2026. Hodnoty pri STAGING
+sú ilustračné, s rezervou 10 %. Pri účte zdieľanom s inými projektmi sa najprv odpočíta
+ich spotreba a vyhradí rezerva na neistú alebo oneskorenú evidenciu. [Cenník Google](https://developers.google.com/maps/billing-and-pricing/pricing) · [Agregácia a reset](https://developers.google.com/maps/billing-and-pricing/overview)
+
+| SKU | Bezplatne za mesiac | Ilustračných 90 % |
+|---|---:|---:|
+| Compute Routes Essentials | 10 000 pokusov | 9 000 |
+| Compute Route Matrix Pro | 5 000 elementov | 4 500 |
+| Navigation Request | 1 000 | 900 |
+| Autocomplete Requests | 10 000 | 9 000 |
+| Place Details Essentials | 10 000 | 9 000 |
+| Place Details Pro | 5 000 | 4 500 |
+| Place Details Enterprise + Atmosphere | 1 000 | 900 |
+| Dynamic Maps | 10 000 načítaní | 9 000 |
+| Štandardný Maps SDK | Bez poplatku podľa cenníka | — |
+
+Súčasný Compute Routes používa DRIVE, `TRAFFIC_UNAWARE` a najviac osem medzizastávok.
+Pred aktiváciou sa musí overiť Essentials proti skutočnému payloadu. Matrix s
+`TRAFFIC_AWARE` používa Pro a účtuje sa po elementoch. V48 pokrýva dva serverové adaptéry.
+Web Dynamic Maps a klientské Maps, Places a Navigation SDK majú vlastný CLOUD-01 gate.
+[Pravidlá účtovania Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Prevádzkový postup](d2-staging-architecture.md#google-free-tier)
+
+FINOPS-01B rezervuje jednu Routes jednotku v PostgreSQL pred každým HTTP pokusom vrátane retry.
+Iba serverový vstup autorizovaného customer quote používa účel OWNED. Public odhad používa PUBLIC
+a jeden výpočet pre štyri kategórie. Demo a generický routing používajú DEMO. Public a demo
+zdieľajú strop vo výške celkového limitu zníženého o owned rezervu. Vyčerpanie kapacity je 429.
+Chyba DB alebo nezhoda politiky znamená nedostupnosť a žiadne ďalšie HTTP.
+
+FINOPS-01C používa V49 a existujúci Identity rate limiter pre overený účet. Predvolená admission
+je 5 pôvodných Google owned quote požiadaviek za 60 sekúnd. Retry spotrebuje ďalšiu jednotku V48.
+Prekročenie account limitu vracia 429 `ROUTING_RATE_LIMITED`. Porucha admission vracia 503
+`ROUTING_UNAVAILABLE`. Centrálna politika má default OFF a Google transport obsluhuje iba
+výslovne izolovaný loopback stub. Živá aktivácia vyžaduje FINOPS-01D, CLOUD-01 a súhlas vlastníka.
+[Konfigurácia](../../backend/README.md#serverový-google-usage-budget) · [Overenie](../STATUS.md#finops-01c)
 
 Serverový `POST https://routes.googleapis.com/directions/v2:computeRoutes` používa iba validovaný RouteRequest: origin, destination a 0–8 intermediates v pôvodnom poradí. Každý bod je location.latLng; `via:false` zachová stopover legs. DRIVE, TRAFFIC_UNAWARE, computeAlternativeRoutes=false, optimizeWaypointOrder=false. Neposielajú sa avoid-toll/highway modifiers, departure time, traffic či navigation extras. [Oficiálny computeRoutes kontrakt](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes), [intermediates a legs](https://developers.google.com/maps/documentation/routes/intermed_waypoints).
 

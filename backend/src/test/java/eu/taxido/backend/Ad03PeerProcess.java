@@ -26,6 +26,7 @@ public final class Ad03PeerProcess {
                 var output=new java.util.LinkedHashMap<String,Object>();
                 var coordination=app.getBean(eu.taxido.backend.dispatch.application.AutomaticDispatchCoordination.class);
                 switch(input.get("operation").asString()) {
+                    case "ROUTES_DEMO" -> output.put("status",demoRoute(app.getBean(eu.taxido.backend.pricing.domain.RoutingProvider.class)));
                     case "METRICS" -> output.put("results",app.getBean(io.micrometer.core.instrument.MeterRegistry.class).find("taxido.dispatch.eta.results").counters().stream()
                             .map(counter->java.util.Map.of("outcome",counter.getId().getTag("outcome"),"count",counter.count())).toList());
                     case "CLAIM" -> output.put("claim",coordination.claim(java.util.UUID.fromString(input.get("bookingId").asString())).orElse(null));
@@ -44,6 +45,16 @@ public final class Ad03PeerProcess {
                 PeerMessages.publish(result,mapper.writeValueAsString(output));
             }
         } finally {Files.deleteIfExists(Path.of(args[1]));}
+    }
+    static int demoRoute(eu.taxido.backend.pricing.domain.RoutingProvider routing) {
+        var pickup=new eu.taxido.backend.pricing.domain.RouteRequest.Point(new java.math.BigDecimal("48.1"),new java.math.BigDecimal("17.1"));
+        var dropoff=new eu.taxido.backend.pricing.domain.RouteRequest.Point(new java.math.BigDecimal("48.4"),new java.math.BigDecimal("17.4"));
+        try {
+            routing.route(new eu.taxido.backend.pricing.domain.RouteRequest(pickup,dropoff));
+            return 200;
+        } catch(eu.taxido.backend.pricing.application.PricingException rejected) {
+            return rejected.status().value();
+        }
     }
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     static class FaultConfiguration {

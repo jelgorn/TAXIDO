@@ -2,6 +2,7 @@ package eu.taxido.backend.identity.application;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
 
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.repository.IdentityRepository;
@@ -75,6 +76,18 @@ public class IdentityRateLimiter {
             return repository.consumeLimit("GOOGLE_IP", tokens.hash(address), now, now.plus(Duration.ofMinutes(15))) <= 60;
         }));
         if (!allowed) throw new IdentityException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many attempts. Try again later.");
+    }
+
+    public boolean admitGoogleQuote(UUID accountId, int limit, Duration window) {
+        if (accountId == null || limit < 1 || limit >= 10000 || window == null
+                || window.compareTo(Duration.ofSeconds(1)) < 0 || window.compareTo(Duration.ofHours(1)) > 0) {
+            throw new IllegalArgumentException("Invalid Google quote admission policy");
+        }
+        byte[] subject = tokens.hash("google-quote-account:" + accountId);
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            var now = repository.boundedRateLimitTime();
+            return repository.consumeLimit("GOOGLE_QUOTE_ACCOUNT", subject, now, now.plus(window)) <= limit;
+        }));
     }
 
     public void checkResetConfirm(String token, String address) {

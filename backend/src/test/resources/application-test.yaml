@@ -7,6 +7,21 @@ server:
   port: 0
 
 taxido:
+  google:
+    usage:
+      # Synthetic only. Adapters also require isolated-test and an exact loopback endpoint.
+      paid-calls-enabled: true
+      billing-scope: taxido-test
+      owned-quote:
+        max-requests: 200
+      routes:
+        daily-limit: 10000
+        monthly-limit: 100000
+        daily-owned-reserve: 10
+        monthly-owned-reserve: 100
+      matrix:
+        daily-element-limit: 10000
+        monthly-element-limit: 100000
   identity:
     verification:
       hmac-secret: ${random.uuid}${random.uuid}${random.uuid}

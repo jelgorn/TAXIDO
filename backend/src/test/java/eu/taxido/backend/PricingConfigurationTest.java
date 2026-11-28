@@ -2,6 +2,7 @@ package eu.taxido.backend;
 
 import java.time.Clock;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.PublicAvailability;
 import eu.taxido.backend.pricing.application.QuoteService;
@@ -17,10 +18,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PricingConfigurationTest {
+    private final GoogleUsageBudget usage=mock(GoogleUsageBudget.class);
     private final ApplicationContextRunner runner=new ApplicationContextRunner()
             .withInitializer(c->c.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
+            .withBean(GoogleUsageBudget.class,()->usage)
+            .withBean(eu.taxido.backend.pricing.application.GoogleQuoteAdmission.class,()->mock(eu.taxido.backend.pricing.application.GoogleQuoteAdmission.class))
+            .withBean(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class,()->mock(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class))
             .withBean(PricingRepository.class,()->mock(PricingRepository.class))
             .withBean(IdentityAccountAccess.class,()->mock(IdentityAccountAccess.class))
             .withBean(PublicAvailability.class,()->mock(PublicAvailability.class))
@@ -47,12 +53,28 @@ class PricingConfigurationTest {
             assertThatThrownBy(()->c.getBean(RoutingProvider.class).route(null)).hasMessage("Trusted routing is not configured.");
         });
     }
-    @ParameterizedTest @ValueSource(strings={"GOOGLE","OSRM","UNKNOWN"})
+    @ParameterizedTest @ValueSource(strings={"OSRM","UNKNOWN"})
     void selectingAnUnconfiguredProviderFailsStartupInsteadOfFallback(String provider) {
         runner.withPropertyValues("taxido.pricing.routing.provider="+provider).run(c->assertThat(c).hasFailed());
     }
     @Test void isolatedGoogleEndpointRequiresAnExplicitTestProfile() {
         runner.withPropertyValues("taxido.pricing.routing.provider=GOOGLE","taxido.pricing.google-routes.isolated-test=true")
                 .run(c->assertThat(c).hasFailed());
+    }
+    @Test void isolatedGoogleWithEnabledBudgetStillRequiresApprovedCoverage() {
+        when(usage.routesConfigured()).thenReturn(true);
+        runner.withPropertyValues("spring.profiles.active=test","taxido.pricing.routing.provider=GOOGLE",
+                "taxido.pricing.google-routes.isolated-test=true",
+                "taxido.pricing.google-routes.endpoint=http://127.0.0.1:12345/directions/v2:computeRoutes")
+                .run(c->assertThat(c).hasFailed());
+    }
+    @Test void liveGoogleStaysDisabledEvenWithCentralOptInAndTestProfile() {
+        when(usage.routesConfigured()).thenReturn(true);
+        runner.withPropertyValues("spring.profiles.active=test","taxido.pricing.routing.provider=GOOGLE",
+                "taxido.pricing.google-routes.isolated-test=true","taxido.google.usage.paid-calls-enabled=true").run(c->{
+            assertThat(c).hasNotFailed();
+            assertThatThrownBy(()->c.getBean(RoutingProvider.class).ownedQuoteRoute(null,null))
+                    .isInstanceOf(PricingException.class).hasMessage("Trusted routing is not configured.");
+        });
     }
 }

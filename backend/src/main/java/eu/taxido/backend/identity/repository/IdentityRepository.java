@@ -204,6 +204,12 @@ public class IdentityRepository {
                 """, ts(now), identity.sessionId(), identity.accountId());
     }
 
+    public Instant boundedRateLimitTime() {
+        jdbc.queryForObject("SELECT set_config('lock_timeout','2s',true)", String.class);
+        jdbc.queryForObject("SELECT set_config('statement_timeout','3s',true)", String.class);
+        return jdbc.queryForObject("SELECT clock_timestamp()", (rs, row) -> rs.getTimestamp(1).toInstant());
+    }
+
     public int consumeLimit(String scope, byte[] subject, Instant now, Instant expiresAt) {
         return jdbc.queryForObject("""
                 INSERT INTO taxido.identity_rate_limit AS r(scope, subject_hash, attempts, expires_at)

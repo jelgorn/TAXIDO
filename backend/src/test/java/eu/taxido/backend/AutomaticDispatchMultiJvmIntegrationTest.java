@@ -4,10 +4,110 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import eu.taxido.backend.dispatch.application.*;
+import eu.taxido.backend.pricing.domain.RoutingProvider;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class AutomaticDispatchMultiJvmIntegrationTest {
+    @Test void accountRateLimitIsSharedAcrossTwoJvmQuoteEndpoints() throws Exception {
+        try(var env=new FullRideTestEnvironment("ad03",TaxidoApplication.class,
+                "--taxido.google.usage.owned-quote.max-requests=5")) {
+            String email="finops-quote-"+env.suffix+"@example.test";
+            var local=env.client();
+            local.register(email);
+            local.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","FinOps","phoneNumber","+421900000001"),201);
+            try(var peer=new Ad03Peer(env);var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+                var remote=env.new Client("http://127.0.0.1:"+Files.readString(peer.ready).trim());
+                remote.login(email);
+                var start=new CountDownLatch(1);
+                var a=pool.submit(()->quoteBurst(local,start,env));
+                var b=pool.submit(()->quoteBurst(remote,start,env));
+                start.countDown();
+                var statuses=new ArrayList<>(a.get(20,TimeUnit.SECONDS));
+                statuses.addAll(b.get(20,TimeUnit.SECONDS));
+                assertThat(statuses).containsExactlyInAnyOrder(201,201,201,201,201,429);
+                assertThat(env.routing.calls.get()).isEqualTo(5);
+                assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.identity_rate_limit WHERE scope='GOOGLE_QUOTE_ACCOUNT'",Integer.class)).isEqualTo(6);
+                assertThat(env.sql.queryForList("SELECT reserved_units FROM taxido.google_usage_counter ORDER BY period_kind",Long.class))
+                        .containsExactly(5L,5L);
+            }
+        }
+    }
+
+    private List<Integer> quoteBurst(FullRideTestEnvironment.Client client,CountDownLatch start,FullRideTestEnvironment env) throws Exception {
+        var body=Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
+                "pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.4,"longitude",17.4));
+        start.await();
+        var statuses=new ArrayList<Integer>();
+        for(int i=0;i<3;i++) {
+            var response=client.send("POST","/quotes",body,null,false);
+            statuses.add(response.statusCode());
+            if(response.statusCode()==429) assertThat(env.mapper.readTree(response.body()).get("code").asString()).isEqualTo("ROUTING_RATE_LIMITED");
+        }
+        return statuses;
+    }
+
+    @Test void routesLastUnitIsSharedAcrossActualJvmsAndSurvivesRestart() throws Exception {
+        try(var env=new FullRideTestEnvironment("ad03",TaxidoApplication.class,
+                "--taxido.google.usage.routes.daily-limit=1","--taxido.google.usage.routes.monthly-limit=1",
+                "--taxido.google.usage.routes.daily-owned-reserve=0","--taxido.google.usage.routes.monthly-owned-reserve=0")) {
+            var routing=env.app.getBean(RoutingProvider.class);
+            try(var peer=new Ad03Peer(env);var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+                var start=new CountDownLatch(1);
+                var local=pool.submit(()->{start.await();return Ad03PeerProcess.demoRoute(routing);});
+                var remote=pool.submit(()->{start.await();return peer.invoke(Map.of("operation","ROUTES_DEMO")).get("status").asInt();});
+                start.countDown();
+                assertThat(List.of(local.get(10,TimeUnit.SECONDS),remote.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder(200,429);
+                assertThat(env.routing.calls.get()).isEqualTo(1);
+                peer.crash();
+            }
+            try(var restarted=new Ad03Peer(env)) {
+                assertThat(restarted.invoke(Map.of("operation","ROUTES_DEMO")).get("status").asInt()).isEqualTo(429);
+            }
+            try(var drifted=new Ad03Peer(env,"--taxido.google.usage.routes.monthly-limit=2");
+                var disabled=new Ad03Peer(env,"--taxido.google.usage.paid-calls-enabled=false")) {
+                assertThat(drifted.invoke(Map.of("operation","ROUTES_DEMO")).get("status").asInt()).isEqualTo(503);
+                assertThat(disabled.invoke(Map.of("operation","ROUTES_DEMO")).get("status").asInt()).isEqualTo(503);
+                assertThat(env.routing.calls.get()).isEqualTo(1);
+                assertThat(env.sql.queryForList("SELECT reserved_units FROM taxido.google_usage_counter ORDER BY period_kind",Long.class))
+                        .containsExactly(1L,1L);
+            }
+        }
+    }
+
+    @Test void rejectedMatrixBatchRollsBackV25AndBothPeriodsBeforeHttp() throws Exception {
+        try(var f=new Ad03TestEnvironment(false,"--taxido.google.usage.matrix.daily-element-limit=1",
+                "--taxido.google.usage.matrix.monthly-element-limit=3")) {
+            var provider=f.env.app.getBean(DriverPickupEtaProvider.class);
+            var coordination=f.env.app.getBean(AutomaticDispatchCoordination.class);
+            UUID id=f.booking();
+            var claim=coordination.claim(id).orElseThrow();
+            var pickup=f.env.app.getBean(eu.taxido.backend.bookings.application.BookingService.class).pickupForDispatch(id).orElseThrow();
+            var candidates=f.env.app.getBean(GeographicDriverDiscovery.class).nearest(pickup,5000,List.of());
+            var deadline=java.time.Instant.now().plusSeconds(4);
+            assertThat(candidates).hasSize(2);
+            assertThat(provider.estimate(pickup,candidates,deadline).outcome()).isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);
+            assertThat(provider.estimate(pickup,candidates,deadline,(n,r)->true).outcome()).isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);
+            assertThat(provider.estimateClaimed(pickup,candidates,deadline,claim,coordination).outcome())
+                    .isEqualTo(DriverPickupEtaProvider.Outcome.BUDGET_EXHAUSTED);
+            assertThat(f.matrix.calls.get()).isZero();
+            var meters=f.env.app.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+            assertThat(meters.find("taxido.google.usage.reservation.units").tag("unit","MATRIX_ELEMENT").counter()).isNull();
+            assertThat(meters.get("taxido.google.usage.rejected").tags("unit","MATRIX_ELEMENT","reason","usage_limit").counter().count()).isEqualTo(1);
+            assertThat(f.env.sql.queryForList("SELECT reserved_units FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class)).isEmpty();
+            assertThat(f.env.sql.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_quota_slot WHERE used_at IS NOT NULL",Long.class)).isZero();
+            assertThat(f.env.sql.queryForMap("SELECT eta_rounds,eta_requests,eta_elements FROM taxido.automatic_dispatch_state WHERE booking_id=?",id))
+                    .containsEntry("eta_rounds",0).containsEntry("eta_requests",0).containsEntry("eta_elements",0);
+            assertThat(provider.estimateClaimed(pickup,candidates.subList(0,1),deadline,claim,coordination).outcome())
+                    .isEqualTo(DriverPickupEtaProvider.Outcome.SUCCESS);
+            assertThat(f.matrix.calls.get()).isEqualTo(1);
+            assertThat(meters.get("taxido.google.usage.reservation.units").tag("unit","MATRIX_ELEMENT").counter().count()).isEqualTo(1);
+            assertThat(meters.get("taxido.google.provider.dispatched.units").tags("unit","MATRIX_ELEMENT","attempt","initial").counter().count()).isEqualTo(1);
+            assertThat(meters.get("taxido.google.provider.latency").tag("unit","MATRIX_ELEMENT").timer().count()).isEqualTo(1);
+            assertThat(f.env.sql.queryForList("SELECT reserved_units FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT' ORDER BY period_kind",Long.class))
+                    .containsExactly(1L,1L);
+        }
+    }
     @Test void twoActualJvmSchedulersCreateOneOfferAndDeclineContinuesToOtherDriver() throws Exception {
         try(var f=new Ad03TestEnvironment(true);var peer=new Ad03Peer(f.env,"--taxido.dispatch.automatic.worker-enabled=true")) {
             UUID id=f.booking();AutomaticOrchestrationIntegrationTest.until(()->f.offers(id)==1);

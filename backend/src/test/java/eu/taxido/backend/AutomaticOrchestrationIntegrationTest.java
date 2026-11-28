@@ -168,7 +168,7 @@ class AutomaticOrchestrationIntegrationTest {
     @Test void expiredLeaseRejectsOldProviderDecisionAndNewGenerationCanCommit() throws Exception {
         UUID id=f.booking();var a=coordination.claim(id).orElseThrow();assertThat(f.dispatch.prepareAutomatic(a)).isTrue();
         var pickup=f.bookings.pickupForDispatch(id).orElseThrow();var candidates=f.geo.nearest(pickup,5000,List.of());
-        var batch=f.env.app.getBean(DriverPickupEtaProvider.class).estimate(pickup,candidates,f.clock.now.plusSeconds(4),(n,r)->coordination.reserveEta(a,n,r));
+        var batch=f.env.app.getBean(DriverPickupEtaProvider.class).estimateClaimed(pickup,candidates,f.clock.now.plusSeconds(4),a,coordination);
         var old=AutomaticOfferTestBridge.decision(batch.results().getFirst(),a);Thread.sleep(2100);
         var b=coordination.claim(id).orElseThrow();assertThat(b.generation()).isGreaterThan(a.generation());
         assertThatThrownBy(()->f.dispatch.createAutomaticOffer(old)).isInstanceOf(DispatchException.class).extracting(e->((DispatchException)e).code()).isEqualTo("CLAIM_FENCED");

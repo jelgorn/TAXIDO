@@ -72,7 +72,11 @@ V25 má singleton quota lock a presne 120 recyklovaných slotov. V kĺzavých 60
 
 Limity používajú existujúce AD02 `calls-per-minute` (default 60, max 120), `elements-per-minute` (default/max 120), `max-rounds` (default/max 3), `booking-elements` (default/max 60). Rounds sú trvalé cez celý workflow, nie nový bezplatný balík pri každom retry. Lokálne AD02 concurrency, circuit breaker a GoogleCallBudget zostávajú ďalšími konzervatívnymi hranicami.
 
-DB limiter garantuje iba spravované AD03 ETA attempts. Pricing Compute Routes requesty a unmanaged interné AD02 evaluation používajú pôvodný per-process limiter. Matrix elements nie sú Compute Routes requests. Spoločný Google Cloud project preto stále vyžaduje externé project quota caps, zachovanie Pricing rezervy a kontrolovaný rollout; AD03 netvrdí globálnu distribuovanú garanciu celej Google kvóty.
+FINOPS-01B pridáva V48 k spravovaným Google Matrix pokusom. Mesačný a denný súčet elementov
+sa rezervujú v rovnakej transakcii ako V25. Pri finančnom zamietnutí sa V25 zápisy rollbacknú.
+Google Matrix vyžaduje claim aj pri internej invokácii. Pricing využíva vlastné V48 riadky pre
+Routes pokusy. Limity pokrývajú serverové adaptéry v jednej DB a scope. Prevádzkové Google
+projektové kvóty a klientské SDK patria do CLOUD-01. [Overenie](../STATUS.md#finops-01b)
 
 ## Foreground web GPS
 

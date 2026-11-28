@@ -20,6 +20,12 @@ Pôvodné permanentné páry booking/driver sa vylúčia pred LIMIT. V rámci je
 
 ## Google REST kontrakt
 
+FINOPS-01B vyžaduje pre každý Google Matrix pokus platný dispatch claim. Finančná rezervácia
+`origins × destinations` sa commituje spolu s V25 kvótou. Pri zamietnutí sa obe rezervácie
+rollbacknú a adaptér request neodošle. Retry potrebuje vlastnú rezerváciu. OSRM ďalej používa
+svoju V25 cestu. Serverové Google HTTP je v tejto fáze povolené iba do izolovaného loopback stubu.
+[Zdrojový stav](../STATUS.md#finops-01b)
+
 Overené proti oficiálnemu [Compute Route Matrix](https://developers.google.com/maps/documentation/routes/compute_route_matrix) a [REST reference](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix).
 
 `POST https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix`, JSON body `origins[].waypoint.location.latLng`, jedna `destinations[].waypoint.location.latLng`, `travelMode=DRIVE`, explicitná `routingPreference`. `X-Goog-Api-Key` je iba serverový header. Field mask: `originIndex,destinationIndex,status,condition,distanceMeters,duration,fallbackInfo`. `fallbackInfo` navyše umožňuje odmietnuť providerom degradované computation preference. Bez departureTime používa Google čas requestu.

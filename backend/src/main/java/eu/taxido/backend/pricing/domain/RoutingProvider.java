@@ -1,9 +1,11 @@
 package eu.taxido.backend.pricing.domain;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 public interface RoutingProvider {
     VerifiedRoute route(RouteRequest request);
+    default VerifiedRoute ownedQuoteRoute(RouteRequest request, UUID owner) {return route(request);}
     default VerifiedRoute publicRoute(RouteRequest request) {return route(request);}
     /** Metrics and geography must be resolved by the trusted adapter, never copied from client hints. */
     record VerifiedRoute(RouteRequest request,BigDecimal distanceMeters,BigDecimal durationSeconds,

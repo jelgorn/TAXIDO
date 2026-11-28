@@ -19,7 +19,7 @@ from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 47
+SCHEMA_VERSION = 49
 
 
 class InvalidConfig(Exception):
@@ -174,6 +174,7 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
                "TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT", "TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE"}
     flags = {k for k, v in contract.items() if v in {"true", "false"}}
     check("STRICT_BOOLEANS", lambda: all(env[k] in {"true", "false"} for k in flags))
+    check("GOOGLE_SERVER_USAGE_OFF", lambda: env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] == "false")
     check("REVIEWED_SMOKE_LIMITS", lambda: all(env[k] == v for k, v in contract.items() if k not in mutable | flags))
     check("NO_TEST_OR_OIDC_BYPASS", lambda: all(env[k] == "false" for k in (
         "TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST", "TAXIDO_DISPATCH_AUTOMATIC_ISOLATEDTEST",
@@ -271,7 +272,7 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
         check("ANDROID_CLIENT_KEY_SEPARATION", lambda: not android["taxido.debug.navigation.apiKey"]
               or android["taxido.debug.navigation.apiKey"] != android["taxido.debug.firebase.apiKey"])
     if jar:
-        check("PACKAGED_LIBRARIES_AND_V1_V47", lambda: packaged_jar_valid(jar))
+        check("PACKAGED_LIBRARIES_AND_V1_V49", lambda: packaged_jar_valid(jar))
     return checks
 
 

@@ -1,10 +1,15 @@
 package eu.taxido.backend.dispatch.infrastructure;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import eu.taxido.backend.bookings.application.DispatchPickup;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
 import eu.taxido.backend.pricing.application.GoogleCallBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
+import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.MATRIX_ELEMENT;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,10 +23,21 @@ import tools.jackson.databind.ObjectMapper;
         eu.taxido.backend.dispatch.application.GeographicDiscoverySettings.class})
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
-            GoogleCallBudget budget,MeterRegistry metrics,OsrmDispatchSettings osrm) {
+            GoogleCallBudget budget,MeterRegistry metrics,OsrmDispatchSettings osrm,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
         if(settings.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test"))) throw new IllegalArgumentException("Matrix stub requires the test profile");
-        if(!settings.enabled() || settings.provider().equals("DISABLED")) return (pickup,candidates,deadline)->new DriverPickupEtaProvider.EtaBatch(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED,List.of());
-        if(settings.provider().equals("OSRM")) return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
-        return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics);
+        if(settings.enabled() && settings.provider().equals("OSRM")) return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
+        if(settings.enabled() && settings.provider().equals("GOOGLE") && settings.isolatedTest()
+                && !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint()) && usage.matrixConfigured()) {
+            return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics,usage,telemetry);
+        }
+        return new DriverPickupEtaProvider() {
+            @Override public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
+                if(settings.enabled() && settings.provider().equals("GOOGLE")) telemetry.rejected(MATRIX_ELEMENT,"disabled");
+                return new EtaBatch(Outcome.PROVIDER_DISABLED,List.of());
+            }
+            @Override public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,AttemptBudget budget) {
+                return estimate(pickup,candidates,deadline);
+            }
+        };
     }
 }

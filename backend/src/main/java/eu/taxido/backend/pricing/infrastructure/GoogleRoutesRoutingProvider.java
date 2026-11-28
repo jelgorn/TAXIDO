@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
@@ -24,9 +25,15 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.GoogleCallBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget.RoutePurpose;
+import eu.taxido.backend.pricing.application.GoogleQuoteAdmission;
+import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
+import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,11 +50,12 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     private long windowStart=System.nanoTime();
     private int attempts;
     private final GoogleCallBudget sharedBudget;
-    public GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,PilotCoverage coverage,ObjectMapper mapper) {
-        this(settings,coverage,mapper,new GoogleCallBudget(120,20));
-    }
-    public GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,PilotCoverage coverage,ObjectMapper mapper,GoogleCallBudget sharedBudget) {
-        this.sharedBudget=sharedBudget;
+    private final GoogleUsageBudget usage;
+    private final GoogleQuoteAdmission admission;
+    private final GoogleUsageTelemetry telemetry;
+    public GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,PilotCoverage coverage,ObjectMapper mapper,
+            GoogleCallBudget sharedBudget,GoogleUsageBudget usage,GoogleQuoteAdmission admission,GoogleUsageTelemetry telemetry) {
+        this.sharedBudget=sharedBudget;this.usage=usage;this.admission=admission;this.telemetry=telemetry;
         this.settings=settings;this.coverage=coverage;
         this.mapper=mapper.rebuild().enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
         endpoint=validateEndpoint(settings);
@@ -60,21 +68,48 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 }).build();
     }
     public VerifiedRoute route(RouteRequest request) {
-        return route(request,false);
+        return route(request,RoutePurpose.DEMO,null);
     }
-    @Override public VerifiedRoute publicRoute(RouteRequest request) {return route(request,true);}
-    private VerifiedRoute route(RouteRequest request,boolean anonymous) {
+    @Override public VerifiedRoute publicRoute(RouteRequest request) {return route(request,RoutePurpose.PUBLIC,null);}
+    @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner) {return route(request,RoutePurpose.OWNED,owner);}
+    private VerifiedRoute route(RouteRequest request,RoutePurpose purpose,UUID owner) {
+        // Live traffic requires FINOPS-01D and CLOUD-01 approval.
+        if(ENDPOINT.equals(endpoint.toString()) || !usage.routesConfigured()) {
+            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");
+            throw unavailable("ROUTING_UNAVAILABLE");
+        }
+        if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Routes HTTP must run outside a DB transaction");
         if(request==null) throw invalid();
         var points=request.orderedPoints();var cells=points.stream().map(coverage::resolve).toList();
-        if(!permits.tryAcquire()) throw limited("ROUTING_BUSY");
+        if(!permits.tryAcquire()) {
+            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"concurrency");
+            throw limited("ROUTING_BUSY");
+        }
         try {
+            if(purpose==RoutePurpose.OWNED) admission.admit(owner);
             var body=mapper.writeValueAsBytes(Map.of("origin",waypoint(request.pickup()),"destination",waypoint(request.dropoff()),
                     "intermediates",request.stops().stream().map(this::waypoint).toList(),"travelMode","DRIVE",
                     "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false,"polylineQuality","HIGH_QUALITY"));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
-                budget(anonymous);
+                try {
+                    budget(purpose!=RoutePurpose.OWNED);
+                    usage.reserveRoute(purpose);
+                } catch(PricingException limited) {
+                    telemetry.rejected(ROUTES_HTTP_ATTEMPT,"local_limit");
+                    throw limited;
+                } catch(GoogleUsageBudget.Exhausted exhausted) {
+                    telemetry.rejected(ROUTES_HTTP_ATTEMPT,"usage_limit");
+                    throw limited(purpose==RoutePurpose.PUBLIC?"PUBLIC_BUDGET_EXHAUSTED":"ROUTING_RATE_LIMITED");
+                } catch(GoogleUsageBudget.PolicyMismatch mismatch) {
+                    telemetry.rejected(ROUTES_HTTP_ATTEMPT,"policy_mismatch");
+                    throw unavailable("ROUTING_UNAVAILABLE");
+                } catch(org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException unavailable) {
+                    telemetry.rejected(ROUTES_HTTP_ATTEMPT,"storage");
+                    throw unavailable("ROUTING_UNAVAILABLE");
+                }
                 HttpResponse<byte[]> response;
-                try {response=send(body);}
+                try {response=telemetry.attempt(ROUTES_HTTP_ATTEMPT,attempt,1,()->send(body),
+                        failure->failure instanceof Retryable retry && retry.timeout?"timeout":"transport");}
                 catch(Retryable failure) {
                     if(attempt<settings.retries()) {pause();continue;}
                     throw unavailable(failure.timeout?"ROUTING_TIMEOUT":"ROUTING_UNAVAILABLE");

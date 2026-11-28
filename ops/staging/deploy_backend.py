@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Install one pinned V47 JAR on the existing provider-OFF staging service."""
+"""Install one pinned V49 JAR on the existing provider-OFF staging service."""
 import hashlib
 import http.client
 import json
@@ -150,8 +150,8 @@ def database(env, password, work, private):
         print('PASS DB_BACKUP', flush=True)
         run('DB_MIGRATE', *maven, 'flyway:migrate', 'flyway:validate', env=migration_env, timeout=600)
         if versions() != VERSIONS or not check_database(env):
-            raise Blocked('DB_V47_RUNTIME')
-        print('PASS DB_V47_RUNTIME', flush=True)
+            raise Blocked('DB_V49_RUNTIME')
+        print('PASS DB_V49_RUNTIME', flush=True)
 
     return drain, migrate
 
@@ -210,7 +210,7 @@ def deploy(candidate, expected, work, private):
                 raise
             print('PASS COMPATIBLE_JAR_ROLLBACK', flush=True)
         raise
-    print('PASS STAGING_HEALTH_V47', flush=True)
+    print('PASS STAGING_HEALTH_V49', flush=True)
 
 
 def main():
