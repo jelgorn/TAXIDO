@@ -9,37 +9,37 @@ test.beforeEach(async ({ page }, testInfo) => {
     ),
   );
 });
-test("every route refreshes independently without missing assets, overflow or hydration errors", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
-  const routes = [
-    "/",
-    "/jazda",
-    "/jazda/vyber",
-    "/jazda/potvrdenie",
-    "/prihlasenie",
-    "/registracia",
-    "/overenie-emailu",
-    "/obnova-hesla",
-    "/nove-heslo",
-    "/aktivna-jazda",
-    "/moje-jazdy",
-    "/moje-jazdy/1",
-    "/moje-jazdy/2",
-    "/moje-jazdy/3",
-    "/ucet",
-    "/pre-vodicov",
-    "/pomoc",
-    "/pravne",
-    "/pravne/sukromie",
-    "/pravne/cookies",
-  ];
-  for (const width of [1440, 390]) {
+for (const width of [1440, 390]) {
+  test(`every route refreshes independently at ${width}px without missing assets, overflow or hydration errors`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    const routes = [
+      "/",
+      "/jazda",
+      "/jazda/vyber",
+      "/jazda/potvrdenie",
+      "/prihlasenie",
+      "/registracia",
+      "/overenie-emailu",
+      "/obnova-hesla",
+      "/nove-heslo",
+      "/aktivna-jazda",
+      "/moje-jazdy",
+      "/moje-jazdy/1",
+      "/moje-jazdy/2",
+      "/moje-jazdy/3",
+      "/ucet",
+      "/pre-vodicov",
+      "/pomoc",
+      "/pravne",
+      "/pravne/sukromie",
+      "/pravne/cookies",
+    ];
     await page.setViewportSize({ width, height: 950 });
     for (const route of routes) {
       const response = await page.goto(route);
@@ -63,9 +63,9 @@ test("every route refreshes independently without missing assets, overflow or hy
         );
       expect(broken, route + " missing images").toEqual([]);
     }
-  }
-  expect(errors).toEqual([]);
-});
+    expect(errors).toEqual([]);
+  });
+}
 test("preview preserves route/category across login and history while card checkout remains closed", async ({
   page,
 }) => {
