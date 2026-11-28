@@ -47,6 +47,7 @@ class AccountProfileDeviceTest {
     private var liveProfile = false
     private var wentHome = false
     private lateinit var view: android.view.View
+    private lateinit var composeImeBottom: () -> Int
     private lateinit var formFocus: androidx.compose.ui.focus.FocusManager
     private lateinit var inputMode: androidx.compose.ui.input.InputModeManager
     private lateinit var model: AccountViewModel
@@ -92,7 +93,11 @@ class AccountProfileDeviceTest {
             val host = LocalView.current
             val focus = LocalFocusManager.current
             val mode = LocalInputModeManager.current
-            SideEffect { view = host; formFocus = focus; inputMode = mode }
+            val ime = WindowInsets.ime
+            SideEffect {
+                view = host; formFocus = focus; inputMode = mode
+                composeImeBottom = { ime.getBottom(density) }
+            }
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = LocalTaxidoColors.current.background) {
@@ -218,8 +223,15 @@ class AccountProfileDeviceTest {
         capture("register-ime-font200", text(AccountPage.REGISTER.title()))
         compose.onNode(hasSetTextAction() and hasText("Heslo")).performScrollTo().performClick()
         compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
-        Espresso.pressBack(); compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
-        assertEquals(AccountPage.REGISTER, model.form.value.page); Espresso.pressBack()
+        Espresso.pressBack()
+        // The framework reports the target visibility before Compose finishes resizing for the IME.
+        compose.waitUntil(5000) {
+            ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false &&
+                composeImeBottom() == 0
+        }
+        assertEquals(AccountPage.REGISTER, model.form.value.page)
+        compose.waitForIdle()
+        Espresso.pressBack()
         compose.waitUntil(5000) { model.form.value.page == AccountPage.LOGIN }
         compose.onNodeWithText("Prihlásenie").assertExists()
     }

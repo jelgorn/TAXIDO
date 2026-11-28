@@ -21,7 +21,7 @@ Pred pôvodnou prípravou plánu: staging prázdny, 77 modified a 22 untracked c
 
 ## 1. Schválený produktový rozsah a otvorené detaily
 
-**Schválený baseline (DEC-01):** zachovať CARD-only a existujúci GoPay v3 lifecycle, používať výhradne GoPay Sandbox. Žiadna nová CASH vetva. Ide o schválenie nových kritérií dema, nie opravu zákazu CASH alebo úspešný payment dôkaz. DEMO-13-I aj DEMO-13-V sú povinné; prevádzkové/finančné hodnoty DEC-02 a ostatné otvorené detaily nie sú týmto uzavreté. GO zostáva neschválené.
+**Schválený baseline (DEC-01):** zachovať CARD-only a existujúci GoPay v3 lifecycle, používať výhradne GoPay Sandbox. DEMO-13-I aj DEMO-13-V sú povinné. DEMO-RC-FINAL schválil rozsah, vnútornú demo tarifu a stropy DEC-02/06. Konkrétny merchant, účty, účinnosť, daňová sadzba, okná a príslušné autorizácie zostávajú otvorené. GO zostáva neschválené.
 
 Povinný koncový tok schváleného dema:
 
@@ -39,7 +39,7 @@ Povinný koncový tok schváleného dema:
 | Zahrnuté | Podmienka / hranica |
 |---|---|
 | Android auth/refresh/recovery, profil, booking, história | Existujúce session/Keystore/epoch owners sa zachovajú; účty sú testovacie, manuálny Driver onboarding je prípustný |
-| Štyri kategórie v Customer UI | Economy/Business/First Class/XX7 ostávajú; povolený demo subset, skutočné kapacity, tarify a vozidlá musí potvrdiť DEC-06. Nepokrytá kategória sa poctivo označí, nevymyslí sa cena/dostupnosť |
+| Štyri kategórie v Customer UI | Interné demo je Bratislava Economy. DEC-06 stanovuje maximá kategórií aj obmedzenie skutočnou kapacitou vozidla. V dema scope treba potvrdiť konkrétne vozidlá a tarifu. Všeobecné vynútenie maxím v kóde je otvorená medzera. |
 | Routing/dispatch/GPS/Google Navigation | Aktuálne adaptéry a samostatné credentials; žiadna náhrada navigácie čiarou na mape |
 | Storno/abort a kompenzácia | DEC-04 APPROVED: Customer SEARCHING→CANCELLED, Driver ASSIGNED/ARRIVED→ABORTED s dôvodom, bez poplatku, release/bezpečný VOID. Bežné jednostranné IN_PROGRESS storno mimo rozsahu; pri neistom capture žiadny konkurenčný VOID/REFUND/nový CAPTURE |
 | FCM pre Customer a Driver | DEC-05 APPROVED: reálne foreground/background/tap overenie oboch APK; perzistentný inbox výslovne DEFERRED do ďalšej testovacej fázy |
@@ -54,21 +54,10 @@ Booking, PaymentIntent, GoPay provider a payment receipt sú odlišné zdroje st
 
 ## 2. Schválené rozhodnutia a otvorené detaily
 
-Výslovné zadanie DEMO-01 prijalo realizačný smer. Autoritatívny obsah, vlastníkov a hranice schválenia eviduje [produktový register DEC](mobile-product-architecture.md#demo-01). Nasledujúca tabuľka mapuje jeho skutočné stavy na plán; PARTIALLY_APPROVED neznamená súhlas s otvorenými hodnotami ani provider aktiváciou.
-
-| ID | Stav | Schválená časť / zostávajúca závislosť |
-|---|---|---|
-| DEC-01 | APPROVED | CARD-only/GoPay Sandbox, plný natívny AUTHORIZED→PAID/CAPTURED; DEMO-13-I/V povinné; bez CASH/produkcie/payout |
-| DEC-02 | PENDING | Merchant, okno, operátor, počty a suma, schvaľovanie quote/centov, credentials/callback a konkrétny cleanup/handover pred DEMO-13-V |
-| DEC-03 | APPROVED pre Sandbox v1 | 10 % z grossTotal s DPH, EUR, HALF_UP na 2 miesta, zvyšok patrí Driver evidencii. Europe/Bratislava, demo nevyplatiteľné. Prevádzková aktivácia a čiastočný refund ostávajú otvorené. |
-| DEC-04 | APPROVED | Customer SEARCHING cancel a Driver ASSIGNED/ARRIVED abort s dôvodom, bez poplatku, release/bezpečný VOID. Bežné jednostranné IN_PROGRESS storno mimo rozsahu; incident/predčasné ukončenie samostatne PENDING |
-| DEC-05 | APPROVED | Povinné push oboch APK foreground/background/tap; inbox DEFERRED do ďalšej testovacej fázy; finálne DEMO-08 potrebuje runtime/delivery dôkaz |
-| DEC-06 | PARTIALLY_APPROVED | Izolovaný Spring/DB/HTTPS, Bratislava a prvý Economy E2E schválené. Presné identity/tarify/trasy/vozidlá/kvóty/prístupy a aktivácia PENDING v DEMO-02 |
-| DEC-07 | PARTIALLY_APPROVED | Reálna potrebná identita, základná pomoc, minimalizácia PII a GPS/session/lifecycle hranice schválené. Presný kontakt/PII/retention/help obsah PENDING bez doloženej autority |
-| DEC-08 | PARTIALLY_APPROVED | Existujúci PaymentIntent/GoPay, Custom Tabs, durable/idempotent GET-first smer schválený. Presný native admission/ingress/provenance kontrakt uzavrieť v DEMO-13-I; žiadny bypass journal/guards |
-| DEC-09 | PARTIALLY_APPROVED | Dve APK/identity, fyzické GPS/navigation/FCM, ≥2 nové kompletné jazdy, recovery/UX a vizuálny GO gate schválené. Zariadenia/protokol/harmonogram/financie/P2 výnimky PENDING |
-
-DEC-01 nepotvrdzuje DEC-02 alebo provider billing. Schválenie Google projektu nie je schválenie GoPay operácií. Táto dokumentačná úloha neaktivuje poskytovateľov a nespúšťa implementáciu. Presná pripravenosť čiastočných balíkov a podmienky aktivácie sú v produktovej autorite; DEMO-10 je pripravené iba na samostatné izolované zadanie.
+Výslovné zadanie DEMO-01 prijalo realizačný smer. Aktuálne schválenia, implementáciu,
+otvorené položky, odporúčania a dopad na staging aj pilot spravuje jeden [register DEC-01 až DEC-09](mobile-product-architecture.md#register-rozhodnutí-dec-01-až-dec-09).
+DEMO-RC-FINAL zaznamenáva schválené parametre a zostávajúce individuálne autorizácie. Pri prevádzkovom posúdení použiť
+[V46 staging checklist](d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom).
 
 ## 3. Aktualizovaná matica demo blockerov a DG-01 až DG-13
 
@@ -211,6 +200,8 @@ S/M/L označuje relatívnu komplexnosť, nie termín alebo prísľub človekodn�
 **AC-11:** pôvodný `everyAccountFormUsesNextThenDoneWithoutBypassingValidation` prejde na ≈411×923 dp aj 320×568 dp, pri 100/200 % písme; Next má správny target, Done tú istú validáciu ako CTA; label/error/posledné pole sú nad IME, Back zachová krok a toggle nezmení text/selection.
 
 **Regresie:** AccountProfileDeviceTest, KeyboardInsetsDeviceTest, PasswordVisibilityDeviceTest a relevantné JVM validation testy; login/register/verification/change-email/reset/profile. Screenshoty iba pri samostatnej výslovnej požiadavke. **Dokumentácia:** úzky výsledok v STATUS; pôvodný malý FAIL zostáva v audite.
+
+Aktuálne overenie AC-11 zostáva PARTIAL. Matica na potvrdených viewportoch prešla. Historický reset CTA FAIL a samostatný landscape IME timeout ostávajú otvorené. [Evidencia DEMO-RC-02](../STATUS.md#demo-rc-02).
 
 ### DEMO-02 — Spoločné prostredie, geografické služby a navigácia
 
@@ -357,7 +348,7 @@ Nasleduje inventár potrebných položiek, nie ich dnešné hodnoty ani potvrden
 | Oblasť / potrebné vstupy | Zodpovednosť a manuálny krok | Balík / gate |
 |---|---|---|
 | GoPay Sandbox GoID, client-id, client-secret a v3 preauthorization/capture/void schopnosť | Vlastník poskytne oddelený Sandbox secret cez existujúci ACL/DPAPI/secret proces, potvrdí merchant a povolené operácie; hodnoty nie sú v MD/Git/APK/logoch | DEMO-13 / DEC-02 |
-| Sandbox runtime properties | Existujúce `TAXIDO_GOPAY_ENABLED`, `ENVIRONMENT`, `WORKER_ENABLED`, `CHECKOUT_ENABLED`, `V3_PREAUTHORIZATION_CONFIRMED`, `VERIFICATION_REFERENCE`; approved quote/journal režim vyrieši DEC-08. `PRODUCTION_APPROVED` ostáva false, produkčné secrets sa nepoužijú | DEMO-13-I/V |
+| Sandbox runtime properties | Existujúce `TAXIDO_GOPAY_ENABLED`, `ENVIRONMENT`, `WORKER_ENABLED`, `CHECKOUT_ENABLED`, `V3_PREAUTHORIZATION_CONFIRMED`, `VERIFICATION_REFERENCE`; V46 používa natívny selektor a databázový rozpočet. Režimy approved-quote a A/B journal majú samostatné schválenie. `PRODUCTION_APPROVED` ostáva false, produkčné secrets sa nepoužijú | DEMO-13-I/V |
 | Čas/limit/quote súhlas | Obnoviť konkrétne okno a test limit; každý quote musí mať skutočné backend centy/EUR a dostatočný zvyšný TTL podľa schváleného postupu. Starý A/B súhlas a stará tarifa nie sú prenosné | DEC-02/06 |
 | Verejný HTTPS callback a return URL | `TAXIDO_GOPAY_NOTIFICATION_URL`, `RETURN_URL`, DNS/TLS a bezpečný ingress/connector. Overiť aktuálnu topológiu a prístupnosť bez vytvorenia quote pri preflighte; starý Quick Tunnel je expirovaný dôkaz | DEMO-02/13 |
 | Provider callback/delivery evidencia | Pripraviť trusted ingress correlation a požiadať oprávneného operátora o prípustný provider/edge dôkaz; nikdy neautorizovať podľa X-Forwarded-For/UA/časovej korelácie. Aktuálny v3 kontrakt sa preverí z primárnej dokumentácie pred aktiváciou | DEC-08, G-PAY |
@@ -409,12 +400,12 @@ Nijaký scenár sa dnes nepreznačuje na PASS. Pred prvým live finančným poku
 Produktový baseline je schválený. Otvorené rozhodovacie detaily a všetky implementačné/prevádzkové dôkazy musia byť uzavreté na finálnej revízii; schválenie rozsahu nie je globálny PASS.
 
 - [x] **Produktový rozsah:** výslovný CARD-only Sandbox baseline, predštartové storno/abort, povinné push a odložený inbox podľa DEMO-01.
-- [ ] **Otvorené detaily/povolenia:** DEC-02, neuzavreté časti DEC-03/06/07/08/09 vrátane konkrétnych limitov, okna, protokolu a oprávnených operátorov.
+- [ ] **Otvorené detaily/povolenia:** zvyšné DEC-02/03/06/07/08/09, konkrétny merchant/cohort, sadzba a účinnosť, časové okná, protokoly, účinnosť earnings a oprávnení operátori. Pre úplné staging demo vyriešiť V43 profilový blocker.
 - [ ] **Stabilita:** DG-12 má preukázanú príčinu/opravu a úspešný pôvodný crash/expiry/fencing scope; DG-13 prejde bez oslabenia assertions.
-- [ ] **Zdroj/provenance:** branch/HEAD/actual checkout/WIP identity a APK/JAR/config/migration identita sú presné; PR head/base sa uvádzajú samostatne. Žiadny starý V40 artefakt sa netvári ako aktuálny V42 runtime.
+- [ ] **Zdroj/provenance:** branch/HEAD/actual checkout/WIP identity a APK/JAR/config/migration identita sú presné; PR head/base sa uvádzajú samostatne. Finálny staging baseline musí jednoznačne preukázať V46 a kompatibilitu JAR-u s nasadenou schémou.
 - [ ] **Serverové overenie:** relevantné celé backend/JVM/build/lint/security/DB/concurrency testy prejdú; každý skip je existujúci opt-in s dôvodom a nevynecháva povinný gate.
 - [ ] **Izolácia:** schválená neprodukčná DB/merchant/Google/Firebase/test účty, správne runtime/migration credentials, žiadna produkčná aktivácia alebo PII únik.
-- [ ] **Natívny checkout:** capability/admission, presný quote consent, Custom Tabs, deny/expire/back/restart/unknown recovery; žiadny nový CASH bypass ani finančný duplicate.
+- [ ] **Natívny checkout:** V46 admission, individuálny quote consent podľa DEC-02/08, Custom Tabs, deny/expire/back/restart/unknown recovery; žiadny nový CASH bypass ani finančný duplicate.
 - [ ] **Skutočný Sandbox payment:** aktuálny AUTHORIZED→jeden Booking→Driver COMPLETED→jeden CAPTURE→overený PAID/CAPTURED; nezávislé receipt/centy/order/merchant/invariant dôkazy.
 - [ ] **Storno/kompenzácia:** schválené cancel/abort fázy, správny release/VOID/VOIDED a race pravidlá; nejasný capture nemá automatický refund/void.
 - [ ] **Callback/delivery:** správny TLS/public ingress a požadovaný delivery/provenance dôkaz podľa DEC-08. Chýbajúci nezávislý pôvod ostane NOT_VERIFIED; nahradiť ho pollingom sa smie len po explicitnej zmene schváleného gate, nikdy premenovaním na full provider PASS.
@@ -423,7 +414,7 @@ Produktový baseline je schválený. Otvorené rozhodovacie detaily a všetky im
 - [ ] **Obrazovky:** povinné Customer/Driver stavy zo §4/5 majú reálne napojenie; snapshoty, platba, rating, adresy/kapacity/ETA sú poctivé a safety/help je dostupná.
 - [ ] **História/earning:** nová jazda je v oboch históriách, Driver owner detail a serverový deň/obdobie majú presný nevyplatiteľný demo earning; žiadny payout alebo fake payment.
 - [ ] **Recovery:** outage/401/force-stop/background/foreground a ďalšia nová jazda prejdú bez zmeny vlastníka, straty autoritatívnej jazdy alebo duplicitného POST.
-- [ ] **UX/device:** malé/veľké zariadenia, 200 % font, IME/Back/landscape/touch/TalkBack a živé mapové panely; explicitný používateľský vizuálny súhlas. Test PASS ho nenahrádza.
+- [ ] **UX/device:** AC-11 je PARTIAL podľa DEMO-RC-02. Malé/veľké zariadenia, 200 % font, IME/Back/landscape/touch/TalkBack a živé mapové panely; explicitný používateľský vizuálny súhlas. Test PASS ho nenahrádza.
 - [ ] **E2E:** všetkých 14 aplikovateľných E2E a PAY safety scenáre majú presný výsledok na finálnej revízii; controlled vs live vs physical scope sú oddelené. Žiadny povinný scenár nie je iba UNVERIFIED.
 - [ ] **Ukončenie:** nový ingress zavretý, existujúce consenty/recovery bezpečne dokončené, žiadne unresolved/review/pending/open holds bez schváleného handoveru; PAID zostáva zachovaný bez auto-refundu a staré journals/dáta sa nemažú.
 - [ ] **GO vlastník:** zodpovedný vlastník výslovne schválil iba interný cohort/okno a prípadné konkrétne P2 výnimky, nie komerčnú prevádzku alebo release.
@@ -432,9 +423,9 @@ Produktový baseline je schválený. Otvorené rozhodovacie detaily a všetky im
 
 ## 12. Odporúčanie prvého balíka a odovzdanie
 
-**DEMO-01: PARTIAL, produktový baseline schválený; AC-01(3)/(4) ostávajú otvorené.** Číselná earning policy a finančné/prevádzkové limity sa nedopĺňajú odhadom. Presná pripravenosť častí balíkov a blokery sú v [produktovej autorite](mobile-product-architecture.md#demo-01). Nevytvára sa CASH implementácia a nemení sa ADR-004.
+**DEMO-01: PARTIAL, produktový baseline schválený; AC-01(3)/(4) ostávajú otvorené.** Interná earning policy v1 s 10 % je schválená. Účinnosť a finančné/prevádzkové hodnoty čakajú na rozhodnutie vlastníka. Presná pripravenosť častí balíkov a blokery sú v [produktovej autorite](mobile-product-architecture.md#demo-01). Nevytvára sa CASH implementácia a nemení sa ADR-004.
 
-**DEMO-10: READY_FOR_SEPARATE_ISOLATED_TASK, NEZAČATÉ.** Prvé samostatné technické zadanie môže izolovane diagnostikovať crash/expiry problém bez externých providerov a finančných operácií; potom DEMO-11. Otvorené AC-01(3)/(4) neblokujú túto diagnostiku. Ďalej DEMO-13-I a príprava DEMO-02, B/C vetvy podľa §6 a finálne DEMO-12 podľa vlastných gates. Táto úloha končí dokumentáciou.
+**Historické odporúčanie pri DEMO-01 · DEMO-10 READY_FOR_SEPARATE_ISOLATED_TASK, vtedy nezačaté.** Prvé samostatné technické zadanie môže izolovane diagnostikovať crash/expiry problém bez externých providerov a finančných operácií; potom DEMO-11. Otvorené AC-01(3)/(4) neblokujú túto diagnostiku. Ďalej DEMO-13-I a príprava DEMO-02, B/C vetvy podľa §6 a finálne DEMO-12 podľa vlastných gates. Táto úloha končí dokumentáciou.
 
 Tento plán neprideľuje konkrétnym ľuďom nezdokumentované oprávnenia ani nesľubuje termín. Technické rozdelenie vlastníkov, finálny odhad a konkrétny testovací harmonogram sa doplnia po DEC-01/06/09. Balíky nemajú obsahovať samovoľný refaktor, KMP, zmenu APK/signing identity, nový FGS, payment systém alebo plošný redizajn.
 

@@ -1,22 +1,16 @@
 name: Backend CI
 
 on:
-  workflow_dispatch:
-  pull_request:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 jobs:
   backend-verify:
     name: Backend verify (Java 21)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -37,8 +31,10 @@ jobs:
             "$GITHUB_EVENT_NAME" "${PR_HEAD_SHA:-not-applicable}" \
             "${PR_BASE_SHA:-not-applicable}" "$tested_sha" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Test report sanitization
-        run: python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
+      - name: Test CI and staging operations
+        run: |
+          python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
+          (cd ../ops/staging && python3 -B -m unittest test_preflight test_preflight_gopay04a test_preflight_gopay05b test_deploy_backend)
 
       - name: Set up Java 21 and Maven dependency cache
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -55,7 +51,7 @@ jobs:
 
       - name: Maven verify with Testcontainers
         id: verify
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        run: bash ./mvnw --batch-mode --no-transfer-progress verify
 
       - name: Sanitize failed-test reports
         id: sanitize
@@ -71,3 +67,17 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           include-hidden-files: false
+
+      - name: Verify V1–V46 and package CI evidence
+        run: |
+          python3 -B ../.github/scripts/package_backend.py target/taxido-backend-0.1.0-SNAPSHOT.jar target/ci-jar
+          (cd target/ci-jar && sha256sum backend.jar > SHA256SUMS)
+          printf 'tested_checkout=%s\n' "$(git rev-parse HEAD)" > target/ci-jar/provenance.txt
+
+      - name: Upload verified backend JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backend/target/ci-jar/
+          if-no-files-found: error
+          retention-days: 14

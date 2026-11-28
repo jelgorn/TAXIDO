@@ -332,8 +332,9 @@ nemeral sa bundle size ani výkon. Existencia Server Components nepreukazuje min
 ## 12. Testy a build
 
 [package scripts](../../web/package.json) definujú typecheck, lint, Node strip-types unit testy, build/start a Playwright.
-[Frontend CI](../../.github/workflows/frontend-ci.yml) robí npm ci, typecheck, lint, unit testy a backend-enabled production build;
-nespúšťa automaticky všetky browser/live suites.
+[Frontend CI](../../.github/workflows/frontend-ci.yml) robí npm ci, typecheck, lint, unit testy,
+backend-enabled production build a Playwright preview v Chrome. HTTPS/backend-contract a ďalšie
+integračné suites sa spúšťajú podľa vlastných predpokladov.
 [Default Playwright](../../web/playwright.config.ts) cieli preview tests/browser. Backend-contract, HTTPS, live-auth a ostatné
 suite majú vlastné konfigurácie/predpoklady; samotné slovo live v názve neznamená živý platený provider.
 Screenshot/video/trace sú v default konfigurácii vypnuté; v DOC-03D1 sa nezachytávali.

@@ -12,7 +12,11 @@ public final class Ad03PeerProcess {
         if(!"yes".equals(System.getenv("TAXIDO_AD03_PEER"))) throw new IllegalStateException("Explicit isolated peer opt-in required");
         var mapper=new ObjectMapper();String[] config=mapper.readValue(Files.readString(Path.of(args[0])),String[].class);
         String profiles=System.getenv().getOrDefault("TAXIDO_AD03_PROFILES","local,test");
-        try(var app=new SpringApplicationBuilder(TaxidoApplication.class,FaultConfiguration.class).profiles(profiles.split(",")).run(config)) {
+        var builder=new SpringApplicationBuilder(TaxidoApplication.class,FaultConfiguration.class).profiles(profiles.split(","));
+        if(java.util.Arrays.stream(config).anyMatch(arg->arg.startsWith("--taxido.test.gopay.admission-file="))) {
+            builder.sources(GoPayLifecycleIntegrationTest.Configuration.class);
+        }
+        try(var app=builder.run(config)) {
             PeerMessages.publish(Path.of(args[1]),Integer.toString(((WebServerApplicationContext)app).getWebServer().getPort()));
             var stop=new CountDownLatch(1);Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
             Path command=Path.of(args[1]+".command"),result=Path.of(args[1]+".result");

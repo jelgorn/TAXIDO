@@ -260,10 +260,10 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
 - nginx-next príklad posiela **aj `/api` cez Next allowlist**, nie priamo na ľubovoľný Spring endpoint.
   Je to webová ingress konfigurácia. Produkčné routovanie natívnych Driver/Admin API, TLS, forwarding a dostupnosť
   pre fyzické telefóny musia dostať vlastné potvrdenie; tento prehľad neprehlasuje verejný Spring port.
-- [Backend CI](../../.github/workflows/backend-ci.yml) overuje Java/Maven, Linux Docker/Testcontainers a sanitizáciu reportov;
-  [Frontend CI](../../.github/workflows/frontend-ci.yml) Node, typecheck, lint, unit/navigation testy a backend-enabled build.
-  PR do `main` a manuálny dispatch sú odlišné udalosti; postup vlastní [Git workflow](../development/workflow.md).
-  CI neobsahuje deployment ani automatický fyzický Android/live-provider gate.
+- [CI](../../.github/workflows/ci.yml) vyberá backend, Web a dva Android joby pre PR do `main`.
+  Manuálny dispatch spúšťa celý balík. CI produkuje identifikovateľný V46 backend JAR a debug APK.
+  Fyzické/live gates a [provider-OFF staging CD](../product/d2-staging-architecture.md#manuálny-staging-cd-po-samostatnej-autorizácii)
+  sa spúšťajú samostatne. [Git workflow](../development/workflow.md).
 - Testcontainers DB, routing/Matrix/FCM/GoPay loopback fixtures a historický testový demo adapter sú rozlíšené testovacie alebo simulačné vstupy.
   Historický HTTPS customer tok používa reálne Spring/PostgreSQL vrstvy so syntetickými providermi a Driver HTTP klientom;
   nie je náhradou dvoch fyzických APK. V DOC-03A sa tieto služby ani fixtures nespúšťali.

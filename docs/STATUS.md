@@ -6,13 +6,16 @@
 | status | CURRENT |
 | owner | Maintainer repozitára; výsledky potvrdzuje vlastník príslušného gate |
 | scope | Baseline, rozpracovaná práca, register overení a readiness hranice |
-| sources | [Backend CI](../.github/workflows/backend-ci.yml), [Frontend CI](../.github/workflows/frontend-ci.yml), [runtime config](../backend/src/main/resources/application.yaml), [governance](GOVERNANCE.md) |
-| checked_at | 2026-11-26; DEMO-11 Customer offline focus/IME regresie; DEMO-10 evidencia zachovaná; historické behy majú vlastné dátumy |
+| sources | [CI](../.github/workflows/ci.yml), [staging CD](../.github/workflows/staging-deploy.yml), [runtime config](../backend/src/main/resources/application.yaml), [governance](GOVERNANCE.md) |
+| checked_at | 2026-11-28 pre DEMO-RC-FINAL. Historické behy majú vlastné dátumy a revízie. |
+| checked_ref_demo_rc_final | 2026-11-28 · `chore/ci-staging-readiness` / `6488d1fdd2046097b51141ec60cf0936de0d418c` + zachovaný lokálny V46 a DEMO-RC-02 WIP. [Rozsah](#demo-rc-final). |
 | checked_ref_demo05 | 2026-11-27 · `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný lokálny WIP. [Rozsah](#demo-05). |
 | checked_ref_demo06 | 2026-11-27 · `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný lokálny WIP. [Rozsah](#demo-06). |
 | checked_ref_demo07 | 2026-11-27 · `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný lokálny WIP. [Rozsah](#demo-07). |
 | checked_ref_demo08 | 2026-11-27 · `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný lokálny WIP a V45. [Rozsah](#demo-08-i). |
 | checked_ref_demo09 | 2026-11-27 · `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný lokálny WIP, V45 a Customer recovery. [Rozsah](#demo-09). |
+| checked_ref_demo_pay_guard_01 | 2026-11-28 · `dev` / `6488d1fdd2046097b51141ec60cf0936de0d418c` + V46 working-tree changes. [Overenie](#demo-pay-guard-01). |
+| checked_ref_demo_rc02 | 2026-11-28 · `dev` / `6488d1fdd2046097b51141ec60cf0936de0d418c`. [Customer AC-11 overenie](#demo-rc-02). |
 | checked_ref_demo_rc01 | 2026-11-28 · `dev` = lokálny `origin/dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný lokálny V45 WIP. [RC overenie](#demo-rc-01). |
 | checked_ref_demo04e | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP z DEMO-04-H. [Rozsah](#demo-04-e). |
 | checked_ref_demo04h | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + DEMO-04-H. Rozsah a dôkaz v [DEMO-04-H](#demo-04-h). |
@@ -24,6 +27,202 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="demo-rc-final"></a>
+## DEMO-RC-FINAL — GitHub Flow, CI/CD a staging readiness (2026-11-28)
+
+**Interné live demo NO-GO.** Pracovná vetva vyrástla z rovnakého checkoutu ako `main` a `dev`.
+CI/CD a produktová dokumentácia sú lokálne. Pri read-only audite bol `main` default, `main...dev`
+0/0, otvorených PR 0 a Environments prázdne. API ochrany a rulesets vrátilo 403 pre plán.
+GitHub konfigurácia a `dev` ostávajú predmetom samostatného schválenia.
+
+- **CI:** PR do `main` a manuálny full dispatch. Jeden stabilný `CI gate`, backend JAR a samostatné
+  Web, Customer a Driver joby. Ťažké emulator E2E ostávajú v existujúcom controlled manuálnom režime.
+  Hosted Actions čakajú na integráciu a prvý beh. [GitHub Flow a manuálne kroky](development/workflow.md).
+- **CD:** Manuálny provider-OFF deployment konkrétneho otestovaného `main` artefaktu so SHA-256,
+  zálohou, oddeleným Flyway účtom, V46 runtime grantmi, loopback health a kompatibilným JAR rollbackom.
+  Staging VPS/DNS/HTTPS, SSH, Environment, backup restore na cieľovom hoste a prvý hosted dispatch
+  sú otvorené. [Manuálny staging CD](product/d2-staging-architecture.md#manuálny-staging-cd-po-samostatnej-autorizácii).
+- **Policy a medzery:** Vlastník schválil interný demo rozsah, testovaciu cenu, kapacitu, rozpočtové
+  stropy aj manuálne quote a finančné schvaľovanie. Ostávajú otvorené konkrétne identity, merchant,
+  záznam approval, credentials, daň, účinnosť, provider okná a aktivácia. Implementácia V46 nevynucuje
+  schválenie jednotlivého quote ani operácie. Kategóriové kapacitné maximá nie sú všeobecne vynútené.
+  `SandboxCommissionPolicy` blokuje aktívne V43 earnings na čistom profile `staging`. V46 provider-OFF
+  runtime môže používať staging profil. Všeobecný staging preflight vyžaduje prázdny V46 natívny
+  selektor. Finančná aktivácia má vlastnú otvorenú prevádzkovú bránu.
+  [Register rozhodnutí](product/mobile-product-architecture.md#register-rozhodnutí-dec-01-až-dec-09).
+- **Release brány:** AC-11 PARTIAL. Oba historické IME nálezy ostávajú otvorené s pôvodnou evidenciou.
+  Fyzické a live provider brány zostávajú NOT_RUN v tomto scope. Vizuálna akceptácia PENDING.
+  [Predchádzajúce AC-11 overenie](#demo-rc-02) · [V46 checklist](product/d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom).
+
+### Lokálne overenie GitHub Flow a V46 buildu
+
+| Kontrola | Výsledok |
+| --- | --- |
+| Backend | Jeden súvislý 26:47-minútový `mvn -o -B -ntp verify`, Java 21.0.10 / Maven 3.9.12. **2 052 PASS**, 0 failures/errors, 1 opt-in geographic benchmark SKIP. PostgreSQL/PostGIS a balené V1–V46. |
+| Web | Node 24.15.0 / npm 10.9.0. Lockfile install, typecheck, lint, produkčný build PASS, **219/219** unit, **8/8** Playwright preview. |
+| Customer Android | **221/221** JVM, lintDebug PASS (5 warnings), debug aj test APK build a signer verify PASS. |
+| Driver Android | **308/308** JVM, lintDebug PASS (9 warnings), debug aj test APK build a signer verify PASS. |
+| CI/CD | `actionlint` 1.7.12 a Bash syntax PASS. Scope a report testy **7/7**, aggregate gate **8/8**, staging provenance rozhodnutia **14/14**. Linux release odmietol nesediaci JAR digest pred čítaním host konfigurácie. |
+| Staging preflight | **42/42** lokálne Python/GoPay config/deploy/nginx testy a **38/38** Python config/deploy testy na Linuxe. Packaged offline preflight oboch Android konfigurácií a backendu **45/45**, 0 provider volaní. |
+| Staging DB a JAR | Jednorazový PostgreSQL 17/PostGIS s TLS `verify-full`, V1–V46, least privilege a packaged `staging` health PASS. Samostatná skúška CD nad tým istým JAR-om prešla zálohou `pg_dump -Fc`, `pg_restore --list`, SHA-256, Flyway V45→V46 a V46 runtime grantmi. Cieľový VPS a reálny systemd/SSH dispatch ostávajú neoverené. |
+| WIP a secrets | Index prázdny. V46 migrácia a existujúci aplikačný/testovací kód sú byte-identické so vstupom. Gitleaks v neignorovanom textovom rozsahu našiel 25 pre-existing zhôd v hashoch, design tokens, príkladoch a syntetickom teste. V preverenom rozsahu nebol nájdený živý credential. Build/cache, privátne konfigurácie a jednorazová evidencia ostávajú mimo diffu. |
+
+Testovaný zdroj je lokálny snapshot z HEAD `6488d1fdd2046097b51141ec60cf0936de0d418c`
+vrátane dirty V46 a RC-02. PR head/base N/A. SHA-256 manifestu 3 531 vstupných súborov je
+`5714c197b175e43a2aa6f849b8429268a816c2b62d3d0ce21a5bfe3242b0bd38` a manifestu skupiny
+backend/Web/Android a `docs/migration` je `1f5826121457f903cb7243eaf9221dcb2215bbc59f4af94a371386403f383d1b`.
+Nové CI/CD skripty boli overené oddelene na aktuálnom pracovnom strome.
+
+| Lokálny artefakt | SHA-256 |
+| --- | --- |
+| Backend JAR V46 | `5b61a1267991483bdce74ffabc0b87f6d108e9f2a12ffa48eb227ea959d887a7` |
+| Customer debug APK | `a83fadddfc4eb2a1dfa8879429552a7830d1d0d0888d327b35d95bd3fa6f3e8f` |
+| Customer debug test APK | `b6171599759563b4597fc4ee439ca57e959c6c3a1d514c999339703b48a5501c` |
+| Driver debug APK | `7a841a220a6c886ed687ef77e2817791230570aa3de350335edc0adaf0e6d26b` |
+| Driver debug test APK | `635639ffd38a95a2c61b2fc2b5e71e6244f2c8fdbb59868a1151397fa7817c3a` |
+
+Lokálny debug signer SHA-256 pre uvedené APK je
+`46358446b329c3e5f275b2779d42dd2c15b5d4742de2429f6e344a5b3f37ace1`.
+Výsledné debug APK patria ku kontrolovanej zostave. Staging origin a distribučné signery čakajú na potvrdenie.
+
+<a id="demo-dec-01"></a>
+## DEMO-DEC-01 — Rozhodnutia pred interným staging demom (2026-11-28)
+
+**Historický checkpoint pred schválením časti návrhov v [DEMO-RC-FINAL](#demo-rc-final).** Konsolidácia vychádza z lokálneho
+`dev` a lokálneho `origin/dev` `6488d1fdd2046097b51141ec60cf0936de0d418c` s V46 a DEMO-RC-02 WIP.
+V46 finančný guard má CONTROLLED PASS v pôvodnom rozsahu. DEC-02, cieľový deployment a live
+Google, Firebase a GoPay brány sú otvorené. AC-11 je PARTIAL a vizuálny súhlas PENDING.
+Dokumentačná kontrola bez nového aplikačného alebo prevádzkového dôkazu.
+[Register DEC-01 až DEC-09](product/mobile-product-architecture.md#register-rozhodnutí-dec-01-až-dec-09) ·
+[V46 staging checklist](product/d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom).
+
+<a id="demo-pay-guard-01"></a>
+## DEMO-PAY-GUARD-01 — Trvalý finančný limit GoPay Sandbox (2026-11-28)
+
+**CONTROLLED PASS.** Trvalé vynútenie rozpočtu pre natívne Sandbox CREATE je overené na V46. DEC-02 a aktivácia ostávajú PENDING/OFF.
+
+### Nález a implementácia
+
+V45 kontroloval centy intentu a počet na účte od začiatku okna v privátnom súbore.
+Zámok účtu chránil jeho súbeh. Chýbal spoločný zámok a agregát naprieč účtami a
+backend JVM. Posun začiatku okna mohol vynechať už prijaté intenty.
+
+[V46](../backend/src/main/resources/db/migration/V46__sandbox_financial_admission.sql) zavádza
+databázové schválenie so stabilným UUID, jedinečnou audit referenciou, Sandbox GoID, cohortom,
+nemenným polootvoreným oknom a štyrmi stropmi. Ide o centy na jeden intent, počet na účet,
+súhrnný počet a súhrnné EUR centy. Jeden merchant môže mať jedno neuzavreté schválenie.
+Privátny súbor vyberá schválený pár UUID a referencie. Na schválenie novej sumy, času alebo
+cohortu je potrebná nová databázová autorita. Uzavretý rozpočet sa nedá znova otvoriť.
+
+Pri CREATE ostáva poradie účet → quote → rozpočet. PostgreSQL zamkne schválenie, po získaní
+zámku overí aktuálny DB čas a obchodníka, kohortu, limity a údaje už vloženého durable CREATE.
+Záznam rezervácie a súhrnné počítadlá sa commitnú s PaymentIntent, udalosťou a READY operáciou.
+Zlyhanie alebo odmietnutie zruší celý zápis. Idempotentný replay sa vyrieši pod zámkom účtu
+pred novou rezerváciou. Runtime má SELECT a EXECUTE úzkej funkcie. Priamy zápis do schválení
+a rezervácií je odopretý.
+
+Kumulatívna rezervácia počíta plnú sumu prijatého intentu aj pri odmietnutí, expirácii,
+VOID alebo REFUND. Otvorené holdy a potvrdené CAPTURE, VOID a REFUND sa vyhodnocujú podľa
+existujúcich provider observations a lifecycle operácií. UNKNOWN/REVIEW ostávajú na
+reconciliáciu. Po uzavretí admission pokračuje status, väzba platnej autorizácie a bezpečný
+CAPTURE alebo VOID existujúceho záväzku. A/B, CARD-only, V43 earnings a pravidlá recovery
+majú rovnaký aplikačný kontrakt. [GoPay runbook a postup uzatvorenia](operations/gopay-sandbox.md#demo-13-i-native-admission).
+
+### Kontrolované overenie
+
+| Kontrola | Dôkaz |
+| --- | --- |
+| Maven verify, celý rozsah | 2052 PASS, 0 zlyhaní a chýb, 1 existujúci opt-in skip. Po prerušení pôvodného behu sa dokončili 4 triedy a balenie JAR-u po zosúladení katalógového ACL testu s V46. Zmenil sa iba tento test. Spolu 97/97 tried s reportmi Surefire. |
+| Payment, admission, GoPay v3 gateway, V43 earnings | 85/85 PASS na PostgreSQL 17/PostGIS V46 a syntetickom GoPay. |
+| Limit a súbeh | Presný strop prijatý, +1 cent odmietnutý s rollbackom. Dva účty na dvoch Spring JVM dostali 200/409, po páde/reštarte zostala jedna rezervácia a jeden durable CREATE. Súbeh na jednom účte pri strope 1 tiež dal 200/409. |
+| Replay a zlyhanie | Rovnaký request neminul druhú rezerváciu. Vynútená chyba pri commite po rezervácii vrátila centy, počet, intent a operáciu. Stratené odpovede, UNKNOWN/REVIEW a reštart sa riešili bez druhého provider POST. |
+| Konfigurácia a uzavretie | Odmietnutý cudzí účet, nesprávny GoID, neplatný selektor, úprava DB okna, druhé otvorené schválenie a znovuotvorenie. CAPTURE aj VOID pôvodných holdov po uzavretí prešli. |
+| Dual-APK | V46 controlled recovery a checkout/history/earning/detail/routes, 4/4 v každom behu podľa pôvodných runnerov. 0 živých provider volaní. |
+| Web | Payment testy 15/15. Lokálne HTTPS Full App browser 1/1 a Driver 2/2, controlled autorizácia, stratený Driver accept a obnova procesu, CAPTURE READY. |
+| Staging | Preflight testy 32/32, runner testy 37/37, offline CLI 45/45. Lokálny zabalený JAR na V1–V46 a TLS verify-full prešiel runtime grants. Gate odmietol aj dočasný zvýšený grant UPDATE na rozpočtové centy. |
+
+Testovaný `dev` HEAD je `6488d1fdd2046097b51141ec60cf0936de0d418c` plus lokálny V46 diff. PR head/base N/A.
+Maven snapshot je overený proti 584 vstupným súborom. SHA-256 jeho manifestu je
+`c3352cb2c87c9430f7e4dd6791a1b97da34b815ce736e2c48bba356b01e6c766`. SHA-256 V46 je
+`f9f19a4fbd1d0d4eefee3b02010c86a15e8aab6c97f6fdfa0cf295c94a3b589a`.
+JAR použitý na packaged DB gate má SHA-256 `ba6629db945074066bc081764484c902908221c705fd519c1c9f3a5521e79f02`.
+JAR z dokončeného Maven verify má SHA-256 `eee4649574ba57e82fd1a61a0a6994249bdad54c845a657d7134c040cfc32c60`. Runtime triedy a zdroje v oboch JAR sa zhodujú.
+Lokálna evidencia `C:/Android/Temp/demo-pay-guard-01/artifact-identity.json` obsahuje aj SHA-256
+nainštalovaných APK a výsledku Web Full App. Testy používajú výlučne syntetické hodnoty.
+
+**DEC-02 čaká na vlastníka.** Schváliť rozpočet a jeho referenciu, Sandbox merchant, konkrétne
+účty, otvárací a koncový čas, strop intentu, počet na účet, celkový počet a celkové centy.
+Potvrdiť quote/consent, staré a otvorené holdy, operátora, cleanup a handover, povolené operácie,
+izolované credentials a HTTPS return/notification podmienky. DEC-08 callback provenance a
+reálne S2S evidence majú vlastné gates. AC-11 a evidencia DEMO-RC-02 zostávajú v pôvodnej sekcii.
+
+<a id="demo-rc-02"></a>
+## DEMO-RC-02 — Stabilizácia Customer AC-11 (2026-11-28)
+
+**AC-11 PARTIAL.** Historický FAIL na viditeľnosti reset CTA a historický landscape timeout zostávajú otvorené. Produkčné zdroje a pôvodné assertions zostali zhodné so vstupom. Úzka zmena testu rieši samostatne zachytenú synchronizáciu druhého Back.
+
+### Diagnostika reset CTA
+
+- V pôvodnom `07-account-focus-large100.log` z DEMO-RC-01 zlyhal až `performScrollTo().assertIsDisplayed()` pre `Zmeniť heslo`. Pôvodné kontroly Next, stránky a validačných chýb pred CTA prešli. Log nezaznamenal efektívny viewport, stav animácie ani bounds pri zlyhaní.
+- Opakované nastavenie `1080 × 2424 px / 420 dpi` na pôvodnom AVD s fyzickými `320 × 640 px` dalo vo WindowManageri `1080 × 1920 px` a `411 × 731 dp`. Akceptačný AVD s fyzickými `1080 × 2424 px` potvrdil pred každým behom skutočné rozmery, hustotu, font a portrait konfiguráciu. Zistené obmedzenie AVD vysvetľuje rozdiel rozmerov pri reprodukcii. Súvislosť s historickým FAIL zostáva otvorená.
+- Reset Next explicitne používa `FocusRequester` potvrdenia. Done a CTA zdieľajú clear-focus, hide IME a modelovú validáciu. `TaxidoTextField` žiada relokáciu zameraného poľa pri zmenách IME alebo chyby. `TaxidoFormLayout` má jeden vertikálny `ScrollState` a host upravuje viewport pomocou `imePadding`.
+- Časová sonda na pôvodnom AVD zaznamenala pri návrate z pôvodného `waitUntil` natívne `imeVisible=false` a `imeBottom=0`, zatiaľ čo Compose IME current/source/target boli `670/670/0 px`. Po úspešnom CTA checku už boli `670/670/670 px`, IME bola viditeľná a focus bol v jednom z polí. Okno zostalo focused a `RESUMED` v keyboard input mode. Na kalibrovanom AVD sa vo všetkých troch diagnostických behoch pri úspešnom CTA checku tiež zaznamenala otvorená IME, focus poľa, viditeľné CTA, bounds a scroll `0/220 px`. Tým je preukázané, že pôvodná podmienka môže skončiť pred ustálením viewportu. Chýba záznam rovnakého prechodu pri zlyhanom CTA a dôkaz, čo vyvolalo historický pád. Android dokumentuje doručenie cieľového stavu pred priebehom animácie. [WindowInsetsAnimation.Callback](https://developer.android.com/reference/android/view/WindowInsetsAnimation.Callback)
+
+### Samostatný IME Back nález
+
+Pri `411 × 923 dp / 200 %` skončila širšia baseline UI sada 25/26. Po prvom Back prešiel assertion na
+zachovanie registrácie. Druhý Espresso Back ukončil testovaciu `ComponentActivity` pri aktívnom
+predvolenom callbacku. Systém evidoval `wm_finish_activity` o 214 ms skôr, než prijal registráciu
+Compose Back callbacku. Test čakal iba na cieľovú natívnu viditeľnosť IME.
+
+`AccountProfileDeviceTest.kt` v tomto samostatnom teste čaká aj na nulový animovaný Compose inset
+a pred druhým Back synchronizuje Compose. Existujúci 5-sekundový strop aj pôvodné assertions
+zostávajú. Po zmene prešiel samostatný IME Back na potvrdenej matici 4/4 a širšia sada pri
+`411 × 923 dp / 200 %` 26/26. Historický reset CTA FAIL má samostatnú evidenciu.
+
+### Matica a regresie
+
+| Viewport a font | DEMO-RC-01, pôvodná požiadavka | DEMO-RC-02, potvrdený baseline |
+| --- | --- | --- |
+| 320 × 568 dp, 100 % | 3/3 | 3/3 pôvodný cohort, 26/26 širšia UI sada |
+| 320 × 568 dp, 200 % | 3/3 | 3/3 pôvodný cohort, 26/26 širšia UI sada |
+| 411 × 923 dp, 100 % | 2/3, reset CTA FAIL | 3/3 pôvodný cohort, 26/26 širšia UI sada, 10/10 izolovaný pôvodný test na presných RC-01 APK |
+| 411 × 923 dp, 200 % | 3/3 | 3/3 pôvodný cohort, 25/26 širšia UI sada |
+
+Po úprave testu prešiel pôvodný trojtestový cohort na potvrdenej matici 12/12.
+Na pôvodnom AVD prešlo desať opakovaní pôvodného trojtestového cohortu na presných RC-01 APK
+(30/30 pri skutočnom `411 × 731 dp / 100 %`). Dočasná sonda prešla 3/3 behov na pôvodnom aj
+kalibrovanom AVD, plus časová sonda 1/1 na pôvodnom AVD. Širšia sada pokrýva AccountProfile,
+KeyboardInsets, PasswordVisibility, FloatingNavigation a CustomerUi. Customer JVM 221/221.
+Gradle `:app:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest` a `:app:lintDebug` PASS.
+
+**Landscape IME.** DEMO-07 stack skončil v `visibleAboveIme("field-2")` pri prvom čakaní na
+`imeBottom() > 0`, ešte pred kontrolou bounds. Pri DEMO-RC-02 kombinácia CustomerRoute a oboch
+KeyboardInsets testov prešla v rotácii 90° na API 37 pri 200 % päťkrát (15/15 testov).
+Sanitizovaný ImeTracker zaznamenal zobrazenia, skrytia aj zrušené požiadavky v úspešných behoch.
+Historický timeout sa nezopakoval a jeho príčina ostáva otvorená samostatne.
+
+### Identity a rozsah
+
+Testovaný checkout `dev` / `6488d1fdd2046097b51141ec60cf0936de0d418c`. PR head/base N/A.
+Čistý baseline a finálny dirty checkout majú samostatné manifesty. Zdrojový manifest obsahuje 187 Customer súborov z trackovaných zdrojov a build vstupov vrátane
+Gradle wrapper JAR. So zdrojovým manifestom DEMO-RC-01 sa zhoduje všetkých 186 spoločných ciest.
+Matica nižšie uvádza SHA-256 manifestov a APK overených aj po nainštalovaní.
+
+| Sada | Customer zdrojový manifest | Debug APK | Test APK |
+| --- | --- | --- | --- |
+| RC-02 baseline | `24b4b01649774e462f8e092f61d86718850bd4e14eecfcd2bd1f4ac4aefd85f2` | `5dc1fbe2b2661f08b7067e9b99439435587e943d2aaef236dec818c839455229` | `c386d8093179db9e8432c64ad1cce1e33d56a2721dde222a0819d332fc5da9ef` |
+| RC-02 po úprave IME Back testu | `fb3a0cec73270c824b37f7080614b2599bbbbef59c250562bc909346f67d50ef` | `5dc1fbe2b2661f08b7067e9b99439435587e943d2aaef236dec818c839455229` | `5c314595d614b9a74a4a10eef00e104085f47cd4fad5c1ad7f156423e58f1720` |
+| Presné APK z RC-01 | `0a83636ef573209ad4ab685bd0fedbae01e7ec8df9babe67165696264393b806` | `e6e0361c67dbc62ad9f55e0e1c6721ae0cf056cbb331c7ca8036040708d505b2` | `ae390e637435688c15c73baee67944c954267b3c34a1059bffc5e91a4f5d9edd` |
+| Dočasná sonda, RC-01 app | `15042fd21cf02811481cd43d344d6bdb9117408d8f2a17ed0d0e9cbd29e406fb` | RC-01 debug APK | `ccc72843a2c602a80e2b12b594e9bb65eea8afbd9b0ceaacd593f109f034d954` |
+| Časová sonda, RC-01 app | `f64406fd0545d2f0f821c1b46a44eda38861bc2bf640b950a5250103abcfbfb6` | RC-01 debug APK | `5adfddf64f04b2df7093936a7faff2a26e9a7fecbe21580743ff23d6d142210a` |
+
+Lokálna evidencia `C:/Android/Temp/demo-rc-02` obsahuje `verified-rc.json`, `verified-exact.json`,
+`verified-suite.json`, `verified-probe*.log`, `timing-probe*.log`, `verified-suite-large200-back-timeline.log`,
+`fixed-back-matrix.json`, `fixed-suite-large200.json`, `final-rc.json` a `landscape-[1–5]*.log`.
+Párový recovery a checkout neboli v rozsahu bez zmien produkčného Customer kódu.
+Dokumentačný dopad zahŕňa STATUS a odkaz v [DEMO-PLAN-01](product/DEMO-PLAN-01.md#demo-11--customer-nextdone-a-focus-na-malom-displeji).
 
 <a id="demo-rc-01"></a>
 ## DEMO-RC-01 — Pripravenosť na interné staging demo (2026-11-28)

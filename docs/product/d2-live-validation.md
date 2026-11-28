@@ -2,42 +2,35 @@
 
 ## DEMO-02-LIVE — navrhovaný rozsah, čaká na samostatné zadanie
 
-1. Owner a DBA schvália host/DNS/CA, nový V45 PostGIS, oddelené roly, auditovaného ADMIN,
-   syntetický Customer a Driver účet, vozidlo, privátne schránky a testovacie zariadenia.
-   Potvrdiť build/podpis oboch APK, presný spoločný HTTPS API origin a oddelený reset web.
-2. Zapísať pilot Bratislava/Economy, dostupné kategórie, schválené coverage cells a konkrétnu
-   trasu pickup → VIA → dropoff, verziu tarify s účinnosťou, čerstvosť polohy, eligible
-   vozidlo a maximálne počty pokusov, provider volaní, elementov, destinácií a náklady.
-   Použiť 15 s serverovú platnosť ponuky, search/offer expiry a určiť stop podmienky.
-3. Spustiť V45 baseline s vypnutými providermi a privátnym health/ADMIN. Oba podpísané
-   APK otestovať cez zhodný HTTPS origin bez TLS výnimiek. Overiť login, refresh, logout,
-   správny scope own/foreign a driver eligibility. Overiť negatívne trasy na mobilnom ingress.
-4. Iba v explicitne povolenom Google okne overiť Customer Maps/Places výber a details,
-   skutočnú cestnú Routes odpoveď, Matrix elementy/poradie a Driver guidance na zariadení.
-   Overiť ETA/distance, permission denial, OFF/outage, explicitné ARRIVE/START/COMPLETE a cleanup.
-   Skutočný quote a Matrix sa dajú overiť samostatne. Pre dispatch a guidance v aplikácii musí
-   existovať legitímna owned CARD jazda v schválenom runtime. Plán musí pomenovať povolený zdroj
-   takej jazdy. Ak chýba, celý live lifecycle ostáva BLOCKED. Finančný Sandbox E2E patrí do
-   DEMO-13-V a potrebuje vlastnú autorizáciu.
-5. Provider limity, členstvo, originy, callback a rollback preveriť pred štartom. Po dosiahnutí
-   stropu/konca okna pozastaviť nové volania, vypnúť workers/providers podľa runbooku
-   a zapísať iba sanitizované výsledky. FCM ostáva samostatnou bránou DEMO-08.
-
-DEMO-02 zostáva BLOCKED / NOT_FULLY_VERIFIED. Offline konfigurácia a controlled výsledky sú
-v [STATUS](../STATUS.md#demo-rc-01). DEC-02 zostáva PENDING. Pravidlá a V26 merania nižšie opisujú
-historický D2 checkpoint. Pre spoločný Android runtime platí [V45 runbook](d2-staging-architecture.md).
+Aktuálny cieľ je jeden izolovaný Spring/PostgreSQL 17 + PostGIS runtime so schémou V46,
+dvoma debug APK a existujúcimi HTTPS hranicami. V46 rozpočet má CONTROLLED PASS. Cieľové
+nasadenie, živá provider konfigurácia a fyzické overenie zostávajú neoverené. Nižšie uvedené
+brány čakajú na samostatnú autorizáciu. Schválená produktová policy a otvorené konkrétne vstupy
+sú v registri DEC.
+[Produktový register](mobile-product-architecture.md#register-rozhodnutí-dec-01-až-dec-09) · [V46 evidencia](../STATUS.md#demo-pay-guard-01) · [Deployment runbook](d2-staging-architecture.md).
 
 ### Kontrolný zoznam pred interným staging demom
 
-| Brána | Schválenie a vstupy | Dôkaz a vypnutie |
+| Zodpovednosť | Čo musí byť pripravené pred príslušnou bránou | Akceptačný dôkaz a podmienka zastavenia |
 | --- | --- | --- |
-| Spoločný V45 runtime | Menovaní owner, Ops a DBA. Nová izolovaná DB a syntetický cohort. Oddelené `taxido_migration` a `taxido_app`, CA pre `sslmode=verify-full`, `validate → migrate → validate`, JAR a záloha pripnuté k revízii. Samostatný mobilný host, web/reset origin a GoPay return/callback host s presným DNS, SAN, CA chain, expiráciou a privátnym kľúčom mimo repozitára. | `nginx -t`, negatívne cesty, health iba na internej sieti, anonymná ochrana managementu, overenie certifikátu oboma APK, startup/shutdown a restore rehearsal. Na hoste overiť provider OFF a lokálny preflight zopakovať s autorizovaným read-only `--check-db`. |
-| DEMO-02-LIVE | V oboch buildoch rovnaký `taxido.debug.baseUrl`. Potvrdiť podpisy, Economy cohort, Bratislavské coverage cells, tarifu/verziu/účinnosť a presné pickup → VIA → dropoff. Schváliť Customer Maps/Places, Driver Navigation a server Routes/Matrix v schválenom neprodukčnom projekte. Obmedziť Android kľúče na balík a certifikát, server kľúče na API a egress IP. Zapísať časové okno, quota, rozpočet a stop hranice. | Syntetický Customer, verifikovaný Driver, schválené/aktívne vozidlo a nástup v oprávnenej polohe. Doložiť reálny výber adresy, road route, ETA/Matrix a vedomú navigáciu na schválených zariadeniach. Pri chybe uzavrieť nové požiadavky a nechať dokončiť bezpečné existujúce lifecycle. [Provider konfigurácia](d2-provider-configuration.md). |
-| DEMO-08-V | Oddelené Firebase projekty pre `eu.taxido.customer.debug` a `eu.taxido.mobile.debug`, presné project/package/podpisy, oddelená Android konfigurácia, serverový ADC a FID encryption key. Povoliť len schválený send interval a platformové testovacie účty. | Reálne doručenie obom APK v popredí, pozadí a po tape na fyzických zariadeniach. Overiť revokáciu, rotáciu FID, denial, blokovaný kanál, Doze/OEM a izoláciu. Pri ukončení zavrieť nové registrácie podľa potreby, vypnúť send a overiť dobeh. [FCM checklist](mobile-push-delivery.md#demo-08-v--predpoklady-a-dôkazy). |
-| DEMO-13-V | DEC-02 schváli Sandbox merchant v3, operátora a časy, autorizované účty, quote UUID a centy/EUR, počet CREATE/CAPTURE/VOID a súhrnný finančný strop. Zdokumentovať vynútiteľný pevný finančný rámec alebo auditovaný trvalý limit pred otvorením. Sprístupniť presný return/callback len na schválenom HTTPS hoste. | Doložiť aktuálne S2S AUTHORIZED, jednorazový Booking, COMPLETE → jeden CAPTURE a S2S PAID/CAPTURED. Predcapture cancel → overený VOID. Väzbu intentu na Booking, callback provenance a finančné stavy zaznamenať v sanitizovanej evidencii. Uzavrieť nový CREATE a admission, zachovať worker a chránené read/status/callback cesty pre dobeh. Overiť nulu nevyriešenej práce, neviazaných autorizácií a otvorených holdov. [GoPay runbook](../operations/gopay-sandbox.md#demo-13-i-native-admission). |
-| Monitoring a prevzatie | Menovaný dohľad nad health, DB/TLS, lease/queue, rate limits, provider budget a finančným backlogom. Schváliť dva fyzické telefóny, OS/OEM a bezpečný protokol so spolujazdcom alebo stojacim zariadením. | Uchovať UTC, testovaný checkout, hash a signer APK/JAR, verziu schémy, negatívne statusy a anonymizované počty. Zastaviť nový ingress, skontrolovať dobeh a vyhodnotiť obnovu alebo odvolanie kľúčov. Vizuálny a produktový GO evidovať samostatne v DEMO-12. |
+| **Vlastník projektu** | Potvrdí konkrétne identity 2 Customer + 2 Driver, vozidlá, coverage, testovaciu DPH, účinnosť tarify, konkrétnu finančnú a provider autorizáciu, operátora a zástup, PII pravidlá okrem už schválenej 5-minútovej retencie surového ride trackingu, stop protokol a zariadenia. Potvrdí host/DNS a custody credentials. Samostatne schváli provider-OFF deployment, jednotlivé quote/operácie, live okná a záverečný vizuálny a produktový GO. | Privátny schvaľovací záznam s verziou, zodpovednosťou a platnosťou. Bez potvrdeného okna a podmienok príslušná fáza zostáva uzavretá. |
+| **Vývojár a DBA** | Pripnú checkout vrátane V46 diffu, JAR a oba APK vrátane signerov. Na schválenej izolovanej DB použijú `taxido_migration` pre validate → migrate → validate na V46 a `taxido_app` pre runtime cez TLS `verify-full`. Záloha a rehearsal restore, privátny auditovaný ADMIN a syntetické identity cez existujúci onboarding. Nastavia rovnaký `taxido.debug.baseUrl` oboch APK, existujúci web/reset origin a privátny SMTP, ak ho vyžaduje schválená verifikácia/reset. Overia profily, active Driver/vehicle, quote/ownership a OFF startup. Pri separátnej finančnej autorizácii DBA založí schválený V46 rozpočet a operátor použije jeho privátny selektor. | Offline preflight vrátane oboch Android konfigurácií a JAR-u, autorizovaný read-only `--check-db`, granty V46 a negatívne ingress cesty. Na finálnych artefaktoch login, refresh, logout a owner/foreign reads, Driver eligibility a povinné acceptance brány. Pri nesúlade uzavrieť ingress a zachovať dáta. [Runtime a onboarding](d2-staging-architecture.md). |
+| **Google Cloud · DEMO-02-LIVE** | V existujúcom schválenom neprodukčnom projekte potvrdiť IAM, billing a iba potrebné Maps/Places pre Customer, Routes/Matrix pre Spring a Navigation SDK pre Driver. Oddeliť serverové kľúče od Android kľúčov. Mobilné obmedziť na konkrétny balík a signer SHA-1 aj potrebné API, serverové na Routes API a statickú egress IP. Schváliť coverage a stropy pre map loads, Places sessions/details, Routes requests, Matrix calls/elements a Navigation destinations. | Nezávislá Console kontrola API, kľúčov, kvót a rozpočtu pred opt-in. Overiť výber adresy, road route, Matrix a fyzickú guidance. Použiť existujúce adaptéry a legitímnu schválenú owned CARD jazdu pre live dispatch/navigation. Pri chybe, strope alebo konci okna zastaviť nové volania. [Provider konfigurácia](d2-provider-configuration.md) · [Google obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices). |
+| **Firebase · DEMO-08-V** | Potvrdiť schválené oddelené neprodukčné Firebase projekty/registrácie pre `eu.taxido.customer.debug` a `eu.taxido.mobile.debug`, presné package/project/appId/senderId a podpisy. Overiť HTTP v1, serverový ADC s minimálnym send IAM pre oba cieľové projekty, serverový FID encryption key a samostatné client configy. | Overiť reálne doručenie obom APK v popredí, pozadí a po tape, stale/foreign, denial, revokáciu, rotáciu FID, blokovaný kanál a Doze/OEM. Po okne zavrieť testovacie registrácie podľa plánu, zastaviť nové sendy a skontrolovať dobeh. [FCM checklist](mobile-push-delivery.md#demo-08-v--predpoklady-a-dôkazy) · [FCM HTTP v1 a ADC](https://firebase.google.com/docs/cloud-messaging/send/v1-api). |
+| **GoPay · DEMO-13-V** | Potvrdiť Sandbox GoID a v3 preauthorization/CAPTURE/VOID schopnosti, oddelené credentials, presné HTTPS return/notification adresy a callback provenance. Podľa DEC-02/08 schváliť UUID a referenciu rozpočtu, cohort, okno, jednotlivé quote a operácie. Do záznamu uviesť už schválené stropy. Native selector a A/B journal majú oddelené režimy. | S2S AUTHORIZED → jeden Booking → COMPLETE → jeden CAPTURE → S2S PAID/CAPTURED na schválené centy. Dve samostatne schválené dokončenia a povolený predcapture VOID. Oddeliť callback dôkaz od S2S potvrdenia. Zatvoriť nový CREATE aj trvalo DB budget. Worker a owner/status/callback cesty ponechať na dobeh do nuly otvorených holdov, neviazaných autorizácií a nevyriešenej práce. [GoPay runbook](../operations/gopay-sandbox.md#demo-13-i-native-admission) · [GoPay v3](https://doc.gopay.com/). |
+| **VPS, DNS a HTTPS · Ops** | Znovu použiť schválený VPS, nginx, existujúci Spring a podľa potreby existujúci Next web/reset. Potvrdiť mobilný API origin oboch APK, oddelené web/reset a GoPay ingress hranice, DNS, SAN, chain/expiráciu, obnovu certifikátov, privátne kľúče a firewall. Spring, DB, ADMIN a management nech sú privátne. Nastaviť logy bez secrets, contact/PII a raw provider payloadov. | `nginx -t`, DNS/SAN/chain a Android system trust na oboch APK vrátane negatívnej TLS kontroly. Presné allowlisty a negatívne cesty, privátny health, monitoring, obnova a rollback. Vypnúť nové vstupy pri chybe. Finančný dobeh má samostatný GoPay postup. [Ingress a deployment](d2-staging-architecture.md). |
+
+**Poradie po príslušnom schválení:** najprv nefinančný preflight a izolovaný V46 runtime s providermi OFF. Potom DEMO-02-LIVE v schválenom Google okne a DEMO-08-V v samostatnej Firebase bráne. Časti mapovania a routingu bez platby možno overiť samostatne. Plný dispatch a guidance s legitímnou CARD jazdou sa koordinujú s DEMO-13-V až po osobitnej finančnej autorizácii. DEMO-12 integruje povinné dôkazy na rovnakých artefaktoch. AC-11 ostáva PARTIAL a vizuálny sign-off PENDING. [DEMO-RC-02](../STATUS.md#demo-rc-02) · [Finálny GO/NO-GO checklist](DEMO-PLAN-01.md#11-finálny-demo-gono-go-checklist).
+
+Pred prvým deploymentom pripraviť konkrétny CI run/commit/JAR digest, staging Environment,
+SSH host key, privátny host approval, oddelený migration secret a DB restore rehearsal.
+**Earnings blocker.** V43 akceptačná policy je na čistom profile `staging` blokovaná.
+Kompletné interné demo čaká aj na bezpečné vyriešenie tejto kompatibility v samostatnej úlohe.
+[Manuálny provider-OFF CD](d2-staging-architecture.md#manuálny-staging-cd-po-samostatnej-autorizácii).
 
 ## Historický D2B / D2-LIVE checkpoint
+
+Nasledujúce sekcie zachovávajú pôvodné D2 postupy pre V26 vrátane vtedajšieho CASH scenára. Pre aktuálny CARD-only staging platí V46 checklist vyššie.
 
 28. 10. 2026. **D2B / D2-LIVE: BLOCKED, nie GO.** V tomto behu nie je schválený staging projekt,
 billing, credentials, doména/host, SMTP ani live opt-in. Žiadny cloud zdroj, fakturované volanie alebo

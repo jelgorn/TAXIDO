@@ -37,7 +37,7 @@
 
 - Inspect branch, HEAD, staging and dirty/untracked files before work. Preserve unrelated content and pre-existing deletions.
 - Do not stash, reset, clean, force push, switch branches or overwrite existing work without explicit task authorization.
-- Follow [docs/development/workflow.md](docs/development/workflow.md) for `dev`, `main`, PR and CI behavior; do not duplicate that procedure here.
+- Follow [docs/development/workflow.md](docs/development/workflow.md) for `main`, short-lived branches, PR and CI behavior; do not duplicate that procedure here.
 - Stage only selected task paths and inspect their staged diff. Commit/push only when authorized; never include unrelated Android work or local secrets.
 
 ## Screenshot and evidence safeguards

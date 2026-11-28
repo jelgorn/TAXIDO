@@ -1178,14 +1178,14 @@ Pred runtime použitím samostatne aplikujte migrate/validate V1–V15. Produkci
 
 ## GitHub Actions Backend CI (3S.4)
 
-Workflow [Backend CI](../.github/workflows/backend-ci.yml) sa spúšťa pri každom pull requeste do
-`main` a pri pushi do `main`, aj pri zmene dokumentácie. Samotný push do feature vetvy bez otvoreného
-PR ho nespúšťa. Stabilný názov jobu je `Backend verify (Java 21)`. Novší beh rovnakého PR alebo refu
-zruší predchádzajúci rozbehnutý beh; odlišné PR sa navzájom nerušia.
+[Agregovaná CI](../.github/workflows/ci.yml) vyberá reusable [Backend CI](../.github/workflows/backend-ci.yml)
+pri zmenách backendu, infra a spoločných súborov v PR do `main`, ako aj pri úplnom manuálnom dispatchi.
+Stabilný názov jobu je `Backend verify (Java 21)`. Novší beh rovnakého PR alebo manuálneho refu zruší
+predchádzajúci rozbehnutý beh. [Git workflow a výber kontrol](../docs/development/workflow.md).
 
-Jeden GitHub-hosted `ubuntu-24.04` job má limit 30 minút. Po checkout bez uložených Git credentials
+Jeden GitHub-hosted `ubuntu-24.04` job má limit 45 minút. Po checkout bez uložených Git credentials
 nastaví Temurin JDK 21 a Maven dependency cache podľa `backend/pom.xml`. Overí dostupnosť Docker
-servera aj jeho Linux režim, otestuje sanitizáciu reportov a z adresára `backend/` vykoná:
+servera aj jeho Linux režim, otestuje CI a staging preflight a z adresára `backend/` vykoná:
 
 ```bash
 ./mvnw --batch-mode --no-transfer-progress verify
@@ -1193,11 +1193,11 @@ servera aj jeho Linux režim, otestuje sanitizáciu reportov a z adresára `back
 
 Wrapper určuje Maven 3.9.12. Nepoužívajú sa test filtre, skip flags, vylúčenie concurrency/security
 sád, automatické opakovanie ani `continue-on-error`. Nenulový návrat Maven verify nechá job červený;
-neskoršie uloženie reportov ho nezmení na zelený. Existujúci baseline je 1 354 Java testov a žiadny
-z nich sa nemení. Tri malé Python testy CI report sanitizéra sú samostatná kontrola príslušenstva,
-nie náhrada Java integračných testov. Python 3 poskytuje Ubuntu runner, bez ďalších Python dependencies.
+neskoršie uloženie reportov ho nezmení na zelený. Python 3 na Ubuntu runneri kontroluje pomocné
+skripty samostatne od Java integračných testov. Po úspechu job overí balené migrácie V1–V46,
+publikuje JAR, `SHA256SUMS` a provenance s testovaným checkoutom na 14 dní.
 
-Testcontainers si vytvorí skutočný PostgreSQL 17.11, pripraví DB roly a migrácie V1–V20 a spustí
+Testcontainers si vytvorí PostgreSQL/PostGIS, pripraví DB roly a migrácie V1–V46 a spustí
 existujúce HTTP, concurrency, security a demo scenáre. `taxido_migration` ostáva oddelený od
 runtime `taxido_app`; ADMIN provisioning testy používajú vlastný izolovaný principal. Testy sa pri
 nedostupnom Docker engine nepreskakujú. CI nespúšťa Compose ani nečíta lokálny `.env`, nevyžaduje
@@ -1232,8 +1232,8 @@ Pri zlyhaní Maven kroku sa do sekcie **Actions → run → Artifacts** uloží 
 `backend/target/ci-reports/` pod názvom `backend-surefire-<run_id>-<run_attempt>`, s retenciou 7 dní.
 Ak Maven zlyhal pred testami, artefakt obsahuje len vysvetlenie, že Surefire XML nevznikli. Predčasná
 chyba checkout/JDK/Docker nemá Surefire reporty. Pri zrušení alebo tvrdom job timeoute sa dokončenie
-uploadu negarantuje. Neuploaduje sa celý `target/`, `.env`, DB dáta, Maven log, raw XML/TXT, dumpy,
-JAR ani cache. Sanitizácia obmedzuje únik z reportov; Maven/GitHub job log je samostatný kanál a pri
+uploadu negarantuje. Výstup pri zlyhaní obsahuje len sanitizovaný priečinok reportov.
+Sanitizácia obmedzuje únik z reportov. Maven/GitHub job log je samostatný kanál a pri
 nových testoch treba ďalej dodržiavať zákaz logovania tajomstiev.
 
 ### Lokálna reprodukcia a hranice overenia

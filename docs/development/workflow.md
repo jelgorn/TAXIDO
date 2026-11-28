@@ -1,136 +1,119 @@
 # Každodenný vývoj TAXIDO 1.0
 
-## Vetvy
+## GitHub Flow
 
-- `dev` je hlavná pracovná vetva pre každodenné commity a push.
-- `main` je stabilný checkpoint dokončených etáp. Zmeny doň prichádzajú cez PR z `dev`.
+`main` je jediná trvalá integračná vetva. Krátke vetvy `feature/*`, `fix/*` a `chore/*`
+vychádzajú z aktuálneho `main`. Lokálne commity môžeš robiť priebežne. Pushni dokončenú zmenu
+alebo zámernú zálohu. Otvor PR do `main`, skontroluj diff a zelený **CI gate**, potom použi **Squash and merge**.
 
-Príkazy spúšťajte z koreňa vlastného checkoutu TAXIDO1.0 (`<repo>`); konkrétna lokálna cesta nie je podmienkou workflow.
-Po práci aj po synchronizácii nechávame checkout na `dev`.
+### Bežný deň s Gitom a Codexom
 
-## Bežný deň
-
-Z koreňa repozitára, s čistým pracovným stromom pred aktualizáciou:
+Z čistého checkoutu začni aktualizáciou a vytvorením vetvy:
 
 ```powershell
-git switch dev
-git pull --ff-only origin dev
-git status
-```
-
-Urob zmenu a spusti relevantné lokálne kontroly. Pridaj konkrétne súbory,
-skontroluj pripravený diff a vytvor zrozumiteľný commit:
-
-```powershell
-git add -- cesta/k/zmenenemu/suboru
-git diff --cached
-git commit -m "Stručný popis zmeny"
-git push origin dev
-```
-
-Push do `dev` ani do `main` nespúšťa Backend CI alebo Frontend CI.
-Tieto workflowy nemajú `push` trigger ani `paths` filtre. Nespúšťajú produkčné nasadenie.
-
-## Manuálne GitHub Actions
-
-Po zlúčení jednorazového konfiguračného PR do `main` otvor
-[Actions](https://github.com/jelgorn/TAXIDO/actions), vyber **Backend CI** alebo
-**Frontend CI**, klikni **Run workflow** a vyber vetvu `dev`.
-`workflow_dispatch` musí byť prítomný aj v predvolenej vetve `main`.
-
-Alternatíva cez GitHub CLI z koreňa repozitára:
-
-```powershell
-gh workflow run backend-ci.yml --ref dev
-gh workflow run frontend-ci.yml --ref dev
-gh run list --branch dev --limit 10
-```
-
-Spúšťaj potrebný workflow podľa zmeny; pri overení celej etapy oba.
-Úspešné existujúce behy netreba opakovať bez novej zmeny.
-
-## Provenance a rozsah CI
-
-Oba workflowy po checkout vypíšu do logu a job summary udalosť, PR head SHA, PR base SHA
-a skutočný `tested_checkout` z `git rev-parse HEAD`. Pri PR môže ísť o merge commit;
-výsledok patrí tomuto checkoutu. Pri manuálnom dispatch sú PR hodnoty `not-applicable`
-a testuje sa checkout zvolenej vetvy/ref. Súhrn nevypisuje obsah environmentu ani secrets.
-
-Názvy kontrol zostávajú `Backend verify (Java 21)` a `Frontend verify (Node 24)`.
-Backend overí sanitizačný nástroj ešte pred Java/Docker setupom; Maven verify,
-Testcontainers a podmienený upload iba úspešne sanitizovaných failure reportov zostávajú zachované.
-
-Aj docs-only PR do `main` spustí oba joby. Nepridávajú sa workflow-level path filtre ani
-podmienené preskakovanie testov. Výkon šetria existujúce cache, rušenie starších behov toho istého PR
-a absencia duplicitných push triggerov. Neoverené required-check pravidlá sa nemenia.
-Android JVM, browser/HTTPS integračné, fyzické zariadenia a live providery zostávajú samostatné
-lokálne/manuálne gates; nový Android hosted job vyžaduje overený JDK/SDK/Gradle setup pre obe APK.
-
-## Dokončená etapa a PR do main
-
-Po dokončení väčšej ucelenej etapy pushni `dev`, skontroluj diff voči `main`
-a vytvor PR `dev → main`. Samotný každodenný commit nepotrebuje nový PR.
-
-```powershell
-git fetch origin
-git diff --stat origin/main...dev
-gh pr create --base main --head dev
-```
-
-PR do `main` automaticky spustí oba CI workflowy. Aj ďalší push do `dev`,
-keď je tento PR otvorený, spustí kontroly cez udalosť `pull_request`.
-Pred manuálnym merge over výsledky CI a rozsah zmien. Push po merge do `main`
-ďalší duplicitný beh nespustí. Tento postup nezavádza automatické produkčné nasadenie.
-
-## Synchronizácia po merge
-
-S čistým pracovným stromom aktualizuj `main`, začleň ho do existujúcej `dev`
-a pushni synchronizáciu. `dev` zostáva zachovaná pre ďalšiu etapu:
-
-```powershell
+git status --short
 git switch main
 git pull --ff-only origin main
-git switch dev
-git merge --no-edit main
-git push origin dev
-git status
+git switch -c feature/kratky-nazov
 ```
 
-Merge `main` do `dev` funguje aj po squash merge PR, keď majú rovnaké zmeny
-odlišné commity a samotný fast-forward `dev` nie je možný. Ak Git oznámi konflikt,
-vyrieš ho a dokonči merge pred pushom; nepoužívaj force push.
-Túto synchronizáciu vykonaj aj po manuálnom merge jednorazového konfiguračného PR.
-
-## Lokálne kontroly
-
-Spúšťaj kontroly relevantné k zmene; pred dokončením etapy celý príslušný balík.
-
-Backend vyžaduje JDK 21 a bežiaci Docker s Linux containers.
-Testcontainers používa izolovanú testovaciu databázu. Z koreňa repozitára:
+Codexu daj výsledok, rozsah a požadované kontroly. Pri existujúcom WIP výslovne uveď,
+ktoré zmeny sú tvoje a čo môže upraviť. Pred prevzatím zmeny skontroluj `git status`,
+`git diff` a výsledky testov. Povolenie na commit, push alebo nasadenie uveď samostatne.
+Pri špinavom strome najprv zvoľ zálohu alebo samostatný worktree. Do PR zahrň len súbory
+určené na integráciu.
 
 ```powershell
-Push-Location backend
-.\mvnw.cmd --batch-mode --no-transfer-progress verify
-Pop-Location
-python -B -m unittest discover -s .github/scripts -p 'test_*.py'
+git add -- cesta/k/suboru
+git diff --cached
+git commit -m "Stručný popis zmeny"
+git push -u origin HEAD
+gh pr create --base main
+gh pr checks --watch
 ```
 
-Frontend vyžaduje Node 24 (minimálne 24.15.0) a npm 10 alebo 11:
+Po squash merge aktualizuj čistý lokálny `main`. Lokálnu pracovnú vetvu vyraď až po overení
+zlúčeného PR a toho, že squash obsahuje očakávané zmeny. Pri práci bez PR môžeš spustiť úplnú CI
+z Actions tlačidlom **Run workflow** alebo `gh workflow run ci.yml --ref <vetva>`.
+Samotný push ani merge deployment nespúšťajú.
 
-```powershell
-Push-Location web
-npm ci
-npm run typecheck
-npm run lint
-npm run test
-npm run build
-Pop-Location
-```
+## CI a lokálne kontroly
 
-Pri zmenách navigácie alebo vzhľadu možno spustiť z `web/` `npm run test:browser`.
-Predvolená [Playwright konfigurácia](../../web/playwright.config.ts) používa nainštalovaný
-Google Chrome (`chrome`) a sama spúšťa vlastný Next dev server v explicitnom preview režime;
-produkčný build nie je predpokladom tohto preview gate. Browser testy nie sú súčasťou Frontend CI.
+**CI** sa spustí na PR do `main` a na explicitný dispatch. PR joby testujú checkout od GitHubu,
+spravidla merge commit. PR head, base a testovaný checkout rozlišuj v logoch. Manuálny dispatch
+testuje checkout zvolenej vetvy a spúšťa všetky štyri domény.
 
-Podrobnosti prostredia: [backend](../../backend/README.md) a
-[web vrátane lokálneho výberu Node na Windows](../../web/README.md).
+| Zmena | Vybrané joby |
+| --- | --- |
+| Web, Customer Android alebo Driver Android | Dotknuté klienty |
+| Backend, DB migračná evidencia, infra, CI a ostatné spoločné cesty | Backend, Web a obidva Android joby |
+| Bežná dokumentácia | Scope a **CI gate** |
+| Manuálny dispatch | Všetky joby |
+
+**CI gate** má stabilný názov. Kontroluje úspech scope a každého vybraného jobu, aj keď iný job zlyhá.
+CI ruší zastarané behy toho istého PR, používa cache závislostí a token s `contents: read`.
+Verifikácia PR nepoužíva staging credentials ani živých providerov.
+
+- **Backend** · JDK 21, Maven wrapper, Docker/Testcontainers PostgreSQL/PostGIS a úplný
+  `verify`. JAR sa ukladá s presným checkoutom, SHA-256 a kontrolou balených V1–V46. Pri zmene
+  verzie schémy aktualizuj release kontrakt aj staging preflight. Pri zlyhaní sa uložia len
+  úspešne sanitizované reports. Lokálne z `backend/` spusti `.\mvnw.cmd --batch-mode --no-transfer-progress verify`.
+- **Web** · Node 24.15.0, `npm ci`, typecheck, lint, unit testy, production build a Playwright
+  preview s Google Chrome. Browser testy spúšťajú vlastný Next dev server s controlled režimom,
+  so screenshotmi vypnutými. Z `web/` zopakuj `npm run typecheck`, `npm run lint`, `npm run test`,
+  `npm run build` a `npm run test:browser`. [Podrobnosti](../../web/README.md).
+- **Android** · Nezávislé joby používajú vlastné wrappery, compile SDK a JDK 21. V koreňoch
+  aplikácií spusti `.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest`.
+  CI uloží APK, výstup signer kontroly a digesty. Ide o debug CI artefakty. Staging buildy
+  majú vlastnú HTTPS konfiguráciu a evidované podpisy. [Ubuntu runner a jeho SDK](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#android).
+- **Manuálny emulátor** · Párové heavy E2E spúšťaj na existujúcom controlled hoste s dvoma AVD
+  cez [Customer runner](../../mobile/customer-android/scripts/run_cust03_cross_app.py) a
+  [Driver runner](../../mobile/driver-android/scripts/run_integration_gate.py).
+  Fixture, emulátory a oddelené APK musia byť pripravené vopred. Hosted CI kompiluje test APK.
+  Samostatný hosted emulátor potrebuje overenú reprodukovateľnosť a spoľahlivý lifecycle oboch AVD.
+
+## GitHub nastavenia pre jedného vývojára
+
+Repo je private s default vetvou `main`. V GITHUB-FLOW-01 boli v **Settings → General → Pull Requests**
+overené squash merge ako jediná povolená metóda a automatické odstránenie pracovných vetiev po merge.
+API pre ochranu `main` a rulesets odpovedalo 403 s požiadavkou na vyšší plán alebo public repo.
+Zoznam Environments je prázdny. Aktuálny plán ponechávame.
+
+1. Každú zmenu do `main` integruj cez PR. Pred squash merge manuálne over úspešný `CI gate`
+   a príslušné joby na aktuálnom PR head. Do `main` nepushuj priamo a nepoužívaj force push.
+2. Ak sa ochrana sprístupní, podľa samostatného súhlasu nastav v **Settings →
+   Branches → Add branch protection rule** pravidlo `main`. Zapni **Require a pull request
+   before merging** s nulou povinných schválení, **Require status checks to pass before merging**
+   a vyber skutočne vykázaný check **CI gate** z GitHub Actions. Zapni aktuálnosť vetvy pred
+   merge a vynútenie pravidla pre administrátorov, ak je dostupné. Force push a mazanie
+   `main` nechaj zakázané. Kým ochrana chýba, pred squash merge vývojár ručne overí úspech
+   checku na aktuálnom PR a nevykoná priamy push do `main`. [Branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+3. V **Settings → Environments → New environment** vytvor `staging` so zvolenou deployment
+   branch `main`. Pridaj environment secrets podľa runbooku. `STAGING_CD_ENABLED` nastav na `true`
+   až pre schválené okno. Ak plán aj vlastnícky model podporuje reviewers, povol manuálne
+   schválenie bez nastavenia, ktoré jedinému vlastníkovi zakáže vlastný dispatch schváliť.
+   Na private repozitároch je dostupnosť Environments, secrets a reviewers závislá od plánu.
+   Ak environment secrets nie sú dostupné, CD nechaj neaktívne. Schválený operátor môže použiť
+   rovnaký host príkaz manuálne s identickým overením artefaktu a privátnou autorizáciou.
+   [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
+## Vyradenie dev po schválení
+
+Lokálne `main`, `dev`, `origin/main`, `origin/dev` a overený vzdialený stav mali
+`6488d1fdd2046097b51141ec60cf0936de0d418c`. `main...dev` bolo **0/0**. DEMO-RC-02,
+V46 a DEMO-DEC-01 boli lokálny dirty WIP na tomto základe. Pracovná vetva
+`chore/ci-staging-readiness` prevzala WIP. Pred integráciou sú na GitHube aktívne samostatné Backend CI
+a Frontend CI pre PR do `main` a manuálne spustenie. Merge ani v pôvodnom stave nespúšťa deployment.
+Po prechodovom PR ukazuje nová verzionovaná CI aj CD na `main`.
+Historické záznamy si ponechávajú pôvodné označenie `dev`.
+
+1. Najprv lokálne skontroluj a osobitne autorizuj konsolidovaný diff vrátane V46 a RC-02.
+   Cez PR integruj jeho zvolený rozsah do `main`. Over zelený **CI gate** a manuálny CI dispatch
+   na presnom `main` SHA. Aktualizuj prípadné externé bookmarky a deployment odkazy.
+2. Bezprostredne pred vyradením obnov remote tracking pomocou `git fetch origin --prune`
+   a znovu skontroluj históriu cez `git log --oneline origin/main..origin/dev` aj
+   `git log --oneline main..dev`. Over PR s base aj head `dev`, aktívne workflows,
+   env branch policy, externé joby/skripty a všetky worktreey. Pri unikátnom commite alebo závislosti
+   najprv urob zálohu, posúď jeho integráciu a do vyriešenia vetvu ponechaj.
+3. Až po samostatnom výslovnom súhlase vyraď lokálnu vetvu cez `git branch -d dev`
+   a vzdialenú `git push origin --delete dev`. Over `main` ako default a hlásenia GitHubu.
