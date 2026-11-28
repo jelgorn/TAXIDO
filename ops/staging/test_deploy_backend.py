@@ -42,8 +42,8 @@ class DeployBackendTest(unittest.TestCase):
     def write_fixture(self, path, label, last_sql='select 1;'):
         with zipfile.ZipFile(path, 'w') as archive:
             archive.writestr('fixture-application', label)
-            for n in range(1, 47):
-                archive.writestr(f'BOOT-INF/classes/db/migration/V{n}__fixture.sql', last_sql if n == 46 else 'select 1;')
+            for n in range(1, deploy.SCHEMA_VERSION + 1):
+                archive.writestr(f'BOOT-INF/classes/db/migration/V{n}__fixture.sql', last_sql if n == deploy.SCHEMA_VERSION else 'select 1;')
             archive.writestr('BOOT-INF/classes/db/migration/../../outside.sql', 'skip')
 
     def install(self):
@@ -57,7 +57,7 @@ class DeployBackendTest(unittest.TestCase):
         self.assertEqual([c[0] for c in self.calls.mock_calls], ['drain', 'run', 'drain', 'migrate', 'run', 'healthy'])
         self.calls.drain.assert_called_with(stopped=True)
         migrations = self.work / 'src/main/resources/db/migration'
-        self.assertEqual(len(list(migrations.iterdir())), 46)
+        self.assertEqual(len(list(migrations.iterdir())), deploy.SCHEMA_VERSION)
         self.assertFalse((migrations.parent.parent / 'outside.sql').exists())
 
     def test_bad_approval_or_preflight_leaves_service_and_jar_in_place(self):

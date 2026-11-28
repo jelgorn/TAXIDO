@@ -117,7 +117,7 @@ public class VehicleService {
     }
     private VehicleException missing() { return new VehicleException(HttpStatus.NOT_FOUND, "VEHICLE_NOT_FOUND", "Vehicle was not found."); }
     private VehicleView view(Vehicle v) {
-        return new VehicleView(v.id(), v.registrationNumber(), v.brand(), v.model(), v.passengerCapacity(),
+        return new VehicleView(v.id(), v.registrationNumber(), v.brand(), v.model(), v.servicePassengerCapacity(),
                 v.category().name(), v.approval().name(), v.active(), v.createdAt(), v.updatedAt(),v.color());
     }
     private void record(Vehicle v,String operation,String before,boolean oldActive,UUID actor,String reason) {

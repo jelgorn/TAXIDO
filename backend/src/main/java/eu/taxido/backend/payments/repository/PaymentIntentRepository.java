@@ -67,6 +67,10 @@ public class PaymentIntentRepository {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.reserve_sandbox_financial_budget(?,?,?)",
                 Boolean.class,budget,approval,intent));
     }
+    public boolean reserveStagingSandboxQuote(UUID budget,String approval,UUID intent) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.reserve_staging_sandbox_quote(?,?,?)",
+                Boolean.class,budget,approval,intent));
+    }
     public record Backlog(String status,long count,Instant oldestCreatedAt) { }
     public java.util.List<Backlog> backlog() {return jdbc.query("SELECT status,count(*) AS total,min(created_at) AS oldest FROM taxido.payment_intent GROUP BY status ORDER BY status",(r,n)->new Backlog(r.getString("status"),r.getLong("total"),r.getTimestamp("oldest").toInstant()));}
     public record Cleanup(UUID batchId,int removed) { }

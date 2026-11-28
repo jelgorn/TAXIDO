@@ -57,4 +57,20 @@ class SandboxEarningsTest {
         env.setActiveProfiles("local","test","prod");
         assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test void stagingRequiresItsOwnSandboxAuthorityEvenDuringDrain() {
+        var payments=mock(PaymentService.class);
+        when(payments.sandboxCheckoutEnabled()).thenReturn(true);
+        var env=new MockEnvironment();env.setActiveProfiles("staging");
+        Instant start=Instant.parse("2026-11-28T12:00:00Z");
+        env.setProperty("taxido.earnings.sandbox.enabled","true");
+        env.setProperty("taxido.earnings.sandbox.activation-at",start.toString());
+        env.setProperty("taxido.earnings.sandbox.activation-reference","FIXTURE_STAGE_EARNINGS");
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
+        when(payments.sandboxCheckoutEnabled()).thenReturn(false);
+        when(payments.stagingSandboxEnabled()).thenReturn(true);
+        assertThat(new SandboxCommissionPolicy(env,payments).admits(start)).isTrue();
+        env.setActiveProfiles("staging","test");
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
+    }
 }

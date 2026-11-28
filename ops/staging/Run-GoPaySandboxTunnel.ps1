@@ -211,6 +211,9 @@ if($Action -ne 'Start'){
     return
 }
 if(!$EnableSandboxTunnel){throw 'Explicit Sandbox tunnel authorization required'}
+if(Test-Path -LiteralPath (Join-Path $repo 'backend/src/main/resources/db/migration/V47__staging_sandbox_quote_approval.sql')){
+    throw 'The historical staging tunnel is incompatible with V47. Use the separately authorized staging Sandbox preflight and runbook.'
+}
 foreach($path in $NodePath,$NginxPath,$CloudflaredPath){if(!$path -or !(Test-Path -LiteralPath $path)){throw 'Verified Node, nginx and Cloudflare executables required'}}
 if((Get-ChildItem Env: | Where-Object {$_.Name -match '^(TAXIDO_|SPRING_|NEXT_PUBLIC_|TUNNEL_|CLOUDFLARE_)'}).Count){throw 'Start from a clean process environment'}
 foreach($port in 8081,3001,8180,18543){if(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue){throw 'Required isolated loopback port is occupied'}}

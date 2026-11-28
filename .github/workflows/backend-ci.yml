@@ -68,7 +68,7 @@ jobs:
           if-no-files-found: warn
           include-hidden-files: false
 
-      - name: Verify V1–V46 and package CI evidence
+      - name: Verify V1–V47 and package CI evidence
         run: |
           python3 -B ../.github/scripts/package_backend.py target/taxido-backend-0.1.0-SNAPSHOT.jar target/ci-jar
           (cd target/ci-jar && sha256sum backend.jar > SHA256SUMS)

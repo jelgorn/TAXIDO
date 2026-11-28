@@ -21,6 +21,7 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
     // Provider provisioning and the durable lifecycle must be verified before this can change.
     public boolean cardEnabled() {return config.checkoutEnabled();}
     public boolean sandboxCheckoutEnabled() {return cardEnabled() && "SANDBOX".equals(config.environment());}
+    public boolean stagingSandboxEnabled() {return config.strictStagingSandbox() && config.enabled();}
     /** Trusted read during creation of an accounting snapshot for the already bound booking. */
     public UUID sandboxAuthorization(UUID booking) {
         return repository.find(booking,false).filter(p->"GOPAY".equals(p.mode()) && "SANDBOX".equals(p.environment())
@@ -37,7 +38,7 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
     }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void bindAuthorized(UUID booking,String key,AuthorizedIntentAccess.Authorization authorization) {
-        if(!cardEnabled())throw cardUnavailable();
+        if(!cardEnabled() && !stagingSandboxEnabled())throw cardUnavailable();
         var b=bookings.read(booking,null,false);
         repository.bind(b,authorization,b.createdAt());
     }
@@ -73,7 +74,7 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
             if(!replay.get().intent().equals(id) || !replay.get().kind().equals("REFUND") || !approval.equals(replay.get().approval()))throw new PaymentException(HttpStatus.CONFLICT,"IDEMPOTENCY_CONFLICT","Refund key is already used.");
             return new Refund(replay.get().id(),booking,replay.get().state(),replay.get().cents(),"EUR");
         }
-        if(!b.status().equals("COMPLETED") || p.captured()==null || p.refunded()!=0 || !"PAID".equals(p.state()))throw new PaymentException(HttpStatus.CONFLICT,"REFUND_NOT_ALLOWED","Only one explicitly approved full captured-fare refund is supported.");
+        if(config.strictStagingSandbox() || !b.status().equals("COMPLETED") || p.captured()==null || p.refunded()!=0 || !"PAID".equals(p.state()))throw new PaymentException(HttpStatus.CONFLICT,"REFUND_NOT_ALLOWED","Only one explicitly approved full captured-fare refund is supported.");
         operations.disposition(id,"REFUND_REQUIRED");operations.enqueue(id,"REFUND",p.cents(),actor,hash,approval);
         var op=operations.request(actor,hash).orElseThrow();return new Refund(op.id(),booking,op.state(),op.cents(),"EUR");
     }

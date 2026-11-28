@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.UUID;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /** API v3 only. Credentials are selected by deployment configuration, never by an HTTP request. */
@@ -21,6 +22,7 @@ public class GoPayConfiguration {
     private final UUID approvedQuoteId;
     private final Path scenarioAJournal;
     private final Path nativeAdmissionFile;
+    private final boolean staging;
     final Mode mode;
     final String goid,clientId,clientSecret;
     final URI returnUrl,notificationUrl;
@@ -47,9 +49,17 @@ public class GoPayConfiguration {
                 || !nativeAdmissionFile.isAbsolute() || !nativeAdmissionFile.equals(nativeAdmissionFile.normalize())
                 || !Path.of("native-admission.json").equals(nativeAdmissionFile.getFileName())))throw invalid();
 
+        var profiles=Arrays.asList(environment.getActiveProfiles());
+        staging=environment.acceptsProfiles(Profiles.of("staging"));
+        String stagingReference=environment.getProperty("taxido.payments.gopay.staging-approval-reference", "");
+        String stagingMerchant=environment.getProperty("taxido.payments.gopay.staging-approved-goid", "");
+        boolean worker=environment.getProperty("taxido.payments.gopay.worker-enabled",Boolean.class,false);
+        if(staging && (!profiles.equals(java.util.List.of("staging")) || mode!=Mode.SANDBOX
+                || approvedQuoteId!=null || scenarioAJournal!=null || checkoutEnabled!=(nativeAdmissionFile!=null)
+                || enabled!=worker || environment.getProperty("taxido.payments.gopay.production-approved",Boolean.class,false)))throw invalid();
+        if((!staging || !enabled) && (!stagingReference.isEmpty() || !stagingMerchant.isEmpty()))throw invalid();
         if(!enabled) {goid=null;clientId=null;clientSecret=null;returnUrl=null;notificationUrl=null;return;}
         if(!environment.getProperty("taxido.payments.gopay.v3-preauthorization-confirmed",Boolean.class,false))throw invalid();
-        var profiles=Arrays.asList(environment.getActiveProfiles());
         boolean production=profiles.contains("prod") || profiles.contains("production");
         if(mode==Mode.PRODUCTION && (!production || profiles.stream().anyMatch(p->!p.equals("prod") && !p.equals("production"))
                 || !environment.getProperty("taxido.payments.gopay.production-approved",Boolean.class,false))
@@ -59,6 +69,9 @@ public class GoPayConfiguration {
         clientId=required(environment,prefix+"client-id");
         clientSecret=required(environment,prefix+"client-secret");
         if(!goid.matches("[1-9][0-9]{0,17}") || clientId.contains(":"))throw invalid();
+        if(staging && (!goid.equals(stagingMerchant) || !stagingReference.matches("[A-Za-z0-9_./:-]{8,80}")
+                || java.util.stream.Stream.of("goid","client-id","client-secret")
+                    .anyMatch(name->!environment.getProperty("taxido.payments.gopay.production."+name, "").isEmpty())))throw invalid();
         if(mode==Mode.PRODUCTION && (clientId.equals(environment.getProperty("taxido.payments.gopay.sandbox.client-id"))
                 || clientSecret.equals(environment.getProperty("taxido.payments.gopay.sandbox.client-secret"))))throw invalid();
         returnUrl=publicHttps(required(environment,"taxido.payments.gopay.return-url"));
@@ -69,6 +82,7 @@ public class GoPayConfiguration {
     public UUID approvedQuoteId() {return approvedQuoteId;}
     public Path scenarioAJournal() {return scenarioAJournal;}
     public Path nativeAdmissionFile() {return nativeAdmissionFile;}
+    public boolean strictStagingSandbox() {return staging;}
     public String environment() {return mode.name();}
     public long merchantGoId() {if(!enabled)throw invalid();return Long.parseLong(goid);}
     private static String required(Environment env,String key) {

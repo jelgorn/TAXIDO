@@ -67,6 +67,8 @@ taxido:
       scenario-a-journal: ${TAXIDO_GOPAY_SCENARIO_A_JOURNAL:}
       scenario-b-journal: ${TAXIDO_GOPAY_SCENARIO_B_JOURNAL:}
       native-admission-file: ${TAXIDO_GOPAY_NATIVE_ADMISSION_FILE:}
+      staging-approval-reference: ${TAXIDO_GOPAY_STAGING_APPROVAL_REFERENCE:}
+      staging-approved-goid: ${TAXIDO_GOPAY_STAGING_APPROVED_GOID:}
       verification-reference: ${TAXIDO_GOPAY_VERIFICATION_REFERENCE:}
       poll-delay: ${TAXIDO_GOPAY_POLL_DELAY:PT1S}
       v3-preauthorization-confirmed: ${TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED:false}
@@ -86,6 +88,10 @@ taxido:
       enabled: ${TAXIDO_EARNINGS_DEMO_ENABLED:false}
       policy-version: ${TAXIDO_EARNINGS_DEMO_POLICY_VERSION:}
       commission-rate: ${TAXIDO_EARNINGS_DEMO_COMMISSION_RATE:}
+    sandbox:
+      enabled: ${TAXIDO_EARNINGS_SANDBOX_ENABLED:false}
+      activation-at: ${TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT:}
+      activation-reference: ${TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE:}
   tracking:
     location:
       freshness: ${TAXIDO_RIDE_LOCATION_FRESHNESS:PT45S}

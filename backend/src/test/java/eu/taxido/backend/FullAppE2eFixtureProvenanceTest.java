@@ -55,7 +55,7 @@ class FullAppE2eFixtureProvenanceTest {
     void confirmedV43PreservesTheExactRunnerIdentityContract() {
         var identity = FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER);
         assertThat(identity).isEqualTo(Map.of("springPid", ProcessHandle.current().pid(), "database", POSTGRES.getDatabaseName(),
-            "postgresContainer", POSTGRES.getContainerId(), "driverId", DRIVER.toString(), "migration", 46));
+            "postgresContainer", POSTGRES.getContainerId(), "driverId", DRIVER.toString(), "migration", 47));
         assertThat(identity.get("migration")).isInstanceOf(Integer.class);
         assertThat(FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER)).isEqualTo(identity);
     }
@@ -77,7 +77,7 @@ class FullAppE2eFixtureProvenanceTest {
         switch (cause) {
             case "MISSING" -> sql.update("DELETE FROM taxido.flyway_schema_history WHERE version='17'");
             case "FAILED" -> sql.update("UPDATE taxido.flyway_schema_history SET success=false WHERE version='41'");
-            case "FUTURE" -> sql.update("UPDATE taxido.flyway_schema_history SET version='47' WHERE version='46'");
+            case "FUTURE" -> sql.update("UPDATE taxido.flyway_schema_history SET version='48' WHERE version='47'");
             case "FORGED" -> sql.update("UPDATE taxido.flyway_schema_history SET version='41.1' WHERE version='17'");
             case "CHECKSUM" -> sql.update("UPDATE taxido.flyway_schema_history SET checksum=checksum+1 WHERE version='41'");
             case "ORDER" -> sql.update("UPDATE taxido.flyway_schema_history SET installed_rank=100 WHERE version='40'");
@@ -85,7 +85,7 @@ class FullAppE2eFixtureProvenanceTest {
             default -> throw new IllegalArgumentException(cause);
         }
         if (cause.equals("FORGED"))
-            assertThat(sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success", Integer.class)).isEqualTo(46);
+            assertThat(sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success", Integer.class)).isEqualTo(47);
         assertThatThrownBy(() -> FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER))
             .isInstanceOfAny(FlywayException.class, AssertionError.class);
     }

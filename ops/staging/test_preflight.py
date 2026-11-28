@@ -49,7 +49,19 @@ class PreflightTest(unittest.TestCase):
                         TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET="controlled-test", TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED="true",
                         TAXIDO_GOPAY_VERIFICATION_REFERENCE="CONTROLLED_TEST_ONLY", TAXIDO_GOPAY_RETURN_URL="https://sandbox.example.test/platba/navrat",
                         TAXIDO_GOPAY_NOTIFICATION_URL="https://sandbox.example.test/api/v1/payments/gopay/notifications")
-        self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, allow_live=True)))
+        self.blocked("STAGING_SANDBOX_APPROVAL", allow_live=True)
+        self.env.update(TAXIDO_GOPAY_STAGING_APPROVAL_REFERENCE="FIXTURE_STAGE_ONLY", TAXIDO_GOPAY_STAGING_APPROVED_GOID="1234567890",
+                        TAXIDO_GOPAY_NATIVE_ADMISSION_FILE="/private/native-admission.json")
+        self.blocked("NATIVE_ADMISSION_OFF", allow_live=True)
+        with patch.object(p, "native_selector", return_value={"budgetId":"00000000-0000-0000-0000-000000000001", "approvalReference":"FIXTURE_BUDGET"}):
+            self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, allow_staging_sandbox=True)))
+            self.env["TAXIDO_GOPAY_STAGING_APPROVED_GOID"] = "1234567891"
+            self.blocked("STAGING_SANDBOX_APPROVAL", allow_staging_sandbox=True)
+        self.env["TAXIDO_GOPAY_STAGING_APPROVED_GOID"] = "1234567890"
+        self.env.update(TAXIDO_GOPAY_CHECKOUT_ENABLED="false", TAXIDO_GOPAY_NATIVE_ADMISSION_FILE="",
+                        TAXIDO_EARNINGS_SANDBOX_ENABLED="true", TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT="2026-11-28T12:00:00Z",
+                        TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE="FIXTURE_STAGE_EARNINGS")
+        self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, allow_staging_sandbox=True)))
         self.env["TAXIDO_GOPAY_RETURN_URL"] += "?id=123"
         self.blocked("GOPAY_CALLBACKS", allow_live=True)
         self.env["TAXIDO_GOPAY_PRODUCTION_APPROVED"] = "true"
