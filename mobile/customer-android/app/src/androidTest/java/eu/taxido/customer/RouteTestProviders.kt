@@ -26,7 +26,12 @@ internal class RouteTestStore : SessionStore {
 }
 internal class FakeMapProvider : CustomerMapAdapter {
     override val configured = true
+    @Volatile var quoteRoad: List<Coordinates>? = null
     @Composable override fun HomeViewport(modifier: Modifier) { Box(modifier) { Text("TEST ADAPTER · mapa nie je Google") } }
+    @Composable override fun QuoteViewport(draft: RouteDraft, road: List<Coordinates>?, modifier: Modifier) {
+        androidx.compose.runtime.SideEffect { quoteRoad = road }
+        Box(modifier) { Text("TEST ADAPTER · mapa nie je Google") }
+    }
     @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {
         Text("TEST ADAPTER · mapa nie je Google")
         TextButton({ point(syntheticPoint(if (target == "pickup") "48.1" else "48.2", if (target == "pickup") "17.1" else "17.2")) }) { Text("Test mapa: potvrdiť bod") }
@@ -48,6 +53,7 @@ internal class RouteDeviceApi : AuthApi {
     var loss = false
     var failure: Failure? = null
     var ttl = 300L
+    var road: String? = null
     var delayMillis = 0L
     var sessionRejected = false
     override suspend fun login(email: String, password: String, epoch: Long) = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
@@ -70,7 +76,7 @@ internal class RouteDeviceApi : AuthApi {
         val route = buildJsonObject { for (name in listOf("pickup", "dropoff", "stops")) put(name, input.getValue(name)) }
         val now = Instant.now()
         return """{"quoteId":"43e4567e-e89b-12d3-a456-426614174000","ownerAccountId":"${identity.accountId}",
-        "route":{"request":$route,"distanceMeters":2000,"durationSeconds":120,"pickupRegionCode":"TEST","pickupMunicipalityCode":"TEST_CITY","dropoffMunicipalityCode":"TEST_CITY","provider":"test_only"},
+        "route":{"request":$route,"distanceMeters":2000,"durationSeconds":120,"pickupRegionCode":"TEST","pickupMunicipalityCode":"TEST_CITY","dropoffMunicipalityCode":"TEST_CITY","provider":"test_only","encodedPolyline":${road?.let(::JsonPrimitive) ?: JsonNull}},
         "tariff":{"id":"53e4567e-e89b-12d3-a456-426614174000","serviceType":"TAXI","vehicleCategory":${input.getValue("vehicleCategory")},"currency":"EUR","algorithm":"LEGACY_KM_MIN_V1","vatPercent":23},"currency":"EUR",
         "breakdown":{"entryFeeNet":0,"fixedFeeNet":0,"timeChargeNet":0,"surchargeNet":0,"perKmNetUsed":1,"outsideRateApplied":false,"distanceChargeNet":2,"minimumAdjustmentNet":0,"vatPercent":23,"netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
         "createdAt":"$now","expiresAt":"${now.plusSeconds(ttl)}"}"""

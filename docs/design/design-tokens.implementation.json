@@ -39,6 +39,24 @@
     "motion": "160ms is a technical choice inside blueprint 120-220ms range; web reduced motion sets it to zero.",
     "focusDimensions": "3-unit ring and 4-unit gap are explicit implementation additions, not source JSON values; remain outside minimum interactive bounds.",
     "fontWeights": "Pilot uses unmodified Lato Regular 400 and Bold 700. No synthetic intermediate weights.",
-    "shape": "Button uses reference option radius 14; Surface/Card 20; future TextField 12 and BottomSheet 28 are token contracts only."
+    "shape": "Button uses reference option radius 14; Surface/Card 20; future TextField 12 and BottomSheet 28 are token contracts only.",
+    "customerRedesign": "CUST-UI-02 follows MagicPath 470407397555445760 and user palette. Overrides affect only the active Customer generator; immutable imported reference and retired Web/Driver outputs are preserved."
+  },
+  "customerPaletteOverrides": {
+    "light": {
+      "pressed": "#4C3650",
+      "soft": "#F1E9F2",
+      "page": "#F8F7F8",
+      "text": "#262329",
+      "muted": "#67616A",
+      "success": "#25654F",
+      "danger": "#A03349"
+    }
+  },
+  "customerShapeOverrides": {
+    "input": 12,
+    "option": 12,
+    "card": 16,
+    "sheet": 24
   }
 }

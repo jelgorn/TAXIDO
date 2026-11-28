@@ -52,6 +52,21 @@ Server na presence endpointe vyžaduje schválený profil. ONLINE samo neznamen�
 a GPS freshness rozhoduje server. OFFLINE neukončí prijatú jazdu. Po strate PATCH odpovede sa číta
 DriverView; požadovaný stav sa neprepne optimisticky. Nové mutácie vyžadujú dostupné pending úložisko.
 
+### Vlastný profil DEMO-06
+
+`GET /api/v1/drivers/me/profile` dopĺňa `displayName`, `profileImageReference`,
+`ratingAverage` a `ratingCount`. Meno pochádza z existujúceho spravovaného Driver profilu.
+Bookings poskytuje vlastný agregát z dokončených a ohodnotených jázd bez údajov o hodnotiteľoch.
+Pri nule je priemer prázdny. Approval aj aktívne priradené vozidlo zostávajú v pôvodných read
+kontraktoch. `passengerCapacity` označuje kapacitu konkrétneho vozidla.
+Detail sa číta na profilovej obrazovke. Pôvodný `GET /drivers/me` a idempotentná presence
+odpoveď majú svoj pôvodný tvar.
+
+`GET /api/v1/drivers/me/profile-image` vyžaduje Driver rolu a berie identitu z relácie. Vracia
+vlastné PNG s no-store alebo 404 pri chýbajúcej fotografii. Android drží fotografiu v pamäti
+viditeľného aktuálneho profilu. Pri odchode a zmene účtu sa zobrazenie zruší. Chýbajúca
+fotografia používa existujúci avatar. [Overenie](../STATUS.md#demo-06).
+
 ## Foreground GPS
 
 Použitý je platformový `LocationManager`: bez Google Play Services dependency, Fused SDK, služby

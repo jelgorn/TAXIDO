@@ -56,6 +56,7 @@ class GoPayBReadinessIT {
                 "--taxido.pricing.osrm.base-url="+System.getProperty("taxido.test.osrm.origin"),"--taxido.pricing.osrm.allowed-addresses=127.0.0.1",
                 "--taxido.pricing.osrm.allow-loopback=true","--taxido.pricing.osrm.coverage-file="+coverage));
         live=new Ad03TestEnvironment(true,Configuration.class,args.toArray(String[]::new));env=live.env;worker=env.app.getBean(GoPayLifecycle.class);
+        GoPayTestConfiguration.admit(UUID.fromString(live.customer.call("GET","/web/auth/me",null,200).get("accountId").asString()),env.app.getBean(GoPayConfiguration.class),env.mapper);
         live.b.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
     }
     @AfterEach void stopGps() throws Exception {

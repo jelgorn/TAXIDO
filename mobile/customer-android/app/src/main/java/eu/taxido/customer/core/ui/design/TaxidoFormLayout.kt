@@ -14,14 +14,14 @@ import androidx.compose.ui.unit.dp
 
 /** The shell owns safeDrawing/IME insets. Every form action participates in this scroll. */
 @Composable
-fun TaxidoFormLayout(title: String, supporting: String, content: @Composable ColumnScope.() -> Unit) {
+fun TaxidoFormLayout(title: String, supporting: String, showBrand: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalTaxidoColors.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {
-            Text("TAXIDO", style = MaterialTheme.typography.titleMedium, color = c.primary)
-            Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                Text(title, style = TaxidoType.stepHeading, color = c.foreground, modifier = Modifier.semantics { heading(); paneTitle = title })
-                Text(supporting, color = c.mutedForeground)
+            if (showBrand) Text("TAXIDO", style = TaxidoType.price, color = c.foreground)
+            if (title.isNotBlank() || supporting.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
+                if (title.isNotBlank()) Text(title, style = TaxidoType.stepHeading, color = c.foreground, modifier = Modifier.semantics { heading(); paneTitle = title })
+                if (supporting.isNotBlank()) Text(supporting, color = c.mutedForeground, style = MaterialTheme.typography.bodyMedium)
             }
             content()
         }

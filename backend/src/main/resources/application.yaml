@@ -66,6 +66,7 @@ taxido:
       approved-quote-id: ${TAXIDO_GOPAY_APPROVED_QUOTE_ID:}
       scenario-a-journal: ${TAXIDO_GOPAY_SCENARIO_A_JOURNAL:}
       scenario-b-journal: ${TAXIDO_GOPAY_SCENARIO_B_JOURNAL:}
+      native-admission-file: ${TAXIDO_GOPAY_NATIVE_ADMISSION_FILE:}
       verification-reference: ${TAXIDO_GOPAY_VERIFICATION_REFERENCE:}
       poll-delay: ${TAXIDO_GOPAY_POLL_DELAY:PT1S}
       v3-preauthorization-confirmed: ${TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED:false}
@@ -110,6 +111,10 @@ taxido:
       project-id: ${TAXIDO_PUSH_PROJECT_ID:}
       encryption-key: ${TAXIDO_PUSH_ENCRYPTION_KEY:}
       application-id: ${TAXIDO_PUSH_APPLICATION_ID:eu.taxido.mobile.debug}
+      driver-updates-enabled: ${TAXIDO_PUSH_DRIVER_UPDATES_ENABLED:false}
+      customer-registration-enabled: ${TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED:false}
+      customer-project-id: ${TAXIDO_PUSH_CUSTOMER_PROJECT_ID:}
+      customer-application-id: ${TAXIDO_PUSH_CUSTOMER_APPLICATION_ID:eu.taxido.customer.debug}
       environment: ${TAXIDO_PUSH_ENVIRONMENT:test}
   dispatch:
     automatic:
@@ -184,6 +189,7 @@ taxido:
       hmac-secret: ${TAXIDO_VERIFICATION_HMAC_SECRET:}
     password-reset:
       token-ttl: PT15M
+      public-origin: ${TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN:}
     refresh:
       token-ttl: P7D
       absolute-ttl: P30D

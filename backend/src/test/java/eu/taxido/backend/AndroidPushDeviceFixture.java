@@ -61,7 +61,7 @@ class AndroidPushDeviceFixture extends AndroidActiveRideDeviceFixture {
                 await(()->provider.requests.stream().anyMatch(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())));
                 var message=provider.requests.stream().filter(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())).findFirst().orElseThrow().get("message");
                 lastPayload=new LinkedHashMap<>();message.get("data").properties().forEach(entry->lastPayload.put(entry.getKey(),entry.getValue().asString()));
-                require(count("push_event","offer_id=?",offer)==1 && count("dispatch_capacity_reservation","booking_id=?",current)==0);
+                require(count("push_event","offer_id=? AND event_type='OFFER_AVAILABLE'",offer)==1 && count("dispatch_capacity_reservation","booking_id=?",current)==0);
                 evidence.put("schedulerOfferAtomicOutboxProviderContract","PASS");yield Map.of("payload",lastPayload,"postsBefore",postsBefore);
             }
             case "/push/no-post" -> {require(offerPosts.get()==postsBefore);yield Map.of("noAutoAccept",true);}

@@ -3,7 +3,7 @@
 
 # TAXIDO 1.0 – backend
 
-Current committed architecture: [backend reference](../docs/architecture/backend.md), [V1–V41/PostGIS runbook](#postgis-only),
+Current committed architecture: [backend reference](../docs/architecture/backend.md), [V1–V42/PostGIS runbook](#postgis-only),
 [CARD-only lifecycle](../docs/architecture/web-payment-intent-lifecycle.md) and [revision-scoped verification](../docs/STATUS.md#cleanup-15).
 The numbered stage descriptions below are historical. They do not reactivate CASH, manual dispatch or ADMIN abort/recovery.
 The V40 GoPay A/B tools are bounded historical artifacts, not current V41 payment-runtime readiness.
@@ -12,7 +12,13 @@ Samostatný Maven projekt `eu.taxido:taxido-backend`, Java 21 a Spring Boot **4.
 Obsahuje technický základ a Identity modul: zákaznícke účty, overenie e-mailu, mobilné bearer sessions
 a webové cookie sessions s CSRF ochranou, rotáciou refresh credentials a obnovou hesla.
 I02.1 pridáva voliteľné serverové Google OIDC, explicitné prepojenie metód a Google-only účty bez hesla.
-Verzionované core migrácie končia V41; stav nasadenej DB treba overiť samostatne. Aktívne spustenie a upgrade opisuje [PostGIS runbook](#postgis-only).
+Verzionované core migrácie končia V42; stav nasadenej DB treba overiť samostatne. Aktívne spustenie a upgrade opisuje [PostGIS runbook](#postgis-only).
+AUTH-UX-01: pred obnovou hesla nastavte externý `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` na schválený
+bare HTTPS origin (bez koncovej lomky); bez neho je reset jednotne 503. Reset mail obsahuje
+`/nove-heslo#token=…`, nie technický token na ručné vloženie. SMTP/Mailpit a delivery flag zostávajú
+konfigurovateľné. V42 pridáva credential-bound opravu pending e-mailu a perzistentný reset resend cooldown.
+[Kontrakt, konfigurácia a App Links](../docs/product/android-customer-authentication.md), [gates](../docs/STATUS.md#auth-ux-01).
+
 Manuálne dispatch a admin recovery kontrakty nižšie dokumentujú historické etapy.
 I15 pridáva [bezpečné fulfillment detaily](../docs/product/booking-fulfillment-details.md):
 `GET /api/v1/bookings/{bookingId}/assignment` pre vlastníka CUSTOMER a
@@ -1579,7 +1585,7 @@ docker compose --env-file .env up -d --wait
 ```
 
 Maven číta DB premenné z prostredia procesu. Pred Flyway načítajte lokálnu konfiguráciu podľa
-postupu vyššie a overte host, port, DB meno a rolu. Verzionované core migrácie končia V41;
+postupu vyššie a overte host, port, DB meno a rolu. Verzionované core migrácie končia V42;
 V34/V35 nižšie opisujú historický PostGIS/dispatch upgrade, nie koniec dnešnej migračnej postupnosti.
 Automatický worker a prevádzkové zóny majú default OFF. Reconciliation, expirácia a recovery
 zostávajú súčasťou automatického workflow. Ponuka má presne 15 sekúnd podľa databázového času.

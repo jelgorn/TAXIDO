@@ -1,10 +1,14 @@
 package eu.taxido.backend.dispatch.application;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import eu.taxido.backend.bookings.application.BookingRideData;
 import eu.taxido.backend.bookings.application.BookingService;
 import eu.taxido.backend.bookings.application.BookingView;
 import eu.taxido.backend.dispatch.repository.DispatchRepository;
 import eu.taxido.backend.drivers.application.DriverService;
+import eu.taxido.backend.payments.application.PaymentService;
 import eu.taxido.backend.vehicles.application.VehicleService;
 import eu.taxido.backend.vehicles.application.VehicleIdentification;
 import org.springframework.http.HttpStatus;
@@ -19,8 +23,10 @@ public class BookingFulfillmentReads {
     private final BookingService bookings;
     private final DriverService drivers;
     private final VehicleService vehicles;
-    public BookingFulfillmentReads(DispatchRepository dispatch,BookingService bookings,DriverService drivers,VehicleService vehicles) {
-        this.dispatch=dispatch;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;
+    private final PaymentService payments;
+    public BookingFulfillmentReads(DispatchRepository dispatch,BookingService bookings,DriverService drivers,VehicleService vehicles,
+            PaymentService payments) {
+        this.dispatch=dispatch;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.payments=payments;
     }
     public Assignment assignment(UUID id) {
         String status=bookings.ownFulfillmentStatus(id).orElseThrow(this::missing);
@@ -36,6 +42,34 @@ public class BookingFulfillmentReads {
         var contact=bookings.fulfillmentContact(reservation.bookingId(),driver,reservation.id(),reservation.createdAt()).orElseThrow(this::missing);
         return new CustomerContact(reservation.bookingId(),contact);
     }
+    public History history(int page,int size) {
+        if(page<0 || page>10000 || size<1 || size>10)
+            throw new DispatchException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Ride history pagination is invalid.");
+        var rows=dispatch.history(historyDriver(),page*size,size+1);
+        var rides=rows.stream().limit(size).map(row->historicalRide(row,false)).flatMap(Optional::stream).toList();
+        return new History(rides,page,size,page<10000 && rows.size()>size);
+    }
+    public HistoryDetail historyDetail(UUID booking) {
+        var reservation=dispatch.history(historyDriver(),booking).orElseThrow(this::missingHistory);
+        var ride=historicalRide(reservation,true).orElseThrow(this::missingHistory);
+        return new HistoryDetail(ride,dispatch.rideSnapshot(reservation).map(BookingRideData.Snapshot::vehicle).orElse(null),
+                payments.historyReceipt(booking));
+    }
+    private UUID historyDriver() {
+        return drivers.currentApprovedDriver().orElseThrow(()->new DispatchException(HttpStatus.FORBIDDEN,
+                "DRIVER_NOT_ELIGIBLE","An approved driver is required."));
+    }
+    private Optional<BookingService.HistoricalRide> historicalRide(DispatchRepository.Reservation reservation,boolean detail) {
+        if(!dispatch.acceptedReceipt(reservation)) return Optional.empty();
+        String status=reservation.releaseReason().equals("RIDE_COMPLETED")?"COMPLETED":"ABORTED";
+        return bookings.historicalRide(reservation.bookingId(),reservation.driverId(),reservation.id(),reservation.createdAt(),
+                status,reservation.releasedAt(),detail);
+    }
+    private DispatchException missingHistory() {
+        return new DispatchException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Historical ride was not found.");
+    }
+    public record History(List<BookingService.HistoricalRide> items,int page,int size,boolean hasMore) { }
+    public record HistoryDetail(BookingService.HistoricalRide ride,BookingRideData.Vehicle vehicle,PaymentService.HistoryReceipt payment) { }
     private DispatchException missing() {return new DispatchException(HttpStatus.NOT_FOUND,"FULFILLMENT_NOT_FOUND","Fulfillment details were not found.");}
     public record Assignment(UUID bookingId,String status,UUID driverId,VehicleIdentification vehicle) {
         @Override public String toString() {return "Assignment[bookingId="+bookingId+"]";}

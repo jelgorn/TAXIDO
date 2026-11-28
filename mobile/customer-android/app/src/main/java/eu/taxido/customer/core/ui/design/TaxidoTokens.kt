@@ -35,15 +35,15 @@ internal object TaxidoPalette {
     object Light {
         val primary = Color(0xFF664B68)
         val onPrimary = Color(0xFFFFFFFF)
-        val pressed = Color(0xFF553B57)
-        val soft = Color(0xFFF0EAF1)
+        val pressed = Color(0xFF4C3650)
+        val soft = Color(0xFFF1E9F2)
         val onSoft = Color(0xFF5B4160)
-        val page = Color(0xFFFAF9F9)
+        val page = Color(0xFFF8F7F8)
         val surface = Color(0xFFFFFFFF)
         val alt = Color(0xFFF6F4F5)
         val deeper = Color(0xFFEDE8EE)
-        val text = Color(0xFF27242A)
-        val muted = Color(0xFF625C65)
+        val text = Color(0xFF262329)
+        val muted = Color(0xFF67616A)
         val line = Color(0xFFD7CED8)
         val line2 = Color(0xFFEAE6EB)
         val map = Color(0xFFEFF0EF)
@@ -52,11 +52,11 @@ internal object TaxidoPalette {
         val river = Color(0xFFDEE8E9)
         val route = Color(0xFF725577)
         val halo = Color(0xFFFFFFFF)
-        val success = Color(0xFF236449)
+        val success = Color(0xFF25654F)
         val successBg = Color(0xFFE5F2EB)
         val warning = Color(0xFF845C17)
         val warningBg = Color(0xFFFCF2DF)
-        val danger = Color(0xFFA9363D)
+        val danger = Color(0xFFA03349)
         val dangerBg = Color(0xFFFBEDED)
     }
     object Dark {
@@ -151,9 +151,9 @@ object TaxidoSpacing {
 
 object TaxidoDimensions {
     val inputRadius = 12.dp
-    val optionRadius = 14.dp
-    val cardRadius = 20.dp
-    val sheetRadius = 28.dp
+    val optionRadius = 12.dp
+    val cardRadius = 16.dp
+    val sheetRadius = 24.dp
     val touchMin = 48.dp
     val focusWidth = 3.dp
     val focusGap = 4.dp

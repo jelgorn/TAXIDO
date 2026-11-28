@@ -50,7 +50,7 @@ internal class BookingApi(private val base: CustomerApi = CustomerApi()) : AuthA
 
 internal fun cardIntentBody(id: UUID, status: String = "BOOKING_CREATED"): String {
     val now = Instant.now()
-    return """{"intentId":"$id","quoteId":"$bookingQuote","method":"CARD","mode":"GOPAY","environment":"SANDBOX","gwUrl":null,"amount":2.46,"currency":"EUR","status":"$status","createdAt":"$now","expiresAt":"${now.plusSeconds(90)}","authorizedAt":${if(status in setOf("AUTHORIZED","BOOKING_CREATED")) "\"$now\"" else "null"},"bookingId":${if(status=="BOOKING_CREATED") "\"$bookingId\"" else "null"},"revision":2}"""
+    return """{"intentId":"$id","quoteId":"$bookingQuote","method":"CARD","mode":"GOPAY","environment":"SANDBOX","gwUrl":null,"amount":2.46,"currency":"EUR","status":"$status","createdAt":"$now","expiresAt":"${now.plusSeconds(90)}","authorizedAt":${if(status in setOf("AUTHORIZED","BOOKING_CREATED")) "\"$now\"" else "null"},"bookingId":${if(status=="BOOKING_CREATED") "\"$bookingId\"" else "null"},"checkoutResolved":${status in setOf("REJECTED","EXPIRED")},"revision":2}"""
 }
 
 class BookingCreateTest {
@@ -123,6 +123,20 @@ class BookingCreateTest {
         val key = commands.create(quote, draft, ProfileJson.parse(profileBody), auth.state.value.epoch).pending!!.key
         api.paymentReply = { throw AuthException(Failure.CONFLICT, "QUOTE_EXPIRED") }
         assertEquals(key, commands.replay(auth.state.value.epoch).pending!!.key); assertEquals(key, store.load(customer.accountId)!!.key)
+    } }
+    @Test fun authoritativeMissingIntentAndExpiredOriginalReplayPermitFreshQuote() = runTest { fixture { api, auth, store, commands, quote, draft ->
+        val epoch = auth.state.value.epoch
+        api.paymentReply = { throw AuthException(Failure.NETWORK) }
+        val pending = commands.create(quote, draft, ProfileJson.parse(profileBody), epoch).pending!!
+        api.paymentCalls.clear()
+        api.paymentReply = { request ->
+            if (request is PaymentIntentRequest.Read) throw AuthException(Failure.NOT_FOUND, "INTENT_NOT_FOUND")
+            throw AuthException(Failure.CONFLICT, "QUOTE_EXPIRED")
+        }
+        assertEquals("QUOTE_EXPIRED", commands.replay(epoch).code)
+        assertNull(store.load(customer.accountId))
+        assertEquals(listOf(PaymentIntentRequest.Read(pending.intentId!!),
+            PaymentIntentRequest.Create(pending.intentId, pending.quoteId, pending.key)), api.paymentCalls)
     } }
     @Test fun accountSwitchDoesNotShowOrReplayAnotherAccountsIntent() = runTest { fixture { api, auth, store, commands, quote, draft ->
         api.paymentReply = { throw AuthException(Failure.NETWORK) }
@@ -247,6 +261,20 @@ class BookingCreateTest {
             assertNull(result.pending); assertNull(result.booking); assertEquals(status, result.payment!!.status.name)
             assertNull(store.load(customer.accountId)); assertEquals(1, api.paymentCalls.size); assertTrue(api.calls.isEmpty())
         }
+    } }
+    @Test fun expiredIntentRemainsDurableUntilServerConfirmsVoidAndNeverCreatesAReplacement() = runTest { fixture { api, auth, store, commands, quote, draft ->
+        val intent = PendingBooking(customer.accountId, quote.quoteId, UUID.randomUUID().toString(), Instant.now(),
+            intentId = UUID.randomUUID(), customerId = ProfileJson.parse(profileBody).customerId, amount = quote.grossTotal)
+        store.save(intent)
+        api.paymentReply = { cardIntentBody(intent.intentId!!, "EXPIRED").replace("\"checkoutResolved\":true", "\"checkoutResolved\":false") }
+        assertEquals(intent, commands.restore(auth.state.value.epoch).pending)
+        failure(Failure.CONFLICT) { commands.create(quote, draft, ProfileJson.parse(profileBody), auth.state.value.epoch) }
+        assertEquals(intent, commands.replay(auth.state.value.epoch).pending)
+        assertEquals(intent, store.load(customer.accountId))
+        assertTrue(api.paymentCalls.none { it is PaymentIntentRequest.Create })
+        api.paymentReply = { cardIntentBody(intent.intentId!!, "EXPIRED") }
+        assertNull(commands.restore(auth.state.value.epoch).pending)
+        assertNull(store.load(customer.accountId))
     } }
     @Test fun changedCardBookingBindingCannotReplaceOrClearKnownReceipt() = runTest { fixture { api, auth, store, commands, quote, _ ->
         val intent = PendingBooking(customer.accountId, quote.quoteId, UUID.randomUUID().toString(), Instant.now(),

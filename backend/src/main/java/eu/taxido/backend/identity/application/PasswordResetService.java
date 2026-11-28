@@ -5,6 +5,7 @@ import java.time.Duration;
 
 import eu.taxido.backend.identity.domain.Account;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
+import eu.taxido.backend.identity.infrastructure.PasswordResetLinks;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import eu.taxido.backend.identity.repository.PasswordResetRepository;
 import org.slf4j.Logger;
@@ -29,11 +30,12 @@ public class PasswordResetService {
     private final Clock clock;
     private final Duration ttl;
     private final String dummyHash;
+    private final PasswordResetLinks links;
 
     public PasswordResetService(PasswordResetRepository resets, IdentityRepository identities,
             RefreshSessionService sessions, IdentityRateLimiter limiter, TokenSecrets tokens,
             PasswordEncoder passwords, TransactionTemplate transactions, Clock clock,
-            @Value("${taxido.identity.password-reset.token-ttl:PT15M}") Duration ttl) {
+            @Value("${taxido.identity.password-reset.token-ttl:PT15M}") Duration ttl, PasswordResetLinks links) {
         if (ttl.isNegative() || ttl.isZero()) throw new IllegalArgumentException("Password reset TTL must be positive");
         this.resets = resets;
         this.identities = identities;
@@ -44,10 +46,12 @@ public class PasswordResetService {
         this.transactions = transactions;
         this.clock = clock;
         this.ttl = ttl;
+        this.links = links;
         this.dummyHash = passwords.encode(tokens.generate());
     }
 
     public void request(String email, String address) {
+        links.requireAvailable();
         String normalized = Account.normalizeEmail(email);
         limiter.check("RESET_REQUEST", normalized, address);
         // Same password work for existing, unknown and ineligible addresses; SMTP stays outside HTTP.

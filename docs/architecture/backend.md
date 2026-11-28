@@ -7,9 +7,9 @@
 | owner | Backend maintainer; vlastníci domén |
 | scope | Backend moduly, application hranice, bezpečnosť, transakcie a orchestrácia |
 | sources | [Java](../../backend/src/main/java/eu/taxido/backend/), [Maven](../../backend/pom.xml), [konfigurácia](../../backend/src/main/resources/application.yaml), [boundary test](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java), [dátový model](data-model.md) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: aktuálny V41, GoPay a vyradený ADMIN dispatch/recovery; staršie technické checkpointy ostávajú historické. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. CLEANUP-01 (2026-11-20): iba oprava recovery test odkazu a rozlíšenie historického kontraktu od dnešného regression testu; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP, bez nového aplikačného PASS. |
+| checked_at | 2026-11-25 |
+| checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01 WIP; aktuálna source identity a overenia v STATUS#auth-ux-01. Predchádzajúca referencia: 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
+| checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálny V41, GoPay a vyradený ADMIN dispatch/recovery; staršie technické checkpointy ostávajú historické. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. CLEANUP-01 (2026-11-20): iba oprava recovery test odkazu a rozlíšenie historického kontraktu od dnešného regression testu; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP, bez nového aplikačného PASS. |
 
 ## 1. Účel a baseline
 
@@ -576,3 +576,51 @@ provider architektúre, bez nového backendu alebo zmeny cenovej autority:
 - Oddelené gates: offline implementácia + unit/HTTP fixture a DB testy; následne výslovné schválenie
   účtu, produktu, účelu, kľúča, kvóty, regiónu, uloženia a maximálneho počtu živých volaní; až potom
   samostatne zaznamenaný live provider proof. V RIDE-DETAIL-02 sa nové platené volania nevykonali.
+
+## AUTH-UX-01 — verification a password recovery (2026-11-25)
+
+Baseline `922305777777205a7f04eee7b667a8019c778ad7` + WIP, samostatné [overenie a gates](../STATUS.md#auth-ux-01). IdentityService, PasswordResetService, RefreshSessionService a durable SMTP dispatcher zostávajú jedinými ownermi. Voliteľný mobile login parameter po password proof obnoví verification UI bez session. Credential-bound oprava pending adresy používa obmedzenú V42 funkciu a generické 202; neznižuje OTP budget. Reset odkazy vznikajú výhradne z explicitného HTTPS originu, majú token vo fragmente a sú spotrebované iba confirm POST. V42 dopĺňa last_requested_at pre resend cooldown; atómová zmena hesla, revokácia všetkých sessions a outbox notice zostávajú v jednej transakcii. SMTP mimo DB lockov, hashed/one-use credentials a web cookie/CSRF hranice sú zachované. [Klientský kontrakt a prevádzková konfigurácia](../product/android-customer-authentication.md).
+
+
+<a id="sandbox-driver-earnings"></a>
+## DEMO-04-E Sandbox zárobky vodiča
+
+Aditívna [V43](../../backend/src/main/resources/db/migration/V43__sandbox_driver_earnings.sql)
+pridáva nemenné `sandbox_earning_terms`, `sandbox_driver_earning` a read-only projekciu
+`sandbox_earning_read` v existujúcom Earnings module. V31 zostáva historický owner ledger
+s `PAYMENT_CONFIRMED_DEMO`. V43 nemení jeho schému, riadky ani receipts.
+
+Prvý úspešný Booking create po schválenom čase ukladá snapshot policy v tej istej transakcii
+ako autorizovaný Sandbox GoPay binding. Idempotentný replay použije pôvodný Booking.
+Policy v1 ukladá EUR/CARD/SANDBOX, referenciu a čas účinnosti, 10 % z grossTotal s DPH a
+HALF_UP na dve desatinné miesta. COMPLETE vytvára jeden základný záznam v transakcii
+Booking a release. DB vynucuje pôvodný Booking/rezerváciu/Drivera, jedinečnosť oboch ID,
+autoritatívny gross a `gross = commission + earning`. Chyba zápisu rollbackne COMPLETE.
+Runtime má SELECT/INSERT na tabuľkách a SELECT na projekcii. Obe tabuľky odmietajú UPDATE/DELETE.
+
+Projekcia vychádza z pôvodného payment id, aktuálneho verified payment eventu a jeho stavu.
+AUTHORIZED je PENDING. CAPTURED potvrdí zárobok. Neistá operácia alebo REVIEW odloží potvrdenie.
+Plný REFUNDED receipt nesie auditovateľnú korekciu rovnú zápornému pôvodnému zárobku. Net
+záznam a čisté súhrny tej jazdy sú nula. Pôvodné sumy a oba audity zostanú uložené. VOIDED
+nie je potvrdený a v súhrne je nulový. Čiastočná refundácia zostáva REVIEW.
+Návrh na samostatné schválenie odvodí zostávajúci gross z overeného capture mínus kumulatívne
+overený refund. Od zostávajúceho gross odpočíta províziu vypočítanú pôvodnou sadzbou
+a HALF_UP na centy. Prírastok korekcie je takto vypočítaný cieľový zárobok mínus doteraz
+evidovaný čistý zárobok. Autoritu pre každý prírastok musí dať jedinečný Payments receipt.
+CANCELLED, EXPIRED a ABORTED nemajú completed earning. Earnings iba číta
+existujúcu autoritu Payments a prechody nevyvoláva.
+
+| Owner GET, no-store | Odpoveď |
+|---|---|
+| `/api/v1/drivers/me/earnings/sandbox/summary[?date=YYYY-MM-DD]` | `currency,timeZone,date,allTime,day`. Default je serverový deň Europe/Bratislava. Interval od lokálnej polnoci vrátane do ďalšej bez nej. Totals obsahujú počet základných jázd, gross/commission/earning po korekciách, potvrdenú a čakajúcu sumu, počet REVIEW/UNKNOWN a refundovaných jázd. |
+| `/api/v1/drivers/me/earnings/sandbox?page=0&size=20` | `items,page,size,hasMore`. Page 0–10000, size 1–100, poradie `completed_at DESC, booking_id DESC`. |
+| `/api/v1/drivers/me/earnings/sandbox/{bookingId}` | Pôvodné sumy, stav platby a evidencie, snapshot policy, korekcia a čistý zárobok. Neznámy aj cudzí záznam majú rovnakú 404. |
+
+Writer pre nové objednávky je default OFF. Vyžaduje schválený izolovaný runtime s profilom
+`local` alebo `test`, `taxido.earnings.sandbox.enabled=true`, `activation-at` (ISO instant),
+`activation-reference` a existujúci Sandbox checkout guard. Profily prod/production
+zapnutie odmietajú. Pri vypnutí prijímania nových snapshotov izolovaný profil môže dobehnúť
+už prijaté záväzky. Prenos prijatého bookingu mimo izolovaného profilu zlyhá pri COMPLETE
+a zachová retry. Aktivácia, reálna platba a nasadenie majú samostatné schválenia.
+Očakávaná schéma pre tento JAR je V43 aj pri vypnutom writere.
+[Overenie](../STATUS.md#demo-04-e).

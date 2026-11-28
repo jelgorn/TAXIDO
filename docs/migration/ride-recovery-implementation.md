@@ -1,5 +1,8 @@
 # Administrative Ride Recovery & ABORTED – etapa 3D.4
 
+**HISTORICAL (pre-V35).** Administratívne endpointy a ich diagramy patria k etape 3D.4.
+Aktuálny rozsah vlastní [DEC-04 Driver abort na V44](booking-state-machine.md#storno-a-ukončenie-podľa-dec-04).
+
 ## Analýza pred implementáciou a pilotný význam
 
 Pracovný a Git root: `C:\Users\Sebastián Šatan\source\repos\TAXIDO1.0`.

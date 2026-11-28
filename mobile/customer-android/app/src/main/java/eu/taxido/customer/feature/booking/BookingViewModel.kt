@@ -16,20 +16,24 @@ data class BookingState(val pending: PendingBooking? = null, val booking: Bookin
     override fun toString() = "BookingState[redacted]"
 }
 
-class BookingViewModel(private val auth: AuthRepository, private val commands: BookingCommands) : ViewModel() {
+class BookingViewModel(private val auth: AuthRepository, private val commands: BookingCommands, private val io: CoroutineDispatcher = Dispatchers.IO) : ViewModel() {
     private val mutable = MutableStateFlow(BookingState())
     val state = mutable.asStateFlow()
     private var generation = 0L
     private var job: Job? = null
+    private var recoveryRequested = false
     init {
         viewModelScope.launch {
             auth.state.collect { session ->
-                if (session.epoch == mutable.value.epoch && session.status == SessionStatus.REFRESHING) return@collect
+                if (session.epoch == mutable.value.epoch && session.status.keepsOwner) return@collect
                 if (session.epoch != mutable.value.epoch || session.status != SessionStatus.AUTHENTICATED) {
                     generation++; job?.cancel()
+                    recoveryRequested = false
                     mutable.value = BookingState(epoch = session.epoch)
                 }
-                if (session.status == SessionStatus.AUTHENTICATED && !mutable.value.busy) restore()
+                if (session.status == SessionStatus.AUTHENTICATED) {
+                    if (mutable.value.busy) recoveryRequested = true else restore()
+                }
             }
         }
     }
@@ -40,7 +44,7 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
         mutable.value = current.copy(busy = true, failure = null, code = null)
         job = viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { withTimeout(60_000) { block(epoch) } }
+                val result = withContext(io) { withTimeout(60_000) { block(epoch) } }
                 if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = BookingState(
                     result.pending, result.booking, ready = true, failure = result.failure, code = result.code, epoch = epoch, payment = result.payment, cardAvailable = result.cardAvailable)
             } catch (_: TimeoutCancellationException) {
@@ -48,6 +52,11 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: AuthException) {
                 if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = current.copy(busy = false, ready = false, failure = error.failure, code = error.code)
+            } finally {
+                if (ticket == generation && recoveryRequested) {
+                    recoveryRequested = false
+                    restore()
+                }
             }
         }
     }
@@ -67,6 +76,12 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
     }
     fun replay() = run { commands.replay(it) }
     fun prepare() {
-        if (mutable.value.ready && !mutable.value.busy && mutable.value.pending == null) mutable.value = mutable.value.copy(booking = null, payment = null, failure = null, code = null)
+        val current = mutable.value
+        if (current.pending != null || current.busy && current.booking == null) return
+        // Invalidate an in-flight read of the previous confirmed ride before preparing another quote.
+        generation++; job?.cancel()
+        recoveryRequested = false
+        mutable.value = BookingState(epoch = current.epoch)
+        restore()
     }
 }

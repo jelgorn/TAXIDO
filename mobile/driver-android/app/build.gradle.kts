@@ -78,6 +78,7 @@ buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 dependencyLocking { lockAllConfigurations() }
 
 dependencies {
+    implementation(libs.core.splashscreen)
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.google.navigation)
     implementation(libs.firebase.messaging)

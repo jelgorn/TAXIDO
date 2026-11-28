@@ -24,7 +24,10 @@ public class Md01ProviderConfiguration {
         };
     }
     @Bean @org.springframework.context.annotation.Primary PushProvider contractPushProvider(Environment environment) {
-        var adapter=FcmContractAdapter.create(environment.getRequiredProperty("md01.provider.endpoint"),java.time.Duration.ofSeconds(2));
+        var driver=environment.getRequiredProperty("md01.provider.endpoint");
+        var customer=environment.getProperty("md01.provider.customer-endpoint","");
+        var timeout=java.time.Duration.ofSeconds(2);
+        var adapter=customer.isEmpty()?FcmContractAdapter.create(driver,timeout):FcmContractAdapter.pair(driver,customer,timeout);
         return new TestProvider(adapter,environment.getProperty("md01.crash-after-accept",Boolean.class,false));
     }
     static final class TestProvider implements PushProvider,AutoCloseable {

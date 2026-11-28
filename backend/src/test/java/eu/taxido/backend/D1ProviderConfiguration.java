@@ -11,6 +11,9 @@ import org.springframework.core.env.Environment;
 @TestConfiguration(proxyBeanMethods=false)
 public class D1ProviderConfiguration {
     @Bean @Primary PushProvider d1PushProvider(Environment environment) {
-        return FcmContractAdapter.create(environment.getRequiredProperty("d1.provider.endpoint"),java.time.Duration.ofSeconds(2));
+        var driver=environment.getRequiredProperty("d1.provider.endpoint");
+        var customer=environment.getProperty("d1.provider.customer-endpoint","");
+        var timeout=java.time.Duration.ofSeconds(2);
+        return customer.isEmpty()?FcmContractAdapter.create(driver,timeout):FcmContractAdapter.pair(driver,customer,timeout);
     }
 }

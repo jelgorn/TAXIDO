@@ -5,13 +5,33 @@ Nadväzuje na [Bookings 3B.1](bookings-implementation.md), [domény](domain-modu
 a [backend README](../../backend/README.md). Bookings je jediný vlastník stavu objednávky.
 
 Aktuálny dispatch vytvára výlučne automatické ponuky s DB deadline 15 sekúnd.
-Historický ABORTED zostáva čitateľný. V35 ruší admin recovery API a runtime zápis
-`aborted_at`. Lease, expiráciu a reconciliation opisuje [ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md).
+V35 vyradila ADMIN recovery API a priamy runtime zápis `aborted_at`. V44 dopĺňa úzko
+ohraničený Driver prechod podľa DEC-04. Lease, expiráciu a reconciliation opisuje
+[ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md).
 
 Aktuálna tvorba je CARD-only: durable intent a serverom overené AUTHORIZED predchádza vzniku SEARCHING Bookingu.
 WAITING_PAYMENT nie je nový implementovaný Booking tok. Presný kontrakt vlastní [payment lifecycle](../architecture/web-payment-intent-lifecycle.md)
 a [ADR-004](../architecture/adr-004-card-only-gopay.md); pôvodné CASH create/recovery a ADMIN abort detaily nižšie sú historické etapy, nie aktuálna aktivácia.
 V35/V36–V40 majú prednosť pred staršou maticou. [Aktuálna revízia a gates](../STATUS.md#cleanup-15).
+
+## Storno a ukončenie podľa DEC-04
+
+| Aktér | Serverový prechod | Dôkaz |
+|---|---|---|
+| Customer | SEARCHING → CANCELLED | Pôvodný owner cancel a jeden audit CANCEL |
+| Driver | ASSIGNED alebo ARRIVED → ABORTED | Ten istý booking, Driver a vozidlo z ACCEPTED/ASSIGN, dôvod, čas `abortedAt`, audit ABORT a RELEASED kapacita |
+
+Pri Driver abort Dispatch drží Account → Booking → Driver → pôvodné Vehicle → Reservation.
+Bookings zapisuje stav, dôvod a čas. V44 ponecháva zákaz priameho zápisu `aborted_at` z runtime roly.
+SQL funkcia vykoná povolenú hranu a odložené DB kontroly spoja audit, pôvodnú rezerváciu a release.
+Payments rozhodne o kompenzácii v tej istej transakcii. Tracking a kontakt sa podľa existujúcich
+stavových kontrol prestanú čítať a zapisovať. Nové priradenie vyžaduje samostatnú jazdu.
+
+Driver POST s totožnou rezerváciou a dôvodom vráti pôvodné potvrdenie. Owner GET vykoná iba čítanie.
+Konflikt pri inom dôvode, START, COMPLETE či oneskorenom ACCEPT rešpektuje už uloženú fázu.
+Storno z IN_PROGRESS a incidentové ukončenie patria do otvoreného produktového rozhodnutia.
+[Driver API a recovery](../product/android-driver-active-ride.md#predštartové-storno-demo-07) ·
+[Platby](../architecture/web-payment-intent-lifecycle.md#states-settlement-and-compensation)
 
 ## Kanonické stavy a matica — historické etapy
 

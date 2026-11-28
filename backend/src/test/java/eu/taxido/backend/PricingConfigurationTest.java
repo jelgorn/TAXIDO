@@ -3,6 +3,7 @@ package eu.taxido.backend;
 import java.time.Clock;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.pricing.application.PricingException;
+import eu.taxido.backend.pricing.application.PublicAvailability;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.PricingConfiguration;
@@ -22,6 +23,7 @@ class PricingConfigurationTest {
             .withInitializer(c->c.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withBean(PricingRepository.class,()->mock(PricingRepository.class))
             .withBean(IdentityAccountAccess.class,()->mock(IdentityAccountAccess.class))
+            .withBean(PublicAvailability.class,()->mock(PublicAvailability.class))
             .withBean(TransactionTemplate.class,()->mock(TransactionTemplate.class))
             .withBean(Clock.class,Clock::systemUTC)
             .withUserConfiguration(PricingConfiguration.class,QuoteService.class);

@@ -555,7 +555,7 @@ class IdentityIntegrationTest {
             owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",id);
             owner.update("INSERT INTO taxido.identity_email_verification(id,account_id,token_hash,created_at,expires_at,next_attempt_at) VALUES (?,?,?,now(),now()+interval '15 minutes',now())",UUID.randomUUID(),id,tokens.hash(tokens.generate()));
             var latest=Flyway.configure().dataSource(db.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(20); assertThat(latest.migrate().migrationsExecuted).isZero(); latest.validate();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(24); assertThat(latest.migrate().migrationsExecuted).isZero(); latest.validate();
             assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_email_verification",Integer.class)).isZero();
             assertThat(owner.queryForObject("SELECT password_hash FROM taxido.identity_credentials",String.class)).isEqualTo(hash);
             assertThat(owner.queryForObject("SELECT role FROM taxido.identity_account_role",String.class)).isEqualTo("CUSTOMER");
@@ -581,6 +581,43 @@ class IdentityIntegrationTest {
 
     private HttpResponse<String> verify(String email, String token) throws Exception {
         return post("/verify-email", Map.of("email", email, "code", token), null);
+    }
+
+    @Test
+    void customerCanResumeVerificationOnlyAfterPasswordProofWithoutCreatingSession() throws Exception {
+        post("/register", Map.of("email", "pending-resume@example.test", "password", PASSWORD), null);
+        var body = Map.of("email", "pending-resume@example.test", "password", PASSWORD, "resumeVerification", true);
+        var response = post("/login", body, null);
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("EMAIL_VERIFICATION_REQUIRED").doesNotContain(PASSWORD, "accessToken", "refreshToken");
+        assertThat(login("pending-resume@example.test", PASSWORD).statusCode()).isEqualTo(401);
+        assertThat(post("/login", Map.of("email", "pending-resume@example.test", "password", "Wrong-test-password", "resumeVerification", true), null).statusCode()).isEqualTo(401);
+        assertThat(post("/login", Map.of("email", "unknown@example.test", "password", PASSWORD, "resumeVerification", true), null).statusCode()).isEqualTo(401);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM taxido.identity_session", Integer.class)).isZero();
+    }
+
+    @Test
+    void emailCorrectionKeepsAccountAndBudgetAndInvalidatesTheOriginalCode() throws Exception {
+        String original="typo@example.test", replacement="corrected@example.test";
+        post("/register", Map.of("email", original, "password", PASSWORD), null);
+        String oldCode = deliverToken();
+        var id = jdbc.queryForObject("SELECT id FROM taxido.identity_account WHERE email_normalized=?", UUID.class, original);
+        var request = Map.of("email", original, "password", PASSWORD, "newEmail", replacement);
+        assertThat(post("/verification/change-email", Map.of("email", original, "password", "Wrong-test-password", "newEmail", replacement), null).statusCode()).isEqualTo(202);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM taxido.identity_account WHERE email_normalized=?", Integer.class, original)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM taxido.identity_account WHERE email_normalized=?", Integer.class, replacement)).isZero();
+        assertThat(post("/verification/change-email", request, null).statusCode()).isEqualTo(202);
+        assertThat(jdbc.queryForObject("SELECT id FROM taxido.identity_account WHERE email_normalized=?", UUID.class, replacement)).isEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT send_attempts FROM taxido.identity_email_verification WHERE account_id=?", Integer.class, id)).isEqualTo(1);
+        assertThat(post("/verify-email", Map.of("email", replacement, "code", oldCode), null).statusCode()).isEqualTo(400);
+        assertThat(dispatcher.deliverNext()).isFalse();
+        migrationJdbc.update("UPDATE taxido.identity_email_verification SET next_attempt_at=now()-interval '1 second' WHERE account_id=?", id);
+        String newCode=deliverToken();
+        assertThat(newCode).isNotEqualTo(oldCode);
+        assertThat(post("/verify-email", Map.of("email", replacement, "code", newCode), null).statusCode()).isEqualTo(204);
+        assertThat(login(replacement,PASSWORD).statusCode()).isEqualTo(200);
+        assertThat(post("/verification/change-email", Map.of("email", replacement,"password",PASSWORD,"newEmail",original), null).statusCode()).isEqualTo(202);
+        assertThat(jdbc.queryForObject("SELECT email_normalized FROM taxido.identity_account WHERE id=?", String.class, id)).isEqualTo(replacement);
     }
 
     private HttpResponse<String> login(String email, String password) throws Exception {

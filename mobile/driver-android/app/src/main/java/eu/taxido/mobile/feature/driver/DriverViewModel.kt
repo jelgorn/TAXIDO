@@ -8,6 +8,8 @@ import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.*
 import eu.taxido.mobile.core.navigation.*
+import eu.taxido.mobile.core.push.PushCorrection
+import eu.taxido.mobile.core.push.PushCorrectionType
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -25,7 +27,7 @@ data class DriverState(val section: DriverSection = DriverSection.PROFILE, val p
     val ride: ActiveRide? = null, val rideFresh: Boolean = false, val contact: CustomerContact? = null,
     val contactFailure: Failure? = null, val rideDecision: RideDecision? = null,
     val lifecycleReceipt: ActiveBooking? = null, val completion: CompletionView? = null,
-    val decisionOutcome: DecisionOutcome? = null)
+    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
 
 class OfferPollingPolicy(val intervalMillis: Long = 5000) {
     init { require(intervalMillis in 2000..15000) }
@@ -155,6 +157,40 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
     }
     fun refresh() { if (!mutable.value.busy) startPolling() }
+    /** Read for a push tap without restarting offer polling, navigation or location. */
+    suspend fun verifyPushOffer(id: UUID): OfferView? = try { repository.offer(id) }
+        catch (_: AuthException) { null }
+
+    fun showPushOffer(offer: OfferView) {
+        val current = mutable.value
+        if (visible && !current.busy && !current.refreshing && current.pending == null && current.active == null)
+            mutable.value = current.moveTo(DriverSection.OFFERS).copy(selectedId = offer.offerId, detail = offer, decision = null)
+    }
+
+    suspend fun applyPushCorrection(signal: PushCorrection) {
+        val snapshot = mutable.value
+        if (!visible || !snapshot.fresh || snapshot.busy || snapshot.pending != null) return
+        if (signal.type == PushCorrectionType.OFFER_UNAVAILABLE) {
+            val visibleOffer = snapshot.selectedId == signal.subject || snapshot.offers?.items?.any { it.offerId == signal.subject } == true
+            if (!visibleOffer) return
+            val confirmed = verifyPushOffer(signal.subject) ?: return
+            if (confirmed.actionable || confirmed.effectiveStatus.name !in setOf("REVOKED", "EXPIRED")) return
+            val current = mutable.value
+            if (!visible || current.busy || current.pending != null) return
+            mutable.value = current.copy(offers = current.offers?.let { page ->
+                page.copy(items = page.items.map { if (it.offerId == signal.subject) confirmed else it })
+            }, detail = if (current.selectedId == signal.subject) confirmed else current.detail,
+                decision = current.decision?.takeUnless { it.offer.offerId == signal.subject })
+        } else if (snapshot.active?.bookingId == signal.subject) {
+            val status = try { repository.historyDetail(signal.subject).ride.status } catch (_: AuthException) { return }
+            if ("DRIVER_RIDE_$status" != signal.type.name) return
+            val current = mutable.value
+            if (visible && current.active?.bookingId == signal.subject && !current.busy && current.pending == null) {
+                navigation?.stop()
+                mutable.value = current.copy(active = null, ride = null, rideFresh = false, rideDecision = null, contact = null)
+            }
+        }
+    }
     private fun DriverState.moveTo(section: DriverSection): DriverState {
         if (this.section == section) return this
         if (section != DriverSection.ACTIVE) navigation?.stop()
@@ -226,6 +262,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         val s = mutable.value; val ride = s.ride ?: return
         if (!s.rideFresh || !s.fresh || s.contactFailure != null || s.pending != null || s.profile?.approvalStatus != Approval.APPROVED ||
             !permitted(ride, operation)) return
+        if (operation == DriverOperation.ABORT) {
+            if (!s.busy && s.section == DriverSection.ACTIVE) mutable.value = s.copy(rideDecision = RideDecision(ride, operation))
+            return
+        }
         command {
             val fresh = requireRide(ride, operation)
             currentCoroutineContext().ensureActive()
@@ -253,15 +293,16 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             navigation?.start(plan)
         }
     }
-    fun confirmRide() {
+    fun confirmRide(abortReason: AbortReason? = null) {
         val s = mutable.value; val decision = s.rideDecision ?: return
         if (!s.fresh || (!s.rideFresh && !s.refreshing) || s.pending != null ||
-            s.section != DriverSection.ACTIVE || s.ride != decision.ride) return
+            s.section != DriverSection.ACTIVE || s.ride != decision.ride ||
+            (decision.operation == DriverOperation.ABORT) != (abortReason != null)) return
         // An in-flight poll can be cancelled because requireRide rechecks the confirmed ride before any mutation.
         command {
             val fresh = requireRide(decision.ride, decision.operation)
             val intent = PendingCommand(repository.identity.accountId, fresh.driverId, decision.operation, Instant.now(),
-                bookingId = fresh.bookingId, vehicleId = fresh.vehicleId)
+                bookingId = fresh.bookingId, vehicleId = fresh.vehicleId, abortReason = abortReason)
             applyResult(commands.execute(repository, intent))
         }
     }
@@ -269,6 +310,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         DriverOperation.ARRIVE -> ride.status == RideStatus.ASSIGNED
         DriverOperation.START -> ride.status == RideStatus.ARRIVED
         DriverOperation.COMPLETE -> ride.status == RideStatus.IN_PROGRESS
+        DriverOperation.ABORT -> ride.status == RideStatus.ASSIGNED || ride.status == RideStatus.ARRIVED
         else -> false
     }
     private suspend fun requireRide(expected: ActiveRide, operation: DriverOperation): ActiveRide {
@@ -300,7 +342,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private suspend fun applyResult(result: CommandResult) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
+        val abortId = result.aborted?.bookingId
+        val abortedActive = abortId != null && mutable.value.active?.bookingId == abortId
         if (result.completion != null) shift?.observeActive(mutable.value.profile, null)
+        else if (abortedActive) shift?.observeActive(result.profile ?: mutable.value.profile, null)
         else if (result.ride != null || result.active != null) shift?.observeActive(mutable.value.profile, result.ride?.summary() ?: result.active)
         mutable.value = mutable.value.copy(pending = result.pending,
             accepted = if (result.decisionOutcome != null) result.accepted else result.accepted ?: mutable.value.accepted,
@@ -310,10 +355,12 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 mutable.value.decisionOutcome == DecisionOutcome.INCONSISTENT &&
                 result.decisionOutcome in setOf(null, DecisionOutcome.UNKNOWN)) DecisionOutcome.INCONSISTENT else result.decisionOutcome,
             profile = result.profile ?: mutable.value.profile,
-            active = result.ride?.summary() ?: result.active ?: mutable.value.active, failure = result.failure, fresh = false, detail = null, decision = null,
+            active = result.ride?.summary() ?: result.active ?: mutable.value.active.takeUnless { abortedActive },
+            failure = result.failure, fresh = false, detail = null, decision = null,
             ride = null, rideFresh = false, contact = null, contactFailure = null, rideDecision = null,
             lifecycleReceipt = result.ride?.summary()?.takeIf { result.pending == null } ?: mutable.value.lifecycleReceipt,
-            completion = result.completion ?: mutable.value.completion)
+            completion = result.completion ?: mutable.value.completion,
+            aborted = result.aborted ?: mutable.value.aborted)
     }
     override fun onCleared() {
         navigation?.stop()

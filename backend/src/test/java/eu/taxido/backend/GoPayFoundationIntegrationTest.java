@@ -49,7 +49,7 @@ class GoPayFoundationIntegrationTest {
         var tx=new TransactionTemplate(new DataSourceTransactionManager(owner.getDataSource()));
         tx.executeWithoutResult(s->{insertCash(owner,HISTORY,quote);owner.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at) VALUES (?,?,'CREATE',NULL,'SEARCHING',?,?)",UUID.randomUUID(),HISTORY,CUSTOMER,time(CREATED));});
         historical=owner.queryForObject("SELECT to_jsonb(b)::text FROM taxido.booking b WHERE id=?",String.class,HISTORY);
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(6);
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
     }
     static Timestamp time(Instant instant) {return Timestamp.from(instant);}
     static UUID quote() {

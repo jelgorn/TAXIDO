@@ -37,9 +37,46 @@ class RidePresentationDeviceTest {
         BookingContact("Žofia Testová", "+421900000025"), BookingPrice(UUID.randomUUID(), VehicleCategory.ECONOMY, "2.00".toBigDecimal(), "0.46".toBigDecimal(), "2.46".toBigDecimal()),
         listOf(BookingStop(0, "PICKUP", syntheticPoint().coordinates), BookingStop(1, "VIA", syntheticPoint("48.15", "17.15").coordinates), BookingStop(2, "DROPOFF", syntheticPoint("48.2", "17.2").coordinates)))
     private fun capture(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext; val config = context.resources.configuration
         java.io.File(context.noBackupFilesDir, "cust03-b-${config.screenWidthDp}x${config.screenHeightDp}-$name.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+    @Test fun identityPaymentAndRatingStayReachableWithLongTextAndLargeFont() {
+        val ready = detail(BookingStatus.COMPLETED).copy(paymentMethod = "CARD",
+            payment = BookingPayment("GOPAY", "CAPTURED", "SANDBOX", "REVIEW"),
+            driver = BookingDriver(UUID.randomUUID(), "Testovací vodič s mimoriadne dlhým menom a priezviskom".repeat(2),
+                false, "4.50".toBigDecimal(), 2),
+            vehicle = BookingVehicle(UUID.randomUUID(), "Test", "Sedan", "Modrá", "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", VehicleCategory.ECONOMY),
+            stops = detail(BookingStatus.COMPLETED).stops.map { it.copy(formattedAddress = "Dlhá testovacia ulica a adresa v meste ".repeat(8)) })
+        var submitted = 0
+        var help = false
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, font.floatValue)) {
+                Box(Modifier.requiredSize(if (font.floatValue == 2f) 320.dp else 440.dp, 510.dp)) {
+                    TaxidoDesignTheme(dark.value) {
+                        ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, {},
+                            rate = { submitted = it }, help = { help = true })
+                    }
+                }
+            }
+        }
+        for (scale in listOf(1f, 2f)) {
+            compose.runOnIdle { font.floatValue = scale; state.value = RideState(epoch = scale.toLong(), id = id, detail = ready, fresh = true) }
+            compose.onNodeWithText("Platbu overujeme. Úhrada zatiaľ nie je potvrdená.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Platba bola potvrdená.").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Fotografia vodiča").assertDoesNotExist()
+            compose.onNodeWithText("EČV ABCDEFGHIJKLMNOPQRSTUVWXYZ012345").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("5 z 5 hviezdičiek").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            compose.onNodeWithText("Potvrdiť hodnotenie").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(5, submitted); state.value = state.value.copy(ratingBusy = true) }
+            compose.onNodeWithText("Potvrdiť hodnotenie").performScrollTo().assertIsNotEnabled()
+            compose.runOnIdle { state.value = state.value.copy(detail = ready.copy(rating = 5), ratingBusy = false) }
+            compose.onNodeWithText("Uložené hodnotenie · 5 z 5").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Potvrdiť hodnotenie").assertDoesNotExist()
+            compose.onNodeWithText("Pomoc a podpora").performScrollTo().performClick()
+            compose.runOnIdle { assertTrue(help) }
         }
     }
     @Test fun statusAssignmentHistoryAndCancelDialogRemainAccessible() {
@@ -64,10 +101,10 @@ class RidePresentationDeviceTest {
                     state.value = RideState(id = id, detail = detail(status), fresh = true, assignment = if (status == BookingStatus.ASSIGNED)
                         BookingAssignment(id, status, UUID.randomUUID(), UUID.randomUUID(), "TEST123", "Test", "Sedan", VehicleCategory.ECONOMY) else null)
                 }
-                compose.onNodeWithText(status.label()).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
                 if (status == BookingStatus.SEARCHING) compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHeightIsAtLeast(48.dp)
                 else compose.onNodeWithText("EČV TEST123").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText(status.label()).performScrollTo()
+                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
                 capture("${status.name.lowercase()}-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
             }
         }
@@ -77,14 +114,36 @@ class RidePresentationDeviceTest {
         Espresso.pressBack(); compose.waitForIdle(); assertEquals(0, cancelled)
         for (status in BookingStatus.entries.filter { it != BookingStatus.SEARCHING && it != BookingStatus.ASSIGNED }) {
             compose.runOnIdle { state.value = RideState(id = id, detail = detail(status), fresh = true) }
-            compose.onNodeWithText(status.label()).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
         }
         capture("unknown")
         compose.runOnIdle { state.value = state.value.copy(fresh = false, cancelUnknown = true) }
         compose.onNodeWithText("Výsledok zrušenia nie je potvrdený.", substring = true).performScrollTo().assertExists(); capture("cancel-unknown")
         compose.runOnIdle { list.value = true }
-        compose.onNodeWithText("Detail jazdy 63e4567e").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Detail jazdy 73e4567e").performScrollTo().assertIsDisplayed(); capture("history-multiple")
+        compose.onAllNodesWithContentDescription("Detail jazdy").assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Detail jazdy")[1].performScrollTo().assertIsDisplayed(); capture("history-multiple")
+    }
+    @Test fun abortedRideAndPaymentReleaseAreSeparateAtTwoHundredPercent() {
+        val cancelled = detail(BookingStatus.ABORTED).copy(abortedAt = now, abortedByDriver = true,
+            paymentMethod = "CARD", payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))
+        var home = false
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                Box(Modifier.requiredSize(320.dp, 510.dp)) {
+                    TaxidoDesignTheme(false) {
+                        ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, { home = true })
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { state.value = RideState(id = id, detail = cancelled, fresh = true) }
+        compose.onNodeWithText("Vodič ukončil jazdu pred jej začatím.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Uvoľnenie rezervovanej sumy ešte čaká", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Rezervácia sumy bola uvoľnená.").assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(detail = cancelled.copy(payment = cancelled.payment?.copy(status = "VOIDED"))) }
+        compose.onNodeWithText("Rezervácia sumy bola uvoľnená.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Späť na úvod").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.runOnIdle { assertTrue(home) }
     }
 }

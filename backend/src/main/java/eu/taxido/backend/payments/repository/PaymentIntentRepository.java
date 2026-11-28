@@ -15,19 +15,22 @@ import org.springframework.stereotype.Repository;
 public class PaymentIntentRepository {
     private final JdbcTemplate jdbc;
     public PaymentIntentRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
+    private static final String RESOLVED="i.status IN ('REJECTED','EXPIRED') AND (i.mode='DEMO' OR g.disposition='OPEN' AND g.captured_at IS NULL AND (g.authorized_at IS NULL OR g.voided_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM taxido.gopay_operation o WHERE o.intent_id=i.id AND o.kind<>'STATUS' AND o.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW')))";
+    private static final String SELECT="SELECT i.*,g.checkout_url,g.environment,g.provider_state,("+RESOLVED+") AS checkout_resolved FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id ";
     public record Intent(UUID id,UUID owner,UUID quote,UUID tariff,BigDecimal amount,String currency,String status,
-            Instant created,Instant expires,Instant authorized,UUID booking,byte[] key,UUID reference,int revision,UUID claim,Instant claimUntil,String mode,String gwUrl,String environment) {
-        public PaymentIntentView view() {return new PaymentIntentView(id,quote,"CARD",mode,amount,currency,status,created,expires,authorized,booking,revision,gwUrl,environment);}
+            Instant created,Instant expires,Instant authorized,UUID booking,byte[] key,UUID reference,int revision,UUID claim,Instant claimUntil,String mode,String gwUrl,String environment,String providerState,boolean checkoutResolved) {
+        public PaymentIntentView view() {return new PaymentIntentView(id,quote,"CARD",mode,amount,currency,status,created,expires,authorized,booking,revision,gwUrl,environment,providerState,checkoutResolved);}
         @Override public String toString() {return "Intent[redacted]";}
     }
     private Intent map(ResultSet r,int row) throws SQLException {
-        return new Intent(r.getObject("id",UUID.class),r.getObject("owner_account_id",UUID.class),r.getObject("quote_id",UUID.class),r.getObject("tariff_version_id",UUID.class),r.getBigDecimal("amount"),r.getString("currency"),r.getString("status"),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),time(r,"authorized_at"),r.getObject("booking_id",UUID.class),r.getBytes("key_hash"),r.getObject("adapter_reference",UUID.class),r.getInt("revision"),r.getObject("claim_id",UUID.class),time(r,"claim_until"),r.getString("mode"),r.getString("checkout_url"),r.getString("environment"));
+        return new Intent(r.getObject("id",UUID.class),r.getObject("owner_account_id",UUID.class),r.getObject("quote_id",UUID.class),r.getObject("tariff_version_id",UUID.class),r.getBigDecimal("amount"),r.getString("currency"),r.getString("status"),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),time(r,"authorized_at"),r.getObject("booking_id",UUID.class),r.getBytes("key_hash"),r.getObject("adapter_reference",UUID.class),r.getInt("revision"),r.getObject("claim_id",UUID.class),time(r,"claim_until"),r.getString("mode"),r.getString("checkout_url"),r.getString("environment"),r.getString("provider_state"),r.getBoolean("checkout_resolved"));
     }
     private static Instant time(ResultSet r,String field) throws SQLException {var t=r.getTimestamp(field);return t==null?null:t.toInstant();}
-    public Optional<Intent> own(UUID id,UUID owner,boolean lock) {return jdbc.query("SELECT i.*,g.checkout_url,g.environment FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id WHERE i.id=? AND i.owner_account_id=?"+(lock?" FOR UPDATE OF i":""),this::map,id,owner).stream().findFirst();}
-    public Optional<Intent> byKey(UUID owner,byte[] key) {return jdbc.query("SELECT i.*,g.checkout_url,g.environment FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id WHERE i.owner_account_id=? AND i.key_hash=?",this::map,owner,key).stream().findFirst();}
+    public Optional<Intent> own(UUID id,UUID owner,boolean lock) {return jdbc.query(SELECT+"WHERE i.id=? AND i.owner_account_id=?"+(lock?" FOR UPDATE OF i":""),this::map,id,owner).stream().findFirst();}
+    public Optional<Intent> byKey(UUID owner,byte[] key) {return jdbc.query(SELECT+"WHERE i.owner_account_id=? AND i.key_hash=?",this::map,owner,key).stream().findFirst();}
     public java.util.List<UUID> bindingCandidates() {return jdbc.query("SELECT id FROM taxido.payment_intent WHERE mode='GOPAY' AND status='AUTHORIZED' ORDER BY authorized_at,id LIMIT 16",(r,n)->r.getObject(1,UUID.class));}
-    public Optional<Intent> byId(UUID id) {return jdbc.query("SELECT i.*,g.checkout_url,g.environment FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id WHERE i.id=?",this::map,id).stream().findFirst();}
+    public Optional<Intent> byId(UUID id) {return jdbc.query(SELECT+"WHERE i.id=?",this::map,id).stream().findFirst();}
+    public boolean unresolvedCheckout(UUID owner) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id WHERE i.owner_account_id=? AND i.mode='GOPAY' AND i.booking_id IS NULL AND NOT ("+RESOLVED+"))",Boolean.class,owner));}
     public void insert(UUID id,UUID owner,UUID quote,UUID tariff,BigDecimal amount,String currency,Instant now,Instant expires,byte[] key) {
         jdbc.update("INSERT INTO taxido.payment_intent(id,owner_account_id,quote_id,tariff_version_id,mode,amount,currency,status,created_at,expires_at,key_hash,adapter_reference) VALUES (?,?,?,?,'GOPAY',?,?,'PENDING_AUTHORIZATION',?,?,?,?)",id,owner,quote,tariff,amount,currency,Timestamp.from(now),Timestamp.from(expires),key,UUID.randomUUID());
     }

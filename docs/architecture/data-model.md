@@ -7,13 +7,13 @@
 | owner | Backend/DB maintainer; vlastníci domén |
 | scope | Konceptuálny dátový model, vlastníctvo, významné väzby a integračné invarianty |
 | sources | [Flyway](../../backend/src/main/resources/db/migration), [bootstrap](../../backend/docker/postgres/bootstrap.sql), [Java](../../backend/src/main/java/eu/taxido/backend), [systémový prehľad](overview.md), [overenia](../STATUS.md#overenie) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: aktuálne migračné poradie V1–V41; pôvodný V31 inventár/ERD je historický podklad s aditívnymi rozšíreniami nižšie. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. |
+| checked_at | 2026-11-25 |
+| checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01 WIP; aktuálna source identity a overenia v STATUS#auth-ux-01. Predchádzajúca referencia: 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
+| checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálne migračné poradie V1–V41; pôvodný V31 inventár/ERD je historický podklad s aditívnymi rozšíreniami nižšie. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. |
 
 ## 1. Účel a overený baseline
 
-Aktuálny zdrojový rozsah je Flyway V1–V41 na HEAD uvedenom v metadátach. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md#cleanup-15).
+Pred AUTH-UX-01 bol zdrojový rozsah Flyway V1–V41 na revízii uvedenej v metadátach; AUTH-UX-01 pridáva V42 v samostatnom scope nižšie. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md#cleanup-15).
 
 **Historický DOC-03B baseline:**
 
@@ -48,6 +48,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V32–V35 | 15-sekundové automatické ponuky, historický H3 experiment, povinný PostGIS a dispatch bez manuálneho takeover |
 | V36–V40 | CARD-only GoPay foundations, durable provider operácie/observations, integrita autorizácie a guards |
 | V41 | Customer ride detail: adresné snapshoty, rating a súvisiace read väzby |
+| V42 | Obmedzená oprava pending identity e-mailu; reset last_requested_at pre 60 s resend cooldown |
 
 ## 3. Inventár dátových domén
 
@@ -431,3 +432,7 @@ po jeho skončení sa znovu posúdi oprávnený účel. Pred aktiváciou treba s
 vlastníkov rozhodnutí, zákaznícky prístup, exporty/backups, výnimky a audit. Implementácia musí zvládnuť
 súbežný nový assignment bez odmazania fotografie a zachovať booking/payment/reservation/audit väzby.
 Žiadne z týchto pravidiel sa v RIDE-DETAIL-02 nezačalo vykonávať a žiadne historické údaje sa nemažú.
+
+## AUTH-UX-01 — Identity V42 (2026-11-25)
+
+Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](../product/android-customer-authentication.md), [overenie](../STATUS.md#auth-ux-01).

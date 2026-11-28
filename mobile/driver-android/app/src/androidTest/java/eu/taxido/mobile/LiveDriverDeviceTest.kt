@@ -287,10 +287,14 @@ class LiveDriverDeviceTest {
         waitText("Ste offline")
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
         press("Zárobky")
-        waitText("Celkové evidované zárobky")
+        waitText("Celé obdobie")
     }
 
     private fun demoAmount(tag: String, value: java.math.BigDecimal) {
+        if (tag != "earnings-total" && compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Rozpis zárobkov"))
+            compose.onNodeWithText("Rozpis zárobkov").performClick()
+        }
         val amount = eu.taxido.mobile.feature.earnings.formatEarnings(value)
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag(tag))
         val target = hasText(amount) and hasAnyAncestor(hasTestTag(tag))
@@ -299,7 +303,7 @@ class LiveDriverDeviceTest {
     }
 
     private fun demoRow(method: String, status: String, amount: java.math.BigDecimal) {
-        val payment = if (method == "CASH") "Hotovosť (CASH)" else "Karta (CARD)"
+        val payment = if (method == "CASH") "Hotovosť" else "Karta"
         val row = hasTestTag("earnings-entry") and hasAnyDescendant(hasText(payment)) and
             hasAnyDescendant(hasText(status)) and hasAnyDescendant(hasText(eu.taxido.mobile.feature.earnings.formatEarnings(amount)))
         compose.onNodeWithTag("earnings-list").performScrollToNode(row)
@@ -309,7 +313,7 @@ class LiveDriverDeviceTest {
     private fun refreshDemoEarnings() {
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Obnoviť zárobky"))
         press("Obnoviť zárobky")
-        waitText("Celkové evidované zárobky")
+        waitText("Celé obdobie")
     }
 
     @Test fun browserBookingsCompleteAndSettleInActualDriverWorkspace() = runBlocking<Unit> {
@@ -372,20 +376,20 @@ class LiveDriverDeviceTest {
             demoEarnings()
             val amount = demo(fixture, "ride/$booking").getString("driver_share").toBigDecimal()
             demoAmount("earnings-pending", amount)
-            demoRow(method, "Evidované · čaká na potvrdenie", amount)
+            demoRow(method, "Čaká na potvrdenie", amount)
             demo(fixture, "phase/$method/pending/$booking")
             if (method == "CARD") {
                 assertEquals(booking, demoPhase(fixture, method, "unknown"))
                 refreshDemoEarnings()
                 demoAmount("earnings-pending", amount)
-                demoRow(method, "Evidované · čaká na potvrdenie", amount)
+                demoRow(method, "Čaká na potvrdenie", amount)
                 demo(fixture, "phase/$method/unknown-checked/$booking")
             }
             assertEquals(booking, demoPhase(fixture, method, "confirmed"))
             refreshDemoEarnings()
             confirmed += amount
             demoAmount("earnings-confirmed", confirmed)
-            demoRow(method, "DEMO potvrdené", amount)
+            demoRow(method, "Potvrdené v DEMO", amount)
             compose.onNodeWithTag("earnings-list").performScrollToIndex(0)
             compose.onNodeWithContentDescription("Späť").performClick()
             demo(fixture, "phase/$method/android-confirmed/$booking")
@@ -402,14 +406,14 @@ class LiveDriverDeviceTest {
             demo(fixture, "ride/$booking").getString("driver_share").toBigDecimal()
         }
         demoAmount("earnings-confirmed", rides.values.reduce(java.math.BigDecimal::add))
-        for ((method, amount) in rides) demoRow(method, "DEMO potvrdené", amount)
+        for ((method, amount) in rides) demoRow(method, "Potvrdené v DEMO", amount)
         auth.logout()
         waitText("Prihlásenie vodiča")
         compose.onNodeWithTag("earnings-list").assertDoesNotExist()
         auth.login(fixture.getString("otherEmail"), fixture.getString("password"))
         demoEarnings()
-        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ nemáte evidované zárobky."))
-        compose.onNodeWithText("Zatiaľ nemáte evidované zárobky.").assertIsDisplayed()
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez záznamov"))
+        compose.onNodeWithText("Zatiaľ bez záznamov").assertIsDisplayed()
     }
 
     @Test fun preparePendingProcessDeath() = runBlocking {

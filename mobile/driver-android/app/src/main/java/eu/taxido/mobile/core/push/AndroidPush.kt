@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
@@ -47,11 +48,12 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
     val state = mutable.asStateFlow()
     private val mutableTap = MutableStateFlow<PushOpenRequest?>(null)
     val tap = mutableTap.asStateFlow()
-    private val mutableSignal = MutableStateFlow<UUID?>(null)
-    val foregroundSignal = mutableSignal.asStateFlow()
+    private val corrections = MutableSharedFlow<PushCorrection>(extraBufferCapacity = 8)
+    val foregroundCorrections = corrections.asSharedFlow()
     private val inbox = PushInbox(AndroidAtomicBlob(File(context.noBackupFilesDir, "push-inbox.v1")))
+    private val unavailable = PushInbox(AndroidAtomicBlob(File(context.noBackupFilesDir, "push-unavailable.v1")))
     private val openInbox = PushOpenInbox(AndroidAtomicBlob(File(context.noBackupFilesDir, "push-open.v1")))
-    @Volatile private var awaitingSession: Map<String, String>? = null
+    private val awaitingSession = ArrayDeque<Map<String, String>>(16)
     private var synchronizing = false
     private var waitingFid: String? = null
     val configured: Boolean
@@ -89,12 +91,17 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
                         consumed(request)
                 }
                 if (session.status == SessionStatus.AUTHENTICATED && session.identity?.roles?.contains(Role.DRIVER) == true) {
-                    awaitingSession?.also { awaitingSession = null }?.let(::receive)
+                    synchronized(this@AndroidPush) {
+                        val queued = awaitingSession.toList()
+                        awaitingSession.clear()
+                        queued.forEach(::receive)
+                    }
                     refresh()
                 }
                 else {
                     cancelOffers()
-                    if (session.status !in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING)) awaitingSession = null
+                    if (session.status !in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING))
+                        synchronized(this@AndroidPush) { awaitingSession.clear() }
                     mutable.update { if (it == RegistrationStatus.REVOCATION_UNCONFIRMED) it else if (configured) RegistrationStatus.SIGNED_OUT else RegistrationStatus.NOT_CONFIGURED }
                 }
             }
@@ -110,8 +117,15 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
         if (!configured) return
         if (auth.state.value.status != SessionStatus.AUTHENTICATED) return
         mutable.value = RegistrationStatus.PENDING
-        FirebaseMessaging.getInstance().isAutoInitEnabled = allowed()
-        FirebaseMessaging.getInstance().register().addOnFailureListener { mutable.value = RegistrationStatus.FAILED }
+        val messaging = FirebaseMessaging.getInstance()
+        if (!allowed()) {
+            messaging.isAutoInitEnabled = false
+            cancelOffers()
+            runCatching { registration.savedFid() }.getOrNull()?.let(::registered)
+                ?: run { mutable.value = RegistrationStatus.SIGNED_OUT }
+            return
+        }
+        messaging.register().addOnFailureListener { mutable.value = RegistrationStatus.FAILED }
     }
     @Synchronized fun registered(installationId: String) {
         if (!configured) return
@@ -130,15 +144,30 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
     }
     /** Same bounded handler is invoked by the Firebase service and in-process instrumentation. */
     @Synchronized fun receive(data: Map<String, String>) {
-        val signal = PushSignal.parse(data, BuildConfig.APPLICATION_ID, BuildConfig.PUSH_ENVIRONMENT, Instant.now()) ?: return
-        if (!accepts(signal)) {
+        val now = Instant.now()
+        val signal = PushSignal.parse(data, BuildConfig.APPLICATION_ID, BuildConfig.PUSH_ENVIRONMENT, now)
+        val correction = if (signal == null) PushCorrection.parse(data, BuildConfig.APPLICATION_ID, BuildConfig.PUSH_ENVIRONMENT, now) else null
+        val contextId = signal?.contextId ?: correction?.context ?: return
+        if (correction != null && accepts(correction.context)) {
+            if (correction.type == PushCorrectionType.OFFER_UNAVAILABLE &&
+                unavailable.record(withdrawalKey(correction.context, correction.subject), correction.expires, now)) {
+                notifications.activeNotifications.filter { it.notification.channelId == CHANNEL &&
+                    it.notification.extras.getString("taxido.offer") == correction.subject.toString() }
+                    .forEach { notifications.cancel(it.tag, it.id) }
+            }
+            if (inbox.record(correction.event, correction.expires, now)) corrections.tryEmit(correction)
+            return
+        }
+        if (signal == null || !accepts(signal.contextId)) {
             if (auth.state.value.status in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING)) {
-                try { if (registration.matchesStoredContext(signal)) awaitingSession = data.toMap() } catch (_: Exception) { /* Fail closed. */ }
+                try {
+                    if (awaitingSession.size < 16 && registration.matchesStoredContext(contextId))
+                        awaitingSession.addLast(data.toMap())
+                } catch (_: Exception) { /* Fail closed. */ }
             }
             return
         }
-        if (!inbox.record(signal, Instant.now())) return
-        mutableSignal.value = signal.eventId
+        if (unavailable.contains(withdrawalKey(signal.contextId, signal.offerId), now) || !inbox.record(signal, now)) return
         if (!allowed()) return
         val intent = Intent(context, MainActivity::class.java).setAction("$TAP:${signal.eventId}")
             .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -147,11 +176,13 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
             .setContentTitle("Nová ponuka jazdy").setContentText("Otvorte aplikáciu a overte aktuálnu ponuku.")
+            .addExtras(Bundle().apply { putString("taxido.offer", signal.offerId.toString()) })
             .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setTimeoutAfter(java.time.Duration.between(Instant.now(), signal.expiresAt).toMillis().coerceAtLeast(1)).build()
         try { notifications.notify(signal.eventId.toString(), 1, notification) } catch (_: SecurityException) { /* Permission changed concurrently. */ }
     }
-    private fun accepts(signal: PushSignal): Boolean = try { registration.accepts(signal) } catch (_: Exception) { false }
+    private fun withdrawalKey(context: UUID, offer: UUID) = UUID.nameUUIDFromBytes("$context:$offer".toByteArray(Charsets.UTF_8))
+    private fun accepts(context: UUID): Boolean = try { registration.acceptsContext(context) } catch (_: Exception) { false }
     @Synchronized fun open(intent: Intent?): PushOpenInbox.Admission? {
         if (intent?.action?.startsWith("$TAP:") != true || intent.data != null) return null
         val signal = try {
@@ -164,14 +195,14 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
         val session = auth.state.value
         val accountId = session.identity?.accountId ?: return null
         val request = PushOpenRequest(signal, accountId, session.epoch)
-        if (!request.belongsTo(session) || !accepts(signal) || !request.belongsTo(auth.state.value)) return null
+        if (!request.belongsTo(session) || !accepts(signal.contextId) || !request.belongsTo(auth.state.value)) return null
         val result = openInbox.admit(signal, Instant.now())
         if (!request.belongsTo(auth.state.value)) return null
         if (result == PushOpenInbox.Admission.ADMITTED) mutableTap.value = request
         return result
     }
     fun isCurrent(request: PushOpenRequest): Boolean =
-        mutableTap.value == request && accepts(request.signal) && request.belongsTo(auth.state.value)
+        mutableTap.value == request && accepts(request.signal.contextId) && request.belongsTo(auth.state.value)
 
     fun consumed(request: PushOpenRequest) { mutableTap.compareAndSet(request, null) }
 }

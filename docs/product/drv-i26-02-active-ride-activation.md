@@ -1,5 +1,17 @@
 # DRV-I26-02 — Android Active Ride activation and Customer Web gate
 
+DEMO-03 uses the same explicit `-Ptaxido.uat.rideTracking=true` build property in **both**
+Android projects. Use the existing debug application IDs with the isolated fixture and the
+Driver shift consent shown during ONLINE setup. Debug defaults OFF and release hardcodes OFF.
+For the controlled two-APK CARD scenario, start the existing `AndroidCrossAppFixture`
+with its I25-C and D1 opt-ins plus `TAXIDO_DEMO03_TRACKING=yes`. Pass `--tracking` and
+`--disposable-emulators` to `mobile/customer-android/scripts/run_cust03_cross_app.py`
+with private scratch paths and both APK output roots. For the expiry scenario the runner adds a
+platform test GPS provider on its disposable Driver emulator and pauses the injected samples.
+It removes the provider and restores shell mock-location AppOps during cleanup.
+The production location source, FGS and backend retain their normal checks.
+[Results and identities](../STATUS.md#demo-03).
+
 Current follow-up: [DRV-LOCATION-UX-01](android-driver-shift-service.md#nadväznosť-drv-location-ux-01-2026-11-07)
 consolidates the dispatch/ride setup into one explicit shift with optional customer sharing.
 The separate per-booking start UI below describes the historical checkpoint; release activation

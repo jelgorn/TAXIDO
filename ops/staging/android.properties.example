@@ -15,3 +15,6 @@ taxido.release.firebase.apiKey=
 taxido.release.firebase.projectId=
 taxido.release.firebase.senderId=
 taxido.release.firebase.environment=production
+
+# Customer project only: must match the approved password-reset HTTPS origin.
+# taxido.auth.linkHost=sandbox.taxido.eu

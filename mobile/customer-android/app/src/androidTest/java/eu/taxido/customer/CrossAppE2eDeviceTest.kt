@@ -2,23 +2,39 @@ package eu.taxido.customer
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.customer.app.MainActivity
+import eu.taxido.customer.app.CustomerApplication
 import eu.taxido.customer.feature.booking.BookingViewModel
+import eu.taxido.customer.feature.booking.RideViewModel
+import eu.taxido.customer.feature.booking.TrackingStatus
+import eu.taxido.customer.feature.route.RouteViewModel
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
 class CrossAppE2eDeviceTest {
+    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val tracking get() = InstrumentationRegistry.getArguments().getString("demo03") == "yes"
+    private val recovery get() = InstrumentationRegistry.getArguments().getString("demo09Recovery") == "yes"
+    private val rideHistory get() = InstrumentationRegistry.getArguments().getString("demo04History") == "yes"
+    private val earnings get() = InstrumentationRegistry.getArguments().getString("demo04Earnings") == "yes"
+    private val customerDetail get() = InstrumentationRegistry.getArguments().getString("demo05Detail") == "yes"
+    private val customerRoutes get() = InstrumentationRegistry.getArguments().getString("demo06Routes") == "yes"
+    private val pushDemo get() = InstrumentationRegistry.getArguments().getString("demo08Push") == "yes"
+    private var lastRouteQuote = ""
+    private val rides get() = ViewModelProvider(compose.activity)[RideViewModel::class.java]
     private fun config(): JSONObject {
         check(InstrumentationRegistry.getArguments().getString("i25C") == "yes")
         return JSONObject(File(context.noBackupFilesDir, "i25-c-fixture.json").readText())
@@ -30,6 +46,70 @@ class CrossAppE2eDeviceTest {
             return JSONObject(call.inputStream.bufferedReader().use { it.readText() })
         } finally { call.disconnect() }
     }
+    private val customerApp get() = context.applicationContext as CustomerApplication
+    private val notifications get() = context.getSystemService(android.app.NotificationManager::class.java)
+    private fun pushPayload(type: String, booking: String): Map<String, String> {
+        val payload = control("/c/demo08/payload/$type/$booking").getJSONObject("payload")
+        return payload.keys().asSequence().associateWith(payload::getString)
+    }
+    private fun rideNotification(booking: String): android.app.Notification =
+        notifications.activeNotifications.single { it.tag == booking &&
+            it.notification.channelId == eu.taxido.customer.core.push.AndroidPush.CHANNEL }.notification
+    private suspend fun injectRidePush(payload: Map<String, String>) {
+        val booking = payload.getValue("bookingId")
+        requireNotNull(customerApp.push).receive(payload)
+        withTimeout(10_000) { while (notifications.activeNotifications.none { it.tag == booking }) delay(25) }
+        val notification = rideNotification(booking)
+        assertEquals("Aktualizácia jazdy", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertTrue(notification.actions.isNullOrEmpty())
+    }
+    private suspend fun pushBinding(available: (JSONObject) -> Boolean): JSONObject {
+        return withTimeout(15_000) {
+            var current = control("/c/demo08/binding")
+            while (!available(current)) { delay(50); current = control("/c/demo08/binding") }
+            current
+        }
+    }
+    private suspend fun verifyPushIsolation(first: String, race: String, cancelled: Boolean) {
+        val appPush = requireNotNull(customerApp.push)
+        val auth = requireNotNull(customerApp.auth)
+        if (cancelled) {
+            privacy.stage = "demo08-cancelled-notification"
+            injectRidePush(pushPayload("CANCELLED", race))
+            privacy.stage = "demo08-voided-notification"
+            injectRidePush(pushPayload("VOIDED", race))
+        }
+        val delayed = pushPayload("CAPTURED", first) + mapOf("bookingId" to java.util.UUID.randomUUID().toString(),
+            "eventId" to java.util.UUID.randomUUID().toString())
+        privacy.stage = "demo08-rotation"
+        val before = pushBinding { it.optBoolean("allowed") }.getLong("generation")
+        val fid = "d" + "p".repeat(21)
+        appPush.registered(fid)
+        pushBinding { it.optLong("generation") > before && it.optBoolean("allowed") }
+        appPush.receive(delayed)
+        assertTrue(notifications.activeNotifications.none { it.tag == delayed.getValue("bookingId") })
+        privacy.stage = "demo08-account-switch"
+        withContext(Dispatchers.IO) { auth.logout() }
+        pushBinding { !it.optBoolean("active") }
+        assertTrue(notifications.activeNotifications.none { it.notification.channelId == eu.taxido.customer.core.push.AndroidPush.CHANNEL })
+        withContext(Dispatchers.IO) { auth.login(config().getString("foreignCustomerEmail"), config().getString("password")) }
+        waitText("Kam to bude?")
+        appPush.registered(fid)
+        pushBinding { it.optBoolean("allowed") && !it.optBoolean("original", true) }
+        withTimeout(10_000) { appPush.state.first { it == eu.taxido.customer.core.push.PushRegistration.REGISTERED } }
+        appPush.receive(delayed)
+        assertTrue(notifications.activeNotifications.none { it.tag == delayed.getValue("bookingId") })
+        privacy.stage = "demo08-blocked-channel"
+        val channel = eu.taxido.customer.core.push.AndroidPush.CHANNEL
+        notifications.createNotificationChannel(android.app.NotificationChannel(channel, "Aktualizácie jázd",
+            android.app.NotificationManager.IMPORTANCE_NONE))
+        appPush.refresh()
+        assertEquals(eu.taxido.customer.core.push.PushPermission.CHANNEL_BLOCKED, appPush.permission.value)
+        pushBinding { it.optBoolean("active") && !it.optBoolean("allowed", true) }
+        click("Upozornenia")
+        waitText("Kanál Aktualizácie jázd je vypnutý")
+    }
     private suspend fun awaitState(predicate: (JSONObject) -> Boolean) {
         withTimeout(180000) { while (!predicate(control("/c/state"))) delay(200) }
     }
@@ -37,53 +117,444 @@ class CrossAppE2eDeviceTest {
         privacy.stage = "i25-c-wait-" + text
         compose.waitUntil(45000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
-    private fun click(text: String) {
+    private fun click(text: String, invokeSemantics: Boolean = false) {
         privacy.stage = "i25-c-click-" + text
-        compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText(text) and hasClickAction()).scrollToVisible().performClick()
+        val action = (hasText(text) or hasContentDescription(text)) and hasClickAction() and isEnabled()
+        compose.waitUntil(10000) { compose.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+        val node = compose.onNode(action)
+        if (invokeSemantics) node.performSemanticsAction(SemanticsActions.OnClick)
+        else node.scrollToVisible().performClick()
     }
     private fun fill(label: String, text: String) = compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(text)
-    private fun coordinate(lat: String, lon: String) {
-        if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
-        fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon); click("Potvrdiť testovací bod")
+    private fun waitPoint(id: String, latitude: Double, status: TrackingStatus = TrackingStatus.CONFIRMED) {
+        privacy.stage = "demo03-${status.name}"
+        compose.waitUntil(65_000) {
+            val reading = rides.driverLocation.value
+            reading.bookingId?.toString() == id && reading.status == status &&
+                reading.point?.let { kotlin.math.abs(it.latitude - latitude) < 0.0002 } == true
+        }
+        waitText(if (status == TrackingStatus.STALE) "Posledná potvrdená poloha vodiča je staršia."
+            else "Poloha vodiča je potvrdená.")
     }
-    private fun create(): String {
-        click("Kam cestujete?"); coordinate("48.123456", "17.123456"); click("DROPOFF · Cieľ"); coordinate("48.4", "17.4")
-        click("Pridať zastávku (0/8)"); coordinate("48.234567", "17.234567")
-        click("Pokračovať ku kategórii"); click("ECONOMY"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
-        waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
-        compose.onNodeWithText("Hotovosť").assertExists(); click("Potvrdiť objednávku"); waitText("Objednávka je potvrdená")
+    private fun openRide(id: String) {
+        click("Moje jazdy")
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("booking-$id").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("booking-$id").performScrollTo().performClick()
+    }
+    private fun saveProcess(id: String) {
+        File(context.noBackupFilesDir, "i25-c-prepared.json").writeText(JSONObject().put("pid", android.os.Process.myPid())
+            .put("bookingId", id).put("quoteId", lastRouteQuote).toString())
+    }
+    private fun finishFirstRide() {
+        waitText("Jazda dokončená")
+        assertNull(rides.driverLocation.value.point)
+        control("/c/observed/COMPLETED")
+        control("/c/assert-main")
+        click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
+        compose.onNodeWithText("GoPay Sandbox · testovací platobný stav").assertExists()
+    }
+    private val route get() = ViewModelProvider(compose.activity)[RouteViewModel::class.java]
+    private fun foregroundOutage() {
+        val scenario = compose.activityRule.scenario
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        control("/c/demo09/fail-me")
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitText("Server je dočasne nedostupný")
+        compose.onNodeWithText("Prihlásenie").assertDoesNotExist()
+    }
+    private fun coordinate(target: String, lat: String, lon: String) {
+        if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty())
+            click("Diagnostika / test súradníc", invokeSemantics = true)
+        privacy.stage = "i25-c-verify-route-target"
+        compose.runOnIdle { assertTrue(route.state.value.target == target) }
+        fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon)
+        click("Potvrdiť testovací bod", invokeSemantics = true)
+        privacy.stage = "i25-c-verify-route-point"
+        compose.runOnIdle {
+            val point = route.state.value.draft.entries().single { it.id == target }.point
+            assertTrue(point?.coordinates?.let { it.latitude.compareTo(lat.toBigDecimal()) == 0 &&
+                it.longitude.compareTo(lon.toBigDecimal()) == 0 } == true)
+        }
+    }
+    private fun create(second: Boolean = false, pickupLatitude: String? = null): String {
+        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
+        click("Miesto nástupu", invokeSemantics = true)
+        coordinate("pickup", pickupLatitude ?: if (customerRoutes && second) "48.145678" else "48.123456", "17.123456")
+        click("Cieľ jazdy", invokeSemantics = true); coordinate("dropoff", "48.4", "17.4")
+        val savedVia = compose.runOnIdle { route.state.value.draft.stops.singleOrNull()?.id }
+        val via = if (savedVia == null) {
+            click("Pridať zastávku (0/8)", invokeSemantics = true)
+            compose.runOnIdle { route.state.value.draft.stops.single().id }
+        } else {
+            compose.runOnIdle { route.target(savedVia) }
+            savedVia
+        }
+        coordinate(via, "48.234567", "17.234567")
+        if (customerRoutes) compose.runOnIdle {
+            val addresses = mapOf("pickup" to "Testovacia ulica nástupu", via to "Testovacia ulica zastávky",
+                "dropoff" to "Testovacia ulica cieľa")
+            val points = route.state.value.draft.entries()
+            for (entry in points) {
+                route.target(entry.id)
+                route.point(checkNotNull(entry.point).copy(label = checkNotNull(addresses[entry.id]),
+                    googlePlace = true, formattedAddress = addresses[entry.id]))
+            }
+        }
+        privacy.stage = "i25-c-verify-complete-route"
+        compose.runOnIdle { assertNull(route.state.value.draft.error()) }
+        click("Pokračovať ku kategórii", invokeSemantics = true)
+        privacy.stage = "i25-c-verify-category-step"
+        compose.runOnIdle { assertEquals(2, route.state.value.step) }
+        click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
+        waitText("2.46 € s DPH")
+        if (recovery && !second) {
+            val before = route.state.value
+            foregroundOutage()
+            assertEquals(before.draft, route.state.value.draft)
+            assertEquals(before.quote, route.state.value.quote)
+            compose.onNodeWithText("Pokračovať k objednávke").assertDoesNotExist()
+            control("/c/demo09/rate-limit-me")
+            click("Skúsiť znova")
+            compose.waitUntil(15_000) { customerApp.auth?.state?.value?.failure == eu.taxido.customer.core.network.Failure.RATE_LIMITED }
+            assertEquals(before.draft, route.state.value.draft)
+            click("Skúsiť znova")
+            waitText("2.46 € s DPH")
+            assertEquals(before.draft, route.state.value.draft)
+            assertEquals(before.quote, route.state.value.quote)
+        }
+        if (customerRoutes) {
+            privacy.stage = "demo06-server-geometry-and-cancel"
+            val quote = compose.runOnIdle {
+                val value = route.state.value
+                val expected = value.draft.entries().map { entry ->
+                    val point = checkNotNull(entry.point).coordinates
+                    eu.taxido.customer.feature.route.Coordinates.from(
+                        point.latitude.setScale(5, java.math.RoundingMode.HALF_UP).toDouble(),
+                        point.longitude.setScale(5, java.math.RoundingMode.HALF_UP).toDouble())
+                }
+                assertEquals(expected, value.quote?.road)
+                assertNotNull(value.quote?.availability)
+                checkNotNull(value.quote).quoteId
+            }
+            lastRouteQuote = quote.toString()
+            click("Upraviť body trasy")
+            click("Vyhľadať / zmeniť adresu"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
+            click("Pokračovať ku kategórii", invokeSemantics = true)
+            click("Skontrolovať trasu a cenu")
+            waitText("2.46 € s DPH")
+            compose.runOnIdle { assertEquals(quote, route.state.value.draft.quoteReference) }
+        }
+        click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
+        compose.onNodeWithText("Hotovosť").assertDoesNotExist()
+        compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); click("Pokračovať na GoPay")
+        val bookings = ViewModelProvider(compose.activity)[BookingViewModel::class.java]
+        var intent = ""
+        compose.waitUntil(45000) {
+            val state = bookings.state.value
+            intent = state.pending?.intentId?.toString().orEmpty()
+            intent.isNotEmpty() && !state.busy
+        }
+        if (recovery && !second) {
+            val original = requireNotNull(bookings.state.value.pending)
+            val owner = requireNotNull(customerApp.auth).state.value
+            foregroundOutage()
+            assertEquals(original, bookings.state.value.pending)
+            compose.onNodeWithText("Pokračovať na GoPay").assertDoesNotExist()
+            click("Skúsiť znova")
+            compose.waitUntil(20_000) {
+                val session = customerApp.auth?.state?.value
+                session?.identity == owner.identity && session?.epoch == owner.epoch &&
+                    !bookings.state.value.busy && bookings.state.value.payment?.id == original.intentId
+            }
+            assertEquals(original, bookings.state.value.pending)
+        }
+        // Private test control changes only controlled provider facts; the real worker must verify/bind.
+        control("/c/authorize/$intent")
+        if (!recovery) click("Načítať stav objednávky")
+        waitText("Objednávka je potvrdená")
         var id = ""
         compose.runOnIdle { id = ViewModelProvider(compose.activity)[BookingViewModel::class.java].state.value.booking!!.id.toString() }
         click("Sledovať jazdu"); waitText("Hľadáme dostupného vodiča.")
         return id
     }
-    @Test fun customerCreatesCashAndObservesEveryDriverAndroidTransition() = runBlocking<Unit> {
-        val c = config(); waitText("Vitajte v TAXIDO"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
-        click("Prihlásiť sa"); waitText("Vaša cesta začína tu")
+    @Test fun customerCreatesCardAndObservesEveryDriverAndroidTransition() = runBlocking<Unit> {
+        val c = config(); waitText("Prihlásenie"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
+        click("Prihlásiť sa"); waitText("Kam to bude?")
+        if (pushDemo || recovery) {
+            assertTrue(BuildConfig.CONTROLLED_PUSH)
+            click("Upozornenia")
+            waitText("Android vyžaduje povolenie")
+            privacy.stage = "demo08-grant-permission"
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+            val push = requireNotNull(customerApp.push)
+            push.refresh()
+            privacy.stage = "demo08-native-device-registration"
+            push.registered("c" + "p".repeat(21))
+            control("/c/demo08/customer-ready")
+            click("Späť")
+            waitText("Kam to bude?")
+        }
         val id = create(); control("/c/adopt/$id"); control("/c/observed/SEARCHING")
-        for ((status, text) in listOf("ASSIGNED" to "Vodič prijal jazdu.", "ARRIVED" to "Vodič dorazil.", "IN_PROGRESS" to "Jazda prebieha.", "COMPLETED" to "Jazda bola dokončená.")) {
+        if (tracking) {
+            assertTrue(BuildConfig.RIDE_TRACKING_ENABLED)
+            waitText("Vodič prijal jazdu."); control("/c/observed/ASSIGNED")
+            waitPoint(id, 48.1235); control("/c/tracking/ASSIGNED")
+            waitPoint(id, 48.1235, TrackingStatus.STALE)
+            waitText("Platnosť poslednej polohy vodiča vypršala.")
+            assertNull(rides.driverLocation.value.point); control("/c/tracking/EXPIRED")
+            waitPoint(id, 48.1250); control("/c/tracking/RESTORED")
+            waitText("Vodič dorazil."); control("/c/observed/ARRIVED")
+            waitPoint(id, 48.1265); control("/c/tracking/ARRIVED")
+            waitText("Poloha vodiča sa nedá načítať.")
+            assertNull(rides.driverLocation.value.point); control("/c/tracking/NETWORK")
+            waitPoint(id, 48.1265); control("/c/tracking/RECOVERED")
+            waitText("Jazda prebieha."); control("/c/observed/IN_PROGRESS")
+            waitPoint(id, 48.1280); control("/c/tracking/IN_PROGRESS")
+            saveProcess(id)
+            return@runBlocking
+        }
+        var older: Map<String, String>? = null
+        for ((status, text) in listOf("ASSIGNED" to "Vodič prijal jazdu.", "ARRIVED" to "Vodič dorazil.", "IN_PROGRESS" to "Jazda prebieha.", "COMPLETED" to "Jazda dokončená")) {
             waitText(text)
             if (status != "COMPLETED") waitText("EČV I22TESTA")
+            if (customerDetail && status == "ASSIGNED") {
+                privacy.stage = "demo05-active-identity-photo-tracking"
+                waitText("Testovací vodič A"); waitText("Modrá · Economy")
+                compose.waitUntil(25_000) { compose.onAllNodesWithContentDescription("Fotografia vodiča").fetchSemanticsNodes().isNotEmpty() }
+                waitPoint(id, 48.1235)
+            }
+            if (pushDemo) {
+                privacy.stage = "demo08-customer-$status"
+                val payload = pushPayload(status, id)
+                if (status == "ASSIGNED") {
+                    click("Úvod")
+                    compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                    injectRidePush(payload)
+                    rideNotification(id).contentIntent.send()
+                    waitText(text)
+                    assertEquals(id, rides.state.value.detail?.id.toString())
+                } else injectRidePush(payload)
+                val current = rideNotification(id).contentIntent
+                requireNotNull(customerApp.push).receive(payload)
+                older?.let { requireNotNull(customerApp.push).receive(it + ("eventId" to java.util.UUID.randomUUID().toString())) }
+                assertEquals(current, rideNotification(id).contentIntent)
+                older = payload
+            }
             control("/c/observed/$status")
         }
+        if (earnings) {
+            awaitState { it.getBoolean("historyPending") }
+            if (customerDetail) {
+                privacy.stage = "demo05-pending-capture-rating"
+                waitText("Suma je rezervovaná. Úhrada zatiaľ nie je potvrdená.")
+                compose.onNodeWithText("Platba bola potvrdená.").assertDoesNotExist()
+                control("/c/driver-history/capture")
+                click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
+                click("Preskočiť"); click("Ohodnotiť jazdu")
+                compose.onNodeWithContentDescription("4 z 5 hviezdičiek").performScrollTo().performClick()
+                click("Potvrdiť hodnotenie")
+                waitText("Uložené hodnotenie · 4 z 5")
+                compose.onNodeWithText("Potvrdiť hodnotenie").assertDoesNotExist()
+                control("/c/detail-rated")
+                click("Pomoc a podpora"); waitText("Čo ak sa preruší pripojenie?")
+                compose.onNodeWithContentDescription("Späť").performClick()
+                waitText("Uložené hodnotenie · 4 z 5")
+            }
+            saveProcess(id)
+            return@runBlocking
+        }
+        if (rideHistory) awaitState { it.getBoolean("historyCaptured") }
         control("/c/assert-main")
-        File(context.noBackupFilesDir, "i25-c-prepared.json").writeText(JSONObject().put("pid", android.os.Process.myPid()).put("bookingId", id).toString())
+        click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
+        compose.onNodeWithText("GoPay Sandbox · testovací platobný stav").assertExists()
+        saveProcess(id)
+        if (pushDemo) {
+            val capture = pushPayload("CAPTURED", id)
+            privacy.stage = "demo08-capture-notification"
+            injectRidePush(capture)
+            File(context.noBackupFilesDir, "demo08-tap.json").writeText(JSONObject(capture).toString())
+        }
+    }
+    @Test fun finishesActiveTrackingAfterProcessDeath() = runBlocking<Unit> {
+        org.junit.Assume.assumeTrue(tracking)
+        val c = config()
+        val before = JSONObject(File(context.noBackupFilesDir, "i25-c-prepared.json").readText())
+        assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
+        val id = before.getString("bookingId")
+        waitText("Kam to bude?"); assertNull(rides.driverLocation.value.point)
+        openRide(id); waitText("Jazda prebieha."); waitPoint(id, 48.1280)
+        control("/c/tracking/RESTARTED")
+        val auth = (context.applicationContext as CustomerApplication).auth!!
+        withContext(Dispatchers.IO) { auth.logout() }
+        waitText("Prihlásenie"); assertNull(rides.driverLocation.value.point)
+        withContext(Dispatchers.IO) { auth.login(c.getString("foreignCustomerEmail"), c.getString("password")) }
+        waitText("Kam to bude?"); assertNull(rides.driverLocation.value.point)
+        click("Moje jazdy"); compose.onNodeWithTag("booking-$id").assertDoesNotExist()
+        withContext(Dispatchers.IO) {
+            auth.logout()
+            auth.login(c.getString("customerEmail"), c.getString("password"))
+        }
+        waitText("Kam to bude?"); assertNull(rides.driverLocation.value.point)
+        if (recovery) {
+            privacy.stage = "demo09-register-original-owner-again"
+            requireNotNull(customerApp.push).registered("c" + "p".repeat(21))
+            pushBinding { it.optBoolean("active") && it.optBoolean("allowed") }
+        }
+        openRide(id); waitPoint(id, 48.1280); control("/c/tracking/SWITCHED")
+        finishFirstRide(); saveProcess(id)
     }
     @Test fun completedHistoryAfterHostDeathAndRealCancelAcceptRace() = runBlocking<Unit> {
-        config(); val before = JSONObject(File(context.noBackupFilesDir, "i25-c-prepared.json").readText())
+        val c = config(); val before = JSONObject(File(context.noBackupFilesDir, "i25-c-prepared.json").readText())
         assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
-        waitText("Vaša cesta začína tu"); click("Moje jazdy"); click("História"); waitText("Jazda bola dokončená.")
-        click("Detail jazdy " + before.getString("bookingId").take(8)); waitText("Jazda bola dokončená."); control("/c/history")
+        val first = before.getString("bookingId")
+        waitText("Kam to bude?")
+        if (pushDemo) {
+            val unknown = pushPayload("CAPTURED", first) + mapOf("bookingId" to java.util.UUID.randomUUID().toString(),
+                "eventId" to java.util.UUID.randomUUID().toString())
+            privacy.stage = "demo08-post-unowned-ride-notification"
+            injectRidePush(unknown)
+            val navigation = ViewModelProvider(compose.activity)[eu.taxido.customer.app.CustomerShellViewModel::class.java]
+            privacy.stage = "demo08-unowned-ride-tap"
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            rideNotification(unknown.getValue("bookingId")).contentIntent.send()
+            val ownerRead = async(Dispatchers.IO) {
+                runCatching { control("/c/demo08/unowned-read/${unknown.getValue("bookingId")}") }
+            }
+            compose.waitUntil(20_000) { ownerRead.isCompleted }
+            ownerRead.await().getOrThrow()
+            waitText("Kam to bude?")
+            assertEquals(eu.taxido.customer.app.CustomerDestination.HOME, navigation.navigation.value.destination)
+        }
+        click("Moje jazdy"); waitText("Dokončená")
+        compose.onNodeWithTag("booking-$first").performScrollTo().performClick(); waitText("Jazda dokončená"); control("/c/history")
+        if (recovery) {
+            click("Úvod")
+            privacy.stage = "demo09-captured-payload"
+            val payload = pushPayload("CAPTURED", first)
+            injectRidePush(payload)
+            privacy.stage = "demo09-offline-tap"
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            control("/c/demo09/fail-me")
+            rideNotification(first).contentIntent.send()
+            waitText("Server je dočasne nedostupný")
+            compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
+            click("Skúsiť znova")
+            waitText("Jazda dokončená")
+            assertEquals(first, rides.state.value.id?.toString())
+        }
+        if (customerDetail) {
+            privacy.stage = "demo05-historical-rating-and-vehicle"
+            click("Načítať aktuálny stav")
+            waitText("Testovací vodič A"); waitText("EČV I22TESTA"); waitText("Uložené hodnotenie · 4 z 5")
+            compose.waitUntil(25_000) { compose.onAllNodesWithContentDescription("Fotografia vodiča").fetchSemanticsNodes().isNotEmpty() }
+            privacy.stage = "demo05-customer-account-switch"
+            val auth = (context.applicationContext as CustomerApplication).auth!!
+            withContext(Dispatchers.IO) { auth.logout() }
+            waitText("Prihlásenie")
+            assertNull(rides.state.value.detail)
+            assertNull(rides.state.value.photo)
+            withContext(Dispatchers.IO) { auth.login(c.getString("foreignCustomerEmail"), c.getString("password")) }
+            waitText("Kam to bude?"); click("Moje jazdy")
+            compose.onNodeWithTag("booking-$first").assertDoesNotExist()
+            withContext(Dispatchers.IO) {
+                auth.logout()
+                auth.login(c.getString("customerEmail"), c.getString("password"))
+            }
+            waitText("Kam to bude?")
+            openRide(first)
+            waitText("Uložené hodnotenie · 4 z 5")
+        }
         click("Úvod"); awaitState { it.getBoolean("raceShiftReady") }
-        val race = create(); control("/c/race-adopt/$race")
+        val race = create(second = true)
+        if (customerRoutes) assertNotEquals(before.getString("quoteId"), lastRouteQuote)
+        control("/c/race-adopt/$race")
+        if (rideHistory) {
+            waitText("Jazda dokončená")
+            awaitState { it.getBoolean("historySecond") }
+            click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
+            if (customerDetail) {
+                waitText("Testovací vodič A po zmene"); waitText("EČV I22NEW05"); waitText("Biela · Economy")
+                compose.onNodeWithText("Uložené hodnotenie · 4 z 5").assertDoesNotExist()
+            }
+            File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText(
+                "{\"status\":\"PASS\",\"controlledCardRides\":2,\"observedTerminalAndCaptured\":true}")
+            return@runBlocking
+        }
+        if (tracking) {
+            waitText("Vodič prijal jazdu.")
+            assertNull(rides.driverLocation.value.point)
+            control("/c/tracking/SECOND_EMPTY")
+            waitPoint(race, 48.1295); control("/c/tracking/SECOND")
+            waitText("Jazda dokončená"); assertNull(rides.driverLocation.value.point)
+            control("/c/tracking/TERMINAL")
+            delay(17_000) // One full existing tracking budget, while the terminal detail is still selected.
+            assertNull(rides.driverLocation.value.point)
+            File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText("{\"status\":\"PASS\",\"trackingUi\":true,\"trackedTwoBookings\":true,\"activeProcessDeathAndAccountSwitch\":true,\"terminalMarkerCleared\":true}")
+            return@runBlocking
+        }
         click("Zrušiť jazdu"); waitText("Zrušiť hľadanie vodiča?"); control("/c/race-customer-ready")
         awaitState { it.getBoolean("raceDriverReady") }; click("Potvrdiť zrušenie")
         var outcome = control("/c/race-result")
         withTimeout(45000) { while (!outcome.getBoolean("done")) { delay(200); outcome = control("/c/race-result") } }
         val assigned = outcome.getString("status") == "ASSIGNED"
-        waitText(if (assigned) "Vodič prijal jazdu." else "Objednávka bola zrušená.")
+        waitText(if (assigned) "Vodič prijal jazdu." else "Jazda zrušená")
         compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist(); control("/c/assert-race"); control("/c/race-observed")
-        File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText("{\"status\":\"PASS\",\"realCashBooking\":true,\"observedSearchingAssignedArrivedInProgressCompleted\":true,\"historyAfterProcessDeath\":true,\"realAndroidCancelAcceptRace\":true}")
+        if (pushDemo) verifyPushIsolation(first, race, !assigned)
+        File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText(JSONObject()
+            .put("status", "PASS").put("controlledCardBooking", true).put("controlledCapturedReceiptObserved", true)
+            .put("observedSearchingAssignedArrivedInProgressCompleted", true).put("historyAfterProcessDeath", true)
+            .put("nextIndependentCheckout", true).put("realAndroidCancelAcceptRace", true).put("liveProviderCalls", 0)
+            .apply { if (pushDemo) put("controlledPushRotationLogoutAccountSwitchAndChannelBlock", true) }.toString())
+    }
+    @Test fun customerCancelsAndObservesBothDriverAborts() = runBlocking<Unit> {
+        val c = config()
+        waitText("Prihlásenie")
+        fill("E-mail", c.getString("customerEmail"))
+        fill("Heslo", c.getString("password"))
+        click("Prihlásiť sa")
+        waitText("Kam to bude?")
+        for (index in 0..2) {
+            privacy.stage = "demo07-customer-checkout-$index"
+            val id = create(pickupLatitude = listOf("48.123456", "48.124567", "48.125678")[index])
+            control("/c/termination/adopt/$id")
+            if (index == 0) {
+                click("Zrušiť jazdu")
+                waitText("Zrušiť hľadanie vodiča?")
+                click("Potvrdiť zrušenie")
+                waitText("Jazda zrušená")
+            } else {
+                if (index == 2) {
+                    waitText("Vodič dorazil.")
+                    waitPoint(id, 48.1235)
+                    control("/c/termination/tracking")
+                }
+                waitText("Vodič ukončil jazdu pred jej začatím.")
+            }
+            waitText("Uvoľnenie rezervovanej sumy ešte čaká")
+            assertNull(rides.driverLocation.value.point)
+            assertEquals(id, rides.state.value.detail?.id.toString())
+            control("/c/termination/verified/$id")
+            click("Načítať aktuálny stav")
+            waitText("Rezervácia sumy bola uvoľnená")
+            click("Späť na úvod")
+            waitText("Kam to bude?")
+        }
+    }
+    @Test fun customerBooksIndependentRideAfterAbortRecovery() = runBlocking<Unit> {
+        config()
+        waitText("Kam to bude?")
+        withTimeout(150_000) {
+            while (!control("/c/termination/state").getBoolean("recovered")) delay(250)
+        }
+        val id = create()
+        control("/c/termination/adopt/$id")
+        waitText("Jazda dokončená")
+        assertNull(rides.driverLocation.value.point)
+        control("/c/termination/verified/$id")
+        click("Načítať aktuálny stav")
+        waitText("Platba bola potvrdená.")
+        File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText(
+            "{\"status\":\"PASS\",\"customerCancel\":true,\"driverAbortReceipts\":2,\"terminalMarkerCleared\":true,\"nextCardCaptured\":true}")
     }
 }

@@ -3,6 +3,20 @@
 
 # TAXIDO web
 
+## Password recovery a Customer Android App Links
+
+`/nove-heslo` prijíma fragment reset odkazu, odstraňuje credential z viditeľnej URL a používa
+existujúci Spring cookie/CSRF confirm. Legacy query odkazy zostávajú kompatibilné. Nové heslo
+má rovnakú UTF-16/NotBlank validáciu ako backend, bez ďalších pravidiel zložitosti.
+
+Pre `/.well-known/assetlinks.json` nastavte mimo Git `TAXIDO_CUSTOMER_RELEASE_SHA256`, prípadne
+samostatný opt-in `TAXIDO_CUSTOMER_DEBUG_SHA256`. Každý certifikát je uppercase SHA-256 fingerprint
+s dvojbodkami; viac certifikátov oddeľte čiarkou. Bez hodnôt sa publikuje prázdny zoznam.
+Hosting HTTPS bez redirectu, backend `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` a Customer
+`taxido.auth.linkHost` musia patriť tej istej schválenej doméne. Existujúci sandbox konfigurácie je
+`sandbox.taxido.eu`; tento príklad nedokazuje nasadenie ani nevytvára release signing.
+[Celý kontrakt](../docs/product/android-customer-authentication.md), [overenie/gates](../docs/STATUS.md#auth-ux-01).
+
 ## FULL-APP-E2E-01: Web CARD → native Driver → Customer history
 
 Run from the repository root with Docker Linux, Chrome, Node 24.15+ (<25), the prepared

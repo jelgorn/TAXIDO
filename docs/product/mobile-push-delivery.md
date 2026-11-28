@@ -1,8 +1,8 @@
-# MD01 — bezpečné mobilné push doručovanie
+# Mobilné push doručovanie — MD01 a DEMO-08-I
 
-Push je minimálny signál na serverové čítanie. Dispatch zostáva jediným vlastníkom offer/rezervácie,
-Identity vlastní session/role a pôvodný Android DriverCommands vlastní všetky business mutácie.
-Žiadny push callback nevolá ACCEPT/DECLINE, nevytvára ASSIGNED a nepredlžuje response window.
+Push je minimálny signál na serverové čítanie. Dispatch vlastní ponuky a rezervácie, Bookings stav jazdy,
+Payments potvrdený platobný stav a Identity účty a relácie. Android používa existujúcich vlastníkov príkazov.
+Rozsah vychádza z [DG-09, DEC-05, DEC-07 a AC-08](DEMO-PLAN-01.md). Perzistentný inbox je DEFERRED.
 
 ## Transakčný invariant a hranice modulov
 
@@ -30,22 +30,51 @@ sequenceDiagram
     Android->>Dispatch: iba po potvrdení vodiča existujúci ACCEPT
 ```
 
-Úzky `PushEvents.offerCreated` má propagation MANDATORY a používa rovnaký datasource/transaction manager
-ako Dispatch. Nová SYSTEM ponuka (vrátane existujúcej internej SYSTEM capability) zapisuje event po
-insert offer; ADMIN fallback event nevytvára. Permanent pair replay vracia pôvodný receipt pred týmto bodom.
-UNIQUE(offer_id) chráni aj opakované event-writing volanie. Rollback oboch INSERTov a koordinácie nezanechá
-publikovateľný event. Po commite a páde procesu zostávajú event/delivery trvalé.
+V45 rozširuje tabuľky založené vo V26. `PushEvents` má propagation MANDATORY. Dispatch zapisuje novú SYSTEM
+ponuku, potvrdené stiahnutie a uvoľnenie rezervácie, Bookings potvrdený prechod a GoPay lifecycle nový stav
+po autoritatívnom pozorovaní a zápise platby. Replay existujúcej ponuky, COMPLETE a callback opakuje pôvodný
+výsledok. `UNIQUE(offer_id,event_type)` a `UNIQUE(booking_id,event_type)` ohraničujú logické udalosti aj pri
+opakovanom volaní. Rollback zahŕňa event aj delivery. Po commite zostávajú trvalé.
 
-Notifications nečíta cudzie SQL. Dispatch implementuje `PushOfferAccess` cez vlastný `pushActionable()` read
-a vlastné existujúce validity pravidlá. Nevzniká opačná závislosť Notifications na Dispatch implementácii.
-Business lock ordering Fleet → Accounts → Booking → Driver/Vehicle → Offer ostáva zachovaný; outbox zápis
-nepreberá registračný advisory lock. FK môže krátko čakať na súbežný device update v rámci pôvodného
-Dispatch lock timeoutu; registračný tok nepreberá opačné business locks. Sieťový provider má dodatočný transaction-active guard.
+Notifications používa aplikačné porty `PushOfferAccess`, `PushBookingAccess` a `PushPaymentAccess`.
+Business lock ordering Fleet → Accounts → Booking → Driver/Vehicle → Offer ostáva zachovaný.
+Outbox zápis nepreberá registračný advisory lock. Sieťový provider odmietne volanie v DB transakcii.
 
-Event má len eventId, offerId, driverId, typ, createdAt/expiresAt. Delivery má registrationId a jej generation,
-status, attempts, due time, claim owner/generation/lease a bounded outcome. Ciphertext nie je v outboxe.
-Fanout zachytí iba vtedy existujúce povolené registrácie správnej application/environment; nové registrácie
-nedostávajú historické eventy. Permission=false má registráciu, ale nevytvára sa pre ňu delivery.
+DB constraint viaže Customer event na `(booking_id,owner_account_id)`, Driver offer na `(offer_id,driver_id)`
+a Driver ride update na pôvodnú rezerváciu `(reservation_id,booking_id,driver_id)`.
+Delivery obsahuje snapshot registračnej generácie, status, attempts, due time, claim owner/generation/lease
+a výsledok. Šifrovaný FID zostáva iba v registrácii. Fan-out vyberá existujúce aktívne povolené registrácie
+rovnakej roly, application ID a prostredia. Nová registrácia dostáva až nasledujúce udalosti.
+
+## Registrácia zariadenia
+
+| App | Metódy a cesta | Čítanie identity |
+|---|---|---|
+| Customer | `PUT/DELETE /api/v1/customers/me/devices/{installationId}` | Živá MOBILE bearer family a CUSTOMER rola |
+| Driver | `PUT/DELETE /api/v1/drivers/me/devices/{installationId}` | Živá MOBILE bearer family, DRIVER rola a vlastný profil |
+
+PUT vyžaduje UUID inštalácie v URL a JSON s `applicationId`, `environment`, `contextId`,
+`firebaseInstallationId`, `notificationsEnabled` a `installationSecret`. Odpoveď oboch metód
+je `{registrationId,generation,active}` s `Cache-Control: no-store`. DELETE používa vlastnú
+rodinu registrácie. Opakovaný PUT zachováva generáciu pri rovnakej väzbe. Zmena účtu, family, contextu, FID
+alebo povolenia generáciu zvyšuje. Pri Customer musí zmena účtu, family alebo FID meniť aj context.
+Pri opätovnom priradení inštalácie server overuje dôkaz inštalácie. Aktívny FID má jeden routing záznam.
+Customer a Driver majú samostatný app scope, limit zariadení a šifrovaný lokálny binding.
+
+## Matica udalostí
+
+| Udalosť | Príjemca | Kľúč deduplikácie | TTL | Priorita a kanál | Stav pri odoslaní |
+|---|---|---|---|---|---|
+| `OFFER_AVAILABLE` | Driver ponuky | offerId + eventType | Po pôvodnú deadline, pri AD03 najviac 15 s | HIGH · `driver_offers_v1` | Dispatch potvrdí vlastnú akčnú SYSTEM ponuku |
+| `OFFER_UNAVAILABLE` | Driver ponuky | offerId + eventType | 120 s | NORMAL · tichá oprava | Dispatch má REVOKED alebo EXPIRED |
+| `DRIVER_RIDE_COMPLETED`, `DRIVER_RIDE_ABORTED` | Driver pôvodnej rezervácie | bookingId + eventType | 300 s | NORMAL · tichá aktualizácia | Dispatch potvrdí uvoľnenú rezerváciu s príslušným dôvodom |
+| `ASSIGNED`, `ARRIVED`, `IN_PROGRESS` | Customer vlastník jazdy | bookingId + eventType | 600 s | HIGH · `customer_ride_updates_v1` | Booking je v danom stave |
+| `COMPLETED`, `CANCELLED`, `ABORTED`, `EXPIRED` | Customer vlastník jazdy | bookingId + eventType | 3 600 s | HIGH · `customer_ride_updates_v1` | Booking je v danom terminálnom stave |
+| `CAPTURED`, `VOIDED` | Customer vlastník jazdy | bookingId + eventType | 3 600 s | HIGH · `customer_ride_updates_v1` | Aktuálny potvrdený GoPay stav. CAPTURED vyžaduje COMPLETED |
+
+Driver stiahnutie ruší zobrazenú ponuku a bráni opätovnému zobrazeniu staršej správy. Stav jazdy
+sa overí vlastným GET, ak je dotknutá jazda práve otvorená. Vlastná Driver akcia ostáva potvrdená
+v pôvodnom UI bez duplicitného systémového hlásenia.
 
 ## FCM kontrakt a transport
 
@@ -60,11 +89,11 @@ retry, deadline a výsledky v durable queue. Produkčný endpoint je pevný
 `https://fcm.googleapis.com/v1/projects/{validatedProjectId}/messages:send`, bez redirectov či trust-all TLS.
 Loopback URL a syntetický OAuth existujú iba v `src/test` adaptéri.
 
-Správa je data-only, Android HIGH s restricted_package_name a floor(zostávajúce sekundy ponuky) TTL.
-Payload obsahuje presne `eventType=OFFER_AVAILABLE`, `version=1`, eventId, offerId, expiresAt, contextId,
-applicationId a environment. Neobsahuje account/driver/customer identitu, kontakt, GPS, adresy, cenu ani credentials.
-HIGH sa používa iba pre časovo citlivú používateľsky viditeľnú ponuku; pri nepovolených notifikáciách sa nový
-send nevykonáva. Neskoršia zmena systémového permission je nevyhnutný race a poskytovateľ môže HIGH deprioritizovať.
+Správa je data-only s `restricted_package_name`, prioritou podľa matice a TTL zo zostávajúceho času.
+Payload obsahuje presne `version=1`, `eventType`, `eventId`, `offerId` alebo `bookingId`, `expiresAt`,
+`contextId`, `applicationId` a `environment`. Žiadny raw názov, kontakt, poloha, adresa, suma, stav incidentu,
+provider payment ID ani auth údaj. HIGH používa používateľsky viditeľný kanál.
+Poskytovateľ môže HIGH deprioritizovať. Zmena povolenia po poslednej kontrole môže pretekať s odoslaním.
 
 ## Claim, retry a zlyhania
 
@@ -75,8 +104,7 @@ deadline 10 s + rezerva; DB transakcie majú 3 s timeout. Proces nemá neobmedze
 Shutdown zastaví nové pokusy a bounded čaká na aktuálny pokus; po prerušení je outcome UNKNOWN.
 
 Pred HTTP sa znova overí current registration/generation/app/environment/permission, 30-dňová čerstvosť,
-MOBILE family, aktívny účet a DRIVER rola, pôvodný driver a Dispatch actionable (status/expiry/booking,
-approval, assignment, vehicle, Fleet a kapacita). Neakčná ponuka je STALE; neexistuje TTL renewal.
+MOBILE family, aktívny účet a rola, pôvodný príjemca a doménová čerstvosť podľa matice. Bez obnovovania TTL.
 Revokácia po poslednej kontrole môže pretekať s už začatým externým sendom; sieťové volanie nedrží DB lock.
 Také in-flight alebo už prijaté správy nie je možné spätne odvolať z FCM. Klient preto nezávisle overuje context a owner GET.
 
@@ -92,38 +120,72 @@ Také in-flight alebo už prijaté správy nie je možné spätne odvolať z FCM
 
 Maximálne 5 send pokusov (konfigurovateľné 1–10). Backoff do 5 min, Retry-After má prednosť (parser
 akceptuje sekundy aj HTTP-date, ochranný cap 1 deň). Ak ďalší pokus presahuje expiresAt, delivery skončí
-EXPIRED. Pri bežnom AD03 20-sekundovom okne preto quota retry spravidla už nie je užitočné. Response window
+EXPIRED. Pri 15-sekundovom AD03 okne preto quota retry spravidla už nie je užitočné. Response window
 sa nemení kvôli testom. Spoločný DB pacing rad drží minimálne 200 ms medzi pokusmi naprieč JVMs;
 provider outage cooldown platí aj pre nové eventy. Toto je konzervatívny deployment limit, nie per-driver label.
 
 Transport je **at-least-once**: pád po FCM acceptance pred DB confirmation môže zopakovať tú istú správu.
-Nevzniká nová offer ani rezervácia. Klient má bounded no-backup dedup ledger 64 event UUID/expiry bez
-offer/účtu/FID, stabilný notification tag a onlyAlertOnce. Ani opakovaná notifikácia neautorizuje mutáciu.
+Klienti vedú krátkodobé no-backup značky deduplikácie a používajú stabilný notification tag s onlyAlertOnce.
+Customer uchová najviac 64 značiek poradia a jedného použitia tapu podľa jazdy a aktuálneho contextu.
+Driver uchová najviac 64 značiek na svoj ledger. Udalosť udeľuje iba možnosť vykonať existujúce owner čítanie.
 
 ## Android permission, callback a tap
 
-Existujúca Driver APK má notification channel a vysvetlený explicitný POST_NOTIFICATIONS request na API 33+.
+Obe APK majú notification channel a vysvetlený explicitný POST_NOTIFICATIONS request na API 33+.
 Denial sa zobrazuje ako obmedzená dostupnosť; opakované povolenie je vedomé tlačidlo, po denial vedie do
-system settings. Nastavenia sú v profile/dostupnosti vodiča. UI kontroluje aj app-level a channel block. FCM registrácia a systémové permission majú
+system settings. Customer ich má v Upozorneniach a Driver v Poloha a upozornenia. UI kontroluje aj app-level a channel block. FCM registrácia a systémové permission majú
 oddelené stavy. Chýbajúca Firebase konfigurácia sa pravdivo zobrazuje ako nedostupné reálne push.
 
 `onRegistered` spustí krátku application-scoped synchronizáciu cez existujúci AuthRepository; SDK uchová
 aktuálny FID a ďalší foreground/vedomý refresh obnoví neúspešnú offline registráciu. PUT/DELETE sa po refresh
 automaticky nereplayujú. Odpoveď starého epochu nemôže zapísať binding. Žiadny druhý auth/command manager.
 
-`onMessageReceived` validuje presný typ/verziu/app/environment/UUID/krátku expiráciu a aktuálny potvrdený
-DRIVER/account/context. Callback nerobí dlhý GET, neotvára Activity a neposiela business POST. Generic
-notification používa explicitný immutable PendingIntent bez externého deep link URL. Background callback
-len prezentuje; foreground signal môže obnoviť existujúci offers read. Pri bootstrap/refresh sa môže v pamäti
-podržať najviac jeden signál zodpovedajúci uloženému contextu; po existujúcom I20 bootstrap sa znova overí
-aktuálny účet, rola a TTL. Callback sám nespúšťa auth refresh ani dlhý GET. Anonymná/odvolaná session alebo
-obnova dlhšia než offer TTL signál zahodí; transport nie je garancia okamžitého cold-start doručenia.
+`onMessageReceived` validuje presný typ, verziu, app, environment, UUID, expiráciu, rolu a context.
+Pri bootstrap/refresh sa držia iba obmedzené signály z uloženého contextu. Po obnovení session sa overí
+identita a expirácia. Callback môže vytvoriť generické lokálne upozornenie s explicitným immutable PendingIntent.
+Customer hint v popredí využije existujúci `RideViewModel` a jeho rozpočet čítania.
+Používateľ tapom spustí čerstvé `/me`, kontrolu contextu a owner `GET /api/v1/bookings/{bookingId}`.
+Nedostupný detail má bezpečný návrat do aplikácie. Cold start čaká na výsledok obnovenia session.
+Zmena identity zahodí starý context a odstráni upozornenia predchádzajúceho účtu.
 
-Tap vyvolá nové `/me`, session/role/epoch kontrolu a vyberie konkrétne offerId v pôvodnom DriverViewModel.
-Ten načíta vlastný OfferView cez bearer GET. Cudzie ID je 404; stale/expired detail zostáva neakčný. Tap po TTL
-tiež revaliduje serverový stav. Existujúci I21 confirmation flow a DriverCommands mutex zostávajú jedinou
-cestou k ACCEPT/DECLINE; pending ACCEPT/COMPLETE naďalej blokuje konfliktné mutácie. Neexistuje nový booking
-status, klientsky ETA, autoaccept, background GPS, foreground service, full-screen intent ani background polling.
+Driver tap vyvolá nové `/me`, session/role/epoch kontrolu a owner GET ponuky v pôvodnom DriverViewModel.
+Po TTL alebo stiahnutí server vráti neakčný detail. Cudzie ID vráti 404. Existujúci I21 confirmation flow
+a DriverCommands mutex naďalej vlastnia ACCEPT/DECLINE. Push nevykoná príkaz ani nezapne GPS, FGS alebo ONLINE.
+
+## Kontrolované overenie
+
+`MobilePushIntegrationTest` a `MobilePushCustomerIntegrationTest` používajú PostgreSQL, aktuálnu migráciu a
+lokálny HTTP v1 stub pre oddelené projekty. Párový test používa testový `AndroidCrossAppFixture`,
+`TAXIDO_DEMO08_PUSH=yes`, Customer debug build s `-Ptaxido.uat.push=true` a [runner `--push`](../../mobile/customer-android/scripts/run_cust03_cross_app.py).
+Controlled Customer build vyžaduje loopback API a prostredie `test`. Injektovaný FID aj payload vstupujú do
+rovnakého registračného a notifikačného kódu. Android generuje lokálny PendingIntent. Cold-start test
+spúšťa ekvivalentný vstup z nového procesu. Stav vstupov a výsledkov eviduje [STATUS](../STATUS.md#demo-08-i).
+
+## DEMO-08-V — predpoklady a dôkazy
+
+1. Schváliť dva oddelené **staging Firebase projekty** a zaznamenať ich presné Project ID. Konfigurácia je
+   prázdna. Driver používa `TAXIDO_PUSH_PROJECT_ID` a app `eu.taxido.mobile.debug`, Customer
+   `TAXIDO_PUSH_CUSTOMER_PROJECT_ID` a app `eu.taxido.customer.debug`. Zaregistrovať presné ID balíkov
+   a odtlačky zodpovedajúcich podpisov APK. Release osobitne používa `eu.taxido.mobile` a `eu.taxido.customer`.
+2. Dodať do vlastného `local.properties` každej APK pod prefixom `taxido.debug.firebase.` kľúče `appId`,
+   `projectId`, `senderId`, Android-restricted `apiKey` a `environment=staging`.
+   Pre release zodpovedá prefix `taxido.release.firebase.`. Skontrolovať schválený TLS API origin, oddelenie
+   Firebase od Maps kľúčov, staging V45 a read-only preflight. Povoliť Firebase Cloud Messaging API (HTTP v1)
+   v schválenej serverovej konfigurácii. Backend potrebuje `TAXIDO_PUSH_ENCRYPTION_KEY` so štandardným base64
+   kódovaním 32 náhodných bajtov a spravované ADC s OAuth scope
+   `https://www.googleapis.com/auth/firebase.messaging` a oprávnením `cloudmessaging.messages.create`
+   v každom schválenom projekte. ADC patrí iba na server.
+3. Po schválení zapnúť `TAXIDO_PUSH_REGISTRATION_ENABLED`, `TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED`,
+   `TAXIDO_PUSH_DRIVER_UPDATES_ENABLED` a `TAXIDO_PUSH_ENABLED` v stagingu. Povoliť len PUT a DELETE
+   na UUID device cestách na mobilnom ingress. Schválenie Firebase aktivácie je samostatné.
+4. Odmerať obidve APK na schválenom fyzickom zariadení s Google Play Services a API 33+ a na Samsung Galaxy
+   S9 s API 29 pre pred-33 fallback, ak je pre túto bránu schválený. Pokryť runtime permission a kanál,
+   režim na pozadí, Doze/OEM úsporu, locked screen, ukončenie procesu a offline návrat.
+   Zaznamenať model/OEM, API, app ID, build hash, opt-in a nastavenia batérie v rozsahu schválenej evidencie.
+5. Pre každý scenár doložiť provider acceptance aj samostatný FCM príjem, systémovú notifikáciu alebo
+   tichú korekciu, tap s čerstvým owner čítaním, FID rotáciu, logout/revokáciu a account switch. Na
+   jednom zariadení spustiť obe APK a otestovať rovnakú identitu s oboma rolami, cudzie ID, duplicitné,
+   oneskorené a nepovolené správy a absenciu PII. Zaznamenať výsledok aj pre zamietnuté povolenie a blokovaný kanál.
 
 Oficiálne zdroje: [Messaging releases](https://firebase.google.com/support/release-notes/android),
 [Android FID registrácia](https://firebase.google.com/docs/cloud-messaging/android/get-started),

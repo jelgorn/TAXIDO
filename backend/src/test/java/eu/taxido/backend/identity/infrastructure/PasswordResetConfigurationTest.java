@@ -27,6 +27,7 @@ class PasswordResetConfigurationTest {
             .withBean(RefreshSessionService.class, () -> mock(RefreshSessionService.class))
             .withBean(IdentityRateLimiter.class, () -> mock(IdentityRateLimiter.class))
             .withBean(TokenSecrets.class, TokenSecrets::new)
+            .withBean(PasswordResetLinks.class, () -> new PasswordResetLinks("https://sandbox.taxido.eu"))
             .withBean(PasswordEncoder.class, () -> mock(PasswordEncoder.class))
             .withBean(TransactionTemplate.class, () -> mock(TransactionTemplate.class))
             .withBean(Clock.class, Clock::systemUTC)

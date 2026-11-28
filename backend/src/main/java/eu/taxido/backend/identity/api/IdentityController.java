@@ -65,8 +65,21 @@ class IdentityController {
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        var result = identity.login(request.email(), request.password(), http.getRemoteAddr());
+        var result = identity.login(request.email(), request.password(), http.getRemoteAddr(), SessionTransport.MOBILE, Boolean.TRUE.equals(request.resumeVerification()));
         return new LoginResponse(result.token(), "Bearer", result.expiresAt(), result.refreshToken(), result.refreshExpiresAt());
+    }
+
+    @PostMapping(value = "/verification/change-email", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<RegistrationResponse> correctEmail(@Valid @RequestBody EmailCorrection request, HttpServletRequest http) {
+        identity.correctPendingEmail(request.email(), request.password(), request.newEmail(), http.getRemoteAddr());
+        return ResponseEntity.accepted().body(new RegistrationResponse("If this correction is available, a verification email will be sent."));
+    }
+
+    record EmailCorrection(
+            @NotBlank @Email @Size(max=254) @Pattern(regexp="[\\x21-\\x7E]+") String email,
+            @NotBlank @Size(max=128) String password,
+            @NotBlank @Email @Size(max=254) @Pattern(regexp="[\\x21-\\x7E]+") String newEmail) {
+        @Override public String toString() { return "EmailCorrection[redacted]"; }
     }
 
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -108,10 +121,11 @@ class IdentityController {
 
     record LoginRequest(
             @NotBlank @Email @Size(max = 254) @Pattern(regexp = "[\\x21-\\x7E]+") String email,
-            @NotBlank @Size(max = 128) String password) {
+            @NotBlank @Size(max = 128) String password, Boolean resumeVerification) {
         LoginRequest {
             email = Account.normalizeEmail(email);
         }
+        @Override public String toString() { return "LoginRequest[redacted]"; }
     }
 
     record VerificationRequest(

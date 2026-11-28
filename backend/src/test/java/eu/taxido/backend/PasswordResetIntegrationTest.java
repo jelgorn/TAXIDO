@@ -37,7 +37,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
+import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
@@ -99,7 +99,7 @@ class PasswordResetIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("3").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(38);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(42);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
         registry.add("spring.mail.host", MAILPIT::getHost);
@@ -184,7 +184,7 @@ class PasswordResetIntegrationTest {
         assertThat(runtime.queryForObject("SELECT extract(epoch FROM expires_at-created_at)::integer "
                 + "FROM taxido.identity_password_reset", Integer.class)).isEqualTo(900);
         String body = tree(mailRequest("GET", "/api/v1/message/latest")).get("Text").asString();
-        assertThat(body).doesNotContain("http://", "https://", PASSWORD);
+        assertThat(body).contains("https://sandbox.taxido.eu/nove-heslo#token=").doesNotContain("http://", PASSWORD);
     }
 
     @Test
@@ -209,7 +209,7 @@ class PasswordResetIntegrationTest {
         assertThat(count("identity_password_reset_notice")).isEqualTo(1);
         assertThat(dispatcher.deliverPasswordChangeNotice()).isTrue();
         var message = tree(mailRequest("GET", "/api/v1/message/latest"));
-        assertThat(message.get("Subject").asString()).isEqualTo("TAXIDO - password changed");
+        assertThat(message.get("Subject").asString()).isEqualTo("TAXIDO – Heslo bolo zmenené");
         assertThat(message.get("Text").asString()).doesNotContain(token, PASSWORD, NEW_PASSWORD, passwordHash());
         assertThat(migration.queryForObject("SELECT delivered_at IS NOT NULL FROM taxido.identity_password_reset_notice",
                 Boolean.class)).isTrue();
@@ -427,13 +427,13 @@ class PasswordResetIntegrationTest {
     void smtpFailureDuringTokenDeliveryLeavesPasswordAndSessionsUnchangedAndRetryIsBounded() throws Exception {
         var session = tree(login(EMAIL, PASSWORD));
         assertThat(requestReset(EMAIL).statusCode()).isEqualTo(202);
-        doThrow(new MailSendException("sensitive SMTP diagnostic")).when(mail).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("sensitive SMTP diagnostic")).when(mail).send(any(MimeMessage.class));
         assertThat(dispatcher.deliverPasswordReset()).isTrue();
         assertThat(dispatcher.deliverPasswordReset()).isFalse();
         assertThat(passwords.matches(PASSWORD, passwordHash())).isTrue();
         assertThat(me(session).statusCode()).isEqualTo(200);
         byte[] firstHash = runtime.queryForObject("SELECT token_hash FROM taxido.identity_password_reset", byte[].class);
-        doCallRealMethod().when(mail).send(any(SimpleMailMessage.class));
+        doCallRealMethod().when(mail).send(any(MimeMessage.class));
         migration.update("UPDATE taxido.identity_password_reset SET next_attempt_at=now()-interval '1 second'");
         assertThat(dispatcher.deliverPasswordReset()).isTrue();
         String token = latestToken();
@@ -445,12 +445,12 @@ class PasswordResetIntegrationTest {
     void notificationFailureCannotRollBackConfirmedPasswordReset() throws Exception {
         String token = deliveredToken();
         assertThat(confirm(token, NEW_PASSWORD).statusCode()).isEqualTo(204);
-        doThrow(new MailSendException("secret SMTP diagnostic")).when(mail).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("secret SMTP diagnostic")).when(mail).send(any(MimeMessage.class));
         assertThat(dispatcher.deliverPasswordChangeNotice()).isTrue();
         assertThat(passwords.matches(NEW_PASSWORD, passwordHash())).isTrue();
         assertThat(confirm(token, "Another-valid-test-password").statusCode()).isEqualTo(400);
         assertThat(migration.queryForObject("SELECT send_attempts FROM taxido.identity_password_reset_notice", Integer.class)).isEqualTo(1);
-        doCallRealMethod().when(mail).send(any(SimpleMailMessage.class));
+        doCallRealMethod().when(mail).send(any(MimeMessage.class));
         migration.update("UPDATE taxido.identity_password_reset_notice SET next_attempt_at=now()-interval '1 second'");
         assertThat(dispatcher.deliverPasswordChangeNotice()).isTrue();
         assertThat(migration.queryForObject("SELECT delivered_at IS NOT NULL FROM taxido.identity_password_reset_notice", Boolean.class)).isTrue();
@@ -460,7 +460,7 @@ class PasswordResetIntegrationTest {
     void tokenDeliveryStopsAfterThreeSmtpFailuresWithoutExtendingExpiry() throws Exception {
         requestReset(EMAIL);
         var expiry = migration.queryForObject("SELECT expires_at FROM taxido.identity_password_reset", java.sql.Timestamp.class);
-        doThrow(new MailSendException("sensitive diagnostic")).when(mail).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("sensitive diagnostic")).when(mail).send(any(MimeMessage.class));
         for (int i=0; i<3; i++) {
             assertThat(dispatcher.deliverPasswordReset()).isTrue();
             migration.update("UPDATE taxido.identity_password_reset SET next_attempt_at=now()-interval '1 second'");
@@ -475,7 +475,7 @@ class PasswordResetIntegrationTest {
     void securityNoticeRetryStopsAfterThreeFailuresAndResetRemainsCommitted() throws Exception {
         String token = deliveredToken();
         assertThat(confirm(token, NEW_PASSWORD).statusCode()).isEqualTo(204);
-        doThrow(new MailSendException("sensitive diagnostic")).when(mail).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("sensitive diagnostic")).when(mail).send(any(MimeMessage.class));
         for (int i=0; i<3; i++) {
             assertThat(dispatcher.deliverPasswordChangeNotice()).isTrue();
             migration.update("UPDATE taxido.identity_password_reset_notice SET next_attempt_at=now()-interval '1 second'");
@@ -576,7 +576,7 @@ class PasswordResetIntegrationTest {
     void v4RepeatValidateAndLeastPrivilegeConstraints() throws Exception {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("45");
         deliveredToken();
         for (String sql : List.of("ALTER TABLE taxido.identity_password_reset ADD bad integer",
                 "DROP TABLE taxido.identity_password_reset", "TRUNCATE taxido.identity_password_reset",
@@ -596,9 +596,26 @@ class PasswordResetIntegrationTest {
         String token = deliveredToken();
         var response = confirm(token, NEW_PASSWORD);
         assertThat(response.body()).doesNotContain(token, PASSWORD, NEW_PASSWORD, passwordHash());
-        doThrow(new MailSendException("sensitive provider message")).when(mail).send(any(SimpleMailMessage.class));
+        doThrow(new MailSendException("sensitive provider message")).when(mail).send(any(MimeMessage.class));
         dispatcher.deliverPasswordChangeNotice();
         assertThat(output.getAll()).doesNotContain(token, PASSWORD, NEW_PASSWORD, passwordHash(), "sensitive provider message");
+    }
+
+    @Test
+    void resendHonorsCooldownInvalidatesOldLinkAndKeepsExpiryAndAttemptBudget() throws Exception {
+        String first = deliveredToken();
+        var expiry = migration.queryForObject("SELECT expires_at FROM taxido.identity_password_reset", java.sql.Timestamp.class);
+        assertThat(requestReset(EMAIL).statusCode()).isEqualTo(202);
+        assertThat(dispatcher.deliverPasswordReset()).isFalse();
+        migration.update("UPDATE taxido.identity_password_reset SET last_requested_at=now()-interval '61 seconds'");
+        assertThat(requestReset(EMAIL).statusCode()).isEqualTo(202);
+        assertThat(confirm(first, NEW_PASSWORD).statusCode()).isEqualTo(400);
+        assertThat(dispatcher.deliverPasswordReset()).isTrue();
+        String second = latestToken();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(migration.queryForObject("SELECT expires_at FROM taxido.identity_password_reset", java.sql.Timestamp.class)).isEqualTo(expiry);
+        assertThat(migration.queryForObject("SELECT send_attempts FROM taxido.identity_password_reset", Integer.class)).isEqualTo(2);
+        assertThat(confirm(second, NEW_PASSWORD).statusCode()).isEqualTo(204);
     }
 
     private UUID seed(String email, String state) {
@@ -633,7 +650,7 @@ class PasswordResetIntegrationTest {
     private String latestToken() throws Exception {
         var response = mailRequest("GET", "/api/v1/message/latest");
         assertThat(response.statusCode()).isEqualTo(200);
-        var match = Pattern.compile("(?m)^([A-Za-z0-9_-]{43})\\r?$").matcher(tree(response).get("Text").asString());
+        var match = Pattern.compile("https://sandbox\\.taxido\\.eu/nove-heslo#token=([A-Za-z0-9_-]{43})").matcher(tree(response).get("Text").asString());
         assertThat(match.find()).isTrue();
         return match.group(1);
     }

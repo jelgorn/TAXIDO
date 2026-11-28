@@ -46,6 +46,11 @@ fun VehicleSummaryRow(vehicle: DriverVehicleUi) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         VehicleIllustration(vehicle.category)
-        Column { DriverText(vehicle.name, 15, true); Spacer(Modifier.height(2.dp)); DriverText("${vehicle.plate} · ${vehicle.category}", 13, color = DriverStyle.muted) }
+        Column {
+            DriverText(vehicle.name, 15, true)
+            Spacer(Modifier.height(2.dp))
+            DriverText("${vehicle.plate} · ${vehicle.category}", 13, color = DriverStyle.muted)
+            vehicle.passengerCapacity?.let { DriverText("Kapacita pre cestujúcich · $it", 13, color = DriverStyle.muted) }
+        }
     }
 }

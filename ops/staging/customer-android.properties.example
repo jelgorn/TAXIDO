@@ -1,0 +1,19 @@
+# Merge privately into mobile/customer-android/local.properties. sdk.dir is machine-owned.
+taxido.debug.baseUrl=
+taxido.debug.google.enabled=false
+taxido.debug.google.key=
+taxido.debug.firebase.environment=staging
+taxido.debug.firebase.appId=
+taxido.debug.firebase.apiKey=
+taxido.debug.firebase.projectId=
+taxido.debug.firebase.senderId=
+taxido.release.baseUrl=
+taxido.release.google.enabled=false
+taxido.release.google.key=
+taxido.release.firebase.environment=production
+taxido.release.firebase.appId=
+taxido.release.firebase.apiKey=
+taxido.release.firebase.projectId=
+taxido.release.firebase.senderId=
+# The independently approved web password-reset host.
+taxido.auth.linkHost=

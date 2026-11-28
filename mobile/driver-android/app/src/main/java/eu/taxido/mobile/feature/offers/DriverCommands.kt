@@ -17,7 +17,7 @@ enum class DecisionOutcome { CONFIRMED_COMMITTED, CONFIRMED_NOT_COMMITTED, UNKNO
 data class CommandResult(val pending: PendingCommand? = null, val profile: DriverView? = null,
     val accepted: AcceptanceView? = null, val active: ActiveBooking? = null, val declined: OfferView? = null,
     val failure: Failure? = null, val ride: ActiveRide? = null, val completion: CompletionView? = null,
-    val decisionOutcome: DecisionOutcome? = null)
+    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
 
 /** The single process-wide DRIVER command lock. Bootstrap/recovery only reads server state. */
 class DriverCommands(private val store: PendingCommandStore,
@@ -66,6 +66,7 @@ class DriverCommands(private val store: PendingCommandStore,
                     CommandResult(ride = repository.rideCommand(intent))
                 }
                 DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent))
+                DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent))
             }
         } catch (error: AuthException) {
             repository.checkSession()
@@ -128,6 +129,20 @@ class DriverCommands(private val store: PendingCommandStore,
                         else -> false // Neither active 404 nor a new B proves COMPLETE A.
                     }
                     CommandResult(pending = intent.takeUnless { reached }, profile = profile, ride = ride)
+                }
+                DriverOperation.ABORT -> {
+                    val receipt = repository.abortReceipt(intent)
+                    if (receipt != null) CommandResult(profile = profile, aborted = receipt)
+                    else {
+                        val ride = repository.ride(intent.driverId)
+                        val booking = requireNotNull(intent.bookingId)
+                        val superseded = if (ride?.bookingId == booking) {
+                            if (ride.vehicleId != intent.vehicleId) throw AuthException(Failure.PROTOCOL)
+                            ride.status == RideStatus.IN_PROGRESS
+                        } else repository.completedInHistory(booking)
+                        CommandResult(pending = intent.takeUnless { superseded }, profile = profile, ride = ride,
+                            failure = Failure.CONFLICT.takeIf { superseded })
+                    }
                 }
             }
             repository.checkSession()

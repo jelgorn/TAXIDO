@@ -7,11 +7,11 @@
 | owner | Backend/payments maintainer; authorized Sandbox operator |
 | scope | Explicit isolated Sandbox E2E, callback ingress, uncertain-operation handling and rollback |
 | sources | [Lifecycle](../architecture/web-payment-intent-lifecycle.md), [runner](../../ops/staging/Run-GoPaySandboxGate.ps1), [configuration](../../backend/src/main/resources/application.yaml), [verification](../STATUS.md#gopay04a) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: P5 nástroje a režimy staticky overené proti commitnutému HEAD; pôvodné V40 provider/DB výsledky nie sú nový V41 beh. |
+| checked_at | 2026-11-26 |
+| checked_ref | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + WIP. [Presný V42 rozsah a identity](../STATUS.md#demo-02-prep). |
+| checked_scope | DEMO-13-I controlled native checkout a DEMO-02-PREP V42 admission/A/B/ingress regresie. CLEANUP-15 a staršie V40/V41 checkpointy zachovávajú pôvodné identity. |
 
-## Current tooling scope — P5 committed, providers OFF
+## Historical CLEANUP-15 tooling checkpoint — P5 committed, providers OFF
 
 The guarded tooling is committed in `8a6a3cd8bcb59d34c8daef37125be57b137a530a`.
 Prior CLEANUP-14 checks and exact source identity are recorded in [STATUS](../STATUS.md#cleanup-15);
@@ -40,9 +40,10 @@ In particular, `Test-GoPaySandboxIngress.ps1` performs external HTTP checks and 
 Windows DPAPI/ACL (`icacls`) checks, local native nginx installation and selected loopback ports are environment prerequisites.
 Only the guarded test entry points are controlled-local; a similar script name does not establish safety.
 
-The current backend source has Flyway V1–V41, including `V41__customer_ride_details.sql`.
-Original Sandbox A/B verification artifacts and pinned schemas below describe V40; optional older D2 artifacts
-do not establish V41 readiness either. `Run-GoPaySandboxTunnel.ps1` consumes historical ignored JAR/verification
+The CLEANUP-15 checkout had Flyway V1–V41, including `V41__customer_ride_details.sql`.
+Current DEMO-02-PREP controlled checkout adds V42 for identity recovery.
+Original Sandbox A/B verification artifacts and pinned schemas below describe V40.
+`Run-GoPaySandboxTunnel.ps1` consumes historical ignored JAR/verification
 artifacts while its migration path uses checkout Maven resources. Before any future use, explicitly match
 checkout, JAR identity, migration set and target schema; this documentation review did not execute that combination.
 
@@ -55,6 +56,68 @@ Keep GoPay provider/worker/checkout default OFF. Protect secrets through the exi
 never print credentials, hosted URLs, cookies or raw provider bodies. Review the ingress allowlist, callback route,
 connector identity and secret-free logs before enabling a tunnel. Local preparation does not authorize live GoPay,
 Google, FCM, production PKI, CAPTURE or release. Historical callback sender provenance stays NOT_VERIFIED.
+
+<a id="demo-13-i-native-admission"></a>
+## DEMO-13-I and DEMO-02-PREP — native admission
+
+The default is OFF. For a separately approved Sandbox run only, set
+`TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` to an absolute normalized path ending in
+`native-admission.json` outside the checkout. Use service read access and restrict writes to the
+authorized operator. A/B journals and the specific approved quote mode are separate and cannot be
+combined with the native file.
+
+| Required JSON field | Value from the approval |
+| --- | --- |
+| `accounts` | Array of allowed authenticated account UUIDs |
+| `maxAmountCents` | Positive exact integer EUR-cent ceiling per intent |
+| `maxIntentsPerAccount` | Positive integer count per account in the window, including rejected and expired attempts |
+| `opensAt`, `closesAt` | ISO-8601 instants with inclusive start and exclusive end |
+| `approvalReference` | Operator approval identifier accepted by the deployment |
+| `operations` | Exactly `CREATE`, `CAPTURE`, `VOID` for the admitted lifecycle |
+
+The runtime reads the file when checking capability and again before a new durable CREATE. Publish it
+atomically. Missing, expired or invalid input fails closed. A successful CREATE records the reference
+and SHA-256 of that document in its durable operation. Use a fresh, isolated DB and treat a change
+to the approval window as a new authority decision. The count applies to the approved window.
+
+The V42 controlled regression raced two distinct intents for one account at a cap of one.
+One durable CREATE was admitted. After its terminal rejection and a Spring restart on the
+same DB, the second attempt remained blocked. Editing the approval reference with the same
+window and cap also preserved the count. Invalid or closed input stays fail-closed.
+The current topology uses one JVM. Simultaneous native multi-JVM execution remains unverified.
+Existing A/B closed-ingress/journal regressions and reconciliation after closure were verified
+with controlled fixtures. [Verification](../STATUS.md#demo-02-prep).
+
+For a fixed, approved cohort, cap and window, the calculated ceiling is account count × per-account
+intent cap × per-intent amount. The application has no durable aggregate merchant EUR ceiling
+across accounts or edited windows. Moving the start forward, raising limits, or adding accounts
+changes the envelope. Before DEMO-13-V, approve and record the aggregate EUR ceiling, enforce a
+fixed window/cohort/cap under operator control or supply a reviewed durable aggregate control,
+and define handling for unresolved holds and previous approvals. Keep native admission OFF until
+then. The general D2 staging preflight rejects a native admission file even in config-review mode.
+
+For the separately approved host, put the file in an operator-owned directory. Allow the service
+only read access to the file and traversal of its directory. Keep the directory and file writable
+only to authorized operators, including replacement or deletion. Publish an operator-created
+regular file atomically on the same filesystem with owner/group/mode already applied.
+Verify effective file and directory access as the runtime service and as the operator, including
+denial of symlink substitution and service writes/replacement. The disposable POSIX probe used
+an operator-owned `0750` directory and a `0640` file with a service read group. Target service
+ACLs, including Windows ACLs if applicable, still require host verification.
+
+Close the approval by removing the file and close new CREATE at ingress. Drain already accepted requests
+before taking the final audit. Preserve private owner/admin reads, worker, status and notification paths,
+and keep the deployment flags needed for accepted authorization binding. The runtime can finish an already
+committed CREATE after closure if the quote and owner are still valid. Before stopping, verify zero READY,
+IN_FLIGHT, UNKNOWN and REVIEW financial work, no unbound authorization and no open holds. If the evidence
+is missing or unsettled, keep reconciliation available and hand over to the assigned operator.
+
+DEC-08 remains PARTIALLY_APPROVED. The real run needs DEMO-02, DEC-02 approval, explicit merchant,
+account, time, count and amount limits, an approved quote/consent process, isolated credentials and
+HTTPS return/notification routing. Use the ingress-generated correlation ID, redacted application evidence
+and authenticated provider-owned delivery evidence described below. Callback receipt and worker status
+evidence are separate. A missing independent delivery record leaves sender provenance unverified.
+Results are owned by [STATUS](../STATUS.md#demo-13-i).
 
 ## Present result — historical V40 Sandbox A closure
 

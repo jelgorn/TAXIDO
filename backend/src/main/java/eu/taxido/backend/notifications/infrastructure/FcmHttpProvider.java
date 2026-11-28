@@ -12,16 +12,17 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
 import eu.taxido.backend.notifications.application.PushProvider;
 import eu.taxido.backend.notifications.application.PushSettings;
+import eu.taxido.backend.notifications.application.PushEventType;
 import tools.jackson.databind.ObjectMapper;
 
 /** HTTP v1, fixed TLS endpoint, ADC OAuth scope; no SDK-internal retry or raw error logging. */
 public final class FcmHttpProvider implements PushProvider,AutoCloseable {
-    private final URI endpoint;
-    private final String applicationId;
+    private final Map<String,URI> routes;
     private final Duration timeout;
     private final Supplier<String> accessToken;
     private final HttpClient http;
@@ -30,17 +31,35 @@ public final class FcmHttpProvider implements PushProvider,AutoCloseable {
     private final Object admission=new Object();
     private FutureTask<Result> active;
     public FcmHttpProvider(PushSettings settings) throws java.io.IOException {
-        this(URI.create("https://fcm.googleapis.com/v1/projects/"+settings.projectId()+"/messages:send"),settings.applicationId(),settings.timeout(),credentials());
+        this(routes(settings),settings.timeout(),credentials(),executor());
+    }
+    private static Map<String,URI> routes(PushSettings settings) {
+        var routes=new HashMap<String,URI>();
+        routes.put(settings.applicationId(),endpoint(settings.projectId()));
+        if(!settings.customerProjectId().isEmpty()) routes.put(settings.customerApplicationId(),endpoint(settings.customerProjectId()));
+        return routes;
+    }
+    private static URI endpoint(String project) {
+        return URI.create("https://fcm.googleapis.com/v1/projects/"+project+"/messages:send");
     }
     // Package-private seam: test sources alone can supply loopback HTTP and synthetic OAuth.
     FcmHttpProvider(URI endpoint,String applicationId,Duration timeout,Supplier<String> accessToken) {
-        // This slot bridges worker handoff after completion; active still bounds unfinished attempts to one.
-        this(endpoint,applicationId,timeout,accessToken,new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1),r->{var t=new Thread(r,"push-provider");t.setDaemon(true);return t;}));
+        this(Map.of(applicationId,endpoint),timeout,accessToken,executor());
     }
     FcmHttpProvider(URI endpoint,String applicationId,Duration timeout,Supplier<String> accessToken,ExecutorService execution) {
-        this.endpoint=endpoint;this.applicationId=applicationId;this.timeout=timeout;this.accessToken=accessToken;
+        this(Map.of(applicationId,endpoint),timeout,accessToken,execution);
+    }
+    FcmHttpProvider(Map<String,URI> routes,Duration timeout,Supplier<String> accessToken) {
+        this(routes,timeout,accessToken,executor());
+    }
+    private FcmHttpProvider(Map<String,URI> routes,Duration timeout,Supplier<String> accessToken,ExecutorService execution) {
+        this.routes=Map.copyOf(routes);this.timeout=timeout;this.accessToken=accessToken;
         this.execution=execution;
         http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+    private static ExecutorService executor() {
+        // This slot bridges worker handoff after completion; active still bounds unfinished attempts to one.
+        return new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1),r->{var t=new Thread(r,"push-provider");t.setDaemon(true);return t;});
     }
     private static Supplier<String> credentials() throws java.io.IOException {
         var credentials=com.google.auth.oauth2.GoogleCredentials.getApplicationDefault().createScoped("https://www.googleapis.com/auth/firebase.messaging");
@@ -49,13 +68,19 @@ public final class FcmHttpProvider implements PushProvider,AutoCloseable {
     }
     @Override public Result send(String token,Map<String,String> data,Duration ttl) {
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("FCM cannot run in a DB transaction");
-        if(ttl.toSeconds()<1) return result(Outcome.INVALID_PAYLOAD);
+        var app=data.getOrDefault("applicationId","");
+        var endpoint=routes.get(app);
+        PushEventType event;
+        try {event=PushEventType.valueOf(data.getOrDefault("eventType",""));}
+        catch(IllegalArgumentException invalid) {return result(Outcome.INVALID_PAYLOAD);}
+        if(ttl.toSeconds()<1 || endpoint==null || event.customer()!=app.startsWith("eu.taxido.customer"))
+            return result(Outcome.INVALID_PAYLOAD);
         Duration limit=timeout.compareTo(ttl)<0?timeout:ttl;
         FutureTask<Result> pending;
         synchronized(admission) {
             // Cancellation completes a Future before its attempt stops; keep that slot until run exits.
             if(active!=null && (!active.isDone() || active.isCancelled())) return result(Outcome.UNAVAILABLE);
-            pending=new FutureTask<Result>(()->attempt(token,data,ttl,limit)) {
+            pending=new FutureTask<Result>(()->attempt(endpoint,app,event,token,data,ttl,limit)) {
                 @Override public void run() {try {super.run();} finally {release(this);}}
             };
             active=pending;
@@ -70,13 +95,13 @@ public final class FcmHttpProvider implements PushProvider,AutoCloseable {
         finally {if(!pending.isDone()) pending.cancel(true);}
     }
     private void release(FutureTask<Result> task) {synchronized(admission) {if(active==task) active=null;}}
-    private Result attempt(String token,Map<String,String> data,Duration ttl,Duration limit) throws Exception {
+    private Result attempt(URI endpoint,String app,PushEventType event,String token,Map<String,String> data,Duration ttl,Duration limit) throws Exception {
         long start=System.nanoTime();String credential=accessToken.get();
         long remaining=limit.toNanos()-(System.nanoTime()-start);
         long seconds=Math.min(ttl.toSeconds(),Duration.between(Instant.now(),Instant.parse(data.get("expiresAt"))).toSeconds());
         if(Thread.currentThread().isInterrupted() || remaining<=0 || seconds<1) return result(Outcome.UNKNOWN);
         byte[] body=mapper.writeValueAsBytes(Map.of("message",Map.of("fid",token,"data",data,
-                "android",Map.of("priority","HIGH","ttl",seconds+"s","restricted_package_name",applicationId))));
+                "android",Map.of("priority",event.visible()?"HIGH":"NORMAL","ttl",seconds+"s","restricted_package_name",app))));
         var request=HttpRequest.newBuilder(endpoint).timeout(Duration.ofNanos(remaining)).header("Authorization","Bearer "+credential)
                 .header("Content-Type","application/json").header("Accept","application/json").POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
         var future=http.sendAsync(request,info->new LimitedBody());

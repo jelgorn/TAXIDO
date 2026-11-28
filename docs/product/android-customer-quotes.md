@@ -1,5 +1,35 @@
 # I24 — serverové cenové ponuky
 
+## DEMO-06 na V43
+
+Quote ostáva viazaný na vlastníka, kategóriu a presný snapshot pickup → VIA → dropoff.
+`route.encodedPolyline` je voliteľná E5 geometria od existujúceho routing providera. Google
+adaptér kontroluje body a ich poradie. Customer vykreslí potvrdenú a neexpirovanú cestnú čiaru
+vo vlastnom mapovom viewporte. Kamera zahrnie celú čiaru aj potvrdené zastávky. Pri absentnej,
+poškodenej alebo príliš veľkej geometrii zostanú body a serverová cena. Žiadna ďalšia požiadavka
+na routing. Formát vlastní [Google Maps Platform](https://developers.google.com/maps/documentation/utilities/polylinealgorithm).
+
+Owner POST a GET quote vracajú aditívne `availability` pre zvolenú kategóriu. Výsledok je
+okamihový read z existujúceho Dispatch/PostGIS portu pri vytvorení quote. Výsledok sa uloží
+do immutable snapshotu, ktorý POST aj GET vrátia v rovnakom tvare.
+`NO_NEARBY_DRIVER` znamená, že sa pri
+overení nenašiel zodpovedajúci kandidát. `SERVICE_NOT_READY` a `AVAILABILITY_UNKNOWN` zachovávajú
+neistotu. Odpoveď nepredstavuje rezerváciu. Pri chýbajúcej tarife alebo pokrytí zostáva pôvodná
+serverová chyba. Všetky štyri kategórie sú dostupné na výber. Maximá kategórií a pridelenie
+konkrétneho auta sa pred dispatchom nedajú potvrdiť. Kapacita vozidla je vlastnosť `VehicleView`.
+
+Vyhľadávanie a dočasná VIA zastávka pri existujúcom quote nemenia potvrdený draft. Back/Cancel
+zahodia rozpracovaný vstup. Platnosť pôvodného quote ďalej plynie. Potvrdený bod, odstránenie,
+reordering alebo zmena kategórie zrušia starý quote a ďalší výpočet vyžaduje explicitnú akciu.
+Potvrdené výsledky Places sa posielajú cez pôvodné `labels` v rovnakom poradí. Backend ukladá
+opisné štítky s príznakom UNVERIFIED. Rozhodujúce sú autoritatívne súradnice a nemenné ceny.
+Stav trvalého PaymentIntent a obnovu vlastní pôvodný checkout.
+
+Home používa ten istý foreground one-shot zdroj polohy. Recenter reaguje na novú explicitnú
+žiadosť. Poloha neurčuje zastávky a expirovaný fix sa odstráni. [Overenie](../STATUS.md#demo-06).
+
+## Historický kontrakt I24
+
 Jediná autorita je existujúci Spring `QuoteController`/`QuoteService`/`PriceCalculator`.
 Map SDK poskytuje podklad, Places poskytuje miesto, Spring Pricing poskytuje cenu.
 Žiadny nový pricing engine, endpoint, migrácia alebo klientská výsledná cena.

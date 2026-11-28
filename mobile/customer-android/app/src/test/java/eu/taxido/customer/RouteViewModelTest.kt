@@ -14,13 +14,107 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RouteViewModelTest {
-    private suspend fun model(api: CustomerApi, location: FakeLocationProvider = FakeLocationProvider()): Pair<AuthRepository, RouteViewModel> {
+    private suspend fun model(api: CustomerApi, location: FakeLocationProvider = FakeLocationProvider(),
+        places: FakePlacesProvider = FakePlacesProvider()): Pair<AuthRepository, RouteViewModel> {
         val auth = AuthRepository(api, MemorySession()); auth.login("customer@example.test", "synthetic-password")
-        val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), location)
+        val model = RouteViewModel(auth, QuoteRepository(auth), places, location)
         return auth to model
+    }
+    @Test fun cancelAndHomeRecenterPreserveTheConfirmedQuoteUntilARealEdit() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = CustomerApi()
+        val location = FakeLocationProvider()
+        val places = FakePlacesProvider().apply { respond = { throw eu.taxido.customer.feature.places.PlaceException(eu.taxido.customer.feature.places.PlaceFailure.NETWORK) } }
+        val (_, model) = model(api, location, places)
+        try {
+            runCurrent()
+            ready(model)
+            api.respond = { _, _ -> quoteBody(model.state.value.draft, now = Instant.now()) }
+            model.price()
+            runCurrent()
+            val original = model.state.value
+            model.openSearch()
+            model.search.query("test address")
+            advanceTimeBy(500)
+            runCurrent()
+            assertEquals(original.draft, model.state.value.draft)
+            assertNotNull(model.search.state.value.message)
+            model.cancelInput()
+            assertSame(original.quote, model.state.value.quote)
+            model.locationPermissionResult(model.locationPermissionRequest(home = true), false)
+            assertEquals(LocationFailure.DENIED, model.state.value.homeLocation.failure)
+            model.locate(home = true)
+            runCurrent()
+            assertTrue(model.state.value.homeLocation.fix!!.approximate)
+            assertEquals(original.draft, model.state.value.draft)
+            assertSame(original.quote, model.state.value.quote)
+            val request = model.state.value.homeLocation.request
+            model.locate(home = true)
+            runCurrent()
+            assertNotEquals(request, model.state.value.homeLocation.request)
+            location.fix = LocationFix(routePoint().coordinates, false, 10f, 59_999)
+            model.locate(home = true)
+            runCurrent()
+            assertFalse(model.state.value.homeLocation.fix!!.approximate)
+            advanceTimeBy(3)
+            runCurrent()
+            assertNull(model.state.value.homeLocation.fix)
+            assertEquals(LocationFailure.STALE, model.state.value.homeLocation.failure)
+            location.reason = LocationFailure.DISABLED
+            model.locate(home = true)
+            runCurrent()
+            assertNull(model.state.value.homeLocation.fix)
+            assertEquals(LocationFailure.DISABLED, model.state.value.homeLocation.failure)
+            assertEquals(1, api.mutations)
+            model.add()
+            assertEquals(original.draft, model.state.value.draft)
+            assertEquals(1, model.state.value.editingDraft.stops.size)
+            model.openSearch()
+            model.cancelEdit()
+            assertSame(original.quote, model.state.value.quote)
+            assertTrue(model.state.value.editingDraft.stops.isEmpty())
+            model.point(routePoint("48.7", "17.7"))
+            assertNull(model.state.value.quote)
+            assertNull(model.state.value.draft.quoteReference)
+            model.price()
+            runCurrent()
+            assertEquals(2, api.mutations)
+            assertNotNull(model.state.value.draft.quoteReference)
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
     private fun ready(model: RouteViewModel) {
         model.target("pickup"); model.point(routePoint()); model.target("dropoff"); model.point(routePoint("48.2", "17.2")); model.step(3)
+    }
+    @Test fun twoUnavailableMeChecksRetainConfirmedDraftAndQuoteExpiry() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = CustomerApi(); val start = Instant.now(); var now = start
+        val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
+        val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), FakeLocationProvider()) { now }
+        try {
+            runCurrent(); ready(model)
+            model.category(VehicleCategory.BUSINESS)
+            model.add(); model.point(routePoint("48.3", "17.3"))
+            api.respond = { _, _ -> quoteBody(model.state.value.draft, now = start) }
+            model.price(); runCurrent()
+            val quoted = model.state.value
+            assertEquals(1, quoted.draft.stops.size); assertNotNull(quoted.quote)
+            api.onMe = { throw AuthException(Failure.NETWORK) }
+            repeat(2) {
+                auth.revalidate(); runCurrent()
+                model.price(); runCurrent()
+                assertEquals(quoted.draft, model.state.value.draft)
+                assertSame(quoted.quote, model.state.value.quote)
+                assertEquals(1, api.mutations)
+            }
+            now = start.plusSeconds(301); advanceTimeBy(1001); runCurrent()
+            api.onMe = null; auth.revalidate(); runCurrent()
+            assertEquals(quoted.draft.stops, model.state.value.draft.stops)
+            assertTrue(model.state.value.expired); assertNull(model.state.value.draft.quoteReference)
+            assertEquals(1, api.mutations)
+            api.identity = customer.copy(accountId = java.util.UUID.randomUUID())
+            auth.revalidate(); runCurrent()
+            assertNull(model.state.value.draft.pickup); assertTrue(model.state.value.draft.stops.isEmpty())
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
     @Test fun explicitSingleFlightAndCategoryChangeInvalidateQuote() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -70,7 +164,9 @@ class RouteViewModelTest {
         val auth = AuthRepository(api, MemorySession()); auth.login("customer@example.test", "synthetic-password")
         val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), FakeLocationProvider()) { now }
         runCurrent(); ready(model); model.price(); runCurrent()
+        model.openSearch()
         now = start.plusSeconds(301); advanceTimeBy(1001); runCurrent()
+        model.cancelInput()
         assertTrue(model.state.value.expired); assertNull(model.state.value.draft.quoteReference); assertEquals(1, api.mutations)
         model.viewModelScope.cancel(); Dispatchers.resetMain()
     }

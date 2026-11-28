@@ -25,6 +25,20 @@ public class BookingRepository {
     public BookingRepository(JdbcTemplate jdbc,ObjectMapper mapper) {this.jdbc=jdbc;this.mapper=mapper;}
     public record RatingSummary(java.math.BigDecimal average,long count) { }
     public RatingSummary ratingSummary(UUID driver){return jdbc.queryForObject("SELECT round(avg(stars),2),count(*) FROM taxido.booking_driver_rating WHERE driver_id=?",(rs,row)->new RatingSummary(rs.getBigDecimal(1),rs.getLong(2)),driver);}
+    public record QuoteMetrics(java.math.BigDecimal distanceMeters,java.math.BigDecimal durationSeconds) { }
+    public QuoteMetrics quoteMetrics(String snapshot) {
+        if(snapshot==null)return new QuoteMetrics(null,null);
+        try {
+            var route=mapper.readTree(snapshot).path("route");
+            return new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),
+                    positiveMetric(route.path("durationSeconds"),"604800"));
+        } catch(tools.jackson.core.JacksonException invalid) {return new QuoteMetrics(null,null);}
+    }
+    private java.math.BigDecimal positiveMetric(tools.jackson.databind.JsonNode node,String maximum) {
+        if(!node.isNumber())return null;
+        var value=node.decimalValue();
+        return value.signum()>0 && value.compareTo(new java.math.BigDecimal(maximum))<=0 && value.stripTrailingZeros().scale()<=3?value:null;
+    }
     public Integer rating(UUID booking){return jdbc.query("SELECT stars FROM taxido.booking_driver_rating WHERE booking_id=?",(rs,row)->rs.getInt(1),booking).stream().findFirst().orElse(null);}
     public boolean rate(UUID booking,UUID owner,UUID reservation,UUID driver,int stars,Instant now){return jdbc.update("INSERT INTO taxido.booking_driver_rating VALUES (?,?,?,?,?,?) ON CONFLICT(booking_id) DO NOTHING",booking,owner,reservation,driver,stars,Timestamp.from(now))==1;}
     public Optional<Completed> completed(UUID owner,byte[] keyHash) {
@@ -93,6 +107,22 @@ public class BookingRepository {
     public void insertStop(UUID booking,BookingStop stop) {
         jdbc.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",
                 stop.id(),booking,stop.position(),stop.kind(),stop.latitude(),stop.longitude());
+    }
+    public Optional<eu.taxido.backend.bookings.application.BookingService.HistoricalRide> historicalRide(
+            UUID booking,String status,Instant endedAt,boolean detail) {
+        return jdbc.query("""
+                SELECT id,status,created_at,arrived_at,started_at,vehicle_category,gross_total,currency,payment_method,
+                    (SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,'name',s.name,
+                      'formattedAddress',s.formatted_address) ORDER BY s.position),'[]'::jsonb)::text
+                       FROM taxido.booking_stop s WHERE s.booking_id=b.id AND (? OR s.kind<>'VIA')) AS stops
+                FROM taxido.booking b WHERE id=? AND status=? AND coalesce(completed_at,aborted_at)=?
+                """,(rs,row)->new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
+                rs.getObject("id",UUID.class),rs.getString("status"),rs.getTimestamp("created_at").toInstant(),
+                Optional.ofNullable(rs.getTimestamp("arrived_at")).map(Timestamp::toInstant).orElse(null),
+                Optional.ofNullable(rs.getTimestamp("started_at")).map(Timestamp::toInstant).orElse(null),
+                endedAt,rs.getString("vehicle_category"),rs.getBigDecimal("gross_total"),rs.getString("currency"),
+                rs.getString("payment_method"),List.of(mapper.readValue(rs.getString("stops"),BookingListItem.Stop[].class))),
+                detail,booking,status,Timestamp.from(endedAt)).stream().findFirst();
     }
     public void audit(UUID booking,UUID actor,Instant now) {
         jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at) "
@@ -201,6 +231,35 @@ public class BookingRepository {
     }
     public Instant abortedAt(UUID id) {
         return jdbc.queryForObject("SELECT aborted_at FROM taxido.booking WHERE id=?",(rs,row)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),id);
+    }
+    public boolean abortAssigned(UUID id,UUID driver,UUID reservation,Instant now) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.abort_assigned_booking(?,?,?,?)",
+                Boolean.class,id,driver,reservation,Timestamp.from(now)));
+    }
+    public void driverAbortAudit(UUID decision,UUID id,String previous,UUID actor,UUID driver,UUID reservation,Instant now,
+            String reason,byte[] keyHash,byte[] requestHash) {
+        jdbc.update("""
+                INSERT INTO taxido.booking_transition_audit
+                (id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code,idempotency_key_hash,request_hash)
+                VALUES (?,?,'ABORT',?,'ABORTED',?,?,?,?,'DRIVER',?,?,?)
+                """,decision,id,previous,actor,driver,reservation,Timestamp.from(now),reason,keyHash,requestHash);
+    }
+    public record AbortAudit(UUID decision,Instant at,String reason) { }
+    public Optional<AbortAudit> driverAbort(UUID id,UUID actor,UUID driver,UUID reservation) {
+        return jdbc.query("""
+                SELECT a.id,a.occurred_at,a.reason_code
+                FROM taxido.booking_transition_audit a JOIN taxido.booking b
+                    ON b.id=a.booking_id AND b.status='ABORTED' AND b.aborted_at=a.occurred_at
+                WHERE a.booking_id=? AND a.operation='ABORT' AND a.actor_type='DRIVER'
+                  AND a.actor_account_id=? AND a.actor_driver_id=? AND a.reservation_id=?
+                """,(rs,row)->new AbortAudit(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant(),rs.getString(3)),
+                id,actor,driver,reservation).stream().findFirst();
+    }
+    public boolean abortedByDriver(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM taxido.booking_transition_audit
+                    WHERE booking_id=? AND operation='ABORT' AND actor_type='DRIVER')
+                """,Boolean.class,id));
     }
 
     private Booking withStops(Booking b) {

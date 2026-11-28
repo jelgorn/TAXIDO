@@ -33,7 +33,7 @@ internal fun DriverOfferList(state: DriverState, now: Instant, elapsedNanos: Lon
                 state.pending != null -> DriverText("Najprv overte pôvodný príkaz.", 15)
                 state.failure != null -> DriverText(driverFailure(state.failure), 15)
                 !state.fresh || result == null -> DriverText("Overujeme ponuky…", 15)
-                result.items.isEmpty() -> DriverText("Na tejto stránke nie sú žiadne ponuky.", 15)
+                result.items.isEmpty() -> DriverEmptyState(eu.taxido.mobile.R.drawable.empty_inbox, "Žiadne ponuky", "Nové ponuky sa zobrazia tu.")
             }
             DriverTextButton(if (state.pending == null) "Obnoviť ponuky" else "Overiť pôvodný príkaz",
                 refresh, enabled = !state.busy && !state.refreshing)

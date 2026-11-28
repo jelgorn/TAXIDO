@@ -24,13 +24,25 @@ object ActiveRideJson {
         val stops = points.mapIndexed { index, value ->
             val point = value.jsonObject
             val position = (point.getValue("position") as JsonPrimitive).also { require(!it.isString) }.int
-            RideStop(position, point.text("kind"), point.number("latitude"), point.number("longitude")).also {
+            RideStop(position, point.text("kind"), point.number("latitude"), point.number("longitude"),
+                point["name"]?.takeUnless { it == JsonNull }?.let { point.text("name", 200) },
+                point["formattedAddress"]?.takeUnless { it == JsonNull }?.let { point.text("formattedAddress", 500) }).also {
                 require(it.position == index && it.kind == when (index) { 0 -> "PICKUP"; points.lastIndex -> "DROPOFF"; else -> "VIA" })
                 require(it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0)
             }
         }
+        val trip = v["trip"]?.takeUnless { it == JsonNull }?.jsonObject?.let { quote ->
+            fun metric(key: String, maximum: String, scale: Int) =
+                quote[key]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let {
+                    require(!it.isString && it.content.length <= 40)
+                    it.content.toBigDecimal().also { number ->
+                        require(number.signum() > 0 && number <= maximum.toBigDecimal() && number.stripTrailingZeros().scale() <= scale)
+                    }
+                }
+            RideTrip(metric("distanceMeters", "10000000", 3), metric("durationSeconds", "604800", 3))
+        }
         ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
-            v.id("driverId"), v.id("vehicleId"), stops).also {
+            v.id("driverId"), v.id("vehicleId"), stops, trip).also {
             require(it.driverId == driverId)
             when (it.status) {
                 RideStatus.ASSIGNED -> require(it.arrivedAt == null && it.startedAt == null)
@@ -57,6 +69,14 @@ object ActiveRideJson {
             v.id("driverId"), v.id("vehicleId"), completed).also {
             require(it.bookingId == expected.bookingId && it.driverId == expected.driverId && it.vehicleId == expected.vehicleId)
             require(it.status == "COMPLETED" && it.completed && it.arrivedAt <= it.startedAt && it.startedAt <= it.completedAt)
+        }
+    }
+    fun abort(body: String, expected: PendingCommand, originalCommand: Boolean = true): AbortView = parse(body) { v ->
+        require(expected.operation == DriverOperation.ABORT && v.text("status") == "ABORTED")
+        AbortView(v.id("bookingId"), v.id("driverId"), v.id("vehicleId"),
+            AbortReason.valueOf(v.text("reason")), v.time("abortedAt")).also {
+            require(it.bookingId == expected.bookingId && it.driverId == expected.driverId &&
+                it.vehicleId == expected.vehicleId && (!originalCommand || it.reason == expected.abortReason))
         }
     }
 }

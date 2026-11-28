@@ -19,7 +19,7 @@ interface PlaceSearchProvider {
 enum class PlaceFailure { NOT_CONFIGURED, NETWORK, TIMEOUT, QUOTA, INVALID_DETAILS, UNAVAILABLE }
 class PlaceException(val reason: PlaceFailure) : Exception(reason.name)
 data class PlaceSearchState(val query: String = "", val suggestions: List<PlaceSuggestion> = emptyList(),
-    val busy: Boolean = false, val message: String? = null) {
+    val busy: Boolean = false, val message: String? = null, val noResults: Boolean = false) {
     override fun toString() = "PlaceSearchState[redacted]"
 }
 
@@ -40,7 +40,7 @@ class PlaceSearchController(private val provider: PlaceSearchProvider, private v
     fun query(value: String) {
         val ticket = ++generation; pending?.cancel()
         mutable.value = PlaceSearchState(query = value.take(160))
-        if (!provider.configured) { mutable.value = mutable.value.copy(message = "NOT_CONFIGURED · Google adresy nie sú nastavené."); return }
+        if (!provider.configured) { mutable.value = mutable.value.copy(message = "Vyhľadávanie adries teraz nie je dostupné. Skúste to neskôr alebo vyberte bod na dostupnej mape."); return }
         if (value.trim().length < 3) return
         if (token == null || nowMillis() - started >= 180_000) { token = provider.session(); started = nowMillis() }
         val session = requireNotNull(token)
@@ -49,7 +49,7 @@ class PlaceSearchController(private val provider: PlaceSearchProvider, private v
             mutable.value = mutable.value.copy(busy = true)
             try {
                 val values = withTimeout(10_000) { provider.predictions(value.trim().take(160), session) }
-                if (ticket == generation) mutable.value = mutable.value.copy(busy = false, suggestions = values.take(5),
+                if (ticket == generation) mutable.value = mutable.value.copy(busy = false, suggestions = values.take(5), noResults = values.isEmpty(),
                     message = if (values.isEmpty()) "Nenašli sa žiadne miesta. Skúste inú adresu." else null)
             } catch (_: TimeoutCancellationException) { fail(ticket, PlaceFailure.TIMEOUT) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -76,7 +76,7 @@ class PlaceSearchController(private val provider: PlaceSearchProvider, private v
     private fun fail(ticket: Long, reason: PlaceFailure) {
         if (ticket != generation) return
         mutable.value = mutable.value.copy(busy = false, suggestions = emptyList(), message = when (reason) {
-            PlaceFailure.NOT_CONFIGURED -> "NOT_CONFIGURED · Google adresy nie sú nastavené."
+            PlaceFailure.NOT_CONFIGURED -> "Vyhľadávanie adries teraz nie je dostupné. Skúste to neskôr alebo vyberte bod na dostupnej mape."
             PlaceFailure.TIMEOUT -> "Vyhľadávanie trvalo príliš dlho. Skúste znovu."
             PlaceFailure.QUOTA -> "Vyhľadávanie dosiahlo limit. Skúste neskôr."
             PlaceFailure.INVALID_DETAILS -> "Miesto nemá platné súradnice. Vyberte iný výsledok."

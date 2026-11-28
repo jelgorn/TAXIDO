@@ -46,14 +46,31 @@ public class DispatchRepository {
     public boolean pendingAutomaticCapacity(UUID driver,UUID vehicle) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_offer WHERE automatic AND status='OFFERED' AND (driver_id=? OR vehicle_id=?))",Boolean.class,driver,vehicle));
     }
-    public Optional<eu.taxido.backend.bookings.application.BookingRideData.Snapshot> customerSnapshot(UUID booking,boolean completed) {
-        var reservation=completed?bookingReservation(booking):activeBookingReservation(booking);
+    public Optional<eu.taxido.backend.bookings.application.BookingRideData.Snapshot> customerSnapshot(UUID booking,
+            eu.taxido.backend.bookings.application.BookingRideData.Phase phase) {
+        var reservation=phase==eu.taxido.backend.bookings.application.BookingRideData.Phase.ACTIVE
+                ?activeBookingReservation(booking):bookingReservation(booking);
         if(reservation.isEmpty() || !acceptedReceipt(reservation.get()))return Optional.empty();
         var r=reservation.get();
-        if(completed && !(r.status().equals("RELEASED") && "RIDE_COMPLETED".equals(r.releaseReason())))return Optional.empty();
+        if(phase!=eu.taxido.backend.bookings.application.BookingRideData.Phase.ACTIVE
+                && !(r.status().equals("RELEASED") && ("RIDE_"+phase.name()).equals(r.releaseReason())))return Optional.empty();
+        return rideSnapshot(r);
+    }
+    public Optional<eu.taxido.backend.bookings.application.BookingRideData.Snapshot> rideSnapshot(Reservation r) {
         return jdbc.query("SELECT * FROM taxido.dispatch_ride_snapshot WHERE reservation_id=? AND booking_id=? AND driver_id=? AND vehicle_id=?",(rs,row)->
                 new eu.taxido.backend.bookings.application.BookingRideData.Snapshot(r.id(),r.driverId(),rs.getString("display_name"),rs.getObject("image_id",UUID.class),
-                new eu.taxido.backend.bookings.application.BookingRideData.Vehicle(r.vehicleId(),rs.getString("brand"),rs.getString("model"),rs.getString("color"),rs.getString("registration_number"),rs.getString("category"))),r.id(),booking,r.driverId(),r.vehicleId()).stream().findFirst();
+                new eu.taxido.backend.bookings.application.BookingRideData.Vehicle(r.vehicleId(),rs.getString("brand"),rs.getString("model"),rs.getString("color"),rs.getString("registration_number"),rs.getString("category"))),r.id(),r.bookingId(),r.driverId(),r.vehicleId()).stream().findFirst();
+    }
+    private static final String DRIVER_HISTORY = """
+            SELECT * FROM taxido.dispatch_capacity_reservation
+            WHERE driver_id=? AND status='RELEASED' AND release_reason IN ('RIDE_COMPLETED','RIDE_ABORTED')
+            """;
+    public List<Reservation> history(UUID driver,int offset,int limit) {
+        return jdbc.query(DRIVER_HISTORY+" ORDER BY released_at DESC,booking_id DESC OFFSET ? LIMIT ?",
+                this::reservation,driver,offset,limit);
+    }
+    public Optional<Reservation> history(UUID driver,UUID booking) {
+        return jdbc.query(DRIVER_HISTORY+" AND booking_id=?",this::reservation,driver,booking).stream().findFirst();
     }
     public Optional<Reservation> activeReservation(UUID booking,UUID driver) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE driver_id=? AND status='ACTIVE' AND (?::uuid IS NULL OR booking_id=?)",this::reservation,driver,booking,booking).stream().findFirst();
@@ -75,8 +92,7 @@ public class DispatchRepository {
                 Boolean.class,r.acceptedOfferId(),r.bookingId(),r.driverId(),r.vehicleId(),Timestamp.from(r.createdAt())));
     }
     public boolean release(Reservation r,Instant now) {
-        return jdbc.update("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=?,release_reason='RIDE_COMPLETED' WHERE id=? AND booking_id=? AND driver_id=? AND vehicle_id=? AND accepted_offer_id=? AND status='ACTIVE' AND released_at IS NULL AND release_reason IS NULL",
-                Timestamp.from(now),r.id(),r.bookingId(),r.driverId(),r.vehicleId(),r.acceptedOfferId())==1;
+        return release(r,now,"RIDE_COMPLETED");
     }
     public void releaseAudit(Reservation r,UUID actor,Instant now) {
         jdbc.update("INSERT INTO taxido.dispatch_capacity_release_audit(id,reservation_id,booking_id,driver_id,actor_account_id,occurred_at,reason_code) VALUES (?,?,?,?,?,?,'RIDE_COMPLETED')",
@@ -85,6 +101,30 @@ public class DispatchRepository {
     public boolean releaseConfirmed(Reservation r,UUID actor,Instant now) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_release_audit WHERE reservation_id=? AND booking_id=? AND driver_id=? AND actor_account_id=? AND occurred_at=? AND reason_code='RIDE_COMPLETED')",
                 Boolean.class,r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now)));
+    }
+    public boolean releaseAborted(Reservation r,Instant now) {
+        return release(r,now,"RIDE_ABORTED");
+    }
+    private boolean release(Reservation r,Instant now,String reason) {
+        return jdbc.update("""
+                UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=?,release_reason=?
+                WHERE id=? AND booking_id=? AND driver_id=? AND vehicle_id=? AND accepted_offer_id=?
+                  AND status='ACTIVE' AND released_at IS NULL AND release_reason IS NULL
+                """,Timestamp.from(now),reason,r.id(),r.bookingId(),r.driverId(),r.vehicleId(),r.acceptedOfferId())==1;
+    }
+    public void abortReleaseAudit(Reservation r,UUID actor,Instant now,UUID decision) {
+        jdbc.update("""
+                INSERT INTO taxido.dispatch_capacity_release_audit
+                (id,reservation_id,booking_id,driver_id,actor_account_id,occurred_at,reason_code,decision_id,driver_abort)
+                VALUES (?,?,?,?,?,?,'RIDE_ABORTED',?,true)
+                """,UUID.randomUUID(),r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now),decision);
+    }
+    public boolean abortReleaseConfirmed(Reservation r,UUID actor,Instant now,UUID decision) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_release_audit
+                WHERE reservation_id=? AND booking_id=? AND driver_id=? AND actor_account_id=? AND occurred_at=?
+                  AND decision_id=? AND reason_code='RIDE_ABORTED' AND driver_abort)
+                """,Boolean.class,r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now),decision));
     }
     private Reservation reservation(ResultSet rs,int row) throws SQLException {
         return new Reservation(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getObject("driver_id",UUID.class),rs.getObject("vehicle_id",UUID.class),rs.getObject("accepted_offer_id",UUID.class),rs.getString("status"),rs.getTimestamp("created_at").toInstant(),instant(rs,"released_at"),rs.getString("release_reason"));

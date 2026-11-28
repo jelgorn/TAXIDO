@@ -22,7 +22,7 @@ fun DriverState.recoveryPresentation(accountId: UUID): RecoveryPresentation = wh
     pending != null -> RecoveryPresentation.PENDING
     decisionOutcome == DecisionOutcome.CONFIRMED_NOT_COMMITTED -> RecoveryPresentation.NOT_COMMITTED
     decisionOutcome == DecisionOutcome.CONFIRMED_COMMITTED -> RecoveryPresentation.CONFIRMED_RESULT
-    completion != null || accepted != null || declined != null || lifecycleReceipt != null -> RecoveryPresentation.CONFIRMED_RESULT
+    completion != null || aborted != null || accepted != null || declined != null || lifecycleReceipt != null -> RecoveryPresentation.CONFIRMED_RESULT
     else -> RecoveryPresentation.EMPTY
 }
 
@@ -39,6 +39,7 @@ fun recoveryOperation(intent: PendingCommand): String = when (intent.operation) 
     DriverOperation.ARRIVE -> "Potvrdiť príchod"
     DriverOperation.START -> "Začať jazdu"
     DriverOperation.COMPLETE -> "Dokončiť jazdu"
+    DriverOperation.ABORT -> "Zrušiť jazdu"
 }
 
 fun recoveryMessage(presentation: RecoveryPresentation): String = when (presentation) {

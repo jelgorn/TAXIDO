@@ -8,8 +8,8 @@ plugins {
 val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-fun endpoint(name: String): String {
-    val value = local.getProperty(name, "")
+fun endpoint(name: String, defaultValue: String = ""): String {
+    val value = local.getProperty(name, defaultValue)
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
@@ -17,6 +17,9 @@ fun googleKey(variant: String): String {
     val value = local.getProperty("taxido.$variant.google.key", "").trim()
     require(value.isEmpty() || value.matches(Regex("[A-Za-z0-9_-]{20,200}"))) { "Invalid Customer Google key" }
     return if (local.getProperty("taxido.$variant.google.enabled", "false") == "true") value else ""
+}
+val authLinkHost = local.getProperty("taxido.auth.linkHost", "sandbox.taxido.eu").also {
+    require(it.matches(Regex("[a-z0-9]+([.-][a-z0-9]+)*\\.[a-z]{2,}"))) { "Invalid auth link host" }
 }
 
 android {
@@ -30,18 +33,28 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "AUTH_LINK_HOST", "\"$authLinkHost\"")
+        manifestPlaceholders["authLinkHost"] = authLinkHost
     }
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
+            buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("debug")}\"")
             manifestPlaceholders["customerGoogleKey"] = googleKey("debug")
+            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
+                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
+            buildConfigField("boolean", "CONTROLLED_PUSH", "false")
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("release")}\"")
             manifestPlaceholders["customerGoogleKey"] = googleKey("release")
+            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
+                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned: Customer production signing is configured independently outside Git.
             isMinifyEnabled = false
         }
@@ -58,11 +71,16 @@ buildscript { dependencies { classpath(libs.kotlin.gradle) } }
 dependencyLocking { lockAllConfigurations() }
 
 dependencies {
+    implementation(libs.core.splashscreen)
     implementation(libs.android.core)
     implementation(libs.android.browser)
     implementation(libs.maps.compose)
     implementation(libs.maps)
     implementation(libs.places)
+    implementation(libs.firebase.messaging)
+    constraints {
+        implementation("androidx.datastore:datastore-preferences:1.2.1")
+    }
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

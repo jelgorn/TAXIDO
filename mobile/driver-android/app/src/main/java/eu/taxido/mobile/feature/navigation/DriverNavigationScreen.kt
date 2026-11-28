@@ -47,6 +47,7 @@ fun DriverNavigationScreen(state: NavigationState, status: RideStatus?, canStart
                     DriverHeading(navigationTarget(state, phase),18)
                     DriverText("Cieľ určuje aktuálna jazda zo servera.",14,color=DriverStyle.muted)
                 }
+                state.target?.let { DriverText(it.address(), color = DriverStyle.muted) }
                 if (state.status == NavigationStatus.ARRIVED_AT_WAYPOINT) {
                     DriverText(when (state.target?.kind) {
                         "DROPOFF" -> "Dorazili ste do cieľa. Dokončenie potvrďte osobitne v aktívnej jazde."

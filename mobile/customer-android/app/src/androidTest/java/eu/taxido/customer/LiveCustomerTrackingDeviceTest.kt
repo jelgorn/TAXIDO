@@ -41,14 +41,14 @@ class LiveCustomerTrackingDeviceTest {
         val epoch = auth.state.value.epoch; val core = CustomerTrackingCore(auth, this, true)
         core.sessionChanged(auth.state.value); core.show(id, true, true)
         suspend fun detail() = BookingJson.view(auth.booking(BookingRequest.Detail(id), epoch))
-        core.read(id, detail().status, epoch); assertNull(core.state.value)
+        core.read(id, detail().status, epoch); assertNull(core.state.value.point)
         control("point"); delay(15_000)
-        core.read(id, detail().status, epoch); val point = requireNotNull(core.state.value)
+        core.read(id, detail().status, epoch); val point = requireNotNull(core.state.value.point)
         assertEquals(0.0, point.latitude, 0.0); assertEquals(0.0, point.longitude, 0.0)
         control("arrive"); assertEquals(BookingStatus.ARRIVED, detail().status)
         control("start"); assertEquals(BookingStatus.IN_PROGRESS, detail().status)
-        core.show(id, true, false); assertNull(core.state.value)
-        control("complete"); core.read(id, detail().status, epoch); assertNull(core.state.value)
+        core.show(id, true, false); assertNull(core.state.value.point)
+        control("complete"); core.read(id, detail().status, epoch); assertNull(core.state.value.point)
         try { auth.booking(BookingRequest.DriverLocation(id), epoch); fail() } catch (error: AuthException) { assertEquals(Failure.CONFLICT, error.failure) }
         val foreign = AuthRepository(api, Store()); foreign.login(config.getString("otherEmail"), config.getString("password"))
         try { foreign.booking(BookingRequest.DriverLocation(id), foreign.state.value.epoch); fail() }

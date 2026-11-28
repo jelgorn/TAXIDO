@@ -51,11 +51,11 @@ class CustomerTrackingDeviceTest {
         val writes = store.writes
         for (status in listOf(BookingStatus.ASSIGNED, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS)) {
             api.reply = { point(now.plusMillis(time)) }; core.read(id, status, auth.state.value.epoch)
-            assertNotNull(core.state.value); val count = api.calls
+            assertNotNull(core.state.value.point); val count = api.calls
             time += 14_999; core.read(id, status, auth.state.value.epoch); assertEquals(count, api.calls); time++
         }
         assertEquals(3, api.calls); assertEquals(writes, store.writes)
-        api.reply = { "" }; core.read(id, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNull(core.state.value)
+        api.reply = { "" }; core.read(id, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNull(core.state.value.point)
         core.show(id, true, false); time += 60_000; core.read(id, BookingStatus.ASSIGNED, auth.state.value.epoch); assertEquals(4, api.calls)
     }
     @Test fun delayedOldAccountAndBookingCannotPublishOrOverlap() = runBlocking(Dispatchers.Main) {
@@ -68,7 +68,7 @@ class CustomerTrackingDeviceTest {
         core.show(b, true, true); time += 15_000; core.read(b, BookingStatus.ASSIGNED, auth.state.value.epoch)
         assertEquals(1, api.calls)
         api.identity = api.identity.copy(accountId = UUID.randomUUID()); auth.login("synthetic@example.test", "synthetic")
-        core.sessionChanged(auth.state.value); release.complete(Unit); old.join(); assertNull(core.state.value)
+        core.sessionChanged(auth.state.value); release.complete(Unit); old.join(); assertNull(core.state.value.point)
         core.read(b, BookingStatus.ASSIGNED, auth.state.value.epoch); assertEquals(1, api.calls)
     }
     @Test fun realAndroidMonotonicExpiryAndRefreshErasePoint() = runBlocking(Dispatchers.Main) {
@@ -76,9 +76,9 @@ class CustomerTrackingDeviceTest {
         val core = CustomerTrackingCore(auth, this, true); val id = UUID.randomUUID()
         core.sessionChanged(auth.state.value); core.show(id, true, true)
         val now = Instant.now(); api.reply = { point(now).replace(now.plusSeconds(45).toString(), now.plusMillis(250).toString()) }
-        core.read(id, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNotNull(core.state.value)
-        delay(300); assertNull(core.state.value)
-        auth.revalidate(); core.sessionChanged(auth.state.value); assertNull(core.state.value)
+        core.read(id, BookingStatus.ASSIGNED, auth.state.value.epoch); assertNotNull(core.state.value.point)
+        delay(300); assertNull(core.state.value.point)
+        auth.revalidate(); core.sessionChanged(auth.state.value); assertNull(core.state.value.point)
         core.show(id, true, false)
     }
 }

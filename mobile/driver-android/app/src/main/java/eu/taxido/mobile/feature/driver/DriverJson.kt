@@ -31,8 +31,20 @@ object DriverJson {
         catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
     fun driver(body: String, accountId: UUID): DriverView = parse(body) { value -> value.jsonObject.let { v ->
+        val count = v["ratingCount"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let { require(!it.isString); it.long }
+        val average = v["ratingAverage"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let {
+            require(!it.isString && it.content.length <= 16)
+            it.content.toBigDecimal().also { number ->
+                require(number >= java.math.BigDecimal.ONE && number <= 5.toBigDecimal() && number.stripTrailingZeros().scale() <= 2)
+            }
+        }
+        require(if (average == null) count == null || count == 0L else count != null && count > 0)
+        val name = v["displayName"]?.takeUnless { it == JsonNull }?.let { v.text("displayName").also { name -> require(name.length <= 100) } }
+        val photo = v["profileImageReference"]?.takeUnless { it == JsonNull }?.let { v.text("profileImageReference") }
+        require(photo == null || photo == "/api/v1/drivers/me/profile-image")
         DriverView(v.id("driverId"), v.id("accountId"), Approval.valueOf(v.text("approvalStatus")), v.bool("online"),
-            v.nullTime("approvedAt"), v.time("createdAt"), v.time("updatedAt")).also { require(it.accountId == accountId) }
+            v.nullTime("approvedAt"), v.time("createdAt"), v.time("updatedAt"), name, photo != null, average, count)
+            .also { require(it.accountId == accountId) }
     } }
     private fun vehicle(v: JsonObject) = VehicleView(v.id("vehicleId"), v.text("registrationNumber"), v.text("brand"),
         v.text("model"), v.int("passengerCapacity").also { require(it in 1..8) }, VehicleCategory.valueOf(v.text("category")),

@@ -39,11 +39,21 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     private suspend fun <T> absent(read: suspend () -> T): T? = try { read() }
         catch (error: AuthException) { if (error.failure == Failure.NOT_FOUND) null else throw error }
     suspend fun profile(): DriverView? = absent { DriverJson.driver(request("GET", root), identity.accountId) }
-    suspend fun earningsSummary() = EarningsJson.summary(readEarnings("$root/earnings/summary"))
+    suspend fun earningsSummary() = EarningsJson.summary(readOnce("$root/earnings/summary"))
     suspend fun earnings(page: Int, size: Int) =
-        EarningsJson.page(readEarnings("$root/earnings", OfferQuery(page, size)), page, size)
+        EarningsJson.page(readOnce("$root/earnings", OfferQuery(page, size)), page, size)
+    suspend fun sandboxEarningsSummary() = EarningsJson.sandboxSummary(readOnce("$root/earnings/sandbox/summary"))
+    suspend fun sandboxEarnings(page: Int, size: Int) =
+        EarningsJson.page(readOnce("$root/earnings/sandbox", OfferQuery(page, size)), page, size, sandbox = true)
+    suspend fun sandboxEarning(booking: UUID) = absent {
+        EarningsJson.sandboxDetail(readOnce("$root/earnings/sandbox/$booking"), booking)
+    }
+    suspend fun history(page: Int, size: Int) =
+        DriverHistoryJson.page(readOnce("$root/bookings/history", OfferQuery(page, size)), page, size)
+    suspend fun historyDetail(bookingId: UUID) =
+        DriverHistoryJson.detail(readOnce("$root/bookings/history/$bookingId"), bookingId)
 
-    private suspend fun readEarnings(path: String, query: OfferQuery? = null): String {
+    private suspend fun readOnce(path: String, query: OfferQuery? = null): String {
         checkSession()
         val response = auth.request("GET", path, query = query, expectedEpoch = epoch)
         checkSession()
@@ -101,6 +111,20 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         require(intent.operation == DriverOperation.COMPLETE)
         return ActiveRideJson.completion(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/complete"), intent)
     }
+    suspend fun abort(intent: PendingCommand): AbortView {
+        require(intent.operation == DriverOperation.ABORT)
+        val body = buildJsonObject {
+            put("driverId", intent.driverId.toString())
+            put("vehicleId", requireNotNull(intent.vehicleId).toString())
+            put("reason", requireNotNull(intent.abortReason).name)
+        }.toString()
+        return ActiveRideJson.abort(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/abort", body), intent)
+    }
+    suspend fun abortReceipt(intent: PendingCommand): AbortView? = absent {
+        ActiveRideJson.abort(request("GET", "$root/bookings/${requireNotNull(intent.bookingId)}/abort"), intent, originalCommand = false)
+    }
+    suspend fun completedInHistory(bookingId: UUID): Boolean =
+        absent { historyDetail(bookingId) }?.ride?.status == "COMPLETED"
     suspend fun offers(page: Int, size: Int = 20): OfferPage {
         val started = elapsedNanos()
         return DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size, started)

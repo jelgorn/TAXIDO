@@ -150,6 +150,10 @@ public class IdentityRepository {
                 ts(now),ts(now),challengeId);
     }
 
+    public boolean correctPendingEmail(UUID account, String email) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.correct_pending_email(?,?)", Boolean.class, account, email));
+    }
+
     public void recordVerificationFailure(UUID challengeId) {
         jdbc.update("""
                 UPDATE taxido.identity_email_verification SET failed_attempts = failed_attempts + 1

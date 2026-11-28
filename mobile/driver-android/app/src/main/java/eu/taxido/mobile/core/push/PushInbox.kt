@@ -7,7 +7,7 @@ import java.util.UUID
 
 /** Bounded no-backup dedup ledger: event UUID + expiry only, no account, offer or routing data. */
 class PushInbox(private val blob: AtomicBlob) {
-    @Synchronized fun record(signal: PushSignal, now: Instant): Boolean = try {
+    private fun load(now: Instant): LinkedHashMap<UUID, Long> {
         val entries = LinkedHashMap<UUID, Long>()
         blob.read()?.let { bytes ->
             require(bytes.size in 1..1537 && bytes[0] == 1.toByte() && (bytes.size - 1) % 24 == 0)
@@ -17,9 +17,16 @@ class PushInbox(private val blob: AtomicBlob) {
                 if (expiry > now.toEpochMilli()) entries[id] = expiry
             }
         }
-        if (entries.containsKey(signal.eventId)) false else {
+        return entries
+    }
+    @Synchronized fun record(signal: PushSignal, now: Instant) = record(signal.eventId, signal.expiresAt, now)
+    @Synchronized fun contains(id: UUID, now: Instant): Boolean = try { load(now).containsKey(id) }
+        catch (_: Exception) { true }
+    @Synchronized fun record(id: UUID, until: Instant, now: Instant): Boolean = try {
+        val entries = load(now)
+        if (entries.containsKey(id)) false else {
             while (entries.size >= 64) entries.remove(entries.keys.first())
-            entries[signal.eventId] = signal.expiresAt.toEpochMilli()
+            entries[id] = until.toEpochMilli()
             val output = ByteBuffer.allocate(1 + entries.size * 24).put(1.toByte())
             for ((id, expiry) in entries) output.putLong(id.mostSignificantBits).putLong(id.leastSignificantBits).putLong(expiry)
             blob.replace(output.array()); true

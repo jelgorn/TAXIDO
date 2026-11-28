@@ -4,6 +4,7 @@ import android.widget.Toast
 import eu.taxido.mobile.core.push.PushOpenInbox
 
 import eu.taxido.mobile.feature.session.*
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
 import android.content.Intent
 import android.view.WindowManager
@@ -46,7 +47,12 @@ class MainActivity : ComponentActivity() {
         pushIntent = intent
     }
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splash.setOnExitAnimationListener { provider ->
+            provider.view.animate().alpha(0f).setDuration(200L)
+                .withEndAction { provider.remove() }.start()
+        }
         pushIntent = intent
         window.decorView.systemUiVisibility = 0
         @Suppress("DEPRECATION")
@@ -54,6 +60,8 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         window.navigationBarColor = DriverStyle.background.toArgb()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val auth = (application as TaxidoApplication).auth
         val model = auth?.let {
             ViewModelProvider(this, object : ViewModelProvider.Factory {

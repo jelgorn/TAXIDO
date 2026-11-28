@@ -1,5 +1,44 @@
 # D2 — živé overenie a blokované brány
 
+## DEMO-02-LIVE — navrhovaný rozsah, čaká na samostatné zadanie
+
+1. Owner a DBA schvália host/DNS/CA, nový V45 PostGIS, oddelené roly, auditovaného ADMIN,
+   syntetický Customer a Driver účet, vozidlo, privátne schránky a testovacie zariadenia.
+   Potvrdiť build/podpis oboch APK, presný spoločný HTTPS API origin a oddelený reset web.
+2. Zapísať pilot Bratislava/Economy, dostupné kategórie, schválené coverage cells a konkrétnu
+   trasu pickup → VIA → dropoff, verziu tarify s účinnosťou, čerstvosť polohy, eligible
+   vozidlo a maximálne počty pokusov, provider volaní, elementov, destinácií a náklady.
+   Použiť 15 s serverovú platnosť ponuky, search/offer expiry a určiť stop podmienky.
+3. Spustiť V45 baseline s vypnutými providermi a privátnym health/ADMIN. Oba podpísané
+   APK otestovať cez zhodný HTTPS origin bez TLS výnimiek. Overiť login, refresh, logout,
+   správny scope own/foreign a driver eligibility. Overiť negatívne trasy na mobilnom ingress.
+4. Iba v explicitne povolenom Google okne overiť Customer Maps/Places výber a details,
+   skutočnú cestnú Routes odpoveď, Matrix elementy/poradie a Driver guidance na zariadení.
+   Overiť ETA/distance, permission denial, OFF/outage, explicitné ARRIVE/START/COMPLETE a cleanup.
+   Skutočný quote a Matrix sa dajú overiť samostatne. Pre dispatch a guidance v aplikácii musí
+   existovať legitímna owned CARD jazda v schválenom runtime. Plán musí pomenovať povolený zdroj
+   takej jazdy. Ak chýba, celý live lifecycle ostáva BLOCKED. Finančný Sandbox E2E patrí do
+   DEMO-13-V a potrebuje vlastnú autorizáciu.
+5. Provider limity, členstvo, originy, callback a rollback preveriť pred štartom. Po dosiahnutí
+   stropu/konca okna pozastaviť nové volania, vypnúť workers/providers podľa runbooku
+   a zapísať iba sanitizované výsledky. FCM ostáva samostatnou bránou DEMO-08.
+
+DEMO-02 zostáva BLOCKED / NOT_FULLY_VERIFIED. Offline konfigurácia a controlled výsledky sú
+v [STATUS](../STATUS.md#demo-rc-01). DEC-02 zostáva PENDING. Pravidlá a V26 merania nižšie opisujú
+historický D2 checkpoint. Pre spoločný Android runtime platí [V45 runbook](d2-staging-architecture.md).
+
+### Kontrolný zoznam pred interným staging demom
+
+| Brána | Schválenie a vstupy | Dôkaz a vypnutie |
+| --- | --- | --- |
+| Spoločný V45 runtime | Menovaní owner, Ops a DBA. Nová izolovaná DB a syntetický cohort. Oddelené `taxido_migration` a `taxido_app`, CA pre `sslmode=verify-full`, `validate → migrate → validate`, JAR a záloha pripnuté k revízii. Samostatný mobilný host, web/reset origin a GoPay return/callback host s presným DNS, SAN, CA chain, expiráciou a privátnym kľúčom mimo repozitára. | `nginx -t`, negatívne cesty, health iba na internej sieti, anonymná ochrana managementu, overenie certifikátu oboma APK, startup/shutdown a restore rehearsal. Na hoste overiť provider OFF a lokálny preflight zopakovať s autorizovaným read-only `--check-db`. |
+| DEMO-02-LIVE | V oboch buildoch rovnaký `taxido.debug.baseUrl`. Potvrdiť podpisy, Economy cohort, Bratislavské coverage cells, tarifu/verziu/účinnosť a presné pickup → VIA → dropoff. Schváliť Customer Maps/Places, Driver Navigation a server Routes/Matrix v schválenom neprodukčnom projekte. Obmedziť Android kľúče na balík a certifikát, server kľúče na API a egress IP. Zapísať časové okno, quota, rozpočet a stop hranice. | Syntetický Customer, verifikovaný Driver, schválené/aktívne vozidlo a nástup v oprávnenej polohe. Doložiť reálny výber adresy, road route, ETA/Matrix a vedomú navigáciu na schválených zariadeniach. Pri chybe uzavrieť nové požiadavky a nechať dokončiť bezpečné existujúce lifecycle. [Provider konfigurácia](d2-provider-configuration.md). |
+| DEMO-08-V | Oddelené Firebase projekty pre `eu.taxido.customer.debug` a `eu.taxido.mobile.debug`, presné project/package/podpisy, oddelená Android konfigurácia, serverový ADC a FID encryption key. Povoliť len schválený send interval a platformové testovacie účty. | Reálne doručenie obom APK v popredí, pozadí a po tape na fyzických zariadeniach. Overiť revokáciu, rotáciu FID, denial, blokovaný kanál, Doze/OEM a izoláciu. Pri ukončení zavrieť nové registrácie podľa potreby, vypnúť send a overiť dobeh. [FCM checklist](mobile-push-delivery.md#demo-08-v--predpoklady-a-dôkazy). |
+| DEMO-13-V | DEC-02 schváli Sandbox merchant v3, operátora a časy, autorizované účty, quote UUID a centy/EUR, počet CREATE/CAPTURE/VOID a súhrnný finančný strop. Zdokumentovať vynútiteľný pevný finančný rámec alebo auditovaný trvalý limit pred otvorením. Sprístupniť presný return/callback len na schválenom HTTPS hoste. | Doložiť aktuálne S2S AUTHORIZED, jednorazový Booking, COMPLETE → jeden CAPTURE a S2S PAID/CAPTURED. Predcapture cancel → overený VOID. Väzbu intentu na Booking, callback provenance a finančné stavy zaznamenať v sanitizovanej evidencii. Uzavrieť nový CREATE a admission, zachovať worker a chránené read/status/callback cesty pre dobeh. Overiť nulu nevyriešenej práce, neviazaných autorizácií a otvorených holdov. [GoPay runbook](../operations/gopay-sandbox.md#demo-13-i-native-admission). |
+| Monitoring a prevzatie | Menovaný dohľad nad health, DB/TLS, lease/queue, rate limits, provider budget a finančným backlogom. Schváliť dva fyzické telefóny, OS/OEM a bezpečný protokol so spolujazdcom alebo stojacim zariadením. | Uchovať UTC, testovaný checkout, hash a signer APK/JAR, verziu schémy, negatívne statusy a anonymizované počty. Zastaviť nový ingress, skontrolovať dobeh a vyhodnotiť obnovu alebo odvolanie kľúčov. Vizuálny a produktový GO evidovať samostatne v DEMO-12. |
+
+## Historický D2B / D2-LIVE checkpoint
+
 28. 10. 2026. **D2B / D2-LIVE: BLOCKED, nie GO.** V tomto behu nie je schválený staging projekt,
 billing, credentials, doména/host, SMTP ani live opt-in. Žiadny cloud zdroj, fakturované volanie alebo
 e-mail tretej osobe nebol vytvorený. Lokálne regresie sú výhradne D2A dôkazy.

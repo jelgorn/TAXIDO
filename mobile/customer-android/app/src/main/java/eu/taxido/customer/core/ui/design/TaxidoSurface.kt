@@ -13,6 +13,6 @@ fun TaxidoSurface(modifier: Modifier = Modifier, content: @Composable ColumnScop
     val c = LocalTaxidoColors.current
     Surface(modifier, color = c.surface, contentColor = c.foreground,
         shape = RoundedCornerShape(TaxidoDimensions.cardRadius)) {
-        Column(Modifier.padding(TaxidoSpacing.base), content = content)
+        Column(Modifier.padding(TaxidoSpacing.lg), content = content)
     }
 }

@@ -56,15 +56,15 @@ fun TaxidoButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
         else -> Color.Transparent
     }
     // An opaque gap separates the focus ring from filled controls in both themes.
-    Box(Modifier.background(c.surface, RoundedCornerShape(TaxidoDimensions.optionRadius + TaxidoDimensions.focusGap))
+    Box(modifier.background(Color.Transparent, RoundedCornerShape(TaxidoDimensions.optionRadius + TaxidoDimensions.focusGap))
         .then(if (focused) Modifier.border(TaxidoDimensions.focusWidth, c.focus,
             RoundedCornerShape(TaxidoDimensions.optionRadius + TaxidoDimensions.focusGap)) else Modifier)
-        .padding(TaxidoDimensions.focusGap)) {
+        .padding(TaxidoDimensions.focusGap), propagateMinConstraints = true) {
         Button(onClick = onClick, enabled = enabled && !loading, interactionSource = interactions,
-            modifier = modifier.defaultMinSize(minWidth = TaxidoDimensions.touchMin, minHeight = TaxidoDimensions.touchMin)
+            modifier = Modifier.defaultMinSize(minWidth = TaxidoDimensions.touchMin, minHeight = if (variant == TaxidoButtonVariant.TEXT) TaxidoDimensions.touchMin else 56.dp)
                 .semantics { if (loading) stateDescription = "Načítava sa" },
             shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
-            border = BorderStroke(2.dp, stroke),
+            border = BorderStroke(1.dp, stroke),
             contentPadding = PaddingValues(horizontal = TaxidoSpacing.base, vertical = TaxidoSpacing.md),
             colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = foreground,
                 disabledContainerColor = if (loading) background else c.disabled,

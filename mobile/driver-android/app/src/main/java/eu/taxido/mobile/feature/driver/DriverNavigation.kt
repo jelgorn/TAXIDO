@@ -16,6 +16,7 @@ enum class DriverDestination(val title: String, val section: DriverSection) {
     PROFILE("Môj profil", DriverSection.PROFILE),
     VEHICLE("Moje vozidlo", DriverSection.VEHICLE),
     EARNINGS("Zárobky", DriverSection.PROFILE),
+    HISTORY("História jázd", DriverSection.PROFILE),
     SETTINGS("Poloha a upozornenia", DriverSection.LOCATION),
     RECOVERY("Overiť pôvodný príkaz", DriverSection.PROFILE);
 

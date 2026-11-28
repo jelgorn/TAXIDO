@@ -1,7 +1,8 @@
 # I26-BE01 — API a overenie
 
-[Architektúra, audit a privacy](i26-live-tracking-architecture.md). Všetky nižšie uvedené hodnoty
-v príkladoch sú syntetické. Produkčný klient zatiaľ nie je implementovaný.
+[Architektúra, audit a privacy](i26-live-tracking-architecture.md). Táto referencia zachytáva
+pôvodný backend checkpoint s Flyway V27 a syntetickými príkladmi. Aktuálne zapojenie oboch
+debug/UAT Android klientov je evidované v [DEMO-03](../STATUS.md#demo-03).
 
 ## DRIVER write
 

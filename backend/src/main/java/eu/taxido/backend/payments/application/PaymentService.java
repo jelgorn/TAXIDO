@@ -10,16 +10,27 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly=true)
-public class PaymentService {
+public class PaymentService implements eu.taxido.backend.notifications.application.PushPaymentAccess {
     private final PaymentRepository repository;private final BookingPaymentAccess bookings;private final IdentityAccountAccess accounts;
     private final eu.taxido.backend.payments.repository.GoPayOperationRepository operations;private final eu.taxido.backend.payments.infrastructure.GoPayConfiguration config;
-    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config) {
+    private final NativeCheckoutAdmission admission;
+    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,NativeCheckoutAdmission admission) {
         this.repository=repository;this.bookings=bookings;this.accounts=accounts;this.operations=operations;this.config=config;
+        this.admission=admission;
     }
     // Provider provisioning and the durable lifecycle must be verified before this can change.
     public boolean cardEnabled() {return config.checkoutEnabled();}
-    public boolean cardAdvertised() {return cardEnabled() && config.scenarioAJournal()==null;}
+    public boolean sandboxCheckoutEnabled() {return cardEnabled() && "SANDBOX".equals(config.environment());}
+    /** Trusted read during creation of an accounting snapshot for the already bound booking. */
+    public UUID sandboxAuthorization(UUID booking) {
+        return repository.find(booking,false).filter(p->"GOPAY".equals(p.mode()) && "SANDBOX".equals(p.environment())
+                && "AUTHORIZED".equals(p.status())).orElseThrow(()->new IllegalStateException("Missing authorized Sandbox payment")).paymentId();
+    }
+    public boolean cardAdvertised() {return cardEnabled() && config.scenarioAJournal()==null && admission.available(accounts.requireAuthenticatedAccount());}
     public boolean dispatchAuthorized(UUID booking,String method) {return "CARD".equals(method) && repository.authorized(booking);}
+    @Override public boolean hasVerifiedStatus(UUID booking,String status) {
+        return repository.find(booking,false).filter(p->"GOPAY".equals(p.mode()) && status.equals(p.status())).isPresent();
+    }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void created(UUID booking,String key) {
         throw cardUnavailable();
@@ -39,6 +50,10 @@ public class PaymentService {
         if(p.authorized()==null || p.captured()!=null || p.voided()!=null)return;
         String kind=status.equals("COMPLETED")?"CAPTURE":java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(status)?"VOID":null;
         if(kind==null)return;
+        if(kind.equals("VOID") && ("PAID".equals(p.state()) || operations.capturePending(p.intent()))) {
+            operations.disposition(p.intent(),"REVIEW");
+            return;
+        }
         operations.disposition(p.intent(),kind.equals("CAPTURE")?"CAPTURE_REQUIRED":"VOID_REQUIRED");
         operations.enqueue(p.intent(),kind,p.cents(),null,GoPayLifecycle.hash(kind+":"+p.intent()),null);
     }
@@ -62,9 +77,19 @@ public class PaymentService {
         operations.disposition(id,"REFUND_REQUIRED");operations.enqueue(id,"REFUND",p.cents(),actor,hash,approval);
         var op=operations.request(actor,hash).orElseThrow();return new Refund(op.id(),booking,op.state(),op.cents(),"EUR");
     }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PaymentView own(UUID booking) {
         UUID owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);var b=bookings.read(booking,owner,false);
-        return repository.find(booking,false).orElseGet(()->new PaymentView(null,booking,b.method(),"NONE","UNRECORDED",b.amount(),b.currency(),b.createdAt(),null,null,null));
+        return repository.find(booking,false).map(payment->"GOPAY".equals(payment.mode())?payment.withReconciliation(reconciliation(booking)):payment)
+                .orElseGet(()->new PaymentView(null,booking,b.method(),"NONE","UNRECORDED",b.amount(),b.currency(),b.createdAt(),null,null,null));
     }
+    /** Trusted Dispatch read after historical driver attribution. No provider operation or payment identifiers. */
+    public HistoryReceipt historyReceipt(UUID booking) {
+        return repository.find(booking,false).map(payment->new HistoryReceipt(payment.status(),payment.mode(),payment.environment(),
+                        reconciliation(booking)))
+                .orElseGet(()->new HistoryReceipt("UNRECORDED","NONE",null,null));
+    }
+    private String reconciliation(UUID booking) {return repository.boundIntent(booking).map(operations::historyReconciliation).orElse(null);}
+    public record HistoryReceipt(String status,String mode,String environment,String reconciliation) { }
     static PaymentException cardUnavailable() {return new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_CHECKOUT_DISABLED","Card checkout awaits confirmed GoPay v3 capabilities and verified durable payment lifecycle.");}
 }

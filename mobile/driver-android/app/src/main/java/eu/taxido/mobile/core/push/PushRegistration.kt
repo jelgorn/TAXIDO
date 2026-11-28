@@ -45,11 +45,12 @@ class PushRegistration(private val auth: AuthRepository, private val store: Push
         if (auth.state.value.epoch != session.epoch || auth.state.value.identity != identity || auth.state.value.status != SessionStatus.AUTHENTICATED) throw AuthException(Failure.STALE)
         store.save(PushBinding(old.installationId, identity.accountId, context, token, old.installationSecret))
     }
-    fun accepts(signal: PushSignal): Boolean {
+    fun accepts(signal: PushSignal): Boolean = acceptsContext(signal.contextId)
+    fun acceptsContext(contextId: UUID): Boolean {
         val session = auth.state.value
         val binding = store.load()
         return session.status == SessionStatus.AUTHENTICATED && session.identity?.roles?.contains(Role.DRIVER) == true &&
-            session.identity.accountId == binding.accountId && signal.contextId == binding.contextId
+            session.identity.accountId == binding.accountId && contextId == binding.contextId
     }
     fun clearContext() {
         val old = store.load()
@@ -57,5 +58,6 @@ class PushRegistration(private val auth: AuthRepository, private val store: Push
     }
     fun installation(): UUID = store.load().installationId
     fun hasRegistration(): Boolean = store.load().accountId != null
-    fun matchesStoredContext(signal: PushSignal): Boolean = store.load().let { it.accountId != null && it.contextId == signal.contextId }
+    fun savedFid(): String? = store.load().token
+    fun matchesStoredContext(contextId: UUID): Boolean = store.load().let { it.accountId != null && it.contextId == contextId }
 }

@@ -154,6 +154,7 @@ class DriverHttpTest {
                 when (operation) {
                     DriverOperation.PRESENCE -> repo.presence(f.intent(operation)); DriverOperation.ACCEPT -> repo.accept(f.intent()); DriverOperation.DECLINE -> repo.decline(f.intent(operation))
                     DriverOperation.ARRIVE, DriverOperation.START -> repo.rideCommand(f.intent(operation)); DriverOperation.COMPLETE -> repo.complete(f.intent(operation))
+                    DriverOperation.ABORT -> repo.abort(f.intent(operation))
                 }
                 fail()
             } catch (e: AuthException) { assertEquals(Failure.UNAVAILABLE, e.failure); assertFalse(e.toString().contains("sensitive")) }

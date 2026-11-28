@@ -1,13 +1,21 @@
 package eu.taxido.backend.earnings.repository;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingPaymentAccess;
 import eu.taxido.backend.earnings.application.DemoCommissionPolicy;
 import eu.taxido.backend.earnings.application.EarningView;
 import eu.taxido.backend.earnings.application.EarningsSummary;
+import eu.taxido.backend.earnings.application.SandboxCommissionPolicy;
+import eu.taxido.backend.earnings.application.SandboxEarningView;
+import eu.taxido.backend.earnings.application.SandboxEarningsSummary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -55,4 +63,67 @@ public class EarningsRepository {
                 ORDER BY e.completed_at DESC,e.id DESC LIMIT ? OFFSET ?
                 """,(rs,row)->new EarningView(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getTimestamp("completed_at").toInstant(),rs.getString("payment_method"),rs.getString("currency"),rs.getBigDecimal("gross_amount"),rs.getBigDecimal("platform_commission"),rs.getBigDecimal("driver_earning"),rs.getString("status")),driver,limit,offset);
     }
+
+    public void admitSandbox(BookingPaymentAccess.Snapshot booking,UUID payment,SandboxCommissionPolicy policy) {
+        jdbc.update("""
+                INSERT INTO taxido.sandbox_earning_terms(booking_id,payment_id,booked_at,activated_at,activation_reference,
+                    policy_version,commission_rate,commission_basis,rounding,gross_amount,currency,payment_method,environment)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'SANDBOX')
+                """,booking.id(),payment,Timestamp.from(booking.createdAt()),Timestamp.from(policy.activatedAt()),
+                policy.reference(),SandboxCommissionPolicy.VERSION,SandboxCommissionPolicy.RATE, SandboxCommissionPolicy.BASIS,
+                SandboxCommissionPolicy.ROUNDING.name(),booking.amount(),booking.currency(),booking.method());
+    }
+    public Optional<SandboxTerms> sandboxTerms(UUID booking) {
+        return jdbc.query("SELECT gross_amount,commission_rate,rounding FROM taxido.sandbox_earning_terms WHERE booking_id=?",
+                (r,n)->new SandboxTerms(r.getBigDecimal(1),r.getBigDecimal(2),RoundingMode.valueOf(r.getString(3))),booking)
+                .stream().findFirst();
+    }
+    public void accrueSandbox(UUID booking,UUID driver,UUID reservation,Instant completedAt,SandboxTerms terms) {
+        BigDecimal commission=SandboxCommissionPolicy.commission(terms.gross(),terms.rate(),terms.rounding());
+        jdbc.update("""
+                INSERT INTO taxido.sandbox_driver_earning(booking_id,driver_id,reservation_id,completed_at,platform_commission,driver_earning)
+                VALUES (?,?,?,?,?,?) ON CONFLICT(booking_id) DO NOTHING
+                """,booking,driver,reservation,Timestamp.from(completedAt),commission,terms.gross().subtract(commission));
+    }
+    public List<SandboxEarningView> sandboxHistory(UUID driver,int offset,int limit) {
+        return jdbc.query("""
+                SELECT * FROM taxido.sandbox_earning_read WHERE driver_id=?
+                ORDER BY completed_at DESC,booking_id DESC LIMIT ? OFFSET ?
+                """,this::sandboxEarning,driver,limit,offset);
+    }
+    public Optional<SandboxEarningView> sandboxDetail(UUID driver,UUID booking) {
+        return jdbc.query("SELECT * FROM taxido.sandbox_earning_read WHERE driver_id=? AND booking_id=?",
+                this::sandboxEarning,driver,booking).stream().findFirst();
+    }
+    private SandboxEarningView sandboxEarning(ResultSet r,int row) throws SQLException {
+        String status=r.getString("status");
+        var earning=r.getBigDecimal("driver_earning");
+        var adjustment=("REFUNDED".equals(status) || "VOIDED".equals(status))?earning.negate():BigDecimal.ZERO.setScale(2);
+        return new SandboxEarningView(r.getObject("booking_id",UUID.class),r.getTimestamp("completed_at").toInstant(),
+                r.getBigDecimal("gross_amount"),r.getBigDecimal("platform_commission"),earning,adjustment,earning.add(adjustment),
+                r.getString("currency"),r.getString("payment_method"),r.getString("environment"),r.getInt("policy_version"),
+                r.getBigDecimal("commission_rate"),r.getString("commission_basis"),r.getString("rounding"),r.getString("payment_status"),status);
+    }
+    public SandboxEarningsSummary.Totals sandboxTotals(UUID driver,Instant from,Instant until) {
+        String sql="""
+                SELECT count(*) AS rides,
+                    coalesce(sum(gross_amount) FILTER(WHERE status NOT IN ('REFUNDED','VOIDED')),0)::numeric(30,2) AS gross,
+                    coalesce(sum(platform_commission) FILTER(WHERE status NOT IN ('REFUNDED','VOIDED')),0)::numeric(30,2) AS commission,
+                    coalesce(sum(driver_earning) FILTER(WHERE status NOT IN ('REFUNDED','VOIDED')),0)::numeric(30,2) AS earned,
+                    coalesce(sum(driver_earning) FILTER(WHERE status IN ('PENDING','UNKNOWN','REVIEW')),0)::numeric(30,2) AS pending,
+                    coalesce(sum(driver_earning) FILTER(WHERE status='CONFIRMED'),0)::numeric(30,2) AS confirmed,
+                    count(*) FILTER(WHERE status IN ('UNKNOWN','REVIEW')) AS reconciliation,
+                    count(*) FILTER(WHERE status='REFUNDED') AS refunded
+                FROM taxido.sandbox_earning_read WHERE driver_id=?
+                """;
+        Object[] parameters={driver};
+        if(from!=null) {
+            sql+=" AND completed_at>=? AND completed_at<?";
+            parameters=new Object[]{driver,Timestamp.from(from),Timestamp.from(until)};
+        }
+        return jdbc.queryForObject(sql,(r,n)->new SandboxEarningsSummary.Totals(r.getLong("rides"),r.getBigDecimal("gross"),
+                r.getBigDecimal("commission"),r.getBigDecimal("earned"),r.getBigDecimal("pending"),r.getBigDecimal("confirmed"),
+                r.getLong("reconciliation"),r.getLong("refunded")),parameters);
+    }
+    public record SandboxTerms(BigDecimal gross,BigDecimal rate,RoundingMode rounding) { }
 }

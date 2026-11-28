@@ -60,7 +60,9 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
                     DriverOperation.ARRIVE -> "Overujeme príchod k pôvodnej jazde. Navigačný príchod nie je potvrdením servera."
                     DriverOperation.START -> "Overujeme začatie pôvodnej jazdy. Výsledok neurčuje lokálne tlačidlo."
                     DriverOperation.COMPLETE -> "Výsledok dokončenia nie je potvrdený. Chýbajúca aktívna jazda ani nová jazda B nepotvrdzuje dokončenie pôvodnej A."
+                    DriverOperation.ABORT -> "Výsledok zrušenia sa overuje z potvrdenia pôvodnej jazdy."
                 })
+                intent.abortReason?.let { DriverText(it.label) }
                 RecoveryReference(intent)
             }
         }
@@ -75,6 +77,13 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
         }
         // Receipts remain separate from uncertainty. A previous receipt never resolves a pending intent.
         if (state.pending == null && presentation == RecoveryPresentation.CONFIRMED_RESULT) {
+            state.aborted?.let {
+                DriverPanel(Modifier.fillMaxWidth()) {
+                    DriverText("Zrušenie potvrdené", size = 18, bold = true)
+                    DriverText("Server ukončil jazdu ${it.bookingId}.")
+                    DriverText(rideTime(it.abortedAt))
+                }
+            }
             state.completion?.let {
                 DriverPanel(Modifier.fillMaxWidth()) {
                     DriverText("Jazda dokončená", size = 18, bold = true)

@@ -20,19 +20,32 @@ import eu.taxido.customer.core.ui.design.*
 /** A route-only sheet owner, mounted instead of Home's scaffold, never inside it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean,
+internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvailable: Boolean = true,
     mapContent: @Composable (Modifier) -> Unit, back: () -> Unit, home: () -> Unit,
     primary: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalTaxidoColors.current
+    if (!mapAvailable) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val short = maxHeight < 500.dp || LocalDensity.current.fontScale > 1.3f || imeVisible
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
+                TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
+                if (!state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
+                Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
+                    .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
+                    Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
+                    Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
+                    content()
+                }
+                Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() }
+            }
+        }
+        return
+    }
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(state.searching, imeVisible) { if (state.searching || imeVisible) expanded = true }
     Column(Modifier.fillMaxSize()) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            TaxidoButton("Späť", back, variant = TaxidoButtonVariant.TEXT)
-            Text("TAXIDO", style = MaterialTheme.typography.titleMedium)
-            TaxidoButton("Späť na úvod", home, variant = TaxidoButtonVariant.TEXT)
-        }
+        TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
         var viewportTop by remember { mutableIntStateOf(-1) }
         var sheetTop by remember { mutableIntStateOf(-1) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewportTop = it.boundsInRoot().top.roundToInt() }) {

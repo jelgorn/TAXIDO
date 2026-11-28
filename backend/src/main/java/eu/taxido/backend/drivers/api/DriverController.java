@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import eu.taxido.backend.drivers.application.AssignedVehicleView;
 import eu.taxido.backend.drivers.application.DriverService;
+import eu.taxido.backend.drivers.application.DriverCustomerProfile;
 import eu.taxido.backend.drivers.application.DriverView;
 import eu.taxido.backend.vehicles.application.VehicleView;
 import jakarta.validation.Valid;
@@ -27,10 +28,22 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 @RequestMapping("/api/v1/drivers/me")
 class DriverController {
     private final DriverService drivers;
-    DriverController(DriverService drivers) { this.drivers=drivers; }
+    private final DriverCustomerProfile profiles;
+    private final DriverCustomerProfile.RatingReader ratings;
+    DriverController(DriverService drivers,DriverCustomerProfile profiles,DriverCustomerProfile.RatingReader ratings) {
+        this.drivers=drivers;this.profiles=profiles;this.ratings=ratings;
+    }
     @GetMapping
     ResponseEntity<DriverView> me(@AuthenticationPrincipal(expression="accountId()") UUID accountId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(drivers.me(accountId));
+    }
+    @GetMapping("/profile")
+    ResponseEntity<DriverView> ownProfile(@AuthenticationPrincipal(expression="accountId()") UUID accountId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(profiles.own(accountId,ratings));
+    }
+    @GetMapping(value="/profile-image",produces="image/png")
+    ResponseEntity<byte[]> profileImage(@AuthenticationPrincipal(expression="accountId()") UUID accountId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Content-Type-Options","nosniff").body(profiles.ownImage(accountId));
     }
     @PatchMapping(value="/presence",consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<DriverView> presence(@Valid @RequestBody PresenceRequest request) {

@@ -5,7 +5,8 @@ import java.util.Optional;
 
 /** Internal port. Booking ownership must be checked before invoking it. */
 public interface BookingRideData {
-    Optional<Snapshot> snapshot(UUID booking,boolean completed);
+    Optional<Snapshot> snapshot(UUID booking,Phase phase);
+    enum Phase { ACTIVE, COMPLETED, ABORTED }
     Optional<byte[]> image(UUID image);
     record Snapshot(UUID reservationId,UUID driverId,String displayName,UUID imageId,Vehicle vehicle) {
         @Override public String toString(){return "Snapshot[redacted]";}

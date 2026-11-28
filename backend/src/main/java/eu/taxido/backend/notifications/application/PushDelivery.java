@@ -19,15 +19,17 @@ public class PushDelivery {
     private final PushSettings settings;
     private final PushProvider provider;
     private final PushOfferAccess offers;
+    private final PushBookingAccess bookings;
+    private final PushPaymentAccess payments;
     private final IdentityAccountAccess accounts;
     private final RoutingCipher cipher;
     private final Clock clock;
     private final MeterRegistry metrics;
     private final TransactionTemplate tx;
     private final UUID owner=UUID.randomUUID();
-    public PushDelivery(PushRepository repository,PushSettings settings,PushProvider provider,PushOfferAccess offers,IdentityAccountAccess accounts,
+    public PushDelivery(PushRepository repository,PushSettings settings,PushProvider provider,PushOfferAccess offers,PushBookingAccess bookings,PushPaymentAccess payments,IdentityAccountAccess accounts,
             RoutingCipher cipher,Clock clock,MeterRegistry metrics,PlatformTransactionManager transactions) {
-        this.repository=repository;this.settings=settings;this.provider=provider;this.offers=offers;this.accounts=accounts;
+        this.repository=repository;this.settings=settings;this.provider=provider;this.offers=offers;this.bookings=bookings;this.payments=payments;this.accounts=accounts;
         this.cipher=cipher;this.clock=clock;this.metrics=metrics;tx=new TransactionTemplate(transactions);
         tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         tx.setTimeout(3);
@@ -45,23 +47,20 @@ public class PushDelivery {
         if(!clock.instant().isBefore(c.expiresAt())) {finish(c,"EXPIRED","EXPIRED");return true;}
         if(c.attempts()>=settings.maxAttempts()) {finish(c,"EXHAUSTED","EXHAUSTED");return true;}
         var device=repository.device(c.registration()).orElse(null);
-        if(device==null || device.revoked() || !device.notificationsEnabled() || device.generation()!=c.registrationGeneration() || !device.driver().equals(c.driver())
-                || !settings.applicationId().equals(device.applicationId()) || !settings.environment().equals(device.environment())
-                || device.lastSeen().isBefore(clock.instant().minus(Duration.ofDays(30))) || !accounts.activeMobileDriver(device.account(),device.family())
-                || !offers.actionable(c.offer(),c.driver(),device.account())) {finish(c,"STALE","STALE");return true;}
+        if(!eligible(c,device)) {finish(c,"STALE","STALE");return true;}
         if(!Boolean.TRUE.equals(tx.execute(status->repository.reserve(c,settings.sendInterval())))) {
             tx.executeWithoutResult(status->repository.finish(c,"PENDING","THROTTLED",Duration.ofSeconds(1)));return false;
         }
         // Both transactions above have committed. Never hold DB locks across provider I/O.
         if(!repository.owned(c)) return true;
-        var latest=repository.device(device.id()).orElseThrow();
-        if(latest.revoked() || !latest.notificationsEnabled() || latest.generation()!=c.registrationGeneration() || !accounts.activeMobileDriver(latest.account(),latest.family())
-                || !offers.actionable(c.offer(),c.driver(),latest.account())) {finish(c,"STALE","STALE");return true;}
+        var latest=repository.device(device.id()).orElse(null);
+        if(!eligible(c,latest)) {finish(c,"STALE","STALE");return true;}
         long seconds=Duration.between(clock.instant(),c.expiresAt()).toSeconds();
         if(seconds<1) {finish(c,"EXPIRED","EXPIRED");return true;}
         if(!repository.owned(c)) return true;
-        var data=Map.of("eventType","OFFER_AVAILABLE","version","1","eventId",c.event().toString(),"offerId",c.offer().toString(),
-                "expiresAt",c.expiresAt().toString(),"contextId",latest.context().toString(),"applicationId",settings.applicationId(),"environment",settings.environment());
+        var data=Map.of("eventType",c.type().name(),"version","1","eventId",c.event().toString(),
+                c.offer()!=null?"offerId":"bookingId",(c.offer()!=null?c.offer():c.booking()).toString(),
+                "expiresAt",c.expiresAt().toString(),"contextId",latest.context().toString(),"applicationId",latest.applicationId(),"environment",latest.environment());
         count("send_attempts");
         PushProvider.Result result;
         try {result=provider.send(cipher.decrypt(latest.ciphertext(),latest.id()+":"+latest.generation()),data,Duration.ofSeconds(seconds));}
@@ -90,6 +89,30 @@ public class PushDelivery {
             metrics.summary("taxido.notifications.retry_delay_seconds").record(delay.toMillis()/1000.0);
         }
         return true;
+    }
+    private boolean eligible(Claim claim,PushRepository.Device device) {
+        boolean customer=claim.type().customer();
+        if(device==null || device.revoked() || !device.notificationsEnabled() || device.generation()!=claim.registrationGeneration()
+                || !java.util.Objects.equals(claim.driver(),device.driver()) || !settings.applicationId(customer).equals(device.applicationId())
+                || !settings.environment().equals(device.environment()) || device.lastSeen().isBefore(clock.instant().minus(Duration.ofDays(30)))) return false;
+        if(customer) {
+            if(settings.customerProjectId().isEmpty() || !device.account().equals(claim.account())
+                    || !accounts.activeMobileCustomer(device.account(),device.family())) return false;
+            return switch(claim.type()) {
+                case CAPTURED -> bookings.hasStatus(claim.booking(),claim.account(),"COMPLETED") && payments.hasVerifiedStatus(claim.booking(),"CAPTURED");
+                case VOIDED -> payments.hasVerifiedStatus(claim.booking(),"VOIDED");
+                default -> bookings.hasStatus(claim.booking(),claim.account(),claim.type().name());
+            };
+        }
+        if(!accounts.activeMobileDriver(device.account(),device.family())) return false;
+        if(claim.type()!=PushEventType.OFFER_AVAILABLE && !settings.driverUpdatesEnabled()) return false;
+        return switch(claim.type()) {
+            case OFFER_AVAILABLE -> offers.actionable(claim.offer(),claim.driver(),device.account());
+            case OFFER_UNAVAILABLE -> offers.unavailable(claim.offer(),claim.driver(),device.account());
+            case DRIVER_RIDE_COMPLETED -> offers.released(claim.booking(),claim.driver(),device.account(),"COMPLETED");
+            case DRIVER_RIDE_ABORTED -> offers.released(claim.booking(),claim.driver(),device.account(),"ABORTED");
+            default -> false;
+        };
     }
     private void finish(Claim c,String status,String reason) {tx.executeWithoutResult(transaction->repository.finish(c,status,reason,Duration.ZERO));count(status.toLowerCase(java.util.Locale.ROOT));}
     private void count(String name,String... tags) {metrics.counter("taxido.notifications."+name,tags).increment();}

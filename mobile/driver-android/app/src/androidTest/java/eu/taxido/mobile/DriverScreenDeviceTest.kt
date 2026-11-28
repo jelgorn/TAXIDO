@@ -32,6 +32,7 @@ class DriverScreenDeviceTest {
         completedAt = "9:41", vehicleLocked = false)
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
+        if (InstrumentationRegistry.getArguments().getString("polishCapture") == "true" && name !in setOf("offline","online","offer","pickup","arrived","active","completed","profile","vehicle","history","login","drawer")) return
         compose.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.noBackupFilesDir,"driver-ui-$name.png").outputStream().use {
@@ -96,9 +97,10 @@ class DriverScreenDeviceTest {
             compose.runOnIdle { width=w;font=f;ui=fixture(DriverPage.OFFER) }
             compose.onNodeWithText("Prijať jazdu").assertIsDisplayed().assertIsEnabled()
             compose.runOnIdle { ui=fixture(DriverPage.PROFILE) }
-            compose.onNodeWithText("Vodičský preukaz").performScrollTo().performClick()
-            compose.onNodeWithText("Vybrať doklad").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-            compose.onNodeWithText("Uložiť údaje").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            compose.onNodeWithText("Osobné údaje a doklady spravuje správca.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Vybrať doklad").assertDoesNotExist()
+            compose.onNodeWithText("Uložiť údaje").assertDoesNotExist()
+            compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         }
     }
     @Test fun actionsDoNotChangeServerPhaseAndCriticalScreensHaveNoMenu() {
@@ -116,5 +118,30 @@ class DriverScreenDeviceTest {
         compose.runOnIdle { ui=fixture(DriverPage.ACTIVE).copy(confirmation="Dokončiť jazdu?") }
         compose.onNodeWithText("Potvrdiť dokončenie").performClick();assertEquals(1,confirms)
         compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
+    }
+    @Test fun abortRequiresAReasonAndExplicitConfirmationAtTwoHundredPercent() {
+        var ui by mutableStateOf(fixture(DriverPage.ARRIVED).copy(canAbort = true))
+        val id = java.util.UUID.randomUUID()
+        var confirmed: eu.taxido.mobile.feature.ride.AbortReason? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                    DriverScreen(ui, DriverActions(
+                        abort = { ui = ui.copy(abortBookingId = id) },
+                        cancel = { ui = ui.copy(abortBookingId = null) },
+                        confirmAbort = { confirmed = it; ui = ui.copy(abortBookingId = null, busy = "Overujeme stav jazdy…", canAbort = false) }))
+                }
+            }
+        }
+        compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Potvrdiť zrušenie").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Porucha vozidla").performScrollTo().assertHeightIsAtLeast(48.dp).performClick().assertIsSelected()
+        compose.runOnIdle { assertNull(confirmed) }
+        compose.onNodeWithText("Potvrdiť zrušenie").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(eu.taxido.mobile.feature.ride.AbortReason.VEHICLE_BREAKDOWN, confirmed) }
+        compose.onNodeWithText("Zrušenie potvrdené").assertDoesNotExist()
+        compose.runOnIdle { ui = fixture(DriverPage.ABORTED) }
+        compose.onNodeWithText("Zrušenie potvrdené").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
     }
 }

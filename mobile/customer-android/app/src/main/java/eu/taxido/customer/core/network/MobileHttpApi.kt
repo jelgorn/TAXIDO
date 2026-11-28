@@ -41,7 +41,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build()
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
-        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(200)))
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password).dropLast(1) + ",\"resumeVerification\":true}", null, epoch, setOf(200)))
+    override suspend fun correctEmail(email: String, password: String, newEmail: String, epoch: Long) {
+        accepted(send("POST", "/api/v1/auth/verification/change-email", AuthJson.body("email" to email, "password" to password, "newEmail" to newEmail), null, epoch, setOf(202)))
+    }
     override suspend fun refresh(token: String, epoch: Long) = AuthJson.tokens(
         send("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, setOf(200)))
     override suspend fun me(access: String, epoch: Long) = AuthJson.identity(send("GET", "/api/v1/auth/me", null, access, epoch, setOf(200)))
@@ -52,7 +55,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
     override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
         val quote = path == "/api/v1/quotes" && method == "POST" ||
             path.matches(Regex("/api/v1/quotes/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) && method == "GET"
-        require(quote || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
+        val device = path.matches(Regex("/api/v1/customers/me/devices/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) &&
+            (method == "PUT" && body != null || method == "DELETE" && body == null)
+        require(quote || device || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
         return send(method, path, body, access, epoch, if (quote && method == "POST") setOf(201) else if (method == "POST") setOf(200, 201) else setOf(200))
     }
     override suspend fun register(email: String, password: String, epoch: Long) {
@@ -87,6 +92,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
     override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String {
         val path = when (request) {
             is BookingRequest.Cancel -> "/api/v1/bookings/${request.id}/cancel"
+            is BookingRequest.Rate -> "/api/v1/bookings/${request.id}/rating"
             is BookingRequest.Assignment -> "/api/v1/bookings/${request.id}/assignment"
             is BookingRequest.Detail -> "/api/v1/bookings/${request.id}"
             is BookingRequest.DriverLocation -> "/api/v1/bookings/${request.id}/driver-location"
@@ -94,9 +100,25 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         }
         val create = request as? BookingRequest.Create
         val list = request as? BookingRequest.List
-        return send(request.method, path, create?.let { AuthJson.body("quoteId" to it.quoteId.toString(), "paymentMethod" to "CASH") },
+        val body = when (request) {
+            is BookingRequest.Create -> AuthJson.body("quoteId" to request.quoteId.toString(), "paymentMethod" to "CASH")
+            is BookingRequest.Rate -> """{"stars":${request.stars}}"""
+            else -> null
+        }
+        return send(request.method, path, body,
             access, epoch, if (create != null) setOf(201) else if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), create?.key, list)
     }
+
+    override suspend fun bookingDriverImage(id: java.util.UUID, access: String, epoch: Long): ByteArray =
+        exchange("GET", "/api/v1/bookings/$id/driver-image", null, access, epoch, accept = "image/png") { response ->
+            if (!response.isSuccessful) read(response, setOf(200))
+            val type = response.body.contentType()
+            val source = response.body.source()
+            val max = 2L * 1024 * 1024
+            if (response.code != 200 || type?.type != "image" || type.subtype != "png" ||
+                response.body.contentLength() > max || source.request(max + 1)) throw AuthException(Failure.PROTOCOL)
+            source.readByteArray().also { if (it.isEmpty()) throw AuthException(Failure.PROTOCOL) }
+        }
 
     override suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String {
         val path = when (request) {
@@ -115,12 +137,20 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
     }
 
     private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
-        bookingKey: String? = null, list: BookingRequest.List? = null): String {
+        bookingKey: String? = null, list: BookingRequest.List? = null): String =
+        exchange(method, path, body, access, epoch, bookingKey, list) {
+            val limit = if (path == "/api/v1/quotes" || path.startsWith("/api/v1/quotes/")) 256L * 1024 else 64L * 1024
+            read(it, expected, limit)
+        }
+
+    private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
+        bookingKey: String? = null, list: BookingRequest.List? = null, accept: String = "application/json",
+        decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
         }.build()
         val request = Request.Builder().url(url)
-            .tag(Long::class.javaObjectType, epoch).header("Accept", "application/json")
+            .tag(Long::class.javaObjectType, epoch).header("Accept", accept)
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
         if (bookingKey != null) request.header("Idempotency-Key", bookingKey)
@@ -145,7 +175,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
                 }
                 override fun onResponse(call: Call, response: Response) {
                     try {
-                        val result = response.use { read(it, expected) }
+                        val result = response.use(decode)
                         continuation.resume(result)
                     } catch (error: Exception) {
                         continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))
@@ -161,7 +191,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         }
     }
 
-    private fun read(response: Response, expected: Set<Int>): String {
+    private fun read(response: Response, expected: Set<Int>, limit: Long = 64L * 1024): String {
         if (!response.isSuccessful) {
             // Only allowlisted machine codes cross this boundary; never server text.
             val code = if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } == true) try {
@@ -169,6 +199,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
                 if (response.body.contentLength() > 65536 || source.request(65537)) null
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
                     ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
+                        "EMAIL_VERIFICATION_REQUIRED", "INVALID_VERIFICATION", "INVALID_RESET", "INVALID_EMAIL_CORRECTION",
                         "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTING_OUTSIDE_COVERAGE",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
@@ -184,7 +215,6 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         } // Never expose untrusted server text or include auth response bodies in exceptions.
         if (response.code !in expected) throw AuthException(Failure.PROTOCOL)
         val source = response.body.source()
-        val limit = 64L * 1024
         if (response.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
         val bytes = source.readByteArray()
         if (response.code == 204) {

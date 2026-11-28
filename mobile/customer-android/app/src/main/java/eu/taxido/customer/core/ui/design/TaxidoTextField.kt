@@ -1,15 +1,17 @@
 package eu.taxido.customer.core.ui.design
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -25,25 +27,30 @@ fun TaxidoTextField(value: String, onChange: (String) -> Unit, label: String, mo
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    supportingText: String? = null, error: String? = null) {
+    supportingText: String? = null, error: String? = null, trailingIcon: (@Composable () -> Unit)? = null) {
     val c = LocalTaxidoColors.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    Box(modifier.then(if (focused) Modifier.border(TaxidoDimensions.focusWidth, c.focus,
-        RoundedCornerShape(TaxidoDimensions.inputRadius + TaxidoDimensions.focusGap)) else Modifier).padding(TaxidoDimensions.focusGap)) {
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    // Relocate the label and supporting/error text together, including after IME resize.
+    LaunchedEffect(focused, imeBottom, error, supportingText) {
+        if (focused) bringIntoView.bringIntoView()
+    }
+    Box(modifier.bringIntoViewRequester(bringIntoView).padding(TaxidoDimensions.focusGap)) {
         OutlinedTextField(value, onChange, Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin)
             .semantics { error?.let { error(it) } }
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
             label = { Text(label) }, interactionSource = interactions, shape = RoundedCornerShape(TaxidoDimensions.inputRadius),
             enabled = enabled, readOnly = readOnly, singleLine = singleLine,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation, isError = error != null,
+            trailingIcon = trailingIcon, visualTransformation = visualTransformation, isError = error != null,
             supportingText = (error ?: supportingText)?.let { help -> { Text(help) } },
-            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = c.surface, unfocusedContainerColor = c.surface,
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = c.background, unfocusedContainerColor = c.background,
                 disabledContainerColor = c.disabled, disabledTextColor = c.onDisabled, disabledLabelColor = c.onDisabled,
-                disabledBorderColor = c.border, errorContainerColor = c.surface, errorBorderColor = c.danger,
+                disabledBorderColor = c.border.copy(alpha = .5f), errorContainerColor = c.surface, errorBorderColor = c.danger,
                 errorTextColor = c.foreground, errorLabelColor = c.danger, errorSupportingTextColor = c.danger,
-                focusedBorderColor = c.focus, unfocusedBorderColor = c.border,
+                focusedBorderColor = c.primary, unfocusedBorderColor = c.border,
                 focusedTextColor = c.foreground, unfocusedTextColor = c.foreground,
                 focusedLabelColor = c.primary, unfocusedLabelColor = c.mutedForeground))
     }

@@ -73,7 +73,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(30);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(34);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -126,6 +126,7 @@ class BookingFulfillmentIntegrationTest {
 
 
     private static final String COMMAND="/api/v1/admin/dispatch/offers",QUEUE="/api/v1/admin/dispatch/queue",CONTACT="/api/v1/drivers/me/active-booking/customer-contact";
+    private static final String HISTORY="/api/v1/drivers/me/bookings/history";
     private String assignment(){return API+"/"+bookingId+"/assignment";}
     private String createOffer()throws Exception {
         return eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(bookingId),driverId).offerId().toString();
@@ -262,6 +263,14 @@ class BookingFulfillmentIntegrationTest {
         try(var client=HttpClient.newHttpClient()) {
             var put=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+upload)).header("Authorization","Bearer "+admin.token()).header("Content-Type","image/png").PUT(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray())).build();
             assertThat(client.send(put,HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+            String ownImage="/api/v1/drivers/me/profile-image";
+            var own=ok("/api/v1/drivers/me/profile",driver);
+            assertThat(own.get("profileImageReference").asString()).isEqualTo(ownImage);
+            assertThat(own.get("ratingCount").asLong()).isZero();
+            assertThat(getPath(ownImage,driver).statusCode()).isEqualTo(200);
+            assertThat(getPath(ownImage,customer).statusCode()).isEqualTo(403);
+            assertThat(getPath("/api/v1/drivers/me/profile",customer).statusCode()).isEqualTo(403);
+            assertThat(getPath(ownImage,null).statusCode()).isEqualTo(401);
             accepted();String path=API+"/"+bookingId+"/driver-image";
             var get=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).header("Authorization","Bearer "+customer.token()).GET().build();
             var original=client.send(get,HttpResponse.BodyHandlers.ofByteArray());assertThat(original.statusCode()).isEqualTo(200);assertThat(original.headers().firstValue("content-type")).contains("image/png");assertThat(original.headers().firstValue("cache-control")).contains("no-store");
@@ -269,7 +278,18 @@ class BookingFulfillmentIntegrationTest {
             var replacement=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+upload)).header("Authorization","Bearer "+admin.token()).header("Content-Type","image/png").PUT(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray())).build();
             assertThat(client.send(replacement,HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
             assertThat(client.send(get,HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(original.body());
+            var currentImage=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+ownImage))
+                    .header("Authorization","Bearer "+driver.token()).GET().build();
+            assertThat(client.send(currentImage,HttpResponse.BodyHandlers.ofByteArray()).body()).isNotEqualTo(original.body());
             assertThat(getPath(path,other).statusCode()).isEqualTo(404);assertThat(getPath(path,null).statusCode()).isEqualTo(401);
+            assertThat(getPath(path,admin).statusCode()).isEqualTo(403);
+            assertThat(abort().statusCode()).isEqualTo(200);
+            assertThat(ok(API+"/"+bookingId,customer).get("vehicle").get("vehicleId").asString()).isEqualTo(vehicleId.toString());
+            assertThat(client.send(get,HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(original.body());
+            error(post(API+"/"+bookingId+"/rating",Map.of("stars",4),customer,null),409,"RATING_NOT_ALLOWED");
+            migration.update("UPDATE taxido.identity_session SET revoked_at=created_at WHERE account_id=?",customer.id());
+            assertThat(getPath(path,customer).statusCode()).isEqualTo(401);
+            assertThat(post(API+"/"+bookingId+"/rating",Map.of("stars",4),customer,null).statusCode()).isEqualTo(401);
         }
     }
     @Test void legacyAssignmentWithoutSnapshotDoesNotInventProfileOrAllowRating()throws Exception {
@@ -317,6 +337,48 @@ class BookingFulfillmentIntegrationTest {
         String before=snapshot();var result=ok(assignment(),customer);assertThat(result.get("vehicle").get("vehicleId").asString()).isEqualTo(reservedVehicle.toString());assertThat(result.get("vehicle").get("registrationNumber").asString()).isEqualTo("BA123AB");
         assertContact(ok(CONTACT,driver),bookingId,"Test Customer","+421900123456");assertThat(snapshot()).isEqualTo(before);assertThat(count("dispatch_capacity_reservation")).isEqualTo(1);
         var detail=ok(API+"/"+bookingId,customer);assertThat(detail.get("vehicle").get("vehicleId").asString()).isEqualTo(reservedVehicle.toString());assertThat(detail.get("driver").get("driverId").asString()).isEqualTo(driverId.toString());
+        start();assertThat(complete().statusCode()).isEqualTo(200);
+        var history=ok(HISTORY+"/"+bookingId,driver);
+        assertThat(history.get("vehicle").get("vehicleId").asString()).isEqualTo(reservedVehicle.toString());
+        assertThat(history.get("vehicle").get("registrationNumber").asString()).isEqualTo("BA123AB");
+    }
+    @Test void driverHistoryUsesTerminalAcceptedRidesOnlyAndPagesWithoutDuplicates()throws Exception {
+        assertThat(ok(HISTORY,driver).get("items").size()).isZero();
+        error(getPath(HISTORY+"?size=11",driver),400,"INVALID_REQUEST");
+        error(getPath(HISTORY+"?page=-1",driver),400,"INVALID_REQUEST");
+        assertThat(getPath(HISTORY,null).statusCode()).isEqualTo(401);
+        assertThat(getPath(HISTORY,customer).statusCode()).isEqualTo(403);
+        assertThat(getPath(HISTORY,admin).statusCode()).isEqualTo(403);
+        String offered=createOffer();
+        assertThat(ok(HISTORY,driver).get("items").size()).isZero();
+        error(getPath(HISTORY+"/"+bookingId,driver),404,"BOOKING_NOT_FOUND");
+        accept(offered);start();assertThat(complete().statusCode()).isEqualTo(200);
+        assertThat(complete().statusCode()).isEqualTo(200);
+        String completed=bookingId;
+        var historical=ok(HISTORY+"/"+completed,driver);
+        assertThat(historical.get("ride").get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(historical.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");
+        assertThat(historical.get("ride").get("grossTotal").decimalValue())
+                .isEqualByComparingTo(ok(API+"/"+completed,customer).get("price").get("grossTotal").decimalValue());
+        assertThat(historical.toString()).doesNotContain("contact","customerId","latitude","longitude","providerPaymentId","phoneNumber","quoteId");
+        var colleague=seed("history-colleague@example.test","DRIVER",passwords.encode(PASSWORD));
+        readyDriver(colleague,"BA222HI");
+        assertThat(ok(HISTORY,colleague).get("items").size()).isZero();
+        var foreign=getPath(HISTORY+"/"+completed,colleague);
+        error(foreign,404,"BOOKING_NOT_FOUND");
+        assertThat(foreign.body()).isEqualTo(getPath(HISTORY+"/"+UUID.randomUUID(),colleague).body());
+        bookingId=tree(create(createQuote(customer,true),key(),customer)).get("bookingId").asString();
+        accepted();assertThat(abort().statusCode()).isEqualTo(200);
+        assertThat(ok(HISTORY+"/"+bookingId,driver).get("ride").get("stops").size()).isEqualTo(4);
+        var first=ok(HISTORY+"?size=1",driver);var second=ok(HISTORY+"?size=1&page=1",driver);
+        assertThat(first.get("items").get(0).get("bookingId").asString()).isEqualTo(bookingId);
+        assertThat(first.get("items").get(0).get("status").asString()).isEqualTo("ABORTED");
+        assertThat(first.get("items").get(0).get("stops").size()).isEqualTo(2);
+        assertThat(first.get("hasMore").asBoolean()).isTrue();
+        assertThat(second.get("items").get(0).get("bookingId").asString()).isEqualTo(completed);
+        assertThat(second.get("hasMore").asBoolean()).isFalse();
+        assertThat(ok(HISTORY+"?size=1&page=2",driver).get("items").size()).isZero();
+        assertThat(count("driver_earning")).isZero();
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
         accepted();var customerJar=cookieLogin(customer);var driverJar=cookieLogin(driver);

@@ -26,6 +26,7 @@ def platform_files():
         lines += [f"    val {key}: Color," for key in semantics]
         lines += [")", "", "internal object TaxidoPalette {"]
         for mode, palette in reference["theme"].items():
+            palette = {**palette, **spec.get("customerPaletteOverrides", {}).get(mode, {})}
             lines += [f"    object {mode.title()} {{"]
             lines += [f"        val {key} = Color(0xFF{value[1:]})" for key, value in palette.items()]
             lines += ["    }"]
@@ -39,7 +40,7 @@ def platform_files():
             name = {"2xl": "xxl", "3xl": "xxxl"}.get(key, key)
             lines += [f"    val {name} = {value}.dp"]
         lines += ["}", "", "object TaxidoDimensions {"]
-        for key, value in reference["shape"].items():
+        for key, value in {**reference["shape"], **spec.get("customerShapeOverrides", {})}.items():
             lines += [f"    val {key}Radius = {value}.dp"]
         lines += [f'    val touchMin = {reference["interaction"]["androidTouchMinDp"]}.dp',
                   f'    val focusWidth = {spec["technical"]["focusWidth"]}.dp',

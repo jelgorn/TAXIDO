@@ -9,7 +9,7 @@ import eu.taxido.mobile.core.security.AndroidAtomicBlob
 import java.io.File
 
 /** Existing isolated fixtures grant OS permissions separately; acknowledgement is always exercised through UI. */
-fun activateTestShift(compose: ComposeTestRule, action: () -> Unit) {
+fun activateTestShift(compose: ComposeTestRule, shareWithCustomer: Boolean = false, action: () -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val app = context.applicationContext as TaxidoApplication
     val account = requireNotNull(app.auth?.state?.value?.identity).accountId
@@ -18,6 +18,7 @@ fun activateTestShift(compose: ComposeTestRule, action: () -> Unit) {
     action()
     if (firstSetup) {
         compose.waitUntil(15000) { compose.onAllNodesWithText("Rozumiem, pokračovať ONLINE").fetchSemanticsNodes().isNotEmpty() }
+        if (shareWithCustomer) compose.onNodeWithText("Zdieľať polohu aj so zákazníkom aktívnej jazdy (voliteľné)").reveal().performClick()
         compose.onNodeWithText("Rozumiem, pokračovať ONLINE").reveal().performClick()
     }
     compose.waitUntil(25000) { app.currentShift?.state?.value?.active == true }

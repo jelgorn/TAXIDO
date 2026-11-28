@@ -6,6 +6,7 @@ import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.core.security.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.AbortReason
 import java.time.Instant
 import java.util.UUID
 
@@ -28,7 +29,8 @@ object DriverFixtures {
     val active = """{"bookingId":"$booking","status":"ASSIGNED","arrivedAt":null,"startedAt":null,"driverId":"$driver","vehicleId":"$vehicle","stops":[]}"""
     fun intent(operation: DriverOperation = DriverOperation.ACCEPT) = PendingCommand(account, driver, operation, time,
         if (operation == DriverOperation.ACCEPT || operation == DriverOperation.DECLINE) offer else null, if (operation == DriverOperation.PRESENCE) null else booking,
-        if (operation == DriverOperation.PRESENCE) null else vehicle, if (operation == DriverOperation.PRESENCE) false else null)
+        if (operation == DriverOperation.PRESENCE) null else vehicle, if (operation == DriverOperation.PRESENCE) false else null,
+        AbortReason.VEHICLE_BREAKDOWN.takeIf { operation == DriverOperation.ABORT })
     class Store : PendingCommandStore {
         var value: PendingCommand? = null
         var fail = false

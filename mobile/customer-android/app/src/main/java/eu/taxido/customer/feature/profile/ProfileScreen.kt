@@ -34,9 +34,8 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
     val save = { focus.clearFocus(); keyboard?.hide(); model.save() }
     val phase = state.presentation()
     val title = if (state.loaded && state.profile == null) "Doplňte svoj profil" else if (state.editing) "Úprava profilu" else "Môj profil"
-    TaxidoFormLayout(title, if (state.editing) "Kontaktné údaje pre vaše budúce cesty. Uloženie potvrdí služba TAXIDO."
-        else "Vaše kontaktné údaje potvrdené službou TAXIDO.") {
-        TaxidoButton(if (state.editing && state.profile != null) "Zrušiť úpravu" else "Späť na úvod", back,
+    TaxidoFormLayout(title, "") {
+        TaxidoButton(if (state.editing && state.profile != null) "Zrušiť úpravu" else "Späť na účet", back,
             Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, !state.busy)
         state.message?.let {
             TaxidoFormFeedback(it, when (phase) {
@@ -89,7 +88,8 @@ private fun ProfileEditor(state: ProfileState, change: (ProfileForm) -> Unit, sa
                 singleLine = true, error = state.errors["lastName"], keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = next)
             TaxidoTextField(form.phoneNumber, { change(form.copy(phoneNumber = it)) }, "Telefón", enabled = !state.busy,
                 singleLine = true, error = state.errors["phoneNumber"], supportingText = "Medzinárodný formát, napríklad +421900000000.",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next), keyboardActions = next)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }))
             Text("Preferovaný jazyk", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
                 for ((value, label) in listOf("sk" to "Slovenčina", "en" to "English")) {

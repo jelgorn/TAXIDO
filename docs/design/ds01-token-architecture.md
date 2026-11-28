@@ -7,8 +7,16 @@
 | owner | Design System maintainer; Customer Android maintainer |
 | scope | Aktuálny rozsah DS-01 nástrojov; pôvodný trojplatformový pilot nižšie je historický |
 | sources | [Generátor](generate_ds01.py), [audit](audit_ds01.py), [regresie](test_ds01.py), [referencia](design-tokens.reference.json), [mapovanie](design-tokens.implementation.json) |
-| checked_at | 2026-11-20 |
-| checked_ref | a2ae5bedab202ef796ad073d95ada4e3cacdb981 na dev + zachovaný WIP vrátane CLEANUP-01 a CLEANUP-02; nejde o nový aplikačný, vizuálny ani release PASS |
+| checked_at | 2026-11-25 |
+| checked_ref | 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02 WIP; source identity a vykonané kontroly v STATUS#cust-ui-02. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+## CUST-UI-02 — Customer overrides (2026-11-24)
+
+Implementation mapovanie dopĺňa `customerPaletteOverrides` a `customerShapeOverrides` podľa
+schváleného CUST-UI-02 zadania / MagicPath revízie `470407397555445760`. Generátor ich aplikuje
+iba na Customer; nemení hash ani obsah importovanej reference a nevytvára Web/Driver výstupy.
+Audit naďalej meria reálne generované Kotlin hodnoty, nie iba referenčnú paletu.
+Validácia a testovaná source identity: [STATUS](../STATUS.md#cust-ui-02).
 
 ## Aktuálny rozsah — CLEANUP-02
 
@@ -116,6 +124,10 @@ React a Compose komponenty sú samostatne implementované, nie generované.
 - **Focus:** primary kruh/obrys 3 px/dp a surface medzera 4 px/dp.
   Rozmery sú technické doplnenie. Otestované hosty: page, surface, alt, selected.
   Na mape treba nepriehľadný surface host; priame použitie nad tiles nie je schválené.
+  Android vstupné polia podľa zadania z 2026-11-25 používajú jediný stavový rámik
+  (default neutrálny, focused primary, error danger, disabled utlmený); vonkajší
+  focus kruh sa ku vstupnému rámiku nepridáva. Ostatné komponenty zachovávajú pôvodný focus kontrakt.
+  Implementácia a overenie: [STATUS](../STATUS.md#android-input-ime-20261125).
 - **Disabled:** nepriehľadný alt/muted, žiadna univerzálna opacity. Aj disabled
   text plní interný cieľ 4,5:1; nejde o tvrdenie, že WCAG túto hodnotu vyžaduje
   pre neaktívne komponenty.

@@ -16,6 +16,7 @@ navigation = "8.0.0"
 desugar = "2.1.5"
 
 [libraries]
+core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.2.0" }
 google-navigation = { module = "com.google.android.libraries.navigation:navigation", version.ref = "navigation" }
 desugar = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }

@@ -1,0 +1,22 @@
+{
+  "producer": "Built-in image_gen, requested by user 2026-11-24",
+  "transparent_background": true,
+  "assets": [
+    {
+      "resource": "empty_rides",
+      "sha256": "f1e285a7fba5abd135c2b8d58dfd9fc1a521da0f8ab62cb86fa4233c7e896058",
+      "prompt": "Use case: stylized-concept. Asset type: TAXIDO Android empty-state illustration. One single isolated premium 3D glossy icon, transparent RGBA background, centered square composition with generous padding, no text, no letters, no numbers, no logos, no watermark, no floor or background plate. Small-scale readable sculpted rounded forms, polished glazed ceramic/glossy resin with restrained bright specular highlights, soft studio light upper left, subtle contact shadow only on the object. Cohesive palette deep plum #664B68 and darker purple #4C3650, warm taxi yellow #FFC400, ivory white accents. Fits both a pale customer interface and a charcoal driver interface. Not a launcher icon, not inside a rounded square. Subject: A friendly compact taxi car with a short curved route ending in a rounded destination pin; means no rides yet."
+    },
+    {
+      "resource": "empty_inbox",
+      "sha256": "3c9a75aadca3a73f578d3aa6d3eecd05d923fff5334a1342a65d668d0040e7bd",
+      "prompt": "Use case: stylized-concept. Asset type: TAXIDO Android empty-state illustration. One single isolated premium 3D glossy icon, transparent RGBA background, centered square composition with generous padding, no text, no letters, no numbers, no logos, no watermark, no floor or background plate. Small-scale readable sculpted rounded forms, polished glazed ceramic/glossy resin with restrained bright specular highlights, soft studio light upper left, subtle contact shadow only on the object. Cohesive palette deep plum #664B68 and darker purple #4C3650, warm taxi yellow #FFC400, ivory white accents. Fits both a pale customer interface and a charcoal driver interface. Not a launcher icon, not inside a rounded square. Subject: A softly sculpted bell resting beside a small empty envelope; means no notifications yet."
+    },
+    {
+      "resource": "empty_search",
+      "sha256": "6a71f52ea3f18f53e6e62225a9c1465f58080364096d001385540564e1b6e9ea",
+      "prompt": "Use case: stylized-concept. Asset type: TAXIDO Android empty-state illustration. One single isolated premium 3D glossy icon, transparent RGBA background, centered square composition with generous padding, no text, no letters, no numbers, no logos, no watermark, no floor or background plate. Small-scale readable sculpted rounded forms, polished glazed ceramic/glossy resin with restrained bright specular highlights, soft studio light upper left, subtle contact shadow only on the object. Cohesive palette deep plum #664B68 and darker purple #4C3650, warm taxi yellow #FFC400, ivory white accents. Fits both a pale customer interface and a charcoal driver interface. Not a launcher icon, not inside a rounded square. Subject: A rounded location pin and a magnifying glass, clean simple paired silhouette; means no address search results."
+    }
+  ],
+  "usage": "Decorative empty states only; not launcher or native splash. Local copies, no hotlinks."
+}

@@ -1,5 +1,19 @@
 # MD02 — služba vodiča a vlastníctvo GPS
 
+## DEMO-03 — controlled debug/UAT
+
+Obe APK podporujú explicitný build flag `-Ptaxido.uat.rideTracking=true`. Driver musí počas
+vedomého ONLINE setupu zvoliť voliteľné zdieľanie so zákazníkom. Presné GPS oprávnenie,
+čerstvý serverový profil a vlastný aktívny booking zostávajú podmienkami. Bez súhlasu môže
+ONLINE služba obsluhovať dispatch a GPS pre aktívnu jazdu je vypnuté.
+
+`DriverShift` riadi prepnutie existujúceho source a FGS medzi dispatch a ride účelom.
+ASSIGNED, ARRIVED a IN_PROGRESS môžu publikovať cez autorizované ride PUT. Terminálny stav
+ukončí ride účel. Ak vodič ostáva schválený ONLINE, služba obnoví dispatch po serverovej kontrole.
+STOP, logout, zmena účtu a strata presnej polohy ukončia lokálnu aktivitu. Po STOP môže serverový
+bod zostať čitateľný do pôvodnej expiry. Po terminálnom stave sa owner GET uzavrie okamžite.
+[Zapojenie oboch APK a dôkazy](../STATUS.md#demo-03).
+
 ## Nadväznosť DRV-LOCATION-UX-01 (2026-11-07)
 
 Aktuálny shift setup spája explicitné ONLINE, úvodné vysvetlenie a combined FINE/COARSE request.

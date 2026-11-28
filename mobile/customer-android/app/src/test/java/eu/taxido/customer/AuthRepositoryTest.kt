@@ -91,16 +91,55 @@ class AuthRepositoryTest {
         assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status); assertEquals(epoch, repo.state.value.epoch)
         assertEquals(Recovery.READY, store.value!!.recovery)
     }
-    @Test fun foregroundMeStillFailsClosedAfterBoundedOutageAndDoesNotRetryOtherErrors() = runTest {
-        for (reason in listOf(Failure.NETWORK, Failure.FORBIDDEN, Failure.UNAVAILABLE, Failure.PROTOCOL)) {
-            val api = Api(); val repo = AuthRepository(api, MemoryStore()); repo.login(identity.email, "synthetic-password")
+    @Test fun twoTransientRevalidationsKeepTheOwnerAndBlockMutationsUntilFreshMe() = runTest {
+        for (reason in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) {
+            val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "synthetic-password")
             val before = api.meCalls
+            val epoch = repo.state.value.epoch
+            val stored = store.value
+            api.onMe = { throw AuthException(reason) }
+            repeat(2) {
+                repo.revalidate()
+                assertEquals(SessionStatus.UNAVAILABLE, repo.state.value.status)
+                assertEquals(reason, repo.state.value.failure)
+                assertEquals(epoch, repo.state.value.epoch)
+                assertNull(repo.state.value.identity)
+                assertEquals(stored, store.value)
+                failure(Failure.STALE) { repo.request("POST", "/api/v1/customers/me") }
+            }
+            assertEquals(before + if (reason == Failure.NETWORK) 4 else 2, api.meCalls)
+            assertEquals(0, api.refreshes); assertEquals(0, api.requests)
+            api.onMe = null
+            repo.revalidate()
+            assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status)
+            assertEquals(identity, repo.state.value.identity); assertEquals(epoch, repo.state.value.epoch)
+        }
+    }
+    @Test fun foregroundMeDenialOrProtocolFailureFailsClosedWithoutRetry() = runTest {
+        for (reason in listOf(Failure.FORBIDDEN, Failure.PROTOCOL)) {
+            val api = Api(); val repo = AuthRepository(api, MemoryStore()); repo.login(identity.email, "synthetic-password")
+            val before = api.meCalls; val epoch = repo.state.value.epoch
             api.onMe = { throw AuthException(reason) }
             repo.revalidate()
-            assertEquals(before + if (reason == Failure.NETWORK) 2 else 1, api.meCalls)
+            assertEquals(before + 1, api.meCalls)
             assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status); assertEquals(reason, repo.state.value.failure)
+            assertTrue(repo.state.value.epoch > epoch); assertNull(repo.state.value.identity)
             assertEquals(0, api.refreshes); assertEquals(0, api.mutations)
         }
+    }
+    @Test fun coldStartWithConfirmedRotationAndUnavailableMeRecoversUsingTheNewAccess() = runTest {
+        val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
+        store.save(StoredRefresh(tokens().refresh, tokens().refreshExpiresAt, Recovery.READY))
+        api.onMe = { throw AuthException(Failure.UNAVAILABLE) }
+        repo.bootstrap()
+        val epoch = repo.state.value.epoch
+        assertEquals(SessionStatus.UNAVAILABLE, repo.state.value.status); assertNull(repo.state.value.identity)
+        assertEquals(tokens(2).refresh, store.value!!.token)
+        api.onMe = null
+        repo.revalidate()
+        assertEquals(SessionStatus.AUTHENTICATED, repo.state.value.status)
+        assertEquals(identity, repo.state.value.identity); assertEquals(epoch, repo.state.value.epoch)
+        assertEquals(1, api.refreshes); assertEquals(0, api.requests)
     }
     @Test fun logoutOrAccountChangeDuringFailedMePreventsRetryAndSessionResurrection() = runTest {
         for (switch in listOf(false, true)) {
@@ -149,8 +188,9 @@ class AuthRepositoryTest {
         repo.login(identity.email, "password"); api.refreshFailure = Failure.NETWORK
         failure(Failure.NETWORK) { repo.request("GET", "/api/v1/customers/me") }
         assertEquals(Recovery.ROTATING, store.value!!.recovery)
+        assertEquals(SessionStatus.ROTATION_UNCERTAIN, repo.state.value.status)
         val restarted = AuthRepository(api, store); restarted.bootstrap()
-        assertEquals(1, api.refreshes); assertEquals(SessionStatus.SESSION_EXPIRED, restarted.state.value.status)
+        assertEquals(1, api.refreshes); assertEquals(SessionStatus.ROTATION_UNCERTAIN, restarted.state.value.status)
     }
     @Test fun markerWriteMustSucceedBeforeHttpAndReplacementFailureKeepsMarker() = runTest {
         for (failMode in listOf(Recovery.ROTATING, Recovery.READY)) {

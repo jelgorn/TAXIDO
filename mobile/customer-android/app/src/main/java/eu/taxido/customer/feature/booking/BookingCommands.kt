@@ -12,6 +12,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 
 data class BookingResult(val pending: PendingBooking? = null, val booking: BookingView? = null, val failure: Failure? = null, val code: String? = null, val payment: PaymentIntent? = null, val cardAvailable: Boolean = false)
@@ -32,14 +33,14 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
     private suspend fun response(request: BookingRequest, epoch: Long): String {
         val account = owner(epoch)
         val body = auth.booking(request, epoch)
-        val verified = auth.state.first { it.epoch != epoch || it.status != SessionStatus.REFRESHING }
+        val verified = auth.state.first { it.epoch != epoch || !it.status.checking }
         if (verified.epoch != epoch || owner(epoch) != account) throw AuthException(Failure.STALE)
         return body
     }
     private suspend fun payment(request: PaymentIntentRequest, epoch: Long): String {
         val account = owner(epoch)
         val body = auth.payment(request, epoch)
-        val verified = auth.state.first { it.epoch != epoch || it.status != SessionStatus.REFRESHING }
+        val verified = auth.state.first { it.epoch != epoch || !it.status.checking }
         if (verified.epoch != epoch || owner(epoch) != account) throw AuthException(Failure.STALE)
         return body
     }
@@ -53,6 +54,30 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
         if (it.id != id) throw AuthException(Failure.PROTOCOL)
     }
     suspend fun page(scope: BookingScope, cursor: String?, epoch: Long) = BookingJson.page(response(BookingRequest.List(scope, cursor), epoch))
+
+    suspend fun photo(id: UUID, epoch: Long): ByteArray {
+        val account = owner(epoch)
+        val bytes = auth.bookingDriverImage(id, epoch)
+        if (owner(epoch) != account) throw AuthException(Failure.STALE)
+        return bytes
+    }
+
+    /** A new tap verifies the original ride first. A lost receipt never causes a second POST. */
+    suspend fun rate(id: UUID, stars: Int, epoch: Long): BookingResult = locked {
+        val current = detail(id, epoch)
+        if (current.rating != null) return@locked BookingResult(booking = current)
+        if (!current.canRate()) return@locked BookingResult(booking = current, failure = Failure.CONFLICT)
+        try {
+            val receipt = withTimeoutOrNull(25_000) {
+                BookingJson.view(response(BookingRequest.Rate(id, stars), epoch))
+            } ?: throw AuthException(Failure.NETWORK)
+            if (receipt.id == id && receipt.status == BookingStatus.COMPLETED && receipt.rating == stars &&
+                receipt.driver?.id == current.driver?.id) return@locked BookingResult(booking = receipt)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: AuthException) { owner(epoch) }
+        val verified = detail(id, epoch)
+        BookingResult(booking = verified, failure = Failure.UNAVAILABLE.takeIf { verified.rating == null })
+    }
 
     suspend fun assignment(booking: BookingView, epoch: Long): BookingAssignment {
         if (!booking.status.assigned()) throw AuthException(Failure.BAD_REQUEST)
@@ -98,13 +123,14 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
         // Read-only first, including for explicit replay. A found booking must never be posted again.
         val found = reconcile(intent, epoch)
         if (found.pending == null || intent.bookingId != null) found
-        else if (intent.intentId != null && found.payment?.status == PaymentIntentStatus.UNKNOWN) {
+        else if (intent.intentId != null && found.payment?.status in setOf(PaymentIntentStatus.UNKNOWN, PaymentIntentStatus.AUTHORIZED, PaymentIntentStatus.EXPIRED, PaymentIntentStatus.REJECTED)) {
             try { acceptPayment(payment(PaymentIntentRequest.Reconcile(intent.intentId, intent.key), epoch), intent, epoch) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: AuthException) { reconcile(intent, epoch) }
-        } else send(intent, epoch, firstAttempt = false)
+        } else send(intent, epoch, firstAttempt = false,
+            missingIntent = intent.intentId != null && found.failure == Failure.NOT_FOUND && found.code == "INTENT_NOT_FOUND")
     }
-    private suspend fun send(intent: PendingBooking, epoch: Long, firstAttempt: Boolean, profile: CustomerProfile? = null): BookingResult {
+    private suspend fun send(intent: PendingBooking, epoch: Long, firstAttempt: Boolean, profile: CustomerProfile? = null, missingIntent: Boolean = false): BookingResult {
         try {
             if (intent.intentId != null) return acceptPayment(payment(PaymentIntentRequest.Create(intent.intentId, intent.quoteId, intent.key), epoch), intent, epoch)
             val receipt = BookingJson.view(response(BookingRequest.Create(intent.quoteId, intent.key), epoch))
@@ -118,7 +144,8 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
             if (owner(epoch) != intent.accountId) throw AuthException(Failure.STALE)
             // Only an unambiguous FIRST server rejection can resolve the unsent/denied intent.
             if (firstAttempt && (error.failure in setOf(Failure.BAD_REQUEST, Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.UNPROCESSABLE, Failure.RATE_LIMITED) ||
-                error.failure == Failure.CONFLICT && error.code in setOf("QUOTE_ALREADY_USED", "QUOTE_EXPIRED"))) {
+                error.failure == Failure.CONFLICT && error.code in setOf("QUOTE_ALREADY_USED", "QUOTE_EXPIRED", "GOPAY_ADMISSION_DENIED", "PAYMENT_RECOVERY_REQUIRED")) ||
+                missingIntent && error.failure == Failure.CONFLICT && error.code == "QUOTE_EXPIRED") {
                 store.clear(intent.accountId)
                 return BookingResult(failure = error.failure, code = error.code)
             }
@@ -144,7 +171,7 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
             store.clear(intent.accountId)
             return BookingResult(booking = booking, payment = value)
         }
-        if (value.status in setOf(PaymentIntentStatus.REJECTED, PaymentIntentStatus.EXPIRED)) {
+        if (value.checkoutResolved && value.status in setOf(PaymentIntentStatus.REJECTED, PaymentIntentStatus.EXPIRED)) {
             store.clear(intent.accountId)
             return BookingResult(payment = value)
         }

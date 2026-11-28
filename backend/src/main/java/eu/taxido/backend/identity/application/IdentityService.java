@@ -121,12 +121,20 @@ public class IdentityService {
     }
 
     public LoginResult login(String email, String password, String address, SessionTransport transport) {
+        return login(email, password, address, transport, false);
+    }
+
+    public LoginResult login(String email, String password, String address, SessionTransport transport, boolean resumeVerification) {
         String normalizedEmail = Account.normalizeEmail(email);
         limiter.check("LOGIN", normalizedEmail, address);
         var result = transactions.execute(status -> {
             var account = repository.lockAccount(normalizedEmail);
             boolean matches = passwords.matches(password,
                     account.map(Account::passwordHash).orElse(dummyPasswordHash));
+            if (matches && account.isPresent() && account.get().hasPassword()
+                    && account.get().state() == Account.State.PENDING_VERIFICATION && resumeVerification) {
+                return new LoginResult(null, null, null, null);
+            }
             if (!matches || account.isEmpty() || !account.get().hasPassword() || account.get().state() != Account.State.ACTIVE) {
                 return null;
             }
@@ -136,7 +144,38 @@ public class IdentityService {
             throw new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
                     "Unable to sign in with these credentials.");
         }
+        if (result.token() == null) {
+            throw new IdentityException(HttpStatus.FORBIDDEN, "EMAIL_VERIFICATION_REQUIRED", "Verify your email before signing in.");
+        }
         return result;
+    }
+
+    public void correctPendingEmail(String email, String password, String newEmail, String address) {
+        codes.requireAvailable();
+        String original = Account.normalizeEmail(email), replacement = Account.normalizeEmail(newEmail);
+        limiter.check("LOGIN", original, address);
+        limiter.check("REGISTER", replacement, address);
+        transactions.execute(status -> {
+            var account = repository.lockAccount(original);
+            boolean matches = passwords.matches(password, account.map(Account::passwordHash).orElse(dummyPasswordHash));
+            if (!matches || account.isEmpty() || !account.get().hasPassword()
+                    || account.get().state() != Account.State.PENDING_VERIFICATION) return false;
+            var challenge = repository.lockChallenge(account.get().id());
+            var now = clock.instant();
+            if (challenge.isPresent() && challenge.get().windowExpiresAt().isAfter(now)
+                    && (challenge.get().failedAttempts() >= 5 || challenge.get().sendAttempts() >= 3)) return false;
+            if (!repository.correctPendingEmail(account.get().id(), replacement)) return false;
+            // Preserve the account's attempt/send window; editing the address cannot reset its budget.
+            if (challenge.isEmpty() || !challenge.get().windowExpiresAt().isAfter(now)) {
+                queueVerification(replacement);
+            } else {
+                var current = challenge.get();
+                var next = current.lastRequestedAt().plusSeconds(60);
+                if (current.issuedAt() != null && current.issuedAt().plusSeconds(60).isAfter(next)) next = current.issuedAt().plusSeconds(60);
+                repository.queueChallenge(current.id(), next.isAfter(now) ? next : now);
+            }
+            return true;
+        });
     }
 
     /** Trusted identity proof from the validated OIDC flow only; never exposed as an HTTP command. */

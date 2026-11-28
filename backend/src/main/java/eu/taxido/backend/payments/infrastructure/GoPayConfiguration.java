@@ -20,6 +20,7 @@ public class GoPayConfiguration {
     private final boolean checkoutEnabled;
     private final UUID approvedQuoteId;
     private final Path scenarioAJournal;
+    private final Path nativeAdmissionFile;
     final Mode mode;
     final String goid,clientId,clientSecret;
     final URI returnUrl,notificationUrl;
@@ -40,6 +41,11 @@ public class GoPayConfiguration {
         scenarioAJournal=journal.isEmpty()?null:Path.of(journal);
         if(scenarioAJournal!=null && (!checkoutEnabled || approvedQuoteId!=null || !scenarioAJournal.isAbsolute()
                 || !scenarioAJournal.equals(scenarioAJournal.normalize()) || !Path.of(scenarioB.isEmpty()?"scenario-a-intent.json":"scenario-b-intent.json").equals(scenarioAJournal.getFileName())))throw invalid();
+        String admission=environment.getProperty("taxido.payments.gopay.native-admission-file","");
+        nativeAdmissionFile=admission.isEmpty()?null:Path.of(admission);
+        if(nativeAdmissionFile!=null && (!checkoutEnabled || mode!=Mode.SANDBOX || scenarioAJournal!=null || approvedQuoteId!=null
+                || !nativeAdmissionFile.isAbsolute() || !nativeAdmissionFile.equals(nativeAdmissionFile.normalize())
+                || !Path.of("native-admission.json").equals(nativeAdmissionFile.getFileName())))throw invalid();
 
         if(!enabled) {goid=null;clientId=null;clientSecret=null;returnUrl=null;notificationUrl=null;return;}
         if(!environment.getProperty("taxido.payments.gopay.v3-preauthorization-confirmed",Boolean.class,false))throw invalid();
@@ -62,6 +68,7 @@ public class GoPayConfiguration {
     public boolean checkoutEnabled() {return checkoutEnabled;}
     public UUID approvedQuoteId() {return approvedQuoteId;}
     public Path scenarioAJournal() {return scenarioAJournal;}
+    public Path nativeAdmissionFile() {return nativeAdmissionFile;}
     public String environment() {return mode.name();}
     public long merchantGoId() {if(!enabled)throw invalid();return Long.parseLong(goid);}
     private static String required(Environment env,String key) {

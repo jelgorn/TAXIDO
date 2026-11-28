@@ -10,3 +10,5 @@ taxido:
   identity:
     verification:
       hmac-secret: ${random.uuid}${random.uuid}${random.uuid}
+    password-reset:
+      public-origin: https://sandbox.taxido.eu

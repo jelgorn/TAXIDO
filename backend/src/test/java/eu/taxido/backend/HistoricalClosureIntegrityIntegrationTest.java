@@ -45,7 +45,7 @@ class HistoricalClosureIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
+        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(45);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -214,7 +214,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         rejected(false,c->sql(c,"UPDATE taxido.dispatch_offer SET last_checked_at=created_at-interval '1 second' WHERE id=?",ride.offer()));
         try(var c=runtime()){assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.dispatch_offer DISABLE TRIGGER dispatch_offer_history_guard")).isInstanceOf(SQLException.class);}
         assertThat(owner.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND proname IN ('guard_historical_interval_closure','guard_dispatch_offer_history') AND prosecdef",Integer.class)).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("45");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"})
     void rejectedAcceptedRewriteKeepsV18ReceiptsAndSnapshotsValid(String phase)throws Exception {
@@ -257,8 +257,8 @@ class HistoricalClosureIntegrityIntegrationTest {
         for(String table:INTERVALS)end(table,interval(table));
         withV18Copy(state,(url,old)->{
             migration(url,"19").migrate();String before=history(old);
-            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(22);
-            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("41");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
+            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(26);
+            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("45");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
             for(String table:List.of("dispatch_ride_snapshot","driver_profile_image","booking_driver_rating"))assertThat(old.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class)).isZero();
             assertThat(history(old)).isEqualTo(before);assertThat(old.queryForObject("SELECT count(*) FROM taxido.booking WHERE payment_intent_id IS NOT NULL",Integer.class)).isZero();assertThat(upgrade.migrate().migrationsExecuted).isZero();
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)){
@@ -299,6 +299,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         if(t.equals("driver_profile"))row="CASE WHEN to_jsonb(t)->'display_name'='null'::jsonb AND to_jsonb(t)->'image_id'='null'::jsonb THEN to_jsonb(t)-'display_name'-'image_id' ELSE to_jsonb(t) END";
         if(t.equals("vehicle"))row="CASE WHEN to_jsonb(t)->'color'='null'::jsonb THEN to_jsonb(t)-'color' ELSE to_jsonb(t) END";
         if(t.equals("dispatch_offer"))row="CASE WHEN to_jsonb(t)->'automatic'='false'::jsonb THEN to_jsonb(t)-'automatic' ELSE to_jsonb(t) END";
+        if(t.equals("dispatch_capacity_release_audit"))row="CASE WHEN to_jsonb(t)->'driver_abort'='false'::jsonb THEN to_jsonb(t)-'driver_abort' ELSE to_jsonb(t) END";
         return db.queryForObject("SELECT jsonb_agg("+row+" ORDER BY ("+row+")::text)::text FROM taxido."+t+" t",String.class);
     }).toList().toString();}
     private String schemaContract(JdbcTemplate db){return db.queryForObject("SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)::text) FROM information_schema.column_privileges p WHERE table_schema='taxido' AND grantee='taxido_app'),(SELECT jsonb_agg(to_jsonb(p) ORDER BY to_jsonb(p)::text) FROM information_schema.table_privileges p WHERE table_schema='taxido' AND grantee='taxido_app'),(SELECT jsonb_agg(to_jsonb(i) ORDER BY indexname) FROM pg_indexes i WHERE schemaname='taxido'))::text",String.class);}

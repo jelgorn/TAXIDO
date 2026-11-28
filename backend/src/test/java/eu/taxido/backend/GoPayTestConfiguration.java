@@ -18,6 +18,30 @@ import static org.mockito.Mockito.*;
 @TestConfiguration(proxyBeanMethods=false)
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="taxido.test.gopay.fixture",matchIfMissing=true)
 class GoPayTestConfiguration {
+    // Legacy lifecycle suites provision controlled provider access independently of the native rollout policy.
+    // NativeCheckoutAdmissionTest and isolated native HTTP/dual-APK fixtures exercise the real policy.
+    @Bean @Primary eu.taxido.backend.payments.application.NativeCheckoutAdmission legacyControlledAdmission() {
+        var admission=mock(eu.taxido.backend.payments.application.NativeCheckoutAdmission.class);
+        when(admission.available(any(UUID.class))).thenReturn(true);
+        when(admission.require(any(UUID.class),any(java.math.BigDecimal.class),eq("EUR"))).thenReturn("LEGACY_CONTROLLED_TEST_ONLY");
+        return admission;
+    }
+    /** Explicit synthetic accounts/limits only; the runtime admission parser and DB guards still execute. */
+    static synchronized void admit(UUID owner,GoPayConfiguration config,tools.jackson.databind.ObjectMapper json) throws java.io.IOException {
+        if(!org.mockito.Mockito.mockingDetails(config).isMock())return;
+        var file=config.nativeAdmissionFile();
+        if(file==null) {
+            file=java.nio.file.Files.createTempDirectory("taxido-controlled-admission-").resolve("native-admission.json");
+            when(config.nativeAdmissionFile()).thenReturn(file);
+        }
+        var accounts=new java.util.TreeSet<String>();
+        if(java.nio.file.Files.exists(file))for(var account:json.readTree(java.nio.file.Files.readString(file)).get("accounts"))accounts.add(account.asString());
+        accounts.add(owner.toString());
+        java.nio.file.Files.writeString(file,json.writeValueAsString(java.util.Map.of("accounts",accounts,"maxAmountCents",100000000,
+            "maxIntentsPerAccount",1000,"opensAt",java.time.Instant.now().minusSeconds(366L*86400).toString(),
+            "closesAt",java.time.Instant.now().plusSeconds(366L*86400).toString(),"approvalReference","CONTROLLED_FIXTURE_ONLY",
+            "operations",java.util.List.of("CREATE","CAPTURE","VOID"))));
+    }
     // Provider facts survive application restarts, as they do outside the test JVM.
     private static final ConcurrentHashMap<String,GoPayPaymentGateway.Payment> payments=new ConcurrentHashMap<>();
     private static final AtomicLong ids=new AtomicLong(4000000000L);
@@ -28,11 +52,18 @@ class GoPayTestConfiguration {
         return config;
     }
     @Bean @Primary GoPayPaymentGateway goPayFixtureProvider() {
+        return provider(GoPayPaymentGateway.State.AUTHORIZED);
+    }
+    static void state(UUID order,GoPayPaymentGateway.State state) {
+        var payment=payments.values().stream().filter(p->p.order().equals(order)).findFirst().orElseThrow();
+        payments.put(payment.id(),new GoPayPaymentGateway.Payment(payment.id(),order,payment.amountCents(),payment.currency(),state,payment.checkoutUrl()));
+    }
+    static GoPayPaymentGateway provider(GoPayPaymentGateway.State initial) {
         var gateway=mock(GoPayPaymentGateway.class);
         when(gateway.create(any(),anyLong(),anyString())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             String id=Long.toString(ids.incrementAndGet());
-            var p=new GoPayPaymentGateway.Payment(id,call.getArgument(0),call.getArgument(1),"EUR",GoPayPaymentGateway.State.AUTHORIZED,URI.create("https://gw.sandbox.gopay.com/gw/v3/checkout?token=isolated-fixture"));
+            var p=new GoPayPaymentGateway.Payment(id,call.getArgument(0),call.getArgument(1),"EUR",initial,URI.create("https://gw.sandbox.gopay.com/gw/v3/checkout?token=isolated-fixture"));
             payments.put(id,p);return p;
         });
         when(gateway.status(anyString(),any(),anyLong())).thenAnswer(call->{

@@ -1,0 +1,74 @@
+# Inactive http-context include. Use a separately approved mobile host and trusted cert.
+# Match the original path to avoid broadening the API through URI normalization.
+map "$request_method:$request_uri" $taxido_android_route {
+    default 0;
+    "~^POST:/api/v1/auth/(login|register|verify-email|refresh|logout|verification/(resend|change-email)|password-reset/(request|confirm))$" 1;
+    "~^GET:/api/v1/auth/me$" 1;
+    "~^(GET|POST|PATCH):/api/v1/customers/me$" 1;
+    "~^(PUT|DELETE):/api/v1/(customers|drivers)/me/devices/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
+    "~^POST:/api/v1/(quotes|payment-intents)$" 1;
+    "~^GET:/api/v1/quotes/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
+    "~^GET:/api/v1/payments/methods$" 1;
+    "~^GET:/api/v1/payment-intents/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
+    "~^POST:/api/v1/payment-intents/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/reconcile$" 1;
+    "~^GET:/api/v1/bookings(\\?[^#]*)?$" 1;
+    "~^GET:/api/v1/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(/(payment|assignment))?$" 1;
+    "~^POST:/api/v1/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/cancel$" 1;
+    "~^GET:/api/v1/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/driver-image$" 1;
+    "~^POST:/api/v1/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/rating$" 1;
+    "~^GET:/api/v1/drivers/me(/(vehicles|active-vehicle|active-booking(/customer-contact)?))?$" 1;
+    "~^GET:/api/v1/drivers/me/(profile|profile-image)$" 1;
+    "~^GET:/api/v1/drivers/me/offers(\\?[^#]*)?$" 1;
+    "~^GET:/api/v1/drivers/me/bookings/history(\\?page=[0-9]+&size=[0-9]+)?$" 1;
+    "~^GET:/api/v1/drivers/me/bookings/history/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
+    "~^GET:/api/v1/drivers/me/earnings(/sandbox)?(\\?page=[0-9]+&size=[0-9]+)?$" 1;
+    "~^GET:/api/v1/drivers/me/earnings/summary$" 1;
+    "~^GET:/api/v1/drivers/me/earnings/sandbox/summary(\\?date=[0-9]{4}-[0-9]{2}-[0-9]{2})?$" 1;
+    "~^GET:/api/v1/drivers/me/earnings/sandbox/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
+    "~^GET:/api/v1/drivers/me/offers/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
+    "~^POST:/api/v1/drivers/me/offers/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/(accept|decline)$" 1;
+    "~^POST:/api/v1/drivers/me/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/(arrive|start|complete|abort)$" 1;
+    "~^GET:/api/v1/drivers/me/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/abort$" 1;
+    "~^PATCH:/api/v1/drivers/me/presence$" 1;
+    "~^PUT:/api/v1/drivers/me/location$" 1;
+}
+
+log_format taxido_android '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
+server {
+    listen 443 ssl;
+    server_name android-staging.invalid;
+    ssl_certificate /etc/taxido-staging/tls/android-fullchain.pem;
+    ssl_certificate_key /etc/taxido-staging/tls/android-key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    if ($host != android-staging.invalid) { return 404; }
+    if ($http_origin != "") { return 403; }
+    client_max_body_size 64k;
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+    send_timeout 15s;
+    access_log /var/log/nginx/taxido-android-access.log taxido_android;
+    error_log /dev/null emerg;
+    add_header Cache-Control no-store always;
+    add_header X-Content-Type-Options nosniff always;
+    location / {
+        if ($taxido_android_route = 0) { return 404; }
+        proxy_pass http://127.0.0.1:8081;
+        proxy_set_header Host android-staging.invalid;
+        proxy_set_header Cookie "";
+        proxy_set_header X-XSRF-TOKEN "";
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host android-staging.invalid;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_set_header X-Forwarded-Ssl "";
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 15s;
+        proxy_send_timeout 15s;
+        proxy_next_upstream off;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Strict-Transport-Security;
+    }
+}

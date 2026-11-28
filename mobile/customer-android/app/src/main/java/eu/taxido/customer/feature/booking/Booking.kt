@@ -11,14 +11,32 @@ import kotlinx.serialization.json.*
 
 enum class BookingStatus { SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, EXPIRED, ABORTED, WAITING_PAYMENT, UNKNOWN }
 data class BookingPrice(val tariffVersionId: UUID, val category: VehicleCategory, val net: BigDecimal, val vat: BigDecimal, val gross: BigDecimal)
-data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates) { override fun toString() = "BookingStop[redacted]" }
+data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates, val name: String? = null, val formattedAddress: String? = null) { override fun toString() = "BookingStop[redacted]" }
+data class BookingRouteLabel(val position: Int, val kind: String, val name: String?, val formattedAddress: String?) {
+    override fun toString() = "BookingRouteLabel[redacted]"
+}
 data class BookingContact(val name: String, val phone: String) { override fun toString() = "BookingContact[redacted]" }
 data class BookingView(val id: UUID, val customerId: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant,
     val contact: BookingContact, val price: BookingPrice, val stops: List<BookingStop>, val arrivedAt: Instant? = null,
-    val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val paymentMethod: String = "CASH") {
+    val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val paymentMethod: String = "CASH", val payment: BookingPayment? = null,
+    val driver: BookingDriver? = null, val vehicle: BookingVehicle? = null, val rating: Int? = null,
+    val abortedByDriver: Boolean = false) {
     override fun toString() = "BookingView[redacted]"
+    fun canRate() = status == BookingStatus.COMPLETED && driver != null && rating == null
 }
-data class BookingListItem(val id: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant, val category: VehicleCategory, val gross: BigDecimal, val paymentMethod: String = "CASH")
+data class BookingDriver(val id: UUID, val name: String?, val hasPhoto: Boolean, val average: BigDecimal?, val count: Long) {
+    override fun toString() = "BookingDriver[redacted]"
+}
+data class BookingVehicle(val id: UUID, val brand: String, val model: String, val color: String?,
+    val registration: String, val category: VehicleCategory) {
+    override fun toString() = "BookingVehicle[redacted]"
+}
+data class BookingPayment(val mode: String, val status: String, val environment: String?, val reconciliation: String? = null) {
+    override fun toString() = "BookingPayment[redacted]"
+}
+data class BookingListItem(val id: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant, val category: VehicleCategory, val gross: BigDecimal, val paymentMethod: String = "CASH", val stops: List<BookingRouteLabel> = emptyList()) {
+    override fun toString() = "BookingListItem[redacted]"
+}
 data class BookingPage(val items: List<BookingListItem>, val nextCursor: String?) { override fun toString() = "BookingPage[redacted]" }
 
 internal fun JsonObject.text(key: String) = (getValue(key) as JsonPrimitive).also { require(it.isString) }.content
@@ -39,6 +57,12 @@ private fun JsonObject.status(): BookingStatus {
 }
 private fun JsonObject.instant(key: String) = Instant.parse(text(key))
 private fun JsonObject.optionalInstant(key: String) = if (this[key] == null || this[key] == JsonNull) null else instant(key)
+private fun JsonObject.placeText(key: String): String? = if (this[key] == null || this[key] == JsonNull) null else
+    text(key).also { require(it.length <= 2048 && it.none(Character::isISOControl)) }.trim().takeIf { it.isNotEmpty() }
+private fun JsonObject.label(key: String, max: Int) = text(key).also {
+    require(it.isNotBlank() && it.length <= max && it.none(Character::isISOControl))
+}
+private fun JsonObject.present(key: String) = this[key]?.takeUnless { it == JsonNull }
 private inline fun <T> parsed(block: () -> T): T = try { block() } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
 fun BookingStatus.active() = this in setOf(BookingStatus.SEARCHING, BookingStatus.ASSIGNED, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS)
@@ -79,7 +103,7 @@ object BookingJson {
                 require(number.abs() <= (if (key == "latitude") 90 else 180).toBigDecimal())
                 return number.stripTrailingZeros().toPlainString()
             }
-            BookingStop(index, kind, requireNotNull(Coordinates.parse(coordinate("latitude"), coordinate("longitude"))))
+            BookingStop(index, kind, requireNotNull(Coordinates.parse(coordinate("latitude"), coordinate("longitude"))), stop.placeText("name"), stop.placeText("formattedAddress"))
         }
         val status = root.status(); val created = root.instant("createdAt")
         val arrived = root.optionalInstant("arrivedAt"); val started = root.optionalInstant("startedAt")
@@ -96,8 +120,45 @@ object BookingJson {
         if (status == BookingStatus.ABORTED) require(completed == null && (started == null || arrived != null))
         val times = listOfNotNull(created, arrived, started, completed, aborted)
         require(times.zipWithNext().all { (a, b) -> !b.isBefore(a) })
-        BookingView(root.uuid("bookingId"), root.uuid("customerId"), root.uuid("quoteId"), status, created,
-            BookingContact(name, phone), money, stops, arrived, started, completed, aborted, root.text("paymentMethod"))
+        val payment = root["payment"]?.takeUnless { it == JsonNull }?.jsonObject?.let { receipt ->
+            require(receipt.uuid("bookingId") == root.uuid("bookingId") && receipt.text("method") == root.text("paymentMethod") && receipt.text("currency") == "EUR")
+            require(receipt.amount("amount").compareTo(money.gross) == 0)
+            val mode = receipt.text("mode"); require(mode in setOf("GOPAY", "DEMO", "NONE"))
+            val environment = receipt["environment"]?.takeUnless { it == JsonNull }?.let { receipt.text("environment") }
+            require(if (mode == "GOPAY") environment in setOf("SANDBOX", "PRODUCTION") && root.text("paymentMethod") == "CARD" else environment == null)
+            val paymentStatus = receipt.text("status"); require(paymentStatus.matches(Regex("[A-Z_]{1,64}")))
+            if (paymentStatus == "CAPTURED") require(mode == "GOPAY" && status == BookingStatus.COMPLETED && receipt.optionalInstant("authorizedAt") != null && receipt.optionalInstant("settledAt") != null)
+            val reconciliation = receipt.present("reconciliation")?.let {
+                receipt.text("reconciliation").also { require(mode == "GOPAY" && it.matches(Regex("[A-Z_]{1,64}"))) }
+            }
+            BookingPayment(mode, paymentStatus, environment, reconciliation)
+        }
+        val id = root.uuid("bookingId")
+        val assigned = status.assigned() || status in setOf(BookingStatus.COMPLETED, BookingStatus.ABORTED)
+        val driver = root.present("driver")?.takeIf { assigned }?.jsonObject?.let {
+            val count = it.getValue("ratingCount").jsonPrimitive.also { n -> require(!n.isString) }.long
+            val average = it.present("ratingAverage")?.let { _ -> it.amount("ratingAverage") }
+            require(count >= 0 && if (count == 0L) average == null else average != null && average >= BigDecimal.ONE && average <= BigDecimal("5"))
+            val photo = it.present("profileImageReference")?.let { _ -> it.text("profileImageReference") }
+            require(photo == null || photo == "/api/v1/bookings/$id/driver-image")
+            BookingDriver(it.uuid("driverId"), it.present("displayName")?.let { _ -> it.label("displayName", 100) }, photo != null, average, count)
+        }
+        val vehicle = root.present("vehicle")?.takeIf { assigned }?.jsonObject?.let {
+            BookingVehicle(it.uuid("vehicleId"), it.label("brand", 100), it.label("model", 100),
+                it.present("color")?.let { _ -> it.label("color", 100) }, it.label("registrationNumber", 32),
+                VehicleCategory.valueOf(it.text("category")))
+        }
+        val rating = root.present("rating")?.jsonPrimitive?.let {
+            require(status == BookingStatus.COMPLETED && !it.isString && it.int in 1..5)
+            it.int
+        }
+        val abortedByDriver = root.present("abortedByDriver")?.jsonPrimitive?.let {
+            require(!it.isString && status == BookingStatus.ABORTED && started == null)
+            it.boolean
+        } ?: false
+        BookingView(id, root.uuid("customerId"), root.uuid("quoteId"), status, created,
+            BookingContact(name, phone), money, stops, arrived, started, completed, aborted, root.text("paymentMethod"), payment, driver, vehicle, rating,
+            abortedByDriver)
     }
     fun page(body: String): BookingPage = parsed {
         val root = Json.parseToJsonElement(body).jsonObject
@@ -106,7 +167,18 @@ object BookingJson {
         val items = root.getValue("items").jsonArray; require(items.size <= 20)
         val parsed = items.map { element ->
             val item = element.jsonObject; require(item.text("paymentMethod") in setOf("CASH", "CARD") && item.text("currency") == "EUR")
-            BookingListItem(item.uuid("bookingId"), item.uuid("quoteId"), item.status(), item.instant("createdAt"), VehicleCategory.valueOf(item.text("vehicleCategory")), item.amount("grossTotal"), item.text("paymentMethod"))
+            val stops = item["stops"]?.takeUnless { it == JsonNull }?.jsonArray?.let { points ->
+                require(points.isEmpty() || points.size in 2..10)
+                points.mapIndexed { index, point ->
+                    val stop = point.jsonObject
+                    val position = stop.getValue("position").jsonPrimitive
+                    require(!position.isString && position.int == index)
+                    val kind = stop.text("kind")
+                    require(kind == if (index == 0) "PICKUP" else if (index == points.lastIndex) "DROPOFF" else "VIA")
+                    BookingRouteLabel(index, kind, stop.placeText("name"), stop.placeText("formattedAddress"))
+                }
+            }.orEmpty()
+            BookingListItem(item.uuid("bookingId"), item.uuid("quoteId"), item.status(), item.instant("createdAt"), VehicleCategory.valueOf(item.text("vehicleCategory")), item.amount("grossTotal"), item.text("paymentMethod"), stops)
         }
         require(parsed.map { it.id }.distinct().size == parsed.size)
         BookingPage(parsed, cursor)

@@ -1,8 +1,10 @@
 # I26-CUST01 — Customer Android tracking read core
 
 31 October 2026. Baseline: `dev` / `dd3655534fc9fef190c0fd500b1c6b1004dc3dfe`.
-Production activation is **OFF**. No tracking renderer, marker, new screen or visual changes.
-The uncommitted DRV-QA-01 files are excluded from this delivery. No screenshots were generated.
+Production activation is **OFF**. At the original I26-CUST01 checkpoint there was no tracking renderer, marker, new screen or visual change.
+
+CUST-UI-02 (2026-11-24, `22cc021` + local WIP) added the Customer map renderer with activation OFF. DEMO-03 connects that renderer and reader in explicitly opted-in debug/UAT builds. [CUST-UI-02 checkpoint](../STATUS.md#cust-ui-02), [DEMO-03 verification](../STATUS.md#demo-03).
+At the original I26-CUST01 checkpoint, the uncommitted DRV-QA-01 files were excluded and no screenshots were generated. CUST-UI-02 has its own PREVIEW evidence and source identity in STATUS.
 
 ## Audit and ownership
 
@@ -47,12 +49,18 @@ the default backend policy; a more permissive backend configuration does not rel
 
 ## Activation, stop conditions and session refresh
 
-The existing production constructor never sets `trackingEnabled=true`. Tests inject that capability
-and clocks; no debug flag, manifest setting, FCM, worker or process-restore bypass is added.
-Future UI can observe `RideViewModel.driverLocation` and use its existing
+The Customer debug build accepts the exact Gradle opt-in `-Ptaxido.uat.rideTracking=true`.
+`MainActivity` requires both `BuildConfig.DEBUG` and `RIDE_TRACKING_ENABLED` when constructing
+`RideViewModel`. Default debug and every release build have the capability OFF. The app uses the existing
 `show(ACTIVE, concreteBookingId, resumed)` interface. A successful current Booking detail must confirm
 ASSIGNED, ARRIVED or IN_PROGRESS before a tick is eligible. SEARCHING, WAITING_PAYMENT, UNKNOWN and
 all terminal states send no tracking GET. Lists and HISTORY never qualify.
+
+Points are bound to Booking ID and session epoch in the presentation state. The existing detail screen
+shows waiting, confirmed, stale, expired, unavailable or connection failure. At the Driver's existing
+30 s stationary heartbeat age, a still-valid point is labeled stale and dimmed. At authoritative expiry
+the marker disappears. The state uses the existing expiry job and the map updates to observed points
+without interpolating motion. The renderer stays usable with Google OFF and omits the map in that case.
 
 Leaving the detail/backgrounding, switching Booking/account, loss of CUSTOMER session, failed Booking
 read, manual refresh, terminal confirmation, 204 or expiry removes the publishable point. No old
@@ -85,7 +93,9 @@ Android elapsedRealtime includes deep sleep. A server expiry is converted to a m
 charged for request latency and capped at 45 seconds from request start. A conservative wall anchor
 advances with elapsed time and only moves forward when wall time jumps ahead. Rolling the local wall
 clock back cannot renew a repeated point. Clock skew can hide a valid server point; it cannot extend
-its life. Future UI must treat null as removal and must not retain its own old marker/point cache.
+its life. The scoped map consumes only the current in-memory reading and removes the marker when its
+point becomes null. A valid response that expires in flight stays unrendered and the next eligible
+poll can recover with a new point.
 
 ## Measured request budgets and SQL estimates
 
