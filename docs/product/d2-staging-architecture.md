@@ -1,7 +1,92 @@
 # D2 — staging architektúra a deployment runbook
 
 <a id="aktuálny-android-baseline-v46"></a>
-## Aktuálny Android baseline V47
+## Staging kandidát V49
+
+### Google free-tier
+
+[FINOPS-DEC-01](google-routes-pricing.md#finops-dec-01--free-tier-only) určuje 0 EUR mesačne.
+Nasledujúci blok je ilustračný návrh budúcej konfigurácie pre STAGING. Aktuálny preflight aj
+aplikácia držia živé volania vypnuté. Pred výberom hodnôt treba uzavrieť FINOPS-01D, CLOUD-01
+a získať samostatný súhlas. 900 Routes jednotiek tvorí ilustračnú owned rezervu *v rámci* 9 000.
+
+```dotenv
+TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED=false
+TAXIDO_GOOGLE_USAGE_BILLING_SCOPE=taxido-staging
+TAXIDO_GOOGLE_USAGE_ROUTES_DAILY_LIMIT=9000
+TAXIDO_GOOGLE_USAGE_ROUTES_MONTHLY_LIMIT=9000
+TAXIDO_GOOGLE_USAGE_ROUTES_DAILY_OWNED_RESERVE=900
+TAXIDO_GOOGLE_USAGE_ROUTES_MONTHLY_OWNED_RESERVE=900
+TAXIDO_GOOGLE_USAGE_MATRIX_DAILY_ELEMENT_LIMIT=4500
+TAXIDO_GOOGLE_USAGE_MATRIX_MONTHLY_ELEMENT_LIMIT=4500
+TAXIDO_GOOGLE_USAGE_OWNED_QUOTE_MAX_REQUESTS=5
+TAXIDO_GOOGLE_USAGE_OWNED_QUOTE_WINDOW=PT60S
+```
+
+**Účet a čas.** Billing scope identifikuje rozpočet v jednej PostgreSQL. Všetky repliky
+toho istého scope používajú rovnakého zapisovateľa a rovnakú politiku. Oddelené DB alebo scopes
+vytvárajú nezávislé počítadlá. Google sčíta spotrebu všetkých projektov jedného billing účtu
+po SKU. Pripočítaj ostatné aplikácie, externých používateľov toho istého účtu a klientské SDK.
+Interný deň a mesiac začínajú o 00:00 UTC, bezplatné obdobie Google o 00:00 v časovom pásme
+`America/Los_Angeles`.
+Google fakturácia môže mať oneskorenie. [Cenové obdobia](https://developers.google.com/maps/billing-and-pricing/overview) · [Billing a kvóty](https://developers.google.com/maps/billing-and-pricing/manage-costs)
+
+V medzere medzi mesačnými resetmi môže nový UTC mesiac ešte čerpať starý Google mesiac.
+Rezerva 10 % sama tento súbeh pri vysokom dennom strope nepokryje. Pred aktiváciou preukáž
+ohraničenie súčtu pre každý SKU v pacifickom mesiaci. Schválený postup môže počas medzery
+zastaviť všetkých odosielateľov alebo použiť preukázaný limit pre spotrebu v medzere.
+Pri nejasnom účtovaní, inej spotrebe alebo chýbajúcej ochrane integrácia zostáva OFF.
+
+**Vypnutie a diagnostika.**
+
+1. Nastav `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED=false` na všetkých replikách a vykonaj
+   kontrolovaný drain a reštart. Účinnosť over pre každú repliku po zastavení procesov so
+   starou konfiguráciou. Už odovzdané HTTP pokusy môžu dobehnúť a commitnuté jednotky ostávajú rezervované.
+2. Skontroluj `limit`, `reserved` a `remaining` pre deň a mesiac. V OFF režime alebo
+   pri chýbajúcej vzorke čítaj agregáty read-only z `taxido.google_usage_counter` pre schválený
+   scope a aktuálne UTC obdobia. Zostatok je `limit_units - reserved_units`. Routes non-owned
+   zostatok je `nonowned_limit_units - nonowned_units`. Absencia riadku sama nepotvrdzuje nulovú
+   spotrebu po restore. Pri vyčerpaní aplikácia nové príslušné Google pokusy odmieta bez
+   automatického fallbacku na plateného providera.
+3. Plánovanú zmenu stropov nasmeruj na ďalšie obdobie a koordinuj ju na všetkých replikách.
+   Pri nezhode uložených hodnôt port zlyhá bezpečne. Ak zmena musí platiť v otvorenom období,
+   vyžaduje samostatne schválený DB postup pri vypnutých provideroch. Zachovaj využité jednotky
+   v oboch obdobiach. Pri strope pod už využitou spotrebou nechaj provider vypnutý do ďalšieho
+   obdobia. Nový scope ani nulovanie counterov neslúžia na zvýšenie dostupnej kapacity.
+4. Po DB restore ponechaj Google OFF. Porovnaj dnešné a mesačné súčty s posledným dôveryhodným
+   snapshotom, evidenciou odoslaní a billingom. Doplň chýbajúce rezervácie konzervatívne v
+   kontrolovanom postupe vlastníka DB. Ak sa nedá určiť bezpečný horný odhad, počkaj na
+   bezpečné nové obdobie podľa oboch hodín. Pred opätovnou aktiváciou over SKU, kapacitu,
+   spoločný scope, kvóty, repliky, schválenie a fungovanie vypnutia.
+
+**Micrometer.** `taxido.google.usage.reservation.units` počíta potvrdené rezervácie z commitu.
+`taxido.google.provider.attempts` a `taxido.google.provider.dispatched.units` počítajú
+odovzdania transportu, oddelene pre `initial` a `retry`. `taxido.google.provider.results`
+má triedu HTTP odpovede, osobitné 429 a triedu transportnej chyby alebo timeoutu.
+`taxido.google.provider.latency` meria HTTP pokus. Matrix má aj existujúce ETA výsledky
+po parsovaní. Finálne účtované jednotky poskytuje Cloud Billing.
+
+`taxido.google.usage.limit`, `taxido.google.usage.reserved` a `taxido.google.usage.remaining`
+sú DB snapshoty obnovované každých 30 sekúnd. Rovnaký snapshot z viacerých replík sa nesčítava.
+Z alarmu `reserved / limit` sleduj pre nenulové limity 50 % (informácia), 75 % (kontrola
+spotreby), 90 % (urgentná kontrola a príprava OFF) a 100 % (vyčerpanie). Pre chýbajúcu vzorku alebo
+`policy_mismatch` a `storage` nastav samostatnú diagnostiku. Zamietnutia sleduj podľa
+`taxido.google.usage.rejected`, account admission podľa `taxido.google.quote.admission`.
+Použi schválený interný zber Micrometer alebo lokálnu JMX diagnostiku s read-only
+Actuator metrics a bez otvárania sieťového JMX. Webová Actuator expozícia ostáva health-only.
+
+#### CLOUD-01 checklist
+
+- [ ] Inventarizovať DEV, STAGING a PROD projekty. Oddeliť kľúče pre prostredie, backend, Android aplikácie a Web. Overiť všetky projekty pripojené k spoločnému billing účtu a existujúcu spotrebu po SKU.
+- [ ] Povoliť iba posúdené API. Overiť aplikačné obmedzenia podľa typu kľúča. Server podľa egress IP, Android podľa package a podpisu, Web podľa schválených referrerov.
+- [ ] Overiť konkrétne payloady, účtované SKU a jednotky. Routes má pokusy, Matrix elementy, Maps načítania podľa SKU a Navigation vlastné requests. Overiť kvóty pre skutočné jednotky a medzeru resetov.
+- [ ] Zmapovať SDK a klientské požiadavky mimo V48. Overiť session tokeny, ukončenie Autocomplete, neúplné relácie účtované po requeste a Place Details SKU podľa najvyššej kategórie požadovaných polí.
+- [ ] Skontrolovať Cloud Billing podľa SKU a projektov, nastaviť upozornenia a odskúšať operátorský zásah. Billing alert potvrdzuje oznámenie. Limity vyžadujú samostatnú vynucovaciu kontrolu.
+- [ ] Zdokumentovať ohraničenie spotreby vrátane cudzích projektov, rollout, OFF, recovery a povolenie vlastníka. Integrácie bez preukázaného ohraničenia ponechať OFF.
+
+[Obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices) · [Autocomplete JavaScript](https://developers.google.com/maps/documentation/javascript/session-pricing) · [Autocomplete Android](https://developers.google.com/maps/documentation/places/android-sdk/session-pricing) · [Routes a Navigation SKU](https://developers.google.com/maps/billing-and-pricing/sku-details/routes)
+
+### Nasadzovaný základ
 
 DEMO-02-PREP overil migrácie V1–V42 a DEMO-RC-FINAL zabalil V46. STAGING-COMPAT-01 pridáva V47
 k pôvodnému rozpočtu V46. Cieľový host, certifikát, ingress a spoločný HTTPS origin oboch APK
@@ -10,8 +95,13 @@ vyžadujú vlastný dôkaz pri schválenom nasadení. [STAGING-COMPAT-01](../STA
 | Prostredie | Konfigurácia a hranica |
 | --- | --- |
 | DEV | Lokálny Spring `local` alebo `test`, lokálny PostgreSQL/PostGIS alebo jednorazový Testcontainers, controlled provider adaptéry a fixture identities. Next lokálny controlled preview, debug APK s lokálnym originom. |
-| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V47 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox, Google a Firebase vlastné aktivačné brány. |
+| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V49 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox, Google a Firebase vlastné aktivačné brány. |
 | PROD | Samostatné dáta, host/config, credentials, signery a schválenia. Produkčný profil, merchant, Firebase, routing a účty zostávajú mimo staging runtime. |
+
+FINOPS-01B pridáva V48 so serverovými Google usage countermi. Provider-OFF preflight
+vyžaduje `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED=false` aj pri ostatných schválených opt-inoch.
+Prechod z V47 má odlišnú množinu migračných hashov. Pri zlyhaní zdravia deployer nemôže
+automaticky vrátiť V47 JAR. [Overenie kandidáta](../STATUS.md#finops-01b)
 
 **V43, V46 a V47.** Provider-OFF je štandardný staging aj CD. Samostatne autorizovaný čistý
 `staging` podporuje nevyplatiteľnú V43 policy a V46 natívny rozpočet s jednorazovým V47 súhlasom
@@ -40,7 +130,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre V1–V47.
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre V1–V49.
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
@@ -112,12 +202,12 @@ Nový manuálny beh na tom istom schválenom SHA má nový run ID/digest a vlast
 6. Host skontroluje provider-OFF preflight, TLS/PostGIS/roly a Flyway históriu, overí dobeh,
    zastaví službu, potom overí aj absenciu runtime spojení. Uloží privátny `pg_dump -Fc`,
    overí čitateľnosť obsahu katalógu archívu cez `pg_restore --list` a zapíše digest. Aplikuje iba SQL z JAR-u
-   a po migrácii potvrdí V1–V47 a runtime granty. Až potom atomicky vymení JAR a vyžaduje
+   a po migrácii potvrdí V1–V49 a runtime granty. Až potom atomicky vymení JAR a vyžaduje
    `UP` na loopback health. Zaznamenať run/host, JAR hash, výsledok, backup/hash a následný schválený
    HTTPS smoke. Po okne odstrániť `STAGING_CD_ENABLED=true` a nepoužitý host approval.
    [Predmigračná výnimka iba pre ešte neaplikované migrácie](https://documentation.red-gate.com/fd/flyway-ignore-migration-patterns-setting-277579002.html).
 7. Zlyhanie má neúspešný workflow. Pri chybe štartu alebo health sa automaticky skúsi vrátiť
-   predchádzajúci spravovaný JAR iba pri overenom hashi a zhodných V1–V47 SQL. Inak služba
+   predchádzajúci spravovaný JAR iba pri overenom hashi a zhodných V1–V49 SQL. Inak služba
    ostane zastavená. Pri chybe zálohy/migrácie držať ingress zavretý a postup vyhodnotí DBA.
    Starší kompatibilný CI artefakt možno povýšiť samostatným schváleným dispatchom.
    Automatika nikdy nemení DB späť, nemaže zálohy a nespúšťa `clean` ani `repair`.
@@ -147,7 +237,7 @@ samostatnými overovacími krokmi.
 ## Historický D2A / V26 checkpoint
 
 Nasledujúce odseky zachovávajú pôvodný V26 návrh, pôvodný Driver-only ingress a merania z októbra.
-Pre aktuálny Android deployment platí baseline V47 vyššie.
+V49 je pracovný kandidát. Stav reálneho staging nasadenia eviduje STATUS.
 
 Audit 28. 10. 2026; základ `dev`/`origin/dev` `0133c3b9f3bb9c84273c1fb446f454effc8dafdf`.
 **D2A** pripravuje reprodukovateľný staging bez platených volaní. **D2B / D2-LIVE je BLOCKED**,

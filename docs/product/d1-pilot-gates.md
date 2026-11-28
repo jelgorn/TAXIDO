@@ -1,5 +1,18 @@
 # D1 — live a komerčné pilotné brány
 
+## FINOPS-PROD-REVIEW
+
+**OPEN — BLOCKING BEFORE COMMERCIAL LAUNCH.** Platí pre komerčný release bez ohľadu na
+pripravenosť súčasného lokálneho rozpočtu. Dovtedy platí
+[FINOPS-DEC-01](google-routes-pricing.md#finops-dec-01--free-tier-only).
+
+- [ ] Vlastník schválil nový mesačný finančný rozpočet a aktuálny Google cenník.
+- [ ] Reálne merania tvoria model spotreby pre serverové aj klientské SKU, vrátane retry, špičiek a prelomu mesiaca.
+- [ ] Alokácie sú rozdelené medzi DEV, STAGING, PROD a ostatné projekty účtu. Produkčné limity zodpovedajú schválenému rozdeleniu.
+- [ ] Sú overené API kľúče, obmedzenia, kvóty, monitoring a postup nápravy, vrátane CLOUD-01.
+- [ ] Prešiel load test a kontrolovaný E2E s doloženými meraniami.
+- [ ] Vlastník projektu samostatne schválil komerčnú aktiváciu.
+
 Dátum auditu 28. 10. 2026. D1-TECH PASS nikdy nemení tieto brány na GO.
 Bez explicitného schválenia a konfigurácie sa live test nevykonáva; stav je BLOCKED/NEOVERENÉ,
 nie FAIL za chýbajúci opt-in. Aktuálny [readiness](d1-readiness-assessment.md) eviduje ownerov a blockery.
@@ -61,7 +74,7 @@ Terms/attribution a SDK/API kompatibilitu po každom upgrade.
 COMMERCIAL PILOT potrebuje explicitný podpis vlastníkov bezpečnosti a prevádzky:
 TLS/secrets/role audit, backup/restore/RPO/RTO, monitoring a incident/support/on-call postupy,
 privacy policy/Data Safety/location-purpose/FGS Play deklarácie a retention,
-právna spôsobilosť taxislužby/vodičov/vozidiel, schválené reálne tarify, CASH/doklady/rekonciliácia,
+právna spôsobilosť taxislužby/vodičov/vozidiel, schválené reálne tarify, CARD-only platby za nové jazdy, doklady a rekonciliácia,
 podpísaná distribúcia a dostatočná spoľahlivosť fyzického pilotu. Toto nie je právne schválenie.
 
 ## Nákladové vstupy bez vymysleného mesačného rozpočtu

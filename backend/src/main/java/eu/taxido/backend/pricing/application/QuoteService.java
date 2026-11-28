@@ -46,7 +46,7 @@ public class QuoteService {
         if(request==null || labels==null || !labels.isEmpty() && labels.size()!=request.orderedPoints().size())throw invalid();
         if(request==null || !"TAXI".equals(service) || !TariffService.category(category)) throw invalid();
         RoutingProvider.VerifiedRoute route;
-        try {route=routing.route(request);}
+        try {route=routing.ownedQuoteRoute(request,owner);}
         catch(PricingException unavailable) {throw unavailable;}
         catch(RuntimeException unavailable) {throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");}
         if(route==null || !route.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");

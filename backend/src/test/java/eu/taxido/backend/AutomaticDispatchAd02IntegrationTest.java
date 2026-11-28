@@ -79,7 +79,11 @@ class AutomaticDispatchAd02IntegrationTest {
     @Test void roadEtaSelectsFartherDriverCreatesSystemOfferThenRealDriverAccepts() throws Exception {
         UUID booking=booking();var pickup=bookings.pickupForDispatch(booking).orElseThrow();
         assertThat(geo.nearest(pickup,5000,List.of()).stream().map(LocationSnapshot::driverId)).containsExactly(near.id(),far.id());
-        var result=evaluation.evaluate(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.CREATED);
+        long before=matrixDailyUnits();
+        int calls=matrix.calls.get();
+        var result=evaluateClaimed(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.CREATED);
+        assertThat(matrix.calls.get()).isEqualTo(calls+1);
+        assertThat(matrixDailyUnits()).isEqualTo(before+2);
         var receipt=result.receipt();assertThat(receipt.driverId()).isEqualTo(far.id());assertThat(receipt.vehicleId()).isEqualTo(far.vehicle());
         assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE offer_id=? AND actor_type='SYSTEM' AND actor_account_id IS NULL AND actor_driver_id IS NULL AND reason_code='OFFER_CREATED'",Integer.class,receipt.offerId())).isEqualTo(1);
@@ -88,12 +92,18 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(47);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(49);
         complete(far,booking);
+    }
+    private long matrixDailyUnits() {
+        return env.sql.queryForObject("""
+                SELECT coalesce(sum(reserved_units),0) FROM taxido.google_usage_counter
+                WHERE unit_kind='MATRIX_ELEMENT' AND period_kind='DAY'
+                """,Long.class);
     }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {
         UUID booking=booking();matrix.beforeResponse=()->{try {clock.now=clock.now.plusSeconds(3);gps(near,48.124,17.124,10);gps(far,48.131,17.131,10);} catch(Exception failure) {throw new IllegalStateException(failure);}};
-        var result=evaluation.evaluate(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.STALE_SNAPSHOT);
+        var result=evaluateClaimed(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.STALE_SNAPSHOT);
         assertThat(count("dispatch_offer",booking,"true")).isZero();assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
     }
     @ParameterizedTest @ValueSource(strings={"OFFLINE","SUSPEND","VEHICLE","ASSIGNMENT","REASSIGNED","EXPIRED_GPS","EXPIRED_ETA","BOOKING_CANCELLED","SEARCH_DEADLINE"})
@@ -295,8 +305,10 @@ class AutomaticDispatchAd02IntegrationTest {
     static void await(CountDownLatch latch) {try {if(!latch.await(4,TimeUnit.SECONDS)) throw new AssertionError("Test lock release deadline");} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw new IllegalStateException(interrupted);}}
     AutomaticOfferDecision decision(UUID booking,Driver driver) {
         var pickup=bookings.pickupForDispatch(booking).orElseThrow();var origin=geo.nearest(pickup,5000,List.of()).stream().filter(c->c.driverId().equals(driver.id())).findFirst().orElseThrow();
-        var batch=env.app.getBean(DriverPickupEtaProvider.class).estimate(pickup,List.of(origin),clock.now.plusSeconds(4));assertThat(batch.outcome()).isEqualTo(Outcome.SUCCESS);
-        return AutomaticOfferTestBridge.decision(batch.results().getFirst());
+        // These tests exercise legacy offer invariants without creating an orchestrator workflow.
+        var eta=new Eta(pickup,origin,"GOOGLE",Outcome.SUCCESS,java.math.BigDecimal.valueOf(90),1000,
+                clock.now,clock.now.plusSeconds(5));
+        return AutomaticOfferTestBridge.decision(eta);
     }
     Driver driver(String name) throws Exception {
         var client=env.client();UUID account=client.register("ad02-driver-"+name+"-"+env.suffix+"@example.test");
@@ -308,6 +320,12 @@ class AutomaticDispatchAd02IntegrationTest {
         return new Driver(client,id,vehicle,account,"ad02-driver-"+name+"-"+env.suffix+"@example.test");
     }
     void gps(Driver driver,double lat,double lng,double accuracy) throws Exception {driver.client().call("PUT","/drivers/me/location",Map.of("latitude",lat,"longitude",lng,"accuracyMeters",accuracy,"observedAt",clock.now),200);}
+    AutomaticDispatchEvaluation.Result evaluateClaimed(UUID booking) {
+        var coordination=env.app.getBean(AutomaticDispatchCoordination.class);
+        var claim=coordination.claim(booking).orElseThrow();
+        assertThat(dispatch.prepareAutomatic(claim)).isTrue();
+        return evaluation.evaluate(claim);
+    }
     UUID booking() throws Exception {
         var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.123456,"longitude",17.123456),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
         return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());

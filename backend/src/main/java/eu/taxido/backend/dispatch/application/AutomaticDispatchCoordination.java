@@ -6,6 +6,7 @@ import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingService;
 import eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository;
 import eu.taxido.backend.dispatch.repository.DispatchRepository;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,9 +21,10 @@ public class AutomaticDispatchCoordination {
     private final AutomaticDispatchSettings eta;
     private final AutomaticOrchestrationSettings policy;
     private final MeterRegistry metrics;
+    private final GoogleUsageBudget usage;
     public AutomaticDispatchCoordination(AutomaticDispatchRepository repository,DispatchRepository offers,BookingService bookings,
-            AutomaticDispatchSettings eta,AutomaticOrchestrationSettings policy,MeterRegistry metrics) {
-        this.repository=repository;this.offers=offers;this.bookings=bookings;this.eta=eta;this.policy=policy;this.metrics=metrics;
+            AutomaticDispatchSettings eta,AutomaticOrchestrationSettings policy,MeterRegistry metrics,GoogleUsageBudget usage) {
+        this.repository=repository;this.offers=offers;this.bookings=bookings;this.eta=eta;this.policy=policy;this.metrics=metrics;this.usage=usage;
         metrics.gauge("taxido.dispatch.orchestration.backlog",repository,r->r.backlog());
     }
     public List<UUID> due() {var ids=repository.due(policy.maxBookingsPerBatch());count("SCANNED",ids.size());return ids;}
@@ -50,6 +52,10 @@ public class AutomaticDispatchCoordination {
         var state=repository.state(claim.bookingId(),true,false);
         if(state.isEmpty() || !repository.owns(state.get(),claim)) {count("FENCED",1);return false;}
         boolean allowed=repository.reserve(claim,elements,round,eta.maxRounds(),eta.bookingElements(),eta.callsPerMinute(),eta.elementsPerMinute());
+        if(allowed && eta.provider().equals("GOOGLE")) {
+            usage.reserveMatrix(elements);
+            if(!repository.owns(state.get(),claim)) throw fenced();
+        }
         count(allowed?"BUDGET_RESERVED":"BUDGET_EXHAUSTED",1);return allowed;
     }
     @Transactional(propagation=Propagation.REQUIRES_NEW)

@@ -2,6 +2,11 @@
 
 Status: WEB-NEXT-03B1-C configurable price validity and real Next/Spring/PostgreSQL verification; the public feature remains disabled by default. Earlier audit/checkpoint evidence is retained below; the current TTL policy and C verification supersede the earlier five-second limit. Deployment remains excluded.
 
+FINOPS-01B keeps the public admission gate and reserves one Google Routes unit per HTTP attempt
+from the durable non-owned allocation shared with demo geometry. One route still feeds four
+categories. Only the authenticated quote entry point can spend the owned reserve.
+[Implementation and activation](../FEATURE_MATRIX.md#finops-01b) · [Verification](../STATUS.md#finops-01b)
+
 ## Checkpoint and audited boundaries
 
 WEB-NEXT-03A is checkpointed separately at `ae8ead1e162fc67aeef76922b7db62e4027dc9b7` on dev. Typecheck, ESLint and 33 unit tests were rerun successfully before the checkpoint. Its preceding browser/provider/live/HTTPS evidence remains in web/README.md; those suites were not rerun during this audit. Unrelated AGENTS.md, DRV-QA-01, generated next-env.d.ts and web_old changes are excluded from the checkpoint.

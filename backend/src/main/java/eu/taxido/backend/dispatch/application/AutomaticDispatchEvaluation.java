@@ -54,8 +54,8 @@ public class AutomaticDispatchEvaluation {
             if(elements+candidates.size()>settings.bookingElements()) return result(Status.BUDGET_EXHAUSTED);
             elements+=candidates.size();candidates.forEach(c->visited.add(c.driverId()));
             var providerDeadline=clock.instant().plusNanos(Math.min(java.time.Duration.between(clock.instant(),deadline).toNanos(),hardEnd-System.nanoTime()));
-            var batch=claim==null?provider.estimate(pickup.get(),candidates,providerDeadline):provider.estimate(pickup.get(),candidates,providerDeadline,
-                    (count,round)->coordination.reserveEta(claim,count,round));
+            var batch=claim==null?provider.estimate(pickup.get(),candidates,providerDeadline)
+                    :provider.estimateClaimed(pickup.get(),candidates,providerDeadline,claim,coordination);
             if(batch.outcome()==Outcome.BUDGET_EXHAUSTED) return result(Status.BUDGET_EXHAUSTED);
             if(batch.outcome()==Outcome.PROVIDER_DISABLED || batch.outcome()==Outcome.PROVIDER_FAILURE || batch.outcome()==Outcome.TRANSPORT_FAILURE || batch.outcome()==Outcome.TIMEOUT) return result(Status.ETA_PROVIDER_UNAVAILABLE);
             if(batch.outcome()==Outcome.STALE_SNAPSHOT) return result(Status.STALE_SNAPSHOT);

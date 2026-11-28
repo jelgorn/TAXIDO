@@ -5,6 +5,7 @@ import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
 import eu.taxido.backend.dispatch.infrastructure.AutomaticDispatchConfiguration;
 import eu.taxido.backend.pricing.application.GoogleCallBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -12,23 +13,49 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class AutomaticDispatchConfigurationTest {
+    private final GoogleUsageBudget usage=mock(GoogleUsageBudget.class);
     final ApplicationContextRunner runner=new ApplicationContextRunner().withUserConfiguration(AutomaticDispatchConfiguration.class)
             .withBean(Clock.class,Clock::systemUTC).withBean(GoogleCallBudget.class,()->new GoogleCallBudget(120,20))
+            .withBean(GoogleUsageBudget.class,()->usage)
+            .withBean(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class,()->mock(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class))
             .withBean(MeterRegistry.class,SimpleMeterRegistry::new);
     @Test void defaultIsDisabledAndHasNoAutomaticScheduler() {runner.run(c->{assertThat(c).hasNotFailed();assertThat(c.getBean(AutomaticDispatchSettings.class).enabled()).isFalse();
         assertThat(c.getBean(DriverPickupEtaProvider.class).estimate(null,null,null).outcome()).isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);});}
     @ParameterizedTest @ValueSource(strings={"candidates=21","candidates=0","max-rounds=4","booking-elements=61","elements-per-minute=121","concurrent-requests=3",
             "connect-timeout=PT0.501S","response-timeout=PT2.501S","round-deadline=PT4.001S","retries=2","eta-ttl=PT5.001S","radii-meters=10000,5000","routing-preference=TRAFFIC_AWARE_OPTIMAL"})
     void invalidLimitsFailStartup(String setting) {runner.withPropertyValues("taxido.dispatch.automatic."+setting).run(c->assertThat(c).hasFailed());}
-    @Test void enabledWithoutRestrictedKeyFailsFast() {runner.withPropertyValues("taxido.dispatch.automatic.enabled=true").run(c->assertThat(c).hasFailed());}
+    @Test void selectedGoogleWithoutUsagePolicyStaysDisabled() {
+        runner.withPropertyValues("taxido.dispatch.automatic.enabled=true").run(c->{
+            assertThat(c).hasNotFailed();
+            assertThat(c.getBean(DriverPickupEtaProvider.class).estimate(null,null,null).outcome())
+                    .isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);
+        });
+    }
     @Test void privateOsrmRequiresNoGoogleKey() {
         runner.withPropertyValues("taxido.dispatch.automatic.enabled=true","taxido.dispatch.automatic.provider=OSRM",
                 "taxido.dispatch.automatic.osrm.base-url=http://127.0.0.1:15000","taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1",
                 "taxido.dispatch.automatic.osrm.allow-loopback=true").run(c->{
             assertThat(c).hasNotFailed();assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(eu.taxido.backend.dispatch.infrastructure.OsrmTableEtaProvider.class);
         });
+    }
+    @Test void liveMatrixStaysDisabledEvenWithCentralOptInAndTestProfile() {
+        when(usage.matrixConfigured()).thenReturn(true);
+        runner.withPropertyValues("spring.profiles.active=test","taxido.dispatch.automatic.enabled=true",
+                        "taxido.dispatch.automatic.isolated-test=true","taxido.google.usage.paid-calls-enabled=true").run(c->{
+                    assertThat(c).hasNotFailed();
+                    assertThat(c.getBean(DriverPickupEtaProvider.class).estimate(null,null,null).outcome())
+                            .isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);
+                });
+    }
+    @Test void isolatedMatrixWithEnabledBudgetStillRequiresAValidKey() {
+        when(usage.matrixConfigured()).thenReturn(true);
+        runner.withPropertyValues("spring.profiles.active=test","taxido.dispatch.automatic.enabled=true",
+                "taxido.dispatch.automatic.isolated-test=true",
+                "taxido.dispatch.automatic.endpoint=http://127.0.0.1:12345/distanceMatrix/v2:computeRouteMatrix")
+                .run(c->assertThat(c).hasFailed());
     }
     @Test void testOptInRequiresTestProfile() {runner.withPropertyValues("taxido.dispatch.automatic.isolated-test=true").run(c->assertThat(c).hasFailed());}
 }

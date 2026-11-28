@@ -24,10 +24,18 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import eu.taxido.backend.bookings.application.DispatchPickup;
+import eu.taxido.backend.dispatch.application.AutomaticDispatchClaim;
+import eu.taxido.backend.dispatch.application.AutomaticDispatchCoordination;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
+import eu.taxido.backend.dispatch.application.DispatchException;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
 import eu.taxido.backend.pricing.application.GoogleCallBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageBudget;
+import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
+import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.MATRIX_ELEMENT;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,8 +51,11 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
     private final URI endpoint;
     private final Semaphore permits;
     private final EtaProviderGuard guard;
-    public GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,GoogleCallBudget budget,MeterRegistry metrics) {
-        this.settings=settings;this.clock=clock;this.metrics=metrics;
+    private final GoogleUsageBudget usage;
+    private final GoogleUsageTelemetry telemetry;
+    public GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,GoogleCallBudget budget,
+            MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
+        this.settings=settings;this.clock=clock;this.metrics=metrics;this.usage=usage;this.telemetry=telemetry;
         var factory=mapper.tokenStreamFactory().rebuild().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(tools.jackson.core.StreamReadConstraints.builder().maxNestingDepth(16).maxNumberLength(32).maxStringLength(settings.maxResponseBytes()).build()).build();
         this.mapper=new ObjectMapper(factory).rebuild().enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
@@ -58,9 +69,15 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 }).build();
     }
     public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
-        return estimate(pickup,candidates,deadline,(elements,round)->true);
+        return rejected("claim",Outcome.PROVIDER_DISABLED);
     }
-    public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,AttemptBudget budget) {
+    @Override public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,AttemptBudget budget) {
+        return rejected("claim",Outcome.PROVIDER_DISABLED);
+    }
+    @Override public EtaBatch estimateClaimed(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,
+            AutomaticDispatchClaim claim,AutomaticDispatchCoordination coordination) {
+        if(ENDPOINT.equals(endpoint.toString()) || !usage.matrixConfigured()) return rejected("disabled",Outcome.PROVIDER_DISABLED);
+        if(pickup==null || claim==null || !pickup.bookingId().equals(claim.bookingId())) return rejected("claim",Outcome.PROVIDER_DISABLED);
         if(pickup==null || deadline==null || candidates==null || candidates.isEmpty() || candidates.size()>settings.candidates()
                 || candidates.stream().map(LocationSnapshot::driverId).distinct().count()!=candidates.size()) throw new IllegalArgumentException("Invalid ETA batch");
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("ETA HTTP must run outside a DB transaction");
@@ -72,26 +89,40 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                     || candidate.accuracyMeters()<=0 || candidate.observedAt()==null || candidate.receivedAt()==null
                     || candidate.expiresAt()==null || !now.isBefore(candidate.expiresAt())) return failed(Outcome.STALE_SNAPSHOT);
         }
-        if(!now.isBefore(end)) return failed(Outcome.TIMEOUT);
-        if(!permits.tryAcquire()) return failed(Outcome.BUDGET_EXHAUSTED);
+        if(!now.isBefore(end)) return rejected("deadline",Outcome.TIMEOUT);
+        if(!permits.tryAcquire()) return rejected("concurrency",Outcome.BUDGET_EXHAUSTED);
         EtaProviderGuard.Permit circuit=EtaProviderGuard.Permit.DENIED;Boolean outage=null;long started=System.nanoTime();
         long hardEnd=started+Duration.between(now,end).toNanos();
         try {
-            circuit=guard.circuitPermit();if(circuit==EtaProviderGuard.Permit.DENIED) return failed(Outcome.PROVIDER_FAILURE);
-            byte[] body=mapper.writeValueAsBytes(Map.of("origins",candidates.stream().map(c->waypoint(c.latitude(),c.longitude())).toList(),
-                    "destinations",List.of(waypoint(pickup.latitude().doubleValue(),pickup.longitude().doubleValue())),
+            circuit=guard.circuitPermit();if(circuit==EtaProviderGuard.Permit.DENIED) return rejected("circuit",Outcome.PROVIDER_FAILURE);
+            var origins=candidates.stream().map(c->waypoint(c.latitude(),c.longitude())).toList();
+            var destinations=List.of(waypoint(pickup.latitude().doubleValue(),pickup.longitude().doubleValue()));
+            int elements=Math.multiplyExact(origins.size(),destinations.size());
+            byte[] body=mapper.writeValueAsBytes(Map.of("origins",origins,"destinations",destinations,
                     "travelMode","DRIVE","routingPreference",settings.routingPreference()));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
                 long left=Math.min(hardEnd-System.nanoTime(),Duration.between(clock.instant(),end).toNanos());
-                if(left<TimeUnit.MILLISECONDS.toNanos(50)) return failed(Outcome.TIMEOUT);
-                if(!guard.budget(pickup,candidates.size(),attempt==0)) return failed(Outcome.BUDGET_EXHAUSTED);
-                if(!budget.reserve(candidates.size(),attempt==0)) return failed(Outcome.BUDGET_EXHAUSTED);
+                if(left<TimeUnit.MILLISECONDS.toNanos(50)) return rejected("deadline",Outcome.TIMEOUT);
+                if(!guard.budget(pickup,elements,attempt==0)) return rejected("local_limit",Outcome.BUDGET_EXHAUSTED);
+                try {
+                    if(!coordination.reserveEta(claim,elements,attempt==0)) return rejected("dispatch_admission",Outcome.BUDGET_EXHAUSTED);
+                } catch(GoogleUsageBudget.Exhausted exhausted) {
+                    return rejected("usage_limit",Outcome.BUDGET_EXHAUSTED);
+                } catch(GoogleUsageBudget.PolicyMismatch mismatch) {
+                    return rejected("policy_mismatch",Outcome.PROVIDER_FAILURE);
+                } catch(DispatchException fenced) {
+                    return rejected("claim",Outcome.STALE_SNAPSHOT);
+                } catch(DataAccessException | TransactionException unavailable) {
+                    return rejected("storage",Outcome.PROVIDER_FAILURE);
+                }
                 left=Math.min(hardEnd-System.nanoTime(),Duration.between(clock.instant(),end).toNanos());
-                if(left<TimeUnit.MILLISECONDS.toNanos(50)) return failed(Outcome.TIMEOUT);
-                metrics.counter("taxido.dispatch.eta.requests").increment();metrics.counter("taxido.dispatch.eta.elements").increment(candidates.size());
+                if(left<TimeUnit.MILLISECONDS.toNanos(50)) return rejected("deadline",Outcome.TIMEOUT);
+                metrics.counter("taxido.dispatch.eta.requests").increment();metrics.counter("taxido.dispatch.eta.elements").increment(elements);
                 Outcome failure;
                 try {
-                    var response=send(body,Duration.ofNanos(Math.min(left,settings.responseTimeout().toNanos())));
+                    var timeout=Duration.ofNanos(Math.min(left,settings.responseTimeout().toNanos()));
+                    var response=telemetry.attempt(MATRIX_ELEMENT,attempt,elements,()->send(body,timeout),
+                            error->error instanceof ProviderFailure failed && failed.outcome==Outcome.TIMEOUT?"timeout":"transport");
                     int status=response.statusCode();
                     if(status==429) {outage=true;return failed(Outcome.BUDGET_EXHAUSTED);}
                     if(status==500 || status==502 || status==503 || status==504) {failure=Outcome.PROVIDER_FAILURE;}
@@ -113,6 +144,10 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
             if(circuit!=EtaProviderGuard.Permit.DENIED) guard.circuitResult(circuit,outage);permits.release();
             metrics.timer("taxido.dispatch.eta.duration").record(System.nanoTime()-started,TimeUnit.NANOSECONDS);
         }
+    }
+    private EtaBatch rejected(String reason,Outcome outcome) {
+        telemetry.rejected(MATRIX_ELEMENT,reason);
+        return failed(outcome);
     }
     private HttpResponse<byte[]> send(byte[] body,Duration timeout) {
         var subscriber=new AtomicReference<LimitedBody>();

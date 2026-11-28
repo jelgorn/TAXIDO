@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend maintainer; vlastníci domén |
 | scope | Backend moduly, application hranice, bezpečnosť, transakcie a orchestrácia |
@@ -12,6 +13,13 @@
 | checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálny V41, GoPay a vyradený ADMIN dispatch/recovery; staršie technické checkpointy ostávajú historické. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. CLEANUP-01 (2026-11-20): iba oprava recovery test odkazu a rozlíšenie historického kontraktu od dnešného regression testu; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP, bez nového aplikačného PASS. |
 
 ## 1. Účel a baseline
+
+FINOPS-01B vlastní spoločnú Google usage rezerváciu v aplikačnej vrstve Pricingu. Routes používa
+samostatnú krátku transakciu pred každým pokusom. Dispatch používa rovnaký aplikačný port v
+existujúcej transakcii V25. Poradie pre Matrix je stav bookingu, V25 singleton, V25 slot, mesačný
+a denný Matrix riadok. Routes zamyká mesačný a denný Routes riadok. Po rozpočtovom čakaní
+Dispatch overí lease a adaptér po commite overí deadline. Zlyhanie rezervácie rollbackne aj V25.
+Oba adaptéry začínajú HTTP až po potvrdenom commite. [Overenie](../STATUS.md#finops-01b)
 
 Pôvodný staticky preskúmaný baseline DOC-03C je `9844bf60cba50f9a59312c6e0270975f593ae263` na dev.
 Backend zdroje sa v DOC-03C nemenili. Novšia geospatial zmena má samostatný rozsah v sekcii 18.

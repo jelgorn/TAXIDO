@@ -3,6 +3,8 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_01c | 2026-11-28. Lokálny pracovný strom `feat/finops-01b-google-usage-budget` nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Rozsah](#finops-01c). |
+| checked_ref_finops_01b | 2026-11-28. Lokálny pracovný strom `feat/finops-01b-google-usage-budget` nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Rozsah](#finops-01b). |
 | status | CURRENT |
 | owner | Maintainer repozitára; výsledky potvrdzuje vlastník príslušného gate |
 | scope | Baseline, rozpracovaná práca, register overení a readiness hranice |
@@ -27,6 +29,105 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+## FINOPS-01D
+
+Nezávislé review z 28. 11. 2026 dalo provider-OFF kandidátovi **CONDITIONAL GO**
+s nulou merge blockerov. Podmienkou integrácie je zelené hosted CI a samostatné
+schválenie merge. Izolovaný D2 gate potvrdil miestnu staging kompatibilitu.
+Staging deployment vyžaduje plné CI na `main`, host preflight a osobitne schválenú
+údržbu, zálohu a obnovu. Živá Google aktivácia, free-tier finančná pripravenosť
+a komerčná produkcia majú **NO-GO**.
+
+Testovaný bol necommitnutý pracovný strom `feat/finops-01b-google-usage-budget`
+nad `beb4fbef1a6d87f859ef8afe7308de9948cab963` vrátane 8 nových a 78 upravených
+súborov. SHA-256 manifestu všetkých 86 súborov bol
+`24e4f9892628d52ce427ccb50e66a534b4a536bf8cecf20b8a769b837a49ce43`.
+FINOPS-01E dopĺňa dokumentáciu kandidáta. Táto evidencia patrí k preskúmanému
+pracovnému stavu.
+
+| Lokálne overenie | Výsledok |
+|---|---|
+| Úplný backend Maven `verify` | 2 086 úspešných, 0 zlyhaní, 0 chýb a 1 preskočený opt-in `GeographicDatabaseBenchmarkTest`. |
+| Packaging a izolovaný D2 staging | PASS. Presné V1–V49, PostGIS, TLS `verify-full`, runtime grants a štart baleného JAR-u s providermi OFF. SHA-256 JAR-u `f8c5a65c96d6343641fb5d8243cea948849dc27d4eb118ee02174fc479d596b0`. |
+| Staging preflight a deploy testy, Driver backend gate a CI skripty | 39/39, 37/37 a 7/7. |
+
+<a id="finops-02"></a>
+### FINOPS-02 — Free-tier Activation Hardening
+
+| Úloha | Stav | Otvorená práca |
+|---|---|---|
+| FINOPS-02A | **P1 · ACTIVATION_BLOCKER** | Mesačný Google budget v `America/Los_Angeles`, denný interný budget v UTC. Ošetriť requesty cez hranicu mesiaca a pri migrácii zachovať existujúcu spotrebu. |
+| FINOPS-02B | **P1 · ACTIVATION_BLOCKER** | Pripnúť schválený billing scope. Chybná konfigurácia nesmie otvoriť ďalšiu alokáciu. Pri nezhode konfigurácie postupovať fail-closed. |
+| FINOPS-02C | **P2 · ACTIVATION_BLOCKER** | Znovu overiť Matrix lease po commite pred HTTP a koordinovať OFF s Google dispatch workerom. Zachovať lifecycle, V25 a payment invarianty. |
+| FINOPS-02D | **P3 · DEFERRED** | Presunúť staršiu V25 telemetriu `BUDGET_RESERVED` za úspešný commit. Môže byť súčasťou malej súvisiacej opravy. |
+
+CLOUD-01 zostáva samostatnou povinnou bránou. Platí
+[FINOPS-DEC-01](product/google-routes-pricing.md#finops-dec-01--free-tier-only)
+s rozpočtom 0 EUR mesačne, OSRM a syntetickými providermi primárne v DEV
+a Google OFF v STAGING aj PROD. [FINOPS-PROD-REVIEW](product/d1-pilot-gates.md#finops-prod-review)
+zostáva otvorená a blokuje komerčné spustenie.
+
+## FINOPS-01C
+
+[FINOPS-DEC-01](product/google-routes-pricing.md#finops-dec-01--free-tier-only) schvaľuje
+0 EUR mesačne a používanie iba overenej bezplatnej alokácie. V49 pridáva
+`GOOGLE_QUOTE_ACCOUNT` do existujúceho Identity rate limiteru. V48 a V25 naďalej
+spravujú rezervácie pred HTTP. Micrometer odlišuje commitnuté jednotky, pokusy odovzdané
+transportu, retry a transportné výsledky. [Konfigurácia, metriky a recovery](product/d2-staging-architecture.md#google-free-tier)
+
+**Lokálne overenie — PASS.** Testovaný je pracovný strom nad
+`beb4fbef1a6d87f859ef8afe7308de9948cab963`, manifest 74 zmenených a nových súborov
+mimo Markdown podľa postupu FINOPS-01B má SHA-256
+`f7aacc98df688ce4263122b3ed963e4d8a08c5b94b75332c656d58be8eea0d8d`.
+
+| Overenie | Výsledok |
+|---|---|
+| Cielený backend Maven `verify` | 402/402, bez chýb a preskočení. Súbeh dvoch JVM prijal päť quote požiadaviek na účet a šiestu odmietol bez HTTP. Prešli 429/503, retry, Micrometer snapshoty a rezervácie, mesačný strop, UTC obdobia, V25 rollback, reštart, OSRM, GoPay V46/V47, upgrade V48 → V49 a 86 testov runtime grants. |
+| Staging a packaging | 39/39 preflight/deploy skript testov. JAR obsahuje V1–V49. Izolovaný D2 gate overil TLS, PostGIS, oprávnenia runtime roly a štart provider-OFF staging JAR-u. SHA-256 baleného JAR-u `f8c5a65c96d6343641fb5d8243cea948849dc27d4eb118ee02174fc479d596b0`. |
+| Kontroly skriptov | 37/37 Android Driver backend gate a 7/7 CI skripty. |
+
+Aktivácia Google zostáva **OFF**. Povolené sú iba syntetické loopback stuby.
+[FINOPS-01D](#finops-01d) eviduje úplný lokálny Maven verify. Integrácia vyžaduje hosted CI.
+CLOUD-01 overuje skutočné Google
+SKU, zdieľaný billing účet, klientské SDK a ochranu pri odlišných mesačných hraniciach.
+Prípadný staging opt-in vyžaduje samostatný súhlas.
+
+**[FINOPS-PROD-REVIEW](product/d1-pilot-gates.md#finops-prod-review) — OPEN, BLOCKING BEFORE COMMERCIAL LAUNCH.**
+Uzavretie vyžaduje nový rozpočet a aktuálny cenník, reálny model spotreby, rozdelenie alokácií,
+aktualizované produkčné limity, overené kľúče, kvóty a monitoring, load test, kontrolovaný E2E
+a samostatné schválenie vlastníka.
+
+## FINOPS-01B
+
+Lokálny kandidát pridáva Google usage V48. Routes rezervuje jednotlivé pokusy, Matrix
+rezervuje elementy spolu s V25. Obe cesty povoľujú HTTP až po potvrdení commitu.
+Public a demo čerpajú spoločný non-owned strop. Prevádzkový stav je OFF a v tejto fáze
+sú povolené iba explicitne izolované loopback testy.
+
+Baseline lokálneho checkoutu je `beb4fbef1a6d87f859ef8afe7308de9948cab963`, Flyway
+V1–V47 a referenčné hosted CI `46155105864`. FINOPS-01B overuje pracovný strom nad týmto
+commitom. Implementáciu a aktiváciu eviduje [FEATURE_MATRIX](FEATURE_MATRIX.md#finops-01b).
+
+**Lokálne overenie FINOPS-01B — PASS.** Testovaný checkout nemá commit FINOPS zmien.
+Identita 69 zmenených alebo nových súborov mimo Markdown dokumentácie je uvedená nižšie.
+SHA-256 manifestu zahŕňa zoradené repo cesty, nulový oddeľovač za každou cestou a binárny
+SHA-256 obsahu príslušného súboru.
+
+| Beh | Výsledok a rozsah |
+|---|---|
+| Cielené Maven `verify`, manifest `eaadbc544dd275cf7733dc211d5556bb678535783cbc9beef41c10835659b189` | 373 úspešných z 374, 0 chýb behu, 0 preskočených. Prešli Routes, Matrix, V25 rollback, súbeh a reštart JVM, policy drift/OFF, omeškané potvrdenie rezervácie, V47 → V48, OSRM, GoPay a staging kontrakt. Jediné zlyhanie bol presný zoznam povolených SQL funkcií v teste oprávnení. |
+| Opravený Maven `verify`, manifest `4016e3ada95b4a6d9c28327fbc26bdde31025afc081fecb19135225847350968` | 105/105 bez preskočenia. Prešli všetky runtime grants testy, Android fixture provenance a upgrade z historických schém. Doplnil sa presný názov, vlastník a `search_path` novej SQL funkcie do katalógového testu. Zmeny medzi behmi sú iba v testoch katalógu a názvoch dvoch testov provenance. |
+| Python a lokálny staging JAR | 39/39 staging preflight/deploy testov, 37/37 Driver backend-gate testov, 7/7 CI script testov. Packaging potvrdil V1–V48. Izolovaný D2 gate potvrdil TLS, PostGIS, runtime grants a štart provider-OFF baleného staging JAR-u. SHA-256 JAR-u `600c28f1085801d2556505e28bcba4e0485f148d38f8542b35d005abb5afd57c`. |
+
+Prvý integračný beh odhalil aj odmietnutý názov testovacieho prostredia a predčasný opakovaný
+GPS request v nových fixtures. Obe opravené skúšky prešli v cielenom behu. Overenie používalo
+PostgreSQL/PostGIS a syntetické loopback providery. Konzervatívne správanie pri nepotvrdenom
+commite pokrýva simulovaná transakčná výnimka.
+
+Na konci behu FINOPS-01B zostávali otvorené FINOPS-01C (account quote admission, agregované usage metriky,
+operátorský postup vypnutia a obnovy), FINOPS-01D (nezávislá kontrola a hosted CI), CLOUD-01
+(klientské SDK a projektové kvóty) a samostatné schválenie live aktivácie a deploymentu.
 
 <a id="staging-compat-01"></a>
 ## STAGING-COMPAT-01 — izolovaný Sandbox runtime (2026-11-28)

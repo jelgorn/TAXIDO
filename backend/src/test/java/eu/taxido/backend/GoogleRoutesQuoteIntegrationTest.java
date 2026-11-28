@@ -87,6 +87,11 @@ class GoogleRoutesQuoteIntegrationTest {
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);
         registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
         registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
+        registry.add("taxido.google.usage.routes.daily-limit",()->4);
+        registry.add("taxido.google.usage.routes.monthly-limit",()->4);
+        registry.add("taxido.google.usage.routes.daily-owned-reserve",()->1);
+        registry.add("taxido.google.usage.routes.monthly-owned-reserve",()->1);
+        registry.add("taxido.google.usage.owned-quote.max-requests",()->5);
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -94,6 +99,9 @@ class GoogleRoutesQuoteIntegrationTest {
     @Autowired private WebCookiePolicy cookies;
     @Autowired private ObjectMapper mapper;
     @Autowired private QuoteService quotes;
+    @Autowired private eu.taxido.backend.pricing.domain.RoutingProvider routing;
+    @Autowired private io.micrometer.core.instrument.MeterRegistry meters;
+    @Autowired private eu.taxido.backend.pricing.application.GoogleUsageBudget budget;
     @Autowired private IdentityRepository identities;
     @Autowired private MutableClock clock;
     @LocalServerPort private int port;
@@ -104,6 +112,7 @@ class GoogleRoutesQuoteIntegrationTest {
     @BeforeEach void fixture() throws Exception {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
+        migration.execute("TRUNCATE taxido.google_usage_counter");
         GOOGLE.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);
         var draft=post(TARIFFS,tariff(1),admin);assertThat(draft.statusCode()).isEqualTo(201);currentTariff=tree(draft).get("id").asString();
@@ -120,6 +129,7 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(q.get("route").get("provider").asString()).startsWith("google_");
         assertThat(q.get("route").get("encodedPolyline").asString()).isNotBlank();
         assertThat(GOOGLE.calls.get()).isEqualTo(1);
+        assertThat(usage()).containsExactly(1L,1L);
         String id=q.get("quoteId").asString();assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
@@ -134,10 +144,84 @@ class GoogleRoutesQuoteIntegrationTest {
     }
     @ParameterizedTest @ValueSource(strings={"JSON","ZERO","HTTP503","NO_ROUTE","EMPTY"})
     void routingFailuresCannotInsertQuote(String mode) throws Exception {
+        double allowed=meter("taxido.google.quote.admission","decision","allowed");
+        double reserved=meter("taxido.google.usage.reservation.units","unit","ROUTES_HTTP_ATTEMPT");
+        double retries=meter("taxido.google.provider.attempts","unit","ROUTES_HTTP_ATTEMPT","attempt","retry");
         GOOGLE.mode=mode;var response=post(QUOTES,body(false),customer);
         assertThat(response.statusCode()).isEqualTo((mode.equals("NO_ROUTE") || mode.equals("EMPTY"))?422:503);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
         assertThat(GOOGLE.calls.get()).isEqualTo(mode.equals("HTTP503")?2:1);
+        long attempts=GOOGLE.calls.get();
+        assertThat(usage()).containsExactly(attempts,attempts);
+        assertThat(meter("taxido.google.quote.admission","decision","allowed")-allowed).isEqualTo(1);
+        assertThat(meter("taxido.google.usage.reservation.units","unit","ROUTES_HTTP_ATTEMPT")-reserved).isEqualTo(attempts);
+        assertThat(meter("taxido.google.provider.attempts","unit","ROUTES_HTTP_ATTEMPT","attempt","retry")-retries).isEqualTo(attempts-1);
+    }
+
+    @Test void accountStorageFailureReturns503WithNoGoogleCallsAndRecordsReason() throws Exception {
+        double previous=meter("taxido.google.usage.rejected","unit","ROUTES_HTTP_ATTEMPT","reason","account_unavailable");
+        migration.execute("ALTER TABLE taxido.identity_rate_limit ADD CONSTRAINT finops_test_deny_quote CHECK(scope<>'GOOGLE_QUOTE_ACCOUNT')");
+        try {
+            var response=post(QUOTES,body(false),customer);
+            assertThat(response.statusCode()).isEqualTo(503);
+            assertThat(tree(response).get("code").asString()).isEqualTo("ROUTING_UNAVAILABLE");
+            assertThat(GOOGLE.calls.get()).isZero();
+            assertThat(usage()).isEmpty();
+            assertThat(meter("taxido.google.usage.rejected","unit","ROUTES_HTTP_ATTEMPT","reason","account_unavailable")-previous).isEqualTo(1);
+        } finally {
+            migration.execute("ALTER TABLE taxido.identity_rate_limit DROP CONSTRAINT finops_test_deny_quote");
+        }
+    }
+
+    @Test void capacityGaugesReadDatabaseAmountsAndConfiguredCaps() throws Exception {
+        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(201);
+        budget.refreshCapacity();
+        for(String period:List.of("DAY","MONTH")) {
+            var query=meters.get("taxido.google.usage.limit").tags("unit","ROUTES_HTTP_ATTEMPT","period",period,"allocation","total");
+            assertThat(query.gauge().value()).isEqualTo(4);
+            assertThat(meters.get("taxido.google.usage.remaining").tags("unit","ROUTES_HTTP_ATTEMPT","period",period,"allocation","total").gauge().value()).isEqualTo(3);
+            assertThat(meters.get("taxido.google.usage.reserved").tags("unit","ROUTES_HTTP_ATTEMPT","period",period,"allocation","total").gauge().value()).isEqualTo(1);
+        }
+    }
+
+    private double meter(String name,String... tags) {
+        var counter=meters.find(name).tags(tags).counter();
+        return counter==null?0:counter.count();
+    }
+
+    @Test void onlyOwnedQuoteCanUseTheLastReservedUnitAndRetryNeedsItsOwnUnit() throws Exception {
+        var request=new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),
+                new RouteRequest.Point(new BigDecimal("48.4"),new BigDecimal("17.4")));
+        routing.publicRoute(request);
+        routing.route(request);
+        routing.publicRoute(request);
+        assertThatThrownBy(()->routing.publicRoute(request)).hasMessageContaining("limit");
+        assertThatThrownBy(()->routing.route(request)).hasMessageContaining("limit");
+        assertThat(GOOGLE.calls.get()).isEqualTo(3);
+        assertThat(usage()).containsExactly(3L,3L);
+
+        GOOGLE.mode="HTTP503";
+        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(429);
+        assertThat(GOOGLE.calls.get()).isEqualTo(4);
+        assertThat(usage()).containsExactly(4L,4L);
+        assertThat(runtime.queryForList("SELECT nonowned_units FROM taxido.google_usage_counter ORDER BY period_kind",Long.class))
+                .containsExactly(3L,3L);
+    }
+
+    @Test void databaseReservationFailurePreventsTheHttpCall() throws Exception {
+        String function="taxido.reserve_google_usage(text,text,text,bigint,bigint,bigint,bigint,bigint)";
+        migration.execute("REVOKE EXECUTE ON FUNCTION "+function+" FROM taxido_app");
+        try {
+            assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(503);
+            assertThat(GOOGLE.calls.get()).isZero();
+            assertThat(usage()).isEmpty();
+        } finally {
+            migration.execute("GRANT EXECUTE ON FUNCTION "+function+" TO taxido_app");
+        }
+    }
+
+    private List<Long> usage() {
+        return runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter ORDER BY period_kind",Long.class);
     }
     @Test void missingTariffRefusesRealRoadRouteWithoutInventingFare() throws Exception {
         post(TARIFFS+"/"+currentTariff+"/retire",null,admin);

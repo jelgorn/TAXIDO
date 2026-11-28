@@ -35,6 +35,10 @@ class PreflightTest(unittest.TestCase):
     def test_baseline_needs_no_provider_credentials(self):
         self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, self.android)))
 
+    def test_finops_phase_b_blocks_the_central_google_opt_in(self):
+        self.env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] = "true"
+        self.blocked("GOOGLE_SERVER_USAGE_OFF", allow_live=True)
+
     def test_missing_secrets_fail_closed(self):
         self.env["TAXIDO_DB_APP_PASSWORD"] = ""
         self.env["TAXIDO_VERIFICATION_HMAC_SECRET"] = "malformed+key"

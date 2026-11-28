@@ -52,6 +52,8 @@ class OsrmDispatchCaptureIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",Integer.class,booking)).isZero();
             verify(gateway,times(1)).capture(anyString());verify(gateway,never()).voidAuthorization(anyString());verify(gateway,never()).refund(anyString(),anyLong());
             assertThat(live.matrix.requests).isEmpty(); // Google Matrix is never called by OSRM dispatch.
+            assertThat(live.env.sql.queryForObject(
+                    "SELECT count(*) FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class)).isZero();
             if(System.getProperty("taxido.test.osrm.origin")==null) assertThat(table.requests).isNotEmpty();
         }
     }

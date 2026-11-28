@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend/DB maintainer; vlastníci domén |
 | scope | Konceptuálny dátový model, vlastníctvo, významné väzby a integračné invarianty |
@@ -12,6 +13,18 @@
 | checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálne migračné poradie V1–V41; pôvodný V31 inventár/ERD je historický podklad s aditívnymi rozšíreniami nižšie. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. |
 
 ## 1. Účel a overený baseline
+
+FINOPS-01B pridáva vo [V48](../../backend/src/main/resources/db/migration/V48__google_usage_budget.sql)
+usage counter pre logický billing scope, druh jednotky a UTC deň alebo mesiac. Routes eviduje HTTP
+pokusy, Matrix elementy. Routes súčet zahŕňa samostatne evidované čerpanie public a demo. Rozdiel
+medzi celkovým a non-owned stropom chráni owned quote. Tabuľka obsahuje iba agregáty.
+
+`taxido_app` môže agregáty čítať a volať ohraničenú rezervačnú funkciu. Politiku pri prvom commite
+obdobia zadáva dôveryhodná konfigurácia deploymentu. Funkcia odmietne zmenu uloženej politiky.
+Táto hranica chráni pred priamym prepisom counterov runtime rolou. Kompromitovaný runtime môže
+predložiť inú konfiguráciu pre ešte neexistujúci scope alebo obdobie. Schválená retencia je
+90 uzavretých dní a 13 uzavretých mesiacov. V48 neposkytuje runtime mazanie ani cleanup worker.
+[Zdrojový stav a overenie](../STATUS.md#finops-01b)
 
 Pred AUTH-UX-01 bol zdrojový rozsah Flyway V1–V41 na revízii uvedenej v metadátach; AUTH-UX-01 pridáva V42 v samostatnom scope nižšie. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md#cleanup-15).
 
