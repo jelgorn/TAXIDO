@@ -125,6 +125,53 @@ operation approval, separate callback provenance and
 authenticated S2S evidence. [Controlled verification and historical V42 evidence](../STATUS.md#demo-pay-guard-01).
 [Previous DEMO-02-PREP scope](../STATUS.md#demo-02-prep).
 
+### Isolated staging activation and quote approval (V47)
+
+Normal staging preflight and CD remain provider-OFF. A separately approved operator uses the pure
+`staging` profile, the migrated V47 database, the approved isolated Sandbox credentials and HTTPS
+callbacks. Set `TAXIDO_GOPAY_STAGING_APPROVAL_REFERENCE` to the operating approval and
+`TAXIDO_GOPAY_STAGING_APPROVED_GOID` to the same GoID as the Sandbox runtime. Activate transport and
+worker together. Open checkout only with the root-owned, runtime-readable V46 budget selector
+`native-admission.json`. Put it outside Git under a root-owned directory chain without group or
+public write access. The runtime group may read the selector.
+The staging runtime rejects approved-quote and A/B journal alternatives. The legacy controlled
+`local/test` flows retain their existing rules. Historical live A/B and tunnel evidence describes
+older pinned runtimes. The old tunnel launcher blocks new starts from a V47 checkout before it
+starts a database or connector. Inspection and shutdown of historical runs remain available.
+
+Before the operator opens staging, use the following pre-start override after host approval. It
+checks the selected active budget, TLS and runtime grants. Unresolved work requires durable
+quote consent and must belong to the selected Sandbox merchant.
+`--allow-live-config` alone does not authorize this mode. Complete legacy obligations in their
+original authorized runtime before moving a merchant here.
+
+```ini
+[Service]
+ExecStartPre=
+ExecStartPre=+/usr/bin/python3 -B /srv/taxido-staging/ops/preflight.py --env-file /etc/taxido-staging/backend.env --jar /srv/taxido-staging/backend.jar --allow-staging-sandbox --check-db
+```
+
+1. Keep the separate V46 merchant/cohort/count/cents budget and its existing close procedure.
+2. For each fresh EUR quote, the authorized migration-owner operator records one row in
+   `taxido.sandbox_quote_approval`. Verify `quote_id`, `budget_id`, `owner_account_id`, exact
+   `amount_cents`, independent `approval_reference` and a deadline no later than the quote and
+   budget deadlines. The runtime role has no direct approval writes. The row is immutable.
+3. Record `allow_capture=true` only with explicit approval for this fare to be captured after
+   COMPLETED. Every admission includes permission to VOID an outstanding authorization for the
+   same amount when the lifecycle requires it. `allow_capture=false` permits a void-only run.
+   Verified authorization then goes to expiry and VOID without creating a booking. Staging REFUND
+   is disabled. A future staging refund requires a separate approved contract.
+4. The V47 function consumes the exact approval and reserves V46 totals in the durable CREATE
+   transaction. An identical replay returns the original intent. The worker checks the persisted
+   consumed approval before any financial POST, including exact cents. STATUS and reconciliation
+   remain available. The operator must verify the existing V43 activation timestamp/reference
+   separately before enabling `TAXIDO_EARNINGS_SANDBOX_ENABLED`.
+5. Close the budget permanently before withdrawing the selector. For a restart in drain mode,
+   clear the selector and disable checkout, while keeping the stage authority, same merchant,
+   provider and worker. Existing idempotent replay, verified booking binding, capture, void and
+   reconciliation remain available. Retain approval evidence and keep the worker up until the
+   accepted work is resolved.
+
 ## Present result — historical V40 Sandbox A closure
 
 GOPAY-04C is closed as **AUTH_CANCEL_VOID_VERIFIED** for the owner-approved final Sandbox A.

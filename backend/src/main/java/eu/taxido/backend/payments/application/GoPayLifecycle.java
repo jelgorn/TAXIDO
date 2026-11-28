@@ -59,6 +59,10 @@ public class GoPayLifecycle {
                 if(selected.isEmpty() || !selected.get().state().equals("READY"))return null;
                 if(!p.environment().equals(config.environment()) || p.merchant()!=config.merchantGoId())return null;
                 var op=operations.claim(selected.get());
+                if(config.strictStagingSandbox() && !op.kind().equals("STATUS")
+                        && !operations.stagingOperationApproved(i.id(),op.kind(),op.cents())) {
+                    operations.finish(op,"REVIEW");operations.disposition(i.id(),"REVIEW");return null;
+                }
                 if(!java.util.Set.of("CREATE","STATUS").contains(op.kind()) && !eligible(i,p,op)) {operations.finish(op,"REVIEW");return null;}
 
                 if(op.kind().equals("CREATE")) {
@@ -183,6 +187,9 @@ public class GoPayLifecycle {
                 if(!i.status().equals("AUTHORIZED"))return;
                 var p=operations.provider(id,true);
                 if(!now().isBefore(i.expires()) || !accounts.isActiveCustomer(owner)) {expire(i);voidRequired(i,p.cents());return;}
+                if(config.strictStagingSandbox() && !operations.stagingOperationApproved(id,"CAPTURE",p.cents())) {
+                    expire(i);voidRequired(i,p.cents());return;
+                }
                 var booking=bookings.createAuthorizedCard(i.quote(),i.id());
                 intents.change(i,"BOOKING_CREATED",i.authorized(),booking.bookingId(),null,null);
                 intents.event(i,"BOOKING_CREATED",null,i.key(),now());

@@ -52,7 +52,7 @@ public class PaymentIntentService {
     }
     @Transactional(propagation=Propagation.NEVER)
     public PaymentIntentView create(UUID id,UUID quote,String key) {
-        customers.currentAccountId();if(!payments.cardEnabled())throw PaymentService.cardUnavailable();
+        customers.currentAccountId();if(!payments.cardEnabled() && !payments.stagingSandboxEnabled())throw PaymentService.cardUnavailable();
         if(id==null || quote==null)throw new PaymentException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Payment intent identity is required.");
         UUID approvedQuote=config.approvedQuoteId();
         if(approvedQuote!=null && !approvedQuote.equals(quote))throw PaymentService.cardUnavailable();
@@ -64,6 +64,7 @@ public class PaymentIntentService {
                 if(!existing.get().id().equals(id) || !existing.get().quote().equals(quote))throw new PaymentException(HttpStatus.CONFLICT,"IDEMPOTENCY_CONFLICT","Request key is already used.");
                 return existing.get().view();
             }
+            if(!payments.cardEnabled())throw PaymentService.cardUnavailable();
             eu.taxido.backend.bookings.application.BookingService.validateContact(customers.requireActiveCustomer(owner),owner);
             var q=quotes.lockForBookingCreation(quote);bookings.requireUnusedQuote(quote);
             Instant at=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);

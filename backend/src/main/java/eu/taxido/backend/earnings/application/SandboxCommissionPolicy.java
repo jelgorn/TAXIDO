@@ -20,15 +20,17 @@ public final class SandboxCommissionPolicy {
     private final String reference;
 
     SandboxCommissionPolicy(Environment environment,PaymentService payments) {
-        isolated=environment.acceptsProfiles(Profiles.of("(local | test) & !prod & !production"));
+        boolean local=environment.acceptsProfiles(Profiles.of("(local | test) & !staging & !prod & !production"));
+        boolean staging=java.util.Arrays.equals(environment.getActiveProfiles(),new String[]{"staging"});
+        isolated=local || staging;
         boolean enabled=environment.getProperty("taxido.earnings.sandbox.enabled",Boolean.class,false);
         if(!enabled) {
             activatedAt=null;
             reference=null;
             return;
         }
-        if(!isolated || !payments.sandboxCheckoutEnabled())
-            throw new IllegalArgumentException("Sandbox earnings require an isolated local/test runtime with Sandbox checkout.");
+        if(!(local && payments.sandboxCheckoutEnabled() || staging && payments.stagingSandboxEnabled()))
+            throw new IllegalArgumentException("Sandbox earnings require an isolated runtime and approved Sandbox payments.");
         activatedAt=Instant.parse(environment.getRequiredProperty("taxido.earnings.sandbox.activation-at")).truncatedTo(ChronoUnit.MICROS);
         reference=environment.getRequiredProperty("taxido.earnings.sandbox.activation-reference");
         if(!reference.matches("[A-Za-z0-9_./:-]{8,150}"))

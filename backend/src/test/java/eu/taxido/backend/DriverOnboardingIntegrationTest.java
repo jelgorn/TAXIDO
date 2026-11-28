@@ -90,7 +90,7 @@ class DriverOnboardingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("6").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(40);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
         bootstrapDatabase=new LoopbackTestDatabase(POSTGRES.getHost(),POSTGRES.getMappedPort(5432));
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -501,6 +501,15 @@ class DriverOnboardingIntegrationTest {
         assertThat(count("vehicle")).isZero();
     }
 
+    @Test void vehicleApiReportsServiceCapacityWithoutRewritingPhysicalSeats() throws Exception {
+        var body=new HashMap<String,Object>(vehicleBody("BA123AB"));body.put("passengerCapacity",8);
+        var created=post(VEHICLES,body);assertThat(created.statusCode()).isEqualTo(201);
+        var vehicle=tree(created);String id=vehicle.get("vehicleId").asString();
+        assertThat(vehicle.get("passengerCapacity").asInt()).isEqualTo(4);
+        assertThat(tree(get(VEHICLES+"/"+id,admin)).get("passengerCapacity").asInt()).isEqualTo(4);
+        assertThat(runtime.queryForObject("SELECT passenger_capacity FROM taxido.vehicle WHERE id=?",Integer.class,UUID.fromString(id))).isEqualTo(8);
+    }
+
     @Test void vehicleAuditFailureRollsBackCreation() throws Exception {
         doThrow(new DataAccessResourceFailureException("sensitive vehicle audit failure")).when(vehicleAudit)
                 .append(any(),any(),any(),any(),any(),anyBoolean(),any(),any(),any());
@@ -571,7 +580,7 @@ class DriverOnboardingIntegrationTest {
         onboard(customer); createVehicle("BA123AB");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("46");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("47");
         for(String table:List.of("identity_role_grant_audit","driver_administration_audit","vehicle_administration_audit")) {
             assertThat(count(table)).isEqualTo(1);
             for(String sql:List.of("UPDATE taxido."+table+" SET id=id","DELETE FROM taxido."+table,

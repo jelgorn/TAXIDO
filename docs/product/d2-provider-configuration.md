@@ -6,9 +6,9 @@ Audit zdrojov a oficiálnych požiadaviek 28. 10. 2026. [Deployment](d2-staging-
 
 ## DEMO-02 — checklist pre vlastníka
 
-Aktuálnu prípravu V46 a rozdelenie rolí vlastní staging checklist. Kľúče, účty a schválenia patria
+Aktuálnu prípravu V47 a rozdelenie rolí vlastní staging checklist. Kľúče, účty a schválenia patria
 do privátneho registra. Nákladový dopad opisuje jednotky, z ktorých treba schváliť strop.
-[V46 staging checklist](d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom) · [Historická DEMO-02-PREP evidencia V42](../STATUS.md#demo-02-prep).
+[V47 staging checklist](d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom) · [Historická DEMO-02-PREP evidencia V42](../STATUS.md#demo-02-prep).
 
 | Služba | Konfiguračný názov | Účel | Existuje | Chýba | Restrictions | Potrebné schválenie | Nákladový dopad |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ do privátneho registra. Nákladový dopad opisuje jednotky, z ktorých treba sc
 | HTTPS a certifikát | Obe `taxido.debug.baseUrl`, Customer `taxido.auth.linkHost`, server `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` | Jeden mobilný origin, samostatný reset host | Šablóna, TLS a config fixture PASS | Spoločný schválený origin, CA chain, SAN, platnosť a reset App Links | Android system trust, bez bypassu; reset host zhodný s voliteľným web HTTPS originom v Spring | Doména, cert owner, obnova a APK smoke | Hosting, cert a prevádzka |
 | DNS a ingress | `nginx-android.conf.example`, web a GoPay samostatne | Viesť bearer API na privátny Spring | Presný loopback nginx allowlist | Potvrdený DNS/firewall, log retention, operator access | Len potrebné 443, privátne ADMIN/management/DB/SMTP, dôveryhodné forwarded headers | Hosta, firewall a ingress review | Hosting a sieť |
 | SMTP/identity | `TAXIDO_IDENTITY_DELIVERY_ENABLED`, `TAXIDO_SMTP_*` | Verifikácia a obnova | Privátny Mailpit fixture, delivery OFF v staging šablóne | Sender, dostupný SMTP, kontrolovaný cohort | AUTH + povinné STARTTLS a hostname check; len schválené schránky | Sender/doména a max správ | Doručenia a SMTP plán |
-| GoPay Sandbox | `TAXIDO_GOPAY_ENABLED/WORKER_ENABLED/CHECKOUT_ENABLED`, `TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` | Oddelený owner checkout a recovery v DEMO-13-V | CARD-only a V46 DB guard CONTROLLED PASS; všeobecný staging má native admission OFF | DEC-02, merchant, schválený budget/okno/účty, zavretie, presný return/notification host | Samostatný Sandbox merchant a DB, A/B režim izolovaný od native; privátny admission file | Samostatná finančná a prevádzková autorizácia | Otvorené autorizácie a agregátny EUR strop |
+| GoPay Sandbox | `TAXIDO_GOPAY_ENABLED/WORKER_ENABLED/CHECKOUT_ENABLED`, `TAXIDO_GOPAY_NATIVE_ADMISSION_FILE` | Oddelený owner checkout a recovery v DEMO-13-V | CARD-only, V46 DB budget a V47 quote approval; všeobecný staging má native admission OFF | DEC-02, merchant, schválený budget/okno/účty, zavretie, presný return/notification host | Samostatný Sandbox merchant a DB, A/B režim izolovaný od native; privátny admission file | Samostatná finančná a prevádzková autorizácia | Otvorené autorizácie a agregátny EUR strop |
 | Testovacie identity | Identity API + privátne ADMIN onboard/vehicle | Customer/Driver/vehicle eligibility | Existujúce API, controlled syntetický onboarding | Schválený ADMIN provisioning, syntetické účty/schránky/vozidlo | Oddelené roly, žiadne priame seeding SQL, žiadna produkčná PII | DBA, testeri, vlastníci identít a vozidla | SMTP/prevádzka |
 | Coverage a tarifa | Approved coverage file, backend kategórie a účinná tarifa | Bratislava, najprv Economy, cena EUR | Existujúca Pricing a dispatch logika; 15 s response window | Hranica/cells, pickup/VIA/dropoff, reálne dostupné kategórie, identita tarify a účinnosť | Backend vlastní cenu a podmienky, GPS čerstvosť a eligible vozidlo | Pilotná oblasť, schválená tarifa, dátumy od–do, testovací interval | Routes/Matrix podľa pokrytia a počtu pokusov |
 | Fyzické zariadenia | OS/device/signer v privátnom testovacom pláne | GPS, permissions, TLS, Navigation, cleanup | Controlled API 37 emulátor. Historické gates majú vlastný scope | Dve schválené zariadenia, oprávnenia, vonkajšia trasa a okno | Merania bez osobných exportov. Capture vypnutý | Model/OS, testeri, testovacie miesto a čas | Prevádzka testu a schválené provider jednotky |
@@ -37,7 +37,7 @@ Arrival callback mení guidance UI. ARRIVE, START a COMPLETE spúšťa výslovn�
 ## Historický D2A kontrakt a zdroje
 
 Nasledujúce limity 60 s a V26 granty opisujú starý checkpoint. Aktuálny príklad má
-`TAXIDO_DISPATCH_AUTOMATIC_RESPONSEWINDOW=PT15S` a schému V46.
+`TAXIDO_DISPATCH_AUTOMATIC_RESPONSEWINDOW=PT15S` a schému V47.
 
 ## Presné názvy a vstupy
 

@@ -38,8 +38,8 @@ public class LocalDbGate {
         flyway.migrate();
         flyway.validate();
         var versions = java.util.Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().getVersion()).toList();
-        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 46).mapToObj(Integer::toString).toList()))
-            throw new AssertionError("V1-V46 required");
+        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 47).mapToObj(Integer::toString).toList()))
+            throw new AssertionError("V1-V47 required");
         String file = Files.readString(Path.of("ops/staging/runtime-check.sql"));
         String query = file.substring(file.indexOf("SELECT 'D2_DB_PASS'"), file.lastIndexOf("ROLLBACK;"));
         if (!runtimeCheck(query)) throw new AssertionError("Runtime TLS/grants check failed");
@@ -52,7 +52,7 @@ public class LocalDbGate {
             s.execute("REVOKE UPDATE(reserved_cents) ON taxido.sandbox_financial_budget FROM taxido_app");
         }
         if (!runtimeCheck(query)) throw new AssertionError("Restored permissions failed");
-        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V46, runtime grants, elevated-privilege rejection");
+        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V47, runtime grants, elevated-privilege rejection");
         if (args.length == 2) packaged(Path.of(args[0]), Path.of(args[1]));
     }
 

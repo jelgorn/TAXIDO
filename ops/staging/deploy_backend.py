@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Install one pinned V46 JAR on the existing provider-OFF staging service."""
+"""Install one pinned V47 JAR on the existing provider-OFF staging service."""
 import hashlib
 import http.client
 import json
@@ -13,12 +13,12 @@ import tempfile
 import time
 import zipfile
 
-from preflight import InvalidConfig, check_database, jdbc_parts, private_external_file, read_pairs, validate
+from preflight import SCHEMA_VERSION, InvalidConfig, check_database, jdbc_parts, private_external_file, read_pairs, validate
 
 ROOT = Path('/srv/taxido-staging')
 CONFIG = Path('/etc/taxido-staging')
 SERVICE = 'taxido-staging.service'
-VERSIONS = ','.join(map(str, range(1, 47)))
+VERSIONS = ','.join(map(str, range(1, SCHEMA_VERSION + 1)))
 MIGRATION = re.compile(r'BOOT-INF/classes/db/migration/(V[1-9][0-9]*__[A-Za-z0-9_]+\.sql)')
 SHA256 = re.compile(r'[a-f0-9]{64}')
 
@@ -150,8 +150,8 @@ def database(env, password, work, private):
         print('PASS DB_BACKUP', flush=True)
         run('DB_MIGRATE', *maven, 'flyway:migrate', 'flyway:validate', env=migration_env, timeout=600)
         if versions() != VERSIONS or not check_database(env):
-            raise Blocked('DB_V46_RUNTIME')
-        print('PASS DB_V46_RUNTIME', flush=True)
+            raise Blocked('DB_V47_RUNTIME')
+        print('PASS DB_V47_RUNTIME', flush=True)
 
     return drain, migrate
 
@@ -170,7 +170,7 @@ def deploy(candidate, expected, work, private):
     migrations = work / 'src/main/resources/db/migration'
     migrations.mkdir(parents=True)
     candidate_sql = migration_hashes(candidate, migrations)
-    if len(candidate_sql) != 46:
+    if len(candidate_sql) != SCHEMA_VERSION:
         raise Blocked('ARTIFACT_MIGRATIONS')
     active, marker, previous = ROOT / 'backend.jar', private / 'deployed.sha256', work / 'previous.jar'
     can_rollback = (marker.is_file() and active.is_file() and digest(active) == marker.read_text().strip()
@@ -210,7 +210,7 @@ def deploy(candidate, expected, work, private):
                 raise
             print('PASS COMPATIBLE_JAR_ROLLBACK', flush=True)
         raise
-    print('PASS STAGING_HEALTH_V46', flush=True)
+    print('PASS STAGING_HEALTH_V47', flush=True)
 
 
 def main():

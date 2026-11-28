@@ -51,6 +51,14 @@ public class GoPayOperationRepository {
     public void enqueue(UUID intent,String kind,long cents,UUID actor,byte[] key,String approval) {
         jdbc.update("INSERT INTO taxido.gopay_operation(id,intent_id,kind,amount_cents,requested_by,key_hash,approval_reference) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",UUID.randomUUID(),intent,kind,cents,actor,key,approval);
     }
+    public boolean stagingOperationApproved(UUID intent,String kind,long cents) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM taxido.sandbox_quote_approval a
+                   JOIN taxido.sandbox_financial_reservation r ON r.intent_id=a.intent_id AND r.budget_id=a.budget_id
+                       AND r.owner_account_id=a.owner_account_id AND r.amount_cents=a.amount_cents
+                   WHERE a.intent_id=? AND a.amount_cents=? AND (? IN ('CREATE','VOID') OR ?='CAPTURE' AND a.allow_capture))
+                """,Boolean.class,intent,cents,kind,kind));
+    }
     public void status(UUID intent,Instant due) {
         enqueue(intent,"STATUS",0,null,new byte[32],null);
         jdbc.update("UPDATE taxido.gopay_operation SET state='READY',next_attempt_at=?,revision=revision+1 WHERE intent_id=? AND kind='STATUS' AND state IN ('UNKNOWN','FINISHED','FAILED')",Timestamp.from(due),intent);

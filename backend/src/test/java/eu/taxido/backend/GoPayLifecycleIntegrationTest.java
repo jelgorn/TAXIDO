@@ -43,6 +43,7 @@ class GoPayLifecycleIntegrationTest {
         @Bean @Primary eu.taxido.backend.bookings.repository.BookingRepository bindingRepository(org.springframework.jdbc.core.JdbcTemplate jdbc,tools.jackson.databind.ObjectMapper mapper) {return spy(new eu.taxido.backend.bookings.repository.BookingRepository(jdbc,mapper));}
         @Bean @Primary GoPayConfiguration paymentConfiguration(org.springframework.core.env.Environment properties) {
             var config=mock(GoPayConfiguration.class);when(config.enabled()).thenReturn(true);when(config.checkoutEnabled()).thenReturn(true);when(config.environment()).thenReturn("SANDBOX");when(config.merchantGoId()).thenReturn(1234567890L);
+            when(config.strictStagingSandbox()).thenReturn(properties.getProperty("taxido.test.gopay.strict-staging-sandbox",Boolean.class,false));
             var file=properties.getProperty("taxido.test.gopay.admission-file");
             if(file!=null)when(config.nativeAdmissionFile()).thenReturn(java.nio.file.Path.of(file));
             return config;
@@ -100,6 +101,7 @@ class GoPayLifecycleIntegrationTest {
         env.sql.execute("TRUNCATE taxido.payment_intent CASCADE");CLOCK.time=Instant.now();state=GoPayPaymentGateway.State.AUTHORIZED;loseCreate=false;deferCapture=false;loseMutation=null;PAYMENTS.clear();
         clearInvocations(env.app.getBean(GoPayPaymentGateway.class));
         reset(env.app.getBean(eu.taxido.backend.bookings.repository.BookingRepository.class));
+        when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(false);
         budget=provision(1000000,1000,1000,10000000,owner(customer),owner(other));
     }
     UUID owner(FullRideTestEnvironment.Client client) throws Exception {
@@ -257,11 +259,14 @@ class GoPayLifecycleIntegrationTest {
             var ready=new java.util.concurrent.CountDownLatch(2);
             try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                 var results=new java.util.ArrayList<java.util.concurrent.Future<java.net.http.HttpResponse<String>>>();
-                for(var body:java.util.List.of(first,second)) results.add(pool.submit(()->{
-                    ready.countDown();
-                    assertThat(ready.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                    return customer.send("POST","/payment-intents",body,UUID.randomUUID().toString(),false);
-                }));
+                for(var body:java.util.List.of(first,second)) {
+                    var client=env.client();client.cookies.putAll(customer.cookies);
+                    results.add(pool.submit(()->{
+                        ready.countDown();
+                        assertThat(ready.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                        return client.send("POST","/payment-intents",body,UUID.randomUUID().toString(),false);
+                    }));
+                }
                 var replies=new java.util.ArrayList<java.net.http.HttpResponse<String>>();
                 for(var result:results)replies.add(result.get(15,java.util.concurrent.TimeUnit.SECONDS));
                 assertThat(replies).extracting(java.net.http.HttpResponse::statusCode).containsExactlyInAnyOrder(200,409);
@@ -287,6 +292,96 @@ class GoPayLifecycleIntegrationTest {
     }
     long cents(UUID quote) {
         return env.sql.queryForObject("SELECT gross_total*100 FROM taxido.pricing_quote WHERE id=?",Long.class,quote);
+    }
+    private void approveStaging(UUID quote,UUID owner,long amount,Instant deadline,boolean capture) {
+        env.sql.update("""
+                INSERT INTO taxido.sandbox_quote_approval(quote_id,budget_id,owner_account_id,amount_cents,approval_reference,expires_at,allow_capture)
+                VALUES (?,?,?,?,?,?,?)
+                """,quote,budget,owner,amount,"QUOTE_FIXTURE:"+quote,java.sql.Timestamp.from(deadline),capture);
+    }
+
+    @ParameterizedTest @ValueSource(strings={"NO_APPROVAL","OTHER_QUOTE","OWNER","CENTS","APPROVAL_EXPIRED","QUOTE_EXPIRED"})
+    void stagingRejectsUnapprovedExactTermsWithoutReservationOrProviderWork(String reason) throws Exception {
+        when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(true);
+        UUID quote=quote();long amount=cents(quote);
+        if(!reason.equals("NO_APPROVAL"))approveStaging(reason.equals("OTHER_QUOTE")?quote():quote,
+                reason.equals("OWNER")?owner(other):owner(customer),reason.equals("CENTS")?amount+1:amount,
+                Instant.now().plusSeconds(reason.equals("APPROVAL_EXPIRED")?-5:300),true);
+        if(reason.equals("QUOTE_EXPIRED"))CLOCK.time=Instant.now().plusSeconds(100);
+        customer.call("POST","/payment-intents",Map.of("intentId",UUID.randomUUID(),"quoteId",quote),409,UUID.randomUUID().toString());
+        assertReserved(0,0);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation",Integer.class)).isZero();
+        verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
+    }
+
+    @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans={true,false})
+    void acceptedStagingOperationsDrainAfterBudgetClosure(boolean capture) throws Exception {
+        var config=env.app.getBean(GoPayConfiguration.class);
+        when(config.strictStagingSandbox()).thenReturn(true);
+        UUID quote=quote();long amount=cents(quote);
+        approveStaging(quote,owner(customer),amount,Instant.now().plusSeconds(60),capture);
+        String key=UUID.randomUUID().toString();UUID id=create(quote,key);
+        assertThat(env.sql.queryForObject("SELECT intent_id FROM taxido.sandbox_quote_approval WHERE quote_id=?",UUID.class,quote)).isEqualTo(id);
+        var runtime=env.app.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        assertThatThrownBy(()->runtime.update("UPDATE taxido.sandbox_quote_approval SET allow_capture=? WHERE quote_id=?",!capture,quote))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(()->env.sql.update("UPDATE taxido.sandbox_quote_approval SET allow_capture=? WHERE quote_id=?",!capture,quote))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        closeBudget();
+        customer.call("POST","/payment-intents",Map.of("intentId",id,"quoteId",quote),200,key);
+        assertReserved(1,amount);
+        var service=env.app.getBean(PaymentService.class);
+        when(config.checkoutEnabled()).thenReturn(false);
+        doCallRealMethod().when(service).cardEnabled();
+        try {
+            customer.call("POST","/payment-intents",Map.of("intentId",UUID.randomUUID(),"quoteId",quote()),503,UUID.randomUUID().toString());
+            customer.call("POST","/payment-intents",Map.of("intentId",id,"quoteId",quote),200,key);
+            worker.runBatch();worker.runBatch();
+            var gateway=env.app.getBean(GoPayPaymentGateway.class);
+            if(capture) {
+                assertThat(status(id)).isEqualTo("BOOKING_CREATED");
+                UUID booking=env.sql.queryForObject("SELECT booking_id FROM taxido.payment_intent WHERE id=?",UUID.class,id);
+                completeRide(booking);worker.runBatch();
+                assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
+                admin.call("POST","/admin/bookings/"+booking+"/refund",Map.of("approvalReference","CONTROLLED_REFUND"),409,UUID.randomUUID().toString());
+                verify(gateway,times(1)).capture(anyString());verify(gateway,never()).voidAuthorization(anyString());
+            } else {
+                assertThat(status(id)).isEqualTo("EXPIRED");worker.runBatch();
+                assertThat(env.sql.queryForObject("SELECT state FROM taxido.gopay_operation WHERE intent_id=? AND kind='VOID'",String.class,id)).isEqualTo("FINISHED");
+                verify(gateway,times(1)).voidAuthorization(anyString());verify(gateway,never()).capture(anyString());
+            }
+            verify(gateway,times(1)).create(eq(id),eq(amount),anyString());verify(gateway,never()).refund(anyString(),anyLong());
+            assertReserved(1,amount);
+        } finally {
+            when(config.checkoutEnabled()).thenReturn(true);
+            doReturn(true).when(service).cardEnabled();
+        }
+    }
+
+    @Test void strictWorkerDoesNotDispatchLegacyCreateWithOnlyV46Reservation() throws Exception {
+        UUID id=create(quote(),UUID.randomUUID().toString());
+        when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(true);
+        worker.runBatch();
+        assertThat(env.sql.queryForObject("SELECT state FROM taxido.gopay_operation WHERE intent_id=? AND kind='CREATE'",String.class,id)).isEqualTo("REVIEW");
+        verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
+    }
+
+    @Test void concurrentStagingApprovalsStillShareOneV46Budget() throws Exception {
+        when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(true);
+        UUID first=quote(),second=quote(other);
+        long amount=cents(first);
+        assertThat(cents(second)).isEqualTo(amount);
+        budget=provision(amount,1,2,amount,owner(customer),owner(other));
+        approveStaging(first,owner(customer),amount,Instant.now().plusSeconds(60),true);
+        approveStaging(second,owner(other),amount,Instant.now().plusSeconds(60),true);
+        try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var a=pool.submit(()->customer.send("POST","/payment-intents",Map.of("intentId",UUID.randomUUID(),"quoteId",first),UUID.randomUUID().toString(),false).statusCode());
+            var b=pool.submit(()->other.send("POST","/payment-intents",Map.of("intentId",UUID.randomUUID(),"quoteId",second),UUID.randomUUID().toString(),false).statusCode());
+            assertThat(java.util.List.of(a.get(15,java.util.concurrent.TimeUnit.SECONDS),b.get(15,java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(200,409);
+        }
+        assertReserved(1,amount);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_quote_approval WHERE intent_id IS NOT NULL",Integer.class)).isOne();
+        verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
     }
 
     @Test void exactTotalAndReplayConsumeOneReservationPerIntent() throws Exception {
@@ -364,14 +459,21 @@ class GoPayLifecycleIntegrationTest {
         verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
     }
 
-    @Test void distinctAccountsAcrossTwoJvmProcessesShareOneIntentSlot() throws Exception {
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void distinctAccountsAcrossTwoJvmProcessesShareOneIntentSlot(boolean strict) throws Exception {
+        when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(strict);
         budget=provision(1000000,2,1,10000000,owner(customer),owner(other));
-        try(var peer=new Ad03Peer(env,"--taxido.test.gopay.admission-file="+approvalFile)) {
+        try(var peer=new Ad03Peer(env,"--taxido.test.gopay.admission-file="+approvalFile,
+                "--taxido.test.gopay.strict-staging-sandbox="+strict)) {
             assertThat(peer.process.pid()).isNotEqualTo(ProcessHandle.current().pid());
             var peerCustomer=env.new Client("http://127.0.0.1:"+java.nio.file.Files.readString(peer.ready).trim());
             peerCustomer.cookies.putAll(other.cookies);
             assertThat(owner(peerCustomer)).isEqualTo(owner(other));
             UUID first=quote(),second=quote(peerCustomer);
+            if(strict) {
+                approveStaging(first,owner(customer),cents(first),Instant.now().plusSeconds(60),true);
+                approveStaging(second,owner(peerCustomer),cents(second),Instant.now().plusSeconds(60),true);
+            }
             var ready=new java.util.concurrent.CountDownLatch(2);
             try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                 var local=pool.submit(()->raceCreate(customer,first,ready));
@@ -382,6 +484,7 @@ class GoPayLifecycleIntegrationTest {
             assertReserved(1,cents(first));
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_intent",Integer.class)).isOne();
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation",Integer.class)).isOne();
+            if(strict)assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_quote_approval WHERE intent_id IS NOT NULL",Integer.class)).isOne();
             peer.crash();
         }
         restartApplication();

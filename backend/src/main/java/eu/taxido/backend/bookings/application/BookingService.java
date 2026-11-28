@@ -59,7 +59,8 @@ public class BookingService {
             return completed.get().response();
         }
         if("CASH".equals(paymentMethod))throw new BookingException(HttpStatus.CONFLICT,"CASH_NOT_SUPPORTED","New bookings require hosted card payment.");
-        if("CARD".equals(paymentMethod) && !payments.cardEnabled())throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_CHECKOUT_DISABLED","Card checkout is not activated.");
+        if("CARD".equals(paymentMethod) && !payments.cardEnabled() && !(intentId!=null && payments.stagingSandboxEnabled()))
+            throw new BookingException(HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_CHECKOUT_DISABLED","Card checkout is not activated.");
         eu.taxido.backend.payments.application.AuthorizedIntentAccess.Authorization authorization=null;
         if("CARD".equals(paymentMethod)) {
             if(intentId==null)throw new BookingException(HttpStatus.CONFLICT,"CARD_INTENT_REQUIRED","Create a payment intent before a CARD Booking.");

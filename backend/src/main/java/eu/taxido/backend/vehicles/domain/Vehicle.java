@@ -14,7 +14,11 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "vehicle", schema = "taxido")
 public class Vehicle {
-    public enum Category { ECONOMY, BUSINESS, FIRST_CLASS, XX7 }
+    public enum Category {
+        ECONOMY(4), BUSINESS(4), FIRST_CLASS(3), XX7(7);
+        private final int maxPassengers;
+        Category(int maxPassengers) { this.maxPassengers=maxPassengers; }
+    }
     public enum Approval { PENDING, APPROVED, REJECTED, SUSPENDED }
 
     @Id private UUID id;
@@ -75,6 +79,7 @@ public class Vehicle {
     public String brand() { return brand; }
     public String model() { return model; }
     public int passengerCapacity() { return passengerCapacity; }
+    public int servicePassengerCapacity() { return Math.min(passengerCapacity,category.maxPassengers); }
     public Category category() { return category; }
     public Approval approval() { return approval; }
     public boolean active() { return active; }

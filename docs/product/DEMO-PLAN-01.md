@@ -39,7 +39,7 @@ Povinný koncový tok schváleného dema:
 | Zahrnuté | Podmienka / hranica |
 |---|---|
 | Android auth/refresh/recovery, profil, booking, história | Existujúce session/Keystore/epoch owners sa zachovajú; účty sú testovacie, manuálny Driver onboarding je prípustný |
-| Štyri kategórie v Customer UI | Interné demo je Bratislava Economy. DEC-06 stanovuje maximá kategórií aj obmedzenie skutočnou kapacitou vozidla. V dema scope treba potvrdiť konkrétne vozidlá a tarifu. Všeobecné vynútenie maxím v kóde je otvorená medzera. |
+| Štyri kategórie v Customer UI | Interné demo je Bratislava Economy. DEC-06 stanovuje maximá kategórií aj obmedzenie skutočnou kapacitou vozidla. V dema scope treba potvrdiť konkrétne vozidlá a tarifu. Serverová projekcia vozidla uplatňuje kategóriové maximá. Interný operátor overí počet osôb pre zvolené vozidlo. |
 | Routing/dispatch/GPS/Google Navigation | Aktuálne adaptéry a samostatné credentials; žiadna náhrada navigácie čiarou na mape |
 | Storno/abort a kompenzácia | DEC-04 APPROVED: Customer SEARCHING→CANCELLED, Driver ASSIGNED/ARRIVED→ABORTED s dôvodom, bez poplatku, release/bezpečný VOID. Bežné jednostranné IN_PROGRESS storno mimo rozsahu; pri neistom capture žiadny konkurenčný VOID/REFUND/nový CAPTURE |
 | FCM pre Customer a Driver | DEC-05 APPROVED: reálne foreground/background/tap overenie oboch APK; perzistentný inbox výslovne DEFERRED do ďalšej testovacej fázy |
@@ -57,7 +57,7 @@ Booking, PaymentIntent, GoPay provider a payment receipt sú odlišné zdroje st
 Výslovné zadanie DEMO-01 prijalo realizačný smer. Aktuálne schválenia, implementáciu,
 otvorené položky, odporúčania a dopad na staging aj pilot spravuje jeden [register DEC-01 až DEC-09](mobile-product-architecture.md#register-rozhodnutí-dec-01-až-dec-09).
 DEMO-RC-FINAL zaznamenáva schválené parametre a zostávajúce individuálne autorizácie. Pri prevádzkovom posúdení použiť
-[V46 staging checklist](d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom).
+[V47 staging checklist](d2-live-validation.md#kontrolný-zoznam-pred-interným-staging-demom).
 
 ## 3. Aktualizovaná matica demo blockerov a DG-01 až DG-13
 
@@ -400,12 +400,12 @@ Nijaký scenár sa dnes nepreznačuje na PASS. Pred prvým live finančným poku
 Produktový baseline je schválený. Otvorené rozhodovacie detaily a všetky implementačné/prevádzkové dôkazy musia byť uzavreté na finálnej revízii; schválenie rozsahu nie je globálny PASS.
 
 - [x] **Produktový rozsah:** výslovný CARD-only Sandbox baseline, predštartové storno/abort, povinné push a odložený inbox podľa DEMO-01.
-- [ ] **Otvorené detaily/povolenia:** zvyšné DEC-02/03/06/07/08/09, konkrétny merchant/cohort, sadzba a účinnosť, časové okná, protokoly, účinnosť earnings a oprávnení operátori. Pre úplné staging demo vyriešiť V43 profilový blocker.
+- [ ] **Otvorené detaily/povolenia:** zvyšné DEC-02/03/06/07/08/09, konkrétny merchant/cohort, sadzba a účinnosť, časové okná, protokoly, účinnosť earnings a oprávnení operátori. Pred live overením samostatne schváliť V43 a V47 staging aktiváciu.
 - [ ] **Stabilita:** DG-12 má preukázanú príčinu/opravu a úspešný pôvodný crash/expiry/fencing scope; DG-13 prejde bez oslabenia assertions.
-- [ ] **Zdroj/provenance:** branch/HEAD/actual checkout/WIP identity a APK/JAR/config/migration identita sú presné; PR head/base sa uvádzajú samostatne. Finálny staging baseline musí jednoznačne preukázať V46 a kompatibilitu JAR-u s nasadenou schémou.
+- [ ] **Zdroj/provenance:** branch/HEAD/actual checkout/WIP identity a APK/JAR/config/migration identita sú presné; PR head/base sa uvádzajú samostatne. Finálny staging baseline musí jednoznačne preukázať V47 a kompatibilitu JAR-u s nasadenou schémou.
 - [ ] **Serverové overenie:** relevantné celé backend/JVM/build/lint/security/DB/concurrency testy prejdú; každý skip je existujúci opt-in s dôvodom a nevynecháva povinný gate.
 - [ ] **Izolácia:** schválená neprodukčná DB/merchant/Google/Firebase/test účty, správne runtime/migration credentials, žiadna produkčná aktivácia alebo PII únik.
-- [ ] **Natívny checkout:** V46 admission, individuálny quote consent podľa DEC-02/08, Custom Tabs, deny/expire/back/restart/unknown recovery; žiadny nový CASH bypass ani finančný duplicate.
+- [ ] **Natívny checkout:** V46 admission a V47 individuálny quote consent podľa DEC-02/08, Custom Tabs, deny/expire/back/restart/unknown recovery; žiadny nový CASH bypass ani finančný duplicate.
 - [ ] **Skutočný Sandbox payment:** aktuálny AUTHORIZED→jeden Booking→Driver COMPLETED→jeden CAPTURE→overený PAID/CAPTURED; nezávislé receipt/centy/order/merchant/invariant dôkazy.
 - [ ] **Storno/kompenzácia:** schválené cancel/abort fázy, správny release/VOID/VOIDED a race pravidlá; nejasný capture nemá automatický refund/void.
 - [ ] **Callback/delivery:** správny TLS/public ingress a požadovaný delivery/provenance dôkaz podľa DEC-08. Chýbajúci nezávislý pôvod ostane NOT_VERIFIED; nahradiť ho pollingom sa smie len po explicitnej zmene schváleného gate, nikdy premenovaním na full provider PASS.

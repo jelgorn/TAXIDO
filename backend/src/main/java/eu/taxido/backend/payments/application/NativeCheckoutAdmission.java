@@ -65,7 +65,10 @@ public class NativeCheckoutAdmission {
 
     /** Runs after the durable CREATE insert, in the same account/quote transaction. */
     public void reserve(Approval approval, UUID intent) {
-        if (!intents.reserveSandboxBudget(approval.budgetId(),approval.reference(),intent)) throw denied();
+        boolean reserved=config.strictStagingSandbox()
+                ?intents.reserveStagingSandboxQuote(approval.budgetId(),approval.reference(),intent)
+                :intents.reserveSandboxBudget(approval.budgetId(),approval.reference(),intent);
+        if (!reserved) throw denied();
     }
 
     private static PaymentException denied() {
