@@ -1,0 +1,114 @@
+name: Staging deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full tested main commit SHA
+        type: string
+        required: true
+      ci_run_id:
+        description: Successful full CI dispatch on main
+        type: string
+        required: true
+      jar_sha256:
+        description: SHA-256 from the selected CI artifact
+        type: string
+        required: true
+      confirmation:
+        description: Enter DEPLOY-STAGING for this authorized window
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: taxido-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  artifact:
+    name: Approve artifact provenance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      name: ${{ steps.proof.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate an immutable, successful full CI run
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+          RUN_ID: ${{ inputs.ci_run_id }}
+          JAR_SHA256: ${{ inputs.jar_sha256 }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$CONFIRMATION" == DEPLOY-STAGING ]]
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ && "$RUN_ID" =~ ^[1-9][0-9]*$ && "$JAR_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          git merge-base --is-ancestor "$REVISION" HEAD
+          workflow_id=$(gh api "repos/$REPO/actions/workflows/ci.yml" --jq .id)
+          attempt=$(gh api "repos/$REPO/actions/runs/$RUN_ID" |
+            jq -er --arg sha "$REVISION" --arg repo "$REPO" --arg workflow "$workflow_id" '
+              select(.head_sha == $sha and .head_branch == "main" and .event == "workflow_dispatch"
+                and .status == "completed" and .conclusion == "success"
+                and .head_repository.full_name == $repo and (.workflow_id | tostring) == $workflow)
+              | .run_attempt')
+          [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+          name="backend-jar-$REVISION-$RUN_ID-$attempt"
+          gh run download "$RUN_ID" --repo "$REPO" --name "$name" --dir candidate
+          grep -Fxq "tested_checkout=$REVISION" candidate/provenance.txt
+          printf '%s  %s\n' "$JAR_SHA256" candidate/backend.jar | sha256sum --check --status -
+          printf 'name=%s\n' "$name" >> "$GITHUB_OUTPUT"
+          printf 'staging_candidate=%s\njar_sha256=%s\nartifact=%s\n' "$REVISION" "$JAR_SHA256" "$name" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy provider-OFF staging backend
+    needs: artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: staging
+    permissions:
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Send the verified JAR to the staging release command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.ci_run_id }}
+          JAR_SHA256: ${{ inputs.jar_sha256 }}
+          ARTIFACT_NAME: ${{ needs.artifact.outputs.name }}
+          REPO: ${{ github.repository }}
+          ENABLED: ${{ vars.STAGING_CD_ENABLED }}
+          TARGET: ${{ secrets.STAGING_SSH_TARGET }}
+          PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          if [[ "$ENABLED" != true || ! "$TARGET" =~ ^[a-z_][a-z0-9_-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$ || -z "$PRIVATE_KEY" || -z "$KNOWN_HOSTS" ]]; then
+            echo 'BLOCKED: staging environment authorization or SSH inputs are missing.' >&2
+            exit 1
+          fi
+          [[ "$JAR_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset PRIVATE_KEY KNOWN_HOSTS
+          gh run download "$RUN_ID" --repo "$REPO" --name "$ARTIFACT_NAME" --dir candidate
+          printf '%s  %s\n' "$JAR_SHA256" candidate/backend.jar | sha256sum --check --status -
+          ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o ClearAllForwardings=yes \
+            -i "$ssh_dir/key" "$TARGET" "sudo -n /usr/local/sbin/taxido-stage-backend $JAR_SHA256" < candidate/backend.jar

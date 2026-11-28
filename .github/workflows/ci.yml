@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: CI scope
+    runs-on: ubuntu-24.04
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      web: ${{ steps.paths.outputs.web }}
+      customer: ${{ steps.paths.outputs.customer }}
+      driver: ${{ steps.paths.outputs.driver }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select checks for changed paths
+        id: paths
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B .github/scripts/ci_scope.py
+
+  backend:
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
+    uses: ./.github/workflows/backend-ci.yml
+
+  web:
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    uses: ./.github/workflows/frontend-ci.yml
+
+  customer:
+    needs: scope
+    if: needs.scope.outputs.customer == 'true'
+    uses: ./.github/workflows/android-ci.yml
+    with:
+      app: customer
+
+  driver:
+    needs: scope
+    if: needs.scope.outputs.driver == 'true'
+    uses: ./.github/workflows/android-ci.yml
+    with:
+      app: driver
+
+  gate:
+    name: CI gate
+    if: ${{ always() }}
+    needs: [scope, backend, web, customer, driver]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all selected checks
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          BACKEND: ${{ needs.scope.outputs.backend }}:${{ needs.backend.result }}
+          WEB: ${{ needs.scope.outputs.web }}:${{ needs.web.result }}
+          CUSTOMER: ${{ needs.scope.outputs.customer }}:${{ needs.customer.result }}
+          DRIVER: ${{ needs.scope.outputs.driver }}:${{ needs.driver.result }}
+        run: |
+          test "$SCOPE" = success
+          for result in "$BACKEND" "$WEB" "$CUSTOMER" "$DRIVER"; do
+            case "$result" in
+              true:success|false:skipped) ;;
+              *) printf 'Unexpected scope/result: %s\n' "$result" >&2; exit 1 ;;
+            esac
+          done

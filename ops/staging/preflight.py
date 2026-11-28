@@ -228,16 +228,18 @@ def validate(env, android=None, allow_live=False, jar=None):
         check("ANDROID_CLIENT_KEY_SEPARATION", lambda: not android["taxido.debug.navigation.apiKey"]
               or android["taxido.debug.navigation.apiKey"] != android["taxido.debug.firebase.apiKey"])
     if jar:
-        def libraries():
-            with zipfile.ZipFile(jar) as z:
-                names = z.namelist()
-                return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
-                    "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
-                    and sorted(int(m[1]) for n in names if (m := re.fullmatch(r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n))) == list(range(1, 46))
-                    and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
-                        ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
-        check("PACKAGED_LIBRARIES_AND_V1_V45", libraries)
+        check("PACKAGED_LIBRARIES_AND_V1_V46", lambda: packaged_jar_valid(jar))
     return checks
+
+
+def packaged_jar_valid(jar):
+    with zipfile.ZipFile(jar) as z:
+        names = z.namelist()
+        return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
+            "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
+            and sorted(int(m[1]) for n in names if (m := re.fullmatch(r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n))) == list(range(1, 47))
+            and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
+                ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
 
 
 def firebase_debug(properties, project):

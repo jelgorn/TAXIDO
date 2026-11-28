@@ -1,0 +1,73 @@
+name: Android CI
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  android-verify:
+    name: Android ${{ inputs.app }} verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile/${{ inputs.app }}-android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Java 21 and Gradle dependency cache
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/${{ inputs.app }}-android/gradle/wrapper/gradle-wrapper.properties
+            mobile/${{ inputs.app }}-android/gradle/libs.versions.toml
+            mobile/${{ inputs.app }}-android/app/gradle.lockfile
+      - name: Install pinned SDK packages
+        shell: bash
+        run: |
+          if [[ ! -s "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0'
+          fi
+      - name: Verify and assemble provider-OFF debug APKs
+        run: |
+          test ! -e local.properties
+          bash ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Record APK and signer identities
+        env:
+          APP: ${{ inputs.app }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          package_dir=app/build/ci-apks
+          mkdir -p "$package_dir"
+          cp app/build/outputs/apk/debug/app-debug.apk "$package_dir/$APP-debug.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$package_dir/$APP-debug-androidTest.apk"
+          (
+            cd "$package_dir"
+            sha256sum ./*.apk | tee SHA256SUMS
+            for apk in ./*.apk; do
+              printf '%s\n' "$apk"
+              "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+            done > signer.txt
+            printf 'event=%s\npr_head=%s\npr_base=%s\ntested_checkout=%s\n' \
+              "$GITHUB_EVENT_NAME" "${PR_HEAD_SHA:-not-applicable}" "${PR_BASE_SHA:-not-applicable}" \
+              "$(git rev-parse HEAD)" | tee provenance.txt >> "$GITHUB_STEP_SUMMARY"
+          )
+      - name: Upload tested debug APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ inputs.app }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: mobile/${{ inputs.app }}-android/app/build/ci-apks/
+          if-no-files-found: error
+          retention-days: 14
