@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01c | 2026-11-28. FINOPS-DEC-01, V49 admission a globálne SKU. [Rozsah a zdrojový stav](../STATUS.md#finops-01c). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
@@ -102,7 +103,12 @@ FINOPS-01C používa V49 a existujúci Identity rate limiter pre overený účet
 je 5 pôvodných Google owned quote požiadaviek za 60 sekúnd. Retry spotrebuje ďalšiu jednotku V48.
 Prekročenie account limitu vracia 429 `ROUTING_RATE_LIMITED`. Porucha admission vracia 503
 `ROUTING_UNAVAILABLE`. Centrálna politika má default OFF a Google transport obsluhuje iba
-výslovne izolovaný loopback stub. Živá aktivácia vyžaduje FINOPS-01D, CLOUD-01 a súhlas vlastníka.
+výslovne izolovaný loopback stub. Živá aktivácia vyžaduje uzavretie FINOPS-02, CLOUD-01 a súhlas vlastníka.
+
+FINOPS-02 používa vo V50 UTC deň a pacifický mesiac, jeden DB scope a kontrolu obdobia po commite
+pred každým odoslaním. V50 zachová V49 admission aj historické usage riadky. Pri nezrovnalosti scope,
+neistom commite alebo uzavretej hranici mesiaca adaptér neodošle HTTP.
+[Migrácia, OFF a recovery](d2-staging-architecture.md#google-free-tier) · [Overenie](../STATUS.md#finops-02)
 [Konfigurácia](../../backend/README.md#serverový-google-usage-budget) · [Overenie](../STATUS.md#finops-01c)
 
 Serverový `POST https://routes.googleapis.com/directions/v2:computeRoutes` používa iba validovaný RouteRequest: origin, destination a 0–8 intermediates v pôvodnom poradí. Každý bod je location.latLng; `via:false` zachová stopover legs. DRIVE, TRAFFIC_UNAWARE, computeAlternativeRoutes=false, optimizeWaypointOrder=false. Neposielajú sa avoid-toll/highway modifiers, departure time, traffic či navigation extras. [Oficiálny computeRoutes kontrakt](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes), [intermediates a legs](https://developers.google.com/maps/documentation/routes/intermed_waypoints).

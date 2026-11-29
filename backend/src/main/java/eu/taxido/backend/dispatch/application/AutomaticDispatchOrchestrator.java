@@ -13,11 +13,15 @@ public class AutomaticDispatchOrchestrator {
     private final AutomaticDispatchCoordination coordination;
     private final DispatchService dispatch;
     private final AutomaticDispatchEvaluation evaluation;
-    public AutomaticDispatchOrchestrator(AutomaticDispatchCoordination coordination,DispatchService dispatch,AutomaticDispatchEvaluation evaluation) {
-        this.coordination=coordination;this.dispatch=dispatch;this.evaluation=evaluation;
+    private final DriverPickupEtaProvider provider;
+    public AutomaticDispatchOrchestrator(AutomaticDispatchCoordination coordination,DispatchService dispatch,AutomaticDispatchEvaluation evaluation,
+            DriverPickupEtaProvider provider) {
+        this.coordination=coordination;this.dispatch=dispatch;this.evaluation=evaluation;this.provider=provider;
     }
+    public boolean dispatchEnabled() {return provider.dispatchEnabled();}
     @Transactional(propagation=Propagation.NEVER)
     public void process(UUID booking) {
+        if(!dispatchEnabled()) return;
         AutomaticDispatchClaim claim=null;
         try {
             var acquired=coordination.claim(booking);if(acquired.isEmpty()) return;claim=acquired.get();

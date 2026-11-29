@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend maintainer; vlastníci domén |
@@ -18,8 +19,11 @@ FINOPS-01B vlastní spoločnú Google usage rezerváciu v aplikačnej vrstve Pri
 samostatnú krátku transakciu pred každým pokusom. Dispatch používa rovnaký aplikačný port v
 existujúcej transakcii V25. Poradie pre Matrix je stav bookingu, V25 singleton, V25 slot, mesačný
 a denný Matrix riadok. Routes zamyká mesačný a denný Routes riadok. Po rozpočtovom čakaní
-Dispatch overí lease a adaptér po commite overí deadline. Zlyhanie rezervácie rollbackne aj V25.
-Oba adaptéry začínajú HTTP až po potvrdenom commite. [Overenie](../STATUS.md#finops-01b)
+Dispatch overí lease v transakcii a po commite načíta aktuálny lease podľa ownera a generation.
+Pricing potom porovná čerstvý DB čas s koncom lease a pacifickým billing mesiacom rezervácie.
+Adaptér opäť uplatní existujúce search a round deadlines pred odoslaním.
+Routes používa rovnaké overenie mesiaca po vlastnom commite. Zlyhanie rezervácie rollbackne aj V25.
+V25 aj Google emitujú úspešnú rezerváciu po potvrdenom commite. [Overenie](../STATUS.md#finops-02)
 
 Pôvodný staticky preskúmaný baseline DOC-03C je `9844bf60cba50f9a59312c6e0270975f593ae263` na dev.
 Backend zdroje sa v DOC-03C nemenili. Novšia geospatial zmena má samostatný rozsah v sekcii 18.

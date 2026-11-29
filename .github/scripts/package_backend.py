@@ -10,6 +10,6 @@ from preflight import packaged_jar_valid
 if __name__ == "__main__":
     source, target = map(Path, sys.argv[1:])
     if not packaged_jar_valid(source):
-        raise SystemExit("Expected a packaged runtime JAR with exactly Flyway V1–V49.")
+        raise SystemExit("Expected a packaged runtime JAR with exactly Flyway V1–V50.")
     target.mkdir()
     shutil.copyfile(source, target / "backend.jar")

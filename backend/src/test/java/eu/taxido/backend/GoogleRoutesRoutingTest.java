@@ -34,6 +34,9 @@ class GoogleRoutesRoutingTest {
             eu.taxido.backend.pricing.application.GoogleCallBudget local) {
         var usage=org.mockito.Mockito.mock(eu.taxido.backend.pricing.application.GoogleUsageBudget.class);
         org.mockito.Mockito.when(usage.routesConfigured()).thenReturn(true);
+        var month=java.time.LocalDate.of(2026,1,1);
+        org.mockito.Mockito.when(usage.reserveRoute(org.mockito.Mockito.any())).thenReturn(month);
+        org.mockito.Mockito.when(usage.currentMonth(month)).thenReturn(true);
         return new GoogleRoutesRoutingProvider(settings,coverage,mapper,local,usage,org.mockito.Mockito.mock(GoogleQuoteAdmission.class),new GoogleUsageTelemetry(new SimpleMeterRegistry()));
     }
 

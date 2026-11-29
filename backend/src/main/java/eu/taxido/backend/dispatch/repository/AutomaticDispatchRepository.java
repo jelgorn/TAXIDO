@@ -48,6 +48,13 @@ public class AutomaticDispatchRepository {
         return state.mode().equals("AUTO") && claim.owner().equals(state.owner()) && claim.generation()==state.generation()
                 && state.leaseUntil()!=null && now().isBefore(state.leaseUntil());
     }
+    public Optional<Instant> dispatchLease(AutomaticDispatchClaim claim) {
+        return jdbc.query("""
+                SELECT lease_until FROM taxido.automatic_dispatch_state
+                WHERE booking_id=? AND mode='AUTO' AND claim_owner=? AND generation=? AND lease_until IS NOT NULL
+                """,(rs,row)->rs.getTimestamp(1).toInstant(),claim.bookingId(),claim.owner(),claim.generation())
+                .stream().findFirst();
+    }
     public void started(UUID id) {jdbc.update("UPDATE taxido.automatic_dispatch_state SET evaluations=evaluations+1,active_offer_id=NULL,last_outcome='EVALUATING',updated_at=clock_timestamp() WHERE booking_id=?",id);}
     public void waiting(UUID id,UUID offer,Instant expiresAt,Duration delay) {
         jdbc.update("UPDATE taxido.automatic_dispatch_state SET active_offer_id=?,claim_owner=NULL,lease_until=NULL,next_attempt_at=least(?,clock_timestamp()+(?*interval '1 millisecond')),last_outcome='WAITING_OFFER',updated_at=clock_timestamp() WHERE booking_id=?",offer,Timestamp.from(expiresAt),delay.toMillis(),id);

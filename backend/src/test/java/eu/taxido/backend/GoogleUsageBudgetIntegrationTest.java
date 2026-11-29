@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,7 +37,7 @@ class GoogleUsageBudgetIntegrationTest {
         var v47=config.target("47").load();
         assertThat(v47.migrate().migrationsExecuted).isEqualTo(47);
         owner=new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(),"taxido_migration",MIGRATION));
-        String historical="SELECT version,checksum FROM taxido.flyway_schema_history WHERE version IN ('46','47') ORDER BY version";
+        String historical="SELECT version,checksum FROM taxido.flyway_schema_history WHERE version::int<=47 ORDER BY version::int";
         var checksums=owner.queryForList(historical);
         var current=config.target("48").load();
         assertThat(current.migrate().migrationsExecuted).isEqualTo(1);
@@ -44,7 +45,7 @@ class GoogleUsageBudgetIntegrationTest {
         assertThat(current.info().current().getVersion().toString()).isEqualTo("48");
         assertThat(owner.queryForList(historical)).containsExactlyElementsOf(checksums);
         runtime=new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(),"taxido_app",APP));
-        assertThat(reserve("upgrade",2,2)).isTrue();
+        assertThat(runtime.queryForObject(RESERVE,Boolean.class,"upgrade","ROUTES_HTTP_ATTEMPT","PUBLIC",1L,2L,2L,2L,2L)).isTrue();
         var usageBefore=owner.queryForList("SELECT * FROM taxido.google_usage_counter WHERE billing_scope='upgrade'");
         owner.update("INSERT INTO taxido.identity_rate_limit VALUES ('GOOGLE_IP',decode(repeat('ab',32),'hex'),1,clock_timestamp()+interval '1 hour')");
         var v49=config.target("49").load();
@@ -54,50 +55,87 @@ class GoogleUsageBudgetIntegrationTest {
         assertThat(owner.queryForList(historical)).containsExactlyElementsOf(checksums);
         assertThat(owner.queryForList("SELECT * FROM taxido.google_usage_counter WHERE billing_scope='upgrade'"))
                 .containsExactlyInAnyOrderElementsOf(usageBefore);
+        owner.update("INSERT INTO taxido.identity_rate_limit VALUES ('GOOGLE_QUOTE_ACCOUNT',decode(repeat('cd',32),'hex'),3,clock_timestamp()+interval '1 hour')");
+        var v49Checksums=owner.queryForList("SELECT version,checksum FROM taxido.flyway_schema_history ORDER BY installed_rank");
+        var v50=config.target("50").load();
+        assertThat(v50.migrate().migrationsExecuted).isEqualTo(1);
+        v50.validate();
+        assertThat(owner.queryForList("SELECT version,checksum FROM taxido.flyway_schema_history WHERE version IS DISTINCT FROM '50' ORDER BY installed_rank"))
+                .containsExactlyElementsOf(v49Checksums);
+        assertThat(owner.queryForList("SELECT * FROM taxido.google_usage_counter WHERE billing_scope='upgrade'"))
+                .containsExactlyInAnyOrderElementsOf(usageBefore);
+        rejected("P4802",()->reserve("upgrade",2,2));
+        owner.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
+        assertThat(owner.queryForObject("SELECT blocked_month=billing_month FROM taxido.google_usage_period",Boolean.class)).isTrue();
+        rejected("P4802",()->reserve("taxido-test",2,2));
+        assertThat(owner.queryForList("SELECT * FROM taxido.google_usage_counter")).containsExactlyInAnyOrderElementsOf(usageBefore);
+        owner.execute("CREATE TABLE taxido.test_google_clock (observed_at timestamptz NOT NULL)");
+        var definition=owner.queryForObject("SELECT pg_get_viewdef('taxido.google_usage_period'::regclass)",String.class);
+        owner.execute("CREATE OR REPLACE VIEW taxido.google_usage_period AS "+definition.replace("clock_timestamp()", "(SELECT observed_at FROM taxido.test_google_clock)"));
         assertThat(owner.queryForObject("SELECT attempts FROM taxido.identity_rate_limit WHERE scope='GOOGLE_IP'",Integer.class)).isEqualTo(1);
+        assertThat(owner.queryForObject("SELECT attempts FROM taxido.identity_rate_limit WHERE scope='GOOGLE_QUOTE_ACCOUNT'",Integer.class)).isEqualTo(3);
+    }
+
+    @BeforeEach void freshCountersInFutureMonth() {
+        owner.update("DELETE FROM taxido.google_usage_counter WHERE billing_scope='taxido-test'");
+        owner.update("DELETE FROM taxido.test_google_clock");
+        owner.update("INSERT INTO taxido.test_google_clock VALUES ('2099-03-02T12:00:00Z')");
     }
 
     @Test void dayMonthAndDriftingPolicyFailWithoutPartialWrites() {
-        assertThat(reserve("daily",1,2)).isTrue();
-        rejected("P4801",()->reserve("daily",1,2));
-        assertThat(reserve("monthly",2,1)).isTrue();
-        rejected("P4801",()->reserve("monthly",2,1));
-        rejected("P4802",()->reserve("daily",2,2));
-        rejected("P4802",()->reserve("monthly",2,2));
-        assertThat(runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter WHERE billing_scope IN ('daily','monthly')",Long.class))
-                .containsExactly(1L,1L,1L,1L);
+        assertThat(reserve("taxido-test",1,2)).isEqualTo(LocalDate.of(2099,3,1));
+        rejected("P4801",()->reserve("taxido-test",1,2));
+        rejected("P4802",()->reserve("taxido-test",2,2));
+        rejected("P4802",()->reserve("wrong-scope",1,2));
+        assertThat(usage()).containsExactly(1L,1L);
+        clockAt("2099-03-03T00:00:00Z");
+        assertThat(reserve("taxido-test",1,2)).isEqualTo(LocalDate.of(2099,3,1));
+        clockAt("2099-03-04T00:00:00Z");
+        rejected("P4801",()->reserve("taxido-test",1,2));
+        assertThat(usage()).containsExactly(1L,1L,2L);
     }
 
-    @Test void utcSelectsNewDayAndMonthEvenWithExhaustedClosedPeriods() {
-        var utc=owner.queryForObject("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date",LocalDate.class);
-        assertThat(utc).isNotNull();
-        var month=utc.withDayOfMonth(1);
-        for(var period:java.util.Map.of("DAY",utc.minusDays(1),"MONTH",month.minusMonths(1)).entrySet()) {
-            owner.update("""
-                    INSERT INTO taxido.google_usage_counter VALUES
-                    ('rollover','ROUTES_HTTP_ATTEMPT',?,?,1,1,1,1)
-                    """,period.getKey(),period.getValue());
-        }
+    @Test void utcDayAndPacificMonthResetIndependentlyInSummerAndWinter() {
+        var repository=new eu.taxido.backend.pricing.repository.GoogleUsageRepository(runtime);
         var tx=new TransactionTemplate(new DataSourceTransactionManager(runtime.getDataSource()));
-        tx.executeWithoutResult(status->{
-            runtime.execute("SET LOCAL TIME ZONE 'Pacific/Kiritimati'");
-            assertThat(reserve("rollover",1,1)).isTrue();
-        });
-        assertThat(runtime.queryForList("SELECT period_start FROM taxido.google_usage_counter WHERE billing_scope='rollover' AND period_kind='DAY' ORDER BY period_start",LocalDate.class))
-                .containsExactly(utc.minusDays(1),utc);
-        assertThat(runtime.queryForList("SELECT period_start FROM taxido.google_usage_counter WHERE billing_scope='rollover' AND period_kind='MONTH' ORDER BY period_start",LocalDate.class))
-                .containsExactly(month.minusMonths(1),month);
+        for(var boundary:java.util.List.of("2099-07-01T07:00:00Z","2099-12-01T08:00:00Z")) {
+            var reset=java.time.Instant.parse(boundary);
+            var utcDay=LocalDate.parse(boundary.substring(0,10));
+            clockAt(reset.minusSeconds(2).toString());
+            var before=tx.execute(status->{
+                runtime.execute("SET LOCAL TIME ZONE 'Pacific/Kiritimati'");
+                return reserve("taxido-test",3,1);
+            });
+            assertThat(before).isEqualTo(utcDay.minusMonths(1));
+            assertThat(repository.currentMonth("taxido-test",before,null)).isTrue();
+            clockAt(reset.minusMillis(500).toString());
+            assertThat(repository.currentMonth("taxido-test",before,null)).isFalse();
+            clockAt(boundary);
+            assertThat(repository.currentMonth("taxido-test",before,null)).isFalse();
+            assertThat(reserve("taxido-test",3,1)).isEqualTo(utcDay);
+            assertThat(repository.current("taxido-test")).anySatisfy(row->{
+                assertThat(row.period()).isEqualTo("DAY");
+                assertThat(row.reserved()).isEqualTo(2);
+            });
+        }
     }
 
     @Test void aSingleDayCannotSpendMoreThanTheMonthlyAllocation() {
-        for(int attempt=0;attempt<12;attempt++) assertThat(reserve("burst",50,12)).isTrue();
-        rejected("P4801",()->reserve("burst",50,12));
-        assertThat(runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter WHERE billing_scope='burst'",Long.class))
-                .containsExactly(12L,12L);
+        for(int attempt=0;attempt<12;attempt++) assertThat(reserve("taxido-test",50,12)).isNotNull();
+        rejected("P4801",()->reserve("taxido-test",50,12));
+        assertThat(usage()).containsExactly(12L,12L);
+    }
+
+    private static void clockAt(String instant) {
+        owner.update("UPDATE taxido.test_google_clock SET observed_at=?::timestamptz",instant);
+    }
+
+    private static java.util.List<Long> usage() {
+        return runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter WHERE billing_scope='taxido-test' ORDER BY period_kind,period_start",Long.class);
     }
 
     @Test void runtimeCanReserveButCannotRewriteOrDeleteCounters() {
-        assertThat(reserve("grants",2,2)).isTrue();
+        assertThat(reserve("taxido-test",2,2)).isNotNull();
         assertThat(owner.queryForObject("""
                 SELECT EXISTS (
                     SELECT FROM pg_catalog.pg_proc p
@@ -107,6 +145,9 @@ class GoogleUsageBudgetIntegrationTest {
                 )
                 """,Boolean.class)).isFalse();
         for(String command:new String[]{
+                "INSERT INTO taxido.google_billing_policy (id,approved_scope) VALUES (2,'other')",
+                "UPDATE taxido.google_billing_policy SET approved_scope='other'",
+                "DELETE FROM taxido.google_billing_policy",
                 "UPDATE taxido.google_usage_counter SET reserved_units=0",
                 "UPDATE taxido.google_usage_counter SET limit_units=999",
                 "INSERT INTO taxido.google_usage_counter SELECT * FROM taxido.google_usage_counter",
@@ -115,12 +156,13 @@ class GoogleUsageBudgetIntegrationTest {
                 "ALTER TABLE taxido.google_usage_counter ADD COLUMN denied int"}) {
             rejected("42501",()->runtime.execute(command));
         }
-        rejected("22023",()->runtime.queryForObject(RESERVE,Boolean.class,"grants","MATRIX_ELEMENT","OWNED",1L,2L,2L,0L,0L));
-        assertThat(runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter WHERE billing_scope='grants'",Long.class)).containsExactly(1L,1L);
+        rejected("22023",()->runtime.queryForObject(RESERVE,LocalDate.class,"taxido-test","MATRIX_ELEMENT","OWNED",1L,2L,2L,0L,0L));
+        rejected("P4802",()->owner.update("UPDATE taxido.google_billing_policy SET approved_scope='other'"));
+        assertThat(usage()).containsExactly(1L,1L);
     }
 
-    private static Boolean reserve(String scope,long daily,long monthly) {
-        return runtime.queryForObject(RESERVE,Boolean.class,scope,"ROUTES_HTTP_ATTEMPT","PUBLIC",1L,daily,monthly,daily,monthly);
+    private static LocalDate reserve(String scope,long daily,long monthly) {
+        return runtime.queryForObject(RESERVE,LocalDate.class,scope,"ROUTES_HTTP_ATTEMPT","PUBLIC",1L,daily,monthly,daily,monthly);
     }
 
     private static void rejected(String state,org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {

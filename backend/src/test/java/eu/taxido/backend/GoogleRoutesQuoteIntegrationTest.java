@@ -111,6 +111,7 @@ class GoogleRoutesQuoteIntegrationTest {
     private final Map<String,String> jar=new LinkedHashMap<>();
     @BeforeEach void fixture() throws Exception {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
+        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
         migration.execute("TRUNCATE taxido.google_usage_counter");
         GOOGLE.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
@@ -134,6 +135,42 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
+    @Test void committedReservationAcrossPacificResetCannotSendOrCreateAQuote() throws Exception {
+        var periodView=migration.queryForObject("SELECT pg_get_viewdef('taxido.google_usage_period'::regclass)",String.class);
+        migration.execute("CREATE TABLE taxido.test_google_clock (observed_at timestamptz NOT NULL)");
+        migration.execute("INSERT INTO taxido.test_google_clock VALUES ('2099-07-01T06:59:58Z')");
+        try {
+            migration.execute("CREATE OR REPLACE VIEW taxido.google_usage_period AS "
+                    +periodView.replace("clock_timestamp()", "(SELECT observed_at FROM taxido.test_google_clock)"));
+            migration.execute("""
+                    CREATE FUNCTION taxido.test_google_reset_on_commit() RETURNS trigger
+                    LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+                    BEGIN
+                        UPDATE taxido.test_google_clock SET observed_at='2099-07-01T07:00:00Z';
+                        RETURN NULL;
+                    END
+                    $$
+                    """);
+            migration.execute("""
+                    CREATE CONSTRAINT TRIGGER test_google_reset_on_commit AFTER UPDATE ON taxido.google_usage_counter
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.period_kind='MONTH')
+                    EXECUTE FUNCTION taxido.test_google_reset_on_commit()
+                    """);
+            var response=post(QUOTES,body(false),customer);
+            assertThat(response.statusCode()).isEqualTo(503);
+            assertThat(GOOGLE.calls.get()).isZero();
+            assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
+            assertThat(usage()).containsExactly(1L,1L);
+            assertThat(runtime.queryForObject("SELECT period_start FROM taxido.google_usage_counter WHERE period_kind='MONTH'",
+                    java.time.LocalDate.class)).isEqualTo(java.time.LocalDate.of(2099,6,1));
+        } finally {
+            migration.execute("DROP TRIGGER IF EXISTS test_google_reset_on_commit ON taxido.google_usage_counter");
+            migration.execute("DROP FUNCTION IF EXISTS taxido.test_google_reset_on_commit()");
+            migration.execute("CREATE OR REPLACE VIEW taxido.google_usage_period AS "+periodView);
+            migration.execute("DROP TABLE taxido.test_google_clock");
+        }
+    }
+
     @Test void orderedStopsFlowThroughHttpRoutingPricingAndStoredSnapshot() throws Exception {
         var response=post(QUOTES,body(true),customer);assertThat(response.statusCode()).isEqualTo(201);var q=tree(response);
         assertThat(GOOGLE.requests.getFirst().get("intermediates").size()).isEqualTo(2);

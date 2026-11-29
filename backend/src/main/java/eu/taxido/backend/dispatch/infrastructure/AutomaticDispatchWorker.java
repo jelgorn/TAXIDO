@@ -30,6 +30,7 @@ public class AutomaticDispatchWorker {
     }
     @Scheduled(fixedDelayString="${taxido.dispatch.automatic.poll-delay:PT1S}")
     public void tick() {
+        if(!orchestrator.dispatchEnabled()) return;
         try {
             for(var id:coordination.due()) {
                 if(!permits.tryAcquire()) break;

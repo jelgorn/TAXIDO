@@ -13,9 +13,9 @@ class IntegrationGateTest(unittest.TestCase):
         fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
                        driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
-                       identity=dict(migration=49, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+                       identity=dict(migration=50, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
-        for migration in (41, 42, 45, 46, 47, 48, 50, None, '49', 49.0, True):
+        for migration in (41, 42, 45, 46, 47, 48, 49, 51, None, '50', 50.0, True):
             with self.subTest(migration=migration), self.assertRaises(RuntimeError):
                 validate_full_app_fixture(dict(fixture, identity=dict(fixture['identity'], migration=migration)))
 
@@ -23,7 +23,7 @@ class IntegrationGateTest(unittest.TestCase):
         fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
                        driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
-                       identity=dict(migration=49, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+                       identity=dict(migration=50, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
         route = [dict(latitude=49.074748, longitude=19.308005), dict(latitude=49.073861, longitude=19.307856)]
         validate_full_app_fixture(dict(fixture, route=route, simulationOnly=True))

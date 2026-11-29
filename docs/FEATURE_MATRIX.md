@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](STATUS.md#finops-02). |
 | checked_ref_finops_01c | 2026-11-28. Pracovný strom a lokálne overenie V49. [STATUS](STATUS.md#finops-01c). |
 | checked_ref_finops_01b | Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](STATUS.md#finops-01b). |
 | status | CURRENT |
@@ -43,14 +44,21 @@ V1 CASH ostáva iba kompatibilitou starého pending záznamu/receiptov. Driver n
 
 ## FINOPS-01B
 
-| Schopnosť | Implementácia v pracovnom strome | Aktivácia | Overenie |
+| Schopnosť | Integrovaný baseline FINOPS-01 | Aktivácia | Overenie |
 |---|---|---|---|
-| Serverový Google usage budget | V48. Routes HTTP pokusy a Matrix elementy s atómovým UTC dňom a mesiacom, owned rezerva, Matrix claim a V25. | OFF pre živé Google. | [Úplné lokálne overenie FINOPS-01D](STATUS.md#finops-01d). Provider-OFF merge podlieha hosted CI a samostatnému schváleniu. |
+| Serverový Google usage budget | V48. Routes HTTP pokusy a Matrix elementy s atómovým UTC dňom a mesiacom, owned rezerva, Matrix claim a V25. | OFF pre živé Google. | [Úplné lokálne overenie FINOPS-01D](STATUS.md#finops-01d). Integrované cez PR #21 na `main` a overené v [CI 46202107115](https://github.com/jelgorn/TAXIDO/actions/runs/46202107115). |
 | Account quote admission, agregovaná observability, prevádzkový postup | FINOPS-01C, V49 account scope, Micrometer, [FINOPS-DEC-01](product/google-routes-pricing.md#finops-dec-01--free-tier-only). | Syntetické loopback testy. | [Úplné lokálne overenie FINOPS-01D](STATUS.md#finops-01d). [FINOPS-02](STATUS.md#finops-02) a CLOUD-01 zostávajú otvorené pre aktiváciu. |
 
 [Overenie a pripravenosť](STATUS.md#finops-01d)
 
 [FINOPS-PROD-REVIEW](product/d1-pilot-gates.md#finops-prod-review) je otvorená povinná brána pred komerčným spustením.
+
+## FINOPS-02
+
+| Oblasť | Implementácia FINOPS-02 | Aktivácia | Overenie |
+| --- | --- | --- | --- |
+| Google Routes a Matrix | Kandidát V50. UTC deň, pacifický mesiac, pripnutý DB scope a kontrola obdobia po commite. | STAGING a PROD OFF. | Úplné lokálne overenie PASS, hosted CI a merge schválenie otvorené. [STATUS](STATUS.md#finops-02-final) |
+| Google dispatch | Kontrola aktuálnej spôsobilosti bookingu, lease a deadline po commite, OFF pred scanom a claimom. V25 úspech po commite s izoláciou chýb metrík. | Loopback iba v izolovaných testoch. | Nezávislé review opráv a úplný lokálny verify PASS. [STATUS](STATUS.md#finops-02-final) |
 
 <a id="android-demo-baseline"></a>
 ## Android demo — schválený scope, implementácia a aktivácia oddelené

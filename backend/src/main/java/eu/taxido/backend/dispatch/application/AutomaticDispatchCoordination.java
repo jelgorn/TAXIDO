@@ -1,5 +1,6 @@
 package eu.taxido.backend.dispatch.application;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,13 +9,18 @@ import eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository;
 import eu.taxido.backend.dispatch.repository.DispatchRepository;
 import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class AutomaticDispatchCoordination {
+    private static final Logger log=LoggerFactory.getLogger(AutomaticDispatchCoordination.class);
     private final AutomaticDispatchRepository repository;
     private final DispatchRepository offers;
     private final BookingService bookings;
@@ -45,18 +51,43 @@ public class AutomaticDispatchCoordination {
         var state=repository.state(claim.bookingId(),true,false).orElseThrow(this::fenced);
         if(!repository.owns(state,claim)) {count("FENCED",1);throw fenced();}return state;
     }
+    public record EtaReservation(boolean allowed, LocalDate billingMonth) { }
+
+    public boolean canSendGoogle(AutomaticDispatchClaim claim, LocalDate billingMonth) {
+        if (bookings.dispatchContext(claim.bookingId()).filter(BookingService.DispatchContext::ready).isEmpty()) {
+            return false;
+        }
+        return repository.dispatchLease(claim)
+                .filter(lease -> usage.currentMonth(billingMonth, lease))
+                .isPresent();
+    }
+
     @Transactional(propagation=Propagation.REQUIRES_NEW)
-    public boolean reserveEta(AutomaticDispatchClaim claim,int elements,boolean round) {
-        if(elements<1 || elements>eta.candidates()) return false;
+    public EtaReservation reserveEta(AutomaticDispatchClaim claim,int elements,boolean round) {
+        if(elements<1 || elements>eta.candidates()) return new EtaReservation(false,null);
         offers.commandLockTimeout();
         var state=repository.state(claim.bookingId(),true,false);
-        if(state.isEmpty() || !repository.owns(state.get(),claim)) {count("FENCED",1);return false;}
+        if(state.isEmpty() || !repository.owns(state.get(),claim)) {count("FENCED",1);return new EtaReservation(false,null);}
         boolean allowed=repository.reserve(claim,elements,round,eta.maxRounds(),eta.bookingElements(),eta.callsPerMinute(),eta.elementsPerMinute());
-        if(allowed && eta.provider().equals("GOOGLE")) {
-            usage.reserveMatrix(elements);
+        if(!allowed) {
+            count("BUDGET_EXHAUSTED",1);
+            return new EtaReservation(false,null);
+        }
+        LocalDate billingMonth=null;
+        if(eta.provider().equals("GOOGLE")) {
+            billingMonth=usage.reserveMatrix(elements);
             if(!repository.owns(state.get(),claim)) throw fenced();
         }
-        count(allowed?"BUDGET_RESERVED":"BUDGET_EXHAUSTED",1);return allowed;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                try {
+                    count("BUDGET_RESERVED",1);
+                } catch (RuntimeException metricFailure) {
+                    log.warn("Unable to record V25 reservation metric after commit");
+                }
+            }
+        });
+        return new EtaReservation(true,billingMonth);
     }
     @Transactional(propagation=Propagation.REQUIRES_NEW)
     public void finish(AutomaticDispatchClaim claim,String outcome) {

@@ -1194,10 +1194,10 @@ servera aj jeho Linux režim, otestuje CI a staging preflight a z adresára `bac
 Wrapper určuje Maven 3.9.12. Nepoužívajú sa test filtre, skip flags, vylúčenie concurrency/security
 sád, automatické opakovanie ani `continue-on-error`. Nenulový návrat Maven verify nechá job červený;
 neskoršie uloženie reportov ho nezmení na zelený. Python 3 na Ubuntu runneri kontroluje pomocné
-skripty samostatne od Java integračných testov. Po úspechu job overí balené migrácie V1–V49,
+skripty samostatne od Java integračných testov. Po úspechu job overí balené migrácie V1–V50,
 publikuje JAR, `SHA256SUMS` a provenance s testovaným checkoutom na 14 dní.
 
-Testcontainers si vytvorí PostgreSQL/PostGIS, pripraví DB roly a migrácie V1–V49 a spustí
+Testcontainers si vytvorí PostgreSQL/PostGIS, pripraví DB roly a migrácie V1–V50 a spustí
 existujúce HTTP, concurrency, security a demo scenáre. `taxido_migration` ostáva oddelený od
 runtime `taxido_app`; ADMIN provisioning testy používajú vlastný izolovaný principal. Testy sa pri
 nedostupnom Docker engine nepreskakujú. CI nespúšťa Compose ani nečíta lokálny `.env`, nevyžaduje
@@ -1641,16 +1641,18 @@ Google kľúče ani finančné limity. FINOPS-01C pridáva PostgreSQL account ad
 owned quote cez V49. Kľúče `taxido.google.usage.owned-quote.max-requests` a
 `taxido.google.usage.owned-quote.window` majú predvolené hodnoty 5 a PT60S.
 Povolený je výslovne izolovaný loopback stub v testovacom profile. Živá aktivácia vyžaduje
-FINOPS-01D, CLOUD-01 a samostatný súhlas. [Free-tier profil a diagnostika](../docs/product/d2-staging-architecture.md#google-free-tier)
+FINOPS-02, CLOUD-01 a samostatný súhlas. [Free-tier profil a diagnostika](../docs/product/d2-staging-architecture.md#google-free-tier)
 
 Všetky repliky jedného logického rozpočtu potrebujú rovnakú zapisovateľnú PostgreSQL a
 `taxido.google.usage.billing-scope`. Konfigurácia pre Routes obsahuje denný a mesačný limit
 a dennú a mesačnú owned rezervu pod `taxido.google.usage.routes`. Matrix stropy elementov
 sú pod `taxido.google.usage.matrix`. V produkčnej konfigurácii úložisko nepredpisuje žiadne
 finančné hodnoty. PostgreSQL uloží politiku pri prvom úspešnom commite obdobia. Zmena limitov
-v otvorenom období vyžaduje riadený postup zachovávajúci spotrebu. Zmena scope zakladá nové počítadlá.
+v otvorenom období vyžaduje riadený postup zachovávajúci spotrebu. V50 povolí iba scope
+pripnutý v DB a odmietne zmenu pripnutého scope.
 
 Commitnutú rezerváciu po timeoute, neistom commite alebo páde automaticky nevraciame.
-Rezervácie sú interná UTC admission, faktúra providera má vlastné pravidlá. Schválená retencia
+Rezervácie používajú UTC deň a pacifický mesiac. Po commite pred HTTP sa znovu kontroluje
+aktuálny pacifický mesiac a pri Matrixe aj claim lease a deadline. Schválená retencia
 je 90 uzavretých dní a 13 uzavretých mesiacov. Automatické mazanie od V48 nie je zavedené.
-[Transakcie](../docs/architecture/backend.md) · [Overenie](../docs/STATUS.md#finops-01b)
+[Transakcie](../docs/architecture/backend.md) · [Overenie](../docs/STATUS.md#finops-02)

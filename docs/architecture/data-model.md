@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend/DB maintainer; vlastníci domén |
@@ -15,14 +16,17 @@
 ## 1. Účel a overený baseline
 
 FINOPS-01B pridáva vo [V48](../../backend/src/main/resources/db/migration/V48__google_usage_budget.sql)
-usage counter pre logický billing scope, druh jednotky a UTC deň alebo mesiac. Routes eviduje HTTP
+usage counter pre logický billing scope, druh jednotky a obdobie. V50 používa UTC deň a
+mesiac v `America/Los_Angeles` z jednej DB vzorky. Routes eviduje HTTP
 pokusy, Matrix elementy. Routes súčet zahŕňa samostatne evidované čerpanie public a demo. Rozdiel
 medzi celkovým a non-owned stropom chráni owned quote. Tabuľka obsahuje iba agregáty.
 
 `taxido_app` môže agregáty čítať a volať ohraničenú rezervačnú funkciu. Politiku pri prvom commite
 obdobia zadáva dôveryhodná konfigurácia deploymentu. Funkcia odmietne zmenu uloženej politiky.
-Táto hranica chráni pred priamym prepisom counterov runtime rolou. Kompromitovaný runtime môže
-predložiť inú konfiguráciu pre ešte neexistujúci scope alebo obdobie. Schválená retencia je
+V50 pridáva singleton `google_billing_policy` spravovaný vlastníkom DB. Funkcia odmietne
+nepripnutý alebo odlišný scope. Runtime číta `google_usage_period` a nemá práva na zápis
+bindingu ani counterov. Legacy agregáty ostávajú uložené. Pri nejednoznačnom cutoveri
+rezervácie čakajú na uzavretie blokovaných období. Schválená retencia je
 90 uzavretých dní a 13 uzavretých mesiacov. V48 neposkytuje runtime mazanie ani cleanup worker.
 [Zdrojový stav a overenie](../STATUS.md#finops-01b)
 
