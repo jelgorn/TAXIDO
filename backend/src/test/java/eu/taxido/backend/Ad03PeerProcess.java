@@ -33,7 +33,7 @@ public final class Ad03PeerProcess {
                     case "RESERVE" -> {
                         var node=input.get("claim");var claim=new eu.taxido.backend.dispatch.application.AutomaticDispatchClaim(java.util.UUID.fromString(node.get("bookingId").asString()),
                                 java.util.UUID.fromString(node.get("owner").asString()),node.get("generation").asLong(),java.time.Instant.parse(node.get("leaseUntil").asString()));
-                        output.put("allowed",coordination.reserveEta(claim,input.get("elements").asInt(),input.get("round").asBoolean()));
+                        output.put("allowed",coordination.reserveEta(claim,input.get("elements").asInt(),input.get("round").asBoolean()).allowed());
                     }
                     case "PROCESS","CRASH_AFTER_COMMIT" -> {
                         app.getBean(eu.taxido.backend.dispatch.application.AutomaticDispatchOrchestrator.class).process(java.util.UUID.fromString(input.get("bookingId").asString()));

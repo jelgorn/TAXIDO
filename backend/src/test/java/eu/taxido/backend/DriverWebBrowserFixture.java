@@ -56,6 +56,7 @@ public final class DriverWebBrowserFixture {
                     "--taxido.pricing.google-routes.coverage-file="+coverage.toAbsolutePath())) {
                 var mapper=app.getBean(ObjectMapper.class);var passwords=app.getBean(PasswordEncoder.class);var tokens=app.getBean(TokenSecrets.class);
                 var migration=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
+                migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
                 String password=UUID.randomUUID()+"-I17",email="i17-customer@example.test";UUID customer=UUID.randomUUID(),admin=UUID.randomUUID(),driver=UUID.randomUUID(),secondDriver=UUID.randomUUID();
                 for(var entry:Map.of(customer,email,admin,"i17-admin@example.test",driver,"i17-driver@example.test",secondDriver,"i17-second-driver@example.test").entrySet()) {
                     migration.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",entry.getKey(),entry.getValue());

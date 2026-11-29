@@ -39,7 +39,10 @@ class GoogleRouteMatrixEtaTest {
     private EtaBatch estimate(GoogleRouteMatrixEtaProvider provider,DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,AttemptBudget budget) {
         var claim=new AutomaticDispatchClaim(pickup.bookingId(),UUID.randomUUID(),1,deadline);
         var coordination=mock(AutomaticDispatchCoordination.class);
-        when(coordination.reserveEta(eq(claim),anyInt(),anyBoolean())).thenAnswer(call->budget.reserve(call.getArgument(1),call.getArgument(2)));
+        var month=LocalDate.of(2026,1,1);
+        when(coordination.reserveEta(eq(claim),anyInt(),anyBoolean())).thenAnswer(call->
+                new AutomaticDispatchCoordination.EtaReservation(budget.reserve(call.getArgument(1),call.getArgument(2)),month));
+        when(coordination.canSendGoogle(claim,month)).thenReturn(true);
         return provider.estimateClaimed(pickup,candidates,deadline,claim,coordination);
     }
 

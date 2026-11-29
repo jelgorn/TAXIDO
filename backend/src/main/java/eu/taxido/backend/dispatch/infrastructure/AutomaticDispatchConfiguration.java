@@ -31,6 +31,7 @@ public class AutomaticDispatchConfiguration {
             return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics,usage,telemetry);
         }
         return new DriverPickupEtaProvider() {
+            @Override public boolean dispatchEnabled() {return false;}
             @Override public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
                 if(settings.enabled() && settings.provider().equals("GOOGLE")) telemetry.rejected(MATRIX_ELEMENT,"disabled");
                 return new EtaBatch(Outcome.PROVIDER_DISABLED,List.of());

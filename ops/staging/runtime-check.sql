@@ -21,6 +21,9 @@ AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnames
              'identity_refresh_family','identity_password_reset','identity_password_reset_notice',
              'identity_external_identity','identity_oauth_transaction','driver_current_location','ride_current_location'))))
 AND NOT has_table_privilege('taxido.flyway_schema_history','SELECT')
+AND has_table_privilege('taxido.google_usage_period','SELECT')
+AND NOT has_any_column_privilege('taxido.google_billing_policy','INSERT,UPDATE')
+AND NOT has_table_privilege('taxido.google_billing_policy','DELETE,TRUNCATE')
 AND has_table_privilege('taxido.google_usage_counter','SELECT')
 AND NOT has_any_column_privilege('taxido.google_usage_counter','INSERT,UPDATE')
 AND NOT has_table_privilege('taxido.google_usage_counter','DELETE,TRUNCATE')

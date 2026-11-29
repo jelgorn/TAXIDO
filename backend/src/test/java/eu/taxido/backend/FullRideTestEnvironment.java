@@ -115,6 +115,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
             app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration,GoPayTestConfiguration.class).profiles(stage.equals("earn01")?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtimeArguments);
             origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
             sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
+            sql.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
             // The sole offline privileged exception: first ADMIN identity and password, no session or business records.
             if(stage.equals("d1")) bootstrapAdmin();
             else {

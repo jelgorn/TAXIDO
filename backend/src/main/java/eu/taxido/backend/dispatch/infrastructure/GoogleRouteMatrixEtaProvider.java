@@ -68,6 +68,7 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }
                 }).build();
     }
+    @Override public boolean dispatchEnabled() {return !ENDPOINT.equals(endpoint.toString()) && usage.matrixConfigured();}
     public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
         return rejected("claim",Outcome.PROVIDER_DISABLED);
     }
@@ -76,7 +77,7 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
     }
     @Override public EtaBatch estimateClaimed(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,
             AutomaticDispatchClaim claim,AutomaticDispatchCoordination coordination) {
-        if(ENDPOINT.equals(endpoint.toString()) || !usage.matrixConfigured()) return rejected("disabled",Outcome.PROVIDER_DISABLED);
+        if(!dispatchEnabled()) return rejected("disabled",Outcome.PROVIDER_DISABLED);
         if(pickup==null || claim==null || !pickup.bookingId().equals(claim.bookingId())) return rejected("claim",Outcome.PROVIDER_DISABLED);
         if(pickup==null || deadline==null || candidates==null || candidates.isEmpty() || candidates.size()>settings.candidates()
                 || candidates.stream().map(LocationSnapshot::driverId).distinct().count()!=candidates.size()) throw new IllegalArgumentException("Invalid ETA batch");
@@ -105,7 +106,9 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 if(left<TimeUnit.MILLISECONDS.toNanos(50)) return rejected("deadline",Outcome.TIMEOUT);
                 if(!guard.budget(pickup,elements,attempt==0)) return rejected("local_limit",Outcome.BUDGET_EXHAUSTED);
                 try {
-                    if(!coordination.reserveEta(claim,elements,attempt==0)) return rejected("dispatch_admission",Outcome.BUDGET_EXHAUSTED);
+                    var reservation=coordination.reserveEta(claim,elements,attempt==0);
+                    if(!reservation.allowed()) return rejected("dispatch_admission",Outcome.BUDGET_EXHAUSTED);
+                    if(!coordination.canSendGoogle(claim,reservation.billingMonth())) return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
                 } catch(GoogleUsageBudget.Exhausted exhausted) {
                     return rejected("usage_limit",Outcome.BUDGET_EXHAUSTED);
                 } catch(GoogleUsageBudget.PolicyMismatch mismatch) {

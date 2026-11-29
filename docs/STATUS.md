@@ -52,21 +52,94 @@ pracovnému stavu.
 | Packaging a izolovaný D2 staging | PASS. Presné V1–V49, PostGIS, TLS `verify-full`, runtime grants a štart baleného JAR-u s providermi OFF. SHA-256 JAR-u `f8c5a65c96d6343641fb5d8243cea948849dc27d4eb118ee02174fc479d596b0`. |
 | Staging preflight a deploy testy, Driver backend gate a CI skripty | 39/39, 37/37 a 7/7. |
 
+### FINOPS-01 integrácia na main
+
+Provider-OFF [PR #21](https://github.com/jelgorn/TAXIDO/pull/21) bol squash-merge do
+`592a959f6cac416d76dc12ad5856d209da7f3485`. Strom squash commitu je zhodný s preskúmaným PR.
+Manuálny [CI 46202107115](https://github.com/jelgorn/TAXIDO/actions/runs/46202107115) na tomto
+checkoute má 6/6 PASS. JAR obsahuje V1–V49. Provenance aj SHA-256 JAR-u a štyroch APK sú overené.
+Integrácia neobsahovala deployment ani aktiváciu.
+
 <a id="finops-02"></a>
 ### FINOPS-02 — Free-tier Activation Hardening
 
-| Úloha | Stav | Otvorená práca |
-|---|---|---|
-| FINOPS-02A | **P1 · ACTIVATION_BLOCKER** | Mesačný Google budget v `America/Los_Angeles`, denný interný budget v UTC. Ošetriť requesty cez hranicu mesiaca a pri migrácii zachovať existujúcu spotrebu. |
-| FINOPS-02B | **P1 · ACTIVATION_BLOCKER** | Pripnúť schválený billing scope. Chybná konfigurácia nesmie otvoriť ďalšiu alokáciu. Pri nezhode konfigurácie postupovať fail-closed. |
-| FINOPS-02C | **P2 · ACTIVATION_BLOCKER** | Znovu overiť Matrix lease po commite pred HTTP a koordinovať OFF s Google dispatch workerom. Zachovať lifecycle, V25 a payment invarianty. |
-| FINOPS-02D | **P3 · DEFERRED** | Presunúť staršiu V25 telemetriu `BUDGET_RESERVED` za úspešný commit. Môže byť súčasťou malej súvisiacej opravy. |
+Zdrojový stav je `feat/finops-02-activation-hardening` s lokálnymi zmenami nad
+`592a959f6cac416d76dc12ad5856d209da7f3485`. Flyway kandidát je V1–V50. Pôvodné V1–V49
+migrácie, historické usage agregáty a Identity záznamy zostávajú zachované.
 
-CLOUD-01 zostáva samostatnou povinnou bránou. Platí
-[FINOPS-DEC-01](product/google-routes-pricing.md#finops-dec-01--free-tier-only)
-s rozpočtom 0 EUR mesačne, OSRM a syntetickými providermi primárne v DEV
-a Google OFF v STAGING aj PROD. [FINOPS-PROD-REVIEW](product/d1-pilot-gates.md#finops-prod-review)
-zostáva otvorená a blokuje komerčné spustenie.
+| Úloha | Implementácia v kandidátovi |
+| --- | --- |
+| FINOPS-02A (P1) | V50 používa UTC deň a pacifický billing mesiac. Pri nejednoznačnom upgrade odmietne nové rezervácie do konca dotknutých období. Po commite sa pred HTTP znovu overí mesiac. |
+| FINOPS-02B (P1) | Vlastník DB môže pripnúť jediný scope. DB odmieta odlišný scope a zmenu už pripnutého scope. Runtime rola nemá zápisové práva na binding ani counters. |
+| FINOPS-02C (P2) | Matrix po commite overí owner, generation, lease a deadline. Google OFF pozastaví dispatch vyhodnotenia. OSRM a lifecycle workery majú samostatnú cestu. |
+| FINOPS-02D (P3) | V25 `BUDGET_RESERVED` sa emituje po úspešnom commite. |
+
+Lokálny výsledok FINOPS-02 je **PASS v cielenom rozsahu** (2026-11-29, Java 21, izolovaný
+PostgreSQL/PostGIS Testcontainers a loopback). SHA-256 manifestu 64 zmenených ne-Markdown
+súborov kandidáta je `ac967143616c64b8dd8a575d4904c096cf3af462cf138017e8a85c93f2b95c90`.
+Manifest používa riadky `SHA256<dve medzery>cesta<LF>` zoradené podľa cesty v repozitári.
+
+| Rozsah | Výsledok |
+| --- | --- |
+| Cielený Maven `verify` | 332/332 testov mimo Routes quote sady. Pokryté boli oba časy resetu, V49→V50, scope, V25, 11 multi-JVM testov vrátane oneskoreného Matrix commitu, OFF/recovery a OSRM, GoPay V46/V47, least privilege a hranice modulov. |
+| Google Routes quote | 25/25 po oprave oprávnení testovacej simulácie posunu DB hodín pri commite. Hraničná rezervácia ostala započítaná, stub zaznamenal 0 HTTP a nevznikol quote. Produkčný kód sa medzi týmito behmi nemenil. |
+| CI, staging a Driver fixture skripty | 7/7, 39/39 a 37/37. |
+| Packaging a izolovaná D2 brána | Presné V1–V50, odmietnutý JAR V1–V49, TLS `verify-full`, PostGIS, runtime grants a štart baleného JAR-u s `staging` profilom a providermi OFF. SHA-256 JAR-u `888cccfdef29847f5cfc48d8bd28d6a769a8acc0e84c20214122457688d1e616`. |
+
+Úplný Maven verify pred integráciou a hosted CI kandidáta sú otvorené. FINOPS-02A–C zostávajú
+`ACTIVATION_BLOCKER` do overenia a integrácie kandidáta. [Runbook migrácie, OFF a recovery](product/d2-staging-architecture.md#google-free-tier).
+
+#### FINOPS-02-FIX
+
+- Matrix po commite používa čerstvý `BookingService.DispatchContext.ready`. Zrušenie
+  potvrdené pred touto kontrolou zablokuje HTTP a zachová commitnutú V25 aj Google rezerváciu.
+  Zrušenie po kontrole sa môže časovo prekryť s odoslaním.
+- Chyby metrík V25 a Google sú izolované v jednotlivých `afterCommit` callbackoch.
+  Chyba commitu naďalej zastaví odoslanie. Diagnostika metrík používa iba statické hlášky.
+- Anchor FINOPS-02 a chybová hláška Driver gate sú zosúladené so sekciou a schémou V50.
+  Migrácie sa v oprave nemenili.
+- Jednosekundové okno pred pacifickým resetom samo osebe negarantuje nulovú platenú spotrebu.
+  CLOUD-01 zostáva `ACTIVATION_BLOCKER` do preukázania bezpečného ohraničenia prenesených
+  požiadaviek koordinovaným zastavením a drainom alebo konzervatívnou alokáciou.
+
+Zdroj je lokálny WIP na rovnakej vetve a HEAD uvedenom vyššie. SHA-256 manifestu 64 zmenených
+ne-Markdown súborov po oprave je
+`a73908cfedcda84e5595239a09eb2f266b6ea5ce9f0bd7cc12e074eb96986000`.
+
+Cielený Maven `verify` po oprave prešiel **115/115** bez zlyhaní, chýb alebo preskočení.
+Zrušenie po commite ponechalo stav CANCELLED, V25 aj Google usage a spôsobilo nula Matrix HTTP
+a nula ponúk. Pri zlyhaní každej z oboch metrík prešiel druhý callback a rezervácia sa nezopakovala.
+Prešli lease, takeover, atomicita, OFF/recovery, OSRM a `ModuleBoundaryTest`.
+Driver gate prešiel **37/37**, packaging presných V1–V50 prešiel s JAR SHA-256
+`ac8d18c4b9ab9fc9cd06d20ed54e4358988efb97715be967aac3ec33ca0dd795`.
+Pri ukončení FINOPS-02-FIX zostávali úplný Maven `verify` a hosted CI integračnými bránami.
+
+<a id="finops-02-final"></a>
+#### FINOPS-02-FINAL
+
+Cielené nezávislé review opráv **PASS**, 0 `MERGE_BLOCKER`. Oprava načíta aktuálnu spôsobilosť
+bookingu po commite a zachová owner, generation, lease, deadline a billing month kontroly.
+Regresia deterministicky zruší booking medzi potvrdenou rezerváciou a produkčnou kontrolou.
+Výsledkom je nula Matrix HTTP a nula ponúk pri zachovanej V25 aj Google usage. Chyba metriky
+nepreskočí druhý callback, chyba DB commitu blokuje HTTP. Anchor, Driver V50 diagnostika
+a nezmenené migrácie V1–V50 boli overené.
+
+Úplný lokálny `mvnw.cmd --batch-mode --no-transfer-progress verify` po oprave má **2 093 PASS**,
+0 zlyhaní, 0 chýb a 1 existujúci opt-in benchmark SKIP. Overený stav je WIP nad
+`592a959f6cac416d76dc12ad5856d209da7f3485` s manifestom uvedeným v FINOPS-02-FIX.
+CI skripty 7/7, staging preflight a deployment testy 39/39, Driver gate 37/37.
+Packaging presných V1–V50 s uvedeným JAR SHA-256 a izolovaný D2 staging štart prešli.
+Overené sú runtime least privilege, PostGIS a TLS `verify-full`. Provider-OFF merge vyžaduje
+úspešné hosted CI a samostatné schválenie merge.
+
+CLOUD-01 zostáva `ACTIVATION_BLOCKER` pre klientské Google SDK, agregáciu billing účtu,
+skutočné SKU a kvóty, bezpečné ohraničenie požiadaviek prenesených cez reset a monitoring,
+OFF a recovery. Jednosekundové okno neposkytuje garanciu nulovej fakturácie.
+
+[FINOPS-DEC-01](product/google-routes-pricing.md#finops-dec-01--free-tier-only) ponecháva
+0 EUR mesačne a Google OFF v STAGING aj PROD. CLOUD-01 zostáva povinná brána pre klientské
+SDK, súčet projektov a účtovanie pri resete. [FINOPS-PROD-REVIEW](product/d1-pilot-gates.md#finops-prod-review)
+zostáva OPEN. Živá aktivácia vyžaduje samostatné schválenie.
 
 ## FINOPS-01C
 

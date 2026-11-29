@@ -7,6 +7,7 @@ import java.util.UUID;
 import eu.taxido.backend.bookings.application.DispatchPickup;
 
 public interface DriverPickupEtaProvider {
+    default boolean dispatchEnabled() {return true;}
     EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline);
     @FunctionalInterface interface AttemptBudget {boolean reserve(int elements,boolean round);}
     default EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,AttemptBudget budget) {
@@ -14,7 +15,7 @@ public interface DriverPickupEtaProvider {
     }
     default EtaBatch estimateClaimed(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,
             AutomaticDispatchClaim claim,AutomaticDispatchCoordination coordination) {
-        return estimate(pickup,candidates,deadline,(elements,round)->coordination.reserveEta(claim,elements,round));
+        return estimate(pickup,candidates,deadline,(elements,round)->coordination.reserveEta(claim,elements,round).allowed());
     }
     enum Outcome {SUCCESS,PARTIAL_FAILURE,NO_ROUTE,PROVIDER_DISABLED,PROVIDER_FAILURE,TRANSPORT_FAILURE,TIMEOUT,BUDGET_EXHAUSTED,STALE_SNAPSHOT}
     record LocationSnapshot(UUID driverId,UUID vehicleId,UUID assignmentId,double latitude,double longitude,double accuracyMeters,

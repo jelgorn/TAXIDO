@@ -93,10 +93,16 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             for(int attempt=0;attempt<=settings.retries();attempt++) {
                 try {
                     budget(purpose!=RoutePurpose.OWNED);
-                    usage.reserveRoute(purpose);
                 } catch(PricingException limited) {
                     telemetry.rejected(ROUTES_HTTP_ATTEMPT,"local_limit");
                     throw limited;
+                }
+                try {
+                    var billingMonth = usage.reserveRoute(purpose);
+                    if (!usage.currentMonth(billingMonth)) {
+                        telemetry.rejected(ROUTES_HTTP_ATTEMPT,"billing_period");
+                        throw unavailable("ROUTING_UNAVAILABLE");
+                    }
                 } catch(GoogleUsageBudget.Exhausted exhausted) {
                     telemetry.rejected(ROUTES_HTTP_ATTEMPT,"usage_limit");
                     throw limited(purpose==RoutePurpose.PUBLIC?"PUBLIC_BUDGET_EXHAUSTED":"ROUTING_RATE_LIMITED");
