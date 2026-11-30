@@ -16,7 +16,7 @@ export function placeLabelFrom(v: Record<string,unknown>): PlaceLabel {
 export const stopLabel = (s?: {name?: string | null; formattedAddress?: string | null}) => s?.name || s?.formattedAddress || "Adresa nie je dostupná";
 export function rideDetailsFrom(d: Record<string,unknown>, bookingId: string, category: string, status: string) {
   const driver = d.driver as RideDriver | undefined, vehicle = d.vehicle as RideVehicle | undefined;
-  if (!!driver !== !!vehicle || driver && !["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED"].includes(status)) throw invalid();
+  if (!!driver !== !!vehicle || driver && !["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"].includes(status)) throw invalid();
   if (driver && (!id(driver.driverId) || !nullable(driver.displayName,100)
     || driver.profileImageReference !== null && driver.profileImageReference !== `/api/v1/bookings/${bookingId}/driver-image`
     || !Number.isSafeInteger(driver.ratingCount) || driver.ratingCount < 0

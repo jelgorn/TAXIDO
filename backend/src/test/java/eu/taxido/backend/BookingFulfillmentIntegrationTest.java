@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.concurrent.TimeUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -262,7 +263,10 @@ class BookingFulfillmentIntegrationTest {
         String upload="/api/v1/admin/drivers/"+driverId+"/customer-profile/image";
         try(var client=HttpClient.newHttpClient()) {
             var put=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+upload)).header("Authorization","Bearer "+admin.token()).header("Content-Type","image/png").PUT(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray())).build();
+            var beforeImage=runtime.queryForObject("SELECT updated_at FROM taxido.driver_profile WHERE id=?",java.sql.Timestamp.class,driverId);
+            clock.now=clock.now.plusMillis(1);
             assertThat(client.send(put,HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+            assertThat(runtime.queryForObject("SELECT updated_at FROM taxido.driver_profile WHERE id=?",java.sql.Timestamp.class,driverId)).isAfter(beforeImage);
             String ownImage="/api/v1/drivers/me/profile-image";
             var own=ok("/api/v1/drivers/me/profile",driver);
             assertThat(own.get("profileImageReference").asString()).isEqualTo(ownImage);
@@ -272,6 +276,12 @@ class BookingFulfillmentIntegrationTest {
             assertThat(getPath("/api/v1/drivers/me/profile",customer).statusCode()).isEqualTo(403);
             assertThat(getPath(ownImage,null).statusCode()).isEqualTo(401);
             accepted();String path=API+"/"+bookingId+"/driver-image";
+            var beforeName=runtime.queryForObject("SELECT updated_at FROM taxido.driver_profile WHERE id=?",java.sql.Timestamp.class,driverId);
+            var originalDriver=ok(API+"/"+bookingId,customer).get("driver");
+            clock.now=clock.now.plusMillis(1);
+            put("/api/v1/admin/drivers/"+driverId+"/customer-profile",Map.of("displayName","Nové meno"));
+            assertThat(runtime.queryForObject("SELECT updated_at FROM taxido.driver_profile WHERE id=?",java.sql.Timestamp.class,driverId)).isAfter(beforeName);
+            assertThat(ok(API+"/"+bookingId,customer).get("driver")).isEqualTo(originalDriver);
             var get=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).header("Authorization","Bearer "+customer.token()).GET().build();
             var original=client.send(get,HttpResponse.BodyHandlers.ofByteArray());assertThat(original.statusCode()).isEqualTo(200);assertThat(original.headers().firstValue("content-type")).contains("image/png");assertThat(original.headers().firstValue("cache-control")).contains("no-store");
             image.setRGB(0,0,0xff00ff);out.reset();javax.imageio.ImageIO.write(image,"png",out);
@@ -284,6 +294,7 @@ class BookingFulfillmentIntegrationTest {
             assertThat(getPath(path,other).statusCode()).isEqualTo(404);assertThat(getPath(path,null).statusCode()).isEqualTo(401);
             assertThat(getPath(path,admin).statusCode()).isEqualTo(403);
             assertThat(abort().statusCode()).isEqualTo(200);
+            assertThat(ok(API+"/"+bookingId,customer).get("driver")).isEqualTo(originalDriver);
             assertThat(ok(API+"/"+bookingId,customer).get("vehicle").get("vehicleId").asString()).isEqualTo(vehicleId.toString());
             assertThat(client.send(get,HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(original.body());
             error(post(API+"/"+bookingId+"/rating",Map.of("stars",4),customer,null),409,"RATING_NOT_ALLOWED");
@@ -291,6 +302,69 @@ class BookingFulfillmentIntegrationTest {
             assertThat(getPath(path,customer).statusCode()).isEqualTo(401);
             assertThat(post(API+"/"+bookingId+"/rating",Map.of("stars",4),customer,null).statusCode()).isEqualTo(401);
         }
+    }
+    @ParameterizedTest @ValueSource(ints={-10,0,10})
+    void profileWritesFollowApplicationTimeAndOnboardingReturnsTheStoredView(int skewSeconds)throws Exception {
+        String collection="/api/v1/admin/drivers";
+        var named=seed("timestamp-named@example.test","CUSTOMER",passwords.encode(PASSWORD));
+        var unnamed=seed("timestamp-unnamed@example.test","CUSTOMER",passwords.encode(PASSWORD));
+        clock.now=runtime.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant().plusSeconds(skewSeconds);
+        clock.ticks=new java.util.concurrent.atomic.AtomicLong();
+        tools.jackson.databind.JsonNode withName,withoutName;
+        try {
+            var namedResponse=post(collection,Map.of("accountId",named.id(),"displayName","Profile Name"),admin,null);
+            var unnamedResponse=post(collection,Map.of("accountId",unnamed.id()),admin,null);
+            assertThat(namedResponse.statusCode()).isEqualTo(201);
+            assertThat(unnamedResponse.statusCode()).isEqualTo(201);
+            withName=tree(namedResponse);withoutName=tree(unnamedResponse);
+        } finally {
+            clock.ticks=null;
+        }
+        for (var view:List.of(withName,withoutName)) {
+            UUID id=UUID.fromString(view.get("driverId").asString());
+            assertThat(view).isEqualTo(ok(collection+"/"+id,admin));
+            var stored=runtime.queryForMap("SELECT account_id,approval_status,online,created_at,updated_at,display_name FROM taxido.driver_profile WHERE id=?",id);
+            assertThat(stored.get("account_id")).isEqualTo(UUID.fromString(view.get("accountId").asString()));
+            assertThat(stored.get("approval_status")).isEqualTo(view.get("approvalStatus").asString());
+            assertThat(stored.get("online")).isEqualTo(view.get("online").asBoolean());
+            assertThat(((java.sql.Timestamp)stored.get("created_at")).toInstant()).isEqualTo(Instant.parse(view.get("createdAt").asString()));
+            assertThat(((java.sql.Timestamp)stored.get("updated_at")).toInstant()).isEqualTo(Instant.parse(view.get("updatedAt").asString()));
+            assertThat(stored.get("display_name")).isEqualTo(view==withName ? "Profile Name" : null);
+        }
+        UUID id=UUID.fromString(withName.get("driverId").asString());
+        assertThat(profileUpdatedAt(id)).isAfter(Instant.parse(withName.get("createdAt").asString()));
+        assertThat(withoutName.get("updatedAt")).isEqualTo(withoutName.get("createdAt"));
+        String profile=collection+"/"+id+"/customer-profile";
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        var upload=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+profile+"/image"))
+                .header("Authorization","Bearer "+admin.token()).header("Content-Type","image/png")
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(png.toByteArray())).build();
+        try(var http=HttpClient.newHttpClient()) {
+            clock.now=clock.now.plusMillis(1);
+            put(profile,Map.of("displayName","New Profile Name"));
+            assertThat(profileUpdatedAt(id)).isEqualTo(clock.now);
+            clock.now=clock.now.plusMillis(1);
+            assertThat(http.send(upload,HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+            Instant latest=profileUpdatedAt(id);
+            assertThat(latest).isEqualTo(clock.now);
+            clock.now=clock.now.minusMillis(1);
+            try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var start=new java.util.concurrent.CyclicBarrier(2);
+                var name=pool.submit(()->{start.await(5,TimeUnit.SECONDS);put(profile,Map.of("displayName","Concurrent Name"));return null;});
+                var photo=pool.submit(()->{start.await(5,TimeUnit.SECONDS);return http.send(upload,HttpResponse.BodyHandlers.discarding()).statusCode();});
+                name.get(10,TimeUnit.SECONDS);
+                assertThat(photo.get(10,TimeUnit.SECONDS)).isEqualTo(204);
+            }
+            assertThat(profileUpdatedAt(id)).isEqualTo(latest);
+            assertThat(ok(profile,admin).get("displayName").asString()).isEqualTo("Concurrent Name");
+            assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.driver_profile_image WHERE driver_id=?",Integer.class,id)).isEqualTo(2);
+            assertThat(post(collection+"/"+id+"/approve",null,admin,null).statusCode()).isEqualTo(200);
+            assertThat(profileUpdatedAt(id)).isEqualTo(latest);
+        }
+    }
+    private Instant profileUpdatedAt(UUID id) {
+        return runtime.queryForObject("SELECT updated_at FROM taxido.driver_profile WHERE id=?",java.sql.Timestamp.class,id).toInstant();
     }
     @Test void legacyAssignmentWithoutSnapshotDoesNotInventProfileOrAllowRating()throws Exception {
         accepted();start();assertThat(complete().statusCode()).isEqualTo(200);
@@ -530,5 +604,14 @@ class BookingFulfillmentIntegrationTest {
     }
     private record Actor(UUID id,String email,String token) {@Override public String toString() {return "Actor[id="+id+"]";}}
     @TestConfiguration(proxyBeanMethods=false) static class Configuration {@Bean @Primary MutableClock bookingClock() {return new MutableClock();}}
-    static class MutableClock extends Clock {volatile Instant now=Instant.now();public ZoneId getZone() {return ZoneOffset.UTC;}public Clock withZone(ZoneId zone) {return Clock.fixed(now,zone);}public Instant instant() {return now;}}
+    static class MutableClock extends Clock {
+        volatile Instant now=Instant.now();
+        volatile java.util.concurrent.atomic.AtomicLong ticks;
+        public ZoneId getZone() {return ZoneOffset.UTC;}
+        public Clock withZone(ZoneId zone) {return Clock.fixed(instant(),zone);}
+        public Instant instant() {
+            var sequence=ticks;
+            return sequence==null ? now : now.plusNanos(sequence.getAndIncrement()*1_000);
+        }
+    }
 }

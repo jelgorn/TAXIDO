@@ -262,26 +262,46 @@ class AutomaticDispatchMultiJvmIntegrationTest {
                     "--taxido.google.usage.paid-calls-enabled=false")) {
                 AutomaticOrchestrationIntegrationTest.until(()->!"SEARCHING".equals(f.env.sql.queryForObject(
                         "SELECT status FROM taxido.booking WHERE id=?",String.class,expired)));
+                f.gps(f.a,48.13,17.13);
+                f.gps(f.b,48.1235,17.1235);
                 assertThat(disabled.invoke(Map.of("operation","PROCESS","bookingId",valid)).get("done").asBoolean()).isTrue();
                 assertThat(f.env.sql.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_state WHERE booking_id IN (?,?)",Long.class,valid,expired)).isZero();
                 assertThat(f.offers(valid)).isZero();
                 assertThat(f.matrix.calls.get()).isZero();
             }
+            // Exercise recovery even when the GPS samples from the disabled phase have expired.
+            AutomaticOrchestrationIntegrationTest.until(35, () -> !f.env.hasMatchableLocation(f.a.id()) && !f.env.hasMatchableLocation(f.b.id()));
             try(var enabled=new Ad03Peer(f.env,"--taxido.dispatch.automatic.worker-enabled=true")) {
-                AutomaticOrchestrationIntegrationTest.until(()->f.offers(valid)==1);
+                f.gps(f.a,48.13,17.13);
+                f.gps(f.b,48.1235,17.1235);
+                try {
+                    AutomaticOrchestrationIntegrationTest.until(()->f.offers(valid)==1);
+                } catch (AssertionError failure) {
+                    var state=f.env.sql.queryForMap("""
+                            SELECT b.status,b.search_deadline>clock_timestamp() AS deadline_open,
+                                   s.mode,s.generation,s.claim_owner IS NOT NULL AS claimed,
+                                   s.lease_until>clock_timestamp() AS live_lease,s.evaluations,s.eta_rounds,
+                                   s.eta_requests,s.eta_elements,s.last_outcome
+                            FROM taxido.booking b LEFT JOIN taxido.automatic_dispatch_state s ON s.booking_id=b.id
+                            WHERE b.id=?
+                            """,valid);
+                    throw new AssertionError("GOOGLE loopback recovery: "+state+", fresh="+
+                            f.env.hasMatchableLocation(f.a.id())+"/"+f.env.hasMatchableLocation(f.b.id())+
+                            ", matrixCalls="+f.matrix.calls.get()+", validOffers="+f.offers(valid)+", expiredOffers="+f.offers(expired),failure);
+                }
                 assertThat(f.matrix.calls.get()).isPositive();
                 assertThat(f.offers(expired)).isZero();
                 assertThat(f.env.sql.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_state WHERE booking_id=?",Long.class,expired)).isZero();
             }
             int googleCalls=f.matrix.calls.get();
-            f.gps(f.a,48.13,17.13);
-            f.gps(f.b,48.1235,17.1235);
             UUID osrmBooking=f.booking();
             try(var table=new OsrmTableHttpStub();var osrm=new Ad03Peer(f.env,
                     "--taxido.dispatch.automatic.worker-enabled=true","--taxido.dispatch.automatic.provider=OSRM",
                     "--taxido.dispatch.automatic.osrm.base-url="+table.origin(),
                     "--taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1",
                     "--taxido.dispatch.automatic.osrm.allow-loopback=true","--taxido.google.usage.paid-calls-enabled=false")) {
+                f.gps(f.a,48.13,17.13);
+                f.gps(f.b,48.1235,17.1235);
                 AutomaticOrchestrationIntegrationTest.until(()->f.offers(osrmBooking)==1);
                 assertThat(table.requests).isNotEmpty();
                 assertThat(f.matrix.calls.get()).isEqualTo(googleCalls);

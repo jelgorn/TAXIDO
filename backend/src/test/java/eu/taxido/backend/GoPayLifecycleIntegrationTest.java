@@ -197,12 +197,24 @@ class GoPayLifecycleIntegrationTest {
         verify(env.app.getBean(GoPayPaymentGateway.class),times(1)).create(eq(id),anyLong(),anyString());
     }
     @Test void failedBookingCommitRetainsAuthorizationAndRetriesOnlyBinding() throws Exception {
+        // Keep both instants behind the DB scheduler clock while simulating delayed binding.
+        CLOCK.time=CLOCK.time.minusSeconds(10);
         UUID id=create(quote(),UUID.randomUUID().toString());worker.runBatch();
         var repository=env.app.getBean(eu.taxido.backend.bookings.repository.BookingRepository.class);
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("Test-only commit boundary outage")).when(repository).insert(any(),any());
         assertThatThrownBy(()->worker.runBatch()).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(status(id)).isEqualTo("AUTHORIZED");assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class)).isZero();
+        Instant authorized=env.sql.queryForObject("SELECT authorized_at FROM taxido.payment_intent WHERE id=?",java.sql.Timestamp.class,id).toInstant();
+        CLOCK.time=CLOCK.time.plusSeconds(5);
         reset(repository);worker.runBatch();assertThat(status(id)).isEqualTo("BOOKING_CREATED");
+        String booking=customer.call("GET","/payment-intents/"+id,null,200).get("bookingId").asString();
+        var payment=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        assertThat(Instant.parse(payment.get("authorizedAt").asString())).isEqualTo(authorized);
+        assertThat(Instant.parse(payment.get("createdAt").asString())).isAfter(authorized);
+        assertThat(customer.call("GET","/bookings/"+booking,null,200).get("payment")).isEqualTo(payment);
+        assertThat(env.sql.queryForObject("SELECT authorized_at=created_at FROM taxido.payment_record WHERE intent_id=?",Boolean.class,id)).isTrue();
+        worker.runBatch();
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200)).isEqualTo(payment);
         verify(env.app.getBean(GoPayPaymentGateway.class),times(1)).create(eq(id),anyLong(),anyString());
     }
     @Test void lateAuthorizationQueuesDurableVoidAndNeverConsumesTheExpiredQuote() throws Exception {

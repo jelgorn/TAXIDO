@@ -10,7 +10,7 @@ export function paymentFrom(value:unknown,booking:{bookingId:string;paymentMetho
   || (p.mode==='NONE' ? p.status!=='UNRECORDED' || p.paymentId!==null || p.method!=='CASH' || p.authorizedAt!==null || p.settledAt!==null
     : !uuid(p.paymentId) || (p.mode==='DEMO' ? !demo.includes(p.status) : p.mode!=='GOPAY' || p.method!=='CARD' || !real.includes(p.status) || !['SANDBOX','PRODUCTION'].includes(p.environment!)))
   || p.mode!=='GOPAY' && p.environment!=null
-  || (p.authorizedAt!==null && (!instant(p.authorizedAt) || p.method!=='CARD' || Date.parse(p.authorizedAt)<Date.parse(p.createdAt)))
+  || (p.authorizedAt!==null && (!instant(p.authorizedAt) || p.method!=='CARD'))
   || (p.settledAt!==null && (!instant(p.settledAt) || Date.parse(p.settledAt)<Date.parse(p.createdAt)))
   || p.mode==='DEMO' && (p.status==='DEMO_SUCCEEDED')!==(p.settledAt!==null)
   || ['DEMO_AUTHORIZED','AUTHORIZED','CAPTURED','VOIDED','REFUNDED'].includes(p.status) && !p.authorizedAt

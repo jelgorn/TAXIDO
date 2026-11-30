@@ -35,3 +35,13 @@ test('customer payment labels separate reserved funds, settled payment and simul
  assert.equal(paymentLabels.RECONCILIATION_REQUIRED,'Čakáme na potvrdenie platby.');
  for(const status of ['DEMO_AUTHORIZED','DEMO_SUCCEEDED'] as const)assert.match(paymentLabels[status],/bez úhrady/);
 });
+test('authorization can precede booking binding while settlement must follow both',()=>{
+ const earlier=new Date(Date.parse(b.createdAt)-5000).toISOString();
+ for(const mode of ['DEMO','GOPAY']) {
+  const payment={...p,mode,environment:mode==='GOPAY'?'SANDBOX':null,status:mode==='GOPAY'?'AUTHORIZED':'DEMO_AUTHORIZED',authorizedAt:earlier};
+  assert.equal(paymentFrom(payment,binding).authorizedAt,earlier);
+  const status=mode==='GOPAY'?'CAPTURED':'DEMO_SUCCEEDED';
+  assert.equal(paymentFrom({...payment,status,settledAt:b.createdAt},binding).settledAt,b.createdAt);
+  for(const patch of [{authorizedAt:'invalid'},{authorizedAt:new Date(Date.parse(b.createdAt)+1000).toISOString(),status,settledAt:b.createdAt},{status,settledAt:earlier},{method:'CASH'}])assert.throws(()=>paymentFrom({...payment,...patch},binding));
+ }
+});

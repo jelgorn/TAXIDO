@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; assignment audit a profilové timestamps. [Overenie](../STATUS.md#data-fix-01). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
@@ -94,6 +95,15 @@ Administration, automatický dispatch, ride lifecycle a tracking nie sú ďalši
 administrácia je rozdelená medzi vlastníkov, ride a orchestration patria Dispatch + Bookings,
 driver discovery GPS patrí Drivers. Technické korene [configuration](../../backend/src/main/java/eu/taxido/backend/configuration) a
 [infrastructure](../../backend/src/main/java/eu/taxido/backend/infrastructure) obsahujú spoločné zapojenie/validáciu, nie ďalší business ledger.
+
+Administratívne ukončenie driver/vehicle assignmentu zapisuje `END_ASSIGNMENT.occurred_at`
+z presného `DriverVehicleAssignment.endedAt()` po normalizácii na mikrosekundy, v rovnakej transakcii.
+Zápisy mena a fotografie používajú rovnaký aplikačný `Clock` ako entita `Driver` a presnosť na mikrosekundy.
+JDBC výraz `GREATEST(updated_at, ?)` porovnáva čas s aktuálnou hodnotou v riadku pri UPDATE.
+Aj stavové zmeny entity zachovajú už uložený čas pri spätnom posune hodín. Onboarding s menom
+vracia `updatedAt` priamo z JDBC `UPDATE … RETURNING`, takže výsledok nezávisí od objektu Driver
+v JPA persistence context. Profilový zápis a nový obrázok ostávajú v jednej transakcii.
+Ride snapshoty a pôvodné fotografie sú historické. [Nezávislé finálne review](../STATUS.md#data-fix-01-final-review).
 
 ## 5. Skutočné medzimodulové závislosti
 

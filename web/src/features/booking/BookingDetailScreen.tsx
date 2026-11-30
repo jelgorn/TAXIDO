@@ -36,7 +36,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
     ABORTED: "Jazda bola predčasne ukončená.",
     WAITING_PAYMENT: "Čakáme na výsledok overenia platby."
   })[b.status];
-  const profile = b && !state.stale && b.driver && b.vehicle && (b.status === "COMPLETED" || state.assignment?.driverId === b.driver.driverId && state.assignment.vehicle.vehicleId === b.vehicle.vehicleId);
+  const profile = b && !state.stale && b.driver && b.vehicle && (b.status === "COMPLETED" || b.status === "ABORTED" || state.assignment?.driverId === b.driver.driverId && state.assignment.vehicle.vehicleId === b.vehicle.vehicleId);
   const unstarted = b && ["CANCELLED","EXPIRED"].includes(b.status);
   return <section className="panel payment-panel ride-detail" aria-busy={state.busy}>
     <Link className="textbtn" href="/moje-jazdy">Späť na moje jazdy</Link>

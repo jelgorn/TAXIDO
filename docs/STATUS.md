@@ -30,6 +30,252 @@
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
+<a id="data-fix-01"></a>
+## DATA-FIX-01 — 2026-11-30
+
+Ohraničené opravy API-01, RIDE-01, RIDE-02 a PAY-03 pre funkčné testovacie DEMO.
+Vstup bol čistý `main`, HEAD `d3ec612bcc00305b51e62d684402b230009d3567`, staging prázdny.
+Testovaný checkout: rovnaký HEAD + lokálny DATA-FIX-01 diff; nejde o test čistého HEAD.
+PR head/base: N/A, PR ani commit/push/merge nevykonané. Samostatný DATA-AUDIT-01 súbor nebol
+v repozitári nájdený; reprodukcia vychádza z nálezov v zadaní a aktuálneho kódu.
+
+Identita testovaných zmien je SHA-256 výstupu `git diff --no-ext-diff --binary -- <paths>`
+(bajty zo subprocess, bez dokumentácie):
+
+- `backend/src`: `2adc1064758edf2b69188b0364e05fed78a35e7e792838dbe65fa9df0d864c95`.
+- `web/src web/tests`: `32fa4edcd07cc1e5d9b3161af2907fcb4f5ca72883d277d265ee8cccba545b66`.
+
+| Nález | Príčina a vykonaná oprava | Regresné overenie a riziko |
+| --- | --- | --- |
+| API-01 | Whitelist v [ride-detail-fields.ts](../web/src/lib/api/ride-detail-fields.ts) odmietal ABORTED snapshot, [BookingDetailScreen](../web/src/features/booking/BookingDetailScreen.tsx) navyše vyžadoval aktívny assignment. Obe cesty teraz podporujú historický ABORTED pár vodič/vozidlo. | [Unit](../web/tests/ride-detail-fields.test.ts): pred/po príchode, legacy bez snapshotu, neplatný pár/kategória/image/rating. [Browser](../web/tests/backend-contract/ride-detail-data.spec.ts): profil a vozidlo aj po reloade, bez ratingu/trackingu. Nízke riziko, ostatné stavy a validácie zachované. |
+| RIDE-01 | [DriverService](../backend/src/main/java/eu/taxido/backend/drivers/application/DriverService.java) čítal Clock osobitne pre end a audit. END_ASSIGNMENT audit teraz preberá presný mikrosekundový assignment.endedAt. | [DriversVehiclesIntegrationTest](../backend/src/test/java/eu/taxido/backend/DriversVehiclesIntegrationTest.java): SQL rovnosť ended_at/occurred_at a aktéra, následný assignment aj história. Nízke riziko; staré audity sa neprepisujú. |
+| RIDE-02 | Priame JDBC UPDATE v [DriverCustomerProfileRepository](../backend/src/main/java/eu/taxido/backend/drivers/repository/DriverCustomerProfileRepository.java) zapisovali iba display_name/image_id. Oba obnovujú updated_at cez clock_timestamp() v tom istom UPDATE. | [BookingFulfillmentIntegrationTest](../backend/src/test/java/eu/taxido/backend/BookingFulfillmentIntegrationTest.java): čas sa posunie pre meno aj foto, pôvodný profil a image zostávajú vo frozen snapshote aj po ABORTED. Nízke riziko; bez spätného odhadu starých updated_at. |
+| PAY-03 | [PaymentRepository](../backend/src/main/java/eu/taxido/backend/payments/repository/PaymentRepository.java) mapoval čas zaevidovania bindingu ako autorizáciu. PaymentView teraz projektuje pôvodný čas z viazaného intentu; bez intentu ostáva pôvodný record čas a neautorizovaný record má null. [Web parser](../web/src/lib/api/payments.ts) prijíma autorizáciu pred createdAt a zachováva settlement kontroly. | [GoPayLifecycleIntegrationTest](../backend/src/test/java/eu/taxido/backend/GoPayLifecycleIntegrationTest.java): failed commit, binding o 5 s neskôr, rovnaký čas v intent/payment/detail/replay; interný binding čas nezmenený. [Web unit](../web/tests/payments.test.ts): DEMO/GOPAY a neplatné settlement kombinácie. Riziko: zámerná zmena read sémantiky pre klienta predpokladajúceho authorizedAt >= createdAt; web upravený, Android receipt parser nemá tento predpoklad (statická kontrola). |
+
+Migrácia: **žiadna** pre všetky štyri nálezy. V1–V50, constraints, runtime granty,
+immutable payment events a historické ride snapshoty sú nezmenené; ďalšia voľná verzia je V51.
+`authorizedAt` pri GoPay znamená prvé serverové overenie AUTHORIZED, nie presný čas kartovej siete.
+[Aktuálna platobná sémantika](architecture/web-payment-intent-lifecycle.md#authorization-timestamps-data-fix-01).
+
+### Reprodukcia
+
+Pred opravou dva nové web scenáre zlyhali INVALID_BOOKING / INVALID_PAYMENT (9 PASS, 2 FAIL).
+Cielené backend scenáre zlyhali na nezmenenom profile.updated_at a nerovnosti assignment/audit.
+PAY-03 bol samostatne reprodukovaný s pôvodnými skompilovanými runtime triedami a upraveným
+časovým fixture: API vrátilo binding čas o 5 s neskorší než autorizácia intentu.
+Fixture drží oba časy v minulosti voči DB scheduleru, aby posun aplikačného Clock neodložil STATUS job.
+
+### Verifikácia
+
+JDK 21.0.10, Maven wrapper, Docker Desktop 29.9.2, izolovaný PostGIS 17.11;
+Node 24.15.0, Next.js 16.4.6, Google Chrome. Routing/GoPay/mail sú syntetické testové fixtures.
+
+| Kontrola | Výsledok a scope |
+| --- | --- |
+| Backend | PASS: 206 tests, 0 failures/errors/skips (43 fulfillment, 53 receipt integrity, 8 abort, 48 drivers/vehicles, 39 GoPay lifecycle, 15 module boundaries). Vybrané kompletné sady, nie celý backend verify. Príkaz: `./mvnw.cmd --batch-mode --no-transfer-progress -Dtest=DriversVehiclesIntegrationTest,BookingFulfillmentIntegrationTest,GoPayLifecycleIntegrationTest,DriverAbortIntegrationTest,BookingReceiptIntegrityIntegrationTest,ModuleBoundaryTest test`. |
+| Web unit | PASS: 221/221, 0 failures/skips; `node --experimental-strip-types --test tests/*.test.ts`. |
+| Web statické kontroly | PASS: tsc --noEmit; celý ESLint a po doplnení UI/browser regresie znovu scoped ESLint, max-warnings=0. |
+| Web build | PASS: `npm run build`, backend režim s loopback originom, bez živého backendu. |
+| Browser kontrakt | PASS: 3/3, `playwright test --config playwright.spring.config.ts ride-detail-data.spec.ts`, production build, intercepted API; COMPLETED pri 390/1280 px + ABORTED reload. Screenshot/video/trace OFF. |
+
+Dokumentačný dopad: FEATURE_MATRIX a referencie backend/web/payment lifecycle; tento STATUS vlastní
+výsledky a obmedzenia. Nevznikol ďalší task-report MD. Žiadna aktivácia platených Google API,
+živé GoPay operácie, nasadenie ani retention/GDPR deletion implementácia. Úplné Maven verify,
+celá browser sada, hosted CI, Android build/device, live provider a vizuálny súhlas: NOT_RUN/PENDING.
+Diff/odkazy: PASS, `git diff --check`, 0 chýbajúcich lokálnych odkazov v piatich upravených dokumentoch.
+**DATA-FIX-01 PASS — pripravené na code review** v uvedenom scope; produkčná readiness sa netvrdí.
+
+<a id="data-fix-01-review"></a>
+## DATA-FIX-01-REVIEW — 2026-11-30
+
+### Executive summary
+
+Samostatné review celého lokálneho DATA-FIX-01 diffu a nadväzujúcich konzumentov nad
+`main` / `d3ec612bcc00305b51e62d684402b230009d3567`. Pôvodný scoped PASS vyššie zostáva
+historickým výsledkom konkrétnych testov; nie je nezávislým schválením zmeny.
+Produkčný kód ani test assertions sa pri review nemenili. PR head/base: N/A, staging prázdny,
+žiadny commit/push/merge/deployment. Záťažový predpoklad: funkčné DEMO s existujúcimi transakciami
+a súbežnými klientmi; nie nový produkčný scale alebo provider gate.
+
+Statické review a cielené izolované HTTP/DB sondy odhalili **1 P2 merge blocker a 1 P3 metadata chybu**,
+obe v nadväznosti na RIDE-02. Ostatné tri opravy nemajú nový potvrdený defekt v tomto scope.
+**MERGE_BLOCKER count: 2** — DFR-01 (kód) a DFR-V01 (neúspešný povinný verify gate).
+**Verdikt: NO-GO**, kým sa neopraví DFR-01 s regresiou a neuzavrie príčina zlyhania DFR-V01.
+Review neimplementuje opravy ani nezačína DATA-FIX-02.
+
+### Review štyroch nálezov
+
+| Nález | Záver a preskúmaný tok |
+| --- | --- |
+| API-01 | PASS staticky: backend `BookingService.ride/detail` → `DispatchRepository.customerSnapshot` vyžaduje accepted receipt a RELEASED/RIDE_ABORTED; profil aj vozidlo číta z pôvodného `dispatch_ride_snapshot`. Web pridáva iba ABORTED do whitelistu a terminal profile renderu; párovanie, kategória, image scope, ostatné stavy a COMPLETED-only rating zostávajú. `RideLocationService.active`, web `assigned/terminal` a Customer `assigned/canRate/CustomerTracking` vylučujú ABORTED z live trackingu/ratingu. Customer parser ABORTED snapshot prijíma; Driver history používa RELEASED historický kontrakt. |
+| RIDE-01 | PASS staticky: `DriverVehicleAssignment.end` truncuje na MICROS, `endAssignment` po flush preberá presný accessor pre audit `Timestamp.from`; obe cesty zapisujú mikrosekundy do timestamptz. `@Transactional` a rovnaký DataSource/JPA-JDBC transaction zachovávajú atómovosť. Lock order aj historické riadky ostávajú. |
+| RIDE-02 | PARTIAL: parameterizované JDBC zápisy aj image INSERT/UPDATE ostávajú v servisnej transakcii, grant updated_at existuje vo V6, display_name/image_id vo V41. Snapshot/image história sa nemení. Nové DB hodiny sú však nekonzistentné s aplikačným Clock pri vytvorení Driver; potvrdené DFR-01. Onboarding vracia view pred neskoršou zmenou mena; DFR-02. |
+| PAY-03 | PASS staticky: jediná projekcia PaymentRepository.find číta intent.auth iba ak record.auth existuje; LEFT JOIN/COALESCE zachováva legacy bez intentu a null. Joiny sú na PK/unique identity, FOR UPDATE OF p nemení lock target. PaymentView je použitý v owned payment/detail; finančný worker, dispatch a earnings rozhodujú zo stored proof/statusov, nie z nového časového poľa. Payment event AUTHORIZE aj record.auth ostávajú binding čas, V38 chráni pôvodný intent.auth, V39 väzbu owner/quote/amount/authorization. Booking creation replay ukladá view bez dynamického payment detailu, takže historický receipt neprepisuje. Web payment parser povoľuje pôvodnú autorizáciu pred bindingom a zachováva settlement poradie. Customer BookingJson pri payment nevyžaduje auth >= record.createdAt; PaymentIntentJson a web intent parser naďalej správne vyžadujú auth >= intent.createdAt. Driver Android authorizedAt vôbec nekonzumuje; jeho HistoryReceipt má status/mode/environment/reconciliation. |
+
+### Register nových nálezov
+
+| ID / závažnosť | Presný dôkaz a dopad | Najmenší smer opravy / merge |
+| --- | --- | --- |
+| **DFR-01 · P2** | [DriverCustomerProfileRepository](../backend/src/main/java/eu/taxido/backend/drivers/repository/DriverCustomerProfileRepository.java), riadky 13 a 16: `clock_timestamp()` sa môže dostať pred `created_at` zapísaný `Driver(accountId, clock.instant())`. Izolovaný FullRideTestEnvironment s `@Primary Clock.offset(systemUTC, +5 s)`: register + ADMIN onboard bez mena 201, potom platný PUT customer-profile → **409 ADMINISTRATION_CONFLICT**, meno nezapísané. Priame vykonanie toho istého repository UPDATE potvrdilo **SQLSTATE 23514 / driver_profile_check**. Nejde o oslabený constraint ani poškodenie dát; správny CHECK blokuje inak platnú operáciu. Rovnaký timestamp výraz je aj pri fotografii. | Zjednotiť časový zdroj pre Driver/profile zápisy alebo minimálne zachovať existujúci monotónny čas (`greatest(updated_at, clock_timestamp())`) v oboch UPDATE; doplniť regresiu s aplikačným Clock pred DB. **MERGE_BLOCKER**. Bežný rovnaký host tento prípad v existujúcich testoch nepokrýva. |
+| **DFR-02 · P3** | [DriverCustomerProfile.onboard](../backend/src/main/java/eu/taxido/backend/drivers/application/DriverCustomerProfile.java), riadky 22–25: `DriverView` sa vytvorí pred `name(...)` a potom sa vráti nezmenený. Nový SQL updated_at už posunul DB čas. Izolovaný bežný HTTP/DB probe: POST ADMIN onboard s displayName 201; response.updatedAt je o **140 139 µs** starší než row.updated_at, nasledujúci GET sa zhoduje s DB. Dopad je iba neaktuálne metadata úvodnej ADMIN odpovede; uložené meno aj DB čas sú správne. | Vrátiť view po aktualizácii/refresh entity alebo priamo projektovať finálny uložený čas; samotné opakované JPA find nemusí obísť managed cache. Doplniť porovnanie POST/DB/GET pri voliteľnom mene. **Neblokujúce pre DEMO**, bez dopadu na peniaze/session/snapshot. |
+| **DFR-V01 · verifikačný blocker** | Úplný Maven verify: `AutomaticDispatchMultiJvmIntegrationTest.disabledGoogleWorkerPreservesAttemptsAndRecoveryOnlyProcessesValidBookings` zlyhal na riadku 271; `AutomaticOrchestrationIntegrationTest.until` vyčerpal pôvodný 8 s limit pri `f.offers(valid)==1` po štarte enabled peer. Sada 14 testov / 1 failure / 0 errors/skips. Tento test ani jeho helperi nemajú DATA-FIX diff. | Príčina zostáva **NEEDS_REVIEW**; bez dôkazu sa zlyhanie neoznačuje ako preexisting, flaky ani spôsobené opravou. Bez predĺženia limitu, oslabenia assertions či retry na zelenú. **MERGE_BLOCKER** povinného gate nezávisle od DFR-01. |
+
+Obe sondy používajú existujúci test-only FullRideTestEnvironment, disposable PostGIS/Mailpit a mock routing;
+GoPay sa neaktivoval. Sú to jednorazové diagnostiky v ignorovanom target, nie nové verzionované testy
+ani samostatné report MD. Zdieľaný dôkaz vyššie obsahuje iba sanitizované boolean/status/constraint údaje.
+
+### Úplná verifikácia
+
+| Kontrola | Výsledok / presný rozsah |
+| --- | --- |
+| Backend `./mvnw.cmd --batch-mode --no-transfer-progress verify` | **FAIL**, exit 1, 2026-11-30 17:16 CET, 30:55 min. Dokončených 100 sád / **2 094 tests, 1 failure, 0 errors, 1 skipped** (2 092 PASS). Jediné zlyhanie DFR-V01; skip je predvolený opt-in GeographicDatabaseBenchmarkTest. Zlyhanie Surefire v test fáze zastavilo package a následnú verify fázu; starý JAR sa neoznačuje za nový overený artefakt. Žiadny retry ani oslabenie limitov/assertions. Opt-in GoPay IT neboli vybrané. |
+| Web typecheck / lint / unit / build | **PASS**: `npm run typecheck`, `npm run lint` (max-warnings=0), `npm test` **221/0/0/0**, `npm run build`. Node 24.15.0, Next 16.4.6; backend-enabled build s loopback originom, bez živého backendu. |
+| Browser regresie | **PASS 154/154**, 0 skips: `playwright test --config playwright.spring.config.ts booking-create.spec.ts booking-detail.spec.ts booking-list.spec.ts ride-detail-data.spec.ts ride-detail-hardening.spec.ts ride-detail-parity.spec.ts`. Production build, Chrome, intercepted API, programmatické layout/axe kontroly. Capture env odstránený iba pre proces, screenshot/video/trace OFF. |
+| Customer Android | **PASS 221 JVM tests / 0 failures/errors/skips**, lint 0 errors / 5 warnings; debug APK aj androidTest APK zostavené. |
+| Driver Android | **PASS 308 JVM tests / 0 failures/errors/skips**, lint 0 errors / 9 warnings; debug APK aj androidTest APK zostavené. |
+| Cielené review sondy | DFR-01 aj DFR-02 reprodukované. Nie sú zahrnuté do súhrnných JUnit počtov; sú to extra diagnostické procesy s očakávanou detekciou chyby. |
+| Git / secrets | **PASS v uvedenom scope**: staging prázdny, 0 neočakávaných untracked súborov; source diff je zachovaný. Manuálne review plus pattern scan pridaných riadkov (private key, OpenAI/Google/GitHub/AWS tokeny, credential URL, JWT): 0 nálezov. Nie je to audit celej Git histórie ani tvrdenie, že neexistujú ignored lokálne credentials. `git diff --check` a lokálne odkazy upravených dokumentov PASS. |
+
+Android príkaz pre obe nezávislé aplikácie:
+`gradlew.bat --no-daemon --max-workers=1 --offline --init-script <scoped-init> :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --rerun-tasks --console=plain`.
+JDK 21.0.10; existujúca junction `C:/Android/Temp/taxido-ime-repo` bola overená ako odkaz na tento checkout.
+`GRADLE_USER_HOME=C:/Android/Gradle/user-home`, UTF-8, `jdk.net.unixdomain.tmpdir=C:/Android`.
+Nové externé init skripty iba presmerujú buildDirectory na nový izolovaný ASCII adresár;
+nemenia dependencies, konfiguráciu aplikácií ani assertions. Všetkých 85 Customer a 86 Driver taskov
+sa vykonalo, nešlo o prevzatie starého reportu. Prvý Customer pokus z bežnej Unicode cesty skončil
+`ClassNotFoundException: worker.org.gradle.process.internal.worker.GradleWorkerMain` ešte pred testami;
+ostal evidovaný ako environment startup FAIL, potom sa použil už dokumentovaný ASCII postup.
+
+### Identita pracovného stromu
+
+Testovaný HEAD je baseline vyššie + nezmenený aplikačný DATA-FIX diff, nie čistý main ani PR merge checkout.
+Diff SHA-256 backend/web je rovnaký ako v pôvodnej sekcii DATA-FIX-01. Mobilný diff je prázdny.
+Ďalšia kontrola používa SHA-256 zoradeného zoznamu tracked ciest a SHA-256 aktuálnych bajtov každého súboru
+(`path + NUL + digest(bytes)`); neobsahuje private local.properties ani generované build outputs:
+
+| Scope | Súbory | Source-tree SHA-256 pred behom |
+| --- | --- | --- |
+| backend/src | 480 | `b9cd38944034c6ebe44fa2d70e86bb87afbcdd05ac9b24eb30b0fc091e3ec41f` |
+| web/src + web/tests | 152 | `87dd2aebf04121ef8e45b538b43bac1919d5c7bdc5ec84a8c2c194bf83c74661` |
+| mobile/customer-android | 200 | `bc52a4333652963ac88d5d68b6a98b7941392c173c382b47d188787a8c5c251c` |
+| mobile/driver-android | 260 | `050e4c81545a870fdcbdf7425cb20b822ef0eb42a9e673e1e006ef1f3149e9e0` |
+
+Dokumentačný diff review sa eviduje samostatne; nemení testované runtime zdroje. Device/emulator,
+živé Google/GoPay, deployment, vizuálne schválenie a hosted CI **NOT_RUN/PENDING**. Debug/test APK build
+nie je vykonanie instrumentovaných testov ani release schválenie. DFR-01/02 neboli opravené v tomto review.
+Po skončení všetkých behov boli všetky štyri source-tree hashe vyššie opäť porovnané a sú **zhodné**;
+backend/web diff hashe sú tiež nezmenené, obe Android vetvy stromu majú naďalej prázdny diff.
+Review mení iba tento STATUS, FEATURE_MATRIX a vlastnícku referenciu backendu; žiadny nový report MD.
+
+### Databázová integrita
+
+Všetkých **50** verzionovaných SQL migrácií V1–V50 bolo porovnaných s Git blobmi baseline
+(normalizácia CRLF/LF); **0 rozdielov**. Žiadny diff v bootstrap rolách, backend resources,
+Maven konfigurácii ani CI. DATA-FIX diff mení iba profilový UPDATE a payment SELECT, žiadne DDL,
+FK/CHECK/UNIQUE/triggery, SECURITY DEFINER ani runtime granty. V41 má snapshot pre runtime SELECT-only,
+image história nemá UPDATE/DELETE grant; V28/V37 settlement a event checks aj V38/V39 intent binding
+ochrany ostávajú. **Nová Flyway migrácia nie je potrebná**; DFR-01 je chyba aplikácie, CHECK má ostať.
+
+<a id="data-fix-01-final"></a>
+## DATA-FIX-01-FINAL — 2026-11-30
+
+Baseline `main` / `d3ec612bcc00305b51e62d684402b230009d3567` s pôvodným DATA-FIX-01 WIP.
+PR head/base: N/A. Pôvodný FAIL a sondy majú samostatnú evidenciu v [review](#data-fix-01-review).
+
+| Nález | Príčina, oprava a dotknuté súbory | Riziko a databázový dopad |
+| --- | --- | --- |
+| DFR-01 | DB hodiny v `DriverCustomerProfileRepository` mohli predbehnúť alebo zaostať za aplikačným časom. `DriverCustomerProfile` teraz odovzdáva aplikačný Clock obom JDBC zápisom. `GREATEST` vyhodnotí neskorší čas pri UPDATE a `Driver` zachová monotónnosť aj pri stavovej zmene. `BookingFulfillmentIntegrationTest` pokrýva offsety −10/0/+10 s, opakované zápisy, súbeh mena a fotografie, následnú JPA zmenu a existujúci snapshot. | Nízke. CHECK z V6 garantuje dolnú hranicu created_at. Rovnaký alebo starší Clock môže ponechať timestamp rovný doterajšiemu. Image INSERT a profilový UPDATE zdieľajú transakciu. Schéma a snapshoty ostávajú. |
+| DFR-02 | Onboarding projektoval Driver pred JDBC zápisom mena. `DriverCustomerProfileRepository` vracia finálny čas cez `UPDATE … RETURNING`. `DriverCustomerProfile` a `DriverView` použijú uložený čas priamo a obídu cache spravovanej entity. `BookingFulfillmentIntegrationTest` porovná POST, DB a následný GET s menom aj bez mena. | Nízke. Organizácia transakcie, API polia a oprávnenia zostávajú. Bez migrácie. |
+| DFR-V01 | GPS z test setupu vyprší počas prepínania peerov. `AutomaticDispatchMultiJvmIntegrationTest` oživuje polohu cez HTTP po štarte peerov. Explicitne nechá polohu z vypnutej fázy vypršať, potom vyžaduje úspešné zotavenie v pôvodnom limite. Pri zlyhaní vypíše sanitizovaný stav. | Zmena testu. Pripravenosť bookingu, lease, V25/FINOPS rozpočet, expiry a produkčný dispatch ostávajú pod pôvodnými ochranami. Test používa loopback Google Matrix a OSRM. |
+
+`GREATEST(updated_at, clock_timestamp())` by chránilo CHECK aj monotónnosť riadka, ale viedlo by
+k rôznym zdrojom času podľa cesty zápisu. Vybrané riešenie používa aplikačný Clock pre oba typy
+zápisu Driver. Atómový SQL výraz zachová maximum aj pri súbehu alebo spätnom posune hodín.
+
+### DFR-V01 — diagnostika
+
+Pôvodný report zaznamenal timeout na `f.offers(valid)==1` po štarte povoleného peer workera.
+Peer logy dokumentujú štart reálnych JVM, ale pôvodný beh neuložil stav DB v okamihu timeoutu.
+Očakávaná sekvencia je vypnutý worker bez claimu a ponuky, expirácia druhého bookingu,
+zapnutý Google loopback worker s claimom, nájdením čerstvej polohy, rezerváciou rozpočtu a jednou ponukou.
+OSRM vetva následne vytvorí ponuku bez ďalšieho Google volania.
+
+Rovnaká dočasná sonda na čistom baseline (produkčné zdroje) a predchádzajúcom WIP nechala
+vzorky zostarnúť pod nezmeneným pravidlom discovery. Oba izolované behy zlyhali na rovnakom
+čakaní s rovnakými hodnotami: `SEARCHING`, deadline otvorený, `AUTO`, generation 7, 7 evaluations,
+claim po skončení uvoľnený, lease prázdny, `NO_MATCHABLE_DRIVERS`. Obe polohy boli nematchovateľné.
+ETA rounds/requests/elements, Matrix calls a ponuky pre obe objednávky boli 0. To reprodukuje
+testovací problém pri reálnom uplynutí GPS čerstvosti. Samotný stav pôvodného behu spätne nepoznáme.
+Produkčné správanie správne odmieta starú polohu. Diagnostický prepínač bol po porovnaní odstránený.
+Pôvodný nezmenený test na čistom baseline pri bežnom načasovaní prešiel 1/1. Opravený test na
+kandidátovi prešiel 1/1 aj po zámernom vypršaní vzoriek. Ponuka, rozpočet a OSRM vetva používajú
+pôvodné assertions a 8-sekundový limit na ponuku. Nové čakanie je samostatná príprava pred štartom peeru.
+
+### Kontroly finálneho kandidáta
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Backend cielené regresie | **PASS** 120/120, 0 failures/errors/skips (`BookingFulfillmentIntegrationTest` 46, `DriverOnboardingIntegrationTest` 73, DFR-V01 1). Po doplnení porovnania DB riadka a následného JPA zápisu prešli aj všetky tri offset scenáre (3/3). |
+| Backend úplné Maven verify | **PASS** v jednom behu `./mvnw.cmd --batch-mode --no-transfer-progress verify`, JDK 21.0.10 / Docker Desktop 29.9.2 / PostgreSQL 17.11 PostGIS Testcontainers. Ukončené 17:54 CET za 25:51. 2 097 tests, 0 failures, 0 errors, 1 predvolený opt-in `GeographicDatabaseBenchmarkTest` skip. Multi-JVM 14/14, fulfillment 46/46, onboarding 73/73, runtime least privilege 86/86, GoPay lifecycle 39/39. |
+| Web a Android | Výsledky [nezávislého review](#data-fix-01-review) platia pre identické Web a Android zdrojové stromy. Web 221 unit a 154 browser, typecheck/lint/build. Customer 221 a Driver 308 JVM, lint a oba debug APK buildy. Štruktúra `DriverView` a booking/payment DTO sa nemení. Driver Android parsuje `updatedAt` ako Instant. Cielené backend HTTP testy overujú ADMIN onboarding a existujúci detail/snapshot. |
+| DB / diff | V1–V50 porovnané s baseline po normalizácii CRLF, zhodných 50/50. Žiadny migračný ani bootstrap diff, SQL FK/CHECK/UNIQUE/triggery a granty zachované. Zásah do dispatchu je iba test. FINOPS-01/02 a finančné udalosti nemajú nový runtime delta. Žiadna nová Flyway migrácia. |
+| JAR / packaging | **PASS**. Nový JAR z tohto verify prešiel `.github/scripts/package_backend.py` aj ZIP integritou. Presne 50 migrácií V1–V50, každá bajtovo zhodná s aktuálnym zdrojom a po normalizácii CRLF zhodná s baseline. SHA-256 `4c38da45c376a711fc5d03b63bbb73251db297a5982f47e59c4577a98bac223b`. |
+| Git / secrets | **PASS v rozsahu zmeny**. `git diff --check`, lokálne odkazy a cielený pattern scan pridaných riadkov bez nálezov. Staging prázdny a bez neignorovaných untracked ciest. |
+
+Identita backend/src pred verify (480 tracked súborov), SHA-256 zoradených `path + NUL + digest(bytes)`
+je `bab5da892369aada40e8e454cb189b019e2afa1d305f3ed2b2d9eac1057d0c08`, SHA-256 binárneho diffu
+voči HEAD `49c9781bc4c465c1d019e8d7e9ca35a71e526cb4bfd5084e2fa1945ff5f914aa`.
+Odtlačky backend/src, backend POM/wrapper/DB bootstrap, Web a oboch Android stromov pred/po behu sú
+zhodné. Web a mobilné odtlačky sa zhodujú aj s [review manifestom](#data-fix-01-review).
+
+**PASS · MERGE_BLOCKER count 0 · pripravené na následné nezávislé review.** Hosted CI, zariadenia,
+vizuálny súhlas a live provider gates ostávajú mimo tohto behu. Žiadna aktivácia platených API,
+finančné operácie, nasadenie ani commit/push/merge. Review a implementačné výsledky ostávajú oddelené.
+
+<a id="data-fix-01-final-review"></a>
+## DATA-FIX-01-FINAL-REVIEW — 2026-11-30
+
+**GO na vytvorenie PR a spustenie hosted CI · MERGE_BLOCKER count 0.** Úplné hosted CI je povinná
+brána pred merge. Review sa týka lokálneho kandidáta nad `main` / `d3ec612bcc00305b51e62d684402b230009d3567`.
+PR head/base zatiaľ N/A. Zdrojové a testové súbory sa pri review nemenili.
+
+| Oblasť | Záver |
+| --- | --- |
+| DFR-01 | **PASS.** Profil a entita `Driver` používajú ten istý aplikačný Clock. Java skracuje čas na mikrosekundy pred JDBC zápisom a pred zmenou entity. Atómový `GREATEST` berie aktuálnu hodnotu z riadka pri zápise, takže súbežný alebo spätný Clock ju nezníži. Profilové cesty spravovanú entitu nemenia. Stavové zápisy získajú existujúci Account → Driver zámok a obnovia entitu pred mutáciou. Samostatná sonda overila flush čistej entity po JDBC aj obnovenie zastaraného kontextu pred schválením po cudzom JDBC commite. |
+| DFR-02 | **PASS.** `UPDATE … RETURNING` použije skutočne uložený timestamp v nezmenenom tvare `DriverView`. Pri onboardingu bez mena sa použije projekcia vytvoreného riadka. Role, vytvorenie Driver, profilový UPDATE aj audity zdieľajú transakciu. Cielené testy porovnali POST, DB a následný GET pre oba varianty. Neplatné meno zachovalo rollback profilu aj roly. |
+| DFR-V01 | **PASS.** Diagnostické výstupy baseline a kandidáta vykázali rovnaký `SEARCHING` s otvoreným deadline, generation 7, uvoľnený claim, `NO_MATCHABLE_DRIVERS` a nulu ETA, Matrix aj ponúk po zámernom zostarnutí vzoriek. Zdroj produkčnej geodiscovery rozhoduje, kedy obe polohy prestanú byť matchovateľné. Obnovenie ide cez autentifikovaný `PUT /drivers/me/location`. Pôvodný 8-sekundový limit na ponuku a assertions pre vypnutý worker, expirovaný booking, Google loopback a OSRM ostávajú. Zmena je v teste. Produkčné lease, deadline a V25/FINOPS ochrany ostali. Stav pôvodného neúspešného behu nemožno spätne určiť. |
+| Pôvodné opravy | **PASS v rozsahu review.** API-01 stále číta historický ABORTED pár a blokuje rating i tracking. RIDE-01 zapisuje do auditu uložený `endedAt` v rovnakej transakcii. RIDE-02 zachováva historické meno a fotku. PAY-03 odlišuje pôvodný čas autorizácie intentu od uloženého času bindingu a zachováva idempotentný replay. Klientské a platobné zdrojové odtlačky sa zhodujú s predchádzajúcimi overeniami. |
+
+### Cielené regresie
+
+**PASS 8/8**, 0 failures/errors/skips, 18:03 CET, 01:56. JDK 21.0.10, Docker Desktop 29.9.2,
+izolovaný PostgreSQL 17.11/PostGIS a lokálne stuby. Použitý Maven `test` s `-Dtest` pre tieto scenáre:
+
+- `BookingFulfillmentIntegrationTest` · čas −10/0/+10 s, onboarding a rollback neplatného mena, fotografia a ABORTED snapshot (5).
+- `AutomaticDispatchMultiJvmIntegrationTest.disabledGoogleWorkerPreservesAttemptsAndRecoveryOnlyProcessesValidBookings` (1).
+- `DriversVehiclesIntegrationTest.endingAndReassigningPreservesHistoryIncludingSamePair` (1).
+- `GoPayLifecycleIntegrationTest.failedBookingCommitRetainsAuthorizationAndRetriesOnlyBinding` (1).
+
+Doplnkový izolovaný proces s JPA persistence contextom a dvoma transakciami prešiel.
+Načítal Driver, vykonal profilový JDBC zápis a flush čistej entity. Potom ponechal v JPA starú
+verziu, nechal druhý JDBC zápis commitnúť s časom o 30 s v budúcnosti a zavolal skutočný
+`DriverService.approve`. Výsledný GET zachoval novší čas aj uložené meno. Sonda je mimo verzionovaných
+zdrojov a počtu ôsmich regresií.
+
+### Databáza, identita a balenie
+
+HEAD, diff a odtlačky `backend/src`, POM/wrapper/bootstrap, Web a oboch Android stromov sa zhodujú
+s [finálnym verify](#data-fix-01-final) a príslušnou [evidenciou klientov](#data-fix-01-review).
+Tieto výsledky sa použili pre identický kandidát. Úplný Maven verify, Web a Android behy sa v tomto review neopakovali.
+Pôvodný JAR aj kópia pre CI majú SHA-256 `4c38da45c376a711fc5d03b63bbb73251db297a5982f47e59c4577a98bac223b`.
+ZIP integrita prešla. Všetkých 485 aplikačných `.class` položiek je bajtovo zhodných s aktuálnym
+Maven výstupom. Presne 50 SQL položiek V1–V50 sa zhoduje so zdrojmi aj Git blobmi baseline po
+normalizácii CRLF. FK, CHECK, UNIQUE, triggery, runtime grants a historické finančné dáta majú pôvodnú
+DDL a zápisové cesty. **Nová Flyway migrácia nie je potrebná.** `git diff --check` a lokálne odkazy prešli.
+
+Nové nálezy: žiadne. Overenie pokrýva lokálny kandidát a syntetické fixtures. Hosted CI je stále
+otvorené. Živé provider a device gates v tomto review neboli spustené.
+
 ## FINOPS-01D
 
 Nezávislé review z 28. 11. 2026 dalo provider-OFF kandidátovi **CONDITIONAL GO**
