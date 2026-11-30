@@ -276,6 +276,173 @@ DDL a zápisové cesty. **Nová Flyway migrácia nie je potrebná.** `git diff -
 Nové nálezy: žiadne. Overenie pokrýva lokálny kandidát a syntetické fixtures. Hosted CI je stále
 otvorené. Živé provider a device gates v tomto review neboli spustené.
 
+<a id="data-fix-01-integration"></a>
+## DATA-FIX-01 — integrácia do main
+
+[PR #23](https://github.com/jelgorn/TAXIDO/pull/23) bol po výslovnom schválení squashed do `main`
+30. 11. 2026 o 19:02 CET. PR head `c295bdaefb7cb9befca2791d952c05110e06c436`, base
+`d3ec612bcc00305b51e62d684402b230009d3567`, testovaný PR checkout `4332d67dd6bbecdc42972542286fa89625c72fe6`.
+[PR CI 46473541483](https://github.com/jelgorn/TAXIDO/actions/runs/46473541483) prešlo so všetkými šiestimi jobmi.
+Hostovaný backend vykonal 2 097 testov s nulou failures/errors a jedným predvoleným benchmark skipom.
+
+Integrovaný commit `d747184ce01dbf35b4a7db4b5823a66fe4b48a62` má rovnaký strom ako schválený PR head.
+Lokálny `main` bol synchronizovaný s `origin/main` cez fast-forward.
+[Úplné CI na main 46479908642](https://github.com/jelgorn/TAXIDO/actions/runs/46479908642) **PASS**.
+Kontroly CI scope, Backend, Web, Customer Android, Driver Android a CI gate prešli na checkoute
+`d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. Backend vykonal 2 097 testov bez failures/errors
+s jedným predvoleným benchmark skipom. JAR `ee166a5f7f4e4748cd464f336906274aa83cbfa13b922a639a42143f6e083bf2`
+obsahuje presne V1–V50, všetkých 50 súborov je bajtovo zhodných s commitom. Provenance, SHA-256
+a podpis proti CI boli overené pre všetky štyri debug APK (dve aplikácie a dve testovacie APK).
+**DATA-FIX-01 je integrovaný, 0 merge blockerov.** Hosted CI splnilo podmienku začatia DATA-FIX-02.
+
+<a id="data-fix-02"></a>
+## DATA-FIX-02 — perzistentné snapshoty (PRC-01)
+
+Lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`.
+Pôvodný Pricing ukladal doménovú/API triedu `PriceQuote`, Bookings serializoval `BookingView`
+priamo do trvalého replay záznamu. Vývoj Java/API polí tak mohol znečitateľniť historické riadky.
+Verziované mapovania ukladajú cenové fakty a pôvodnú odpoveď oddelene od aktuálnych DTO.
+[Inventár všetkých JSONB stĺpcov](architecture/data-model.md#persistent-json) ·
+[Vlastnícka architektúra](architecture/backend.md#persistent-snapshots).
+
+V51 používa samostatný stĺpec verzie pri každom z troch záznamov. Zachová pôvodné JSON kľúče,
+ktoré používajú DB kontroly a čítačky V50. Historické JSON a finančné udalosti ostávajú uložené
+v pôvodnej podobe. Pri roll backu aplikácie V50 používa existujúci SQL tvar zápisu a DB default `0`.
+Starý migračný balík nemá autoritu validovať V51. Automatický staging rollback má naďalej
+podmienku identických balených migrácií. V51 pri DDL vyžaduje PostgreSQL zámky dotknutých tabuliek.
+
+Zredukovaná projekcia skutočných izolovaných testovacích riadkov (bez identity, trasy a kontaktu).
+Riadok z V50 dostal iba metadata `0`. Nový quote a booking nesú `1`; JSON ceny má rovnaký tvar.
+
+| Uložený prípad | Verzia v stĺpci | Výrez z originálneho JSONB |
+|---|---|---|
+| V50 pred migráciou | stĺpec ešte neexistuje | `{"currency":"EUR","breakdown":{"netTotal":1,"vatTotal":0.23,"grossTotal":1.23}}` |
+| Ten istý riadok po V51 | `0` | `{"currency":"EUR","breakdown":{"netTotal":1,"vatTotal":0.23,"grossTotal":1.23}}` |
+| Nový CARD fixture po V51 | `1` | `{"currency":"EUR","breakdown":{"netTotal":1.00,"vatTotal":0.23,"grossTotal":1.23}}` |
+
+| Kontrola | Výsledok |
+|---|---|
+| Cielený backend | **513 PASS** v počiatočnej sade, **12 PASS** v opravených GoPay Foundation a Spatial Geography sadách a **73/73 PASS** po úprave BookingCreation fixture. Pokryté sú oba kodeky, legacy/replay, quote proti zmenenej tarife, DB upgrade, platobný lifecycle, ACL a modulové hranice. |
+| Úplný backend Maven `verify` | **PASS** o 21:17:34 CET (31:05 min, JDK 21, Testcontainers PostgreSQL 17.11/PostGIS). 2 104 testov v 102 čerstvých Surefire reportoch, 0 failures, 0 errors, 1 pôvodný opt-in `GeographicDatabaseBenchmarkTest` skip. Multi-JVM dispatch 14/14, Spatial Geography 7/7. |
+| Web | **PASS** typecheck, lint, build, 221 unit testov a 75 Chrome testov booking create/detail s lokálnymi mock HTTP kontraktmi. Backend HTTP a PostgreSQL pokrýva cielená backendová sada. |
+| Android | **PASS** 39 offline host testov vrátane V51 provenance a odmietnutia staršej verzie. Kotlin a APK build vstupy oboch aplikácií sú zhodné s overeným `main`. |
+| CI/staging lokálne skripty | **PASS** 7 CI a 39 staging Python testov. |
+| Packaging | **PASS** cez hosted CI packaging skript lokálne. JAR SHA-256 `9554cba8b0720b18a2d44fda73bc16301a6ec2dfcc59342d5ab7c5a16ed5eafb`, oba kodeky a presne V1–V51. SQL bajtovo zodpovedá testovanému stromu. Sedem historických súborov v lokálnom JAR má CRLF; obsah všetkých V1–V50 je zhodný s Git baseline po normalizácii koncov riadkov. Flyway počíta checksum po riadkoch. |
+| Identita | **PASS** zhodný manifest pred/po behu pre 1 103 vstupov backendu, klientskych kontraktov, test runnerov a CI/ops, SHA-256 `a965fefd4e5f0b3276f3d02c40daa936c8cdc058e0bf2bccf35e1be2406fe71e`. V1–V50 bez Git diffu. `git diff --check` prešiel a cielený scan typických secret formátov nemal nálezy. |
+
+Prvý úplný beh skončil o 20:12 CET (2 098 testov, 1 failure, 1 setup error, 1 skip).
+`GoPayFoundationIntegrationTest` porovnával V35 riadok vrátane nového metadata stĺpca.
+`SpatialGeographyIntegrationTest` očakával 18 migrácií z V32 namiesto 19. Opravené sú testové
+očakávania. Porovnanie všetkých pôvodných CASH polí je zachované a verzia `0` sa overuje samostatne.
+Druhý beh skončil o 20:43 CET (2 104 testov, 0 failures, 1 error, 1 skip). Oba opravené testy prešli.
+BookingCreation setup zlyhal pred testom pri otváraní JDBC spojenia s Windows `BindException: Address already in use: getsockopt`.
+Fixture teraz opakovane používa jedno migračné spojenie v príprave. Asercie, produkčný runtime,
+časy a pravidlá opakovania sa touto úpravou nemenia.
+
+**PASS, MERGE_BLOCKER count 0, pripravené na nezávislé code review.** Kandidát ostáva lokálnym
+necommitnutým pracovným stromom. Hosted CI pre DATA-FIX-02, fyzické zariadenia a deployment sú
+samostatné brány. Providerové brány nemajú nové overenie.
+
+<a id="data-fix-02-review"></a>
+## DATA-FIX-02-REVIEW
+
+Nezávislé review lokálneho kandidáta nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`.
+Manifest 1 103 vstupov má SHA-256 `a965fefd4e5f0b3276f3d02c40daa936c8cdc058e0bf2bccf35e1be2406fe71e`.
+Zhoduje sa s úplným `verify` z DATA-FIX-02. Tento beh a výsledky klientov ostávajú platnou evidenciou
+pre svoje sady. Nová negatívna sonda preverila prípady mimo ich pokrytia.
+
+**P2 / MERGE_BLOCKER DF02-R01.** Oba kodeky konvertujú desatinné JSON čísla na celé v poliach
+`tariff.versionNumber` (`Long`) a `stops[].position` (`Integer`). Pri vstupe `1.5` a `0.5`
+vrátila sonda z kandidátovho JAR hodnoty `1` a `0` pre verzie `0` aj `1`. Rovnaký výsledok potvrdilo
+čítanie PostgreSQL JSONB cez `PricingRepository.ownQuote` a `BookingRepository.completed` pod
+`taxido_app`. Úprava syntetických riadkov ostala v rollbacknutej testovacej transakcii. Kontrola `ALLOW_COERCION_OF_SCALARS`
+nezakazuje konverziu riadenú cez `DeserializationFeature.ACCEPT_FLOAT_AS_INT`. Pôvodný autoritatívny
+eurový súčet a identifikátory zostávajú v relačných dátach, ale čítačka môže prezentovať zmenený údaj
+o tarife alebo v replayi. Na uzavretie treba vypnúť konverziu v oboch perzistentných mapperoch a
+overiť odmietnutie oboch prípadov aj zachovanie celočíselných zápisov V50. Izolovaná skúška s vypnutou
+`ACCEPT_FLOAT_AS_INT` oba vstupy odmietla.
+
+| Oblasť | Verdikt |
+|---|---|
+| A · Perzistentné kontrakty | **FAIL DF02-R01**. Obe schémy majú vlastné vnorené DTO a mapper. Legacy voliteľné údaje, sanitizácia a odmietnutie neznámej verzie prešli. Pri budúcej zmene doménovej validácie trasy treba zachovať čítanie cez existujúce `RouteRequest` a `VerifiedRoute.validFor`. |
+| B · Cenová a finančná integrita | **PASS** pre platné uložené dáta. Cena sa neprerátava. Tarifa, algoritmus a formát majú samostatné verzie. Existujúce väzby quote, booking, intent, record a finančné udalosti zostali. |
+| C · Idempotencia | **PASS** pre platné potvrdenia. Ownership, fingerprint, replay, súbeh a transakčné hranice ostali. DF02-R01 pokrýva poškodené pole poradia. |
+| D · V51 | **PASS**. Trikrát `NOT NULL DEFAULT 0 CHECK` s povolenými `0` a `1`. Runtime nemá UPDATE nových stĺpcov. V1–V50 bez Git diffu. Sonda potvrdila `AccessExclusiveLock` na všetkých troch tabuľkách a úplnú obnovu po rollbacku testovacej transakcie. |
+| E · Rollback a CI/CD | **PASS** runtime a balenie. **DEPLOYMENT_BLOCKER** pre prvý staging prechod bez schváleného postupu obnovy. V50 a V51 nemajú zhodnú sadu migrácií, ktorú vyžaduje `can_rollback` v `deploy_backend.py`. |
+| F · Testovacia integrita | **PASS**. CASH porovnáva všetky pôvodné polia a samostatne verziu `0`. PostGIS očakávania sledujú počet reálne aplikovaných migrácií. JDBC fixture opakovane používa spojenie vo fixture vlákne a zatvorí ho v `@AfterAll`. |
+| G · Verifikácia | **528/528 PASS** v dvoch cielených Maven behoch (457 a 71). 0 failures, errors a skips. Doplnené HTTP sady BookingFulfillment 46/46 a GoogleRoutesQuote 25/25 pokryli DATA-FIX-01 a FINOPS. Negatívna sonda mimo týchto sád reprodukovala DF02-R01. |
+
+Cielené sady pokryli oba kodeky, legacy a nový snapshot, zmenu tarify, replay, súbeh a rollback,
+upgrade V50 → V51, čistú inštaláciu, least privilege (86/86), GoPay lifecycle (39/39), multi-JVM
+dispatch (14/14) a Android DB provenance. Offline prešlo aj 7 CI, 39 staging a 39 Android host
+testov. Lokálny CI packaging potvrdil presne V1–V51 a JAR SHA-256
+`9554cba8b0720b18a2d44fda73bc16301a6ec2dfcc59342d5ab7c5a16ed5eafb`.
+
+Izolovaný PostgreSQL 17/PostGIS použil migrácie a artefakty oboch revízií. Spring kontext V50 nad
+V51 s rolou `taxido_app` prečítal quote a receipt verzie `1`, zapísal quote, booking a receipt
+verzie `0` a runtime V51 ich prečítal. Overila sa suma, väzba platby, kópia JSON a fingerprint.
+Prísna Flyway validácia V50 odmietla aplikovanú V51. Skúška pokryla kompatibilitu runtime.
+Staging obnovu, inštaláciu host runnera a čas DDL na reálnych dátach treba overiť pri samostatnej
+prevádzkovej autorizácii. [Postup pri budúcej verzii 2](architecture/data-model.md#persistent-json).
+
+**NO-GO pre schválenie aktuálneho kandidáta na PR a hosted CI. MERGE_BLOCKER count 1.** Po náprave
+DF02-R01 je pred merge povinné úplné hosted CI. Review zmenilo iba dokumentáciu.
+
+<a id="data-fix-02-final"></a>
+## DATA-FIX-02-FINAL
+
+DF02-R01 · P2. Lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62` nadväzuje na
+[nezávislé review](#data-fix-02-review). `ALLOW_COERCION_OF_SCALARS` nepokrýva konverziu JSON
+desatinného čísla na celočíselný Java typ. `PriceQuoteSnapshotV1` a `BookingCreationReceiptV1`
+teraz samostatne vypínajú `ACCEPT_FLOAT_AS_INT`. Nastavenie platí pre `tariff.versionNumber`
+(`Long`) a všetky `stops[].position` (`Integer`) vo verziách `0` aj `1`.
+
+Pred opravou zlyhalo 12 z 26 cielených prípadov, pretože čítačka prijala desatinné číslo.
+Regresie pridávajú aj hranice `Long` a `Integer`, validné historické a nové snapshoty, podporované
+legacy `null` a voliteľné údaje, súradnice, metriky a finančné `BigDecimal`. Pri poškodenom JSONB
+overujú odmietnutie cez repositories pod `taxido_app`, sanitizované HTTP `503` a stav bookingu
+a platby. Testovacie zmeny sú obmedzené na dva kodekové testy a `BookingCreationIntegrationTest`.
+
+V1–V51, databázové ochrany, historické údaje, formát API a globálny API mapper ostávajú zachované.
+Prevádzkový **DEPLOYMENT_BLOCKER count 1** trvá pre prvý staging prechod z V50 na V51. Automatický
+staging rollback vyžaduje zhodný súbor migrácií. Údržbové okno, záloha a postup obnovy vyžadujú
+samostatnú prevádzkovú autorizáciu. Pred merge zostáva povinné úplné hosted CI.
+
+| Kontrola | Výsledok |
+|---|---|
+| Cielené regresie | **329/329 PASS**, bez chýb a skipov. Oba kodeky spolu 22/22, BookingCreation 77/77, BookingReceiptIntegrity 54/54, Pricing 90/90, RuntimeLeastPrivilege 86/86. |
+| Úplný Maven `verify` | **PASS** 30. 11. 2026 o 22:47:02 CET (28:43 min), 2 128 testov v 102 čerstvých Surefire reportoch, 0 failures, 0 errors, 1 pôvodný opt-in `GeographicDatabaseBenchmarkTest` skip. |
+| Packaging | **PASS** lokálnym CI packaging skriptom. JAR SHA-256 `c6068742450e8d3f7c8ca79a589bbe9dfde356d490529ee9535c744c68a0d43d`, presne V1–V51. SQL bajtovo zodpovedá testovanému stromu. Sedem historických súborov má v lokálnom JAR CRLF. V1–V50 zodpovedajú Gitu po normalizácii koncov riadkov, V51 je bajtovo zhodná s posudzovaným kandidátom. |
+| Identita | **PASS**. Zhodný manifest 1 103 vstupov pred a po behu `01a3419c197fa4f6691f40c7adffcaea51be4575ce8bdbafeb64b7428e79d254`. Zmeny voči review manifestu obsahujú presne oba kodeky a tri testové súbory. |
+| Web a Android | Zachovaná evidencia DATA-FIX-02 a review. Identita zdrojov a build vstupov klientov je potvrdená a HTTP/API kontrakty sú nezmenené. |
+| Izolované balené runtime | **PASS** na PostgreSQL 17/PostGIS. V50 nad V51 čítala platný nový quote a receipt a napísala legacy verziu `0`. Finálny runtime V51 ich prečítal a v oboch verziách odmietol desatinné celočíselné polia so sanitizovanými chybami. Cenová a platobná väzba, raw JSON kópia a fingerprint platných záznamov zostali zhodné. |
+| Git a secrets | `git diff --check` a cielený scan typických secret formátov prešli. |
+
+**PASS. MERGE_BLOCKER count 0. DEPLOYMENT_BLOCKER count 1.** DF02-R01 je pripravený na cielené
+nezávislé finálne review. Historické NO-GO platilo pre predchádzajúci review manifest.
+
+<a id="data-fix-02-final-review"></a>
+## DATA-FIX-02-FINAL-REVIEW
+
+**DF02-R01 uzavretý. GO na vytvorenie PR a hosted CI. MERGE_BLOCKER count 0.** Nezávislé
+review lokálneho kandidáta nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62` nenašlo nový nález.
+Od pôvodného review pribudlo v každom z dvoch perzistentných kodekov presne jedno vypnutie
+`ACCEPT_FLOAT_AS_INT`. Rozdiel testovaných vstupov sa ďalej týka troch testových súborov.
+Globálny API mapper, HTTP kontrakty a zdroje klientov sú zhodné s pôvodným review.
+
+| Kontrola | Výsledok |
+|---|---|
+| Cielené regresie | **119/119 PASS**, 0 failures, errors a skips. Oba kodeky 22/22, BookingCreation 9/9, V50 → V51 1/1, historická cena po zmene tarify 1/1 a runtime least privilege 86/86. |
+| DF02-R01 | V izolovanom PostgreSQL 17/PostGIS oba repositories pod `taxido_app` odmietli desatinné zápisy a prekročené rozsahy `Long` a `Integer` vo verziách `0` aj `1`. HTTP zachovalo sanitizované `503`. Po odmietnutí nevznikol nový intent ani duplicitný booking. Platné `BigDecimal`, GPS, celočíselné a podporované legacy hodnoty prešli. |
+| Databáza a balené runtime | V1–V51 sú zhodné s review manifestom. Upgrade zachoval historické dáta, constraints a granty. Opakovaná izolovaná skúška balených V50/V51 potvrdila čítanie platných snapshotov v oboch smeroch, väzbu platby, kópiu JSON a fingerprint replayu. Finálny JAR odmietol poškodené celočíselné polia oboch verzií. |
+| Identita | 1 103 vstupov, SHA-256 `01a3419c197fa4f6691f40c7adffcaea51be4575ce8bdbafeb64b7428e79d254`. Zhodné s manifestmi pred a po úspešnom úplnom Maven `verify` (2 128 testov, 0 failures/errors, 1 opt-in skip). JAR SHA-256 `c6068742450e8d3f7c8ca79a589bbe9dfde356d490529ee9535c744c68a0d43d`, presne V1–V51, SQL bajtovo zhodné s lokálnymi zdrojmi. Výsledky úplného `verify`, Web a Android ostávajú platné pre zhodné vstupy. |
+
+**DEPLOYMENT_BLOCKER count 1.** Prvý staging upgrade V50 → V51 stále potrebuje osobitne schválené
+údržbové okno, zálohu a obnovu. Automatický rollback vyžaduje zhodný manifest migrácií a jeho šesť
+offline regresií prešlo. Staging je oddelený od PR CI a merge. Vyžaduje samostatný manuálny dispatch
+z `main`, autorizáciu staging a hostiteľské schválenie údržby pre presný SHA-256 JAR. Provider-OFF
+integrácia môže pokračovať. Pred merge je povinné úplné hosted CI pre schválený PR kandidát.
+
 ## FINOPS-01D
 
 Nezávislé review z 28. 11. 2026 dalo provider-OFF kandidátovi **CONDITIONAL GO**

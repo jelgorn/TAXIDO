@@ -19,7 +19,7 @@ from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 50
+SCHEMA_VERSION = 51
 
 
 class InvalidConfig(Exception):
@@ -272,7 +272,7 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
         check("ANDROID_CLIENT_KEY_SEPARATION", lambda: not android["taxido.debug.navigation.apiKey"]
               or android["taxido.debug.navigation.apiKey"] != android["taxido.debug.firebase.apiKey"])
     if jar:
-        check("PACKAGED_LIBRARIES_AND_V1_V50", lambda: packaged_jar_valid(jar))
+        check(f"PACKAGED_LIBRARIES_AND_V1_V{SCHEMA_VERSION}", lambda: packaged_jar_valid(jar))
     return checks
 
 

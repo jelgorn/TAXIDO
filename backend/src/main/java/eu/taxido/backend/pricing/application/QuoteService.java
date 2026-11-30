@@ -91,13 +91,14 @@ public class QuoteService {
     @Transactional(propagation=Propagation.MANDATORY)
     public BookingQuoteSnapshot lockForBookingCreation(UUID id,UUID owner) {
         accounts.requireActiveCustomer(owner);repository.lockQuote(id);
-        var quote=repository.ownQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
+        var stored=repository.ownStoredQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
+        var quote=stored.quote();
         if(!clock.instant().isBefore(quote.expiresAt()))throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");
         var routePoints=quote.route().request().orderedPoints();
         var points=java.util.stream.IntStream.range(0,routePoints.size()).mapToObj(i->new BookingQuoteSnapshot.Point(routePoints.get(i).latitude(),routePoints.get(i).longitude(),repository.place(id,i))).toList();
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),points,
-                repository.ownQuoteJson(id,quote.ownerAccountId()).orElseThrow(),quote.expiresAt());
+                stored.json(),stored.schemaVersion(),quote.expiresAt());
     }
     private PriceQuote validate(PriceQuote quote,Expectation expected) {
         if(!clock.instant().isBefore(quote.expiresAt())) throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");

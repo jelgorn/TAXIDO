@@ -92,7 +92,7 @@ class BookingStateIntegrationTest {
         var upgradeJdbc=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         UUID historical=seedV10(upgradeJdbc);historicalBefore=history(upgradeJdbc,historical,false);
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(40);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
         historicalAfter=history(upgradeJdbc,historical,true);
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
@@ -276,7 +276,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("50");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("51");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }
@@ -299,14 +299,18 @@ class BookingStateIntegrationTest {
         jdbc.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",owner,"v10-history@example.test",ts,ts);
         jdbc.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",owner);
         jdbc.update("INSERT INTO taxido.customer_profile VALUES (?,?,'Historical','Customer','+421900123456','sk',?,?)",profile,owner,ts,ts);
-        var pricing=new PricingRepository(jdbc,json);
+        var pricing=new PricingRepository(jdbc);
         var tariff=new TariffVersion(UUID.randomUUID(),1,null,"TAXI","ECONOMY","EUR",TariffVersion.ALGORITHM,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
                 BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ZERO,new BigDecimal("23"),now.minusSeconds(60),now.plusSeconds(3600),"DRAFT");
         pricing.insertTariff(tariff,owner,now);pricing.activate(tariff.id(),owner,now);tariff=pricing.tariff(tariff.id()).orElseThrow();
         var route=new RoutingProvider.VerifiedRoute(new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),
                 new RouteRequest.Point(new BigDecimal("48.4"),new BigDecimal("17.4"))),new BigDecimal("1000"),new BigDecimal("60"),"TEST","TEST_CITY","TEST_CITY","ISOLATED_MIGRATION_TEST");
         var price=new PriceCalculator().calculate(tariff,route.distanceMeters(),false);
-        var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,"EUR",price,now,now.plusSeconds(300));pricing.insertQuote(quote);
+        var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,"EUR",price,now,now.plusSeconds(300));
+        jdbc.update("""
+                INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,snapshot)
+                VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb))
+                """,quote.quoteId(),owner,tariff.id(),ts,java.sql.Timestamp.from(quote.expiresAt()),"EUR",price.netTotal(),price.vatTotal(),price.grossTotal(),json.writeValueAsString(quote));
         jdbc.update("INSERT INTO taxido.booking VALUES (?,?,?,?,'SEARCHING','CASH',?,'Historical Customer','+421900123456',?,'ECONOMY','EUR',?,?,?,CAST(? AS jsonb))",
                 id,profile,owner,quote.quoteId(),ts,tariff.id(),price.netTotal(),price.vatTotal(),price.grossTotal(),json.writeValueAsString(quote));
         var bookings=new BookingRepository(jdbc,json);
@@ -315,15 +319,19 @@ class BookingStateIntegrationTest {
         var response=new eu.taxido.backend.bookings.application.BookingView(id,profile,quote.quoteId(),"SEARCHING","CASH",now,null,null,null,null,
                 new eu.taxido.backend.bookings.application.BookingView.Contact("Historical Customer","+421900123456"),
                 new eu.taxido.backend.bookings.application.BookingView.Price(tariff.id(),"ECONOMY","EUR",price.netTotal(),price.vatTotal(),price.grossTotal()),List.of());
-        bookings.complete(owner,new byte[32],new byte[32],response);return id;
+        jdbc.update("""
+                INSERT INTO taxido.booking_creation_idempotency(owner_account_id,operation,key_hash,request_hash,booking_id,created_at,response_snapshot)
+                VALUES (?,'CREATE_BOOKING_V1',?,?,?,?,CAST(? AS jsonb))
+                """,owner,new byte[32],new byte[32],id,ts,json.writeValueAsString(response));
+        return id;
     }
     private static Map<String,Object> history(JdbcTemplate jdbc,UUID id,boolean upgraded) {
-        String root=upgraded?"(to_jsonb(b)-'search_deadline'-'arrived_at'-'started_at'-'completed_at'-'completion_audit_booking_id'-'completion_audit_operation'-'aborted_at'-'capacity_released_at'-'abort_audit_booking_id'-'abort_audit_operation'-'payment_intent_id')":"to_jsonb(b)";
+        String root=upgraded?"(to_jsonb(b)-'search_deadline'-'arrived_at'-'started_at'-'completed_at'-'completion_audit_booking_id'-'completion_audit_operation'-'aborted_at'-'capacity_released_at'-'abort_audit_booking_id'-'abort_audit_operation'-'payment_intent_id'-'quote_snapshot_schema_version')":"to_jsonb(b)";
         String stop=upgraded?"(to_jsonb(s)-'name'-'formatted_address'-'place_id'-'source'-'verification')":"to_jsonb(s)";
         String audit=upgraded?"(to_jsonb(a)-'actor_type'-'reason_code'-'actor_driver_id'-'reservation_id'-'customer_actor_account_id'-'completion_reservation_status'-'completion_release_reason'-'driver_actor_account_id'-'note'-'idempotency_key_hash'-'request_hash'-'abort_reservation_status'-'abort_release_reason')":"to_jsonb(a)";
         return jdbc.queryForMap("SELECT "+root+"::text AS root,(SELECT "+audit+"::text FROM taxido.booking_transition_audit a WHERE booking_id=b.id) AS audit,"
                 +"(SELECT jsonb_agg("+stop+" ORDER BY position)::text FROM taxido.booking_stop s WHERE booking_id=b.id) AS stops,"
-                +"(SELECT to_jsonb(i)::text FROM taxido.booking_creation_idempotency i WHERE booking_id=b.id) AS idem FROM taxido.booking b WHERE id=?",id);
+                +"(SELECT "+(upgraded?"(to_jsonb(i)-'response_snapshot_schema_version')":"to_jsonb(i)")+"::text FROM taxido.booking_creation_idempotency i WHERE booking_id=b.id) AS idem FROM taxido.booking b WHERE id=?",id);
     }
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive booking SQL");}
     private void assertCounts(int booking,int stops,int audit,int idem) {assertThat(count("booking")).isEqualTo(booking);assertThat(count("booking_stop")).isEqualTo(stops);assertThat(count("booking_transition_audit")).isEqualTo(audit);assertThat(count("booking_creation_idempotency")).isEqualTo(idem);}

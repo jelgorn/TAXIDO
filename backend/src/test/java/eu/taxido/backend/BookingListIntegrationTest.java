@@ -72,7 +72,7 @@ class BookingListIntegrationTest {
         owner=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         owner.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",LEGACY_OWNER,"synthetic-i08-history@example.test",ts(CREATED),ts(CREATED));
         owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",LEGACY_OWNER);profile(LEGACY_OWNER);
-        var pricing=new PricingRepository(owner,new ObjectMapper());
+        var pricing=new PricingRepository(owner);
         var tariff=new TariffVersion(TARIFF,1,null,"TAXI","ECONOMY","EUR",TariffVersion.ALGORITHM,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
                 BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ZERO,new BigDecimal("23"),CREATED.minusSeconds(60),CREATED.plusSeconds(86400),"DRAFT");
         pricing.insertTariff(tariff,LEGACY_OWNER,CREATED);pricing.activate(TARIFF,LEGACY_OWNER,CREATED);

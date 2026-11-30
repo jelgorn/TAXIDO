@@ -10,13 +10,11 @@ import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.TariffVersion;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import tools.jackson.databind.ObjectMapper;
 
 @Repository
 public class PricingRepository {
     private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
-    public PricingRepository(JdbcTemplate jdbc,ObjectMapper mapper) {this.jdbc=jdbc;this.mapper=mapper;}
+    public PricingRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
     public void insertPlace(UUID quote,int position,eu.taxido.backend.pricing.application.PlaceLabel p) {
         if(p==null)return;
         jdbc.update("INSERT INTO taxido.pricing_quote_place VALUES (?,?,?,?,?,?, 'UNVERIFIED')",quote,position,p.name(),p.formattedAddress(),p.placeId(),p.source());
@@ -59,20 +57,26 @@ public class PricingRepository {
     public void insertQuote(PriceQuote q) {
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
-                    net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb))
+                    net_total,vat_total,gross_total,snapshot,snapshot_schema_version) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),?)
                 """,q.quoteId(),q.ownerAccountId(),q.tariff().id(),ts(q.createdAt()),ts(q.expiresAt()),q.currency(),q.breakdown().netTotal(),
-                q.breakdown().vatTotal(),q.breakdown().grossTotal(),mapper.writeValueAsString(q));
+                q.breakdown().vatTotal(),q.breakdown().grossTotal(),PriceQuoteSnapshotV1.write(q),PriceQuoteSnapshotV1.VERSION);
     }
     public Optional<PriceQuote> ownQuote(UUID id,UUID account) {
-        return jdbc.query("SELECT snapshot::text FROM taxido.pricing_quote WHERE id=? AND owner_account_id=?",
-                (rs,row)->mapper.readValue(rs.getString(1),PriceQuote.class),id,account).stream().findFirst();
+        return ownStoredQuote(id,account).map(StoredQuote::quote);
     }
     public void lockQuote(UUID id) {
         jdbc.query("SELECT pg_advisory_xact_lock(?)",(rs,row)->0,id.getMostSignificantBits()^id.getLeastSignificantBits());
     }
-    public Optional<String> ownQuoteJson(UUID id,UUID account) {
-        return jdbc.query("SELECT snapshot::text FROM taxido.pricing_quote WHERE id=? AND owner_account_id=?",
-                (rs,row)->rs.getString(1),id,account).stream().findFirst();
+    public Optional<StoredQuote> ownStoredQuote(UUID id,UUID account) {
+        return jdbc.query("SELECT snapshot::text,snapshot_schema_version FROM taxido.pricing_quote WHERE id=? AND owner_account_id=?",
+                (rs,row)->{
+                    String json=rs.getString(1);
+                    int version=rs.getInt(2);
+                    return new StoredQuote(PriceQuoteSnapshotV1.read(version,json),json,version);
+                },id,account).stream().findFirst();
+    }
+    public record StoredQuote(PriceQuote quote,String json,int schemaVersion) {
+        @Override public String toString() {return "StoredQuote[quoteId="+quote.quoteId()+"]";}
     }
     private TariffVersion mapTariff(ResultSet rs,int row) throws SQLException {
         return new TariffVersion(rs.getObject("id",UUID.class),rs.getLong("version_number"),rs.getString("region_code"),

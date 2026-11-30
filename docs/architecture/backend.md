@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
 | checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; assignment audit a profilové timestamps. [Overenie](../STATUS.md#data-fix-01). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
@@ -36,9 +37,9 @@ Tento dokument vlastní vnútornú architektúru. [Overview](overview.md) vlastn
 [FEATURE_MATRIX](../FEATURE_MATRIX.md) vlastní implementáciu/aktiváciu a [STATUS](../STATUS.md#overenie) vykonané overenia.
 Nižšie uvedené testy sú odkazy na definície; v DOC-03C sa nové aplikačné testy ani live integrácie nespúšťali.
 
-### Aktuálna hranica po P1–P5
+### Hranica pri uzavretí P1–P5
 
-Na aktuálnom HEAD je Flyway V1–V41; PostgreSQL 17/PostGIS je povinný priestorový engine (V34).
+Pri uzavretí P1–P5 bol Flyway na V41. PostgreSQL 17/PostGIS je povinný priestorový engine od V34.
 V35 ponecháva automatické SYSTEM offers a ruší manuálny ADMIN dispatch/read/takeover/abort.
 Historické ABORTED a pôvodné audity zostávajú čitateľné. Nové Bookings sú iba CARD po serverom
 overenej GoPay autorizácii; legacy CASH a DEMO zostávajú historické reads/exaktné receipts.
@@ -48,6 +49,35 @@ V41 je `V41__customer_ride_details.sql`; skutočnú Flyway identitu kontroluje F
 Podrobnosti vlastní [payment lifecycle](web-payment-intent-lifecycle.md), [dispatch ADR](adr-003-postgis-automatic-dispatch.md)
 a [STATUS](../STATUS.md#cleanup-15). Staršie DOC-03C toky/DEMO a recovery opisy nižšie opisujú pôvodné etapy;
 pri odlišnosti má prednosť táto aktuálna hranica a sekcia 19. Nejde o nový runtime/testový PASS.
+
+<a id="persistent-snapshots"></a>
+### Perzistentné snapshoty ceny a potvrdenia vytvorenia objednávky
+
+`PriceQuoteSnapshotV1` a `BookingCreationReceiptV1` sú nemenné dátové kontrakty úložiska.
+Majú vlastné mapovanie na `PriceQuote` a `BookingView` a vlastnú konfiguráciu JSON. Kód API môže
+meniť projekcie bez zmeny formátu uložených potvrdení. Čítačky podporujú legacy verziu `0`
+a formát `1`. Neznáma verzia a poškodené polia potrebné na čítanie vedú k sanitizovanej chybe
+úložiska. Pri legacy bookingu s neúplnými metrikami zostávajú neznáme hodnoty prázdne.
+Oba perzistentné mappere odmietajú desatinný JSON zápis v celočíselných poliach. Finančné hodnoty
+a súradnice sa ďalej čítajú ako `BigDecimal`. [Nezávislé finálne review DF02-R01](../STATUS.md#data-fix-02-final-review)
+Mapovanie quote na doménu používa konštruktor `RouteRequest` a súčasné `VerifiedRoute.validFor`.
+Budúca zmena validačných pravidiel trasy musí zachovať čitateľnosť starších snapshotov. Projekcia
+metrík bookingu číta dva stabilné JSON kľúče cez aplikačný mapper. Rozsah nezávislého overenia je
+v [DATA-FIX-02-REVIEW](../STATUS.md#data-fix-02-review).
+
+Pricing pri tvorbe bookingu odovzdáva Bookings pôvodný JSON a jeho verziu cez `BookingQuoteSnapshot`.
+Bookings ich uloží v tej istej transakcii ako booking, audit, väzbu platby a creation receipt.
+Replay vracia pôvodný výsledok vytvorenia vrátane vtedajšieho kontaktu a zastávok. Aktuálny detail
+objednávky naďalej skladá stav jazdy a platby zo svojich vlastníckych projekcií.
+
+Formát úložiska (`1`), poradová verzia tarify a algoritmus `LEGACY_KM_MIN_V1` majú samostatné významy.
+Uložená trasa obsahuje verifikované body, metre, trvanie, región a obce. Tarifa a breakdown uchovávajú
+použitú sadzbu, minimum, komponenty a DPH. Existujúci algoritmus počíta z kilometrov a minima,
+DPH aplikuje na nezaokrúhlený základ, net a gross zaokrúhľuje na centy `HALF_UP` a VAT ukladá ako
+`gross − net`. Čítačka obnovuje uložené hodnoty bez výpočtu podľa dnešnej tarify.
+Dohodnutá suma a mena sú relačne viazané medzi quote, bookingom, intentom a payment recordom.
+Budúce pravidlá môžu dostať vlastnú verziu tarify/algoritmu a snapshot formát iba pri zmene štruktúry.
+[Vlastníctvo a inventár](data-model.md#persistent-json) · [Overenie](../STATUS.md#data-fix-02)
 
 ## 2. Runtime a vstupné body
 
