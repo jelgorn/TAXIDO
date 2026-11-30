@@ -26,12 +26,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import eu.taxido.backend.bookings.application.BookingService;
+import eu.taxido.backend.bookings.application.BookingView;
 import eu.taxido.backend.bookings.domain.BookingStop;
 import eu.taxido.backend.bookings.repository.BookingRepository;
 import eu.taxido.backend.customers.application.BookingCustomerDetails;
 import eu.taxido.backend.customers.application.CustomerService;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.pricing.domain.PriceQuote;
+import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,8 +53,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -81,6 +85,7 @@ class BookingCreationIntegrationTest {
     private static final OsrmMock OSRM=new OsrmMock();
     private static Path coverage;
     private static Flyway flyway;
+    private static SingleConnectionDataSource migrationSource;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_bookings_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -89,7 +94,9 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(42);
+        // Fixture setup runs on the test thread. Reuse its connection across JDBC statements.
+        migrationSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -109,6 +116,7 @@ class BookingCreationIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
+    @Autowired private PricingRepository prices;
     @Autowired private eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway provider;
     private eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State providerState;
     private Runnable beforeStatus=()->{};
@@ -124,7 +132,7 @@ class BookingCreationIntegrationTest {
     private String tariffId,quote;
     private final Map<String,String> jar=new LinkedHashMap<>();
     @BeforeEach void fixture(org.junit.jupiter.api.TestInfo test) throws Exception {
-        migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
+        migration=new JdbcTemplate(migrationSource);
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
         migration.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=false,approval_reference=NULL,batch_size=50");
         OSRM.reset();jar.clear();providerState=eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State.AUTHORIZED;createTimeout=false;beforeStatus=()->{};
@@ -142,7 +150,11 @@ class BookingCreationIntegrationTest {
         var created=post(TARIFFS,draft,admin,null);assertThat(created.statusCode()).isEqualTo(201);tariffId=tree(created).get("id").asString();
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,false);
     }
-    @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void stop() throws Exception {
+        if(migrationSource!=null)migrationSource.destroy();
+        OSRM.close();
+        if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}
+    }
 
     @Test void quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit() throws Exception {
         var response=create(quote,key(),customer);assertThat(response.statusCode()).isEqualTo(201);var b=tree(response);String id=b.get("bookingId").asString();
@@ -155,6 +167,113 @@ class BookingCreationIntegrationTest {
         assertThat(runtime.queryForObject("SELECT actor_account_id FROM taxido.booking_transition_audit",UUID.class)).isEqualTo(customer.id());
         assertThat(runtime.queryForObject("SELECT previous_state FROM taxido.booking_transition_audit",String.class)).isNull();
         assertThat(runtime.queryForObject("SELECT b.quote_snapshot=q.snapshot FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id",Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject("""
+                SELECT q.snapshot_schema_version=1 AND b.quote_snapshot_schema_version=1
+                    AND r.response_snapshot_schema_version=1
+                    AND (q.id,q.tariff_version_id,q.currency,q.gross_total)=(p.quote_id,p.tariff_version_id,p.currency,p.amount)
+                    AND (p.intent_id,p.amount,p.currency)=(i.id,i.amount,i.currency)
+                FROM taxido.pricing_quote q JOIN taxido.booking b ON b.quote_id=q.id
+                JOIN taxido.booking_creation_idempotency r ON r.booking_id=b.id
+                JOIN taxido.payment_record p ON p.booking_id=b.id JOIN taxido.payment_intent i ON i.id=b.payment_intent_id
+                """,Boolean.class)).isTrue();
+
+        // The unchanged V50 JSON readers must still understand the JSON persisted by V51.
+        String quoteJson=runtime.queryForObject("SELECT snapshot::text FROM taxido.pricing_quote",String.class);
+        String receiptJson=runtime.queryForObject("SELECT response_snapshot::text FROM taxido.booking_creation_idempotency",String.class);
+        assertThat(mapper.readValue(quoteJson,PriceQuote.class).breakdown().grossTotal()).isEqualByComparingTo("1.23");
+        assertThat(mapper.readValue(receiptJson,BookingView.class).price().grossTotal()).isEqualByComparingTo("1.23");
+        assertThat(mapper.readTree(receiptJson)).isEqualTo(b);
+    }
+
+    @Test void oldQuoteShapeWorksAndItsSnapshotIsCopiedWithoutRewriting() throws Exception {
+        UUID id=UUID.fromString(quote);
+        migration.update("""
+                UPDATE taxido.pricing_quote SET snapshot_schema_version=0,
+                    snapshot=(snapshot-'availability') #- '{route,encodedPolyline}' #- '{route,request,stops}' WHERE id=?
+                """,id);
+        var legacyQuote=getPath("/api/v1/quotes/"+quote,customer);
+        assertThat(legacyQuote.statusCode()).isEqualTo(200);
+        assertThat(tree(legacyQuote).get("route").get("request").get("stops").size()).isZero();
+        assertThat(tree(legacyQuote).get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");
+        assertThat(create(quote,key(),customer).statusCode()).isEqualTo(201);
+        assertThat(runtime.queryForObject("""
+                SELECT b.quote_snapshot=q.snapshot AND q.snapshot_schema_version=0 AND b.quote_snapshot_schema_version=0
+                FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id
+                """,Boolean.class)).isTrue();
+    }
+
+    @Test void corruptQuoteIsRejectedWithoutExposingThePayloadOrCreatingAnIntent() throws Exception {
+        migration.update("UPDATE taxido.pricing_quote SET snapshot=(snapshot-'route') || '{\"unexpected\":\"internal-fixture-marker\"}'::jsonb");
+        var read=getPath("/api/v1/quotes/"+quote,customer);
+        assertThat(read.statusCode()).isEqualTo(503);
+        assertThat(tree(read).get("code").asString()).isEqualTo("PRICING_UNAVAILABLE");
+        assertThat(read.body()).doesNotContain("internal-fixture-marker");
+        var createIntent=intent(key(),key(),customer);
+        assertThat(createIntent.statusCode()).isEqualTo(503);
+        assertThat(count("payment_intent")).isZero();
+        assertCounts(0,0,0,0);
+    }
+
+    @Test void corruptCreationReceiptCannotReturnDataOrCreateADuplicateBooking() throws Exception {
+        String requestKey=key();
+        var created=create(quote,requestKey,customer);
+        assertThat(created.statusCode()).isEqualTo(201);
+        migration.update("UPDATE taxido.booking_creation_idempotency SET response_snapshot=response_snapshot-'price'");
+        UUID intentId=UUID.nameUUIDFromBytes((customer.id()+":"+requestKey).getBytes(StandardCharsets.UTF_8));
+        var replay=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,intentId.toString());
+        assertThat(replay.statusCode()).isEqualTo(503);
+        assertThat(tree(replay).get("code").asString()).isEqualTo("BOOKINGS_UNAVAILABLE");
+        assertThat(replay.body()).doesNotContain("Test Customer");
+        assertCounts(1,2,1,1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void storedQuoteRejectsNonIntegerOrOutOfRangeTariffVersion(int version) throws Exception {
+        UUID quoteId=UUID.fromString(quote);
+        assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
+        for (String value : List.of("1.5", "2.0", "9223372036854775808", "-9223372036854775809")) {
+            assertThat(migration.update("""
+                    UPDATE taxido.pricing_quote SET snapshot_schema_version=?,
+                        snapshot=jsonb_set(snapshot,'{tariff,versionNumber}',CAST(? AS jsonb)) WHERE id=?
+                    """,version,value,quoteId)).isEqualTo(1);
+            assertThatThrownBy(() -> prices.ownQuote(quoteId,customer.id()))
+                    .isInstanceOf(DataRetrievalFailureException.class)
+                    .hasMessage("Invalid stored quote snapshot.").hasNoCause();
+            var read=getPath("/api/v1/quotes/"+quote,customer);
+            assertThat(read.statusCode()).isEqualTo(503);
+            assertThat(tree(read).get("code").asString()).isEqualTo("PRICING_UNAVAILABLE");
+            assertThat(read.body()).doesNotContain(value);
+        }
+        assertThat(count("payment_intent")).isZero();
+        assertCounts(0,0,0,0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void storedCreationReceiptRejectsNonIntegerOrOutOfRangeStopPosition(int version) throws Exception {
+        String requestKey=key();
+        var created=create(quote,requestKey,customer);
+        assertThat(created.statusCode()).isEqualTo(201);
+        UUID bookingId=UUID.fromString(tree(created).get("bookingId").asString());
+        UUID intentId=UUID.nameUUIDFromBytes((customer.id()+":"+requestKey).getBytes(StandardCharsets.UTF_8));
+        byte[] receiptKey=tokens.hash(intentId.toString());
+        assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
+        for (String value : List.of("0.5", "0.00", "2147483648", "-2147483649")) {
+            assertThat(migration.update("""
+                    UPDATE taxido.booking_creation_idempotency SET response_snapshot_schema_version=?,
+                        response_snapshot=jsonb_set(response_snapshot,'{stops,0,position}',CAST(? AS jsonb)) WHERE booking_id=?
+                    """,version,value,bookingId)).isEqualTo(1);
+            assertThatThrownBy(() -> repository.completed(customer.id(),receiptKey))
+                    .isInstanceOf(DataRetrievalFailureException.class)
+                    .hasMessage("Invalid stored booking creation receipt.").hasNoCause();
+            var replay=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,intentId.toString());
+            assertThat(replay.statusCode()).isEqualTo(503);
+            assertThat(tree(replay).get("code").asString()).isEqualTo("BOOKINGS_UNAVAILABLE");
+            assertThat(replay.body()).doesNotContain("Test Customer",value);
+        }
+        assertThat(count("payment_intent")).isEqualTo(1);
+        assertCounts(1,2,1,1);
     }
     @Test void missingProfileAndUnknownQuoteAreRefusedWithoutConsumption() throws Exception {
         migration.update("DELETE FROM taxido.customer_profile WHERE account_id=?",customer.id());
@@ -208,6 +327,22 @@ class BookingCreationIntegrationTest {
         String key=key();var first=create(quote,key,customer);var second=create(quote,key,customer);
         assertThat(first.statusCode()).isEqualTo(201);assertThat(second.statusCode()).isEqualTo(201);assertThat(second.body()).isEqualTo(first.body());assertCounts(1,2,1,1);
         assertThat(runtime.queryForObject("SELECT octet_length(key_hash) FROM taxido.booking_creation_idempotency",Integer.class)).isEqualTo(32);
+    }
+    @Test void unversionedCreationReceiptReplaysWithOriginalLegacyStopFields() throws Exception {
+        String requestKey=key();
+        var created=create(quote,requestKey,customer);
+        assertThat(created.statusCode()).isEqualTo(201);
+        migration.update("""
+                UPDATE taxido.booking_creation_idempotency SET response_snapshot_schema_version=0,
+                    response_snapshot=jsonb_set(response_snapshot,'{stops}',
+                        (SELECT jsonb_agg(stop-'name'-'formattedAddress'-'placeId'-'source'-'verification' ORDER BY ord)
+                         FROM jsonb_array_elements(response_snapshot->'stops') WITH ORDINALITY AS legacy(stop,ord)))
+                """);
+        String json=runtime.queryForObject("SELECT response_snapshot::text FROM taxido.booking_creation_idempotency",String.class);
+        var replay=create(quote,requestKey,customer);
+        assertThat(replay.statusCode()).isEqualTo(201);
+        assertThat(replay.body()).isEqualTo(mapper.writeValueAsString(mapper.readValue(json,BookingView.class)));
+        assertCounts(1,2,1,1);
     }
     @Test void retryAfterQuoteExpiryAndContactChangeStillReturnsOriginalResponse() throws Exception {
         String key=key();var original=create(quote,key,customer);request("PATCH","/api/v1/customers/me",Map.of("firstName","Different"),customer.token(),null,null,new LinkedHashMap<>());
@@ -295,11 +430,11 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("50");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("51");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }
-        for(String sql:List.of("UPDATE taxido.booking SET contact_name='Changed'","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET operation=operation","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","UPDATE taxido.pricing_quote SET snapshot='{}'::jsonb","CREATE TABLE taxido.bad_booking(id integer)")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
+        for(String sql:List.of("UPDATE taxido.booking SET contact_name='Changed'","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET operation=operation","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","UPDATE taxido.pricing_quote SET snapshot='{}'::jsonb","CREATE TABLE taxido.bad_booking(id integer)","UPDATE taxido.booking SET quote_snapshot_schema_version=0","UPDATE taxido.pricing_quote SET snapshot_schema_version=0","UPDATE taxido.booking_creation_idempotency SET response_snapshot_schema_version=0")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
     }
     @Test void databaseProtectsQuoteUniquenessSnapshotsCustomerBindingAndStopOrder() throws Exception {
         String id=tree(create(quote,key(),customer)).get("bookingId").asString();UUID bookingId=UUID.fromString(id);

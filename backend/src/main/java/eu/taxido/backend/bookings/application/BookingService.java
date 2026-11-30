@@ -75,7 +75,7 @@ public class BookingService {
             var point=quote.points().get(i);String kind=i==0?"PICKUP":i==quote.points().size()-1?"DROPOFF":"VIA";
             stops.add(new BookingStop(UUID.randomUUID(),i,kind,point.latitude(),point.longitude()));
         }
-        var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson());
+        var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson(),quote.quoteSchemaVersion());
         var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,paymentMethod,now,
                 contact.firstName()+" "+contact.lastName(),contact.phoneNumber(),price,stops,search.deadline(now));
         repository.insert(booking,intentId);
@@ -212,7 +212,7 @@ public class BookingService {
         return driverContext(booking,booking.status().name(),arrived,started);
     }
     private DriverBookingContext driverContext(Booking booking,String status,java.time.Instant arrived,java.time.Instant started) {
-        var metrics=repository.quoteMetrics(booking.price().quoteJson());
+        var metrics=repository.quoteMetrics(booking.price().quoteJson(),booking.price().quoteSchemaVersion());
         var trip=new DriverTrip(metrics.distanceMeters(),metrics.durationSeconds());
         return new DriverBookingContext(booking.id(),status,arrived,started,stopViews(booking),trip);
     }

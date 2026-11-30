@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
@@ -66,6 +67,42 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V36–V40 | CARD-only GoPay foundations, durable provider operácie/observations, integrita autorizácie a guards |
 | V41 | Customer ride detail: adresné snapshoty, rating a súvisiace read väzby |
 | V42 | Obmedzená oprava pending identity e-mailu; reset last_requested_at pre 60 s resend cooldown |
+| V51 | Explicitná verzia JSONB cenových snapshotov a booking creation receipt |
+
+<a id="persistent-json"></a>
+### Perzistentné JSONB kontrakty
+
+| Tabuľka a stĺpec | Pôvodný formát a účel | Writer a reader po DATA-FIX-02 |
+|---|---|---|
+| `pricing_quote.snapshot` | Historická cena a jej vstupy. Pôvodne priama Jackson serializácia doménového a API `PriceQuote`. | `PricingRepository.insertQuote` / `ownStoredQuote` cez `PriceQuoteSnapshotV1`. Cenový a tarifný kontrakt je typovaný. |
+| `booking.quote_snapshot` | Kópia quote JSON pri vytvorení. Stĺpce bookingu a existujúce CHECK chránia dohodnuté sumy. | `BookingRepository.insert` zachová JSON aj verziu z Pricing. `quoteMetrics` číta iba pôvodnú vzdialenosť a trvanie. |
+| `booking_creation_idempotency.response_snapshot` | Nemenný výsledok pôvodného vytvorenia. Pôvodne priama serializácia `BookingView`. Obsahuje historický kontakt a zastávky potrebné na presný replay. | `BookingRepository.complete` / `completed` cez `BookingCreationReceiptV1`. |
+| `dispatch_offer.route_preview` | Technický náhľad ponuky. JSON pole obmedzených bodov oblasti (`DispatchOffer.AreaPoint[]`). | `DispatchRepository` zapisuje a číta náhľad cez existujúce mapovanie. Vlastný životný cyklus ponuky, bez V51. |
+| `identity_oauth_transaction.authorization_request` | Krátkodobý objekt technickej autorizácie. Lokálny záznam `Stored` uchováva polia Spring OAuth požiadavky na obnovu pri callbacku. | `GoogleOAuthTransactionRepository.save` / `request`. `completed` objekt vynuluje. Bez V51. |
+
+JSON zostavený SQL projekciou zastávok je prechodný výsledok dotazu. Payment intent, payment record,
+udalosti intentu a platieb, GoPay pozorovania a historický earnings ledger uchovávajú finančné fakty
+relačne. V51 k nim nepridáva ďalšiu finančnú autoritu. Existujúce cenové JSON obsahuje súradnice
+a môže obsahovať overenú geometriu a identifikátor routing providera. Potvrdenie zachováva iba doterajšie
+polia replay. Rozsah uchovávaných osobných údajov sa nemení a retencia ostáva samostatná úloha.
+
+[V51](../../backend/src/main/resources/db/migration/V51__version_persistent_snapshots.sql) pridá tri
+`smallint NOT NULL DEFAULT 0 CHECK (… IN (0,1))` stĺpce. Pôvodný JSON, FK, CHECK, UNIQUE, triggery
+a granty V1–V50 zostávajú. `0` je pôvodný záznam alebo zápis starého runtime. `1` označuje zápis
+verzionovaným kodekom. Nový booking kopíruje verziu zdrojového quote aj pri `0`. Pri runtime rollbacku
+V50 môže ďalej čítať pôvodné JSON kľúče a zapisovať so schema defaultom. Na migráciu a validáciu
+schémy s V51 treba nový Flyway balík. Staging automatický rollback naďalej vyžaduje rovnaký súbor migrácií.
+
+Izolovaný [DATA-FIX-02-REVIEW](../STATUS.md#data-fix-02-review) overil V50 runtime na schéme V51.
+[DATA-FIX-02-FINAL](../STATUS.md#data-fix-02-final) kompatibilitu platných snapshotov potvrdil
+aj s prísnym čítaním celočíselných polí v oboch perzistentných kodekoch.
+Prvý staging prechod na V51 vyžaduje schválený prevádzkový postup obnovy. Runtime kompatibilita
+nenahrádza guard automatického rollbacku. V51 počas transakcie drží `AccessExclusiveLock` na všetkých
+troch tabuľkách. Prevádzkové okno musí uvoľniť aplikačné spojenia a rozpracované jazdy a platby.
+
+Pri budúcej verzii `2` rozšíri ďalšia migrácia príslušný CHECK. Všetky aktívne čítačky musia najprv
+podporovať `0`, `1` aj `2`. Zápis `2` je možný po prechode všetkých čítačiek a po prehodnotení
+rollbacku. Pri zmene JSON tvaru treba overiť aj kľúče používané v databázových CHECK a triggeroch.
 
 ## 3. Inventár dátových domén
 

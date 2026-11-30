@@ -1194,10 +1194,10 @@ servera aj jeho Linux režim, otestuje CI a staging preflight a z adresára `bac
 Wrapper určuje Maven 3.9.12. Nepoužívajú sa test filtre, skip flags, vylúčenie concurrency/security
 sád, automatické opakovanie ani `continue-on-error`. Nenulový návrat Maven verify nechá job červený;
 neskoršie uloženie reportov ho nezmení na zelený. Python 3 na Ubuntu runneri kontroluje pomocné
-skripty samostatne od Java integračných testov. Po úspechu job overí balené migrácie V1–V50,
+skripty samostatne od Java integračných testov. Po úspechu job overí balené migrácie V1–V51,
 publikuje JAR, `SHA256SUMS` a provenance s testovaným checkoutom na 14 dní.
 
-Testcontainers si vytvorí PostgreSQL/PostGIS, pripraví DB roly a migrácie V1–V50 a spustí
+Testcontainers si vytvorí PostgreSQL/PostGIS, pripraví DB roly a migrácie V1–V51 a spustí
 existujúce HTTP, concurrency, security a demo scenáre. `taxido_migration` ostáva oddelený od
 runtime `taxido_app`; ADMIN provisioning testy používajú vlastný izolovaný principal. Testy sa pri
 nedostupnom Docker engine nepreskakujú. CI nespúšťa Compose ani nečíta lokálny `.env`, nevyžaduje

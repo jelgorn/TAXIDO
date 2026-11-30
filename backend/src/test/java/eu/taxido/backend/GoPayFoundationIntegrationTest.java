@@ -49,7 +49,7 @@ class GoPayFoundationIntegrationTest {
         var tx=new TransactionTemplate(new DataSourceTransactionManager(owner.getDataSource()));
         tx.executeWithoutResult(s->{insertCash(owner,HISTORY,quote);owner.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at) VALUES (?,?,'CREATE',NULL,'SEARCHING',?,?)",UUID.randomUUID(),HISTORY,CUSTOMER,time(CREATED));});
         historical=owner.queryForObject("SELECT to_jsonb(b)::text FROM taxido.booking b WHERE id=?",String.class,HISTORY);
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(15);
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
     }
     static Timestamp time(Instant instant) {return Timestamp.from(instant);}
     static UUID quote() {
@@ -73,7 +73,11 @@ class GoPayFoundationIntegrationTest {
         UUID op=UUID.randomUUID();runtime.update("INSERT INTO taxido.gopay_operation(id,intent_id,kind,amount_cents,key_hash) VALUES (?,?,?,? ,?)",op,intent,kind,kind.equals("STATUS")?0:738,new byte[32]);return op;
     }
     @Test void upgradePreservesCashVerbatimAndMakesItReadOnly() {
-        assertThat(owner.queryForObject("SELECT to_jsonb(b)::text FROM taxido.booking b WHERE id=?",String.class,HISTORY)).isEqualTo(historical);
+        assertThat(owner.queryForObject("SELECT (to_jsonb(b)-'quote_snapshot_schema_version')::text FROM taxido.booking b WHERE id=?",String.class,HISTORY)).isEqualTo(historical);
+        assertThat(runtime.queryForObject("""
+                SELECT b.quote_snapshot_schema_version=0 AND q.snapshot_schema_version=0
+                FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id WHERE b.id=?
+                """,Boolean.class,HISTORY)).isTrue();
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.legacy_cash_booking WHERE booking_id=?",Integer.class,HISTORY)).isEqualTo(1);
         assertThatThrownBy(()->runtime.update("UPDATE taxido.booking SET status='CANCELLED' WHERE id=?",HISTORY)).isInstanceOf(DataAccessException.class);
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();

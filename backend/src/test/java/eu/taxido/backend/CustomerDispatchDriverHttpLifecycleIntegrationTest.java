@@ -79,7 +79,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             assertThat(customer.call("GET","/bookings?scope=HISTORY&limit=20",null,200).get("items").toString()).contains(id,"COMPLETED");
             completedInvariants(env,id,owner,driver);
             assertThat(env.routing.calls.get()).isGreaterThan(0);
-            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(50);
+            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(51);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'",Integer.class)).isPositive();
         }
     }
