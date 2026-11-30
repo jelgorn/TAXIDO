@@ -18,5 +18,9 @@ public record DriverView(UUID driverId, UUID accountId, String approvalStatus, b
         return new DriverView(driverId,accountId,approvalStatus,online,approvedAt,createdAt,updatedAt,name,
                 hasImage?"/api/v1/drivers/me/profile-image":null,rating.average(),rating.count());
     }
+    DriverView withUpdatedAt(Instant value) {
+        return new DriverView(driverId,accountId,approvalStatus,online,approvedAt,createdAt,value,
+                displayName,profileImageReference,ratingAverage,ratingCount);
+    }
     @Override public String toString(){return "DriverView[redacted]";}
 }

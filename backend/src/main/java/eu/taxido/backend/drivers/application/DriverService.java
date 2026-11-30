@@ -147,7 +147,8 @@ public class DriverService {
                 .orElseThrow(() -> missing("ACTIVE_VEHICLE_NOT_FOUND", "No active vehicle assignment exists."));
         vehicles.lockForAdministrativeAssignment(assignment.vehicleId());
         assignment.end(actor, clock.instant()); assignments.flush();
-        record(driver,"END_ASSIGNMENT",driver.approval().name(),driver.online(),actor,null,assignment.vehicleId(),assignment.id());
+        audit.append(driver.id(),"END_ASSIGNMENT",driver.approval().name(),driver.approval().name(),driver.online(),driver.online(),
+                actor,assignment.endedAt(),null,assignment.vehicleId(),assignment.id());
     }
 
     public DriverView me(UUID accountId) { return view(own(accountId)); }

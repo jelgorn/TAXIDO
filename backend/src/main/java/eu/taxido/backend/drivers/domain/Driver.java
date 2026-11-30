@@ -31,18 +31,22 @@ public class Driver {
     public void approve(UUID actor, Instant now) {
         if (actor.equals(accountId)) throw new IllegalArgumentException("Self approval is forbidden.");
         if (approval!=Approval.APPROVED) {
-            approval=Approval.APPROVED; approvedBy=actor; approvedAt=now.truncatedTo(ChronoUnit.MICROS); updatedAt=approvedAt;
+            approval=Approval.APPROVED; approvedBy=actor; approvedAt=now.truncatedTo(ChronoUnit.MICROS); touch(approvedAt);
         }
     }
     public void suspend(Instant now) {
-        approval=Approval.SUSPENDED; online=false; updatedAt=now.truncatedTo(ChronoUnit.MICROS);
+        approval=Approval.SUSPENDED; online=false; touch(now);
     }
     public void reject(Instant now) {
-        approval=Approval.REJECTED; online=false; updatedAt=now.truncatedTo(ChronoUnit.MICROS);
+        approval=Approval.REJECTED; online=false; touch(now);
     }
     public void setOnline(boolean value, Instant now) {
         if (value && approval!=Approval.APPROVED) throw new IllegalStateException("Driver must be approved before going online.");
-        if (online!=value) { online=value; updatedAt=now.truncatedTo(ChronoUnit.MICROS); }
+        if (online!=value) { online=value; touch(now); }
+    }
+    private void touch(Instant now) {
+        Instant timestamp=now.truncatedTo(ChronoUnit.MICROS);
+        if(timestamp.isAfter(updatedAt))updatedAt=timestamp;
     }
     public UUID id() { return id; }
     public UUID accountId() { return accountId; }

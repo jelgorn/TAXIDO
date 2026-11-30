@@ -4,6 +4,8 @@ import java.util.UUID;
 import java.util.Optional;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.Clock;
+import java.time.Instant;
 import javax.imageio.ImageIO;
 import eu.taxido.backend.drivers.repository.DriverCustomerProfileRepository;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
@@ -17,12 +19,12 @@ public class DriverCustomerProfile {
     private final DriverCustomerProfileRepository repository;
     private final DriverService drivers;
     private final IdentityAccountAccess accounts;
-    public DriverCustomerProfile(DriverCustomerProfileRepository repository,DriverService drivers,IdentityAccountAccess accounts){this.repository=repository;this.drivers=drivers;this.accounts=accounts;}
+    private final Clock clock;
+    public DriverCustomerProfile(DriverCustomerProfileRepository repository,DriverService drivers,IdentityAccountAccess accounts,Clock clock){this.repository=repository;this.drivers=drivers;this.accounts=accounts;this.clock=clock;}
     @Transactional
     public DriverView onboard(UUID account,String displayName){
         var driver=drivers.onboard(account);
-        if(displayName!=null)name(driver.driverId(),displayName);
-        return driver;
+        return displayName==null ? driver : driver.withUpdatedAt(updateName(driver.driverId(),displayName));
     }
     public Profile administration(UUID driver){accounts.requireAdministrator();drivers.administration(driver);return repository.profile(driver);}
     public DriverView own(UUID account,RatingReader ratings) {
@@ -41,13 +43,16 @@ public class DriverCustomerProfile {
     @Transactional
     public void name(UUID driver,String name){
         accounts.requireAdministrator();drivers.administration(driver);
+        updateName(driver,name);
+    }
+    private Instant updateName(UUID driver,String name){
         if(name==null || name.isBlank() || name.strip().length()>100 || name.codePoints().anyMatch(Character::isISOControl))throw invalid();
-        repository.name(driver,name.strip());
+        return repository.name(driver,name.strip(),clock.instant());
     }
     @Transactional
     public void upload(UUID driver,byte[] bytes){
         UUID actor=accounts.requireAdministrator();drivers.administration(driver);
-        repository.image(driver,UUID.randomUUID(),sanitizeImage(bytes),actor);
+        repository.image(driver,UUID.randomUUID(),sanitizeImage(bytes),actor,clock.instant());
     }
     public record Profile(String displayName,UUID imageId){@Override public String toString(){return "Profile[redacted]";}}
     public Optional<byte[]> image(UUID id){return repository.image(id);}

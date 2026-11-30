@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; ABORTED snapshot a payment časové validácie. [Overenie](../STATUS.md#data-fix-01). |
 | status | CURRENT |
 | owner | Web maintainer; Backend maintainer pre integračné hranice |
 | scope | Súčasný Next.js runtime, klientský stav, auth, customer booking a provider hranice |
@@ -442,7 +443,10 @@ hodnotami sa nepoužíva v tomto backend detaile. Rating count sa označuje ako 
 
 Zachované owners: `BookingDetail`, `CustomerBookingList`, `PaymentSummary`, assignment/tracking a
 Spring cookie/CSRF/bearer transport. Aktívny profil sa zobrazí až po zhodnom assignment ID; stale profil
-sa skrýva. COMPLETED používa historický snapshot. SEARCHING nemá vodiča/auto. CANCELLED/EXPIRED majú
+sa skrýva. COMPLETED aj ABORTED používajú historický snapshot. Parser prijíma ABORTED s párom vodič/vozidlo
+aj bez snapshotu pri legacy údajoch; zachováva kontrolu kategórie, owner image cesty a zákaz ratingu pre ABORTED.
+Detail zobrazí historický profil ABORTED bez požiadavky na dnešný aktívny assignment alebo tracking.
+SEARCHING nemá vodiča/auto. CANCELLED/EXPIRED majú
 plánované body; legacy bez snapshotu nevytvorí profil, rating ani adresu. Cenový/payment stav sa neodvodzuje
 zo stavu jazdy. Kompaktný `PaymentSummary` stále samostatne číta autorizovaný payment endpoint a rozlišuje
 stav, metódu, DEMO/SANDBOX a neistotu. Fotografia ostáva same-origin `unoptimized`, bez Next image cache.

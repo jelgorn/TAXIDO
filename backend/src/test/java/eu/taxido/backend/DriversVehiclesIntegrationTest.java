@@ -307,6 +307,11 @@ class DriversVehiclesIntegrationTest {
         var d=readyDriver(driver.accountId()); var v=readyVehicle("BA123AB");
         var first=drivers.assignVehicle(d.driverId(), v.vehicleId());
         drivers.endAssignment(d.driverId());
+        assertThat(runtime.queryForObject("""
+                SELECT a.ended_at=h.occurred_at AND a.ended_by=h.actor_account_id
+                FROM taxido.driver_vehicle_assignment a JOIN taxido.driver_administration_audit h
+                  ON h.assignment_id=a.id AND h.operation='END_ASSIGNMENT' WHERE a.id=?
+                """,Boolean.class,first.assignmentId())).isTrue();
         var second=drivers.assignVehicle(d.driverId(), v.vehicleId());
         assertThat(second.assignmentId()).isNotEqualTo(first.assignmentId());
         var history=drivers.ownVehicles(driver.accountId());

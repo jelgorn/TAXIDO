@@ -41,3 +41,25 @@ for(const width of [390,1280])test(`customer persisted route, historical driver 
  await page.getByRole("link",{name:`Detail objednávky ${id}`,exact:true}).click();
  await expect(page.getByText("Vaše hodnotenie: 4 / 5",{exact:true})).toBeVisible();
 });
+
+test("ABORTED detail displays its historical participants without active tracking or rating",async({page})=>{
+ const b=bookingFixture(),id=b.bookingId;
+ const detail={...b,status:"ABORTED",abortedAt:new Date().toISOString(),
+  driver:{driverId:quoteOwner,displayName:"Historický vodič",profileImageReference:null,ratingAverage:null,ratingCount:0},
+  vehicle:{vehicleId:quoteOwner,brand:"Škoda",model:"Octavia",color:"Biela",registrationNumber:"BA123AB",category:"ECONOMY"}};
+ await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
+ await page.route("**/api/v1/**",async r=>{
+  const path=new URL(r.request().url()).pathname;
+  if(path.includes("/auth/"))return r.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
+  if(path.endsWith("/assignment") || path.endsWith("/driver-location") || path.endsWith("/rating"))throw new Error(`Unexpected terminal ride request: ${path}`);
+  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:null,bookingId:id,method:"CASH",mode:"NONE",status:"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:null,settledAt:null,environment:null}});
+  return r.fulfill({json:detail});
+ });
+ await page.goto(`/moje-jazdy/${id}`);
+ await expect(page.getByRole("heading",{name:"Historický vodič"})).toBeVisible();
+ await expect(page.getByText("BA123AB",{exact:true})).toBeVisible();
+ await expect(page.getByRole("radio")).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"Sledovať vodiča",exact:true})).toHaveCount(0);
+ await page.reload();
+ await expect(page.getByRole("heading",{name:"Historický vodič"})).toBeVisible();
+});

@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; iba nižšie uvedené opravené kontrakty. [Overenie](STATUS.md#data-fix-01). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](STATUS.md#finops-02). |
 | checked_ref_finops_01c | 2026-11-28. Pracovný strom a lokálne overenie V49. [STATUS](STATUS.md#finops-01c). |
 | checked_ref_finops_01b | Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](STATUS.md#finops-01b). |
@@ -41,6 +42,15 @@ zostáva P6 dokumentačný WIP. [STATUS — CLEANUP-15](STATUS.md#cleanup-15) od
 overenia Customer/Driver/Full-App/P5. Nižšie datované evidence značky zostávajú historické, nie nový CI alebo live PASS.
 CARD-only platí aj pre Customer Android: durable V2 PaymentIntent a GET-first recovery sú implementované;
 V1 CASH ostáva iba kompatibilitou starého pending záznamu/receiptov. Driver natívna prezentácia a owners sú commitnuté v P4.
+
+## DATA-FIX-01
+
+| Kontrakt | Implementácia | Aktivácia | Overenie |
+| --- | --- | --- | --- |
+| API-01 | Web parser prijíma historický pár vodič/vozidlo aj pri ABORTED; zachované validácie a zákaz ratingu. | Existujúce owned reads; bez nového endpointu. | [STATUS](STATUS.md#data-fix-01) |
+| RIDE-01 | END_ASSIGNMENT audit používa uložený endedAt bez prepisu histórie. | Existujúce ADMIN operácie. | [Review](STATUS.md#data-fix-01-review) |
+| RIDE-02 | Zmeny mena a fotografie používajú spoločný aplikačný Clock a monotónny updated_at. Onboarding s menom vracia uložený updatedAt. | Existujúce ADMIN operácie. | [Finálne review DFR-01 a DFR-02](STATUS.md#data-fix-01-final-review) |
+| PAY-03 | PaymentView vracia pôvodný čas overenej autorizácie intentu; interný binding čas a constraints zostávajú zachované. | Bez aktivácie providera; [sémantika](architecture/web-payment-intent-lifecycle.md#authorization-timestamps-data-fix-01). | [STATUS](STATUS.md#data-fix-01) |
 
 ## FINOPS-01B
 

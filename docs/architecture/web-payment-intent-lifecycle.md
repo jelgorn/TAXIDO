@@ -3,6 +3,7 @@
 | Field | Value |
 | --- | --- |
 | type | REFERENCE |
+| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; authorization read semantics. [Verification](../STATUS.md#data-fix-01). |
 | status | CURRENT |
 | owner | Backend/payments maintainer; Web and Customer Android maintainers |
 | scope | New card-only bookings, durable GoPay operations, historical payment reads |
@@ -20,6 +21,23 @@ GoPay is mocked there, payment stays AUTHORIZED and CAPTURE is queued only. Live
 production capture, visual/release approval remain separate gates. Historical V40 A/B artifacts do not prove V41 runtime.
 
 ## Activation and product authority
+
+### Authorization timestamps (DATA-FIX-01)
+
+`PaymentView.authorizedAt` denotes the original server-verified authorization time, matching
+the bound `PaymentIntent.authorizedAt`. For GoPay this is the first verified AUTHORIZED status
+observation, not a provider-reported card-network timestamp. It can precede payment-record
+`createdAt`, which denotes booking binding. The booking detail and standalone payment endpoint
+use the same repository projection, including historical bound DEMO intents. Legacy records
+without an intent retain their own authorization time; an unauthorized record still returns null.
+Settlement must remain at or after both creation and authorization.
+
+Storage is unchanged: `payment_record.authorized_at` and its AUTHORIZE event still record local
+recognition at binding, preserving V28/V37 checks and immutable receipts. The original time is
+read from `payment_intent.authorized_at`; no migration, historical UPDATE or financial operation
+is needed. The historical WEB-PAY-02 description below refers to that stored recognition time.
+
+### Existing activation boundary
 
 TAXIDO-GOPAY-02 explicitly removes CASH for every new Booking. The application rejects it
 with `409 CASH_NOT_SUPPORTED`; V36 rejects new CASH inserts even for the migration role and
@@ -292,7 +310,7 @@ Events have contiguous unique revisions, immutable owner/reference, constrained 
 
 V30 adds a default-disabled retention policy, immutable batch audit and one bounded SECURITY DEFINER cleanup entry point. The runtime role can read policy, cannot enable it, cannot delete intents/events, cannot rewrite receipts, and cannot write the legacy registry or batch audit. Only narrow lifecycle columns are writable. The definer has a fixed search path and no PUBLIC execute privilege.
 
-The Booking-bound record's `authorizedAt` denotes recognition/import of the already successful authorization at binding time (`INTENT_BINDING` source, original adapter reference). The actual earlier authorization timestamp remains in the immutable intent receipt. This preserves V28's existing `authorized_at >= payment_record.created_at` invariant without changing V28 or calling the adapter again.
+The Booking-bound record's stored `authorized_at` denotes recognition/import of the already successful authorization at binding time (`INTENT_BINDING` source, original adapter reference). The actual earlier authorization timestamp remains in the immutable intent receipt. This preserves V28's existing `authorized_at >= payment_record.created_at` invariant without changing V28 or calling the adapter again. DATA-FIX-01 changes the public `PaymentView.authorizedAt` projection as described above, while retaining this storage contract.
 
 ## State machine
 

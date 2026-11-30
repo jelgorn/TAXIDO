@@ -29,6 +29,18 @@ test("driver data requires a paired actual vehicle, real rating aggregates and a
  for(const bad of [{...d,vehicle:null},{...d,driver:{...d.driver,profileImageReference:"https://example.com/photo"}},{...d,driver:{...d.driver,ratingAverage:4.92}},{...d,rating:6}])assert.throws(()=>rideDetailsFrom(bad,id,"ECONOMY","COMPLETED"));
  assert.throws(()=>rideDetailsFrom(d,id,"ECONOMY","SEARCHING"));
 });
+test("ABORTED detail retains the historical driver and vehicle without permitting a rating",()=>{
+ const b=bookingFixture(),id=b.bookingId;
+ const snapshot={driver:{driverId:id,displayName:"Historické meno",profileImageReference:`/api/v1/bookings/${id}/driver-image`,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:id,brand:"Škoda",model:"Octavia",color:null,registrationNumber:"BA123AB",category:"ECONOMY"}};
+ for(const arrived of [false,true]) {
+  const detail={...b,...snapshot,status:"ABORTED",abortedAt:b.createdAt,...(arrived?{arrivedAt:b.createdAt}:{})};
+  assert.deepEqual(bookingFrom(detail).driver,snapshot.driver);
+  assert.deepEqual(bookingFrom(detail).vehicle,snapshot.vehicle);
+  for(const patch of [{vehicle:undefined},{driver:undefined},{rating:5},{vehicle:{...snapshot.vehicle,category:"BUSINESS"}},{driver:{...snapshot.driver,profileImageReference:"https://example.test/image"}}])assert.throws(()=>bookingFrom({...detail,...patch}));
+ }
+ for(const status of ["SEARCHING","CANCELLED","EXPIRED"])assert.throws(()=>bookingFrom({...b,...snapshot,status}));
+ assert.equal(bookingFrom({...b,status:"ABORTED",abortedAt:b.createdAt}).driver,undefined);
+});
 test("quote sends descriptive labels separately from authoritative route and price",async t=>{
  const labels=[{name:"Nástup",formattedAddress:"Adresa nástupu",placeId:"fixture",source:"PLACES"},{name:null,formattedAddress:null,placeId:null,source:"MAP"}];
  const original=spring.ownedMutation;t.after(()=>{spring.ownedMutation=original;});
