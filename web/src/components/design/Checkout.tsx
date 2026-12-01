@@ -15,18 +15,20 @@ export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCa
   onBook: (method: PaymentMethod) => void; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
-  const binding=intent.accountId+":"+intent.generation;
+  const {accountId,generation}=intent;
+  const binding=accountId+":"+generation;
   const [capability,setCapability]=useState<{binding:string;status:"ready"|"unavailable"|"error"}|null>(null);
   const [attempt,setAttempt]=useState(0);
   const paymentStatus=capability?.binding===binding?capability.status:"checking";
   useEffect(()=>{
-    const abort=new AbortController(),generation=session.snapshot().generation;
-    void session.get("/api/v1/payments/methods",abort.signal).then(value=>{
+    if(!accountId)return;
+    const abort=new AbortController();
+    void session.get("/api/v1/payments/methods",abort.signal,false,accountId).then(value=>{
       if(!abort.signal.aborted && session.snapshot().generation===generation && value && typeof value==="object" && "card" in value && value.card===true && "provider" in value && value.provider==="GOPAY")setCapability({binding,status:"ready"});
       else if(!abort.signal.aborted && session.snapshot().generation===generation)setCapability({binding,status:"unavailable"});
     }).catch(()=>{if(!abort.signal.aborted && session.snapshot().generation===generation)setCapability({binding,status:"error"});});
     return()=>abort.abort();
-  },[binding,attempt]);
+  },[accountId,binding,generation,attempt]);
   const vehicle = publicVehicles.find(v => v.category === intent.request.vehicleCategory)!;
   return <>
     <BookingSteps step={3} onStep={onStep} />

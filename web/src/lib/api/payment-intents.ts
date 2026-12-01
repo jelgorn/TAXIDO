@@ -28,8 +28,8 @@ export const intentApi = {
   },
   read:async(owner:WebSession,id:string,quote:string,account:string,current:()=>boolean,signal:AbortSignal)=>{
     if(!uuid(id)||!uuid(quote))throw new ApiError(400,"INVALID_REQUEST");
-    const identity=await spring.me();if(!current()||identity.accountId!==account||!identity.roles.includes("CUSTOMER"))throw new ApiError(0,"SESSION_CHANGED");
-    const p=intentFrom(await owner.get(`/api/v1/payment-intents/${id}`,signal),id,quote,true);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
+    if (!current()) throw new ApiError(0,"STALE_SESSION");
+    const p=intentFrom(await owner.get(`/api/v1/payment-intents/${id}`,signal,false,account),id,quote,true);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
   },
   reconcile:async(id:string,quote:string,key:string,account:string,current:()=>boolean,signal:AbortSignal)=>{
     if(!uuid(id)||!uuid(quote)||!uuid(key))throw new ApiError(400,"INVALID_REQUEST");

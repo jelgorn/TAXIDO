@@ -6,7 +6,7 @@ import { bookingFixture, bookingCustomer } from "../fixtures/booking.ts";
 import { RECOVERY_KEY, RETENTION_MS } from "../../src/features/booking/recovery.ts";
 import AxeBuilder from "@axe-core/playwright";
 async function fixture(page: Page) {
-  const state = { paymentStatus:"AUTHORIZED", paymentMode:"GOPAY", methodFailure:false, gwUrl:null as string|null, intentId:"", intentStatus:"BOOKING_CREATED", recoverOnReplay:false,cardEnabled:true, method:"CARD" as "CASH"|"CARD", posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
+  const state = { paymentStatus:"AUTHORIZED", paymentMode:"GOPAY", methodFailure:false, gwUrl:null as string|null, intentId:"", ownerExpired:false, refreshOffline:false, refreshGate:null as Promise<void>|null, refreshes:0, intentReads:0, intentStatus:"BOOKING_CREATED", recoverOnReplay:false,cardEnabled:true, method:"CARD" as "CASH"|"CARD", posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:false}}));
   await page.route("**/api/v1/**",async route=>{
@@ -19,13 +19,20 @@ async function fixture(page: Page) {
         if(!path.endsWith("/reconcile")) {const body=req.postDataJSON();expect(Object.keys(body).sort()).toEqual(["intentId","quoteId"]);expect(body.quoteId).toBe(quoteFixture().quoteId);state.intentId=body.intentId;}
         else state.intentStatus="BOOKING_CREATED";
         state.created=state.intentStatus==="BOOKING_CREATED";if(state.lose)return route.abort("failed");
-      } else if(state.hideReads)return route.fulfill({status:503,json:{code:"FIXTURE_UNAVAILABLE"}});
+      } else {state.intentReads++;if(state.hideReads)return route.fulfill({status:503,json:{code:"FIXTURE_UNAVAILABLE"}});}
       const b=bookingFixture(),q=quoteFixture();
-      return route.fulfill({json:{intentId:state.intentId,quoteId:q.quoteId,method:"CARD",mode:"GOPAY",environment:"SANDBOX",gwUrl:state.gwUrl,amount:b.price.grossTotal,currency:"EUR",status:state.intentStatus,createdAt:b.createdAt,expiresAt:q.expiresAt,authorizedAt:state.created?b.createdAt:null,bookingId:state.created?b.bookingId:null,revision:state.created?3:2}});
+      return route.fulfill({json:{intentId:state.intentId,quoteId:q.quoteId,method:"CARD",mode:"GOPAY",environment:"SANDBOX",gwUrl:state.gwUrl,amount:b.price.grossTotal,currency:"EUR",status:state.intentStatus,createdAt:b.createdAt,expiresAt:q.expiresAt,authorizedAt:state.created || state.intentStatus==="AUTHORIZED"?b.createdAt:null,bookingId:state.created?b.bookingId:null,revision:state.created?3:2}});
     }
     if(path.endsWith("/payment")){const b=bookingFixture();return route.fulfill({json:{paymentId:quoteOwner,bookingId:b.bookingId,method:state.method,mode:state.paymentMode,environment:state.paymentMode==="DEMO"?null:"SANDBOX",status:state.paymentStatus,amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:["CAPTURED","REFUNDED","DEMO_SUCCEEDED"].includes(state.paymentStatus)?b.createdAt:null}});}
     if(path.endsWith("/csrf")) return route.fulfill({headers:state.csrfFailure?{}:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:state.csrfFailure?"Missing":"X"}});
-    if(path.endsWith("/me") && path.includes("/auth/")) return route.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
+    if(path.endsWith("/refresh")){
+      state.refreshes++;const offline=state.refreshOffline;await state.refreshGate;
+      if(offline)return route.abort("timedout");
+      state.ownerExpired=false;return route.fulfill({status:204});
+    }
+    if(path.endsWith("/me") && path.includes("/auth/")) return state.ownerExpired
+      ? route.fulfill({status:401,json:{code:"UNAUTHENTICATED"}})
+      : route.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
     if(path==="/api/v1/customers/me") return route.fulfill({status:state.missingProfile?404:200,json:state.missingProfile?{code:"CUSTOMER_NOT_FOUND"}:{customerId:bookingCustomer,accountId:quoteOwner,firstName:"Fixture",lastName:"Customer",phoneNumber:"+421900123456",preferredLanguage:"sk",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}});
     if(path==="/api/v1/public/ride-options") return route.fulfill({json:rideOptionsFixture()});
     if(path==="/api/v1/quotes") return route.fulfill({status:201,json:quoteFixture()});
@@ -140,4 +147,53 @@ test('PAYMENT UI capability outage retries only the capability read and retains 
  await expect(create(page)).toHaveCount(0);await expect(page.getByText("Platba kartou momentálne nie je dostupná.",{exact:false})).toBeVisible();
  await expect(page.getByText("Predchádzajúci odhad",{exact:false})).toBeVisible();s.methodFailure=false;
  await page.getByRole("button",{name:"Skúsiť znova",exact:true}).click();await expect(create(page)).toBeVisible();expect(s.posts).toBe(0);
+});
+
+test("payment intent polling recovers an expired owner preflight without another financial POST",async({page})=>{
+  const s=await fixture(page);s.intentStatus="PENDING_AUTHORIZATION";
+  await page.clock.install();await accept(page);
+  await create(page).click();
+  await expect(page.getByText("Čakáme na potvrdenie platby.",{exact:false})).toBeVisible();
+  await expect.poll(()=>s.intentReads).toBeGreaterThanOrEqual(1);
+  const reads=s.intentReads;
+  s.ownerExpired=true;s.intentStatus="AUTHORIZED";
+  await page.clock.runFor(3001);
+  await expect(page.getByText("Suma je rezervovaná na karte.",{exact:false})).toBeVisible();
+  expect(s.refreshes).toBe(1);expect(s.posts).toBe(1);expect(s.intentReads).toBeGreaterThan(reads);
+  s.intentStatus="BOOKING_CREATED";s.created=true;await page.clock.runFor(3001);
+  await expect(page.getByRole("heading",{name:"Objednávka potvrdená"})).toBeVisible();
+  expect(s.refreshes).toBe(1);expect(s.posts).toBe(1);
+});
+
+for(const online of ["during","after"] as const) test("online "+online+" refresh timeout resumes payment polling in the open checkout",async({page})=>{
+  const s=await fixture(page);s.intentStatus="PENDING_AUTHORIZATION";
+  await page.clock.install();await accept(page);
+  await create(page).click();
+  await expect(page.getByText("Čakáme na potvrdenie platby.",{exact:false})).toBeVisible();
+  await expect.poll(()=>s.intentReads).toBeGreaterThanOrEqual(1);
+  s.ownerExpired=true;s.refreshOffline=true;
+  let release!:()=>void;
+  if(online==="during")s.refreshGate=new Promise<void>(resolve=>{release=resolve;});
+  await page.clock.runFor(3001);await expect.poll(()=>s.refreshes).toBe(1);
+  if(online==="after")await expect(page.getByText("Server nie je dostupný. Skúste to znova.",{exact:true})).toBeVisible();
+  const reads=s.intentReads;
+  s.refreshOffline=false;s.intentStatus="BOOKING_CREATED";s.created=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+  if(online==="during"){s.refreshGate=null;release();}
+  await expect(page.getByRole("heading",{name:"Objednávka potvrdená"})).toBeVisible();
+  expect(s.refreshes).toBe(2);expect(s.intentReads).toBeGreaterThan(reads);expect(s.posts).toBe(1);
+});
+
+test("an accepted quote that expires while offline cannot create a payment after online recovery",async({page})=>{
+  const s=await fixture(page);await page.clock.install();await accept(page);
+  await expect(create(page)).toBeVisible();
+  s.ownerExpired=true;s.refreshOffline=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Server nie je dostupný. Skúste to znova.",{exact:true})).toBeVisible();
+  await page.clock.runFor(301000);
+  s.refreshOffline=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+  await expect(page.getByRole("button",{name:"Overiť cenu znova",exact:true})).toBeVisible();
+  await expect(create(page)).toHaveCount(0);expect(s.posts).toBe(0);
+  expect(await page.evaluate(key=>sessionStorage.getItem(key),RECOVERY_KEY)).toBeNull();
 });

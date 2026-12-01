@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 const googleScript=readFileSync(new URL("../fixtures/google-provider.js",import.meta.url),"utf8");
 const id=bookingFixture().bookingId;
 async function fixture(page:Page) {
-  const state={profile:false,assignmentPending:null as Promise<void>|null,account:quoteOwner,driver:quoteOwner,bookingPending:null as Promise<void>|null,gpsTtl:5000,gpsLongitude:0,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,lost:false,conflict:false};
+  const state={profile:false,assignmentPending:null as Promise<void>|null,account:quoteOwner,driver:quoteOwner,bookingPending:null as Promise<void>|null,gpsTtl:5000,gpsLongitude:0,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,canRefresh:false,refreshes:0,lost:false,conflict:false};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/api/v1/**",async r=>{
     const path=new URL(r.request().url()).pathname;
@@ -28,6 +28,10 @@ async function fixture(page:Page) {
     if(path.endsWith("/assignment") && state.assignmentFail)return r.fulfill({status:state.assignmentFail,headers:{"Retry-After":"60"},json:{code:"FULFILLMENT_NOT_FOUND"}});
     if(path.endsWith("/assignment"))return r.fulfill({json:{bookingId:id,status:state.status,driverId:state.driver,vehicle:{vehicleId:quoteOwner,registrationNumber:state.assignmentWrong?"invalid plate":"TEST04D",brand:"Fixture",model:"Reserved",category:"ECONOMY"}}});
     if(path.endsWith("/csrf"))return r.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
+    if(path.endsWith("/refresh") && state.canRefresh){
+      expect(r.request().headers()["x-xsrf-token"]).toBe("token");state.refreshes++;state.anonymous=false;
+      return r.fulfill({status:204});
+    }
     if(path.includes("/auth/"))return r.fulfill({status:state.anonymous?401:200,json:state.anonymous?{code:"UNAUTHENTICATED"}:{accountId:state.account,email:"fixture@example.test",roles:["CUSTOMER"]}});
     if(path.endsWith("/cancel")){state.posts++;expect(r.request().postDataJSON()).toEqual({});expect(r.request().headers()["idempotency-key"]).toBeUndefined();expect(r.request().headers()["x-xsrf-token"]).toBe("token");state.status=state.conflict?"ASSIGNED":"CANCELLED";if(state.lost)return r.abort();if(state.conflict)return r.fulfill({status:409,json:{code:"BOOKING_STATE_CONFLICT"}});}
     else state.reads++;
@@ -66,6 +70,7 @@ test("anonymous direct detail stays gated; old active and history remain demo-bl
 });
 test("hidden detail pauses polling and resumes one read when visible",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();
+  await expect(page.getByText("Platbu sa nepodarilo načítať.",{exact:true})).toBeVisible();
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});document.dispatchEvent(new Event("visibilitychange"));});const reads=s.reads;
   await page.clock.runFor(60000);expect(s.reads).toBe(reads);
   s.status="ASSIGNED";await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"});document.dispatchEvent(new Event("visibilitychange"));});await expect(page.getByRole("heading",{name:"Vodič bol priradený",exact:true})).toBeVisible();
@@ -224,4 +229,16 @@ test("new driver snapshot waits for matching assignment and disappears on failed
  await expect(page.getByText("Zobrazený stav nemusí byť aktuálny.")).toBeVisible();
  await expect(page.getByRole("heading",{name:"Priradený testovací profil",exact:true})).toHaveCount(0);
  await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+});
+
+test("detail timer survives owner-preflight 401 and loads the next snapshots without focus",async({page})=>{
+  const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);
+  await expect(rideStatus(page,"SEARCHING")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  s.status="ASSIGNED";s.anonymous=true;s.canRefresh=true;
+  await page.clock.runFor(10001);await expect(rideStatus(page,"ASSIGNED")).toBeVisible();
+  await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  s.status="ARRIVED";await page.clock.runFor(10001);await expect(rideStatus(page,"ARRIVED")).toBeVisible();
+  expect(s.refreshes).toBe(1);expect(s.posts).toBe(0);
 });

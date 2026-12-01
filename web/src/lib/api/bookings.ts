@@ -79,10 +79,6 @@ export async function rateBooking(id: string,stars: number,accountId: string,cur
   await spring.ownedMutation(`/api/v1/bookings/${id}/rating`,{stars},200,"POST",accountId,current,signal);
 }
 export const quotePrice = (q: PriceQuote): Booking["price"] => ({ tariffVersionId: q.tariff.id, vehicleCategory: q.tariff.vehicleCategory, currency: q.currency, ...q.breakdown });
-async function checkOwner(accountId: string, current: () => boolean) {
-  const identity = await spring.me();
-  if (!current() || identity.accountId !== accountId || !identity.roles.includes("CUSTOMER")) throw new ApiError(0,"SESSION_CHANGED");
-}
 export const bookingApi = {
   rate: rateBooking,
   cancel: async (id: string, accountId: string, current: () => boolean, signal: AbortSignal) => {
@@ -98,12 +94,14 @@ export const bookingApi = {
     const result = bookingFrom(await response.json()); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); return result;
   },
   detail: async (owner: WebSession, id: string, accountId: string, current: () => boolean, signal: AbortSignal) => {
-    if (!uuid(id)) throw invalid(); await checkOwner(accountId,current);
-    const result = bookingFrom(await owner.get(`/api/v1/bookings/${id}`,signal)); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); if (result.bookingId !== id) throw invalid(); return result;
+    if (!uuid(id)) throw invalid();
+    if (!current()) throw new ApiError(0,"STALE_SESSION");
+    const result = bookingFrom(await owner.get(`/api/v1/bookings/${id}`,signal,false,accountId)); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); if (result.bookingId !== id) throw invalid(); return result;
   },
   list: async (owner: WebSession, scope: "ACTIVE" | "HISTORY", cursor: string | null, accountId: string, current: () => boolean, signal: AbortSignal, limit = 50) => {
-    if (!["ACTIVE","HISTORY"].includes(scope) || !Number.isInteger(limit) || limit < 1 || limit > 50 || cursor !== null && !/^[A-Za-z0-9_-]{39}$/.test(cursor)) throw invalid(); await checkOwner(accountId,current);
-    const result = bookingPageFrom(await owner.get(`/api/v1/bookings?scope=${scope}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,signal)); if (!current()) throw new ApiError(0,"SESSION_CHANGED");
+    if (!["ACTIVE","HISTORY"].includes(scope) || !Number.isInteger(limit) || limit < 1 || limit > 50 || cursor !== null && !/^[A-Za-z0-9_-]{39}$/.test(cursor)) throw invalid();
+    if (!current()) throw new ApiError(0,"STALE_SESSION");
+    const result = bookingPageFrom(await owner.get(`/api/v1/bookings?scope=${scope}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,signal,false,accountId)); if (!current()) throw new ApiError(0,"SESSION_CHANGED");
     const statuses = scope === "ACTIVE" ? ["SEARCHING","ASSIGNED","ARRIVED","IN_PROGRESS"] : ["COMPLETED","CANCELLED","EXPIRED","ABORTED"];
     if (result.items.length > limit || result.items.some(i => !statuses.includes(i.status))) throw invalid(); return result;
   },

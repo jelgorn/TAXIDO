@@ -9,12 +9,35 @@ export class ApiError extends Error {
   status: number;
   code: string;
   retryAfterMs?: number;
+  refreshRevision?: string | null;
   constructor(status: number, code: string) {
     super(code);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
   }
+}
+export class ReadOwnerError extends ApiError {
+  constructor(error: unknown) {
+    super(error instanceof ApiError ? error.status : 502, error instanceof ApiError ? error.code : "INVALID_IDENTITY");
+    if (error instanceof ApiError) this.retryAfterMs = error.retryAfterMs;
+  }
+}
+type ReadOwner = { accountId: string; current: () => boolean; onRead: () => void };
+const refreshRevisionKey = "taxido.web-refresh-revision.v1";
+function sharedRefreshRevision(): string | null | undefined {
+  if (typeof window === "undefined" || !navigator.locks) return undefined;
+  try {
+    const value = window.localStorage.getItem(refreshRevisionKey);
+    return value === null || /^[\da-f-]{36}$/.test(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function recordSharedRefresh() {
+  if (typeof window === "undefined" || !navigator.locks) return;
+  // This is a coordination hint only. Spring still verifies the cookie and owner.
+  try { window.localStorage.setItem(refreshRevisionKey, crypto.randomUUID()); } catch {}
 }
 export function identityFrom(value: unknown): Identity {
   if (!value || typeof value !== "object")
@@ -135,6 +158,11 @@ export class SpringClient {
     this.queue = result.catch(() => undefined);
     return result;
   }
+  private async read<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (typeof navigator !== "undefined" && navigator.locks)
+      return await navigator.locks.request("taxido:web-session", { mode: "shared", signal }, action);
+    return this.serial(action);
+  }
   async mutate(
     path: string,
     body: unknown,
@@ -169,14 +197,14 @@ export class SpringClient {
       return response;
     });
   }
-  async me() {
+  async me(signal?: AbortSignal) {
     return identityFrom(
-      await (await this.response("/api/v1/web/auth/me")).json(),
+      await (await this.response("/api/v1/web/auth/me", { signal })).json(),
     );
   }
-  login(email: string, password: string) {
+  login(email: string, password: string, current: () => boolean = () => true) {
     return this.serial(async () => {
-      await this.mutate("/api/v1/web/auth/login", { email, password }, 204);
+      await this.mutate("/api/v1/web/auth/login", { email, password }, 204, "POST", { current });
       await this.csrf();
       return this.me();
     });
@@ -186,25 +214,35 @@ export class SpringClient {
       await this.mutate("/api/v1/web/auth/logout", undefined, 204);
     });
   }
-  refresh(current: () => boolean = () => true) {
+  refresh(current: () => boolean = () => true, recheck = false, failedRevision?: string | null) {
     if (this.refreshing) return this.refreshing;
     this.refreshing = this.serial(async () => {
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
-      await this.mutate("/api/v1/web/auth/refresh", undefined, 204);
+      const revision = sharedRefreshRevision();
+      if (recheck || typeof revision === "string" && failedRevision !== undefined && failedRevision !== revision) {
+        try {
+          return await this.me();
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        }
+      }
+      await this.mutate("/api/v1/web/auth/refresh", undefined, 204, "POST", { current });
       await this.csrf();
-      return this.me();
+      const identity = await this.me();
+      if (current()) recordSharedRefresh();
+      return identity;
     }).finally(() => {
       this.refreshing = null;
     });
     return this.refreshing;
   }
-  async restore(current: () => boolean = () => true) {
+  async restore(current: () => boolean = () => true, recover = () => this.refresh(current, true)) {
     try {
-      return await this.me();
+      return await this.read(() => this.me());
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       try {
-        return await this.refresh(current);
+        return await recover();
       } catch (refreshError) {
         if (refreshError instanceof ApiError && refreshError.status === 401)
           return null;
@@ -269,7 +307,34 @@ export class SpringClient {
       throw new ApiError(502, "INVALID_AUTHORIZATION_URL");
     return data.authorizationUrl;
   }
-  async get(path: string, signal?: AbortSignal, noContent = false) {
+  async get(path: string, signal?: AbortSignal, noContent = false, owner?: ReadOwner) {
+    if (!owner) return this.readResource(path, signal, noContent);
+    return this.read(async () => {
+      const current = () => {
+        signal?.throwIfAborted();
+        if (!owner.current()) throw new ApiError(0, "STALE_SESSION");
+      };
+      current();
+      owner.onRead();
+      const revision = sharedRefreshRevision();
+      let identity: Identity;
+      try {
+        identity = await this.me(signal);
+      } catch (error) {
+        throw new ReadOwnerError(error);
+      }
+      current();
+      if (identity.accountId !== owner.accountId || !identity.roles.includes("CUSTOMER"))
+        throw new ReadOwnerError(new ApiError(0, "SESSION_CHANGED"));
+      try {
+        return await this.readResource(path, signal, noContent);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) error.refreshRevision = revision;
+        throw error;
+      }
+    }, signal);
+  }
+  private async readResource(path: string, signal?: AbortSignal, noContent = false) {
     if(noContent && !/^\/api\/v1\/bookings\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/driver-location$/.test(path)) throw new ApiError(0,"INVALID_API_PATH");
     const response=await this.response(path, { signal },noContent?[200,204]:200);
     if(response.status===204)return null;

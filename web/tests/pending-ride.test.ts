@@ -20,10 +20,9 @@ test("only explicit verified CUSTOMER login preserves intent; expired anonymous 
   await ride.login("fixture", "password"); assert.equal(ride.snapshot().status, "ready");
   assert.equal(ride.snapshot().intent!.id, id); assert.equal(ride.snapshot().intent!.accountId, quoteOwner); assert.equal(ride.snapshot().quote, null);
 });
-for (const kind of ["logout", "changed", "refresh", "unmarked-login"] as const) test(`${kind} destroys route intent and acceptance`, async t => {
+for (const kind of ["logout", "changed", "unmarked-login"] as const) test(`${kind} destroys route intent and acceptance`, async t => {
   const { ride, owner } = await setup(t);
-  if (kind === "refresh") { await ride.login("x", "y"); await owner.refresh(); }
-  else if (kind === "unmarked-login") await owner.login("x", "y");
+  if (kind === "unmarked-login") await owner.login("x", "y");
   else owner.external(kind);
   assert.equal(ride.snapshot().intent, null);
 });
@@ -79,4 +78,18 @@ test("a backwards wall clock cannot extend the quote's bounded timer", async t =
   const { ride, rewind } = await setup(t, async () => quoteFrom(quoteFixture(), quoteOwner, quoteRequest));
   await ride.login("x", "y"); await ride.calculate(); rewind(); t.mock.timers.tick(300001);
   assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null);
+});
+
+test("anonymous focus and same-account rotation keep intent, without extending quote expiry", async t => {
+  const rotating = deferred<typeof identity>(); let requests = 0;
+  const owner = new WebSession({ ...transport, refresh: () => rotating.promise });
+  const { ride, advance } = await setup(t, async () => { requests++; return quoteFrom(quoteFixture(), quoteOwner, quoteRequest); }, owner);
+  const intentId = ride.snapshot().intent!.id;
+  await owner.restore(); assert.equal(ride.snapshot().intent!.id, intentId);
+  await ride.login("x", "y"); await ride.calculate(); ride.accept();
+  const binding = owner.snapshot().generation;
+  const refresh = owner.refresh(); advance(); rotating.resolve(identity); await refresh;
+  assert.equal(owner.snapshot().generation, binding);
+  ride.accept(); assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null);
+  assert.equal(ride.snapshot().intent!.id, intentId); assert.equal(requests, 1);
 });

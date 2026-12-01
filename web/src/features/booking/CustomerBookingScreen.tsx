@@ -1,4 +1,5 @@
 "use client";
+import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
@@ -24,6 +25,7 @@ export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boo
         !state.busy && !state.stale && state.scope === "ACTIVE" && !state.nextCursor && state.items.length === 1)
       router.replace("/moje-jazdy/" + state.items[0].bookingId);
   },[activeOnly,authSession,state,router]);
+  if (authSession.status === "unavailable") return <SessionUnavailable />;
   if(authSession.status!=="authenticated" || !authSession.identity?.roles.includes("CUSTOMER"))return <section className="panel"><h2>Prihláste sa a pozrite si svoje jazdy</h2><p role="status">{sessionMessages[authSession.status] || "Prepnite na zákaznícky účet."}</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
   return <div className="customer-bookings">
     <div className="booking-toolbar">{!activeOnly && <div className="tabs" role="group" aria-label="Rozsah objednávok">

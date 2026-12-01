@@ -1,4 +1,5 @@
 "use client";
+import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useExperience } from "@/features/experience/ExperienceProvider";
@@ -23,6 +24,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
     return ()=>{ off(); document.removeEventListener("visibilitychange",visibility); window.removeEventListener("focus",focus); };
   },[flow,backendEnabled]);
   if (!backendEnabled) return <section className="panel">Skutočný detail objednávky je dostupný iba v backend režime.</section>;
+  if (authSession.status === "unavailable") return <SessionUnavailable />;
   if (authSession.status !== "authenticated" || !authSession.identity?.roles.includes("CUSTOMER")) return <section className="panel"><h2>Prihláste sa na zobrazenie jazdy</h2><p>Táto jazda je dostupná iba účtu, ktorý ju objednal.</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
   const b = state.booking;
   const next = b && ({

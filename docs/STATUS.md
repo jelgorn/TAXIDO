@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_02 | 2026-12-01 · lokálna vetva `codex/client-fix-02` nad `e5c46b25a189186a716f916b3971b5f15d76bfbe`. [Rozsah a výsledky](#client-fix-02). |
 | checked_ref_data_fix_03a_integration | 2026-12-01 · `main` / `25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1` + dokumentačný WIP. [Integrácia a overenie](#data-fix-03a-integration). |
 | checked_ref_data_fix_03a | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Výsledky](#data-fix-03a). |
 | checked_ref_data_fix_03a_final | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + opravený lokálny kandidát V52. [Finálne overenie](#data-fix-03a-final). |
@@ -34,6 +35,117 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="client-fix-02"></a>
+## CLIENT-FIX-02 — obnova webovej relácie a draftu
+
+- Preflight a checkout pre unit, typecheck, lint, build a Chrome kontrakty boli
+  `25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1` s lokálnou zmenou `codex/client-fix-02`.
+  Od auditu `97423d2` do tohto baseline nebol diff v `web/`. Po browser behoch sa pracovná
+  vetva posunula na vzdialený `main` `e5c46b25a189186a716f916b3971b5f15d76bfbe`
+  ([#73](https://github.com/jelgorn/TAXIDO/pull/73), iba dokumentácia). Diff implementácie
+  a testov je pred a po fast-forwarde identický. Kandidát ostáva necommitnutý.
+- SHA-256 zdrojového diffu `65363c72020969135dc1965e5745142aa2dc58c375aa5694ecc549976c410c4a`
+  je z binárneho diffu Git voči HEAD (`git diff --no-ext-diff --binary HEAD --` pre
+  `web/src`, `web/tests` a `backend/src/test/java/eu/taxido/backend/NextAuthBrowserFixture.java`).
+- Pôvodný list skončil na `/me` 401 s nulou rotácií aj dátových čítaní. Focus posunul
+  generáciu anonymnej relácie a prepísal rozpísaný profil serverovým stavom.
+  [Web architektúra](architecture/web.md#6-autentifikácia-a-bezpečnosť) opisuje nový kontrakt.
+- Prostredie Node 24.15.0, Chrome 158.0.8127.37, Java 21.0.10, lokálne PostgreSQL 17.11/PostGIS.
+  Google a GoPay ostali vypnuté. Browser kontrakty používajú syntetické dáta. Spring testy
+  používajú izolované databázy a kontrolované náhrady providerov.
+
+| Kontrola | Výsledok |
+|---|---|
+| `npm run test` | PASS 230/230. Súbeh a oneskorenie 401, hranice účtu a dostupnosti, expirácia quote počas GET recovery bez zápisu, durable recovery. |
+| `npm run typecheck`, `npm run lint`, `npm run build` | PASS pre každú kontrolu. Typecheck a lint prešli aj po fast-forwarde. Produkčný build používa backend režim a loopback origin. |
+| Chrome `playwright.spring.config.ts --workers 3` | PASS 241/241. Detail/list/intent 401 obnovia čítanie bez focus, quote a draft guards, žiadny ďalší finančný POST a browser Web Locks. |
+| Chrome `npm run test:browser` | PASS 9/9 v preview režime so screenshotmi, videom a trace vypnutými. Next dev vypísal existujúce upozornenia pre obrázky. |
+| Cielená integrácia Spring/PostGIS | PASS 228/228, 0 preskočených. `WebAuthenticationIntegrationTest` 30, `RefreshSessionIntegrationTest` 31, `PricingIntegrationTest` 90, `BookingCreationIntegrationTest` 77. Testované backendové implementácie a migrácie zodpovedajú baseline. |
+| Lokálny HTTPS auth gate | PASS 5/5 na `e5c46b25a189186a716f916b3971b5f15d76bfbe` + uvedený diff, s nginx, Next, Spring a Flyway V1–V52. Fixture aktualizovala presné očakávanie schémy z V35 na V52. Test pokrýva skutočnú rotáciu pri focus dvoch kariet a zachovanie dirty profilu. |
+
+- #40 naďalej vlastní správanie po reloade pri nepotvrdenom logoute. #44 vlastní oddelenie
+  modalu od čítania a payment backoff. #55 môže použiť stav a epochu WebSession na životný
+  cyklus SSE. SSE a zmeny intervalov patria do týchto samostatných issues.
+- GitHub PR CI, iné browser enginy a fallback bez Web Locks v reálnom prehliadači,
+  verejná PKI, staging, live provideri a release zostávajú NOT_VERIFIED.
+
+<a id="client-fix-02-review"></a>
+### CLIENT-FIX-02-REVIEW — nezávislé overenie (2026-12-01)
+
+**NO-GO pre integračný PR a hosted CI. MERGE_BLOCKER 2.**
+Review prebehlo v pôvodnom TAXIDO1.0 na `codex/client-fix-02`, HEAD
+`e5c46b25a189186a716f916b3971b5f15d76bfbe`. Pred zápisom evidencie sa zhodovalo
+všetkých 30 súborov podľa SHA-256 manifestu a celý binárny diff Git. Zdrojový
+diff vyššie ostal byte-for-byte identický. Zmenila sa iba evidencia v STATUS.
+
+| ID | Závažnosť / klasifikácia | Dôkaz a dopad |
+|---|---|---|
+| CFR-01 | P2 · MERGE_BLOCKER · CLIENT-FIX-02 | [WebSession](../web/src/lib/api/session.ts#L147) a [SpringClient](../web/src/lib/api/client.ts#L200) zdieľajú lock, ale po 401 z dátového GET nepoužijú recheck. Chrome s dvoma kartami a syntetickým HTTP backendom vykonal dve rotácie pre dve úspešné čítania. Pri 401 z owner preflightu vykonal jednu. Nadbytočné rotácie vyčerpávajú spoločný limit refreshu. Treba koordinovať výsledok obnovy medzi kartami aj pre dátové 401. |
+| CFR-02 | P2 · MERGE_BLOCKER · rozšírený dopad CLIENT-FIX-02 | [WebSession](../web/src/lib/api/session.ts#L51) pri timeoute refreshu pozastaví chránené čítania. `connectSession` čaká na focus. Sonda po udalosti `online` namerala 0 požiadaviek a stav `unavailable`. Focus obnovil ten istý účet bez zmeny epochy. Pri otvorenom checkoute sa zastaví čítanie stavu platby. Treba bezpečné opätovné overenie po návrate siete a explicitnú obnovu pri dočasnom výpadku, pri zachovaní reálneho blokovania po logoute. |
+| CFR-03 | P2 · NON_BLOCKING pre #43 · existujúce | [BookingCreation](../web/src/features/booking/create-booking.ts#L68) zapíše `pending` pred finálnym CSRF preflightom. Pri expirácii v tejto medzere bol počet finančných POST 0, ale záznam a stav `uncertain` zabránili ďalšiemu checkoutu. Kód journalu a checkoutu je zhodný s baseline. Preukázateľne neodoslaný pokus treba odlíšiť od straty odpovede po odoslaní a podmienene uvoľniť iba príslušný záznam. |
+
+- A FAIL (CFR-01/02). B PASS v kontrolovanom rozsahu vrátane oneskorenej odpovede po výmene účtu.
+  C čiastočne PASS, expirovaný quote nevyvolá POST, existujúca hrana CFR-03 blokuje ďalší checkout.
+  D PASS v rozsahu kontroly hraníc cookie/CSRF, Spring ownership a REST. E FAIL pre potvrdené medzery
+  v regresnom pokrytí A. F PASS pre identitu a cielenú stratégiu overenia.
+- Node 24.15.0, Provider-OFF. Výber z `session.test.ts`, `booking-create.test.ts` a
+  `customer-profile.test.ts` cez `node --test --test-name-pattern` prešiel **13/13**.
+  Nezávislé inline sondy `node --input-type=module` použili syntetický transport, natívne Web Locks
+  a v Chrome kontrolovaný loopback HTTP. Výsledky bez duplicitného započítania rovnakých prípadov.
+  PASS pre dve karty s 401 v preflighte, oneskorený GET po zmene účtu a zachovanie 403/429/503
+  vrátane `Retry-After` na dátovom GET. Tri zlyhania očakávanej regresie sú uvedené vyššie.
+- Hosted PR CI, reálny browser fallback bez Web Locks a live provideri zostávajú NOT_VERIFIED.
+  Pred merge je naďalej povinné úplné hosted CI.
+
+<a id="client-fix-02-final"></a>
+### CLIENT-FIX-02-FINAL — CFR-01 a CFR-02 (2026-12-01)
+
+**PASS lokálne · MERGE_BLOCKER 0 známych v overenom rozsahu · pripravené na cielené nezávislé finálne review.**
+Pôvodný TAXIDO1.0, `codex/client-fix-02`, HEAD `e5c46b25a189186a716f916b3971b5f15d76bfbe`.
+Vstupný zdrojový diff zodpovedal review SHA-256 `65363c72020969135dc1965e5745142aa2dc58c375aa5694ecc549976c410c4a`.
+Finálny SHA-256 je `39097c1c64681c214a2bcea919e17c66eadfe22c500d8e27ceac4ab5be7e1664`.
+Metodika je binárny diff Git voči HEAD pre `web/src`, `web/tests` a backendovú
+`NextAuthBrowserFixture.java`, doplnený o binárny `git diff --no-index --binary -- /dev/null <cesta>`
+pre nový súbor SessionUnavailable. Backendový diff ostal zhodný
+(`76c63900047015527b4edbbe97a390ff8d53b26e7a8173cac13a6e403aa7f915`), preto zostáva platná pôvodná
+evidencia 228/228 pre nezmenený backend, fixtures a REST kontrakty.
+
+| Nález | Reprodukcia a výsledok |
+|---|---|
+| CFR-01 | Pôvodný kandidát v Chrome vykonal dve rotácie pri dvoch dátových 401. Po oprave kontrakty pre dátové, owner a zmiešané 401 vykonali po jednej rotácii, nová samostatná expirácia vykonala ďalšiu. HTTPS Spring vrátil dva reálne dátové 401, oba GET sa po jednej reálnej rotácii dokončili. Náhodný identifikátor v lokálnom úložisku spúšťa iba serverový recheck. Chrome bez Web Locks potvrdil jeden retry v karte a skrytie dát pri definitívnej chybe. |
+| CFR-02 | Pôvodný otvorený checkout po timeoute refreshu neobnovil polling po `online`. Po oprave online bez focus obnovil autorizáciu a existujúci polling. Manuálny retry zachoval dirty profil a expirovaný quote po výpadku ostal nepoužiteľný. Súbeh podnetov, `Retry-After`, logout, výmena účtu a cleanup majú cielené regresie. Automatické finančné POST počas obnovy **0**. |
+| CFR-03 | P2, existujúci NON_BLOCKING pre #43. Prepojené v tejto evidencii s [CLIENT-FIX-03 #44](https://github.com/jelgorn/TAXIDO/issues/44), otvoreným Web Detail & Payment Recovery backlogom so scope konzistentnej obnovy platby a bezpečných GET. Na GitHube sa issue nemenilo. |
+
+| Kontrola | Výsledok |
+|---|---|
+| `npm run test` | PASS 235/235 |
+| Chrome backend contracts, 3 workers | PASS 246/246 |
+| `npm run test:browser` | PASS 9/9, preview naďalej vypisuje existujúce upozornenia pre obrázky |
+| Lokálny HTTPS nginx/Next/Spring/PostGIS | PASS 6/6, nginx syntax PASS |
+| TypeScript, ESLint, produkčný build, `git diff --check` | PASS |
+| Lokálny secrets scan | 0 nálezov. Kontrola pridaných riadkov a nového súboru na podpisy kľúčov, tokenov a zadaných credentials. |
+
+Node 24.15.0 a Chrome, Provider-OFF. Bez Web Locks alebo použiteľného zdieľaného úložiska platia
+lokálne garancie opísané v [web architektúre](architecture/web.md#6-autentifikácia-a-bezpečnosť).
+Hosted PR CI, verejná PKI, staging a live provideri ostávajú NOT_VERIFIED.
+
+<a id="client-fix-02-wp00"></a>
+### CLIENT-FIX-03 WP00 — vstupná brána #43 (2026-12-01)
+
+**PASS · MERGE_BLOCKER 0 v cielenom rozsahu.** Checkout `e5c46b25a189186a716f916b3971b5f15d76bfbe`
+plus necommitnutý #43, zdrojový SHA-256 `88562ee042e47be9b12b568b5f5c2442cb71ecadf432cf62ab62333727c2c55c` podľa metodiky vyššie.
+Vstupný hash `39097c1c64681c214a2bcea919e17c66eadfe22c500d8e27ceac4ab5be7e1664` bol potvrdený.
+
+CFR-02: pri udalosti `online` pred transportným zlyhaním rozbehnutého refreshu pôvodný
+kandidát ostal `unavailable`. Tri cielené unit regresie pred opravou zlyhali. WebSession
+zlučuje podnety k aktívnemu flightu a pri transportnej chybe ich spotrebuje na jediné následné
+overenie. Úspech, definitívna chyba a hranica epochy ho zahodia. `Retry-After` ostáva v platnosti.
+
+Node 24.15.0 session unit **27/27**, cielené Chrome contracts **7/7**, lokálny produkčný build
+a `git diff --check` prešli v Provider-OFF. Chrome overil owner/dátové/zmiešané 401 dvoch kariet
+s jednou rotáciou, fallback bez Web Locks a otvorený checkout pri `online` počas aj po refresh
+timeoute bez ďalšieho finančného POST. Plný spoločný beh je evidovaný samostatne po #44.
 
 <a id="data-fix-03a-integration"></a>
 ## DATA-FIX-03A — integrácia do main

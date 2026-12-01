@@ -171,16 +171,34 @@ overí cookie/header metadata, dekóduje presne jednu cookie a odošle X-XSRF-TO
 Pravidlá transportu a autorizácie vlastní [backend security](backend.md), nie React routing.
 
 [WebSession](../../web/src/lib/api/session.ts) má loading/anonymous/authenticated/refreshing/expired/unavailable/logging-out stavy.
-SpringClient.restore() skúsi najprv /me a refresh použije iba po odpovedi 401.
-WebSession.restore() pri blocked neobnovuje reláciu a prebiehajúci flight zdieľa; inak pri stave authenticated
-volá refresh() priamo a v ostatných stavoch deleguje na SpringClient.restore().
-connectSession() spustí restore pri prvom pripojení a registruje ho aj na focus okna; pri poslednom odpojení listener odstráni.
-Single-flight a serial queue obmedzujú súbeh.
-Pri podporovanom navigator.locks zdieľa auth/mutation lock medzi kartami; BroadcastChannel oznamuje changed/logout bez credentials.
-Bez týchto browser schopností netvrdiť rovnakú koordináciu medzi kartami.
-Generácia a account binding odmietajú zastarané odpovede. Neistý logout neobnoví potichu starého používateľa.
-Bezpečný GET môže po refresh dostať najviac jeden retry; obchodné mutácie sa automaticky neprehrávajú.
-ownedMutation navyše pod auth lockom znovu načíta /me a overí CUSTOMER účet.
+Pri pripojení a focus okna WebSession najprv overí `/web/auth/me`. Pri 401 môže obnoviť
+credentials cez Spring. Overenie rovnakého účtu a jeho rolí zachová identity epoch (`generation`),
+rozpracovanú trasu aj dirty profil. Pri prebiehajúcom overovaní už potvrdeného účtu vyžadujú chránené
+čítania a mutácie čerstvé serverové overenie. Pri dočasnom zlyhaní sa súkromné údaje a mutácie pozastavia.
+Po overení rovnakého účtu možno pokračovať v drafte uloženom v pamäti.
+
+Chránený GET vrátane kontroly `/me` používa WebSession a najviac jeden retry po 401.
+Súbežné 401 v karte zdieľajú obnovu, oneskorená 401 využije už potvrdenú obnovu.
+SpringClient drží kontrolu vlastníka a GET pod zdieľaným Web Lockom, mutácie a rotáciu pod výhradným
+lockom. Pri 401 z `/me` znovu overí cookie pod výhradným lockom. Pri 401 z dátového GET porovná
+identifikátor obnovy zachytený pri začatí čítania s aktuálnym identifikátorom pod výhradným lockom.
+Po úspešnej rotácii a overení `/me` uloží náhodný identifikátor do jedného kľúča `localStorage`.
+Identifikátor nenesie účet ani credentials. Novšia hodnota len vyvolá overenie `/me` u Springu.
+Bez použiteľného zdieľaného úložiska je spoločné zlučovanie dátových 401 medzi kartami obmedzené.
+Bez Web Locks platí lokálna serializácia, jeden retry GET a kontrola epochy v každej karte.
+BroadcastChannel oznamuje zmenu účtu a logout bez credentials. `ownedMutation` kontroluje
+aktuálny CUSTOMER účet a CSRF pred zápisom.
+Obnova relácie sa spúšťa z overenia alebo bezpečného čítania. Zápisy podliehajú pôvodnej
+explicitnej akcii, kontrole aktuálneho kontextu a existujúcej idempotencii.
+
+Login, logout, zmena účtu alebo rolí a definitívna invalidácia posunú bezpečnostnú epochu.
+`snapshot` a `subscribe` poskytujú stav a epochu pre ukončenie práce pri strate oprávnenia.
+Oneskorené odpovede sa po prechode nepoužijú. Neistý logout blokuje obnovenie v aktívnej karte,
+kým používateľ nezopakuje odhlásenie alebo sa výslovne neprihlási.
+Pri stave `unavailable` spustí `online` alebo tlačidlo „Obnoviť pripojenie“ overenie v tom
+istom WebSession mechanizme ako focus. Súbežné podnety zdieľajú jednu operáciu a rešpektujú
+`Retry-After`. Po úspešnom overení pokračujú existujúce čítania a payment polling. Odhlásenie
+a definitívna invalidácia blokujú obnovu. Listener sa odstráni pri odpojení posledného odberateľa.
 
 AuthPanel validuje formuláre a používa backend odpovede; client validácia nenahrádza serverovú.
 UI podmienky pre účet/detail/confirm nechránia API: Spring znovu kontroluje live session, rolu a vlastníctvo.
@@ -262,7 +280,10 @@ Diagram zobrazuje úspešnú vetvu; neistota vedie do explicitného recovery, ni
 ## 8. Stav a freshness
 
 URL vlastní výber page a UUID detailu; [RouteDraft](../../web/src/features/route/draft.ts) a PendingRide sú pamäťové.
-Reload ani nová karta neobnoví rozpracovanú trasu/quote. Account/session prechod invaliduje súvisiace transient dáta.
+Rozpracovaná trasa a quote sú v pamäti aktuálnej karty. Zmena epochy invaliduje transient dáta
+s výnimkou schváleného prechodu anonymného výberu cez explicitný login. Obnova rovnakého účtu
+nemení deadline serverového quote ani jeho väzbu na účet, revíziu trasy a kategóriu.
+Editácia trasy zruší quote aj jeho odsúhlasenie.
 Recovery journal je osobitná výnimka z tejto pamäťovej politiky.
 ExperienceProvider obsahuje aj preview stav; jeho ukážkové ceny, receipts a automatické UI prechody sa nepoužívajú ako backend pravda.
 
@@ -274,7 +295,7 @@ po piatich chybách sa automatické plánovanie zastaví. Počká aj na dokonče
 Stará odpoveď sa nesmie priradiť novej session alebo novému detailu.
 
 Tracking je opt-in v detaile. BookingDetail plánuje GPS read s odstupom aspoň 20 s v oprávnenom assignment kontexte;
-bezpečný GET retry po session refresh zostáva osobitnou transportnou cestou. GPS má vlastnú expiry/backoff hranicu;
+GPS čítanie používa rovnakú session obnovu a má vlastnú expiry/backoff hranicu;
 204 je absencia bodu, nie dôkaz odpojenia vodiča.
 Expirovaný marker sa odstráni. Nie je to websocket ani plynulá telemetria; nezobrazuje sa odvodená garancia ETA.
 

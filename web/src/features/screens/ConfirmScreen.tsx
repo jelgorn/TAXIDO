@@ -1,4 +1,5 @@
 "use client";
+import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { Checkout, QuoteCheckout } from "@/components/design/Checkout";
 import { BookingResult } from "@/features/booking/BookingResult";
@@ -8,6 +9,7 @@ export function ConfirmScreen() {
 }
 function BackendConfirm() {
   const { checkout, checkoutState, authSession, routeDraft, pickup, dest, go, dispatchRoute, bookingCreation, bookingState } = useExperience();
+  if (authSession.status === "unavailable") return <SessionUnavailable />;
   if (authSession.status === "authenticated" && authSession.identity?.roles.includes("CUSTOMER") && !["idle","profile"].includes(bookingState.status)) return <BookingResult />;
   const intent = checkoutState.intent;
   if (!intent?.accountId || authSession.status !== "authenticated" || !authSession.identity?.roles.includes("CUSTOMER")

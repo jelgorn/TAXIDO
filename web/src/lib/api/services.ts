@@ -1,4 +1,5 @@
 import { spring } from "./client";
+import { session } from "./session";
 import type {
   QuoteRequest,
   BookingScope,
@@ -8,11 +9,11 @@ export { customerApi } from "./customer-profile";
  * Unknown response types are intentional until their full DTOs are integrated. */
 export const quoteApi = {
   create: (body: QuoteRequest) => spring.mutate("/api/v1/quotes", body, 201),
-  get: (id: string) => spring.get("/api/v1/quotes/" + encodeURIComponent(id)),
+  get: (id: string) => session.get("/api/v1/quotes/" + encodeURIComponent(id)),
 };
 export const bookingApi = {
   list: (scope: BookingScope, cursor?: string) =>
-    spring.get(
+    session.get(
       "/api/v1/bookings?" +
         new URLSearchParams({
           scope,
@@ -20,5 +21,5 @@ export const bookingApi = {
           ...(cursor ? { cursor } : {}),
         }),
     ),
-  get: (id: string) => spring.get("/api/v1/bookings/" + encodeURIComponent(id)),
+  get: (id: string) => session.get("/api/v1/bookings/" + encodeURIComponent(id)),
 };

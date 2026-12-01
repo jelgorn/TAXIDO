@@ -17,6 +17,10 @@ import {
   legalPath,
   type Page,
 } from "@/lib/routes";
+const hiddenRoute = emptyRoute();
+function routeVisible(status: ReturnType<typeof session.snapshot>["status"]) {
+  return status === "anonymous" || status === "authenticated" || status === "expired";
+}
 function useExperienceState() {
   const router = useRouter(),
     pathname = usePathname() ?? "/",
@@ -43,13 +47,19 @@ function useExperienceState() {
     [payment, setPayment] = useState("Platobná karta"),
     [pickupNote, setPickupNote] = useState("Hlavný vstup pri námestí");
   const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
-  const [routeDraft, reduceRoute] = useReducer(routeReducer, undefined, emptyRoute);
+  const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
+  const [draft, reduceRoute] = useReducer(routeReducer, undefined, emptyRoute);
+  const routeDraft = backendEnabled && !routeVisible(authSession.status) ? hiddenRoute : draft;
   const [checkout] = useState(() => new PendingRide());
   const checkoutState = useSyncExternalStore(checkout.subscribe, checkout.snapshot, () => emptyCheckout);
   const [bookingCreation] = useState(() => new BookingCreation());
   const bookingState = useSyncExternalStore(bookingCreation.subscribe, bookingCreation.snapshot, () => initialBooking);
   useEffect(() => backendEnabled ? bookingCreation.connect() : undefined, [backendEnabled, bookingCreation]);
-  function dispatchRoute(action: RouteAction) { checkout.clear(); reduceRoute(action); }
+  function dispatchRoute(action: RouteAction) {
+    if (backendEnabled && !routeVisible(session.snapshot().status)) return;
+    checkout.clear();
+    reduceRoute(action);
+  }
   useEffect(() => { checkout.navigate(pathname); }, [checkout, pathname]);
   useEffect(() => {
     window.addEventListener("focus", checkout.expire);
@@ -60,7 +70,6 @@ function useExperienceState() {
   const dest = backendEnabled ? routeDraft.dest.text : demoDest;
   function setPickup(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "pickup", value }); else setDemoPickup(value); }
   function setDest(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "dest", value }); else setDemoDest(value); }
-  const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
   const [estimates] = useState(() => new RideEstimates());
   const priceOnEntry = useRef<number | null>(null);
   const estimateSnapshot = useSyncExternalStore(estimates.subscribe, estimates.snapshot, () => initialEstimate);
@@ -106,21 +115,26 @@ function useExperienceState() {
   const logged = backendEnabled ? authSession.status === "authenticated" : demoLogged;
   useEffect(() => {
     if (!backendEnabled) return;
-    let previousIdentity = session.snapshot().identity;
     let previousGeneration = session.snapshot().generation;
+    let hadIdentity = !!session.snapshot().identity;
     const unsubscribe = session.subscribe(() => {
-      estimates.invalidate("");
+      const { generation, identity, status } = session.snapshot();
       const hadIntent = !!checkout.snapshot().intent;
       const preserved = checkout.observeSession();
-      if (!preserved && (session.snapshot().generation !== previousGeneration || (hadIntent && !checkout.snapshot().intent))) reduceRoute({ type: "reset" });
-      previousGeneration = session.snapshot().generation;
-      if (!session.snapshot().identity) {
-        if (previousIdentity || session.snapshot().status === "logging-out") setEmail("");
+      if (generation !== previousGeneration) {
+        previousGeneration = generation;
+        estimates.invalidate("");
+        priceOnEntry.current = null;
+        if (!preserved) reduceRoute({ type: "reset" });
+        if (hadIdentity || status === "logging-out") setEmail("");
+        hadIdentity = false;
         setPickupNote("");
         setTrip("confirmed"); setReceipt(false); setCancel(false); setNotice("");
         setAccountTab("Osobné údaje");
+      } else if (hadIntent && !checkout.snapshot().intent) {
+        reduceRoute({ type: "reset" });
       }
-      previousIdentity = session.snapshot().identity;
+      hadIdentity ||= !!identity;
     });
     const disconnect = connectSession();
     return () => { unsubscribe(); disconnect(); };

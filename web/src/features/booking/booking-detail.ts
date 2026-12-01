@@ -53,7 +53,6 @@ export class BookingDetail {
       const s = this.owner.snapshot(), key = s.generation+":"+s.status+":"+s.identity?.accountId;
       if (key === this.ownerKey) return;
       this.ownerKey = key; this.stop();this.locationBinding="";
-      if(s.status==="refreshing" && this.flight){this.failures++;this.notBefore=Math.max(this.notBefore,this.now()+Math.min(120_000,10_000*2**Math.min(4,this.failures-1)));}
       if (s.status === "authenticated" && s.identity && s.identity.accountId !== this.accountId) {
         this.accountId = s.identity.accountId; this.failures = 0; this.notBefore = 0;this.gpsFailures=0;this.gpsNotBefore=0;
       }

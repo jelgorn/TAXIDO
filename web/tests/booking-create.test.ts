@@ -114,3 +114,22 @@ test("four account slots remain bounded without evicting unresolved keys",()=>{
   for(let i=0;i<4;i++)journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
   assert.throws(()=>journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)}));assert.equal(JSON.parse(memory.value!).records.length,4);
 });
+
+test("quote expiry while profile GET refreshes the session prevents a journal entry and financial POST", async t => {
+  const started = deferred<void>(), rotated = deferred<typeof identity>();
+  let reads = 0, posts = 0, now = Date.now();
+  const owner = new WebSession({ ...transport,
+    get: async () => { if (++reads === 1) throw new ApiError(401, "EXPIRED"); return profile; },
+    refresh: () => { started.resolve(); return rotated.promise; },
+  });
+  const memory = new Memory(), journal = new BookingRecovery(() => memory);
+  const flow = new BookingCreation(owner, journal, bookingApi, customerApi, () => now, {
+    ...intentApi, create: async () => { posts++; throw new Error("expired quote was sent"); },
+  });
+  t.after(flow.connect()); await owner.restore();
+  const price = quote(), pending = flow.create(price, () => true);
+  await started.promise; now = Date.parse(price.expiresAt); rotated.resolve(identity);
+  await pending;
+  assert.equal(reads, 2); assert.equal(posts, 0); assert.equal(memory.value, null);
+  assert.match(flow.snapshot().message, /platná/);
+});
