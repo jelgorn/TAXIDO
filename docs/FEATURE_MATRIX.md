@@ -91,7 +91,7 @@ Kontrola DEMO-01: `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovan�
 |---|---|---|---|---|---|
 | CUST-UI-02: natívny Customer UI a hlavná navigácia | CA; Customer/Design maintainers | IMPLEMENTED v bezpečnom UI scope; celková integrácia PARTIAL | ON pre existujúce klientské cesty; tracking OFF, provider gates zachované | [Scoped UI PASS / integrácia PARTIAL / visual PENDING](STATUS.md#cust-ui-02) | [Customer architektúra](architecture/customer-android.md#cust-ui-02): 3 hlavné sekcie, server quote/CARD GoPay, 10 fáz jazdy; inbox a bohatší ride DTO chýbajú, žiadne fiktívne dáta alebo provider aktivácia. |
 | MOBILE-BRAND-01: natívne launcher ikony a splash | CA, DA; Android maintainers | IMPLEMENTED | ON vo versionovanej konfigurácii | [PASS vývojovej etapy; predprodukčné a visual gates samostatne](STATUS.md#mobile-brand-01) | Samostatné originály, adaptive/round/monochrome, čierny AndroidX SplashScreen; bez zmeny auth alebo APK identít. [Konfigurácia](architecture/customer-android.md#natívny-branding-a-štart-mobile-brand-01). |
-| AUTH-01: password auth, session/refresh/logout a autorizácia | BE, DB, WEB, CA, DA; Backend a vlastníci klientov | IMPLEMENTED | ON | [DEMO-09](STATUS.md#demo-09) Customer recovery a [DRV-REAL-01](STATUS.md#drv-real-01) cielený DA auth/Keystore/emulátor | [T1](#t1). Cookie/CSRF na webe, bearer v APK. Customer pri dočasnej chybe `/me` zachová vlastný kontext v pamäti a skryje workspace do overenia. Driver zachováva reláciu pri dočasnej chybe čítania. |
+| AUTH-01: password auth, session/refresh/logout a autorizácia | BE, DB, WEB, CA, DA; Backend a vlastníci klientov | IMPLEMENTED | ON | [CLIENT-FIX-02](STATUS.md#client-fix-02) lokálne Web recovery, [DEMO-09](STATUS.md#demo-09) Customer recovery a [DRV-REAL-01](STATUS.md#drv-real-01) cielený DA auth/Keystore/emulátor | [T1](#t1). Web používa cookie/CSRF, spoločnú obnovu chráneného GET, koordináciu rotácie cez Web Locks, obnovu po návrate siete alebo manuálnom podnete a pamäťové drafty viazané na epochu identity. APK používajú bearer. Customer pri dočasnej chybe `/me` zachová vlastný kontext v pamäti a skryje workspace do overenia. Driver zachováva reláciu pri dočasnej chybe čítania. |
 | CUST-UX-03: Floating Glass Pill Navigation | CA; Customer presentation | IMPLEMENTED; pôvodné routes Domov/Moje jazdy/Účet | Translucent fallback vrátane API 29; live mapa samostatný gate | [CUST-UX-03](STATUS.md#cust-ux-03) | Jeden spring indikátor; drag kapsuly a swipe obsahu; stav kamery v pamäti, IME/insets, visual approval PENDING. |
 | AUTH-UX-01: Customer verification a password recovery | CA, BE, DB, WEB; vlastníci Identity/Customer | IMPLEMENTED; V42, natívne OTP a HTTPS reset | SMTP opt-in; public HTTPS origin a reálne signing associations REQUIRED | [AUTH-UX-01](STATUS.md#auth-ux-01) | [Kontrakt](product/android-customer-authentication.md). Driver/web legacy login zachovaný; App Links ownership/live domain, browser a visual approval sú oddelené gates. |
 | AUTH-02: serverová/webová Google OIDC integrácia | BE, DB, WEB; Backend/Web | IMPLEMENTED | OPT_IN | S; live provider N | [Google authentication](product/google-authentication.md), [Google controller](../backend/src/main/java/eu/taxido/backend/identity/api/GoogleAuthenticationController.java), [runtime default](../backend/src/main/resources/application.yaml). Nepotvrdzuje Android Google login ani živý callback. |
@@ -183,6 +183,13 @@ Nový CARD Booking vytvára trusted payment worker až po platnom GoPay AUTHORIZ
 BookingService a nezmenený quote TTL; priame CASH create nie je aktívna schopnosť BOOKING-01.
 Historické CASH/DEMO receipts ostávajú read-only. Pre A možno ponechať Driver dispatch/Matrix OFF,
 urobiť server quote cez schválené reálne OSRM a nový SEARCHING Booking zrušiť vlastným Customer tokom.
+
+[CLIENT-FIX-02/03 DBR-01](STATUS.md#client-fix-combined-dbr-01) v lokálnom web kandidátovi zachová otvorené potvrdenie
+pri nezmenenom SEARCHING a overené priradenie pri rovnakom detaile. Obnova platby plánuje
+ohraničené GET s pevným 15-minútovým oknom a serverovým Retry-After uloženým cez reload.
+Otvorený marker neuloženej odpovede pozastaví obnovu aj po reloade.
+Chyba manuálnej kontroly zachová terminálny výsledok. Nový recovery záznam vzniká po CSRF
+a platnosť quote sa znovu skontroluje po zápise. Potenciálne zdieľaný pokus si zachová kľúč.
 
 <a id="t4"></a>
 ### T4: Automatický dispatch a Driver lifecycle

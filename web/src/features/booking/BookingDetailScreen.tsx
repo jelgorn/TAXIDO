@@ -1,4 +1,5 @@
 "use client";
+import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useExperience } from "@/features/experience/ExperienceProvider";
@@ -23,6 +24,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
     return ()=>{ off(); document.removeEventListener("visibilitychange",visibility); window.removeEventListener("focus",focus); };
   },[flow,backendEnabled]);
   if (!backendEnabled) return <section className="panel">Skutočný detail objednávky je dostupný iba v backend režime.</section>;
+  if (authSession.status === "unavailable") return <SessionUnavailable />;
   if (authSession.status !== "authenticated" || !authSession.identity?.roles.includes("CUSTOMER")) return <section className="panel"><h2>Prihláste sa na zobrazenie jazdy</h2><p>Táto jazda je dostupná iba účtu, ktorý ju objednal.</p><button className="btn" onClick={()=>go("auth","login")}>Prihlásiť sa</button></section>;
   const b = state.booking;
   const next = b && ({
@@ -54,13 +56,13 @@ export function BookingDetailScreen({ id }: { id: string }) {
         <PaymentSummary compact bookingId={b.bookingId} paymentMethod={b.paymentMethod} grossTotal={b.price.grossTotal} currency={b.price.currency} />
         <p className="ride-category"><span>Kategória</span><strong>{publicVehicles.find(v=>v.category===b.price.vehicleCategory)?.name}</strong></p>
       </section></div>
-      {assigned(b.status) && !state.assignment && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
+      {assigned(b.status) && (!state.assignment || state.stale) && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
       {!state.stale && !b.vehicle && state.assignment && <RideParticipants vehicle={state.assignment.vehicle} />}
       {profile && b.driver && b.vehicle && <RideParticipants key={authSession.generation+":"+b.bookingId} driver={b.driver} vehicle={b.vehicle} />}
       {b.status === "COMPLETED" && b.driver && b.vehicle && <RideRating key={authSession.generation+":"+b.bookingId} rating={b.rating} status={state.ratingState} busy={state.busy} stale={state.stale} onSubmit={stars=>flow.rate(stars)} />}
-      {(state.assignment || state.tracking) && <button className="btn outline" aria-pressed={state.tracking} disabled={state.busy && !state.tracking} onClick={()=>flow.setTracking(!state.tracking)}>{state.tracking?"Vypnúť sledovanie":"Sledovať vodiča"}</button>}
-      {state.tracking && <section className="note" aria-label="Sledovanie vodiča"><p role="status">{state.locationMessage}</p>{state.location && state.assignment && <><h3>Poloha vodiča</h3><details><summary>Podrobnosti polohy</summary><p>Čas vzorky: <time dateTime={state.location.observedAt}>{new Date(state.location.observedAt).toLocaleString("sk-SK")}</time></p><p>Presnosť: {state.location.accuracyMeters} m</p></details></>}
-        {assigned(b.status) && <DriverTrackingMap key={authSession.generation+":"+b.bookingId} stops={state.assignment && !state.stale ? b.stops : []} location={state.assignment && !state.stale ? state.location : null} />}
+      {(state.assignment && !state.stale || state.tracking) && <button className="btn outline" aria-pressed={state.tracking} disabled={state.busy && !state.tracking} onClick={()=>flow.setTracking(!state.tracking)}>{state.tracking?"Vypnúť sledovanie":"Sledovať vodiča"}</button>}
+      {state.tracking && <section className="note" aria-label="Sledovanie vodiča"><p role="status">{state.locationMessage}</p>{state.location && state.assignment && !state.busy && !state.stale && <><h3>Poloha vodiča</h3><details><summary>Podrobnosti polohy</summary><p>Čas vzorky: <time dateTime={state.location.observedAt}>{new Date(state.location.observedAt).toLocaleString("sk-SK")}</time></p><p>Presnosť: {state.location.accuracyMeters} m</p></details></>}
+        {assigned(b.status) && <DriverTrackingMap key={authSession.generation+":"+b.bookingId} stops={state.assignment && !state.stale ? b.stops : []} location={state.assignment && !state.stale && !state.busy ? state.location : null} />}
       </section>}
       <Link className="textbtn ride-detail-help" href="/pomoc">Pomoc s touto jazdou <span aria-hidden="true">→</span></Link>
       <details className="ride-technical"><summary>Údaje objednávky</summary>
@@ -73,6 +75,6 @@ export function BookingDetailScreen({ id }: { id: string }) {
     <div className="ride-detail-actions"><button className="btn outline" disabled={state.busy} onClick={()=>void flow.refresh()}>Obnoviť stav</button>
     {b?.status === "SEARCHING" && !state.stale && <button className="textbtn" disabled={state.busy} onClick={()=>flow.confirmCancel()}>Zrušiť objednávku</button>}
     {b && terminal(b.status) && <Link className="btn" href="/jazda">Objednať ďalšiu jazdu</Link>}</div>
-    {state.confirming && <div className="note" role="group" aria-label="Potvrdenie storna"><p>Naozaj chcete požiadať o zrušenie objednávky?</p><button className="textbtn" onClick={()=>flow.dismissCancel()}>Ponechať objednávku</button><button className="btn" onClick={e=>{if(e.detail<=1) void flow.cancel();}}>Áno, požiadať o zrušenie</button></div>}
+    {state.confirming && <div className="note" role="group" aria-label="Potvrdenie storna"><p>Naozaj chcete požiadať o zrušenie objednávky?</p><button className="textbtn" onClick={()=>flow.dismissCancel()}>Ponechať objednávku</button><button className="btn" disabled={state.busy || state.stale} onClick={e=>{if(e.detail<=1) void flow.cancel();}}>Áno, požiadať o zrušenie</button></div>}
   </section>;
 }

@@ -8,15 +8,16 @@ export function PaymentSummary(props:{bookingId:string;paymentMethod:PaymentMeth
  const {authSession}=useExperience();const [result,setResult]=useState<{binding:string;payment:Payment|null}|null>(null);const [attempt,setAttempt]=useState(0);
  const binding=authSession.generation+':'+authSession.identity?.accountId+':'+props.bookingId;
  const {bookingId,paymentMethod,grossTotal,currency}=props;
+ const {generation,identity,status:sessionStatus}=authSession;
  useEffect(()=>{
-  const abort=new AbortController();const generation=session.snapshot().generation;
-  if(authSession.status!=='authenticated' || !authSession.identity?.roles.includes('CUSTOMER'))return;
-  void session.get('/api/v1/bookings/'+bookingId+'/payment',abort.signal).then(value=>{
+  const abort=new AbortController();
+  if(sessionStatus!=='authenticated' || !identity?.roles.includes('CUSTOMER'))return;
+  void session.get('/api/v1/bookings/'+bookingId+'/payment',abort.signal,false,identity.accountId).then(value=>{
    const payment=paymentFrom(value,{bookingId,paymentMethod,grossTotal,currency});
    if(!abort.signal.aborted && session.snapshot().generation===generation)setResult({binding,payment});
-  }).catch(()=>{if(!abort.signal.aborted)setResult({binding,payment:null});});
+  }).catch(()=>{if(!abort.signal.aborted && session.snapshot().generation===generation)setResult({binding,payment:null});});
   return()=>abort.abort();
- },[binding,bookingId,paymentMethod,grossTotal,currency,attempt,authSession.status,authSession.identity]);
+ },[binding,bookingId,paymentMethod,grossTotal,currency,attempt,generation,identity,sessionStatus]);
  const payment=result?.binding===binding?result.payment:null;
  const status=payment?paymentLabels[payment.status]:result?.binding===binding?'Platbu sa nepodarilo načítať.':'Načítavame platbu…';
  if(props.compact)return <div className="payment-compact" role="group" aria-label="Stav platby">

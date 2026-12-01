@@ -1,4 +1,4 @@
-import { ApiError, spring } from "./client.ts";
+import { ApiError } from "./client.ts";
 import { uuid, instant } from "./bookings.ts";
 import type { WebSession } from "./session.ts";
 export type DriverLocation = {latitude:number;longitude:number;accuracyMeters:number;observedAt:string;expiresAt:string};
@@ -15,9 +15,8 @@ export function locationFrom(value:unknown,now=Date.now()):DriverLocation {
 export const driverLocationApi = {
   async get(owner:WebSession,id:string,account:string,current:()=>boolean,signal:AbortSignal) {
     if(!uuid(id))throw new ApiError(400,"INVALID_REQUEST");
-    const identity=await spring.me();
-    if(!current() || identity.accountId!==account || !identity.roles.includes("CUSTOMER"))throw new ApiError(0,"SESSION_CHANGED");
-    const d=await owner.get("/api/v1/bookings/"+id+"/driver-location",signal,true);
+    if (!current()) throw new ApiError(0,"STALE_SESSION");
+    const d=await owner.get("/api/v1/bookings/"+id+"/driver-location",signal,true,account);
     if(!current())throw new ApiError(0,"SESSION_CHANGED");
     return d===null?null:locationFrom(d);
   },

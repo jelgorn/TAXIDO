@@ -63,10 +63,8 @@ test("repeated cursor fails closed; invalid cursor and malformed list cannot dri
   assert.throws(()=>bookingPageFrom({items:[item(),item()],nextCursor:cursor2}));
 });
 
-test("typed API preserves recovery limit 50, accepts list limit 20 and rejects scope/limit violations",async t=>{
-  const {spring}=await import("../src/lib/api/client.ts");
+test("typed API preserves recovery limit 50, accepts list limit 20 and rejects scope/limit violations",async()=>{
   const identity={accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"] as ("CUSTOMER")[]};
-  t.mock.method(spring,"me",async()=>identity);
   let path="",status:BookingItem["status"]="SEARCHING";
   const owner=new WebSession({restore:async()=>identity,login:async()=>identity,logout:async()=>{},refresh:async()=>identity,get:async p=>{path=p;return {items:[item(1,status)],nextCursor:null};}});
   await owner.restore();
@@ -80,9 +78,10 @@ test("timeout failure and repeated manual actions cannot silently retry or mutat
   const s=await setup(t,async()=>{throw new ApiError(0,"NETWORK_UNAVAILABLE");});
   s.flow.more();s.flow.refresh();await tick();assert.equal(s.calls(),1);assert.equal(s.flow.snapshot().stale,true);
 });
-test("read-triggered session renewal cannot restart an unbounded list loop",async t=>{
-  t.mock.timers.enable({apis:["Date"],now:100000});let renew=true;
-  const s=await setup(t,async owner=>{if(renew){renew=false;await owner.refresh();}return {items:[item()],nextCursor:null};});
-  await tick();assert.equal(s.calls(),1);assert.deepEqual(s.flow.snapshot().items,[]);
-  s.flow.refresh();await tick();assert.equal(s.calls(),1);t.mock.timers.tick(11000);s.flow.refresh();await tick();assert.equal(s.calls(),2);assert.equal(s.flow.snapshot().items.length,1);
+test("read-triggered same-owner recovery completes the list without restarting or adding a timer",async t=>{
+  t.mock.timers.enable({apis:["setTimeout","Date"],now:100000});
+  const s=await setup(t,async owner=>{await owner.refresh();return {items:[item()],nextCursor:null};});
+  assert.equal(s.calls(),1);assert.deepEqual(s.flow.snapshot().items,[item()]);
+  t.mock.timers.tick(120000);await tick();assert.equal(s.calls(),1);
+  s.flow.refresh();await tick();assert.equal(s.calls(),2);assert.equal(s.flow.snapshot().items.length,1);
 });

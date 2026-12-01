@@ -37,7 +37,7 @@ export function profileChanges(profile: CustomerProfile, input: CustomerCreate):
 }
 export const customerApi = {
   get: async (owner: WebSession, accountId: string, signal: AbortSignal) => {
-    try { return profileFrom(await owner.get(path, signal), accountId); }
+    try { return profileFrom(await owner.get(path, signal, false, accountId), accountId); }
     catch (error) {
       if (error instanceof ApiError && error.status === 404 && error.code === "CUSTOMER_NOT_FOUND") return null;
       throw error;
@@ -81,8 +81,13 @@ export class CustomerProfileStore {
   connect = () => {
     const sync = () => {
       const s = this.owner.snapshot();
-      if (s.generation !== this.generation || s.status !== "authenticated") {
+      if (s.generation !== this.generation) {
         this.controller?.abort(); this.generation = s.generation; this.publish(initialProfile);
+      } else if (s.status === "unavailable") {
+        this.controller?.abort();
+        if (this.state.status === "loading") this.publish(initialProfile);
+        if (this.state.status === "saving")
+          this.publish({ ...this.state, status: "uncertain", message: "Výsledok uloženia sa nepodarilo overiť. Pred ďalším uložením znova načítajte profil." });
       }
       if (s.status === "authenticated" && this.state === initialProfile) void this.load();
     };
@@ -114,17 +119,18 @@ export class CustomerProfileStore {
     }
   };
   edit = (field: keyof CustomerCreate, value: string) => {
-    if (!["ready", "missing", "saved", "invalid"].includes(this.state.status)) return;
+    if (this.owner.snapshot().status !== "authenticated" || !["ready", "missing", "saved", "invalid"].includes(this.state.status)) return;
     this.publish({ ...this.state, status: this.state.profile ? "ready" : "missing", draft: { ...this.state.draft, [field]: value }, message: "" });
   };
   save = async () => {
-    if (!["ready", "missing", "saved", "invalid"].includes(this.state.status)) return;
+    if (this.owner.snapshot().status !== "authenticated" || !["ready", "missing", "saved", "invalid"].includes(this.state.status)) return;
     let input: CustomerCreate;
     try { input = profileInput(this.state.draft); }
     catch (error) { this.publish({ ...this.state, status: "invalid", message: profileMessage(error) }); return; }
     const body = this.state.profile ? profileChanges(this.state.profile, input) : input;
     if (!Object.keys(body).length) { this.publish({ ...this.state, message: "Žiadne zmeny na uloženie." }); return; }
-    const controller = this.controller!;
+    this.controller = new AbortController();
+    const controller = this.controller;
     const { accountId, current } = this.binding();
     const create = !this.state.profile;
     this.publish({ ...this.state, status: "saving", message: "Ukladáme profil…" });

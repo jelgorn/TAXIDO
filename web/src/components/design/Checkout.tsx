@@ -9,24 +9,26 @@ import { vehicles, publicVehicles } from "./RidePicker";
 import type { PendingRide } from "@/features/route/pending-ride";
 import { quoteMessage } from "@/lib/api/quotes";
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
-export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep, onBook, profileMessage, onProfile }: {
+export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep, onBook, checkoutMessage, profileMessage, onProfile }: {
   pickup: string; dest: string; state: ReturnType<PendingRide["snapshot"]>;
   onCalculate: () => void; onAccept: () => void; onCancel: () => void; onStep: (n: number) => void;
-  onBook: (method: PaymentMethod) => void; profileMessage: string; onProfile: () => void;
+  onBook: (method: PaymentMethod) => void; checkoutMessage: string; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
-  const binding=intent.accountId+":"+intent.generation;
+  const {accountId,generation}=intent;
+  const binding=accountId+":"+generation;
   const [capability,setCapability]=useState<{binding:string;status:"ready"|"unavailable"|"error"}|null>(null);
   const [attempt,setAttempt]=useState(0);
   const paymentStatus=capability?.binding===binding?capability.status:"checking";
   useEffect(()=>{
-    const abort=new AbortController(),generation=session.snapshot().generation;
-    void session.get("/api/v1/payments/methods",abort.signal).then(value=>{
+    if(!accountId)return;
+    const abort=new AbortController();
+    void session.get("/api/v1/payments/methods",abort.signal,false,accountId).then(value=>{
       if(!abort.signal.aborted && session.snapshot().generation===generation && value && typeof value==="object" && "card" in value && value.card===true && "provider" in value && value.provider==="GOPAY")setCapability({binding,status:"ready"});
       else if(!abort.signal.aborted && session.snapshot().generation===generation)setCapability({binding,status:"unavailable"});
     }).catch(()=>{if(!abort.signal.aborted && session.snapshot().generation===generation)setCapability({binding,status:"error"});});
     return()=>abort.abort();
-  },[binding,attempt]);
+  },[accountId,binding,generation,attempt]);
   const vehicle = publicVehicles.find(v => v.category === intent.request.vehicleCategory)!;
   return <>
     <BookingSteps step={3} onStep={onStep} />
@@ -64,6 +66,7 @@ export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCa
         {state.status === "loading" && <p>Overujeme aktuálnu cenu…</p>}
         {state.status === "expired" && <p>Ponuka vypršala. Overte cenu znova.</p>}
         {state.status === "error" && <p>{quoteMessage(state.error)}</p>}
+        {checkoutMessage && <p>{checkoutMessage}</p>}
       </div>
       {/* A double-click must not replay a fast failed paid request. */}
       {!quote && <button className="btn wide" disabled={state.status === "loading"} aria-busy={state.status === "loading"}

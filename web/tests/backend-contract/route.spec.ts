@@ -281,3 +281,19 @@ test('UX02 category map is read-only, expanded view preserves route and editor r
  await page.getByRole("button",{name:"Upraviť trasu",exact:false}).click();await expect(page.getByRole("button",{name:"Nástup na mape",exact:true})).toBeVisible();
  expect(await page.evaluate(()=>(window as unknown as {__routeGoogle:{maps:number}}).__routeGoogle.maps)).toBe(mapCount+1);
 });
+
+test("ROUTE anonymous draft survives focus and stays in memory", async ({ page }) => {
+  const state = await fixture(page); state.logged = false;
+  const bootstrap = page.waitForResponse(r => r.url().endsWith("/web/auth/refresh"));
+  await page.goto("/jazda"); await bootstrap;
+  await manual(page, "vyzdvihnutia", "48.1", "17.1");
+  await dest(page).fill("Rozpracovaný cieľ");
+  const verification = page.waitForResponse(r => r.url().endsWith("/web/auth/refresh"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await verification).status()).toBe(401);
+  await expect(dest(page)).toHaveValue("Rozpracovaný cieľ");
+  await openRouteOptions(page);
+  await expect(page.getByText("Poloha vyzdvihnutia je overená", { exact: false })).toContainText("48.1, 17.1");
+  expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)])).toEqual(["taxido.privacy-notice.v1"]);
+  expect(state.mutations.filter(path => /quotes|bookings|payment-intents/.test(path))).toEqual([]);
+});

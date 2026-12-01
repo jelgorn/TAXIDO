@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 const googleScript=readFileSync(new URL("../fixtures/google-provider.js",import.meta.url),"utf8");
 const id=bookingFixture().bookingId;
 async function fixture(page:Page) {
-  const state={profile:false,assignmentPending:null as Promise<void>|null,account:quoteOwner,driver:quoteOwner,bookingPending:null as Promise<void>|null,gpsTtl:5000,gpsLongitude:0,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,lost:false,conflict:false};
+  const state={profile:false,assignmentPending:null as Promise<void>|null,account:quoteOwner,driver:quoteOwner,bookingPending:null as Promise<void>|null,gpsTtl:5000,gpsLongitude:0,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,canRefresh:false,refreshes:0,lost:false,conflict:false};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/api/v1/**",async r=>{
     const path=new URL(r.request().url()).pathname;
@@ -28,6 +28,10 @@ async function fixture(page:Page) {
     if(path.endsWith("/assignment") && state.assignmentFail)return r.fulfill({status:state.assignmentFail,headers:{"Retry-After":"60"},json:{code:"FULFILLMENT_NOT_FOUND"}});
     if(path.endsWith("/assignment"))return r.fulfill({json:{bookingId:id,status:state.status,driverId:state.driver,vehicle:{vehicleId:quoteOwner,registrationNumber:state.assignmentWrong?"invalid plate":"TEST04D",brand:"Fixture",model:"Reserved",category:"ECONOMY"}}});
     if(path.endsWith("/csrf"))return r.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
+    if(path.endsWith("/refresh") && state.canRefresh){
+      expect(r.request().headers()["x-xsrf-token"]).toBe("token");state.refreshes++;state.anonymous=false;
+      return r.fulfill({status:204});
+    }
     if(path.includes("/auth/"))return r.fulfill({status:state.anonymous?401:200,json:state.anonymous?{code:"UNAUTHENTICATED"}:{accountId:state.account,email:"fixture@example.test",roles:["CUSTOMER"]}});
     if(path.endsWith("/cancel")){state.posts++;expect(r.request().postDataJSON()).toEqual({});expect(r.request().headers()["idempotency-key"]).toBeUndefined();expect(r.request().headers()["x-xsrf-token"]).toBe("token");state.status=state.conflict?"ASSIGNED":"CANCELLED";if(state.lost)return r.abort();if(state.conflict)return r.fulfill({status:409,json:{code:"BOOKING_STATE_CONFLICT"}});}
     else state.reads++;
@@ -49,6 +53,35 @@ test("polls authoritative driver lifecycle and stops on completion",async({page}
   for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED"]){s.status=status;await page.clock.runFor(11000);await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
   const reads=s.reads;await page.clock.runFor(60000);expect(s.reads).toBe(reads);expect(s.posts).toBe(0);
 });
+test("unchanged polling keeps cancel confirmation until an assigned snapshot",async({page})=>{
+  const s = await fixture(page); await page.clock.install(); await page.goto("/moje-jazdy/"+id);
+  await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();
+  const confirmation = page.getByRole("group",{name:"Potvrdenie storna"});
+  const yes = confirmation.getByRole("button",{name:"Áno, požiadať o zrušenie"});
+  let release!: () => void;
+  s.bookingPending = new Promise<void>(resolve => { release = resolve; });
+  await page.clock.runFor(10_500);
+  await expect(confirmation).toBeVisible(); await expect(yes).toBeDisabled();
+  s.bookingPending = null; release();
+  await expect(yes).toBeEnabled();
+  s.status = "ASSIGNED"; await page.clock.runFor(10_500);
+  await expect(rideStatus(page,"ASSIGNED")).toBeVisible();
+  await expect(confirmation).toHaveCount(0); expect(s.posts).toBe(0);
+});
+test("unchanged assigned snapshot keeps the verified vehicle during another assignment read",async({page})=>{
+  const s = await fixture(page); s.status = "ASSIGNED";
+  await page.goto("/moje-jazdy/"+id);
+  const vehicle = page.getByText("TEST04D",{exact:true});
+  await expect(vehicle).toBeVisible();
+  let release!: () => void;
+  s.assignmentPending = new Promise<void>(resolve => { release = resolve; });
+  const refresh = page.getByRole("button",{name:"Obnoviť stav",exact:true});
+  await refresh.click();
+  await expect.poll(() => s.assignments).toBe(2);
+  await expect(vehicle).toBeVisible();
+  s.assignmentPending = null; release();
+  await expect(refresh).toBeEnabled(); await expect(vehicle).toBeVisible();
+});
 for(const status of ["CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"])test("terminal or unsupported "+status,async({page})=>{
   const s=await fixture(page);s.status=status;await page.goto("/moje-jazdy/"+id);await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Zrušiť objednávku",exact:true})).toHaveCount(0);
 });
@@ -66,13 +99,14 @@ test("anonymous direct detail stays gated; old active and history remain demo-bl
 });
 test("hidden detail pauses polling and resumes one read when visible",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();
+  await expect(page.getByText("Platbu sa nepodarilo načítať.",{exact:true})).toBeVisible();
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});document.dispatchEvent(new Event("visibilitychange"));});const reads=s.reads;
   await page.clock.runFor(60000);expect(s.reads).toBe(reads);
   s.status="ASSIGNED";await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"});document.dispatchEvent(new Event("visibilitychange"));});await expect(page.getByRole("heading",{name:"Vodič bol priradený",exact:true})).toBeVisible();
 });
 test("assignment becomes visible only in supported states and disappears at completion",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
-  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await expect(rideStatus(page,status)).toBeVisible();}
+  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
   s.status="COMPLETED";await page.clock.runFor(11000);await expect(page.getByRole("heading",{name:"Jazda dokončená",exact:true})).toBeVisible();await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
 });
 for(const error of [401,403,404,429,503,-1,-2])test("assignment "+error+" never displays a stale vehicle",async({page})=>{
@@ -224,4 +258,16 @@ test("new driver snapshot waits for matching assignment and disappears on failed
  await expect(page.getByText("Zobrazený stav nemusí byť aktuálny.")).toBeVisible();
  await expect(page.getByRole("heading",{name:"Priradený testovací profil",exact:true})).toHaveCount(0);
  await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
+});
+
+test("detail timer survives owner-preflight 401 and loads the next snapshots without focus",async({page})=>{
+  const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);
+  await expect(rideStatus(page,"SEARCHING")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  s.status="ASSIGNED";s.anonymous=true;s.canRefresh=true;
+  await page.clock.runFor(10001);await expect(rideStatus(page,"ASSIGNED")).toBeVisible();
+  await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+  s.status="ARRIVED";await page.clock.runFor(10001);await expect(rideStatus(page,"ARRIVED")).toBeVisible();
+  expect(s.refreshes).toBe(1);expect(s.posts).toBe(0);
 });

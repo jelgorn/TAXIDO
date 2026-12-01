@@ -46,8 +46,12 @@ test("ARRIVED and IN_PROGRESS identification requires exactly matching status",(
     assert.equal(assignmentFrom({...assignment(),status},b).status,status);
   }
 });
-test("assignment-triggered session renewal is throttled rather than restarting immediately",async t=>{
-  const s=await setup(t,async owner=>{await owner.refresh();return assignment();});await tick();assert.equal(s.calls(),1);assert.equal(s.flow.snapshot().assignment,null);await s.flow.refresh();assert.equal(s.calls(),1);
+test("same-owner recovery completes assignment without restarting the detail chain",async t=>{
+  t.mock.timers.enable({apis:["setTimeout","Date"],now:100000});
+  const s=await setup(t,async owner=>{await owner.refresh();return assignment();});
+  assert.equal(s.calls(),1);assert.deepEqual(s.flow.snapshot().assignment,assignment());
+  t.mock.timers.tick(9999);await tick();assert.equal(s.calls(),1);
+  t.mock.timers.tick(1);await tick();assert.equal(s.calls(),2);
 });
 test("account switch clears an existing vehicle before new-owner reads and cannot restore it",async t=>{
   let account=quoteOwner;const identity=()=>({accountId:account,email:"fixture@example.test",roles:["CUSTOMER"] as ("CUSTOMER")[]});

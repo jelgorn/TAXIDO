@@ -36,9 +36,20 @@ export class PendingRide {
     const s = this.owner.snapshot();
     const expectedLogin = this.loginGeneration === s.generation && (s.status === "loading"
       || (s.status === "authenticated" && !!s.identity?.roles.includes("CUSTOMER")));
+    if (s.generation === intent.generation && s.status === "unavailable") {
+      this.expire();
+      if (this.state.status === "loading") {
+        this.controller?.abort();
+        this.publish({ ...this.state, status: "ready" });
+      }
+      return true;
+    }
     if (expectedLogin || (s.generation === intent.generation && (intent.accountId
       ? s.status === "authenticated" && s.identity?.accountId === intent.accountId && s.identity.roles.includes("CUSTOMER")
-      : s.status === "anonymous"))) return true;
+      : s.status === "anonymous"))) {
+      this.expire();
+      return true;
+    }
     this.clear(); return false;
   };
   async login(email: string, password: string) {
@@ -63,7 +74,7 @@ export class PendingRide {
   };
   private markExpired() { clearTimeout(this.timer); this.publish({ ...this.state, status: "expired", quote: null }); }
   async calculate() {
-    if (this.state.status === "loading" || this.state.quote || !this.observeSession()) return;
+    if (this.owner.snapshot().status !== "authenticated" || this.state.status === "loading" || this.state.quote || !this.observeSession()) return;
     const intent = this.state.intent!; if (!intent.accountId) return;
     this.controller?.abort(); clearTimeout(this.timer); const controller = new AbortController(); this.controller = controller;
     const current = () => this.state.intent === intent && !controller.signal.aborted && this.owner.snapshot().generation === intent.generation
@@ -83,5 +94,9 @@ export class PendingRide {
       this.publish({ intent, status: "error", quote: null, error });
     }
   }
-  accept() { this.expire(); if (this.observeSession() && this.state.status === "quoted") this.publish({ ...this.state, status: "accepted" }); }
+  accept() {
+    this.expire();
+    if (this.owner.snapshot().status === "authenticated" && this.observeSession() && this.state.status === "quoted")
+      this.publish({ ...this.state, status: "accepted" });
+  }
 }

@@ -27,8 +27,6 @@ export class CustomerBookingList {
     const sync=()=>{
       const s=this.owner.snapshot(), key=s.generation+":"+s.status+":"+s.identity?.accountId;
       if(key===this.key)return;this.key=key;
-      // A read-triggered session refresh must not start another immediate list/refresh loop.
-      if(s.status==="refreshing" && this.flight){this.failures++;this.notBefore=Math.max(this.notBefore,this.now()+Math.min(120_000,10_000*2**Math.min(4,this.failures-1)));}
       if(s.status==="authenticated" && s.identity?.accountId!==this.accountId) {this.accountId=s.identity!.accountId;this.failures=0;this.notBefore=0;}
       this.invalidate();
       if(!this.eligible())this.publish({message:"Na zobrazenie jázd sa prihláste."});

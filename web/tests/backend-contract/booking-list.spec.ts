@@ -62,7 +62,7 @@ test("late list after tab switch, identity change and cross-tab logout never lea
   await page.evaluate(()=>{const c=new BroadcastChannel("taxido-web-session");c.postMessage("logout");c.close();});await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();await expect(cards(page)).toHaveCount(0);expect(s.posts).toBe(0);
 });
 for(const status of [401,403])test("list "+status+" clears private content",async({page})=>{
-  const s=await fixture(page);await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=status;if(status===401)s.auth=401;await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(cards(page)).toHaveCount(0);await expect(page.getByText(status===401?"Platnosť prihlásenia vypršala. Prihláste sa znova.":"Jazdy nie sú dostupné. Prihláste sa znova.")).toBeVisible();
+  const s=await fixture(page);await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=status;if(status===401)s.auth=401;await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(cards(page)).toHaveCount(0);await expect(page.getByText(status===401?"Platnosť prihlásenia vypršala.":"Jazdy nie sú dostupné. Prihláste sa znova.")).toBeVisible();
 });
 test("malformed cursor or out-of-scope status cannot drive pagination",async({page})=>{
   const s=await fixture(page);s.next="invalid";await page.goto("/moje-jazdy");await expect(page.getByText("Jazdy sa nepodarilo načítať.",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);s.next=null;s.active=[item(1,"WAITING_PAYMENT")];await page.reload();await expect(page.getByText("Jazdy sa nepodarilo načítať.",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);
@@ -81,6 +81,99 @@ test("list and detail discovery never resolve or replace an uncertain 04A journa
 });
 test("inconsistent list 401 with renewable identity stops after bounded auth recovery",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);s.fail=401;
-  await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Pred ďalším načítaním počkajte",{exact:false})).toBeVisible();await expect(cards(page)).toHaveCount(0);
-  const reads=s.reads.length;expect(reads).toBeLessThanOrEqual(3);await page.clock.runFor(120000);expect(s.reads.length).toBe(reads);
+  await page.getByRole("button",{name:"Obnoviť zoznam"}).click();await expect(page.getByText("Platnosť prihlásenia vypršala.")).toBeVisible();await expect(cards(page)).toHaveCount(0);
+  const reads=s.reads.length;expect(reads).toBe(3);expect(s.posts).toBe(1);await page.clock.runFor(120000);expect(s.reads.length).toBe(reads);
+});
+
+for(const stage of ["owner","resource","mixed","post-rotation-csrf","post-rotation-me"] as const) test("two tabs recover concurrent "+stage+" 401s with one cookie rotation",async({page,context})=>{
+  const peer=await context.newPage();
+  const origin="http://127.0.0.1:3001";
+  await context.addCookies([
+    {name:"TEST_ACCESS",value:"1",url:origin,httpOnly:true,sameSite:"Lax"},
+    {name:"TEST_REFRESH",value:"1",url:origin,httpOnly:true,sameSite:"Lax"},
+  ]);
+  await context.addInitScript(()=>{
+    localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()}));
+    Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"});
+  });
+  let expiredAccess=0, rejected=0, preflightFailures=0, rotations=0, reads=0;
+  let rotator: typeof page | undefined, postRotationFaults=0;
+  let release!:()=>void;
+  const both=new Promise<void>(resolve=>{release=resolve;});
+  await context.route("**/api/v1/**",async route=>{
+    const req=route.request(), path=new URL(req.url()).pathname;
+    const cookies=(await req.allHeaders()).cookie ?? "";
+    const old = expiredAccess > 0 && cookies.split("; ").includes("TEST_ACCESS="+expiredAccess);
+    const reject = async () => {
+      if(++rejected===2)release();
+      await both;
+      return route.fulfill({status:401,json:{code:"UNAUTHENTICATED"}});
+    };
+    if(path.endsWith("/me")){
+      if(stage==="post-rotation-me" && route.request().frame().page()===rotator && postRotationFaults===0){
+        postRotationFaults++;return route.abort("failed");
+      }
+      if(old && (stage==="owner" || stage==="mixed" && preflightFailures===0)){
+        preflightFailures++;
+        return reject();
+      }
+      return route.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
+    }
+    if(path.endsWith("/csrf")){
+      if(stage==="post-rotation-csrf" && route.request().frame().page()===rotator && postRotationFaults===0){
+        postRotationFaults++;return route.abort("failed");
+      }
+      return route.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
+    }
+    if(path.endsWith("/refresh")){
+      rotations++;
+      rotator ??= route.request().frame().page();
+      expect(cookies).toContain("TEST_REFRESH="+rotations);
+      expect(req.headers()["x-xsrf-token"]).toBe("token");
+      // Playwright's browser context supplies the rotated cookie jar to both tabs.
+      await context.addCookies([
+        {name:"TEST_ACCESS",value:String(rotations+1),url:origin,httpOnly:true,sameSite:"Lax"},
+        {name:"TEST_REFRESH",value:String(rotations+1),url:origin,httpOnly:true,sameSite:"Lax"},
+      ]);
+      return route.fulfill({status:204});
+    }
+    expect(req.method()).toBe("GET");
+    expect(path).toBe("/api/v1/bookings");
+    if(old)return reject();
+    if(expiredAccess)expect(cookies).toContain("TEST_ACCESS="+(rotations+1));
+    reads++;
+    return route.fulfill({json:{items:[item(expiredAccess?expiredAccess+1:1)],nextCursor:null}});
+  });
+  await Promise.all([page.goto("/moje-jazdy"),peer.goto("/moje-jazdy")]);
+  for(const tab of [page,peer])await expect(tab.getByRole("link",{name:"Detail objednávky "+id(1)})).toBeVisible();
+  expiredAccess=1;
+  // Dispatch both actions without bringing either tab to the foreground.
+  await Promise.all([page,peer].map(tab=>tab.getByRole("button",{name:"Obnoviť zoznam",exact:true}).dispatchEvent("click")));
+  if(stage==="post-rotation-csrf" || stage==="post-rotation-me"){
+    await expect.poll(()=>postRotationFaults).toBe(1);
+    const follower=rotator===page?peer:page;
+    await expect(follower.getByRole("link",{name:"Detail objednávky "+id(2)})).toBeVisible();
+    expect(rejected).toBe(2);expect(rotations).toBe(1);expect(reads).toBe(3);
+    await expect(rotator!.getByText("Server nie je dostupný. Skúste to znova.",{exact:true})).toBeVisible();
+    return;
+  }
+  for(const tab of [page,peer])await expect(tab.getByRole("link",{name:"Detail objednávky "+id(2)})).toBeVisible();
+  expect(rejected).toBeGreaterThanOrEqual(2);expect(rotations).toBe(1);expect(reads).toBe(4);
+  if(stage==="resource"){
+    expiredAccess=2;
+    await page.getByRole("button",{name:"Obnoviť zoznam",exact:true}).dispatchEvent("click");
+    await expect(page.getByRole("link",{name:"Detail objednávky "+id(3)})).toBeVisible();
+    expect(rotations).toBe(2);expect(reads).toBe(5);
+  }
+});
+
+test("browser without Web Locks retries at most once and still hides private list after denial",async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,"locks",{value:undefined}));
+  const s=await fixture(page);
+  await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);
+  s.fail=401;
+  await page.getByRole("button",{name:"Obnoviť zoznam",exact:true}).click();
+  await expect(page.getByText("Platnosť prihlásenia vypršala.")).toBeVisible();
+  expect(s.posts).toBe(1);expect(s.reads).toHaveLength(3);await expect(cards(page)).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem("taxido.web-refresh-revision.v1"))).toBeNull();
 });

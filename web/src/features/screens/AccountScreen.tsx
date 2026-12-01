@@ -29,7 +29,9 @@ export function AccountScreen() {
     <section className="panel" role="status">
       <p>{sessionMessages[authSession.status]}</p>
       <button className="btn" disabled={["loading", "refreshing", "logging-out"].includes(authSession.status)} onClick={() => go("auth")}>Prihlásenie</button>
-      {authSession.status === "unavailable" && <button className="textbtn" onClick={() => void session.logout().catch(() => setNotice("Odhlásenie sa nepodarilo potvrdiť. Skúste to znova."))}>Zopakovať odhlásenie</button>}
+      {authSession.status === "unavailable" && (session.canRetryLogout()
+        ? <button className="textbtn" onClick={() => void session.logout().catch(() => setNotice("Odhlásenie sa nepodarilo potvrdiť. Skúste to znova."))}>Zopakovať odhlásenie</button>
+        : <button className="textbtn" onClick={() => void session.retryUnavailable()}>Obnoviť pripojenie</button>)}
       {notice && <p>{notice}</p>}
     </section>
   );

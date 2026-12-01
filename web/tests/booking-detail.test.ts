@@ -37,6 +37,25 @@ test("cancel requires confirmation and uses GET not receipt; conflict returns cu
   await s.flow.cancel();assert.equal(posts,0);s.flow.confirmCancel();await s.flow.cancel();
   assert.equal(posts,1);assert.equal(s.flow.snapshot().booking?.status,"ASSIGNED");s.flow.confirmCancel();await s.flow.cancel();assert.equal(posts,1);
 });
+test("an unchanged detail keeps confirmation open until an authoritative status change",async t=>{
+  let status: "SEARCHING" | "ASSIGNED" = "SEARCHING";
+  const s = await setup(t,{detail:async()=>bookingFrom({...bookingFixture(),status})});
+  s.flow.confirmCancel();
+  const poll = s.flow.refresh();
+  assert.equal(s.flow.snapshot().confirming,true);
+  await poll;
+  assert.equal(s.flow.snapshot().confirming,true);
+  status = "ASSIGNED"; await s.flow.refresh();
+  assert.equal(s.flow.snapshot().confirming,false);
+  assert.equal(s.posts(),0);
+});
+test("a later active response cannot reopen a terminal ride in the same detail",async t=>{
+  let status: "SEARCHING" | "CANCELLED" = "CANCELLED";
+  const s = await setup(t,{detail:async()=>bookingFrom({...bookingFixture(),status})});
+  status = "SEARCHING"; await s.flow.refresh();
+  assert.equal(s.flow.snapshot().booking?.status,"CANCELLED");
+  assert.equal(s.flow.snapshot().confirming,false);
+});
 test("lost cancel receipt reconciles CANCELLED; terminal stops timer and never retries POST",async t=>{
   t.mock.timers.enable({apis:["setTimeout"]});let cancelled=false,posts=0;
   const s=await setup(t,{detail:async()=>bookingFrom({...bookingFixture(),status:cancelled?"CANCELLED":"SEARCHING"}),cancel:async()=>{posts++;cancelled=true;throw new ApiError(0,"NETWORK_UNAVAILABLE");}});

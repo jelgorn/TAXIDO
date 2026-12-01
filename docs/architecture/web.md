@@ -171,16 +171,36 @@ overí cookie/header metadata, dekóduje presne jednu cookie a odošle X-XSRF-TO
 Pravidlá transportu a autorizácie vlastní [backend security](backend.md), nie React routing.
 
 [WebSession](../../web/src/lib/api/session.ts) má loading/anonymous/authenticated/refreshing/expired/unavailable/logging-out stavy.
-SpringClient.restore() skúsi najprv /me a refresh použije iba po odpovedi 401.
-WebSession.restore() pri blocked neobnovuje reláciu a prebiehajúci flight zdieľa; inak pri stave authenticated
-volá refresh() priamo a v ostatných stavoch deleguje na SpringClient.restore().
-connectSession() spustí restore pri prvom pripojení a registruje ho aj na focus okna; pri poslednom odpojení listener odstráni.
-Single-flight a serial queue obmedzujú súbeh.
-Pri podporovanom navigator.locks zdieľa auth/mutation lock medzi kartami; BroadcastChannel oznamuje changed/logout bez credentials.
-Bez týchto browser schopností netvrdiť rovnakú koordináciu medzi kartami.
-Generácia a account binding odmietajú zastarané odpovede. Neistý logout neobnoví potichu starého používateľa.
-Bezpečný GET môže po refresh dostať najviac jeden retry; obchodné mutácie sa automaticky neprehrávajú.
-ownedMutation navyše pod auth lockom znovu načíta /me a overí CUSTOMER účet.
+Pri pripojení a focus okna WebSession najprv overí `/web/auth/me`. Pri 401 môže obnoviť
+credentials cez Spring. Overenie rovnakého účtu a jeho rolí zachová identity epoch (`generation`),
+rozpracovanú trasu aj dirty profil. Pri prebiehajúcom overovaní už potvrdeného účtu vyžadujú chránené
+čítania a mutácie čerstvé serverové overenie. Pri dočasnom zlyhaní sa súkromné údaje a mutácie pozastavia.
+Po overení rovnakého účtu možno pokračovať v drafte uloženom v pamäti.
+
+Chránený GET vrátane kontroly `/me` používa WebSession a najviac jeden retry po 401.
+Súbežné 401 v karte zdieľajú obnovu, oneskorená 401 využije už potvrdenú obnovu.
+SpringClient drží kontrolu vlastníka a GET pod zdieľaným Web Lockom, mutácie a rotáciu pod výhradným
+lockom. Pri 401 z `/me` znovu overí cookie pod výhradným lockom. Pri 401 z dátového GET porovná
+identifikátor obnovy zachytený pri začatí čítania s aktuálnym identifikátorom pod výhradným lockom.
+Po potvrdení refresh odpovede 204 uloží pod výhradným lockom náhodný identifikátor do jedného
+kľúča `localStorage`. Uloženie predchádza následnému CSRF a `/me`, ktoré overujú pripravenosť
+relácie a identitu. Novšia hodnota je podnet na serverové `/me`. Identifikátor neobsahuje účet
+ani credentials. Pri nejednoznačnej odpovedi refreshu sa signál nevytvorí. Bez použiteľného
+zdieľaného úložiska je spoločné zlučovanie dátových 401 medzi kartami obmedzené.
+Bez Web Locks platí lokálna serializácia, jeden retry GET a kontrola epochy v každej karte.
+BroadcastChannel oznamuje zmenu účtu a logout bez credentials. `ownedMutation` kontroluje
+aktuálny CUSTOMER účet a CSRF pred zápisom.
+Obnova relácie sa spúšťa z overenia alebo bezpečného čítania. Zápisy podliehajú pôvodnej
+explicitnej akcii, kontrole aktuálneho kontextu a existujúcej idempotencii.
+
+Login, logout, zmena účtu alebo rolí a definitívna invalidácia posunú bezpečnostnú epochu.
+`snapshot` a `subscribe` poskytujú stav a epochu pre ukončenie práce pri strate oprávnenia.
+Oneskorené odpovede sa po prechode nepoužijú. Neistý logout blokuje obnovenie v aktívnej karte,
+kým používateľ nezopakuje odhlásenie alebo sa výslovne neprihlási.
+Pri stave `unavailable` spustí `online` alebo tlačidlo „Obnoviť pripojenie“ overenie v tom
+istom WebSession mechanizme ako focus. Súbežné podnety zdieľajú jednu operáciu a rešpektujú
+`Retry-After`. Po úspešnom overení pokračujú existujúce čítania a payment polling. Odhlásenie
+a definitívna invalidácia blokujú obnovu. Listener sa odstráni pri odpojení posledného odberateľa.
 
 AuthPanel validuje formuláre a používa backend odpovede; client validácia nenahrádza serverovú.
 UI podmienky pre účet/detail/confirm nechránia API: Spring znovu kontroluje live session, rolu a vlastníctvo.
@@ -224,10 +244,12 @@ sequenceDiagram
    PendingRide obmedzí lokálnu platnosť, kontroluje createdAt a po expiry vyžaduje nový quote.
 5. QuoteCheckout oddelí odsúhlasenie ceny od tlačidla vytvorenia objednávky. Chýbajúci platný customer profil create zastaví;
    po doplnení používateľ znovu vyberá trasu/cenu.
-6. [BookingCreation](../../web/src/features/booking/create-booking.ts) pred prvou mutáciou uloží recovery journal s pôvodným UUID kľúčom
-   a cenovým digestom. Busy/current/session kontroly dopĺňa backend idempotencia; browser ich nenahrádza.
-7. CASH posiela booking create. CARD (DEMO) je ponúknutý podľa backend payment capability:
-   najprv payment intent, až úspešný serverový binding dá Booking ID. Web nepotvrdzuje strhnutie peňazí ani settlement.
+6. [BookingCreation](../../web/src/features/booking/create-booking.ts) uloží nový recovery záznam s UUID kľúčom
+   a cenovým digestom až na hranici odoslania. [SpringClient](../../web/src/lib/api/client.ts) pod existujúcim
+   zámkom skontroluje serverom overeného vlastníka, CSRF a aktuálnu platnosť odsúhlaseného quote.
+   Po synchrónnom zápise ešte raz skontroluje platnosť a aktuálny kontext tesne pred POST transportom.
+7. Nový checkout ponúka CARD podľa platobnej capability backendu. Najprv odošle payment intent.
+   Booking ID potvrdí serverový binding. Web zobrazuje stav úhrady podľa príslušnej serverovej odpovede.
 8. Receipt sa overí GET detailom. Neistý výsledok neznamená, že Booking nevznikol.
    Recovery používa uložený kľúč/intent a bounded reads; POST replay/reconcile vyžaduje explicitnú akciu.
 9. Detail zobrazuje serverové lifecycle stavy. Cancel je potvrdená SEARCHING operácia; po neistom POST nasleduje GET,
@@ -238,7 +260,18 @@ Platobný detail a recovery vlastní [payment intent lifecycle](web-payment-inte
 [Recovery journal](../../web/src/features/booking/recovery.ts) používa sessionStorage na kartu:
 najviac štyri account sloty, 24 h retention s blokujúcou expired/corrupt tombstone politikou.
 Obsahuje identity/kľúče/digest, nie plaintext trasu a customer kontakt; nejde o úložisko auth credentials.
-Nedostupné úložisko blokuje nový POST. Journal neznamená globálnu koordináciu create medzi všetkými kartami.
+Nedostupné úložisko blokuje nový POST. Journal patrí jednej karte. Karta otvorená s kópiou journalu
+prevezme identitu pokusu, serverový deadline a overený terminálny výsledok platné v okamihu kopírovania.
+Neskoršie zmeny journalu sa medzi kartami neprenášajú. Klon preberie aj prípadný otvorený marker
+čítania. Zapísaný kľúč zostáva použiteľný pre serverovú idempotenciu.
+
+- **NOT_SENT** vznikne, keď čerstvý lokálny pokus nedosiahne hranicu pred odoslaním. Napríklad po expirácii
+  quote počas CSRF nezačne POST ani reconciliation. Ďalší checkout môže pracovať s novým platným quote.
+- **POSSIBLY_SENT** platí od úspešného zápisu na hranici transportu a pre každý už existujúci pokus.
+  Timeout, abort a stratená odpoveď zachovajú pôvodný kľúč. Kópia journalu v druhej karte uchová
+  ten istý pokus aj vtedy, keď vlastný preflight explicitného replay skončí bez odoslania.
+  Ak quote vyprší počas zápisu, posledná kontrola zastaví lokálny POST. Už uložený a potenciálne klonovaný
+  záznam ostáva v bezpečnej obnove s pôvodným kľúčom.
 
 ```mermaid
 flowchart TD
@@ -248,12 +281,10 @@ flowchart TD
     A --> Q[Autorizovaný quote]
     L -->|áno| Q
     Q --> C[Explicitný súhlas s cenou]
-    C --> J[Profil a durable recovery journal]
-    J --> P{Platba}
-    P -->|CASH| B[Booking POST]
-    P -->|CARD DEMO capability| I[Payment intent a authorization/binding]
+    C --> J[Profil, owner preflight, CSRF a platnosť quote]
+    J --> P[Durable recovery journal na hranici odoslania]
+    P -->|CARD capability| I[Payment intent a authorization/binding]
     I --> D[GET overenie Booking detailu]
-    B --> D
     D --> H[Detail, history a povolené cancel/tracking reads]
 ```
 
@@ -262,7 +293,10 @@ Diagram zobrazuje úspešnú vetvu; neistota vedie do explicitného recovery, ni
 ## 8. Stav a freshness
 
 URL vlastní výber page a UUID detailu; [RouteDraft](../../web/src/features/route/draft.ts) a PendingRide sú pamäťové.
-Reload ani nová karta neobnoví rozpracovanú trasu/quote. Account/session prechod invaliduje súvisiace transient dáta.
+Rozpracovaná trasa a quote sú v pamäti aktuálnej karty. Zmena epochy invaliduje transient dáta
+s výnimkou schváleného prechodu anonymného výberu cez explicitný login. Obnova rovnakého účtu
+nemení deadline serverového quote ani jeho väzbu na účet, revíziu trasy a kategóriu.
+Editácia trasy zruší quote aj jeho odsúhlasenie.
 Recovery journal je osobitná výnimka z tejto pamäťovej politiky.
 ExperienceProvider obsahuje aj preview stav; jeho ukážkové ceny, receipts a automatické UI prechody sa nepoužívajú ako backend pravda.
 
@@ -272,9 +306,39 @@ nemá persistent cache ani polling. Focus po 30 s môže vyžiadať refresh.
 Pozastavuje sa mimo foreground a pri terminálnom stave; failures/backoff/Retry-After obmedzujú ďalšie pokusy,
 po piatich chybách sa automatické plánovanie zastaví. Počká aj na dokončenie abortovaného transportu.
 Stará odpoveď sa nesmie priradiť novej session alebo novému detailu.
+Autoritatívny snapshot aktualizuje stav jazdy nezávisle od otvoreného potvrdenia storna.
+Pri rovnakom SEARCHING ostáva potvrdenie otvorené a počas čítania je jeho príkaz neaktívny.
+Zmena stavu mimo SEARCHING potvrdenie zatvorí. Nezmenená väzba zachová overené priradenie,
+dočasná chyba označí posledný ride snapshot ako stale a neoverené údaje vodiča skryje.
+
+[BookingCreation](../../web/src/features/booking/create-booking.ts) vlastní jeden timer a jeden aktívny
+recovery GET. Viditeľný checkout používa zdravý interval 3 s. Opakované chyby zvyšujú odstup od 6 s
+po maximum 60 s podľa série zlyhaní. Platný `Retry-After` ukladá absolútny deadline v zázname účtu
+a pokusu. Neskorší zápis môže deadline iba predĺžiť. Počas neho čakajú focus, online, manuálna kontrola
+aj opätovné načítanie dokumentu. Úspešná autoritatívna odpoveď vynuluje pamäťovú sériu chýb.
+Ak sa journal nedá bezpečne obnoviť alebo aktualizovať, čítanie sa pozastaví. Automatické čítania sa končia
+15 minút od času durable záznamu,
+pri ukončenom výsledku a pri neplatnej relácii. Skrytie alebo odchod z checkoutu zastaví timer
+a abortuje bežiace automatické čítanie. Explicitná kontrola stavu ostáva dostupná po 15 minútach,
+keď vyprší aj prípadný serverový cooldown.
+Overené `REJECTED`, `EXPIRED` a validované `BOOKING_CREATED` sa uchovajú cez remount aj reload.
+Manuálna kontrola zobrazuje dočasnú chybu oddelene a zachová potvrdený výsledok aj možnosť nového checkoutu.
+Po reloade má potvrdený výsledok uložený súhrn. Podrobnosti jazdy sa môžu dočítať explicitným overením.
+
+Pred každým skutočným recovery GET pre payment intent alebo súvisiaci Booking detail sa po owner
+preflighte zapíše marker pokusu do toho istého `sessionStorage` záznamu. Zlyhanie zápisu zastaví daný
+GET. Spracovaná HTTP odpoveď uzavrie svoj marker v jedinom durable zápise s prípadným `Retry-After`.
+Ak dokument skončí pred týmto zápisom, výsledok sa stratí alebo úložisko zápis odmietne, marker zostáva
+otvorený. Reload, focus, online, manuálny retry ani uplynutie 15 minút ho neuvoľnia.
+Kontrola potom ukáže pozastavenú obnovu a vyžiada pomoc podpory. Terminálny finančný výsledok už overený
+pred prerušením manuálneho čítania sa ďalej zobrazí. Staršia odpoveď smie uzavrieť iba marker, ktorý sama otvorila.
+Garancia vychádza zo zachovaného journalu danej karty. Úplná strata `sessionStorage` odstráni aj jeho evidenciu.
+Všetky automatické payment recovery požiadavky sú GET.
+REST snapshoty a príkazy zostávajú v tomto lokálnom kandidátovi aktívne. SSE migráciu vlastní
+[#55](https://github.com/jelgorn/TAXIDO/issues/55) a provider recovery vlastní [#25](https://github.com/jelgorn/TAXIDO/issues/25).
 
 Tracking je opt-in v detaile. BookingDetail plánuje GPS read s odstupom aspoň 20 s v oprávnenom assignment kontexte;
-bezpečný GET retry po session refresh zostáva osobitnou transportnou cestou. GPS má vlastnú expiry/backoff hranicu;
+GPS čítanie používa rovnakú session obnovu a má vlastnú expiry/backoff hranicu;
 204 je absencia bodu, nie dôkaz odpojenia vodiča.
 Expirovaný marker sa odstráni. Nie je to websocket ani plynulá telemetria; nezobrazuje sa odvodená garancia ETA.
 

@@ -3,12 +3,14 @@ const accountId = "11111111-1111-4111-8111-111111111111";
 const profile = { accountId, customerId: "22222222-2222-4222-8222-222222222222", firstName: "Ján", lastName: "Novák", phoneNumber: "+421900123456", preferredLanguage: "sk", createdAt: "2026-11-01T12:00:00Z", updatedAt: "2026-11-01T12:00:00Z" };
 async function fixture(page: Page, initial: typeof profile | null = profile) {
   const state = { profile: initial, accountId, roles: ["CUSTOMER"], reads: 0, writes: [] as { method: string; body: Record<string, string> }[], fail: 0, uncertain: false,
-    pending: null as Route | null, hold: "", refreshes: 0, expire: false };
+    pending: null as Route | null, hold: "", refreshes: 0, expire: false, authFail: 0 };
   await page.addInitScript(() => localStorage.setItem("taxido.privacy-notice.v1", JSON.stringify({ version: 1, savedAt: Date.now() })));
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname;
     if (path.endsWith("/csrf")) return route.fulfill({ json: { headerName: "X-XSRF-TOKEN", cookieName: "X" }, headers: { "Set-Cookie": "X=csrf; Path=/; SameSite=Lax" } });
-    if (path === "/api/v1/web/auth/me") return route.fulfill({ json: { accountId: state.accountId, email: "profile@example.test", roles: state.roles } });
+    if (path === "/api/v1/web/auth/me") return state.authFail
+      ? route.fulfill({ status: state.authFail, json: { code: "UNAVAILABLE" } })
+      : route.fulfill({ json: { accountId: state.accountId, email: "profile@example.test", roles: state.roles } });
     if (path.endsWith("/refresh")) { state.refreshes++; return route.fulfill({ status: 204 }); }
     if (path !== "/api/v1/customers/me") return route.fulfill({ status: 204 });
     if (req.method() === "GET") {
@@ -91,4 +93,36 @@ test("PROFILE switching to account B discards A's delayed PATCH and private draf
   const old = state.pending!; state.hold = ""; state.accountId = profile.customerId; state.profile = { ...profile, accountId: state.accountId, firstName: "Account B" };
   await invalidate(page, "changed"); await expect(firstName(page)).toHaveValue("Account B");
   await old.fulfill({ json: { ...profile, firstName: "Private A" } }).catch(() => {}); await expect(firstName(page)).toHaveValue("Account B");
+});
+
+test("PROFILE same-account focus preserves a dirty draft and never duplicates a pending save", async ({ page }) => {
+  const state = await fixture(page); await page.goto("/ucet");
+  await expect(firstName(page)).toHaveValue("Ján");
+  await firstName(page).fill("Rozpracované meno");
+  const verification = page.waitForResponse(r => r.url().endsWith("/web/auth/me"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await verification).status()).toBe(200);
+  await expect(firstName(page)).toHaveValue("Rozpracované meno");
+  expect(state.reads).toBe(1); expect(state.refreshes).toBe(0);
+  state.hold = "PATCH"; await save(page).click(); await expect.poll(() => !!state.pending).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(save(page)).toBeDisabled();
+  await state.pending!.fulfill({ json: { ...profile, firstName: "Rozpracované meno" } });
+  await expect(page.getByText("Profil bol potvrdený serverom.")).toBeVisible();
+  expect(state.writes).toEqual([{ method: "PATCH", body: { firstName: "Rozpracované meno" } }]);
+  expect(state.refreshes).toBe(0);
+});
+
+test("PROFILE suspends private UI on failed verification and restores only the same account's dirty draft", async ({ page }) => {
+  const state = await fixture(page); await page.goto("/ucet");
+  await expect(firstName(page)).toHaveValue("Ján");
+  await firstName(page).fill("Súkromný draft");
+  state.authFail = 503;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Server nie je dostupný. Skúste to znova.", { exact: true })).toBeVisible();
+  await expect(firstName(page)).toHaveCount(0); await expect(save(page)).toHaveCount(0);
+  state.authFail = 0;
+  await page.getByRole("button", { name: "Obnoviť pripojenie" }).click();
+  await expect(firstName(page)).toHaveValue("Súkromný draft");
+  expect(state.writes).toHaveLength(0); expect(state.refreshes).toBe(0);
 });

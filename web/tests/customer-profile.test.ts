@@ -87,11 +87,25 @@ test("safe GET recovery cannot retry a private request as a different account", 
   const owner = new WebSession({ ...transport(), get: async () => { reads++; throw new ApiError(401, "EXPIRED"); }, refresh: async () => ({ ...identity, accountId: profile.customerId }) });
   await owner.restore(); await assert.rejects(owner.get("/api/v1/customers/me")); assert.equal(reads, 1);
 });
-test("refresh during pending GET cancels old request and reloads confirmed data", async () => {
-  const old = deferred<CustomerProfile | null>(); let reads = 0; let oldSignal: AbortSignal | undefined;
-  const { store, owner, disconnect } = await fixture({ get: async (_owner, _id, signal) => { if (++reads === 1) { oldSignal = signal; return old.promise; } return { ...profile, firstName: "Current" }; } });
-  await owner.refresh(); await tick(); assert.equal(oldSignal?.aborted, true);
-  old.resolve({ ...profile, firstName: "Stale" }); await tick(); assert.equal(store.snapshot().draft.firstName, "Current"); disconnect();
+test("same-account refresh lets the pending profile GET finish once", async () => {
+  const old = deferred<typeof profile>(); let reads = 0, oldSignal: AbortSignal | undefined;
+  const { store, owner, disconnect } = await fixture({ get: async (_owner, _id, signal) => { reads++; oldSignal = signal; return old.promise; } });
+  await owner.refresh(); assert.equal(oldSignal?.aborted, false); assert.equal(reads, 1);
+  old.resolve(profile); await tick(); assert.equal(store.snapshot().draft.firstName, profile.firstName);
+  disconnect();
+});
+test("transient verification failure hides profile operations and preserves its dirty draft for the same account", async () => {
+  let unavailable = false, writes = 0;
+  const owner = new WebSession({ ...transport(), restore: async () => {
+    if (unavailable) throw new ApiError(503, "UNAVAILABLE");
+    return { ...identity };
+  } });
+  const { store, disconnect } = await fixture({ save: async () => { writes++; return profile; } }, owner);
+  store.edit("firstName", "Draft"); unavailable = true; await owner.restore();
+  assert.equal(owner.snapshot().identity, null);
+  store.edit("firstName", "Unverified edit"); await store.save(); assert.equal(writes, 0);
+  unavailable = false; await owner.restore(); assert.equal(store.snapshot().draft.firstName, "Draft");
+  await store.save(); assert.equal(writes, 1); disconnect();
 });
 test("uncertain mutation is never replayed; safe GET confirms or exposes current server state", async () => {
   for (const outcome of ["committed", "unchanged", "offline"] as const) {

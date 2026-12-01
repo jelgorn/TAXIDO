@@ -1,4 +1,4 @@
-import { ApiError, spring } from "./client.ts";
+import { ApiError, spring, type ResourceReadGuard } from "./client.ts";
 import { uuid, instant } from "./bookings.ts";
 import type { WebSession } from "./session.ts";
 export type PaymentIntent = { intentId:string;quoteId:string;method:"CARD";mode:"GOPAY"|"DEMO";gwUrl:string|null;environment:"SANDBOX"|"PRODUCTION"|null;amount:number;currency:"EUR";status:"PENDING_AUTHORIZATION"|"UNKNOWN"|"AUTHORIZED"|"REJECTED"|"EXPIRED"|"BOOKING_CREATED";createdAt:string;expiresAt:string;authorizedAt:string|null;bookingId:string|null;revision:number };
@@ -21,15 +21,15 @@ export function goPayCheckoutUrl(value:unknown):value is string {
   catch {return false;}
 }
 export const intentApi = {
-  create:async(id:string,quote:string,key:string,account:string,current:()=>boolean,signal:AbortSignal)=>{
+  create:async(id:string,quote:string,key:string,account:string,current:()=>boolean,signal:AbortSignal,beforeSend?:()=>void)=>{
     if(!uuid(id)||!uuid(quote)||!uuid(key))throw new ApiError(400,"INVALID_REQUEST");
-    const r=await spring.ownedMutation("/api/v1/payment-intents",{intentId:id,quoteId:quote},200,"POST",account,current,signal,key);
+    const r=await spring.ownedMutation("/api/v1/payment-intents",{intentId:id,quoteId:quote},200,"POST",account,current,signal,key,beforeSend);
     const p=intentFrom(await r.json(),id,quote);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
   },
-  read:async(owner:WebSession,id:string,quote:string,account:string,current:()=>boolean,signal:AbortSignal)=>{
+  read:async(owner:WebSession,id:string,quote:string,account:string,current:()=>boolean,signal:AbortSignal,guard?:ResourceReadGuard)=>{
     if(!uuid(id)||!uuid(quote))throw new ApiError(400,"INVALID_REQUEST");
-    const identity=await spring.me();if(!current()||identity.accountId!==account||!identity.roles.includes("CUSTOMER"))throw new ApiError(0,"SESSION_CHANGED");
-    const p=intentFrom(await owner.get(`/api/v1/payment-intents/${id}`,signal),id,quote,true);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
+    if (!current()) throw new ApiError(0,"STALE_SESSION");
+    const p=intentFrom(await owner.get(`/api/v1/payment-intents/${id}`,signal,false,account,guard),id,quote,true);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
   },
   reconcile:async(id:string,quote:string,key:string,account:string,current:()=>boolean,signal:AbortSignal)=>{
     if(!uuid(id)||!uuid(quote)||!uuid(key))throw new ApiError(400,"INVALID_REQUEST");
