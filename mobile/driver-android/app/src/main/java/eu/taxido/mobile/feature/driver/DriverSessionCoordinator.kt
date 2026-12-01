@@ -58,12 +58,14 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             }
         }
         scope.launch {
-            combine(foreground, service) { ui, fgs -> ui != null || fgs }.distinctUntilChanged().collectLatest { needed ->
+            combine(foreground, service, mutation) { ui, fgs, command ->
+                (ui != null || fgs) && command == null
+            }.distinctUntilChanged().collectLatest { needed ->
                 if (!needed) return@collectLatest
                 var failures = 0
-                while (isActive) {
+                while (isActive && mutation.value == null) {
                     wake.tryReceive()
-                    val failure = read().exceptionOrNull() as? AuthException
+                    val failure = read(scheduled = true).exceptionOrNull() as? AuthException
                     if (failure?.failure?.deniedRead == true && failure.failure != Failure.STALE) {
                         wake.receive()
                         continue
@@ -74,13 +76,14 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             }
         }
         scope.launch {
-            combine(foreground, state) { ui, read ->
-                ui?.offerPage?.takeIf { read.verified?.let { allowed(it) && it.snapshot.offerEligible } == true }
+            combine(foreground, state, mutation) { ui, read, command ->
+                ui?.offerPage?.takeIf { command == null &&
+                    read.verified?.let { allowed(it) && it.snapshot.offerEligible } == true }
             }.distinctUntilChanged().collectLatest { page ->
                 mutable.update { it.copy(offers = null, offerFailure = null) }
                 if (page == null) return@collectLatest
                 var failures = 0
-                while (isActive) {
+                while (isActive && mutation.value == null) {
                     if (authority()?.snapshot?.offerEligible != true || state.value.failure?.deniedRead == true) {
                         delay(polling.intervalMillis)
                         continue
@@ -100,7 +103,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                         }
                         null
                     }
-                    if (revision == generation && foreground.value?.offerPage == page &&
+                    if (mutation.value == null && revision == generation && foreground.value?.offerPage == page &&
                         credential == repository.auth.state.value.revision && authority()?.snapshot?.offerEligible == true && result != null) {
                         mutable.update { it.copy(offers = result, offerFailure = null) }
                     }
@@ -120,9 +123,14 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     fun ownsForeground(owner: Any) = foreground.value?.owner === owner
     fun service(active: Boolean) { service.value = active }
 
-    fun beginMutation(owner: Any) { if (lifetime.isActive) mutation.value = owner }
+    fun beginMutation(owner: Any) {
+        if (!lifetime.isActive || !ownsForeground(owner)) throw AuthException(Failure.STALE)
+        if (!mutation.compareAndSet(null, owner)) throw AuthException(Failure.CONFLICT)
+    }
     fun endMutation(owner: Any) {
-        if (mutation.compareAndSet(owner, null)) invalidate()
+        if (mutation.value !== owner) return
+        invalidate()
+        mutation.value = null
     }
 
     fun gpsAuthority(): VerifiedReadiness? = authority().takeIf { mutation.value == null }
@@ -192,10 +200,12 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         return refresh()
     }
 
-    private suspend fun read(): Result<VerifiedReadiness> {
+    private suspend fun read(scheduled: Boolean = false): Result<VerifiedReadiness> {
         if (!lifetime.isActive) return Result.failure(AuthException(Failure.STALE))
         inFlight?.takeUnless { it.isCompleted }?.let { return it.await() }
-        val request = scope.async(start = CoroutineStart.LAZY) { fetch() }
+        val request = scope.async(start = CoroutineStart.LAZY) {
+            if (scheduled && mutation.value != null) Result.failure(AuthException(Failure.STALE)) else fetch()
+        }
         inFlight = request
         request.start()
         return request.await()

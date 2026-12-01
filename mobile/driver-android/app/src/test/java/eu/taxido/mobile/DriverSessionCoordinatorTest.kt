@@ -68,6 +68,44 @@ class DriverSessionCoordinatorTest {
         assertEquals(2, attempts)
     }
 
+    @Test fun mutationsPauseScheduledReadsAndRecoveryStartsWithAFreshBackoff() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        val ui = Any()
+        coordinator.foreground(ui, true, 0)
+        coordinator.service(true)
+        runCurrent()
+        assertNotNull(coordinator.gpsAuthority())
+        api.readinessProfileFailure = Failure.UNAVAILABLE
+        advanceTimeBy(5_000)
+        runCurrent()
+        coordinator.beginMutation(ui)
+        api.readinessProfileFailure = null
+        assertNotNull(coordinator.revalidate())
+        assertNull(coordinator.gpsAuthority())
+        val replacement = Any()
+        coordinator.foreground(replacement, true, 0)
+        val conflict = runCatching { coordinator.beginMutation(replacement) }.exceptionOrNull() as AuthException
+        assertEquals(Failure.CONFLICT, conflict.failure)
+        coordinator.endMutation(replacement)
+        assertNull(coordinator.gpsAuthority())
+        api.calls.clear()
+        api.readinessProfileFailure = Failure.UNAVAILABLE
+        coordinator.invalidate() // Local receipt cannot launch a scheduled GET during command recovery.
+        advanceTimeBy(20_000)
+        runCurrent()
+        assertTrue(api.calls.isEmpty())
+
+        coordinator.endMutation(ui)
+        runCurrent()
+        assertEquals(1, api.calls.count { it.path == readinessPath })
+        api.readinessProfileFailure = null
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(2, api.calls.count { it.path == readinessPath })
+        assertNotNull(coordinator.gpsAuthority())
+    }
+
     @Test fun equivalentNewerReadKeepsAnUnexpiredCommandProofButInvalidationRevokesIt() = runTest {
         val (repo, _) = fixture.repository()
         val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)

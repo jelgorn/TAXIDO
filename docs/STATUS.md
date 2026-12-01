@@ -50,7 +50,7 @@
 - WP01–WP04. Aditívny owner readiness endpoint, jedna PostgreSQL read-only repeatable-read transakcia,
   session-scoped single-flight, jedna readiness a jedna foreground offers slučka. História priradení
   opustila pravidelné UI aj FGS čítania a načíta sa na obrazovke Moje vozidlo. Pred mutáciou
-  klient overí aktuálny snapshot. GPS má spoločný
+  klient overí aktuálny snapshot. Plánované čítania čakajú na ukončenie mutácie. GPS má spoločný
   owner, 15 s monotónny lease a epoch kontrolu pri prijatí HTTP požiadavky.
   [Kontrakt](product/android-driver-operations.md#driver-readiness-rt-00) ·
   [Backend architektúra](architecture/backend.md#driver-readiness-rt-00).
@@ -59,7 +59,7 @@
   pred rezerváciou, commitol ACCEPT a OFFLINE z druhého spojenia a overil pôvodný a následný snapshot
   vrátane druhého Driver účtu a 401/403/404. Prvý plný lokálny beh odhalil mapovanie chýbajúceho
   profilu na 409. Finálny cielený beh overil opravený 404 aj súbežné čítanie.
-- VERIFIED lokálne na Driver Android. 325 JVM testov, `lintDebug`, `assembleDebug` a
+- VERIFIED lokálne na Driver Android. 326 JVM testov, `lintDebug`, `assembleDebug` a
   `assembleDebugAndroidTest`. Zahŕňa epoch po logout a account switch, zrušenie čakajúceho odberateľa,
   pomalý read a lease expiry, nový command preflight, GPS retry a accepted-ride recovery v OFFLINE.
   Na syntetickom API 37 emulátore prešli dva testy FGS/GPS a samostatný test po ukončení procesu

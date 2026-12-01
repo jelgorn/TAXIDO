@@ -314,9 +314,11 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         configureLocation()
         val expected = generation
         action = viewModelScope.launch {
-            if (mutates) coordinator.beginMutation(this@DriverViewModel)
-            try { block(); current(expected) }
-            catch (error: AuthException) {
+            try {
+                if (mutates) coordinator.beginMutation(this@DriverViewModel)
+                block()
+                current(expected)
+            } catch (error: AuthException) {
                 current(expected)
                 mutable.value = mutable.value.copy(failure = error.failure, fresh = false, contact = null, rideFresh = false, rideDecision = null)
                 if (error.failure == Failure.STORAGE) restored = false

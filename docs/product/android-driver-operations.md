@@ -82,7 +82,8 @@ vlastné kontrakty podľa potreby. Kontakt zostáva viazaný na zobrazenú aktí
 GPS pipeline zostáva vo vlastníctve `DriverShift` a `DriverLocationOwner`. Lokálny lease trvá
 najviac 15 s od monotónneho času začiatku overeného readu. Upload overí vek, epoch, credential
 revision, väzbu na profil alebo booking, consent a povolenia. Receipt ani lokálna udalosť lease
-neobnovia. Príkazy majú nútený nový read a server revaliduje všetky vlastnícke a business podmienky.
+neobnovia. Plánované čítania a GPS upload čakajú počas mutácie. Príkaz má nútený nový read a server
+revaliduje všetky vlastnícke a business podmienky.
 Individuálna expirácia ponuky používa svoj existujúci časový kontrakt.
 
 Invalidácia od príkazu alebo budúceho transportu budí tú istú readiness slučku. RT-00 používa REST
