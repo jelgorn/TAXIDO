@@ -71,6 +71,12 @@
   Deterministický test potvrdil konflikt medzi read-only GPS kontrolou úložiska a príkazom na
   predchádzajúcom HEAD. Oprava oddeľuje admission príkazu od prístupu k úložisku a používa GPS
   lease iba pre bežné readiness overenie. Finálne integračné výsledky eviduje PR.
+- I21 očakáva aktuálne počty metód `LoginUiDeviceTest` (3) a `DriverScreenDeviceTest` (4).
+  I22 má pre všetkých sedem operácií platný recovery intent vrátane povinného dôvodu ABORT.
+  Verzionovaný runner a fixture umožňujú zopakovať celé brány z čistého checkoutu so
+  [syntetickou API 37 konfiguráciou](../mobile/driver-android/README.md#i21-a-md01-nad-aktuálnym-ui).
+  Hosted Android artefakty poskytujú počty JVM testov v `unit-test-summary.txt`.
+  [Výsledky integračného PR](https://github.com/jelgorn/TAXIDO/pull/75).
 - NOT_VERIFIED. Fyzické 30-minútové prevádzkové správanie, batéria, Doze mobilnej siete, live
   provideri a nasadenie. Lokálne výsledky sú pre syntetické fixtures. Zvyšok #49
   vrátane presunu implicitného refresh I/O je samostatný scope. #46 naďalej vlastní širšiu
