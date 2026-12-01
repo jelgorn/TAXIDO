@@ -44,29 +44,40 @@ gh pr checks --watch
 Po nezávislom review a úspešnom **CI gate** na aktuálnom PR vykoná vývojár
 **Squash and merge** manuálne.
 
-1. Na GitHube over zlúčený PR a výsledný SHA vetvy `main`. Spusti hosted CI cez
-   **Run workflow** alebo `gh workflow run ci.yml --ref main` a over úspešný
-   **CI gate** na tomto SHA. Pri práci bez PR môžeš úplnú CI spustiť na zvolenej
-   vetve cez `gh workflow run ci.yml --ref <vetva>`.
-2. S čistým pracovným stromom prepni hlavný checkout späť cez `git switch main`,
+### Overenie po squash merge
+
+1. Na GitHube over stav PR `MERGED`, cieľovú vetvu `main` a SHA squash commitu
+   (`mergeCommit.oid` z `gh pr view`). Po `git fetch origin main` over, že tento
+   commit je súčasťou `origin/main`.
+2. Na schválenom kandidátovi over úspešný **CI gate** a joby potrebné pre zmeny
+   v squash commite. Zaznamenaj odkaz na beh, PR head SHA, PR base SHA a skutočný
+   checkout SHA. Checkout over v riadku `tested_checkout` alebo v logu `actions/checkout`
+   príslušných jobov. Pri dokumentačnom PR je zdrojom log jobu **CI scope**.
+3. Porovnaj stromy príkazmi `git rev-parse '<checkout SHA>^{tree}'` a
+   `git rev-parse '<squash SHA>^{tree}'`. Ak objekt testovaného checkoutu lokálne
+   chýba, získaj ho z GitHubu a over jeho SHA pred porovnaním. Pri zhode stromov
+   a dostatočnom pokrytí eviduj úspešný PR beh na checkoute s identickým stromom
+   a hosted CI neopakuj. Výsledok behu patrí testovanému checkout SHA.
+   Ak sa stromy líšia, pokrytie nestačí alebo chýba dôkaz o checkoute, označ
+   integráciu `NEEDS_VERIFICATION` a vyžiadaj relevantné nové overenie.
+4. S čistým pracovným stromom prepni hlavný checkout cez `git switch main`,
    synchronizuj ho cez `git pull --ff-only origin main` a over zhodu
-   `git rev-parse HEAD origin/main`. Ak `main` medzitým pokročil, over aj CI
-   pre skutočne synchronizovaný SHA.
-3. Dokončenú lokálnu pracovnú vetvu odstráň až po overení, že squash obsahuje
+   `git rev-parse HEAD origin/main`. Ak `main` medzitým pokročil, rozsah overenia
+   stále patrí konkrétnemu squash commitu. Neskoršie integrácie majú vlastné overenie.
+5. Dokončenú lokálnu pracovnú vetvu odstráň až po overení, že squash obsahuje
    celý očakávaný diff a lokálny tip neobsahuje ďalšiu neintegrovanú prácu.
    Použi `git branch -d`. Ak ho Git po squash merge odmietne pre neprítomnosť
    pôvodných commitov v histórii `main`, manuálne odstránenie cez `git branch -D`
    je prípustné len pre túto preukázateľne integrovanú vetvu.
-4. Dočasný testovací worktree odstráň cez `git worktree remove` bez vynútenia
-   až po zachovaní unikátnej evidencie a overení, že v ňom nezostala
-   neintegrovaná práca. Nikdy automaticky nemaž neintegrované zmeny,
-   záložné vetvy ani stash.
 
-Samotný push ani merge deployment nespúšťajú.
+Dočasný testovací worktree odstráň cez `git worktree remove` bez vynútenia až po
+zachovaní unikátnej evidencie a overení, že v ňom nezostala neintegrovaná práca.
+Nikdy automaticky nemaž neintegrované zmeny, záložné vetvy ani stash.
 
 ## CI a lokálne kontroly
 
-**CI** sa spustí na PR do `main` a na explicitný dispatch. PR joby testujú checkout od GitHubu,
+**CI** sa spustí na PR do `main` a na explicitný dispatch. Push ani merge do `main`
+nespúšťajú CI ani deployment. PR joby testujú checkout od GitHubu,
 spravidla merge commit. PR head, base a testovaný checkout rozlišuj v logoch. Manuálny dispatch
 testuje checkout zvolenej vetvy a spúšťa všetky štyri domény.
 
@@ -80,6 +91,14 @@ testuje checkout zvolenej vetvy a spúšťa všetky štyri domény.
 **CI gate** má stabilný názov. Kontroluje úspech scope a každého vybraného jobu, aj keď iný job zlyhá.
 CI ruší zastarané behy toho istého PR, používa cache závislostí a token s `contents: read`.
 Verifikácia PR nepoužíva staging credentials ani živých providerov.
+
+Úplné CI na `main` spusti manuálne podľa potreby cez **Run workflow** alebo
+`gh workflow run ci.yml --ref main`, napríklad po skupine implementačných úloh,
+pred prípravou DEMO buildu, pred stagingom alebo release, alebo pri potrebe úplného
+integračného overenia. Pred nasadením vyžaduj úspešný beh na presnom release SHA
+a over provenienciu nasadzovaných artefaktov. Pre staging platia požiadavky
+[staging workflowu](../../.github/workflows/staging-deploy.yml) na manuálny full CI
+na `main`, SHA checkoutu a SHA-256 artefaktu.
 
 - **Backend** · JDK 21, Maven wrapper, Docker/Testcontainers PostgreSQL/PostGIS a úplný
   `verify`. JAR sa ukladá s presným checkoutom, SHA-256 a kontrolou balených V1–V52. Pri zmene
@@ -135,8 +154,8 @@ Po prechodovom PR ukazuje nová verzionovaná CI aj CD na `main`.
 Historické záznamy si ponechávajú pôvodné označenie `dev`.
 
 1. Najprv lokálne skontroluj a osobitne autorizuj konsolidovaný diff vrátane V46 a RC-02.
-   Cez PR integruj jeho zvolený rozsah do `main`. Over zelený **CI gate** a manuálny CI dispatch
-   na presnom `main` SHA. Aktualizuj prípadné externé bookmarky a deployment odkazy.
+   Cez PR integruj jeho zvolený rozsah do `main` a použi [overenie po squash merge](#overenie-po-squash-merge).
+   Aktualizuj prípadné externé bookmarky a deployment odkazy.
 2. Bezprostredne pred vyradením obnov remote tracking pomocou `git fetch origin --prune`
    a znovu skontroluj históriu cez `git log --oneline origin/main..origin/dev` aj
    `git log --oneline main..dev`. Over PR s base aj head `dev`, aktívne workflows,
