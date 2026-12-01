@@ -162,8 +162,12 @@ ExecStartPre=+/usr/bin/python3 -B /srv/taxido-staging/ops/preflight.py --env-fil
    Verified authorization then goes to expiry and VOID without creating a booking. Staging REFUND
    is disabled. A future staging refund requires a separate approved contract.
 4. The V47 function consumes the exact approval and reserves V46 totals in the durable CREATE
-   transaction. An identical replay returns the original intent. The worker checks the persisted
-   consumed approval before any financial POST, including exact cents. STATUS and reconciliation
+   transaction. The V52 candidate takes the approval table write lock before the approval row and
+   budget row. After writing consumption, it uses database wall time to check the quote, approval
+   and budget deadlines. If any expired while waiting, the transaction rolls back the new
+   reservation, approval consumption and CREATE together. An identical replay returns the original
+   intent. The worker checks the persisted consumed approval before any financial POST, including
+   exact cents. STATUS and reconciliation
    remain available. The operator must verify the existing V43 activation timestamp/reference
    separately before enabling `TAXIDO_EARNINGS_SANDBOX_ENABLED`.
 5. Close the budget permanently before withdrawing the selector. For a restart in drain mode,

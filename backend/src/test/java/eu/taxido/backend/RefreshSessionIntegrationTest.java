@@ -79,7 +79,7 @@ class RefreshSessionIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("2").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(49);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(50);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }
@@ -459,7 +459,7 @@ class RefreshSessionIntegrationTest {
         var first = mobileLogin(EMAIL);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("51");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("52");
         for (String sql : new String[] {
                 "CREATE TABLE taxido.bad_refresh(id integer)",
                 "ALTER TABLE taxido.identity_refresh_family ADD bad integer",

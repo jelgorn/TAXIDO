@@ -1,13 +1,17 @@
 package eu.taxido.backend;
 
 import java.net.URI;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import eu.taxido.backend.payments.application.GoPayLifecycle;
 import eu.taxido.backend.payments.application.PaymentException;
@@ -324,6 +328,91 @@ class GoPayLifecycleIntegrationTest {
         assertReserved(0,0);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation",Integer.class)).isZero();
         verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
+    }
+
+    @ParameterizedTest @ValueSource(strings={"QUOTE","APPROVAL","BUDGET"})
+    void stagingExpiryDuringFinalApprovalWriteRollsBackOnlyTheBlockedCheckout(String expires) throws Exception {
+        when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(true);
+        UUID goodQuote=quote(other),template=quote(),goodOwner=owner(other),blockedOwner=owner(customer);
+        long goodCents=cents(goodQuote);
+        Instant deadline=env.sql.queryForObject("SELECT clock_timestamp()+interval '9 seconds'",Timestamp.class).toInstant();
+        if(expires.equals("BUDGET")) {
+            env.sql.execute("TRUNCATE taxido.sandbox_financial_budget CASCADE");
+            budget=GoPayTestConfiguration.admit(env,java.util.List.of(goodOwner,blockedOwner),1000000,1000,1000,10000000,
+                    "CONTROLLED_FIXTURE_ONLY",deadline);
+        }
+        approveStaging(goodQuote,goodOwner,goodCents,Instant.now().plusSeconds(60),false);
+        UUID goodIntent=UUID.randomUUID();
+        var goodRequest=Map.of("intentId",goodIntent,"quoteId",goodQuote);
+        boolean parallel=expires.equals("QUOTE");
+        if(!parallel) {
+            other.call("POST","/payment-intents",goodRequest,200,UUID.randomUUID().toString());
+            assertReserved(1,goodCents);
+        }
+
+        UUID blockedQuote=expires.equals("QUOTE")?copyWithQuoteDeadline(template,deadline):template;
+        approveStaging(blockedQuote,blockedOwner,cents(blockedQuote),expires.equals("APPROVAL")?deadline:Instant.now().plusSeconds(60),false);
+        UUID blockedIntent=UUID.randomUUID();
+        env.sql.execute("""
+                CREATE FUNCTION taxido.staging_test_final_write_barrier() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN PERFORM pg_advisory_xact_lock(52047); RETURN NEW; END $$;
+                CREATE TRIGGER staging_test_final_write_barrier BEFORE UPDATE ON taxido.sandbox_quote_approval
+                FOR EACH ROW WHEN (NEW.quote_id='%s') EXECUTE FUNCTION taxido.staging_test_final_write_barrier();
+                """.formatted(blockedQuote));
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.concurrent.Future<tools.jackson.databind.JsonNode> checkout;
+            java.util.concurrent.Future<tools.jackson.databind.JsonNode> accepted=null;
+            try(var lock=env.sql.getDataSource().getConnection();var statement=lock.createStatement()) {
+                lock.setAutoCommit(false);
+                statement.execute("SELECT pg_advisory_xact_lock(52047)");
+                int blocker;
+                try(var result=statement.executeQuery("SELECT pg_backend_pid()")) {
+                    assertThat(result.next()).isTrue();
+                    blocker=result.getInt(1);
+                }
+                checkout=pool.submit(()->customer.call("POST","/payment-intents",Map.of("intentId",blockedIntent,"quoteId",blockedQuote),
+                        409,UUID.randomUUID().toString()));
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).until(()->waitingBackend(blocker)!=null);
+                if(parallel) {
+                    int blockedCheckout=waitingBackend(blocker);
+                    accepted=pool.submit(()->other.call("POST","/payment-intents",goodRequest,200,UUID.randomUUID().toString()));
+                    org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).until(()->waitingBackend(blockedCheckout)!=null);
+                }
+                assertThat(env.sql.queryForObject("SELECT clock_timestamp()<?",Boolean.class,Timestamp.from(deadline))).isTrue();
+                env.sql.queryForList("SELECT pg_sleep(greatest(0,extract(epoch FROM ?::timestamptz-clock_timestamp())))",Timestamp.from(deadline));
+                lock.commit();
+            }
+            assertThat(checkout.get(5,TimeUnit.SECONDS).path("code").asString()).isEqualTo("GOPAY_ADMISSION_DENIED");
+            if(accepted!=null) assertThat(accepted.get(5,TimeUnit.SECONDS).path("status").asString()).isEqualTo("PENDING_AUTHORIZATION");
+        } finally {
+            env.sql.execute("DROP TRIGGER staging_test_final_write_barrier ON taxido.sandbox_quote_approval; DROP FUNCTION taxido.staging_test_final_write_barrier()");
+        }
+        assertReserved(1,goodCents);
+        assertThat(env.sql.queryForObject("SELECT intent_id FROM taxido.sandbox_quote_approval WHERE quote_id=?",UUID.class,goodQuote)).isEqualTo(goodIntent);
+        assertThat(env.sql.queryForObject("SELECT intent_id FROM taxido.sandbox_quote_approval WHERE quote_id=?",UUID.class,blockedQuote)).isNull();
+        for(String table:java.util.List.of("payment_intent_event","gopay_operation","gopay_payment","sandbox_financial_reservation")) {
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido."+table+" WHERE intent_id=?",Integer.class,blockedIntent)).isZero();
+        }
+        assertThat(status(goodIntent)).isEqualTo("PENDING_AUTHORIZATION");
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_intent WHERE id=?",Integer.class,blockedIntent)).isZero();
+        verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
+    }
+
+    private Integer waitingBackend(int blocker) {
+        return env.sql.queryForObject("SELECT min(pid) FROM pg_stat_activity WHERE datname=current_database() AND ?=ANY(pg_blocking_pids(pid))",
+                Integer.class,blocker);
+    }
+
+    private UUID copyWithQuoteDeadline(UUID source,Instant deadline) {
+        UUID id=UUID.randomUUID();
+        assertThat(env.sql.update("""
+                INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
+                    net_total,vat_total,gross_total,snapshot,snapshot_schema_version)
+                SELECT ?,owner_account_id,tariff_version_id,created_at,?,currency,net_total,vat_total,gross_total,
+                    jsonb_set(jsonb_set(snapshot,'{quoteId}',to_jsonb(?::text)),'{expiresAt}',to_jsonb(?::text)),snapshot_schema_version
+                FROM taxido.pricing_quote WHERE id=?
+                """,id,Timestamp.from(deadline),id.toString(),deadline.toString(),source)).isOne();
+        return id;
     }
 
     @ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(booleans={true,false})

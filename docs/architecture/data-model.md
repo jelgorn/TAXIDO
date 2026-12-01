@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_03a | 2026-12-01 · baseline `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Overenie](../STATUS.md#data-fix-03a). |
 | checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
@@ -68,6 +69,9 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V41 | Customer ride detail: adresné snapshoty, rating a súvisiace read väzby |
 | V42 | Obmedzená oprava pending identity e-mailu; reset last_requested_at pre 60 s resend cooldown |
 | V51 | Explicitná verzia JSONB cenových snapshotov a booking creation receipt |
+| V52 | Dôkaz bezpečného legacy DEMO výberu, izolácia cleanupu a konečná kontrola termínu sandbox admission. [Platobný kontrakt](web-payment-intent-lifecycle.md#legacy-intent-retention-v52). |
+
+Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve_staging_sandbox_quote` pri zachovaní vlastníkov, ACL, podpisov funkcií a auditu. Fyzické väzby k intentu zahŕňajú jeho eventy, booking, payment record, GoPay payment a reconcile request. GoPay operácie, observations, audity, notification buckets a sandbox rezervácie sú odvodené cez provider parent alebo jeho identitu. Booking sa kontroluje aj cez spoločný quote. Sandbox approval môže rezervovať quote bez priameho FK na quote alebo intent. Cleanup pri `READ COMMITTED` kontroluje oba identifikátory pod zdieľaným zámkom. Admission získa write lock pred riadkom approval a budgetom a po zápise overí všetky tri termíny. Všetky existujúce constraints a triggery ostávajú v platnosti. [Finálne overenie](../STATUS.md#data-fix-03a-final).
 
 <a id="persistent-json"></a>
 ### Perzistentné JSONB kontrakty
