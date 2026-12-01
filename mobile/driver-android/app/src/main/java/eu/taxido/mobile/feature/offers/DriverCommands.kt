@@ -19,29 +19,36 @@ data class CommandResult(val pending: PendingCommand? = null, val profile: Drive
     val failure: Failure? = null, val ride: ActiveRide? = null, val completion: CompletionView? = null,
     val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
 
-/** The single process-wide DRIVER command lock. Bootstrap/recovery only reads server state. */
+/** Serializes Driver command admission and access to the durable intent. */
 class DriverCommands(private val store: PendingCommandStore,
     private val storageContext: CoroutineContext = Dispatchers.IO) {
+    private val operations = Mutex()
     private val lock = Mutex()
     suspend fun hasPending(repository: DriverRepository): Boolean = pendingIfIdle(repository) != false
 
     suspend fun pendingIfIdle(repository: DriverRepository): Boolean? = withContext(storageContext) {
         repository.checkSession()
-        if (!lock.tryLock()) return@withContext null
-        try { (store.load() != null).also { repository.checkSession() } } finally { lock.unlock() }
+        if (operations.isLocked || !lock.tryLock()) return@withContext null
+        try {
+            if (operations.isLocked) return@withContext null
+            (store.load() != null).also { repository.checkSession() }
+        } finally { lock.unlock() }
     }
     private suspend fun locked(block: suspend () -> CommandResult): CommandResult = withContext(storageContext) {
-        if (!lock.tryLock()) throw AuthException(Failure.CONFLICT)
-        try { block() } finally { lock.unlock() }
+        if (!operations.tryLock()) throw AuthException(Failure.CONFLICT)
+        // An admitted command can wait for an earlier read-only GPS store check.
+        try { lock.withLock { block() } } finally { operations.unlock() }
     }
     private fun own(repository: DriverRepository): PendingCommand? {
         repository.checkSession()
         return store.load()?.takeIf { it.accountId == repository.identity.accountId }
     }
     suspend fun restore(repository: DriverRepository): CommandResult = withContext(storageContext) {
-        lock.withLock {
-            val pending = own(repository) ?: return@withLock CommandResult()
-            reconcile(repository, pending)
+        operations.withLock {
+            lock.withLock {
+                val pending = own(repository)
+                if (pending == null) CommandResult() else reconcile(repository, pending)
+            }
         }
     }
     suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false,

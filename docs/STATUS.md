@@ -59,7 +59,7 @@
   pred rezerváciou, commitol ACCEPT a OFFLINE z druhého spojenia a overil pôvodný a následný snapshot
   vrátane druhého Driver účtu a 401/403/404. Prvý plný lokálny beh odhalil mapovanie chýbajúceho
   profilu na 409. Finálny cielený beh overil opravený 404 aj súbežné čítanie.
-- VERIFIED lokálne na Driver Android. 326 JVM testov, `lintDebug`, `assembleDebug` a
+- VERIFIED lokálne na Driver Android. 327 JVM testov, `lintDebug`, `assembleDebug` a
   `assembleDebugAndroidTest`. Zahŕňa epoch po logout a account switch, zrušenie čakajúceho odberateľa,
   pomalý read a lease expiry, nový command preflight, GPS retry a accepted-ride recovery v OFFLINE.
   Na syntetickom API 37 emulátore prešli dva testy FGS/GPS a samostatný test po ukončení procesu
@@ -67,7 +67,10 @@
 - Nezávislé review identifikovalo a následne skontrolovalo opravy pre stale command proof, zrušenie
   pomalej recovery, FGS pri obsadenom command locku, ukončenie read-only akcií a GPS backoff po
   pozastavení. Cielené regresie zahŕňajú aj obnovu iba z aktuálneho owner snapshota a zrušenie
-  neaktuálneho HTTP enqueue.
+  neaktuálneho HTTP enqueue. Plný I22 odhalil lokálny CONFLICT pred odoslaním novej jazdnej mutácie.
+  Deterministický test potvrdil konflikt medzi read-only GPS kontrolou úložiska a príkazom na
+  predchádzajúcom HEAD. Oprava oddeľuje admission príkazu od prístupu k úložisku a používa GPS
+  lease iba pre bežné readiness overenie. Finálne integračné výsledky eviduje PR.
 - NOT_VERIFIED. Fyzické 30-minútové prevádzkové správanie, batéria, Doze mobilnej siete, live
   provideri a nasadenie. Lokálne výsledky sú pre syntetické fixtures. Zvyšok #49
   vrátane presunu implicitného refresh I/O je samostatný scope. #46 naďalej vlastní širšiu

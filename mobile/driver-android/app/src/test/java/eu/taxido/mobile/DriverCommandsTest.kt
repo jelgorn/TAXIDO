@@ -262,6 +262,39 @@ class DriverCommandsTest {
             assertTrue(api.calls.none { it.method == "POST" })
         }
     }
+    @Test fun anInFlightGpsPendingProbeCannotRejectAnExplicitCommand() = runTest {
+        val (repo, api) = f.repository()
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val firstRead = AtomicBoolean(true)
+        val backing = DriverFixtures.Store()
+        val store = object : PendingCommandStore by backing {
+            override fun load(): PendingCommand? {
+                if (firstRead.getAndSet(false)) {
+                    entered.complete(Unit)
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                return backing.load()
+            }
+        }
+        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { io ->
+            val commands = DriverCommands(store, io)
+            val probe = async { commands.pendingIfIdle(repo) }
+            entered.await()
+            val command = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { commands.execute(repo, f.intent()) }
+            }
+            try {
+                withContext(io) { Unit }
+                assertTrue(api.calls.isEmpty())
+            } finally { release.countDown() }
+            assertEquals(false, probe.await())
+            assertEquals(DecisionOutcome.CONFIRMED_COMMITTED, command.await().getOrThrow().decisionOutcome)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+            assertNull(backing.value)
+        }
+    }
+
     @Test fun restartedPollWaitsForCancelledStorageReadWithoutACommandConflict() = runTest {
         val (repo, api) = f.repository()
         val entered = CompletableDeferred<Unit>()

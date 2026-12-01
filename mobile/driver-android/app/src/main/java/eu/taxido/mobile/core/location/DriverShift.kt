@@ -239,12 +239,13 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     }
 
     private suspend fun applyRead(read: VerifiedReadiness) {
+        if (coordinator.gpsAuthority() !== read) return
         val snapshot = read.snapshot
         val profile = snapshot.profile
         val active = snapshot.ride
         val pending = try { if (continuousShift) commands.pendingIfIdle(repository) else false }
             catch (error: AuthException) { if (!error.failure.deniedRead) stop(ShiftStatus.SERVICE_INTERRUPTED); return }
-        if (coordinator.authority() != read || !serviceStarted) return
+        if (coordinator.gpsAuthority() !== read || !serviceStarted) return
         if (pending == null) { unavailable(); return }
         if (profile.approvalStatus != Approval.APPROVED || pending ||
             continuousShift && (!profile.online || active == null && !snapshot.dispatchReady) ||
