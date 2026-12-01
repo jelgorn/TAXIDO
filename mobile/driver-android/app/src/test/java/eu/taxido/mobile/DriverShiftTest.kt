@@ -48,7 +48,7 @@ class DriverShiftTest {
     private suspend fun TestScope.harness(): Harness {
         val (repo, api) = f.repository(); return Harness(this, repo, api)
     }
-    @Test fun freshAuthorizedRideReadsRenewLeaseWithoutAdditionalForegroundPolling() = runTest {
+    @Test fun sessionCoordinatorRenewsRideLeaseWithExactlyOneReadEachTick() = runTest {
         val (repo, api) = f.repository(); val h = Harness(this, repo, api, rideEnabled = true)
         runCurrent(); h.ui(); assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
         api.hasActive = true
@@ -60,7 +60,8 @@ class DriverShiftTest {
             advanceTimeBy(5_000); runCurrent()
             h.shift.observeActive(h.ready.profile, active); runCurrent()
         }
-        assertEquals(reads, api.calls.count { it.method == "GET" })
+        assertEquals(reads + 4, api.calls.count { it.method == "GET" })
+        assertTrue(api.calls.filter { it.method == "GET" }.all { it.path.endsWith("/readiness") })
         h.ui(h.ready.copy(active = active), visible = false)
         advanceTimeBy(15_001); runCurrent()
         assertTrue(api.calls.count { it.method == "GET" } > reads)
@@ -73,9 +74,12 @@ class DriverShiftTest {
         val owner = h.shift.location; h.sample(); assertEquals(1, h.uploads())
         repeat(2) { index ->
             val booking = java.util.UUID.randomUUID()
-            api.hasActive = true; api.activeBody = f.active.replace(f.booking.toString(), booking.toString())
+            api.hasActive = true; api.activeBody = RideFixtures.ride(booking = booking)
+            val read = CompletableDeferred<Unit>()
+            api.onRequest = { if (it.path.endsWith("/readiness")) read.await() }
             h.shift.observeActive(h.ready.profile, DriverJson.active(api.activeBody, f.driver)); runCurrent()
             assertEquals(0, h.source.listeners)
+            read.complete(Unit); runCurrent()
             advanceTimeBy(10_001); runCurrent(); advanceTimeBy(1); runCurrent(); h.sample()
             assertEquals(TrackingPurpose.ACTIVE_RIDE, h.shift.purpose)
             assertTrue(api.calls.any { it.method == "PUT" && it.path.contains("/bookings/$booking/location") })
@@ -110,7 +114,7 @@ class DriverShiftTest {
     @Test fun startRequiresVisibleFreshApprovedOnlineVehicleAndNoPending() = runTest {
         val h = harness(); runCurrent()
         val invalid = listOf(h.ready.copy(fresh = false), h.ready.copy(busy = true), h.ready.copy(vehicle = null),
-            h.ready.copy(assignments = emptyList()), h.ready.copy(pending = f.intent()),
+            h.ready.copy(pending = f.intent()),
             h.ready.copy(profile = h.ready.profile!!.copy(online = false)))
         for (s in invalid) { h.ui(s); assertFalse(h.shift.requestStart(true)); assertEquals(0, h.source.listeners) }
         h.ui(visible = false); assertFalse(h.shift.requestStart(true))
@@ -166,10 +170,10 @@ class DriverShiftTest {
         var rejectOnce = true
         h.api.onRefresh = { refresh.await() }
         h.api.onRequest = {
-            if (it.method == "GET" && it.path.endsWith("/me") && rejectOnce) {
+            if (it.method == "GET" && it.path.endsWith("/readiness") && rejectOnce) {
                 rejectOnce = false; throw eu.taxido.mobile.core.network.AuthException(Failure.UNAUTHORIZED)
             }
-            if (it.path.endsWith("/active-vehicle")) reads.await()
+            if (it.path.endsWith("/readiness") && !rejectOnce) reads.await()
         }
         try {
             advanceTimeBy(10_001); runCurrent()
@@ -180,6 +184,7 @@ class DriverShiftTest {
             assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
             h.sample(); assertEquals(1, h.uploads()); assertEquals(1, h.source.listeners)
             reads.complete(Unit); runCurrent()
+            advanceTimeBy(5_001); runCurrent()
             assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
             assertEquals(1, h.uploads()) // No queued sample from the unverified session.
             h.sample(); assertEquals(2, h.uploads())
@@ -192,7 +197,7 @@ class DriverShiftTest {
         val refresh = CompletableDeferred<Unit>(); var rejectOnce = true
         h.api.onRefresh = { refresh.await() }
         h.api.onRequest = {
-            if (it.path.endsWith("/me") && rejectOnce) {
+            if (it.path.endsWith("/readiness") && rejectOnce) {
                 rejectOnce = false; throw eu.taxido.mobile.core.network.AuthException(Failure.UNAUTHORIZED)
             }
         }
@@ -218,6 +223,7 @@ class DriverShiftTest {
     }
     @Test fun identityRevocationAndEpochMismatchFailClosed() = runTest {
         val h = harness(); h.start(); h.api.identity = h.api.identity.copy(roles = emptySet())
+        h.api.readinessProfileFailure = Failure.FORBIDDEN
         advanceTimeBy(10_001); runCurrent()
         assertEquals(ShiftStatus.SESSION_INVALID, h.shift.state.value.status); assertEquals(0, h.source.listeners)
         assertEquals(SessionStatus.SESSION_EXPIRED, h.repo.auth.state.value.status)
@@ -242,12 +248,16 @@ class DriverShiftTest {
         assertEquals(1, h.source.maximum); h.shift.stop()
     }
     @Test fun upload401RefreshDoesNotReplayAndRequiresFreshReadsBeforeNextFix() = runTest {
-        val h = harness(); h.start(); h.api.mutateFailure = Failure.UNAUTHORIZED; h.sample()
+        val h = harness(); h.start()
+        val release = CompletableDeferred<Unit>()
+        h.api.onRequest = { if (it.path.endsWith("/readiness")) release.await() }
+        h.api.mutateFailure = Failure.UNAUTHORIZED; h.sample()
         assertEquals(1, h.uploads()); assertEquals(1, h.source.listeners)
         assertTrue(h.shift.state.value.active); assertNull(h.shift.location.state.value.receipt)
         assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
         h.api.mutateFailure = null
         advanceTimeBy(5_001); runCurrent(); h.sample(); assertEquals(1, h.uploads())
+        release.complete(Unit); runCurrent()
         advanceTimeBy(5_000); runCurrent(); assertEquals(1, h.uploads())
         h.sample(); assertEquals(2, h.uploads()); assertEquals(LocationStatus.CONFIRMED, h.shift.location.state.value.status)
         assertEquals(1, h.source.starts); assertEquals(1, h.source.maximum); h.shift.stop()

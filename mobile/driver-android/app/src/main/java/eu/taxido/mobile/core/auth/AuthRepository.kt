@@ -55,8 +55,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     private fun begin(status: SessionStatus, busy: Boolean = false): Long = synchronized(guard) {
         epoch++
         active = null
-        mutable.value = SessionState(status, epoch = epoch, busy = busy)
         api.cancelBefore(epoch)
+        mutable.value = SessionState(status, epoch = epoch, busy = busy)
         epoch
     }
     private fun update(expected: Long, block: () -> Unit) = synchronized(guard) { checkEpoch(expected); block() }
@@ -166,8 +166,11 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
     } }
 
     /** Only safe GET may be replayed, once, after refresh + a stable server identity. */
-    suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null, expectedEpoch: Long? = null): String =
-        authorized(method, expectedEpoch) { access, epoch -> api.request(method, path, body, access, epoch, query) }
+    suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null,
+        expectedEpoch: Long? = null, admit: (() -> Unit)? = null): String = authorized(method, expectedEpoch) { access, epoch ->
+        if (admit == null) api.request(method, path, body, access, epoch, query)
+        else api.requestChecked(method, path, body, access, epoch, query, admit)
+    }
 
     suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, api::profileImage)
 

@@ -141,6 +141,7 @@ class CommandIoDispatcherTest {
                 release.countDown()
                 withContext(main) { model.foreground(false, false, false) }
                 model.viewModelScope.coroutineContext[Job]!!.cancelAndJoin()
+                model.viewModelScope.cancel()
                 Dispatchers.resetMain()
             }
         }
@@ -186,6 +187,7 @@ class CommandIoDispatcherTest {
                 release.countDown()
                 withContext(main) { model.foreground(false, false, false) }
                 model.viewModelScope.coroutineContext[Job]!!.cancelAndJoin()
+                model.viewModelScope.cancel()
                 Dispatchers.resetMain()
             }
             assertTrue(api.calls.none { it.method == "POST" })

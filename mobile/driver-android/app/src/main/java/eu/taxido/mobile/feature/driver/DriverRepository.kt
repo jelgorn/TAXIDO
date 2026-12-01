@@ -25,19 +25,21 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         if (s.status != SessionStatus.AUTHENTICATED || s.epoch != epoch || s.identity != identity || Role.DRIVER !in identity.roles)
             throw AuthException(Failure.STALE)
     }
-    private suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null): String {
+    private suspend fun request(method: String, path: String, body: String? = null, query: OfferQuery? = null,
+        admit: (() -> Unit)? = null): String {
         checkSession()
-        val value = try { auth.request(method, path, body, query, epoch) }
+        val value = try { auth.request(method, path, body, query, epoch, admit) }
         catch (error: AuthException) {
             if (method != "GET" || error.failure != Failure.NETWORK) throw error
             checkSession()
-            auth.request(method, path, body, query, epoch)
+            auth.request(method, path, body, query, epoch, admit)
         }
         checkSession()
         return value
     }
     private suspend fun <T> absent(read: suspend () -> T): T? = try { read() }
         catch (error: AuthException) { if (error.failure == Failure.NOT_FOUND) null else throw error }
+    suspend fun readiness(): DriverReadiness = DriverJson.readiness(readOnce("$root/readiness"), identity.accountId)
     suspend fun profile(): DriverView? = absent { DriverJson.driver(request("GET", root), identity.accountId) }
     suspend fun earningsSummary() = EarningsJson.summary(readOnce("$root/earnings/summary"))
     suspend fun earnings(page: Int, size: Int) =
@@ -83,12 +85,12 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         checkSession()
         DriverJson.active(body, driverId)
     }
-    suspend fun rideLocation(bookingId: UUID, sample: LocationSample): RideLocationReceipt {
+    suspend fun rideLocation(bookingId: UUID, sample: LocationSample, admit: (() -> Unit)? = null): RideLocationReceipt {
         val body = buildJsonObject {
             put("latitude", sample.latitude); put("longitude", sample.longitude)
             put("accuracyMeters", sample.accuracyMeters); put("observedAt", sample.observedAt.toString())
         }.toString()
-        val response = request("PUT", "$root/bookings/$bookingId/location", body)
+        val response = request("PUT", "$root/bookings/$bookingId/location", body, admit = admit)
         return try {
             val v = Json.parseToJsonElement(response).jsonObject
             require(v.keys == setOf("observedAt", "receivedAt", "expiresAt"))
@@ -103,22 +105,22 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
     }
     suspend fun contact(snapshot: ActiveRide): CustomerContact = ActiveRideJson.contact(request("GET", "$root/active-booking/customer-contact"), snapshot)
-    suspend fun rideCommand(intent: PendingCommand): ActiveRide {
+    suspend fun rideCommand(intent: PendingCommand, admit: (() -> Unit)? = null): ActiveRide {
         require(intent.operation == DriverOperation.ARRIVE || intent.operation == DriverOperation.START)
-        return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}"), intent.driverId, intent)
+        return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}", admit = admit), intent.driverId, intent)
     }
-    suspend fun complete(intent: PendingCommand): CompletionView {
+    suspend fun complete(intent: PendingCommand, admit: (() -> Unit)? = null): CompletionView {
         require(intent.operation == DriverOperation.COMPLETE)
-        return ActiveRideJson.completion(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/complete"), intent)
+        return ActiveRideJson.completion(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/complete", admit = admit), intent)
     }
-    suspend fun abort(intent: PendingCommand): AbortView {
+    suspend fun abort(intent: PendingCommand, admit: (() -> Unit)? = null): AbortView {
         require(intent.operation == DriverOperation.ABORT)
         val body = buildJsonObject {
             put("driverId", intent.driverId.toString())
             put("vehicleId", requireNotNull(intent.vehicleId).toString())
             put("reason", requireNotNull(intent.abortReason).name)
         }.toString()
-        return ActiveRideJson.abort(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/abort", body), intent)
+        return ActiveRideJson.abort(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/abort", body, admit = admit), intent)
     }
     suspend fun abortReceipt(intent: PendingCommand): AbortView? = absent {
         ActiveRideJson.abort(request("GET", "$root/bookings/${requireNotNull(intent.bookingId)}/abort"), intent, originalCommand = false)
@@ -134,20 +136,20 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         val started = elapsedNanos()
         return DriverJson.offer(request("GET", "$root/offers/$id"), id, started)
     }
-    suspend fun presence(intent: PendingCommand): DriverView = DriverJson.driver(request("PATCH", "$root/presence",
-        buildJsonObject { put("online", requireNotNull(intent.online)) }.toString()), identity.accountId).also {
+    suspend fun presence(intent: PendingCommand, admit: (() -> Unit)? = null): DriverView = DriverJson.driver(request("PATCH", "$root/presence",
+        buildJsonObject { put("online", requireNotNull(intent.online)) }.toString(), admit = admit), identity.accountId).also {
         if (it.driverId != intent.driverId || it.online != intent.online) throw AuthException(Failure.PROTOCOL)
     }
-    suspend fun accept(intent: PendingCommand) = DriverJson.acceptance(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/accept"), intent)
-    suspend fun decline(intent: PendingCommand): OfferView = DriverJson.offer(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/decline"), intent.offerId).also {
+    suspend fun accept(intent: PendingCommand, admit: (() -> Unit)? = null) = DriverJson.acceptance(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/accept", admit = admit), intent)
+    suspend fun decline(intent: PendingCommand, admit: (() -> Unit)? = null): OfferView = DriverJson.offer(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/decline", admit = admit), intent.offerId).also {
         if (it.bookingId != intent.bookingId || it.vehicleId != intent.vehicleId || it.status != OfferStatus.DECLINED) throw AuthException(Failure.PROTOCOL)
     }
-    suspend fun location(driverId: UUID, sample: LocationSample): LocationReceipt {
+    suspend fun location(driverId: UUID, sample: LocationSample, admit: (() -> Unit)? = null): LocationReceipt {
         val body = buildJsonObject {
             put("latitude", sample.latitude); put("longitude", sample.longitude)
             put("accuracyMeters", sample.accuracyMeters); put("observedAt", sample.observedAt.toString())
         }.toString()
-        val response = request("PUT", "$root/location", body)
+        val response = request("PUT", "$root/location", body, admit = admit)
         return try {
             val v = Json.parseToJsonElement(response).jsonObject
             require(v.keys == setOf("driverId", "observedAt", "receivedAt", "expiresAt"))

@@ -19,30 +19,40 @@ data class CommandResult(val pending: PendingCommand? = null, val profile: Drive
     val failure: Failure? = null, val ride: ActiveRide? = null, val completion: CompletionView? = null,
     val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
 
-/** The single process-wide DRIVER command lock. Bootstrap/recovery only reads server state. */
+/** Serializes Driver command admission and access to the durable intent. */
 class DriverCommands(private val store: PendingCommandStore,
     private val storageContext: CoroutineContext = Dispatchers.IO) {
+    private val operations = Mutex()
     private val lock = Mutex()
-    suspend fun hasPending(repository: DriverRepository): Boolean = withContext(storageContext) {
+    suspend fun hasPending(repository: DriverRepository): Boolean = pendingIfIdle(repository) != false
+
+    suspend fun pendingIfIdle(repository: DriverRepository): Boolean? = withContext(storageContext) {
         repository.checkSession()
-        if (!lock.tryLock()) return@withContext true
-        try { (store.load() != null).also { repository.checkSession() } } finally { lock.unlock() }
+        if (operations.isLocked || !lock.tryLock()) return@withContext null
+        try {
+            if (operations.isLocked) return@withContext null
+            (store.load() != null).also { repository.checkSession() }
+        } finally { lock.unlock() }
     }
     private suspend fun locked(block: suspend () -> CommandResult): CommandResult = withContext(storageContext) {
-        if (!lock.tryLock()) throw AuthException(Failure.CONFLICT)
-        try { block() } finally { lock.unlock() }
+        if (!operations.tryLock()) throw AuthException(Failure.CONFLICT)
+        // An admitted command can wait for an earlier read-only GPS store check.
+        try { lock.withLock { block() } } finally { operations.unlock() }
     }
     private fun own(repository: DriverRepository): PendingCommand? {
         repository.checkSession()
         return store.load()?.takeIf { it.accountId == repository.identity.accountId }
     }
     suspend fun restore(repository: DriverRepository): CommandResult = withContext(storageContext) {
-        lock.withLock {
-            val pending = own(repository) ?: return@withLock CommandResult()
-            reconcile(repository, pending)
+        operations.withLock {
+            lock.withLock {
+                val pending = own(repository)
+                if (pending == null) CommandResult() else reconcile(repository, pending)
+            }
         }
     }
-    suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false): CommandResult = locked {
+    suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false,
+        checkAuthority: (() -> Unit)? = null): CommandResult = locked {
         repository.checkSession()
         require(intent.accountId == repository.identity.accountId)
         if (store.load()?.let { it.accountId != intent.accountId } == true) throw AuthException(Failure.STORAGE)
@@ -55,18 +65,27 @@ class DriverCommands(private val store: PendingCommandStore,
         store.save(intent)
         currentCoroutineContext().ensureActive()
         repository.checkSession()
+        try {
+            checkAuthority?.invoke()
+        } catch (error: AuthException) {
+            if (!retryOriginal) store.clear()
+            throw error
+        }
         val result = try {
             when (intent.operation) {
-                DriverOperation.PRESENCE -> CommandResult(profile = repository.presence(intent))
-                DriverOperation.ACCEPT -> CommandResult(accepted = repository.accept(intent), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
-                DriverOperation.DECLINE -> CommandResult(declined = repository.decline(intent), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
+                DriverOperation.PRESENCE -> CommandResult(profile = repository.presence(intent, checkAuthority))
+                DriverOperation.ACCEPT -> CommandResult(accepted = repository.accept(intent, checkAuthority), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
+                DriverOperation.DECLINE -> CommandResult(declined = repository.decline(intent, checkAuthority), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
                 DriverOperation.ARRIVE, DriverOperation.START -> {
-                    val snapshot = repository.ride(intent.driverId)
-                    if (!retryable(intent, snapshot)) throw AuthException(Failure.CONFLICT)
-                    CommandResult(ride = repository.rideCommand(intent))
+                    if (retryOriginal || checkAuthority == null) {
+                        val snapshot = repository.ride(intent.driverId)
+                        if (!retryable(intent, snapshot)) throw AuthException(Failure.CONFLICT)
+                    }
+                    checkAuthority?.invoke()
+                    CommandResult(ride = repository.rideCommand(intent, checkAuthority))
                 }
-                DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent))
-                DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent))
+                DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent, checkAuthority))
+                DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent, checkAuthority))
             }
         } catch (error: AuthException) {
             repository.checkSession()

@@ -1,5 +1,6 @@
 package eu.taxido.mobile
 
+import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.*
@@ -13,9 +14,10 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ActiveRideViewModelTest {
+    private val models = mutableListOf<DriverViewModel>()
     private val f = DriverFixtures; private val r = RideFixtures
     private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
-        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock())
+        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock()).also(models::add)
     private suspend fun fixture(): Pair<DriverRepository, DriverFixtures.Api> = f.repository().also {
         it.second.hasActive = true; it.second.activeBody = r.ride(); it.second.contactBody = r.contact()
     }
@@ -29,7 +31,7 @@ class ActiveRideViewModelTest {
             assertEquals(1, api.calls.count { it.path.endsWith("/customer-contact") })
             m.section(DriverSection.OFFERS); assertNull(m.state.value.contact); assertNull(m.state.value.ride); runCurrent()
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun lateContactCannotPopulateNewBookingOrHiddenScreenEvenWhenTransportIgnoresCancellation() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -41,7 +43,7 @@ class ActiveRideViewModelTest {
             m.section(DriverSection.ACTIVE); runCurrent(); assertEquals(r.nextBooking, m.state.value.contact!!.bookingId)
             release.complete(Unit); runCurrent(); assertEquals(r.nextBooking, m.state.value.contact!!.bookingId)
             m.foreground(false, false, false); assertNull(m.state.value.contact); assertNull(m.state.value.ride)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun mismatch404AndFailedRefreshRemoveContactAndDisableFreshActions() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -54,7 +56,7 @@ class ActiveRideViewModelTest {
             api.hasActive = false; m.refresh(); runCurrent(); assertNull(m.state.value.ride); assertTrue(m.state.value.rideFresh)
             api.failure = Failure.NETWORK; m.refresh(); runCurrent(); assertFalse(m.state.value.rideFresh); assertNull(m.state.value.contact)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun commandIsExplicitDoubleTapIsBlockedAndCompletionReceiptDoesNotReplaceB() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -71,7 +73,7 @@ class ActiveRideViewModelTest {
             assertEquals(f.booking, m.state.value.completion!!.bookingId); assertEquals(r.nextBooking, m.state.value.ride!!.bookingId)
             assertEquals(r.nextBooking, m.state.value.contact!!.bookingId); assertEquals(1, api.calls.count { it.method == "POST" })
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun suspendedDriverCanReadRideButCannotLoadContactOrPrepareLifecycle() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -82,7 +84,7 @@ class ActiveRideViewModelTest {
             assertFalse(api.calls.any { it.path.endsWith("/customer-contact") })
             m.prepareRide(DriverOperation.ARRIVE); runCurrent(); assertNull(m.state.value.rideDecision)
             assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun explicitConfirmationDuringPollingRevalidatesAndSendsOnce() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -92,7 +94,12 @@ class ActiveRideViewModelTest {
             m.foreground(true, false, false); m.section(DriverSection.ACTIVE); runCurrent()
             m.prepareRide(DriverOperation.ARRIVE); runCurrent()
             assertNotNull(m.state.value.rideDecision)
-            api.onRequest = { if (it.path.endsWith("/me")) awaitCancellation() }
+            val older = CompletableDeferred<Unit>()
+            var holdFirst = true
+            api.onRequest = { if (it.path.endsWith("/readiness") && holdFirst) {
+                holdFirst = false
+                older.await()
+            } }
             m.refresh(); runCurrent()
             assertTrue(m.state.value.refreshing)
             assertFalse(m.state.value.rideFresh)
@@ -100,9 +107,11 @@ class ActiveRideViewModelTest {
             api.lifecycleBody = r.ride("ARRIVED")
             api.onMutation = { api.activeBody = r.ride("ARRIVED") }
             m.confirmRide(); m.confirmRide(); runCurrent()
+            assertEquals(0, api.calls.count { it.method == "POST" })
+            older.complete(Unit); runCurrent()
             assertEquals(1, api.calls.count { it.method == "POST" && it.path.endsWith("/arrive") })
             assertEquals(RideStatus.ARRIVED, m.state.value.ride?.status)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 }

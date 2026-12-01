@@ -59,7 +59,8 @@ class LocationValidation {
 class DriverLocationOwner(private val source: ForegroundLocationSource, private val clock: LocationClock,
     private val repository: DriverRepository, private val scope: CoroutineScope, private val canUpload: () -> Boolean = { true },
     private val pipeline: Mutex = Mutex(), private val mapPreviewEnabled: Boolean = false,
-    private val trace: ((String) -> Unit)? = null, private val refreshRecoveryAllowed: () -> Boolean = { false }) {
+    private val trace: ((String) -> Unit)? = null, private val refreshRecoveryAllowed: () -> Boolean = { false },
+    private val invalidateReadiness: () -> Unit = {}) {
     var purpose: TrackingPurpose? = null
         private set
     val counters = TrackingCounters()
@@ -87,10 +88,9 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         ride.prepare(driver, booking)
         job = scope.launch { pipeline.withLock {
             counters.activations++
-            try { ride.run(source, allowed) } finally { counters.deactivations++ }
+            try { ride.run(source, allowed, canUpload, invalidateReadiness) } finally { counters.deactivations++ }
         } }
     }
-    internal fun reconcileRide(driver: UUID?, booking: UUID?, approved: Boolean) = ride.reconcile(driver, booking, approved)
     private val mutable = MutableStateFlow(LocationState())
     val state = mutable.asStateFlow()
     private val validation = LocationValidation() // Throttle survives foreground/configuration transitions.
@@ -190,7 +190,9 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                               try {
                                 if (!canUpload()) return@launch
                                 trace?.invoke("event=PUT_START fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()}")
-                                val receipt = repository.location(driver, sample)
+                                val receipt = repository.location(driver, sample) {
+                                    if (!canUpload()) throw CancellationException("Readiness lease unavailable")
+                                }
                                 trace?.invoke("event=PUT_OK fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()} observedAt=${receipt.observedAt} receivedAt=${receipt.receivedAt} expiresAt=${receipt.expiresAt}")
                                 ensureActive()
                                 if (!canUpload()) {

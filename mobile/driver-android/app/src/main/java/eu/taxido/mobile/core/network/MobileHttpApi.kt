@@ -20,6 +20,8 @@ import okio.BufferedSink
 
 /** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
 class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi {
+    private val epochGuard = Any()
+    private var minimumEpoch = Long.MIN_VALUE
     private val base = baseUrl.toHttpUrl().also {
         require(requestTimeoutMillis > 0)
         require(it.encodedPath == "/" && it.query == null && it.fragment == null && it.username.isEmpty() && it.password.isEmpty())
@@ -41,17 +43,24 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     override suspend fun logout(refresh: String, epoch: Long) {
         send("POST", "/api/v1/auth/logout", AuthJson.body("refreshToken" to refresh), null, epoch, 204)
     }
-    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
+    override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?) =
+        requestChecked(method, path, body, access, epoch, query) {}
+
+    override suspend fun requestChecked(method: String, path: String, body: String?, access: String, epoch: Long,
+        query: OfferQuery?, admit: () -> Unit): String {
         require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
         require(path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/") && !path.startsWith("/api/v1/web/"))
         require(!path.contains("..") && !path.contains('%') && !path.contains('\\') && !path.contains('#') && !path.contains('?'))
         require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
         query?.validate(method, path)
-        return send(method, path, body, access, epoch, 200, query)
+        return send(method, path, body, access, epoch, 200, query, admit)
     }
     override fun cancelBefore(epoch: Long) {
-        (client.dispatcher.queuedCalls() + client.dispatcher.runningCalls())
-            .filter { (it.request().tag(Long::class.javaObjectType) ?: Long.MIN_VALUE) < epoch }.forEach { it.cancel() }
+        synchronized(epochGuard) {
+            minimumEpoch = maxOf(minimumEpoch, epoch)
+            (client.dispatcher.queuedCalls() + client.dispatcher.runningCalls())
+                .filter { (it.request().tag(Long::class.javaObjectType) ?: Long.MIN_VALUE) < minimumEpoch }.forEach { it.cancel() }
+        }
     }
 
     override suspend fun profileImage(access: String, epoch: Long): ByteArray =
@@ -65,11 +74,12 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             source.readByteArray().also { bytes -> if (bytes.isEmpty()) throw AuthException(Failure.PROTOCOL) }
         }
 
-    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?, query: OfferQuery? = null): String =
-        exchange(method, path, body, access, epoch, query) { read(it, expected) }
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?,
+        query: OfferQuery? = null, admit: () -> Unit = {}): String =
+        exchange(method, path, body, access, epoch, query, admit = admit) { read(it, expected) }
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
-        query: OfferQuery? = null, accept: String = "application/json", decode: (Response) -> T): T {
+        query: OfferQuery? = null, accept: String = "application/json", admit: () -> Unit = {}, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
         }.build()
@@ -93,9 +103,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         return withTimeoutOrNull(requestTimeoutMillis) { suspendCancellableCoroutine<T> { continuation ->
             val call = client.newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
+            val callback = object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(AuthException(Failure.NETWORK))
+                    val stale = synchronized(epochGuard) { epoch < minimumEpoch }
+                    continuation.resumeWithException(AuthException(if (stale) Failure.STALE else Failure.NETWORK))
                 }
                 override fun onResponse(call: Call, response: Response) {
                     if (!continuation.isActive) { response.close(); return }
@@ -106,7 +117,20 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                         continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))
                     }
                 }
-            })
+            }
+            synchronized(epochGuard) {
+                if (epoch < minimumEpoch) continuation.resumeWithException(AuthException(Failure.STALE))
+                else if (continuation.isActive) {
+                    try {
+                        admit()
+                        if (continuation.isActive) call.enqueue(callback)
+                    } catch (error: AuthException) {
+                        continuation.resumeWithException(error)
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        continuation.cancel(error)
+                    }
+                }
+            }
         } } ?: throw AuthException(Failure.NETWORK)
     }
 

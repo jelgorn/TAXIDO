@@ -52,6 +52,43 @@ Server na presence endpointe vyžaduje schválený profil. ONLINE samo neznamen�
 a GPS freshness rozhoduje server. OFFLINE neukončí prijatú jazdu. Po strate PATCH odpovede sa číta
 DriverView; požadovaný stav sa neprepne optimisticky. Nové mutácie vyžadujú dostupné pending úložisko.
 
+<a id="driver-readiness-rt-00"></a>
+### Readiness kontrakt RT-00
+
+`GET /api/v1/drivers/me/readiness` je owner read pre platnú DRIVER session. Odpoveď `200`
+má `Cache-Control: no-store` a tri polia:
+
+| Pole | Hodnota |
+|---|---|
+| `profile` | Vlastný `DriverView` v rovnakom tvare ako `GET /drivers/me` |
+| `activeVehicle` | `VehicleView` z jediného aktuálneho priradenia alebo explicitné `null` |
+| `activeBooking` | Vlastný `DriverBookingView` v tvare `GET /drivers/me/active-booking` alebo explicitné `null` |
+
+OFFLINE aj neschválený profil sú hodnoty v `profile`. OFFLINE môže mať vlastnú aktívnu jazdu.
+Bez platnej autentifikácie endpoint vráti `401`, pri odmietnutom prístupe `403` a pri
+chýbajúcom Driver profile `404`. Sieťová chyba alebo vypršané lokálne overenie vedú k pozastaveniu
+oprávnenia v klientovi. Klient z nich nevyvodzuje absenciu vozidla alebo jazdy.
+Existujúce samostatné endpointy si zachovávajú kontrakty vrátane `404` pri absencii.
+[Transakčná hranica](../architecture/backend.md#driver-readiness-rt-00).
+
+Jeden `DriverSessionCoordinator` pre identitu a epoch poskytuje UI a FGS poslednú použiteľnú
+projekciu a samostatné oprávnenie odvodené z čítania. Zdieľa rozbehnuté kompatibilné čítania.
+V zdravom stave obnovuje readiness každých 5 s pri viditeľnom UI alebo aktívnej službe.
+Samostatný REST offers fallback číta zvolenú stranu pri viditeľnom UI, schválenom ONLINE vodičovi
+a absencii aktívnej jazdy. Obrazovka Moje vozidlo načíta históriu priradení pri otvorení
+alebo na vyžiadanie obnovenia. Detail ponuky, história jázd, rozšírený profil a kontakt používajú
+vlastné kontrakty podľa potreby. Kontakt zostáva viazaný na zobrazenú aktívnu jazdu.
+
+GPS pipeline zostáva vo vlastníctve `DriverShift` a `DriverLocationOwner`. Lokálny lease trvá
+najviac 15 s od monotónneho času začiatku overeného readu. Upload overí vek, epoch, credential
+revision, väzbu na profil alebo booking, consent a povolenia. Receipt ani lokálna udalosť lease
+neobnovia. Plánované čítania a GPS upload čakajú počas mutácie. Príkaz má nútený nový read a server
+revaliduje všetky vlastnícke a business podmienky.
+Individuálna expirácia ponuky používa svoj existujúci časový kontrakt.
+
+Invalidácia od príkazu alebo budúceho transportu budí tú istú readiness slučku. RT-00 používa REST
+a existujúcu procesnú a session životnosť. [Overenie](../STATUS.md#rt-00).
+
 ### Vlastný profil DEMO-06
 
 `GET /api/v1/drivers/me/profile` dopĺňa `displayName`, `profileImageReference`,

@@ -22,6 +22,11 @@ interface AuthApi {
     suspend fun me(access: String, epoch: Long): Identity
     suspend fun logout(refresh: String, epoch: Long)
     suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery? = null): String
+    suspend fun requestChecked(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?,
+        admit: () -> Unit): String {
+        admit()
+        return request(method, path, body, access, epoch, query)
+    }
     suspend fun profileImage(access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }

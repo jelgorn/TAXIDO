@@ -42,6 +42,71 @@
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
+<a id="rt-00"></a>
+## RT-00 — spoločné Driver REST čítania
+
+- Baseline je `af60832d3bc6a80202ea38d8bc880e38e2c6c20c` z `origin/main` s integrovaným PR #74.
+  Rozsah, zmenené súbory a finálny HEAD eviduje integračný PR k [#29](https://github.com/jelgorn/TAXIDO/issues/29).
+- WP01–WP04. Aditívny owner readiness endpoint, jedna PostgreSQL read-only repeatable-read transakcia,
+  session-scoped single-flight, jedna readiness a jedna foreground offers slučka. História priradení
+  opustila pravidelné UI aj FGS čítania a načíta sa na obrazovke Moje vozidlo. Pred mutáciou
+  klient overí aktuálny snapshot. Plánované čítania čakajú na ukončenie mutácie. GPS má spoločný
+  owner, 15 s monotónny lease a epoch kontrolu pri prijatí HTTP požiadavky.
+  [Kontrakt](product/android-driver-operations.md#driver-readiness-rt-00) ·
+  [Backend architektúra](architecture/backend.md#driver-readiness-rt-00).
+- VERIFIED lokálne s JDK 21 a PostgreSQL/PostGIS Testcontainers. 95 cielených testov pre dispatch,
+  HTTP, active ride a module boundaries, 0 failures/errors/skips. Integračný test pozastavil read
+  pred rezerváciou, commitol ACCEPT a OFFLINE z druhého spojenia a overil pôvodný a následný snapshot
+  vrátane druhého Driver účtu a 401/403/404. Prvý plný lokálny beh odhalil mapovanie chýbajúceho
+  profilu na 409. Finálny cielený beh overil opravený 404 aj súbežné čítanie.
+- VERIFIED lokálne na Driver Android. 327 JVM testov, `lintDebug`, `assembleDebug` a
+  `assembleDebugAndroidTest`. Zahŕňa epoch po logout a account switch, zrušenie čakajúceho odberateľa,
+  pomalý read a lease expiry, nový command preflight, GPS retry a accepted-ride recovery v OFFLINE.
+  Na syntetickom API 37 emulátore prešli dva testy FGS/GPS a samostatný test po ukončení procesu
+  s rozbehnutou FGS. APK test použil lokálny zdroj polohy a syntetickú session.
+- Nezávislé review identifikovalo a následne skontrolovalo opravy pre stale command proof, zrušenie
+  pomalej recovery, FGS pri obsadenom command locku, ukončenie read-only akcií a GPS backoff po
+  pozastavení. Cielené regresie zahŕňajú aj obnovu iba z aktuálneho owner snapshota a zrušenie
+  neaktuálneho HTTP enqueue. Plný I22 odhalil lokálny CONFLICT pred odoslaním novej jazdnej mutácie.
+  Deterministický test potvrdil konflikt medzi read-only GPS kontrolou úložiska a príkazom na
+  predchádzajúcom HEAD. Oprava oddeľuje admission príkazu od prístupu k úložisku a používa GPS
+  lease iba pre bežné readiness overenie. Finálne integračné výsledky eviduje PR.
+- I21 očakáva aktuálne počty metód `LoginUiDeviceTest` (3) a `DriverScreenDeviceTest` (4).
+  I22 má pre všetkých sedem operácií platný recovery intent vrátane povinného dôvodu ABORT.
+  Verzionovaný runner a fixture umožňujú zopakovať celé brány z čistého checkoutu so
+  [syntetickou API 37 konfiguráciou](../mobile/driver-android/README.md#i21-a-md01-nad-aktuálnym-ui).
+  Hosted Android artefakty poskytujú počty JVM testov v `unit-test-summary.txt`.
+  [Výsledky integračného PR](https://github.com/jelgorn/TAXIDO/pull/75).
+- NOT_VERIFIED. Fyzické 30-minútové prevádzkové správanie, batéria, Doze mobilnej siete, live
+  provideri a nasadenie. Lokálne výsledky sú pre syntetické fixtures. Zvyšok #49
+  vrátane presunu implicitného refresh I/O je samostatný scope. #46 naďalej vlastní širšiu
+  izoláciu kontaktu a mapy. #52 vlastní event/outbox kontrakt.
+- Rollback je revert RT-00 klienta na poslednú overenú Driver verziu. Aditívny endpoint môže zostať
+  počas návratu klientov. Backend ho možno revertovať po odpojení RT-00 klientov. Pôvodný REST
+  kontrakt zostáva dostupný a schéma nemá migračný krok.
+
+### RT-00 · 30 minút idle
+
+VERIFIED s virtuálnym časom, zdravým transportom a syntetickým účtom. Počítané sú pravidelné
+požiadavky v `(0, 30 min]` po štarte, bez GPS vzoriek, loginu, manuálnych refreshov a
+akcií používateľa. Baseline používa pôvodné produkčné slučky na uvedenom SHA s pridaným testovacím
+harnessom (Git blob `63e1bcaa6b16c57ce8e4f31427696e6e66723ad9`). Kandidát používa
+`DriverIdlePollingTest`. V tabuľke sú cesty relatívne k `/api/v1`. P, V, A a H sú
+`/drivers/me`, `/drivers/me/active-vehicle`, `/drivers/me/active-booking` a
+`/drivers/me/vehicles`. S je `/auth/me`. Ponuky a readiness sú pod `/drivers/me`.
+
+| Stav bez jazdy | Baseline GET podľa endpointu | Po RT-00 GET podľa endpointu | Spolu pred → po | Redukcia |
+|---|---|---|---:|---:|
+| OFFLINE foreground | P, V, A, H, offers po 360 | readiness 360 | 1 800 → 360 | 80 % |
+| OFFLINE background bez FGS | 0 | 0 | 0 → 0 | — |
+| ONLINE foreground bez FGS | P, V, A, H, offers po 360 | readiness 360, offers 360 | 1 800 → 720 | 60 % |
+| ONLINE background bez FGS | 0 | 0 | 0 → 0 | — |
+| ONLINE background s FGS | P, V, A, H, S po 180 | readiness 360 | 900 → 360 | 60 % |
+| ONLINE foreground s FGS | P, V, A, H po 540, offers 360, S 180 | readiness 360, offers 360 | 2 700 → 720 | 73,3 % |
+
+GPS PUT bolo `0 → 0` v každom idle scenári bez vzoriek. Samostatný emulatorový test potvrdil
+dispatch a ride PUT pri dodaných vzorkách a strop jedného GPS listenera a jedného PUT in flight.
+
 <a id="client-fix-02"></a>
 ## CLIENT-FIX-02 — obnova webovej relácie a draftu
 

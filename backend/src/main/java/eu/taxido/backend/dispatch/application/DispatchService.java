@@ -5,10 +5,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import eu.taxido.backend.bookings.application.BookingService;
+import eu.taxido.backend.drivers.application.DriverException;
 import eu.taxido.backend.drivers.application.DriverService;
+import eu.taxido.backend.drivers.application.DriverView;
+import eu.taxido.backend.vehicles.application.VehicleView;
 import eu.taxido.backend.vehicles.application.VehicleService;
 import eu.taxido.backend.fleet.application.FleetPolicy;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
@@ -191,9 +195,31 @@ public class DispatchService {
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DriverBookingView activeBooking() {
-        UUID driver=currentDriver();
-        var reservation=repository.activeReservation(null,driver).orElseThrow(()->new DispatchException(HttpStatus.NOT_FOUND,"ACTIVE_BOOKING_NOT_FOUND","Active booking was not found."));
-        return driverBookingView(reservation,bookings.driverBooking(reservation.bookingId(),driver,reservation.id()));
+        return activeBookingFor(currentDriver()).orElseThrow(() ->
+                new DispatchException(HttpStatus.NOT_FOUND,"ACTIVE_BOOKING_NOT_FOUND","Active booking was not found."));
+    }
+
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public DriverReadiness readiness() {
+        // PostgreSQL uses one MVCC snapshot for the live session, profile, assignment and booking reads.
+        UUID account=accounts.requireAuthenticatedAccount();
+        DriverView profile;
+        try {
+            profile=drivers.me(account);
+        } catch(DriverException error) {
+            if(error.status()!=HttpStatus.NOT_FOUND) throw error;
+            throw new DispatchException(error.status(),error.code(),error.getMessage());
+        }
+        return new DriverReadiness(profile,drivers.ownActiveVehicleIfAssigned(account).orElse(null),
+                activeBookingFor(profile.driverId()).orElse(null));
+    }
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record DriverReadiness(DriverView profile, VehicleView activeVehicle, DriverBookingView activeBooking) { }
+
+    private Optional<DriverBookingView> activeBookingFor(UUID driver) {
+        return repository.activeReservation(null,driver).map(reservation ->
+                driverBookingView(reservation,bookings.driverBooking(reservation.bookingId(),driver,reservation.id())));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public DriverBookingView arrive(UUID id) {

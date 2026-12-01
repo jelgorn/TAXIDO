@@ -33,7 +33,8 @@ class RideTrackingSessionTest {
         assertEquals(1, h.refreshes); assertEquals(2, h.starts); assertEquals(1, h.maximumListeners)
         assertEquals(1, h.puts); assertNull(shift.location.rideState.value.receipt)
         h.events.emit(LocationEvent.Sample(old)); runCurrent(); assertEquals(1, h.puts)
-        h.advance(1); h.emit(); runCurrent(); assertEquals(2, h.puts); assertNotNull(shift.location.rideState.value.receipt)
+        h.advance(1); h.emit(); runCurrent(); assertEquals(1, h.puts)
+        h.advance(8); h.emit(); runCurrent(); assertEquals(2, h.puts); assertNotNull(shift.location.rideState.value.receipt)
         assertEquals(1, h.maximumFlights); shift.close()
     }
     @Test fun refreshCannotReviveStopRevokedPermissionChangedIdentityOrDifferentBooking() = runTest {
@@ -70,7 +71,8 @@ class RideTrackingSessionTest {
         assertEquals(1, h.starts) // Serial gate cannot collect another source while cancelled HTTP unwinds.
         h.onPut = null; response.complete(Unit); runCurrent()
         assertNull(shift.location.rideState.value.receipt); assertEquals(2, h.starts)
-        h.advance(1); h.emit(); runCurrent(); assertEquals(2, h.puts); assertEquals(1, h.maximumFlights)
+        h.advance(1); h.emit(); runCurrent(); assertEquals(1, h.puts)
+        h.advance(9); h.emit(); runCurrent(); assertEquals(2, h.puts); assertEquals(1, h.maximumFlights)
         shift.close()
     }
     @Test fun refreshWithoutActivatedRideCannotCreateConsentOrSource() = runTest {

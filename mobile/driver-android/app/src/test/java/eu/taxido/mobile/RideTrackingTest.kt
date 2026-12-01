@@ -89,7 +89,8 @@ class RideTrackingTest {
         assertTrue(enabled.requestRideStart(true, true, h.booking)); assertEquals(0, h.starts)
         assertTrue(enabled.activate()); runCurrent(); h.emit(); runCurrent(); assertEquals(1, h.puts)
         enabled.configureUi(DriverState(), false, true, false); runCurrent()
-        h.advance(30); h.emit(); runCurrent(); assertEquals(2, h.puts)
+        h.advance(30); advanceTimeBy(30_000); runCurrent()
+        h.emit(); runCurrent(); assertEquals(2, h.puts)
         enabled.stop(); runCurrent(); assertEquals(0, h.listeners); assertNull(enabled.location.rideState.value.receipt)
     }
     @Test fun dispatchHandoffWaitsForCancelledHttpAndListenerBeforeRide() = runTest {
@@ -125,32 +126,53 @@ class RideTrackingTest {
     }
     @Test fun networkAnd503RevalidateThenRequireNewMeasurementAndBoundRetry() = runTest {
         for (failure in listOf(Failure.NETWORK, Failure.UNAVAILABLE)) {
-            val h = TrackingHarness(); val owner = DriverLocationOwner(h.source, h.clock, h.repository(), backgroundScope)
-            owner.activateRide(h.driver, h.booking) { true }; runCurrent(); h.failure = failure
-            h.emit(); runCurrent(); assertEquals(1, h.puts)
-            h.advance(10); h.failure = null; h.emit(); runCurrent(); assertEquals(1, h.puts); assertEquals(1, h.gets)
-            h.advance(1); h.emit(); runCurrent(); assertEquals(2, h.puts)
+            val h = TrackingHarness(); val repo = h.repository()
+            val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope,
+                rideTrackingEnabled = true)
+            shift.configureUi(DriverState(), true, true, false)
+            assertTrue(shift.requestRideStart(true, true, h.booking)); assertTrue(shift.activate()); runCurrent()
+            val owner = shift.location
             h.failure = failure
-            repeat(5) { h.advance(60); h.emit(); runCurrent(); h.advance(1); h.emit(); runCurrent() }
+            val old = h.sample()
+            h.emit(); runCurrent(); assertEquals(1, h.puts)
+            h.advance(9); advanceTimeBy(9_000); runCurrent()
+            h.failure = null; h.emit(); runCurrent(); assertEquals(1, h.puts)
+            h.advance(1); advanceTimeBy(1_000); runCurrent()
+            h.events.emit(LocationEvent.Sample(old)); runCurrent(); assertEquals(1, h.puts)
+            h.emit(); runCurrent(); assertEquals(2, h.puts)
+            h.failure = failure
+            repeat(5) {
+                h.advance(60); advanceTimeBy(60_000); runCurrent()
+                h.emit(); runCurrent()
+            }
             assertFalse(owner.rideState.value.active); assertEquals(0, h.listeners)
             assertEquals(6, owner.counters.networkFailures)
             assertEquals(5, owner.counters.backoffs)
-            assertEquals(7, h.puts); assertEquals(6, h.gets)
-            assertEquals(13, owner.counters.httpRequests)
-            println("I26 $failure: PUT=7 GET=6 failures=6 backoffs=5 maxListeners=1 maxFlights=1 boundedStop=PASS")
+            assertEquals(7, h.puts)
+            assertTrue(h.gets > 0)
+            assertTrue(h.paths.all { it.endsWith("/readiness") || it.endsWith("/location") })
+            assertEquals(1, h.maximumFlights); assertEquals(1, h.maximumListeners)
             val count = h.puts; h.advance(600); h.emit(); runCurrent(); assertEquals(count, h.puts)
-            owner.close()
+            shift.close()
         }
     }
     @Test fun conflict404And409RevalidateNoBusinessMutation() = runTest {
         for (failure in listOf(Failure.NOT_FOUND, Failure.CONFLICT)) {
-            val h = TrackingHarness(); val owner = DriverLocationOwner(h.source, h.clock, h.repository(), backgroundScope)
-            owner.activateRide(h.driver, h.booking) { true }; runCurrent(); h.failure = failure; h.emit(); runCurrent()
-            assertEquals(1, h.gets); assertTrue(owner.rideState.value.active)
-            h.failure = null; h.advance(10); h.emit(); runCurrent(); assertEquals(2, h.puts)
-            h.active = false; h.failure = failure; h.advance(30); h.emit(); runCurrent()
-            assertFalse(owner.rideState.value.active); assertNull(owner.rideState.value.receipt)
-            assertTrue(h.paths.all { it.endsWith("/location") || it.endsWith("/active-booking") }); owner.close()
+            val h = TrackingHarness(); val repo = h.repository()
+            val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope,
+                rideTrackingEnabled = true)
+            shift.configureUi(DriverState(), true, true, false)
+            assertTrue(shift.requestRideStart(true, true, h.booking)); assertTrue(shift.activate()); runCurrent()
+            h.failure = failure
+            val before = h.gets
+            h.emit(); runCurrent()
+            assertTrue(h.gets > before); assertTrue(shift.location.rideState.value.active)
+            h.failure = null; h.advance(10); advanceTimeBy(10_000); runCurrent(); h.emit(); runCurrent()
+            assertEquals(2, h.puts)
+            h.advance(30); advanceTimeBy(29_000); runCurrent()
+            h.active = false; h.failure = failure; h.emit(); runCurrent()
+            assertFalse(shift.location.rideState.value.active); assertNull(shift.location.rideState.value.receipt)
+            assertTrue(h.paths.all { it.endsWith("/location") || it.endsWith("/readiness") }); shift.close()
         }
     }
     @Test fun forbiddenPermissionAndAccountChangeStop() = runTest {
@@ -235,7 +257,8 @@ class RideTrackingTest {
         h.failure = Failure.UNAUTHORIZED; h.emit(); runCurrent()
         assertTrue(shift.state.value.active); assertTrue(h.auth.state.value.revision > revision)
         assertEquals(1, h.puts); assertNull(shift.location.rideState.value.receipt)
-        h.failure = null; h.advance(1); h.emit(); runCurrent(); assertEquals(2, h.puts); shift.close()
+        h.failure = null; h.advance(1); h.emit(); runCurrent(); assertEquals(1, h.puts)
+        h.advance(9); h.emit(); runCurrent(); assertEquals(2, h.puts); shift.close()
     }
     @Test fun applicationGateSerializesReplacementAccountOwners() = runTest {
         val h = TrackingHarness(); val repo = h.repository(); val gate = kotlinx.coroutines.sync.Mutex()

@@ -38,12 +38,14 @@ class TrackingHarness {
     }
     var failure: Failure? = null
     var active = true
+    var readinessVehicle: String = "null"
     var status = "ASSIGNED"
     var onPut: (suspend () -> Unit)? = null
     var onRefresh: (suspend () -> Unit)? = null
     var onGet: (suspend () -> Unit)? = null
     var refreshFailure: Failure? = null
     var expireMe = false
+    var readinessFailure: Failure? = null
     var refreshes = 0
     var puts = 0
     var gets = 0
@@ -69,10 +71,17 @@ class TrackingHarness {
             if (method == "GET") {
                 gets++
                 onGet?.invoke()
-                return if (path.endsWith("/active-booking")) {
-                    if (!active) throw AuthException(Failure.NOT_FOUND)
-                    """{"bookingId":"$booking","status":"$status","arrivedAt":${if (status == "ASSIGNED") "null" else "\"2026-10-31T12:00:01Z\""},"startedAt":${if (status == "IN_PROGRESS") "\"2026-10-31T12:00:02Z\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[]}"""
-                } else """{"driverId":"$driver","accountId":"$account","approvalStatus":"APPROVED","online":true,"approvedAt":"${clock.now()}","createdAt":"${clock.now()}","updatedAt":"${clock.now()}"}"""
+                val profile = """{"driverId":"$driver","accountId":"$account","approvalStatus":"APPROVED","online":true,"approvedAt":"${clock.now()}","createdAt":"${clock.now()}","updatedAt":"${clock.now()}"}"""
+                val ride = """{"bookingId":"$booking","status":"$status","arrivedAt":${if (status == "ASSIGNED") "null" else "\"2026-10-31T12:00:01Z\""},"startedAt":${if (status == "IN_PROGRESS") "\"2026-10-31T12:00:02Z\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[{"position":0,"kind":"PICKUP","latitude":48,"longitude":17},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2}]}"""
+                return when {
+                    path.endsWith("/readiness") -> {
+                        readinessFailure?.let { throw AuthException(it) }
+                        if (expireMe) { expireMe = false; throw AuthException(Failure.UNAUTHORIZED) }
+                        """{"profile":$profile,"activeVehicle":$readinessVehicle,"activeBooking":${if (active) ride else "null"}}"""
+                    }
+                    path.endsWith("/active-booking") -> if (active) ride else throw AuthException(Failure.NOT_FOUND)
+                    else -> profile
+                }
             }
             check(method == "PUT") // Any auto-replayed business command fails this harness.
             puts++; flights++; maximumFlights = maxOf(maximumFlights, flights)

@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.*;
 class DriverBookingController {
     private final DispatchService dispatch;
     DriverBookingController(DispatchService dispatch) {this.dispatch=dispatch;}
+    @GetMapping("/readiness") ResponseEntity<DispatchService.DriverReadiness> readiness() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.readiness());
+    }
     @GetMapping("/active-booking") ResponseEntity<DriverBookingView> active() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.activeBooking());
     }

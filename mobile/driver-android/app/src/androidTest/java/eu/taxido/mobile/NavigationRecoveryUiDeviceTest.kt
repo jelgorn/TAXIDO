@@ -65,7 +65,8 @@ class NavigationRecoveryUiDeviceTest {
     private fun intent(op: DriverOperation = DriverOperation.COMPLETE) = PendingCommand(a, a, op, time,
         offerId = a.takeIf { op == DriverOperation.ACCEPT || op == DriverOperation.DECLINE },
         bookingId = a.takeUnless { op == DriverOperation.PRESENCE }, vehicleId = a.takeUnless { op == DriverOperation.PRESENCE },
-        online = false.takeIf { op == DriverOperation.PRESENCE })
+        online = false.takeIf { op == DriverOperation.PRESENCE },
+        abortReason = AbortReason.DRIVER_UNAVAILABLE.takeIf { op == DriverOperation.ABORT })
     private fun state(op: DriverOperation = DriverOperation.COMPLETE) = DriverState(pending = intent(op), profile = profile)
     private fun plan() = NavigationPlan.from(ActiveRide(a, RideStatus.IN_PROGRESS, time, time, a, a,
         listOf(RideStop(0, "PICKUP", 0.0, 0.0), RideStop(1, "VIA", 0.0, 0.1), RideStop(2, "DROPOFF", 0.0, 0.2))),
@@ -168,7 +169,7 @@ class NavigationRecoveryUiDeviceTest {
         }
         assertEquals(0, reads); assertEquals(0, retries)
     }
-    @Test fun allSixRetriesRequireOriginalIdentityConfirmationAndBackNeverSubmits() {
+    @Test fun allRetriesRequireOriginalIdentityConfirmationAndBackNeverSubmits() {
         var s by mutableStateOf(state()); var retries = 0; var reads = 0
         compose.setContent { TaxidoTheme { Surface(Modifier.fillMaxSize()) {
             DriverRecoveryScreen(s, a, { reads++ }, { retries++ })
@@ -186,7 +187,7 @@ class NavigationRecoveryUiDeviceTest {
             compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick()
             compose.onNodeWithText("Späť").reveal().performClick()
         }
-        assertEquals(6, reads)
+        assertEquals(DriverOperation.entries.size, reads)
         compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick()
         compose.runOnIdle { s = state().copy(pending = intent().copy(bookingId = b)) }
         compose.onNodeWithTag("recovery-retry-confirmation").assertDoesNotExist()
