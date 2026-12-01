@@ -9,10 +9,10 @@ import { vehicles, publicVehicles } from "./RidePicker";
 import type { PendingRide } from "@/features/route/pending-ride";
 import { quoteMessage } from "@/lib/api/quotes";
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
-export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep, onBook, profileMessage, onProfile }: {
+export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCancel, onStep, onBook, checkoutMessage, profileMessage, onProfile }: {
   pickup: string; dest: string; state: ReturnType<PendingRide["snapshot"]>;
   onCalculate: () => void; onAccept: () => void; onCancel: () => void; onStep: (n: number) => void;
-  onBook: (method: PaymentMethod) => void; profileMessage: string; onProfile: () => void;
+  onBook: (method: PaymentMethod) => void; checkoutMessage: string; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
   const {accountId,generation}=intent;
@@ -66,6 +66,7 @@ export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCa
         {state.status === "loading" && <p>Overujeme aktuálnu cenu…</p>}
         {state.status === "expired" && <p>Ponuka vypršala. Overte cenu znova.</p>}
         {state.status === "error" && <p>{quoteMessage(state.error)}</p>}
+        {checkoutMessage && <p>{checkoutMessage}</p>}
       </div>
       {/* A double-click must not replay a fast failed paid request. */}
       {!quote && <button className="btn wide" disabled={state.status === "loading"} aria-busy={state.status === "loading"}

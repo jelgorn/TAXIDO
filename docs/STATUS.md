@@ -4,6 +4,12 @@
 |---|---|
 | type | REFERENCE |
 | checked_ref_client_fix_02 | 2026-12-01 · lokálna vetva `codex/client-fix-02` nad `e5c46b25a189186a716f916b3971b5f15d76bfbe`. [Rozsah a výsledky](#client-fix-02). |
+| checked_ref_client_fix_03 | 2026-12-01 · lokálny checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a pracovný diff #44. [Spoločný kandidát](#client-fix-03). |
+| checked_ref_client_fix_combined_review | 2026-12-01 · identický spoločný zdrojový a testový diff #43 + #44. [Nezávislé review](#client-fix-combined-review). |
+| checked_ref_client_fix_combined_final | 2026-12-01 · lokálny checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a finalizačný diff CBR-01 až CBR-04. [Finálny kandidát](#client-fix-combined-final). |
+| checked_ref_client_fix_combined_delta_review | 2026-12-01 · zhodný finalizačný zdrojový a testový diff nad `8805a5c26a228feb4c8ddc1d48f26ed96239cd65`. [Delta review](#client-fix-combined-delta-review). |
+| checked_ref_client_fix_dbr_01 | 2026-12-01 · checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a pracovný diff DBR-01. [DBR-01 FINAL](#client-fix-combined-dbr-01). |
+| checked_ref_client_fix_dbr_01_review | 2026-12-01 · GO na spoločný integračný PR #43 + #44, identita zdrojov a testov zhodná s DBR-01 FINAL. [Finálne review](#client-fix-combined-dbr-01-review). |
 | checked_ref_data_fix_03a_integration | 2026-12-01 · `main` / `25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1` + dokumentačný WIP. [Integrácia a overenie](#data-fix-03a-integration). |
 | checked_ref_data_fix_03a | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Výsledky](#data-fix-03a). |
 | checked_ref_data_fix_03a_final | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + opravený lokálny kandidát V52. [Finálne overenie](#data-fix-03a-final). |
@@ -146,6 +152,276 @@ Node 24.15.0 session unit **27/27**, cielené Chrome contracts **7/7**, lokálny
 a `git diff --check` prešli v Provider-OFF. Chrome overil owner/dátové/zmiešané 401 dvoch kariet
 s jednou rotáciou, fallback bez Web Locks a otvorený checkout pri `online` počas aj po refresh
 timeoute bez ďalšieho finančného POST. Plný spoločný beh je evidovaný samostatne po #44.
+
+Lokálny checkpoint #43 `8805a5c26a228feb4c8ddc1d48f26ed96239cd65`
+(`fix(web): stabilize session and draft recovery`) obsahuje presne skontrolovaný #43 scope.
+Po zaradení nového tracked súboru do poradia ciest Git je binárny diff checkpointu nad
+`e5c46b25a189186a716f916b3971b5f15d76bfbe` identifikovaný SHA-256
+`72790f5b56851b918763e27032886724b2d771007740425375fa5c7c0a2b7a74`.
+
+<a id="client-fix-03"></a>
+## CLIENT-FIX-03 — spoločná obnova detailu a platieb #43 + #44 (2026-12-01)
+
+[CLIENT-FIX-02 #43](https://github.com/jelgorn/TAXIDO/issues/43) je lokálny checkpoint.
+[CLIENT-FIX-03 #44](https://github.com/jelgorn/TAXIDO/issues/44) zostáva pracovný diff nad týmto checkpointom.
+Cieľový base `origin/main` má revíziu `e5c46b25a189186a716f916b3971b5f15d76bfbe`.
+**PASS lokálne · MERGE_BLOCKER 0 v overenom rozsahu.**
+
+| Rozsah binárneho diffu Git | SHA-256 |
+|---|---|
+| #44 nad checkpointom, `web/src` a `web/tests` | `30af4294863f105e6741c027d0b3effd3fd9023d00e2c90d1b2cda3c30ac384d` |
+| Spoločný #43 + #44 nad `origin/main`, `web/src`, `web/tests` a `NextAuthBrowserFixture.java` | `81e3575a6a70b4c3ed0ef7b1129949b30985637c275255e9962c7f6aa54c7e38` |
+| Backend nad `origin/main`, zhodný s evidenciou #43 | `76c63900047015527b4edbbe97a390ff8d53b26e7a8173cac13a6e403aa7f915` |
+
+Metodika používa bajty `git diff --no-ext-diff --binary <ref> -- <cesty>` v poradí Git.
+Zdrojový a testový rozsah sú plne tracked. Dokumentačné úpravy sú mimo týchto identít.
+
+| Rozsah | Reprodukcia a správanie |
+|---|---|
+| WEB-03, AC-01 až AC-08 | Obnovenie detailu rušilo potvrdenie a vymazávalo priradenie už pri štarte čítania. Stav aktualizuje autoritatívny snapshot. Nezmenený SEARCHING ponechá potvrdenie otvorené a nezmenená väzba zachová overené priradenie. Prechod do ASSIGNED alebo terminálneho stavu potvrdenie zatvorí. Cancel používa existujúci single-flight a pri neistote overí stav cez GET. Oprávnenie a viditeľnosť naďalej chránia súkromné údaje vrátane GPS. |
+| WEB-04, AC-09 až AC-19 | Pôvodný 3 s interval ignoroval serverový Retry-After a pri remounte začal nové okno. Plánovanie má jedného vlastníka a jednu aktívnu recovery požiadavku. Zachováva zdravý interval 3 s, pri chybách použije 6–60 s a rešpektuje dlhší serverový Retry-After. Úspešný read vynuluje sériu chýb. Okno 15 min sa počíta od durable záznamu. Focus, online a manuálny retry rešpektujú serverový deadline. |
+| CFR-03, AC-20 až AC-28 | Pôvodný checkout vytvoril pending pred posledným CSRF. Nový pokus vstupuje do journalu po kontrole vlastníka, CSRF a platnosti quote priamo pred transportom. NOT_SENT pred touto hranicou uvoľní čerstvý checkout. POSSIBLY_SENT zachová kľúč, aj keď timeout, abort alebo odpoveď zlyhajú. Pokus zdedený druhou kartou si zachová kľúč aj po jej neodoslanom replay. |
+
+Na checkpointe očakávane zlyhali tri nové testy pre otvorené potvrdenie storna, manuálne obídenie
+Retry-After a neodoslaný pokus zadržaný v recovery. Spoločná evidencia je viazaná na diff vyššie.
+
+| Spoločné overenie na checkpointe a pracovnom diffe | Výsledok |
+|---|---|
+| Web unit na Node 24.15.0 | **253/253 PASS.** Zahŕňa časovaný backoff až po strop, reset po úspechu, oba formáty Retry-After, stop pri hidden/unmount, fixnú hranicu 15 min, stratu a abort odpovede a izoláciu kľúčov pri zmene účtu. |
+| Chrome backend contracts, 3 workers | **253/253 PASS.** Dátová 401 pri payment recovery, 120 s Retry-After s online a focus, quote expiry na finálnom CSRF po session recovery, nové platné quote, dve karty s klonovaným pending, logout počas GET a autoritatívna zmena stavu pri storne. |
+| Chrome preview | **9/9 PASS.** Existujúce upozornenia pre obrázky ostávajú. |
+| Reálny lokálny HTTPS nginx/Next/Spring/PostGIS | **6/6 PASS**, nginx syntax PASS. Dve karty s reálnymi Spring dátovými 401 vykonali jednu rotáciu. Použitý bol izolovaný testovací certifikát. |
+| TypeScript, ESLint, produkčný web build, `git diff --check` | **PASS.** Lokálne odkazy menených dokumentov sú platné. |
+| Lokálny secrets scan | **0 nálezov.** Kontrola pridaných riadkov spoločného kandidáta na formáty kľúčov, tokenov a zadaných credentials. |
+| Backend targeted | **228/228 historicky**, zhodný backendový diff. Spoločný beh zachoval Provider-OFF. |
+
+Regresie WEB-01, WEB-02 a CFR-01, CFR-02 pokrývajú pôvodné Acceptance 1–19.
+Spoločný beh potvrdil single-flight a bounded GET pri 401, obnovu po online bez focus, manuálny retry,
+epochu rovnakého účtu, izoláciu účtov, zachovanie route a dirty profile draftov, quote TTL a binding,
+durable recovery a zákaz automatických finančných POST. Lokálny Chrome fixture pokrýva aj fallback
+bez Web Locks. Cielenú vstupnú bránu a stav pred checkpointom eviduje [WP00](#client-fix-02-wp00).
+
+Provider recovery a finančný ledger vlastní [#25](https://github.com/jelgorn/TAXIDO/issues/25).
+Migráciu zdravého ride pollingu na SSE vlastní [#55](https://github.com/jelgorn/TAXIDO/issues/55).
+Na túto implementačnú evidenciu nadväzuje [nezávislé spoločné review](#client-fix-combined-review). Hosted CI, verejná PKI, staging, deployment a live prevádzka
+patria do samostatných gates.
+
+<a id="client-fix-combined-review"></a>
+## CLIENT-FIX-02/03 — nezávislé spoločné review (2026-12-01)
+
+**NO-GO pre spoločný integračný PR · MERGE_BLOCKER 3 · NON_BLOCKING 1.**
+Preskúmaný bol celý diff oproti `origin/main` `e5c46b25a189186a716f916b3971b5f15d76bfbe`
+v pôvodnom TAXIDO1.0 na `codex/client-fix-02`, s lokálnym checkpointom `8805a5c26a228feb4c8ddc1d48f26ed96239cd65`.
+Binárne hashe podľa [metodiky implementačnej evidencie](#client-fix-03) sa zhodujú.
+`#44 = 30af4294863f105e6741c027d0b3effd3fd9023d00e2c90d1b2cda3c30ac384d`,
+`#43 + #44 = 81e3575a6a70b4c3ed0ef7b1129949b30985637c275255e9962c7f6aa54c7e38`.
+Backendový diff sa zhoduje s historickou evidenciou vrátane browser fixture.
+
+| ID | Závažnosť a scope | Dôkaz a dopad | Odporúčaná oprava |
+|---|---|---|---|
+| CBR-01 | P2 · #44 · **MERGE_BLOCKER** | [Pamäťový deadline](../web/src/features/booking/create-booking.ts#L25) sa po plnom reloade obnoví s nulovou hodnotou v [timing](../web/src/features/booking/create-booking.ts#L68). Po 429 s `Retry-After: 120` a približne 10 s čakania prišiel nový automatický GET **67 ms po začiatku reloadu**, iba **10 195 ms po pôvodnom GET**. Serverový odstup sa skrátil o **109 805 ms**. V rovnakej stránke click, focus a online deadline dodržali. Absolútne 15-minútové okno po reloade fungovalo. | Uchovať serverový čas najskoršieho ďalšieho čítania pre konkrétny účet a pokus a načítať ho pred prvým recovery GET. Lokálny failure count môže ostať v pamäti. |
+| CBR-02 | P2 · #43 · **MERGE_BLOCKER** | [Miestny signál rotácie](../web/src/lib/api/client.ts#L231) sa zapisuje až po post-refresh CSRF a `/me`. Dve karty s Web Locks dostali súbežné dátové 401. Prvý refresh skončil 204, jeho následný CSRF sa prerušil a druhá karta odoslala ďalší refresh s už novou cookie. Browser fixture potvrdila **dve 204 rotácie** aj postup cookie z verzie 1 na 3. Prvá karta ostala dočasne unavailable. | Publikovať neautoritatívny signál potvrdenej rotácie hneď po 204 pod existujúcim lockom. Následne stále samostatne overiť CSRF a identitu. Druhá karta musí naďalej rozhodnúť podľa serverového rechecku. |
+| CBR-03 | P2 · #44 · **MERGE_BLOCKER** | [Zlyhanie manuálneho GET](../web/src/features/booking/create-booking.ts#L194) prepíše overený terminálny stav na `uncertain`. Po `REJECTED` bolo automatických GET najprv nula. Používateľská kontrola vrátila 503, po **6 056 ms** nasledoval automatický GET, zmizlo „Vybrať novú jazdu“ a objavil sa replay. | Pri dočasnom zlyhaní manuálnej kontroly zachovať terminálny výsledok a samostatne zobraziť chybu čítania. Zachovať existujúce mazanie súkromných údajov pri neplatnom účte. |
+| CBR-04 | P3 · #44 · **NON_BLOCKING** | [Posledná kontrola](../web/src/lib/api/client.ts#L176) nastane pred synchrónnym zápisom. Deterministická sonda posunula čas z 1 ms pred expiráciou na presný deadline počas zápisu a namerala jeden klientsky POST na hranici transportu. [Spring overuje quote pred vytvorením intentu](../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java#L92). | Pri úprave hranice zmenšiť medzeru medzi poslednou kontrolou TTL a odovzdaním transportu. Už uložený a potenciálne klonovaný záznam musí zostať konzervatívne zachovaný. |
+
+| Oblasť | Verdikt a overený rozsah |
+|---|---|
+| A · Session recovery | **FAIL CBR-02.** Zdravá rotácia pre owner, data a mixed 401 z dvoch kariet prešla s jednou rotáciou a ďalšia skutočná expirácia mala vlastnú rotáciu. Neskorá 401, WP00 pri online pred/po failure, súbeh podnetov, logout, switch, epochy a Retry-After prešli. Fallback bez Web Locks je ohraničený v jednej karte. Sonda so zmeneným koordinačným signálom a odmietnutou serverovou autentifikáciou namerala nula následných súkromných čítaní. |
+| B · WEB-03 | **PASS.** Potvrdenie ostáva pri nezmenenom SEARCHING a mizne pri zmene stavu alebo logoute. Podržaný cancel a súbežné refresh/dvojklik odoslali jeden cancel POST a po jeho dokončení jeden autoritatívny detail GET. Priradenie, stale režim, ochrana terminal a skrytie GPS značky prešli v cielenom rozsahu. |
+| C · WEB-04 | **FAIL CBR-01 a CBR-03.** HTTP 503 s dátumovým Retry-After v tom istom dokumente dodržal cooldown cez online, focus, manual aj session refresh. Bounded fallback, reset po úspechu, skrytie, abort a remount s oneskoreným výsledkom prešli. |
+| D · CFR-03 | **PASS pre finančnú integritu s CBR-04.** Expirácia pred CSRF aj počas CSRF, zmena účtu pri CSRF a chyba storage zabránili finančnému POST. Sonda chyby medzi zápisom a vstupom do transportu namerala nula POST, jeden bezpečný GET a rovnaký durable kľúč. Výnimka pri vstupe do fetch a reload zachovali kľúč. Timeout, abort, lost response, klonovaný pending a staršia odpoveď zachovali identitu pokusu. Úzka lokálna medzera TTL je evidovaná vyššie. |
+| E · Spoločné regresie | **FAIL v rozsahu CBR-01 až CBR-03.** #43 bod 2 a 19 majú vyvrátenú garanciu pri strate následného CSRF. #44 AC-09 a AC-16 majú vyvrátené kombinácie. AC-28 má lokálnu výhradu CBR-04. Preskúmaných bolo všetkých 47 kritérií. Ostatné relevantné assertiony spolu s predchádzajúcimi behmi na zhodnej identite podporujú checkout/quote, route/profile draft, account switch počas GET, logout pri storne a remount po oneskorenom GET. |
+| F · Architektonické hranice | **PASS.** Jeden WebSession owner a jeden payment owner na app kontext. REST zostáva autoritou pre snapshot a príkazy. Snapshot a UI stav sú oddelené pre budúce SSE. Otvorené scope [#25](https://github.com/jelgorn/TAXIDO/issues/25), [#43](https://github.com/jelgorn/TAXIDO/issues/43), [#44](https://github.com/jelgorn/TAXIDO/issues/44) a [#55](https://github.com/jelgorn/TAXIDO/issues/55) boli overené. Backendové zmeny spoločného diffu obsahujú iba synchronizáciu očakávanej Flyway verzie v test fixture. |
+
+Nezávislá evidencia na Node 24.15.0 a Chrome obsahuje **10 browser sond** a **5 riadených Node sond**
+s assertions pre očakávaný alebo chybný výsledok. Dodatočný cielený beh existujúcich testov prešiel
+**32/32 unit** a **11/11 Chrome**. V negatívnych browser sondách bolo nula finančných POST.
+Jednomilisekundová sonda CBR-04 použila riadený klientsky clock a stub transport, ktorý zaznamenal
+jeden pokus na klientskom rozhraní. Širšie predchádzajúce výsledky sú dohľadateľné
+v [implementačnej evidencii](#client-fix-03). Hosted CI, staging, verejné HTTPS a živé platby
+zostávajú samostatné brány.
+
+<a id="client-fix-combined-final"></a>
+## CLIENT-FIX-02/03 — finálny kandidát po CBR-01 až CBR-04 (2026-12-01)
+
+**PASS lokálne · MERGE_BLOCKER 0 v overenom rozsahu · CBR-04 opravený.**
+Kandidát je pripravený na krátke nezávislé delta review opráv.
+
+Pôvodný TAXIDO1.0, vetva `codex/client-fix-02`, checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65`
+a finalizačný pracovný diff. Base `origin/main` má revíziu `e5c46b25a189186a716f916b3971b5f15d76bfbe`.
+CBR-02 patrí vecne do #43 a je evidovaný vo finalizačnom diffe. Checkpoint ostáva samostatne identifikovateľný.
+
+| Rozsah binárneho diffu Git | SHA-256 |
+|---|---|
+| Pracovný zdrojový a testový diff nad checkpointom | `142553d7bec23d42e00f2ad4f6315b9b48d1a220b8ff10a2aae8177e1345d742` |
+| Celý spoločný kandidát nad `origin/main` | `39d199ba8ca26253c3d3af33ff3c74bcf0cbd49c6f84159bc84f2f6217ec3445` |
+| Backend nad `origin/main` | `76c63900047015527b4edbbe97a390ff8d53b26e7a8173cac13a6e403aa7f915` |
+
+Metodika je zhodná s [implementačnou evidenciou](#client-fix-03). Čistý zdrojový diff nad checkpointom
+`30af4294863f105e6741c027d0b3effd3fd9023d00e2c90d1b2cda3c30ac384d` a pôvodný spoločný diff
+`81e3575a6a70b4c3ed0ef7b1129949b30985637c275255e9962c7f6aa54c7e38` boli potvrdené pred opravou.
+Historické review a výsledky ostávajú zachované s ich pôvodnou identitou.
+
+| Nález | Reprodukcia a oprava |
+|---|---|
+| CBR-01 | Pôvodný Chrome poslal automatický GET 66 ms po začiatku reloadu a približne 110 s pred koncom serverového cooldownu. Retry-After je teraz absolútny deadline v payment journal zázname. Obnovuje sa pred prvým GET. Starší zápis ho neskráti. Chrome prešiel 429 so sekundami a 503 s HTTP dátumom, dvoma reloadmi, manuálnym retry, focus a online. Node overil oddelenie účtov a pokusov, 15-minútový limit, spätne kompatibilný záznam a blokáciu pri chybe úložiska. |
+| CBR-02 | Dve Chrome karty s dátovou 401 pôvodne vykonali dve rotácie pri strate post-refresh CSRF alebo `/me`. Identifikátor sa teraz zapíše hneď po potvrdení 204 pod rovnakým výhradným Web Lockom. Server ďalej samostatne potvrdzuje identitu. Oba Chrome scenáre po oprave vykonali jednu rotáciu. Node overil stratenú odpoveď refreshu, zlyhanie zápisu signálu, definitívnu invalidáciu a zmenu účtu. |
+| CBR-03 | Pôvodná manuálna 503 po `REJECTED` vrátila checkout do `uncertain` a znova spustila automatický GET. Posledný overený terminálny stav sa uchováva s identitou pokusu a chyba sa zobrazuje oddelene. `REJECTED`, `EXPIRED` aj validované `BOOKING_CREATED` prešli testom chyby a remountu. Pri potvrdenej objednávke po reloade je uložený súhrn a podrobnosti sa dajú načítať explicitne. |
+| CBR-04 | Pri posune hodín o 1 ms na deadline počas synchrónneho zápisu pôvodná sonda zaznamenala jeden klientsky POST. Rovnaký test po oprave zachytil nula POST a jeden bezpečný GET s rovnakým kľúčom. Finálna kontrola nastane po durable zápise tesne pred transportom. Potenciálne klonovaný záznam sa ponechá na recovery. Expirácia ešte počas CSRF ponechá čerstvý checkout bez journalu. |
+
+| Invariant | Vlastník, prechod a správanie pri chybe |
+|---|---|
+| Rotácia a identita | SpringClient po potvrdení 204 uloží pod Web Lockom iba koordinačný signál. WebSession potvrdí identitu až z aktuálneho serverového overenia. Stratená refresh odpoveď signál nevytvorí. Stará epocha nesmie publikovať výsledok po logoute ani zmene účtu. |
+| Cooldown a okno recovery | BookingCreation po Retry-After uloží deadline viazaný na účet a kľúč pokusu. BookingRecovery ponechá maximum a zachová pôvodný čas vytvorenia. Chybný alebo trvalo nezapisovateľný journal zastaví ďalšie automatické čítania. |
+| Autoritatívny výsledok pri chybe | BookingCreation uloží terminálny stav až po overenej odpovedi a pri `BOOKING_CREATED` aj po validácii Booking detailu. Dočasná chyba manuálneho GET zachová výsledok a zvlášť zobrazí chybu. Strata oprávnenia skryje súkromné údaje. |
+| Izolácia nového pokusu | Nový pokus dostane nový kľúč a vlastný deadline. Nová operácia alebo zmena účtu abortuje starú väzbu. Journal povoľuje explicitné uzavretie iba vlastného aktuálneho kľúča. Neskorá chyba starého GET nezapíše stav do nového pokusu. |
+| Hranica finančného POST | BookingCreation uloží journal v synchrónnom hooku po owner a CSRF kontrole. SpringClient znovu overí kontext a TTL po zápise. Od úspešného zápisu sa pôvodný kľúč ponechá pri neistote alebo možnom klonovaní. |
+| Bezpečné automatické recovery | BookingCreation používa existujúci jeden timer a jeden recovery GET. Automatické čítanie rešpektuje viditeľnosť, abort, epochu, cooldown a terminálny stav. Replay a reconciliation POST vyžadujú explicitnú akciu. |
+
+Rozsah medzi kartami je opísaný vo [web architektúre](architecture/web.md#8-stav-a-freshness).
+Klonovaný sessionStorage preberie snapshot cooldownu a terminálneho výsledku pri otvorení karty.
+Neskoršie zmeny journalu patria pôvodnej karte. Potvrdená rotácia využíva Web Locks a zapisovateľný zdieľaný
+signál. Pri výpadku zdieľaného úložiska alebo Web Locks zostávajú lokálne garancie jednej karty.
+
+| Pôvodný acceptance rozsah | Overený výsledok |
+|---|---|
+| #43 1–5 | PASS. Obnova chráneného GET, jedna rotácia pre súbežné 401 vrátane CBR-02, invalidácia, ohraničený opakovaný 401 a transportné zlyhanie. |
+| #43 6–12 | PASS. Anonymný route draft a dirty profile prežijú focus, rovnakú identitu a rotáciu. Logout, switch a oneskorené odpovede rešpektujú epochu. |
+| #43 13–19 | PASS. Quote TTL a binding, nula automatických finančných POST, detail/list/payment recovery, durable pokus, rozpracovaná mutácia a multi-tab rotácia. |
+| #44 AC-01 až AC-08 | PASS. Potvrdenie, overené priradenie, terminálny stav, jediný cancel, oneskorené čítania, cleanup a stale režim. |
+| #44 AC-09 až AC-19 | PASS. Oba formáty Retry-After vrátane reloadu, fallback a reset, focus/online/manual, hidden/unmount, terminálny stav, pevný limit, hranice účtu a nula automatických finančných POST. |
+| #44 AC-20 až AC-28 | PASS. Expirácia počas CSRF aj po zápise, opätovný checkout po NOT_SENT, zachovanie kľúča pri neistote, staršia odpoveď, oddelenie účtov, klonovaný pending, idempotencia a pôvodné quote/ownership/CSRF invarianty. |
+
+| Spoločné overenie na checkpointe a finálnom diffe | Výsledok |
+|---|---|
+| Cielené regresie | 7 nových unit a 2 Chrome regresie pôvodne zlyhali očakávaným spôsobom. Po oprave cielený beh **18/18 unit** a **8/8 Chrome PASS**. |
+| Web unit na Node 24.15.0 | **268/268 PASS.** |
+| Chrome backend contracts, 3 workers | **258/258 PASS.** Provider-OFF fixture vrátane dvoch kariet s výpadkom po 204. |
+| Chrome preview | **9/9 PASS.** Existujúce upozornenia pre obrázky ostávajú. |
+| Izolovaný lokálny HTTPS nginx/Next/Spring/PostGIS | **6/6 PASS**, nginx syntax PASS. Dve Chrome karty dokončili reálne Spring dátové 401 s jednou skutočnou rotáciou. Testovací certifikát bol lokálny. |
+| TypeScript, ESLint, produkčný web build a `git diff --check` | **PASS.** Lokálne odkazy menených dokumentov sú platné. |
+| Secrets scan pridaných riadkov | **0 nálezov.** Lokálna kontrola formátov kľúčov, tokenov a zadaných credentials. |
+| Backend targeted | **228/228 historicky**, potvrdená identita backendu a jeho fixture. |
+
+Na túto evidenciu nadväzuje [nezávislé delta review](#client-fix-combined-delta-review). Hosted CI,
+verejná PKI, staging, deployment a živé platby sú samostatné brány.
+Pri zlyhaní zápisu serverového cooldownu klient zastaví recovery. Obnovenie neskôr zapisovateľného
+úložiska môže obnoviť iba posledný úspešne uložený deadline. Stratená refresh odpoveď a výpadok zdieľaného
+signálu majú obmedzené garancie medzi kartami opísané vyššie.
+
+<a id="client-fix-combined-delta-review"></a>
+## CLIENT-FIX-02/03 — nezávislé delta review CBR-01 až CBR-04 (2026-12-01)
+
+**NO-GO pre spoločný integračný PR #43 + #44 · MERGE_BLOCKER 1.**
+Preskúmaný bol finálny diff v pôvodnom TAXIDO1.0 na `codex/client-fix-02`.
+`HEAD` zodpovedá checkpointu `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a
+`origin/main` zodpovedá base `e5c46b25a189186a716f916b3971b5f15d76bfbe`.
+Binárne hashe podľa [existujúcej metodiky](#client-fix-03) sa zhodujú.
+`Nad checkpointom = 142553d7bec23d42e00f2ad4f6315b9b48d1a220b8ff10a2aae8177e1345d742`.
+`Celý kandidát = 39d199ba8ca26253c3d3af33ff3c74bcf0cbd49c6f84159bc84f2f6217ec3445`.
+Backendový zdroj aj fixture majú pôvodnú identitu.
+
+| Oblasť | Verdikt a dôkaz |
+|---|---|
+| CBR-01 | **FAIL v scenári nižšie.** Pri úspešnom zápise prešli opakované reloady pre 429 so sekundami aj 503 s HTTP dátumom, focus, online, manuálny retry, pevný limit 15 min, monotónny deadline a izolácia účtov aj pokusov. Starší journal bez cooldown poľa je čitateľný. |
+| CBR-02 | **PASS.** Signál vzniká po 204 vo výhradnom Web Locku. Dve Chrome karty vykonali jednu rotáciu pri strate následného CSRF aj pri strate `/me`. Signál len vyvolá serverové overenie. Lost response nevytvorila signál. Overené sú aj invalidácia, logout, switch a CFR-02 online pred aj po timeoute refreshu. |
+| CBR-03 | **PASS.** `REJECTED`, `EXPIRED` a `BOOKING_CREATED` prežili dočasnú chybu aj remount. Nový pokus si zachoval identitu po neskorej chybe starého čítania. Chrome po reloade terminálneho payment intentu nemal automatický GET. Manuálny GET načítal nový serverový stav Bookingu `CANCELLED`. Journal je prezentácia posledného overeného výsledku v správnom účte. [Databázový guard](../backend/src/main/resources/db/migration/V38__gopay_generated_amount_guard.sql#L17) nepovoľuje zmenu troch terminálnych stavov intentu. Spring ďalej vlastní autorizáciu, platbu a Booking. |
+| CBR-04 | **PASS.** Expirácia počas zápisu zastavila POST po opätovnej kontrole TTL a kontextu. Durable záznam mal pôvodný kľúč. Expirácia počas CSRF ponechala checkout použiteľný. Storage failure pred odoslaním, timeout, abort, lost response a klonovaný pending zachovali predošlé finančné invarianty. |
+| Spoločné invarianty | **PASS s výhradou cooldownu CBR-01.** Session epoch, owner scope a single-flight zostávajú v existujúcich owneroch. Automatická obnova nevykonala finančný POST. Pevný deadline a REST hranica pre neskoršie SSE ostávajú zachované. |
+
+**DBR-01 · P2 · #44 · MERGE_BLOCKER.** Po 429 s `Retry-After: 120` sonda v Chrome prerušila presne
+jeden zápis deadlinu do sessionStorage. Aktuálny dokument prešiel do `blocked` a za 10 sekúnd nevykonal
+ďalší GET. Po načítaní tej istej karty už bol zápis možný. Nový automatický GET prišiel **68 ms po začiatku
+reloadu**, **10 150 ms po prvom GET**, teda **109 850 ms pred deadlinom**. Finančných POST bolo nula.
+[Zápis cooldownu](../web/src/features/booking/create-booking.ts#L113) drží nový deadline v pamäti pred zápisom,
+chyba zastaví iba aktuálny dokument a [resume](../web/src/features/booking/create-booking.ts#L61) zo starého
+záznamu znova povolí timer. Ide o porušenie #44 AC-09 a požiadavky zachovať serverový cooldown cez reload tej
+istej karty. Odporúčanie je použiť existujúci journal a preukázateľne zachovať stav neistého cooldownu aj
+pri prechode z nezapisovateľného na zapisovateľné úložisko. Návrat zápisu sám osebe nesmie obnoviť automatické
+čítanie rozbehnutého pokusu, ktorému sa posledný výsledok nepodarilo trvalo zaznamenať.
+
+**Per-tab garancia · NON_BLOCKING.** Klon otvorený po uložení deadlinu prevzal rovnaký kľúč a deadline.
+Sonda namerala nula ďalších GET počas cooldownu. Klon otvorený pred odpoveďou pôvodnej karty dostal vlastnú
+429 a potom dodržal vlastný deadline. Jeho prvý GET prišiel približne 120 s pred deadlinom pôvodnej karty.
+Schválený klientsky rozsah používa jeden recovery owner na kartu. Toto pozorovanie nepotvrdzuje porušenie
+per-tab garancie ani potrebu globálnej koordinácie.
+
+Evidencia zahŕňa **4 nezávislé Chrome sondy**, cielené existujúce testy **32/32 unit** a **15/15 Chrome
+contracts**. Širšie behy ostávajú zachované ako evidencia zhodného kandidáta a ich pôvodného rozsahu.
+Delta review doplnilo chýbajúcu kombináciu po prechodnej chybe úložiska. Hosted CI, verejná PKI, staging
+a živé operácie zostávajú neoverené. Kontrola zachovala checkpoint, pracovný zdrojový a testový diff aj
+bezpečnostnú zálohu.
+
+<a id="client-fix-combined-dbr-01"></a>
+## CLIENT-FIX-02/03 — DBR-01 FINAL (2026-12-01)
+
+**PASS lokálne · MERGE_BLOCKER 0 v overenom rozsahu.** Kandidát je pripravený na krátke nezávislé overenie DBR-01.
+
+[Predchádzajúce delta review](#client-fix-combined-delta-review) identifikovalo skorý GET po reloade
+tej istej karty. Pôvodný kandidát znovu reprodukoval výsledok **69 ms po začiatku reloadu**,
+**109 841 ms pred serverovým deadlinom**. Nový deadline bol iba v pamäti, keď zápis po 429 s
+`Retry-After: 120` zlyhal. Obe nové Chrome regresie, 429 so sekundami a 503 s HTTP dátumom, na pôvodnom
+kandidátovi zlyhali pri počte GET 2 namiesto 1.
+
+| Fáza | Správanie opraveného klienta |
+|---|---|
+| Overenie vlastníka a zápis | Existujúci Spring klient najprv overí vlastníka. Pred GET payment intentu alebo súvisiaceho Booking detailu journal synchrónne zapíše `readAttempt` k účtu a idempotency key. Chyba zápisu znamená nula recovery GET. |
+| Bežiaci GET | Prerušený dokument ponechá marker v existujúcom per-tab journale. Stratená odpoveď alebo neznáme ukončenie ponechá obnovu pozastavenú. Owner preflight, ktorý zlyhá pred chráneným GET, marker neotvorí. |
+| Prijatá odpoveď | Journal jedným zápisom uzavrie iba zhodný marker a uchová maximum z uloženého a prijatého `Retry-After`. Známu dátovú 401 zaznamená pred pôvodným session retry. Starý read token ani kľúč iného pokusu nezmení novší marker. |
+| Výsledok sa neuloží | Chyba čítania alebo zápisu úložiska pri dokončovaní zachová marker aj idempotency key. Po reloade s opäť zapisovateľným úložiskom klient pozastaví recovery, zobrazí dôvod a odporučí kontaktovať podporu. Focus, online, manuálny retry ani 15-minútový limit blokáciu neodstránia. |
+
+Starý journal bez markera zostáva kompatibilný. Terminálny finančný stav overený pred neúspešnou
+manuálnou kontrolou sa zobrazí s osobitným stavom chyby. Nejednoznačný pokus zostane uložený a blokuje
+nový checkout. Reconciliation používa bezpečné GET. Finančný POST vyžaduje pôvodnú explicitnú akciu.
+Klon karty prevezme snapshot journalu vrátane markera a cooldownu v okamihu klonovania. Zmeny sa potom
+medzi kartami neprenášajú. Úplná strata browser storage odstráni evidenciu. Podrobnosti sú vo
+[web architektúre](architecture/web.md#8-stav-a-freshness).
+
+Pracovné prostredie je pôvodný TAXIDO1.0 na `codex/client-fix-02`.
+Checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a base `e5c46b25a189186a716f916b3971b5f15d76bfbe`
+majú pôvodnú identitu. Binárny Git diff podľa [metodiky](#client-fix-03) má tieto SHA-256.
+
+| Rozsah | SHA-256 |
+|---|---|
+| Zdrojový a testový diff nad checkpointom | `29d89bc188a6064f4fc2acfd1981546193d51a1014ba2d0e9616882d3699a191` |
+| Celý spoločný kandidát nad `origin/main` | `9e604407ce8499a30492356ea236d749e5bfd7af4262189b5f773a3ec087ebc3` |
+| Backend a fixture nad `origin/main` | `76c63900047015527b4edbbe97a390ff8d53b26e7a8173cac13a6e403aa7f915` |
+
+| Overenie finálneho diffu | Výsledok |
+|---|---|
+| Cielené DBR-01 a CBR-01 až CBR-04 | **38/38 unit PASS**. Zahŕňa neúspešný prvý zápis, oneskorený alebo stratený výsledok, prechodnú chybu čítania a zápisu journalu, izoláciu markera a neobídenie 15 minút. |
+| Chrome booking create, list a detail | **109/109 PASS**, vrátane troch DBR-01 kontraktov, oboch formátov cooldownu, logout, klonovania, terminálneho payment stavu a multitab rotácie pri strate post-refresh CSRF alebo `/me`. |
+| Predčasné recovery GET a automatické finančné POST | **0 GET** po prechodnej chybe zápisu a opakovaných reloadoch v oboch DBR-01 scenároch. **0 automatických finančných POST**. Každý Chrome DBR-01 scenár obsahoval iba pôvodný používateľský POST. |
+| Celá web unit sada na Node 24.15.0 | **274/274 PASS**. |
+| TypeScript, ESLint, produkčný web build a `git diff --check` | **PASS**. |
+
+Predošlé backendové a HTTPS výsledky zostávajú historickou evidenciou príslušných behov.
+Lokálna zmena sa týka recovery GET v checkoute. Hosted CI zostáva povinné pred merge.
+
+<a id="client-fix-combined-dbr-01-review"></a>
+### DBR-01 — nezávislé finálne review a integračná brána (2026-12-01)
+
+**GO na jeden PR pre #43 + #44 · MERGE_BLOCKER 0 v overenom rozsahu.**
+Preskúmaný zdrojový a testový diff nad checkpointom má SHA-256
+`29d89bc188a6064f4fc2acfd1981546193d51a1014ba2d0e9616882d3699a191`.
+Spoločný kandidát nad base `e5c46b25a189186a716f916b3971b5f15d76bfbe` má SHA-256
+`9e604407ce8499a30492356ea236d749e5bfd7af4262189b5f773a3ec087ebc3`.
+
+| Nezávislé overenie | Pozorovanie |
+|---|---|
+| Zlyhanie prvého zápisu markera | 0 payment GET, 0 finančných POST, checkout zobrazil dôvod pozastavenia. |
+| Zlyhanie zápisu výsledku po 429 s 120 s a po 503 s HTTP dátumom | Marker aj kľúč prežili každý z dvoch reloadov. Focus a online neobnovili čítanie. Manuálna kontrola nebola dostupná. Po pôvodnom GET nasledovalo 0 GET a 0 finančných POST. |
+| Reload počas skutočného rozbehnutého GET | Po reloade a posune hodín za 15-minútové okno zostal pôvodný marker aj kľúč. Nasledovalo 0 ďalších GET a 0 finančných POST. |
+| Úspešný výsledok a následná kontrola | Prvý GET otvoril a uzavrel marker. Druhý manuálny GET uložil terminálny výsledok, ktorý prežil reload. Spolu 2 GET a 0 finančných POST. |
+
+Prešlo **5 nezávislých Chrome sond** a **24/24 cielených unit testov** na zhodnej identite.
+Cielené unit regresie potvrdili ochranu pred oneskoreným výsledkom, oddelenie účtov a epoch,
+zachovanie terminálneho stavu a pôvodného kľúča. Pri nejednoznačnom výsledku ostáva obnova v danej
+karte pozastavená a používateľ dostane odporúčanie kontaktovať podporu. Úplná strata
+`sessionStorage` a synchronizácia samostatných kariet ostávajú mimo per-tab garancie.
+Lokálne výsledky **274/274 web unit**, **109/109 Chrome kontraktov** a **38/38 DBR/CBR** platia
+pre rovnaký kandidát. Staršie úplné Chrome, HTTPS a backend výsledky majú pôvodnú identitu.
+Po úspešnom hosted CI na PR vykonáva merge manuálne vlastník.
 
 <a id="data-fix-03a-integration"></a>
 ## DATA-FIX-03A — integrácia do main

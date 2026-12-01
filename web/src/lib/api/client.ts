@@ -23,7 +23,8 @@ export class ReadOwnerError extends ApiError {
     if (error instanceof ApiError) this.retryAfterMs = error.retryAfterMs;
   }
 }
-type ReadOwner = { accountId: string; current: () => boolean; onRead: () => void };
+export type ResourceReadGuard = <T>(read: () => Promise<T>) => Promise<T>;
+type ReadOwner = { accountId: string; current: () => boolean; onRead: () => void; guard?: ResourceReadGuard };
 const refreshRevisionKey = "taxido.web-refresh-revision.v1";
 function sharedRefreshRevision(): string | null | undefined {
   if (typeof window === "undefined" || !navigator.locks) return undefined;
@@ -168,31 +169,36 @@ export class SpringClient {
     body: unknown,
     expected: number | readonly number[],
     method: "POST" | "PATCH" = "POST",
-    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string } = {},
+    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string; beforeSend?: () => void } = {},
   ) {
     if (options.idempotencyKey !== undefined && (!["/api/v1/bookings","/api/v1/payment-intents"].includes(path) && !/^\/api\/v1\/payment-intents\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/reconcile$/.test(path) || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
       throw new ApiError(0, "INVALID_IDEMPOTENCY_KEY");
     const headers = await this.csrf();
     if (options.current && !options.current()) throw new ApiError(0, "SESSION_CHANGED");
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    if (options.beforeSend) {
+      options.beforeSend();
+      if (options.current && !options.current()) throw new ApiError(0, "SESSION_CHANGED");
+    }
     return this.response(
       path,
       {
         method,
         signal: options.signal,
         headers: { ...headers, "Content-Type": "application/json", ...(options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(payload === undefined ? {} : { body: payload }),
       },
       expected,
     );
   }
-  ownedMutation(path: string, body: unknown, expected: number | readonly number[], method: "POST" | "PATCH", accountId: string, current: () => boolean, signal: AbortSignal, idempotencyKey?: string) {
+  ownedMutation(path: string, body: unknown, expected: number | readonly number[], method: "POST" | "PATCH", accountId: string, current: () => boolean, signal: AbortSignal, idempotencyKey?: string, beforeSend?: () => void) {
     return this.serial(async () => {
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       // Check the cookie's actual owner inside the same lock used by login/logout/refresh.
       const identity = await this.me();
       if (!current() || identity.accountId !== accountId || !identity.roles.includes("CUSTOMER"))
         throw new ApiError(0, "SESSION_CHANGED");
-      const response = await this.mutate(path, body, expected, method, { current, signal, idempotencyKey });
+      const response = await this.mutate(path, body, expected, method, { current, signal, idempotencyKey, beforeSend });
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       return response;
     });
@@ -227,10 +233,11 @@ export class SpringClient {
         }
       }
       await this.mutate("/api/v1/web/auth/refresh", undefined, 204, "POST", { current });
+      recordSharedRefresh();
+      if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       await this.csrf();
-      const identity = await this.me();
-      if (current()) recordSharedRefresh();
-      return identity;
+      if (!current()) throw new ApiError(0, "SESSION_CHANGED");
+      return this.me();
     }).finally(() => {
       this.refreshing = null;
     });
@@ -327,7 +334,8 @@ export class SpringClient {
       if (identity.accountId !== owner.accountId || !identity.roles.includes("CUSTOMER"))
         throw new ReadOwnerError(new ApiError(0, "SESSION_CHANGED"));
       try {
-        return await this.readResource(path, signal, noContent);
+        const read = () => this.readResource(path, signal, noContent);
+        return await (owner.guard ? owner.guard(read) : read());
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) error.refreshRevision = revision;
         throw error;

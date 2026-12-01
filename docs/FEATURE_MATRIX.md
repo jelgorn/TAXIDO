@@ -184,6 +184,13 @@ BookingService a nezmenený quote TTL; priame CASH create nie je aktívna schopn
 Historické CASH/DEMO receipts ostávajú read-only. Pre A možno ponechať Driver dispatch/Matrix OFF,
 urobiť server quote cez schválené reálne OSRM a nový SEARCHING Booking zrušiť vlastným Customer tokom.
 
+[CLIENT-FIX-02/03 DBR-01](STATUS.md#client-fix-combined-dbr-01) v lokálnom web kandidátovi zachová otvorené potvrdenie
+pri nezmenenom SEARCHING a overené priradenie pri rovnakom detaile. Obnova platby plánuje
+ohraničené GET s pevným 15-minútovým oknom a serverovým Retry-After uloženým cez reload.
+Otvorený marker neuloženej odpovede pozastaví obnovu aj po reloade.
+Chyba manuálnej kontroly zachová terminálny výsledok. Nový recovery záznam vzniká po CSRF
+a platnosť quote sa znovu skontroluje po zápise. Potenciálne zdieľaný pokus si zachová kľúč.
+
 <a id="t4"></a>
 ### T4: Automatický dispatch a Driver lifecycle
 

@@ -1,5 +1,5 @@
 import { placeLabelFrom, rideDetailsFrom, type PlaceLabel, type RideDriver, type RideVehicle } from "./ride-detail-fields.ts";
-import { ApiError, spring } from "./client.ts";
+import { ApiError, spring, type ResourceReadGuard } from "./client.ts";
 import type { WebSession } from "./session.ts";
 import type { PriceQuote } from "./quotes.ts";
 import { categories, rideOptionsRequest } from "./ride-options.ts";
@@ -93,10 +93,10 @@ export const bookingApi = {
     const response = await spring.ownedMutation("/api/v1/bookings", { quoteId, paymentMethod }, 201, "POST", accountId, current, signal, key);
     const result = bookingFrom(await response.json()); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); return result;
   },
-  detail: async (owner: WebSession, id: string, accountId: string, current: () => boolean, signal: AbortSignal) => {
+  detail: async (owner: WebSession, id: string, accountId: string, current: () => boolean, signal: AbortSignal, guard?: ResourceReadGuard) => {
     if (!uuid(id)) throw invalid();
     if (!current()) throw new ApiError(0,"STALE_SESSION");
-    const result = bookingFrom(await owner.get(`/api/v1/bookings/${id}`,signal,false,accountId)); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); if (result.bookingId !== id) throw invalid(); return result;
+    const result = bookingFrom(await owner.get(`/api/v1/bookings/${id}`,signal,false,accountId,guard)); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); if (result.bookingId !== id) throw invalid(); return result;
   },
   list: async (owner: WebSession, scope: "ACTIVE" | "HISTORY", cursor: string | null, accountId: string, current: () => boolean, signal: AbortSignal, limit = 50) => {
     if (!["ACTIVE","HISTORY"].includes(scope) || !Number.isInteger(limit) || limit < 1 || limit > 50 || cursor !== null && !/^[A-Za-z0-9_-]{39}$/.test(cursor)) throw invalid();

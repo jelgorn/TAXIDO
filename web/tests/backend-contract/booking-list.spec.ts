@@ -85,7 +85,7 @@ test("inconsistent list 401 with renewable identity stops after bounded auth rec
   const reads=s.reads.length;expect(reads).toBe(3);expect(s.posts).toBe(1);await page.clock.runFor(120000);expect(s.reads.length).toBe(reads);
 });
 
-for(const stage of ["owner","resource","mixed"] as const) test("two tabs recover concurrent "+stage+" 401s with one cookie rotation",async({page,context})=>{
+for(const stage of ["owner","resource","mixed","post-rotation-csrf","post-rotation-me"] as const) test("two tabs recover concurrent "+stage+" 401s with one cookie rotation",async({page,context})=>{
   const peer=await context.newPage();
   const origin="http://127.0.0.1:3001";
   await context.addCookies([
@@ -97,6 +97,7 @@ for(const stage of ["owner","resource","mixed"] as const) test("two tabs recover
     Object.defineProperty(document,"visibilityState",{configurable:true,value:"visible"});
   });
   let expiredAccess=0, rejected=0, preflightFailures=0, rotations=0, reads=0;
+  let rotator: typeof page | undefined, postRotationFaults=0;
   let release!:()=>void;
   const both=new Promise<void>(resolve=>{release=resolve;});
   await context.route("**/api/v1/**",async route=>{
@@ -109,15 +110,24 @@ for(const stage of ["owner","resource","mixed"] as const) test("two tabs recover
       return route.fulfill({status:401,json:{code:"UNAUTHENTICATED"}});
     };
     if(path.endsWith("/me")){
+      if(stage==="post-rotation-me" && route.request().frame().page()===rotator && postRotationFaults===0){
+        postRotationFaults++;return route.abort("failed");
+      }
       if(old && (stage==="owner" || stage==="mixed" && preflightFailures===0)){
         preflightFailures++;
         return reject();
       }
       return route.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
     }
-    if(path.endsWith("/csrf"))return route.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
+    if(path.endsWith("/csrf")){
+      if(stage==="post-rotation-csrf" && route.request().frame().page()===rotator && postRotationFaults===0){
+        postRotationFaults++;return route.abort("failed");
+      }
+      return route.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
+    }
     if(path.endsWith("/refresh")){
       rotations++;
+      rotator ??= route.request().frame().page();
       expect(cookies).toContain("TEST_REFRESH="+rotations);
       expect(req.headers()["x-xsrf-token"]).toBe("token");
       // Playwright's browser context supplies the rotated cookie jar to both tabs.
@@ -139,6 +149,14 @@ for(const stage of ["owner","resource","mixed"] as const) test("two tabs recover
   expiredAccess=1;
   // Dispatch both actions without bringing either tab to the foreground.
   await Promise.all([page,peer].map(tab=>tab.getByRole("button",{name:"Obnoviť zoznam",exact:true}).dispatchEvent("click")));
+  if(stage==="post-rotation-csrf" || stage==="post-rotation-me"){
+    await expect.poll(()=>postRotationFaults).toBe(1);
+    const follower=rotator===page?peer:page;
+    await expect(follower.getByRole("link",{name:"Detail objednávky "+id(2)})).toBeVisible();
+    expect(rejected).toBe(2);expect(rotations).toBe(1);expect(reads).toBe(3);
+    await expect(rotator!.getByText("Server nie je dostupný. Skúste to znova.",{exact:true})).toBeVisible();
+    return;
+  }
   for(const tab of [page,peer])await expect(tab.getByRole("link",{name:"Detail objednávky "+id(2)})).toBeVisible();
   expect(rejected).toBeGreaterThanOrEqual(2);expect(rotations).toBe(1);expect(reads).toBe(4);
   if(stage==="resource"){

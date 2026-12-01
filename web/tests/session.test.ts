@@ -251,6 +251,58 @@ for (const boundary of ["logout","changed"] as const) test("queued refresh respe
   assert.equal(owner.snapshot().identity?.accountId,boundary==="logout"?undefined:active.accountId);
 });
 
+for(const boundary of ["lost response","failed write","invalid identity","account changes"] as const) {
+  test("confirmed rotation keeps its marker and server authority separate during "+boundary,async t=>{
+    const old="11111111-2222-4333-8444-555555555555";
+    let marker=boundary==="failed write"?"invalid-marker":old, writes=0, refreshes=0, reads=0;
+    const started=deferred<void>(), release=deferred<void>();
+    Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+      getItem:()=>marker,
+      setItem:(_key:string,value:string)=>{writes++;if(boundary==="failed write")throw new Error("storage");marker=value;},
+    }}});
+    t.after(()=>{Reflect.deleteProperty(globalThis,"window");});
+    const other={...identity,accountId:"22222222-2222-4222-8222-222222222222"};
+    const client=new SpringClient({cookie:()=>"X=fixture",fetch:async input=>{
+      const path=String(input);
+      if(path.endsWith("/me")){
+        if(refreshes && boundary==="invalid identity")return Response.json({code:"UNAUTHENTICATED"},{status:401});
+        return Response.json(refreshes && boundary==="account changes"?other:identity);
+      }
+      if(path.endsWith("/csrf")){
+        if(refreshes && boundary==="account changes"){started.resolve();await release.promise;}
+        return Response.json({headerName:"X-XSRF-TOKEN",cookieName:"X"});
+      }
+      if(path.endsWith("/refresh")){
+        refreshes++;
+        if(boundary==="lost response")throw new TypeError("response lost");
+        return new Response(null,{status:204});
+      }
+      return ++reads===1?Response.json({code:"EXPIRED"},{status:401}):Response.json({items:[]});
+    }});
+    const owner=new WebSession(client);await owner.restore();
+    const generation=owner.snapshot().generation;
+    const read=owner.get("/api/v1/bookings");
+    if(boundary==="failed write"){
+      assert.deepEqual(await read,{items:[]});assert.equal(marker,"invalid-marker");
+      assert.equal(owner.snapshot().generation,generation);assert.equal(reads,2);
+    }else{
+      const rejected=assert.rejects(read);
+      if(boundary==="account changes"){
+        await started.promise;assert.notEqual(marker,old);
+        owner.external("changed");release.resolve();
+      }
+      await rejected;
+      if(boundary==="account changes"){await owner.restore();assert.equal(owner.snapshot().identity?.accountId,other.accountId);}
+      else assert.equal(owner.snapshot().status,boundary==="lost response"?"unavailable":"expired");
+      assert.equal(reads,1);
+    }
+    assert.equal(writes,boundary==="lost response"?0:1);
+    if(boundary==="lost response")assert.equal(marker,old);
+    else if(boundary!=="failed write")assert.match(marker,/^[a-f0-9-]{36}$/);
+    assert.equal(refreshes,1);
+  });
+}
+
 for (const timing of ["before failure", "during failure", "after failure"] as const) {
   test("online "+timing+" of refresh resumes owned reading once", async () => {
     const started = deferred<void>(), fail = deferred<void>();

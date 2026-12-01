@@ -78,17 +78,33 @@ export class BookingDetail {
     if (delay > 2_147_483_647) return;
     this.timer = setTimeout(()=>{ this.timer = undefined; void this.refresh(); },delay);
   }
+  private acceptSnapshot(booking: Booking) {
+    const previous = this.state.booking;
+    if (previous && terminal(previous.status) && previous.status !== "WAITING_PAYMENT" && previous.status !== booking.status) return false;
+    const sameAssignment = previous && assigned(previous.status) && assigned(booking.status)
+      && previous.driver?.driverId === booking.driver?.driverId && previous.vehicle?.vehicleId === booking.vehicle?.vehicleId;
+    if (!sameAssignment && this.locationBinding) {
+      this.clearLocation();
+      this.locationBinding = "";
+    }
+    this.publish({
+      booking, loadedAt: this.now(), stale: this.state.stale && !!this.state.assignment && !!sameAssignment,
+      ...(!sameAssignment ? { assignment: null } : {}),
+      ...(!assigned(booking.status) ? { tracking: false } : {}),
+      ...(booking.status !== "SEARCHING" ? { confirming: false } : {}),
+    });
+    return true;
+  }
   async refresh() {
     if (!this.eligible() || this.flight) return;
     if (this.now() < this.notBefore) { this.schedule(); return; }
     clearTimeout(this.timer); this.timer = undefined;
     const s = this.owner.snapshot(), epoch = this.epoch, controller = new AbortController(); this.controller = controller; this.flight = true;
     const current = () => this.eligible() && this.epoch === epoch && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity!.accountId;
-    this.publish({ assignment: null, busy: true, confirming: false });
+    this.publish({ busy: true });
     try {
       const booking = await this.api.detail(this.owner,this.id,s.identity!.accountId,current,controller.signal);
-      if (!current()) return;
-      this.publish({booking,assignment:null,loadedAt:this.now(),stale:false});
+      if (!current() || !this.acceptSnapshot(booking)) return;
       let assignment: Assignment | null = null;
       if(assigned(booking.status)) {
         try { assignment = assignmentFrom(await this.assignments.get(this.owner,booking,s.identity!.accountId,current,controller.signal),booking); }
@@ -139,7 +155,7 @@ export class BookingDetail {
       const denied = error instanceof ApiError && [401,403,404].includes(error.status);
       this.failures = denied ? 5 : this.failures + 1;
       this.notBefore = this.now() + Math.max(Math.min(120_000,10_000 * 2 ** (this.failures - 1)),error instanceof ApiError ? error.retryAfterMs ?? 0 : 0);
-      this.publish({ ...(denied ? { booking: null, loadedAt: null } : {}), assignment: null, stale: true, message: denied ? "Táto jazda nie je dostupná." : "Stav jazdy sa nepodarilo načítať. Skúste ho obnoviť." });
+      this.publish({ ...(denied ? { booking: null, loadedAt: null, assignment: null, tracking: false, confirming: false } : {}), stale: true, message: denied ? "Táto jazda nie je dostupná." : "Stav jazdy sa nepodarilo načítať. Skúste ho obnoviť." });
     } finally { this.flight = false; if (current()) this.publish({ busy: false }); if (this.eligible()) { if (this.epoch !== epoch) void this.refresh(); else this.schedule(); } }
   }
   async rate(stars: number) {

@@ -1,4 +1,4 @@
-import { ApiError, ReadOwnerError, spring, type Identity } from "./client.ts";
+import { ApiError, ReadOwnerError, spring, type Identity, type ResourceReadGuard } from "./client.ts";
 
 export type SessionStatus = "loading" | "anonymous" | "authenticated" | "refreshing" | "expired" | "unavailable" | "logging-out";
 export type SessionState = { status: SessionStatus; identity: Identity | null; generation: number };
@@ -136,7 +136,7 @@ export class WebSession {
       throw error;
     }
   }
-  async get(path: string, signal?: AbortSignal, noContent = false, accountId = this.state.identity?.accountId) {
+  async get(path: string, signal?: AbortSignal, noContent = false, accountId = this.state.identity?.accountId, guard?: ResourceReadGuard) {
     const { generation, identity, status } = this.state;
     const availability = this.availabilityRevision;
     if (status !== "authenticated" || !identity?.roles.includes("CUSTOMER"))
@@ -153,7 +153,7 @@ export class WebSession {
       let revision = this.credentialRevision;
       const onRead = () => { revision = this.credentialRevision; };
       try {
-        const result = await this.api.get(path, signal, noContent, { accountId: identity.accountId, current, onRead });
+        const result = await this.api.get(path, signal, noContent, { accountId: identity.accountId, current, onRead, guard });
         assertCurrent();
         return result;
       } catch (error) {

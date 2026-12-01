@@ -18,6 +18,7 @@ function BackendConfirm() {
   return <QuoteCheckout pickup={pickup} dest={dest} state={checkoutState} onCalculate={() => void checkout.calculate()}
     onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
     onBook={method => { const q = checkout.snapshot().quote; if (q) void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); },method); }}
+    checkoutMessage={bookingState.status === "idle" ? bookingState.message : ""}
     profileMessage={bookingState.status === "profile" ? bookingState.message : ""} onProfile={() => go("account")}
     onCancel={() => { dispatchRoute({ type: "reset" }); go("ride"); }} />;
 }

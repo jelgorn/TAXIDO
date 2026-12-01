@@ -53,6 +53,35 @@ test("polls authoritative driver lifecycle and stops on completion",async({page}
   for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED"]){s.status=status;await page.clock.runFor(11000);await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
   const reads=s.reads;await page.clock.runFor(60000);expect(s.reads).toBe(reads);expect(s.posts).toBe(0);
 });
+test("unchanged polling keeps cancel confirmation until an assigned snapshot",async({page})=>{
+  const s = await fixture(page); await page.clock.install(); await page.goto("/moje-jazdy/"+id);
+  await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();
+  const confirmation = page.getByRole("group",{name:"Potvrdenie storna"});
+  const yes = confirmation.getByRole("button",{name:"Áno, požiadať o zrušenie"});
+  let release!: () => void;
+  s.bookingPending = new Promise<void>(resolve => { release = resolve; });
+  await page.clock.runFor(10_500);
+  await expect(confirmation).toBeVisible(); await expect(yes).toBeDisabled();
+  s.bookingPending = null; release();
+  await expect(yes).toBeEnabled();
+  s.status = "ASSIGNED"; await page.clock.runFor(10_500);
+  await expect(rideStatus(page,"ASSIGNED")).toBeVisible();
+  await expect(confirmation).toHaveCount(0); expect(s.posts).toBe(0);
+});
+test("unchanged assigned snapshot keeps the verified vehicle during another assignment read",async({page})=>{
+  const s = await fixture(page); s.status = "ASSIGNED";
+  await page.goto("/moje-jazdy/"+id);
+  const vehicle = page.getByText("TEST04D",{exact:true});
+  await expect(vehicle).toBeVisible();
+  let release!: () => void;
+  s.assignmentPending = new Promise<void>(resolve => { release = resolve; });
+  const refresh = page.getByRole("button",{name:"Obnoviť stav",exact:true});
+  await refresh.click();
+  await expect.poll(() => s.assignments).toBe(2);
+  await expect(vehicle).toBeVisible();
+  s.assignmentPending = null; release();
+  await expect(refresh).toBeEnabled(); await expect(vehicle).toBeVisible();
+});
 for(const status of ["CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"])test("terminal or unsupported "+status,async({page})=>{
   const s=await fixture(page);s.status=status;await page.goto("/moje-jazdy/"+id);await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Zrušiť objednávku",exact:true})).toHaveCount(0);
 });
@@ -77,7 +106,7 @@ test("hidden detail pauses polling and resumes one read when visible",async({pag
 });
 test("assignment becomes visible only in supported states and disappears at completion",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
-  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await expect(rideStatus(page,status)).toBeVisible();}
+  for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS"]){s.status=status;await page.clock.runFor(11000);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
   s.status="COMPLETED";await page.clock.runFor(11000);await expect(page.getByRole("heading",{name:"Jazda dokončená",exact:true})).toBeVisible();await expect(page.getByText("TEST04D",{exact:true})).toHaveCount(0);
 });
 for(const error of [401,403,404,429,503,-1,-2])test("assignment "+error+" never displays a stale vehicle",async({page})=>{
