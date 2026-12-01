@@ -2,26 +2,35 @@
 
 ## GitHub Flow
 
-`main` je jediná trvalá integračná vetva. Krátke vetvy `feature/*`, `fix/*` a `chore/*`
-vychádzajú z aktuálneho `main`. Lokálne commity môžeš robiť priebežne. Pushni dokončenú zmenu
-alebo zámernú zálohu. Otvor PR do `main`, skontroluj diff a zelený **CI gate**, potom použi **Squash and merge**.
+GitHub je autoritatívny zdroj verziovaného kódu. Hlavný lokálny checkout `TAXIDO1.0`
+je pracovné prostredie pre všetky sekvenčné implementačné úlohy. `main` je jediná
+trvalá integračná vetva. Pre každú úlohu vytvor krátku pracovnú vetvu z aktuálneho
+`main` v tom istom priečinku. Lokálne commity môžeš robiť priebežne. Pushni dokončenú
+zmenu alebo zámernú zálohu.
 
 ### Bežný deň s Gitom a Codexom
 
-Z čistého checkoutu začni aktualizáciou a vytvorením vetvy:
+Pred začatím úlohy skontroluj stav hlavného checkoutu. Prvý príkaz musí vrátiť
+prázdny výstup. Pri rozpracovaných zmenách ich zachovaj a vyrieš ich s vlastníkom
+pred pokračovaním. Samostatný worktree, klon ani kópiu projektu nevytváraj
+automaticky. Izolovaný worktree použi iba pri preukázateľnej potrebe paralelného
+vývoja alebo izolovaného testovania.
+
+Po prepnutí na `main` povoľ iba fast-forward z `origin/main`. Vetvu vytvor až po
+úspešnej aktualizácii a overení, že oba vypísané SHA sú rovnaké.
 
 ```powershell
 git status --short
 git switch main
 git pull --ff-only origin main
+git rev-parse HEAD origin/main
 git switch -c feature/kratky-nazov
 ```
 
-Codexu daj výsledok, rozsah a požadované kontroly. Pri existujúcom WIP výslovne uveď,
-ktoré zmeny sú tvoje a čo môže upraviť. Pred prevzatím zmeny skontroluj `git status`,
-`git diff` a výsledky testov. Povolenie na commit, push alebo nasadenie uveď samostatne.
-Pri špinavom strome najprv zvoľ zálohu alebo samostatný worktree. Do PR zahrň len súbory
-určené na integráciu.
+Codexu daj výsledok, rozsah a požadované kontroly. Po implementácii spusti relevantné
+testy a daj diff aj výsledky na nezávislé review. Pred prevzatím zmeny skontroluj
+`git status`, `git diff` a výsledky testov. Povolenie na commit, push alebo nasadenie
+uveď samostatne. Do PR zahrň len súbory určené na integráciu.
 
 ```powershell
 git add -- cesta/k/suboru
@@ -32,9 +41,27 @@ gh pr create --base main
 gh pr checks --watch
 ```
 
-Po squash merge aktualizuj čistý lokálny `main`. Lokálnu pracovnú vetvu vyraď až po overení
-zlúčeného PR a toho, že squash obsahuje očakávané zmeny. Pri práci bez PR môžeš spustiť úplnú CI
-z Actions tlačidlom **Run workflow** alebo `gh workflow run ci.yml --ref <vetva>`.
+Po nezávislom review a úspešnom **CI gate** na aktuálnom PR vykoná vývojár
+**Squash and merge** manuálne.
+
+1. Na GitHube over zlúčený PR a výsledný SHA vetvy `main`. Spusti hosted CI cez
+   **Run workflow** alebo `gh workflow run ci.yml --ref main` a over úspešný
+   **CI gate** na tomto SHA. Pri práci bez PR môžeš úplnú CI spustiť na zvolenej
+   vetve cez `gh workflow run ci.yml --ref <vetva>`.
+2. S čistým pracovným stromom prepni hlavný checkout späť cez `git switch main`,
+   synchronizuj ho cez `git pull --ff-only origin main` a over zhodu
+   `git rev-parse HEAD origin/main`. Ak `main` medzitým pokročil, over aj CI
+   pre skutočne synchronizovaný SHA.
+3. Dokončenú lokálnu pracovnú vetvu odstráň až po overení, že squash obsahuje
+   celý očakávaný diff a lokálny tip neobsahuje ďalšiu neintegrovanú prácu.
+   Použi `git branch -d`. Ak ho Git po squash merge odmietne pre neprítomnosť
+   pôvodných commitov v histórii `main`, manuálne odstránenie cez `git branch -D`
+   je prípustné len pre túto preukázateľne integrovanú vetvu.
+4. Dočasný testovací worktree odstráň cez `git worktree remove` bez vynútenia
+   až po zachovaní unikátnej evidencie a overení, že v ňom nezostala
+   neintegrovaná práca. Nikdy automaticky nemaž neintegrované zmeny,
+   záložné vetvy ani stash.
+
 Samotný push ani merge deployment nespúšťajú.
 
 ## CI a lokálne kontroly

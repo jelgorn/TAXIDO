@@ -36,7 +36,9 @@
 ## Working tree and Git
 
 - Inspect branch, HEAD, staging and dirty/untracked files before work. Preserve unrelated content and pre-existing deletions.
-- Do not stash, reset, clean, force push, switch branches or overwrite existing work without explicit task authorization.
+- GitHub is authoritative for versioned code. Use the main local `TAXIDO1.0` checkout for sequential implementation tasks. Start clean, update `main` from `origin/main` by fast-forward only, and create a separate branch in that checkout for each task.
+- Do not automatically create worktrees, clones or project copies. Use an isolated worktree only for a demonstrated need for parallel development or isolated testing.
+- Do not stash, reset, clean, force push or overwrite existing work without explicit task authorization. Never automatically delete unintegrated changes, backup branches or stashes.
 - Follow [docs/development/workflow.md](docs/development/workflow.md) for `main`, short-lived branches, PR and CI behavior; do not duplicate that procedure here.
 - Stage only selected task paths and inspect their staged diff. Commit/push only when authorized; never include unrelated Android work or local secrets.
 
