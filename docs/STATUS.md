@@ -2,10 +2,12 @@
 
 | Pole | Hodnota |
 |---|---|
+| type | REFERENCE |
+| checked_ref_data_fix_03a_integration | 2026-12-01 · `main` / `25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1` + dokumentačný WIP. [Integrácia a overenie](#data-fix-03a-integration). |
 | checked_ref_data_fix_03a | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Výsledky](#data-fix-03a). |
 | checked_ref_data_fix_03a_final | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + opravený lokálny kandidát V52. [Finálne overenie](#data-fix-03a-final). |
 | checked_ref_data_fix_03a_final_review | 2026-12-01 · identický lokálny kandidát nad `97423d246ea5cee2f4799a531e73af09588477a8`. [Nezávislé finálne review](#data-fix-03a-final-review). |
-| type | REFERENCE |
+| checked_ref_data_design_01 | 2026-11-30 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + zachovaný dokumentačný WIP; [rozsah a výsledok](#data-design-01). |
 | checked_ref_finops_01c | 2026-11-28. Lokálny pracovný strom `feat/finops-01b-google-usage-budget` nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Rozsah](#finops-01c). |
 | checked_ref_finops_01b | 2026-11-28. Lokálny pracovný strom `feat/finops-01b-google-usage-budget` nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Rozsah](#finops-01b). |
 | status | CURRENT |
@@ -33,13 +35,38 @@
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
+<a id="data-fix-03a-integration"></a>
+## DATA-FIX-03A — integrácia do main
+
+**2026-12-01 · MERGED · lokálny main SYNCHRONIZED (ahead/behind 0/0).**
+[PR #59](https://github.com/jelgorn/TAXIDO/pull/59) bol squashnutý ako
+`25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1`.
+
+| Identita | SHA |
+|---|---|
+| PR head | `77640ecef9766554bae1a0ac6b0deda0931a49b8` |
+| PR base | `97423d246ea5cee2f4799a531e73af09588477a8` |
+| Skutočný checkout Backend CI (`refs/pull/59/merge`) | `18f6c6257d39ca6b11b679b612304813e71bea8e` |
+| Zhodný Git tree testovaného checkoutu a squash commitu | `0de3a2559c7a3154d70d55965c4204a2ca509238` |
+
+[PR CI 46667022614](https://github.com/jelgorn/TAXIDO/actions/runs/46667022614) má šesť úspešných
+jobov vrátane backend verify a finálneho CI gate. Checkout SHA je doložené backendovým logom.
+Statické porovnanie commitov potvrdilo **V52 pridanú, V1–V51 obsahovo nezmenené**.
+Lokálny pracovný strom obsahuje dokumentačný WIP DATA-DESIGN-01, skorší integračný záznam
+DATA-FIX-02 a tento záznam. Nový Maven verify a hosted CI na main sú v tejto etape NOT_RUN.
+Hosted CI na main sa spustí pri príprave konkrétneho release.
+
+**Retenčná politika OFF. DEPLOYMENT_BLOCKER count 1 zostáva otvorený.**
+Prvý staging upgrade z V50 stále vyžaduje schválené údržbové okno, zálohu a overený postup obnovy.
+Deployment je v tejto etape NOT_RUN.
+
 <a id="data-fix-03a"></a>
 ## DATA-FIX-03A — bezpečná retencia legacy payment intentov
 
 Vlastník 1. 12. 2026 schválil D02 iba v rozsahu WP01/DD-05 a sedem dní po expirácii
 pre preukázateľne bezpečné legacy DEMO pokusy. V52 zužuje existujúcu DB funkciu a politika
 ostáva predvolene OFF. Hranice vlastní [platobný kontrakt](architecture/web-payment-intent-lifecycle.md#legacy-intent-retention-v52).
-Ostatné rozhodnutia DATA-DESIGN-01 sú otvorené.
+Ostatné rozhodnutia [DATA-DESIGN-01](audits/DATA-DESIGN-01.md#15-register-rozhodnutí-pre-vlastníka-projektu) sú otvorené.
 
 ### Baseline a identita
 
@@ -269,6 +296,60 @@ sa pri review neopakovali. Review aktualizovalo iba dokumentáciu.
 Staging schéma je UNKNOWN. Prvý upgrade potrebuje overenú východiskovú schému, schválené údržbové
 okno, zálohu a overiteľný postup obnovy. Automatický rollback stále kontroluje zhodný migračný
 manifest. Nasadenie a obnova sú NOT_RUN.
+
+<a id="data-design-01"></a>
+## DATA-DESIGN-01 — data governance, privacy a retencia
+
+[Ucelený report](audits/DATA-DESIGN-01.md) obsahuje inventár **76 aplikačných tabuliek / 698 stĺpcov**,
+2 pohľady / 23 projekčných stĺpcov, všetkých 5 uložených JSONB kontraktov, mapu PII,
+retenčnú maticu, account lifecycle, provider/právne podklady a 12 malých balíkov DATA-FIX-03.
+**DESIGN_STATUS: COMPLETE · IMPLEMENTATION_STATUS: WAITING_FOR_OWNER_APPROVAL.**
+**14 potvrdených nálezov · 12 otvorených rozhodnutí · DEMO_BLOCKER count 0** pre kontrolované
+syntetické DEMO. Podmienené brány real-PII pilotu a Google obsahu vlastní §13 reportu.
+Retenčné návrhy sú PROPOSED; DRAFT dokument nie je schválenie účelov, lehôt ani implementácie.
+
+### DATA-DESIGN-01 — vstupný gate a identita
+
+Zdrojový checkout `main` / `97423d246ea5cee2f4799a531e73af09588477a8`, aplikačný diff prázdny.
+Vstupný WIP bol iba existujúci integračný dodatok v tomto STATUS; zostal zachovaný. Jeho pôvodný
+binary diff SHA-256 je `f9c44aaf9d0e603454b131c951bb5f3d39d13979005ef31f0d122c18b3d20245`.
+Nový dokumentačný diff nie je testovaným stavom predchádzajúceho hosted CI.
+
+GitHub API potvrdilo [PR #24](https://github.com/jelgorn/TAXIDO/pull/24) MERGED a squash SHA zhodný
+s HEAD. PR head `fb6108a10c94dcdbd2ded7c55fbf3ff2bd4026e3`, base
+`d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [PR CI 46522232584](https://github.com/jelgorn/TAXIDO/actions/runs/46522232584)
+má všetkých 6 jobov SUCCESS; backend log uvádza skutočný checkout
+`e5fbd93f2d18458996b6ade7573edb78280a211c`. Lokálny PR head tree a squash/main tree sú zhodné
+`a1cc810aa25cbbcd1ed8875e25121bdda89da30c`; výsledok merge checkoutu sa tým nepreznačuje na iný SHA.
+Samostatné [main CI 46528306026](https://github.com/jelgorn/TAXIDO/actions/runs/46528306026) pri poslednej
+kontrole tejto analýzy: scope/web/Customer/Driver SUCCESS, backend IN_PROGRESS, finálny gate ešte
+nevykázaný. To nie je nový main PASS. Vstupný gate analýzy spĺňa úspešné PR CI a potvrdená integrácia.
+Pôvodný integračný dodatok nižšie si zachováva svoj checkpoint.
+
+### DATA-DESIGN-01 — izolovaná schéma a dokumentačné kontroly
+
+PASS: celé SQL V1–V51 prehrané cez `psql -X -v ON_ERROR_STOP=1`, každá migrácia v transakcii pod
+`taxido_migration`; bootstrap/PostGIS provisioning v novom izolovanom kontajneri pod ownerom.
+PostgreSQL 17.11 / PostGIS 3.6.4, presný pinned image z Compose/testov; žiadny publikovaný port
+ani existujúci DB volume. Nešlo o nový Flyway migrate/validate alebo finančný fixture test.
+Katalóg potvrdil 76 tabuliek / 698 stĺpcov, 2 pohľady, 5 JSONB, FK a runtime grants.
+Automatické porovnanie reportu s katalógom: úplné tabuľky/stĺpce, 16 povinných sekcií,
+14 jedinečných nálezov, 12 rozhodnutí a 12 balíkov. Kontrola lokálnych odkazov a `git diff --check`: PASS.
+
+Najdôležitejší malý follow-up: V30 cleanup nemá legacy-mode/provider filter, ale GoPay V36+ drží
+RESTRICT väzby; pri kvalifikovanom GoPay kandidátovi sa batch vráti späť. Default politiky je OFF.
+Potvrdené staticky a izolovaným katalógom; cleanup sa nezapínal a finančné fixtures sa nemazali.
+Historické cenové snapshoty a immutable finančné udalosti zostávajú podporované.
+
+Nasadená DB, skutočné PII/objemy/logy/zálohy a konkrétne provider zmluvy: UNKNOWN/NOT_INSPECTED.
+DATA-AUDIT-01 a presné pôvodné DATA-01/03/04/PAY-01/02 znenie: UNAVAILABLE, bez falošného uzavretia.
+Oficiálne provider/SR/EÚ zdroje kontrolované online 2026-11-30; právne a zmluvné rozhodnutia otvorené.
+Nové Maven/web/Android/device/E2E/live/restore gates: NOT_RUN v tejto dokumentačnej etape.
+Predchádzajúci DEPLOYMENT_BLOCKER count 1 pre prvý staging V50→V51 zostáva samostatný.
+
+Documentation impact: report, tento STATUS a navigačný register v README. Bez zmeny FEATURE_MATRIX,
+aplikácií, migrácií, DB údajov existujúcich prostredí, grantov, provider aktivácie a deploymentu.
+Bez commit/push/merge. **DATA-FIX-03 sa nezačína; čaká na schválenie rozhodnutí vlastníkom.**
 
 <a id="data-fix-01"></a>
 ## DATA-FIX-01 — 2026-11-30
@@ -682,6 +763,22 @@ Globálny API mapper, HTTP kontrakty a zdroje klientov sú zhodné s pôvodným 
 offline regresií prešlo. Staging je oddelený od PR CI a merge. Vyžaduje samostatný manuálny dispatch
 z `main`, autorizáciu staging a hostiteľské schválenie údržby pre presný SHA-256 JAR. Provider-OFF
 integrácia môže pokračovať. Pred merge je povinné úplné hosted CI pre schválený PR kandidát.
+
+<a id="data-fix-02-integration"></a>
+## DATA-FIX-02 — integrácia do main
+
+[PR #24](https://github.com/jelgorn/TAXIDO/pull/24) bol squashnutý do `main` ako
+`97423d246ea5cee2f4799a531e73af09588477a8`. Integrovaný strom je zhodný s PR head
+`fb6108a10c94dcdbd2ded7c55fbf3ff2bd4026e3` nad base `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`.
+[PR CI 46522232584](https://github.com/jelgorn/TAXIDO/actions/runs/46522232584) prešlo všetkými
+šiestimi jobmi na checkoute `e5fbd93f2d18458996b6ade7573edb78280a211c`.
+
+Lokálny `main` je po fast-forwarde zhodný s `origin/main` na integrovanom commite.
+[Úplné manuálne CI na main 46528306026](https://github.com/jelgorn/TAXIDO/actions/runs/46528306026)
+bolo spustené na presnom integrovanom commite. Overenie výsledku a artefaktov prebieha.
+
+**DEPLOYMENT_BLOCKER count 1.** Prvý staging upgrade V50 → V51 vyžaduje samostatne schválené
+údržbové okno, zálohu a overený postup obnovy. Automatický rollback vyžaduje zhodný manifest migrácií.
 
 ## FINOPS-01D
 
