@@ -75,8 +75,9 @@ Jeden `DriverSessionCoordinator` pre identitu a epoch poskytuje UI a FGS posledn
 projekciu a samostatné oprávnenie odvodené z čítania. Zdieľa rozbehnuté kompatibilné čítania.
 V zdravom stave obnovuje readiness každých 5 s pri viditeľnom UI alebo aktívnej službe.
 Samostatný REST offers fallback číta zvolenú stranu pri viditeľnom UI, schválenom ONLINE vodičovi
-a absencii aktívnej jazdy. Detail ponuky, história, rozšírený profil a kontakt používajú vlastné
-kontrakty podľa potreby. Kontakt zostáva viazaný na zobrazenú aktívnu jazdu.
+a absencii aktívnej jazdy. Obrazovka Moje vozidlo načíta históriu priradení pri otvorení
+alebo na vyžiadanie obnovenia. Detail ponuky, história jázd, rozšírený profil a kontakt používajú
+vlastné kontrakty podľa potreby. Kontakt zostáva viazaný na zobrazenú aktívnu jazdu.
 
 GPS pipeline zostáva vo vlastníctve `DriverShift` a `DriverLocationOwner`. Lokálny lease trvá
 najviac 15 s od monotónneho času začiatku overeného readu. Upload overí vek, epoch, credential

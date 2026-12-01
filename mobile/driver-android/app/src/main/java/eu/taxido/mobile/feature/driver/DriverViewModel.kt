@@ -47,6 +47,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private var granted = false
     private var approximate = false
     private var observer: Job? = null
+    private var assignmentRead: Job? = null
     private var action: Job? = null
     private var generation = 0L
     private var rideGeneration = 0L
@@ -68,9 +69,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         generation++; observer?.cancel(); action?.cancel()
         coordinator.foreground(this, value, mutable.value.page)
         mutable.value = mutable.value.copy(fresh = false, refreshing = false, busy = false, decision = null, detail = null,
-            ride = null, rideFresh = false, contact = null, contactFailure = null, rideDecision = null)
+            ride = null, rideFresh = false, contact = null, contactFailure = null, rideDecision = null, assignments = emptyList())
         if (configureShift) configureLocation()
         if (value) observeReads()
+        loadAssignments()
     }
     fun permission(grant: Boolean, approximateOnly: Boolean) {
         if (!grant || approximateOnly) navigation?.stop(NavigationStatus.LOCATION_UNAVAILABLE)
@@ -148,6 +150,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         val readiness = read != null
         mutable.value = prior.copy(profile = display?.profile, vehicle = display?.vehicle,
             active = active ?: prior.active.takeIf { !readiness && failure?.deniedRead != true && failure != Failure.NOT_FOUND },
+            assignments = prior.assignments.takeUnless { failure?.deniedRead == true || failure == Failure.NOT_FOUND }.orEmpty(),
             selectedId = prior.selectedId.takeIf { active == null && display?.profile?.online == true },
             detail = prior.detail.takeIf { active == null && display?.profile?.online == true && readiness },
             fresh = readiness && restored, refreshing = failure == null && (display == null || readiness && !restored),
@@ -208,10 +211,29 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
     }
 
+    private fun loadAssignments() {
+        assignmentRead?.cancel()
+        if (!visible || !coordinator.ownsForeground(this) || mutable.value.section != DriverSection.VEHICLE) return
+        assignmentRead = viewModelScope.launch {
+            try {
+                val assignments = repository.vehicles()
+                ensureActive()
+                if (coordinator.ownsForeground(this@DriverViewModel) && mutable.value.section == DriverSection.VEHICLE &&
+                    coordinator.state.value.failure?.deniedRead != true) mutable.update { it.copy(assignments = assignments) }
+            } catch (error: AuthException) {
+                ensureActive()
+                if (!coordinator.ownsForeground(this@DriverViewModel) || mutable.value.section != DriverSection.VEHICLE) return@launch
+                if (error.failure.deniedRead) coordinator.reject(error.failure)
+                else mutable.update { it.copy(failure = error.failure) }
+            }
+        }
+    }
+
     fun refresh() {
-        if (!visible || mutable.value.busy) return
+        if (!visible || !coordinator.ownsForeground(this) || mutable.value.busy) return
         mutable.value = mutable.value.copy(refreshing = true, contact = null, contactFailure = null, rideFresh = false)
         coordinator.requestRefresh()
+        if (mutable.value.section == DriverSection.VEHICLE) loadAssignments()
     }
 
     /** Read for a push tap without restarting offer polling, navigation or location. */
@@ -251,14 +273,16 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     private fun DriverState.moveTo(section: DriverSection): DriverState {
         if (this.section == section) return this
+        if (this.section == DriverSection.VEHICLE) assignmentRead?.cancel()
         if (section != DriverSection.ACTIVE) navigation?.stop()
-        return copy(section = section, decision = null, newOffer = false,
+        return copy(section = section, decision = null, newOffer = false, assignments = emptyList(),
             ride = null, contact = null, contactFailure = null, rideFresh = false, rideDecision = null)
     }
     fun section(section: DriverSection) {
         val current = mutable.value
         if (current.busy || current.section == section) return
         mutable.value = current.moveTo(section)
+        if (section == DriverSection.VEHICLE) loadAssignments()
         if (section == DriverSection.ACTIVE) {
             val previous = coordinator.authority()
             coordinator.requestRefresh()

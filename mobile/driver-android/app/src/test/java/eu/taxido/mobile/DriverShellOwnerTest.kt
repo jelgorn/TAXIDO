@@ -47,6 +47,39 @@ class DriverShellOwnerTest {
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun assignmentHistoryLoadsOnVehicleEntryAndStaysOutOfPolling() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = DriverFixtures.repository()
+            val m = model(repo)
+            fun historyReads() = api.calls.count { it.path.endsWith("/vehicles") }
+            m.foreground(true, false, false); runCurrent()
+            assertEquals(0, historyReads())
+            m.section(DriverSection.VEHICLE); runCurrent()
+            assertEquals(1, historyReads())
+            assertEquals(DriverFixtures.vehicle, m.state.value.assignments.single().vehicle.vehicleId)
+            advanceTimeBy(15_000); runCurrent()
+            assertEquals(1, historyReads())
+            m.section(DriverSection.PROFILE)
+            assertTrue(m.state.value.assignments.isEmpty())
+            val release = CompletableDeferred<Unit>()
+            api.onRequest = {
+                if (it.path.endsWith("/vehicles")) {
+                    withContext(NonCancellable) { release.await() }
+                    throw eu.taxido.mobile.core.network.AuthException(eu.taxido.mobile.core.network.Failure.FORBIDDEN)
+                }
+            }
+            m.section(DriverSection.VEHICLE); runCurrent()
+            assertEquals(2, historyReads())
+            m.showPushOffer(DriverJson.offer(DriverFixtures.offer(), DriverFixtures.offer))
+            assertEquals(DriverSection.OFFERS, m.state.value.section)
+            release.complete(Unit); runCurrent()
+            assertTrue(m.state.value.assignments.isEmpty())
+            assertTrue(m.state.value.fresh)
+            assertNull(m.state.value.failure)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun onlineWithoutAssignedVehicleNeverSendsPresenceMutation() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
