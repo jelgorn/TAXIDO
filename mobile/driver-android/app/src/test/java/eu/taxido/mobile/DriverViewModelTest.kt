@@ -1,5 +1,6 @@
 package eu.taxido.mobile
 
+import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.navigation.DriverNavigationOwner
 import eu.taxido.mobile.core.navigation.NavigationStatus
@@ -17,9 +18,32 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DriverViewModelTest {
+    private val models = mutableListOf<DriverViewModel>()
     private val f = DriverFixtures
     private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
-        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock())
+        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock()).also(models::add)
+    @Test fun slowAcceptedRecoveryCompletesAcrossReadinessTicksWhileOffline() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository()
+            val store = DriverFixtures.Store().also { it.value = f.intent() }
+            api.profile = api.profile.replace("\"online\":true", "\"online\":false")
+            api.status = "ACCEPTED"
+            api.hasActive = true
+            api.onRequest = { if (it.path.endsWith("/offers/" + f.offer)) delay(6_000) }
+            val model = model(repo, store)
+            model.foreground(true, true, false)
+            runCurrent()
+            advanceTimeBy(6_001)
+            runCurrent()
+            assertEquals(f.booking, model.state.value.active?.bookingId)
+            assertEquals(DecisionOutcome.CONFIRMED_COMMITTED, model.state.value.decisionOutcome)
+            assertNull(store.value)
+            assertEquals(1, api.calls.count { it.path.endsWith("/offers/" + f.offer) })
+            assertTrue(api.calls.none { it.path.endsWith("/offers") || it.method != "GET" })
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun confirmedAbortStopsGuidanceAndClearsTheActiveDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val (repo, api) = f.repository()
@@ -27,7 +51,7 @@ class DriverViewModelTest {
         val owner = DriverNavigationOwner(engine, backgroundScope, { true }, { testScheduler.currentTime })
         val m = DriverViewModel(repo, DriverCommands(DriverFixtures.Store(), Dispatchers.Main),
             object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() },
-            DriverLocationTest.Clock(), navigation = owner)
+            DriverLocationTest.Clock(), navigation = owner).also(models::add)
         try {
             api.hasActive = true
             api.activeBody = RideFixtures.ride()
@@ -50,7 +74,7 @@ class DriverViewModelTest {
             assertNull(m.state.value.contact)
             assertNull(owner.state.value.plan)
             assertEquals(1, api.calls.count { it.method == "POST" })
-        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun offerSelectionMovesFromHomeAndReusesTheSameVerifiedDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -62,7 +86,7 @@ class DriverViewModelTest {
             m.selectOffer(f.offer); runCurrent()
             assertEquals(DriverSection.OFFERS, m.state.value.section)
             assertEquals(f.offer, m.state.value.detail?.offerId)
-            assertEquals(1, api.calls.count { it.path.endsWith("/me") })
+            assertEquals(0, api.calls.count { it.path.endsWith("/readiness") })
             assertEquals(1, api.calls.count { it.path.endsWith("/offers/${f.offer}") })
             val previous = m.state.value.detail
             api.calls.clear()
@@ -75,10 +99,10 @@ class DriverViewModelTest {
             m.selectOffer(other); runCurrent()
             assertEquals(other, m.state.value.selectedId)
             assertEquals(other, m.state.value.detail?.offerId)
-            assertEquals(1, api.calls.count { it.path.endsWith("/me") })
+            assertEquals(0, api.calls.count { it.path.endsWith("/readiness") })
             assertEquals(1, api.calls.count { it.path.endsWith("/offers/$other") })
             assertTrue(api.calls.all { it.method == "GET" })
-        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun staleOfferCannotSuppressAnActiveRideOnSuccessivePolls() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -103,7 +127,7 @@ class DriverViewModelTest {
                     assertTrue(api.calls.all { it.method == "GET" })
                 } finally { m.foreground(false, false, false) }
             }
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun missingSelectedOfferLeavesAUsableListAndStopsRetryingItsDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -122,7 +146,7 @@ class DriverViewModelTest {
             assertEquals(1, api.calls.count { it.path.endsWith("/offers/${f.offer}") })
             assertNull(m.state.value.failure)
             assertTrue(api.calls.all { it.method == "GET" })
-        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun lateOfferFailureCannotOverwriteANewerVerifiedRide() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -148,7 +172,7 @@ class DriverViewModelTest {
             assertEquals(ride, m.state.value.ride)
             assertTrue(m.state.value.rideFresh)
             assertNull(m.state.value.failure)
-        } finally { release.complete(Unit); m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { release.complete(Unit); m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun offerTransportFailureRemainsANetworkFailure() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -162,7 +186,7 @@ class DriverViewModelTest {
             assertFalse(m.state.value.fresh)
             assertEquals(f.offer, m.state.value.selectedId)
             assertNull(m.state.value.detail)
-        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun activeReadFromThePreviousAccountCannotPublishAfterLogin() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -174,7 +198,7 @@ class DriverViewModelTest {
             api.hasActive = true; api.activeBody = RideFixtures.ride("ARRIVED")
             val entered = CompletableDeferred<Unit>()
             api.onRequest = {
-                if (it.path.endsWith("/active-booking")) withContext(NonCancellable) {
+                if (it.path.endsWith("/readiness")) withContext(NonCancellable) {
                     entered.complete(Unit); release.await()
                 }
             }
@@ -186,7 +210,7 @@ class DriverViewModelTest {
             release.complete(Unit); runCurrent()
             assertNull(m.state.value.active)
             assertNull(m.state.value.ride)
-        } finally { release.complete(Unit); m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { release.complete(Unit); m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun notificationCannotDisplaceAnActiveReadInFlight() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -195,7 +219,7 @@ class DriverViewModelTest {
             m.foreground(true, false, false); runCurrent()
             api.hasActive = true; api.activeBody = RideFixtures.ride()
             val release = CompletableDeferred<Unit>()
-            api.onRequest = { if (it.path.endsWith("/active-booking")) release.await() }
+            api.onRequest = { if (it.path.endsWith("/readiness")) release.await() }
             m.refresh(); runCurrent()
             assertTrue(m.state.value.refreshing)
             // The actual Workspace tap path, using its real ViewModel and session guard.
@@ -206,7 +230,7 @@ class DriverViewModelTest {
             release.complete(Unit); runCurrent()
             assertEquals(f.booking, m.state.value.active!!.bookingId)
             assertTrue(api.calls.all { it.method == "GET" })
-        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun selectingTheCurrentRideSectionDoesNotDestroyItsVerifiedDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -220,7 +244,7 @@ class DriverViewModelTest {
             m.section(DriverSection.ACTIVE); runCurrent()
             assertEquals(before.ride, m.state.value.ride)
             assertTrue(m.state.value.rideFresh); assertEquals(reads, api.calls.size)
-        } finally { m.foreground(false, false, false); Dispatchers.resetMain() }
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun delayedAndRepeatedOfferSelectionLeavesAllLoadedRidePhasesUntouched() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -245,7 +269,7 @@ class DriverViewModelTest {
                     assertTrue(api.calls.all { it.method == "GET" })
                 } finally { m.foreground(false, false, false) }
             }
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun repeatedNotificationSelectionUsesOneDetailReadAndNoMutationEvenForClosedOffers() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -265,7 +289,7 @@ class DriverViewModelTest {
                     assertEquals(status != "OFFERED", m.state.value.hasFinishedSelectedOffer())
                 } finally { m.foreground(false, false, false) }
             }
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun inconsistentWarningSurvivesSuccessfulGeneralReadsAndClearsOnlyOnResolution() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -276,7 +300,7 @@ class DriverViewModelTest {
                 try {
                     api.offerResponse = f.offer("EXPIRED", reasonCode = "DRIVER_ACCEPTED")
                     val release = CompletableDeferred<Unit>()
-                    api.onRequest = { if (it.path.endsWith("/vehicles")) release.await() }
+                    api.onRequest = { if (it.path.endsWith("/readiness")) release.await() }
                     m.foreground(true, false, false); runCurrent()
                     assertEquals(DecisionOutcome.INCONSISTENT, m.state.value.decisionOutcome)
                     assertEquals(RecoveryPresentation.PROTOCOL_FAILURE, m.state.value.recoveryPresentation(f.account))
@@ -287,7 +311,7 @@ class DriverViewModelTest {
                     assertFalse(m.state.value.canChangePresence())
                     assertNull(m.state.value.accepted); assertNull(m.state.value.declined)
                     // A transient unrelated GET problem must not turn the command into a receipt.
-                    api.onRequest = { if (it.path.endsWith("/vehicles")) throw AuthException(Failure.NETWORK) }
+                    api.onRequest = { if (it.path.endsWith("/readiness")) throw AuthException(Failure.NETWORK) }
                     m.refresh(); runCurrent()
                     assertEquals(RecoveryPresentation.NETWORK, m.state.value.recoveryPresentation(f.account))
                     assertEquals(DecisionOutcome.INCONSISTENT, m.state.value.decisionOutcome)
@@ -309,7 +333,7 @@ class DriverViewModelTest {
                     assertTrue(api.calls.all { it.method == "GET" })
                 } finally { m.foreground(false, false, false) }
             }
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun onlyVerifiedResolutionReleasesOfflineAndRemovesThePendingDecision() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -334,7 +358,7 @@ class DriverViewModelTest {
                 assertTrue(api.calls.none { it.method == "POST" })
                 m.foreground(false, false, false)
             }
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun pollBackoffForegroundRefreshAndPaginationUseOneReadFlight() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -350,7 +374,7 @@ class DriverViewModelTest {
             m.foreground(false, false, false); val stopped = api.calls.size; advanceTimeBy(60000); runCurrent(); assertEquals(stopped, api.calls.size)
             api.failure = null; m.foreground(true, false, false); runCurrent(); assertTrue(m.state.value.fresh)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun confirmationRevalidatesDetailAndDoubleTapCannotIssueOppositeCommand() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -364,7 +388,7 @@ class DriverViewModelTest {
             assertTrue(m.state.value.busy); assertEquals(1, api.calls.count { it.method == "POST" })
             release.complete(Unit); runCurrent(); assertEquals("ASSIGNED", m.state.value.accepted!!.status)
             assertNull(m.state.value.pending); m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun expiryDuringConfirmationCannotSendPost() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -374,7 +398,7 @@ class DriverViewModelTest {
             api.status = "EXPIRED"; m.confirm(); runCurrent()
             assertEquals(0, api.calls.count { it.method == "POST" }); assertNull(m.state.value.accepted)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun staleSuspendedReadCannotRepopulateAfterPauseAndLogout() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -384,7 +408,7 @@ class DriverViewModelTest {
             m.foreground(true, false, false); runCurrent(); entered.await()
             m.foreground(false, false, false); repo.auth.logout(); release.complete(Unit); runCurrent()
             assertNull(m.state.value.profile); assertFalse(m.state.value.fresh); assertFalse(m.location.state.value.consent)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun notificationSelectionCannotBypassPendingAcceptDeclineOrComplete() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -402,7 +426,7 @@ class DriverViewModelTest {
                 assertFalse(api.calls.any { it.path.endsWith("/offers/$unrelatedOffer") })
                 assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
             }
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun cancelBothDecisionsAndFirstReadFailureNeverMutate() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -419,7 +443,7 @@ class DriverViewModelTest {
             assertFalse(m.state.value.fresh); assertNull(m.state.value.detail); assertNull(m.state.value.decision)
             m.confirm(); runCurrent(); assertEquals(0, api.calls.count { it.method == "POST" })
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun doubleDeclineAndOppositeClickProduceOneConfirmedReceipt() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -434,7 +458,7 @@ class DriverViewModelTest {
             release.complete(Unit); runCurrent()
             assertEquals(OfferStatus.DECLINED, m.state.value.declined!!.status)
             assertNull(m.state.value.accepted); m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun notificationIdSelectionReadsExactDetailAndDoesNotAuthorizeAccept() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -446,6 +470,6 @@ class DriverViewModelTest {
             assertTrue(api.calls.any { it.method == "GET" && it.path.endsWith("/offers/${f.offer}") })
             assertNull(m.state.value.decision); m.confirm(); runCurrent()
             assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 }

@@ -52,7 +52,9 @@ object DriverFixtures {
         var status = "OFFERED"
         var offerResponse: String? = null
         var hasActive = false
-        var activeBody = active
+        var readinessVehicle: String = car
+        var readinessProfileFailure: Failure? = null
+        var activeBody = RideFixtures.ride()
         var contactBody: String? = null
         var lifecycleBody = "{}"
         var failure: Failure? = null
@@ -80,6 +82,10 @@ object DriverFixtures {
             }
             return when {
                 path.endsWith("/presence") || path.endsWith("/me") -> profile
+                path.endsWith("/readiness") -> {
+                    readinessProfileFailure?.let { throw AuthException(it) }
+                    """{"profile":$profile,"activeVehicle":$readinessVehicle,"activeBooking":${if (hasActive) activeBody else "null"}}"""
+                }
                 path.endsWith("/vehicles") -> assignments
                 path.endsWith("/active-vehicle") -> car
                 path.endsWith("/active-booking") -> if (hasActive) activeBody else throw AuthException(Failure.NOT_FOUND)

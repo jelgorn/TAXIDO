@@ -1,5 +1,6 @@
 package eu.taxido.mobile
 
+import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.*
@@ -11,10 +12,11 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DriverShellOwnerTest {
+    private val models = mutableListOf<DriverViewModel>()
     private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) =
         DriverViewModel(repo, DriverCommands(store, Dispatchers.Main), object : ForegroundLocationSource {
             override fun events() = emptyFlow<LocationEvent>()
-        }, DriverLocationTest.Clock())
+        }, DriverLocationTest.Clock()).also(models::add)
     @Test fun repeatedPresenceInputProducesOneMutationAndKeepsConfirmedValueWhileWaiting() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -29,7 +31,7 @@ class DriverShellOwnerTest {
             release.complete(Unit); runCurrent()
             assertFalse(m.state.value.profile!!.online)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun destinationChangesAndBackNeverSubmitBusinessCommandsOrStartGps() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -43,14 +45,14 @@ class DriverShellOwnerTest {
             assertTrue(api.calls.all { it.method == "GET" })
             assertFalse(m.location.state.value.consent)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun onlineWithoutAssignedVehicleNeverSendsPresenceMutation() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val (repo, api) = DriverFixtures.repository()
             api.profile = api.profile.replace("\"online\":true", "\"online\":false")
-            api.onRequest = { if (it.path.endsWith("/active-vehicle")) throw eu.taxido.mobile.core.network.AuthException(eu.taxido.mobile.core.network.Failure.NOT_FOUND) }
+            api.readinessVehicle = "null"
             val m = model(repo)
             m.foreground(true, false, false); runCurrent()
             assertTrue(m.state.value.fresh)
@@ -58,7 +60,7 @@ class DriverShellOwnerTest {
             m.presence(true); runCurrent()
             assertTrue(api.calls.none { it.method == "PATCH" })
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun unresolvedPresenceBlocksNewInputAfterRecoveryAndNewEpochCannotUseOldOwner() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -73,6 +75,6 @@ class DriverShellOwnerTest {
             m.refresh(); runCurrent()
             assertEquals(count, api.calls.size)
             m.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 }

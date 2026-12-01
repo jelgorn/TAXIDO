@@ -1,5 +1,6 @@
 package eu.taxido.mobile
 
+import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.navigation.*
 import eu.taxido.mobile.core.network.Failure
@@ -14,6 +15,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NavigationViewModelTest {
+    private val models = mutableListOf<DriverViewModel>()
     @Test fun explicitNavigationRevalidatesThenRefreshDeduplicatesAndServerPhaseOrFailureStops() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -23,12 +25,12 @@ class NavigationViewModelTest {
             val navigation = DriverNavigationOwner(fake, backgroundScope,
                 { it.epoch == repo.epoch && it.accountId == repo.identity.accountId }, { testScheduler.currentTime })
             val model = DriverViewModel(repo, DriverCommands(DriverFixtures.Store(), Dispatchers.Main),
-                object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock(), navigation = navigation)
+                object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock(), navigation = navigation).also(models::add)
             model.foreground(true, true, false); model.section(DriverSection.ACTIVE); runCurrent()
             assertEquals(0, fake.requests)
-            val reads = api.calls.count { it.path.endsWith("/active-booking") }
+            val reads = api.calls.count { it.path.endsWith("/readiness") }
             model.navigate(); runCurrent()
-            assertTrue(api.calls.count { it.path.endsWith("/active-booking") } > reads)
+            assertTrue(api.calls.count { it.path.endsWith("/readiness") } > reads)
             assertEquals(1, fake.requests)
             model.refresh(); runCurrent(); model.navigate(); runCurrent(); assertEquals(1, fake.requests)
             fake.arrival!!(0); assertFalse(api.calls.any { it.method != "GET" })
@@ -39,7 +41,7 @@ class NavigationViewModelTest {
             api.failure = Failure.NETWORK; model.refresh(); runCurrent(); assertNull(navigation.state.value.plan)
             assertFalse(api.calls.any { it.method != "GET" })
             model.foreground(false, false, false)
-        } finally { Dispatchers.resetMain() }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun wrongAccountAndEpochNeverInitializeEvenAfterProcessDeath() = runTest {
         val fake = FakeDriverNavigationEngine()

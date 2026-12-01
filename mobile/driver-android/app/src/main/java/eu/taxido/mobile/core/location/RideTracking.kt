@@ -83,31 +83,32 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
     private var booking: UUID? = null
     private var revision = 0L
     private var generation = 0L
-    private var verifiedUntil = 0L
     private var receiptUntil = 0L
     private var freshAfter = 0L
+    private var policy = RideUploadPolicy()
+    private var retryAfter = 0L
+    private var failures = 0
 
     fun prepare(driverId: UUID, bookingId: UUID) {
         generation++; receiptUntil = 0
+        if (driver != driverId || booking != bookingId) {
+            policy = RideUploadPolicy()
+            retryAfter = 0L
+            failures = 0
+        }
         driver = driverId; booking = bookingId; revision = repository.auth.state.value.revision
         counters.beginHttp { repository.auth.httpRequests }
-        verifiedUntil = clock.elapsedNanos() + 45_000_000_000L
         freshAfter = clock.elapsedNanos() + 1
         mutable.value = RideTrackingState(true, LocationStatus.SEARCHING)
     }
-    fun reconcile(driverId: UUID?, bookingId: UUID?, approved: Boolean) {
-        if (!state.value.active) return
-        if (!approved || driverId != driver || bookingId != booking) stop()
-        else verifiedUntil = clock.elapsedNanos() + 45_000_000_000L
-    }
     fun clear() {
-        generation++; driver = null; booking = null; verifiedUntil = 0; receiptUntil = 0
+        generation++; driver = null; booking = null; receiptUntil = 0
         counters.endHttp()
         mutable.value = RideTrackingState()
     }
     fun pause() {
         if (!state.value.active) return
-        generation++; verifiedUntil = 0; receiptUntil = 0
+        generation++; receiptUntil = 0
         mutable.value = RideTrackingState(true, LocationStatus.NOT_READY)
     }
     private fun current(expected: Long) {
@@ -120,13 +121,11 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
         try { repository.checkSession() } catch (_: AuthException) { stop(); throw CancellationException() }
         if (repository.auth.state.value.revision != revision) { stop(); throw CancellationException() }
     }
-    suspend fun run(source: ForegroundLocationSource, allowed: () -> Boolean) = coroutineScope {
+    suspend fun run(source: ForegroundLocationSource, allowed: () -> Boolean,
+        canUpload: () -> Boolean, invalidateReadiness: () -> Unit) = coroutineScope {
         val expected = generation
-        val driverId = requireNotNull(driver); val bookingId = requireNotNull(booking)
-        val policy = RideUploadPolicy()
+        val bookingId = requireNotNull(booking)
         var upload: Job? = null
-        var retryAfter = 0L
-        var failures = 0
         val started = clock.elapsedNanos()
         launch {
             while (isActive) {
@@ -149,6 +148,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                         if (event.value in setOf(LocationStatus.DENIED, LocationStatus.DISABLED, LocationStatus.UNAVAILABLE)) stop()
                     }
                     is LocationEvent.Sample -> {
+                        if (!canUpload()) { mapFix(null); return@collect }
                         val sample = event.value
                         if (sample.elapsedRealtimeNanos < freshAfter) { counters.invalid++; return@collect }
                         mapFix(sample)
@@ -166,26 +166,21 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                             var writing = false
                             try {
                                 current(expected)
-                                if (clock.elapsedNanos() >= verifiedUntil) {
-                                    val active = repository.trackingActive(driverId)
-                                    ensureActive(); current(expected)
-                                    if (active?.bookingId != bookingId) { stop(); return@launch }
-                                    verifiedUntil = clock.elapsedNanos() + 45_000_000_000L
-                                    freshAfter = clock.elapsedNanos() + 1 // A new measurement after recovery, never replay this sample.
-                                    return@launch
-                                }
+                                if (!canUpload()) return@launch
                                 val attempt = clock.elapsedNanos()
                                 policy.attempted(attempt)
                                 mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
                                 writing = true
-                                val receipt = repository.rideLocation(bookingId, sample)
+                                val receipt = repository.rideLocation(bookingId, sample) {
+                                    if (!allowed() || !canUpload()) throw CancellationException("Readiness lease unavailable")
+                                }
                                 ensureActive(); current(expected)
                                 if (!allowed()) { stop(); return@launch }
                                 counters.acceptedUploads++; failures = 0
                                 // receivedAt is server-side: reserve the minimum interval after response too.
                                 retryAfter = clock.elapsedNanos() + 10_000_000_000L
                                 policy.accepted(sample)
-                                verifiedUntil = attempt + 45_000_000_000L // Authorized PUT is itself a live server check.
+                                if (!canUpload()) return@launch
                                 receiptUntil = attempt + minOf(45_000_000_000L, Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos())
                                 mutable.value = RideTrackingState(true, if (clock.elapsedNanos() < receiptUntil) LocationStatus.CONFIRMED else LocationStatus.STALE,
                                     receipt.takeIf { clock.elapsedNanos() < receiptUntil })
@@ -202,13 +197,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                                 }
                                 retryAfter = clock.elapsedNanos() + minOf(60L, 5L * (1L shl failures.coerceAtMost(4))) * 1_000_000_000L
                                 counters.backoffs++
-                                if (error.failure != Failure.RATE_LIMITED) verifiedUntil = 0
-                                if (error.failure in setOf(Failure.CONFLICT, Failure.NOT_FOUND)) {
-                                    val active = try { repository.trackingActive(driverId) } catch (_: AuthException) { stop(); return@launch }
-                                    ensureActive(); current(expected)
-                                    if (active?.bookingId != bookingId) stop()
-                                    else verifiedUntil = clock.elapsedNanos() + 45_000_000_000L
-                                }
+                                if (error.failure != Failure.RATE_LIMITED) invalidateReadiness()
                             }
                         }
                     }

@@ -2,6 +2,7 @@ package eu.taxido.backend.drivers.application;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.drivers.domain.Driver;
 import eu.taxido.backend.drivers.domain.DriverVehicleAssignment;
@@ -165,10 +166,13 @@ public class DriverService {
                 .map(a -> assignmentView(a, vehicles.get(a.vehicleId()))).toList();
     }
     public VehicleView ownActiveVehicle(UUID accountId) {
-        var driver=own(accountId);
-        var assignment=assignments.findByDriverIdAndEndedAtIsNull(driver.id())
+        return ownActiveVehicleIfAssigned(accountId)
                 .orElseThrow(() -> missing("ACTIVE_VEHICLE_NOT_FOUND", "No active vehicle assignment exists."));
-        return vehicles.get(assignment.vehicleId());
+    }
+
+    public Optional<VehicleView> ownActiveVehicleIfAssigned(UUID accountId) {
+        var driver=own(accountId);
+        return assignments.findByDriverIdAndEndedAtIsNull(driver.id()).map(assignment -> vehicles.get(assignment.vehicleId()));
     }
     /** Basic readiness read only. Dispatch must later recheck and reserve occupancy separately. */
     public DriverEligibility eligibility(UUID driverId) {

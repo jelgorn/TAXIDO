@@ -21,6 +21,23 @@ class MobileHttpApiTest {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(reason, error.failure) }
     }
 
+    @Test fun staleEpochAndExpiredAdmissionCannotEnqueueWrites() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val path = "/api/v1/drivers/me/location"
+            api.cancelBefore(5)
+            expect(Failure.STALE) { api.request("PUT", path, "{}", access, 4) }
+            expect(Failure.STALE) {
+                api.requestChecked("PUT", path, "{}", access, 5, null) { throw AuthException(Failure.STALE) }
+            }
+            assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
+            server.enqueue(MockResponse(code = 204))
+            api.logout(refresh, 5)
+            assertEquals("/api/v1/auth/logout", server.takeRequest().url.encodedPath)
+        }
+    }
+
     @Test fun exactMobileTransportNeverMixesCredentialsCookiesOrCsrf() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)

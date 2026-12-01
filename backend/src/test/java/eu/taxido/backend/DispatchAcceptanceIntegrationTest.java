@@ -139,6 +139,58 @@ class DispatchAcceptanceIntegrationTest {
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
 
+    @Test void readinessUsesOneSnapshotAcrossConcurrentAcceptanceAndOfflineTransition() throws Exception {
+        String path="/api/v1/drivers/me/readiness";
+        assertThat(getPath(path,null).statusCode()).isEqualTo(401);
+        assertThat(getPath(path,customer).statusCode()).isEqualTo(403);
+        assertThat(getPath(path,admin).statusCode()).isEqualTo(403);
+        var second=seed("second-driver@example.test","DRIVER",passwords.encode(PASSWORD));
+        assertThat(getPath(path,second).statusCode()).isEqualTo(404);
+        assertThat(post("/api/v1/admin/drivers",Map.of("accountId",second.id()),admin,null).statusCode()).isEqualTo(201);
+        var offer=offer();
+        var entered=new CountDownLatch(1);
+        var committed=new CountDownLatch(1);
+        var pauseOnce=new AtomicBoolean(true);
+        doAnswer(invocation->{
+            if(pauseOnce.compareAndSet(true,false)) {
+                assertThat(runtime.queryForObject("show transaction_isolation",String.class)).isEqualTo("repeatable read");
+                entered.countDown();
+                assertThat(committed.await(10,TimeUnit.SECONDS)).isTrue();
+            }
+            return invocation.callRealMethod();
+        }).when(offers).activeReservation(null,driverId);
+
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending=pool.submit(()->getPath(path,driver));
+            try {
+                assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+                assertThat(accept(offer.offerId(),driver).statusCode()).isEqualTo(200);
+                assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),driver.token(),null,null,
+                        new LinkedHashMap<>()).statusCode()).isEqualTo(200);
+            } finally {committed.countDown();}
+            var response=pending.get(10,TimeUnit.SECONDS);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+            var earlier=tree(response);
+            assertThat(earlier.get("profile").get("online").asBoolean()).isTrue();
+            assertThat(earlier.get("activeVehicle").get("vehicleId").asString()).isEqualTo(vehicleId.toString());
+            assertThat(earlier.get("activeBooking").isNull()).isTrue();
+        }
+
+        var after=tree(getPath(path,driver));
+        assertThat(after.get("profile").get("online").asBoolean()).isFalse();
+        assertThat(after.get("activeBooking").get("bookingId").asString()).isEqualTo(bookingId);
+        assertThat(after.get("activeBooking").get("driverId").asString()).isEqualTo(driverId.toString());
+        assertThat(after.get("activeBooking").get("vehicleId").asString()).isEqualTo(vehicleId.toString());
+        var own=tree(getPath(path,second));
+        assertThat(own.get("profile").get("accountId").asString()).isEqualTo(second.id().toString());
+        assertThat(own.get("activeVehicle").isNull()).isTrue();
+        assertThat(own.get("activeBooking").isNull()).isTrue();
+
+        migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=? AND role='DRIVER'",driver.id());
+        assertThat(getPath(path,driver).statusCode()).isEqualTo(403);
+    }
+
     @ParameterizedTest @ValueSource(longs={-1,0,1})
     void gpsFreshnessIsRevalidatedAfterRealOfferLockWait(long millisFromGpsDeadline) throws Exception {
         org.mockito.Mockito.doCallRealMethod().when(offerClock).now();

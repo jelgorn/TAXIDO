@@ -30,6 +30,16 @@ object DriverJson {
     private inline fun <T> parse(body: String, block: (JsonElement) -> T): T = try { block(Json.parseToJsonElement(body)) }
         catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
+    fun readiness(body: String, accountId: UUID) = parse(body) { value ->
+        val snapshot = value.jsonObject
+        val profile = driver(snapshot.getValue("profile").toString(), accountId)
+        DriverReadiness(profile,
+            snapshot.getValue("activeVehicle").takeUnless { it == JsonNull }?.let { vehicle(it.jsonObject) },
+            snapshot.getValue("activeBooking").takeUnless { it == JsonNull }?.let {
+                eu.taxido.mobile.feature.ride.ActiveRideJson.ride(it.toString(), profile.driverId)
+            })
+    }
+
     fun driver(body: String, accountId: UUID): DriverView = parse(body) { value -> value.jsonObject.let { v ->
         val count = v["ratingCount"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let { require(!it.isString); it.long }
         val average = v["ratingAverage"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let {

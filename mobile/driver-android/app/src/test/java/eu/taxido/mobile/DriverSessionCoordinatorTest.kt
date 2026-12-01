@@ -1,0 +1,178 @@
+package eu.taxido.mobile
+
+import eu.taxido.mobile.core.auth.AuthRepository
+import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.location.LocationClock
+import eu.taxido.mobile.core.network.AuthException
+import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.feature.driver.DriverRepository
+import eu.taxido.mobile.feature.driver.DriverSessionCoordinator
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DriverSessionCoordinatorTest {
+    private val fixture = DriverFixtures
+    private val readinessPath = "/api/v1/drivers/me/readiness"
+    private val offersPath = "/api/v1/drivers/me/offers"
+
+    private class Clock(private val scheduler: TestCoroutineScheduler) : LocationClock {
+        var offsetMillis = 0L
+        override fun now() = DriverFixtures.time.plusMillis(scheduler.currentTime + offsetMillis)
+        override fun elapsedNanos() = (scheduler.currentTime + offsetMillis) * 1_000_000L
+    }
+
+    @Test fun cancellingOneWaiterDoesNotCancelSharedUiAndServiceRead() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        val ui = Any()
+        val release = CompletableDeferred<Unit>()
+        api.onRequest = { if (it.path == readinessPath) release.await() }
+        coordinator.foreground(ui, true, 0)
+        val cancelled = async { coordinator.refresh() }
+        val remaining = async { coordinator.refresh() }
+        runCurrent()
+        coordinator.service(true)
+        coordinator.foreground(ui, false, null)
+        cancelled.cancel()
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(cancelled.isCancelled)
+        assertSame(remaining.await(), coordinator.authority())
+        assertEquals(1, api.calls.count { it.path == readinessPath })
+        assertEquals(0, api.calls.count { it.path == offersPath })
+    }
+
+    @Test fun forcedReadStartsAfterAnOlderInFlightRead() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        val release = CompletableDeferred<Unit>()
+        var attempts = 0
+        api.onRequest = {
+            if (it.path == readinessPath && ++attempts == 1) release.await()
+            else api.profile = api.profile.replace("\"online\":true", "\"online\":false")
+        }
+        val first = async { coordinator.refresh() }
+        runCurrent()
+        val forced = async { coordinator.revalidate() }
+        runCurrent()
+        assertEquals(1, attempts)
+        assertFalse(forced.isCompleted)
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(first.await().snapshot.profile.online)
+        assertFalse(forced.await().snapshot.profile.online)
+        assertEquals(2, attempts)
+    }
+
+    @Test fun equivalentNewerReadKeepsAnUnexpiredCommandProofButInvalidationRevokesIt() = runTest {
+        val (repo, _) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        val forced = coordinator.revalidate()
+        advanceTimeBy(5_000)
+        assertNotSame(forced, coordinator.refresh())
+        coordinator.requireAuthority(forced)
+        coordinator.invalidate()
+        assertEquals(Failure.STALE, (runCatching { coordinator.requireAuthority(forced) }.exceptionOrNull() as AuthException).failure)
+    }
+
+    @Test fun slowResponseUsesReadStartAndInvalidationCannotExtendLease() = runTest {
+        val (repo, api) = fixture.repository()
+        val clock = Clock(testScheduler)
+        val coordinator = DriverSessionCoordinator(repo, clock, backgroundScope)
+        api.onRequest = { if (it.path == readinessPath) delay(7_500) }
+        val manual = async { coordinator.refresh() }
+        advanceTimeBy(7_500)
+        runCurrent()
+        assertSame(manual.await(), coordinator.authority())
+        advanceTimeBy(7_499)
+        assertNotNull(coordinator.authority())
+        advanceTimeBy(1)
+        assertNull(coordinator.authority())
+        assertNotNull(coordinator.state.value.display)
+        coordinator.invalidate()
+        assertNull(coordinator.authority())
+        assertEquals(1, api.calls.count { it.path == readinessPath })
+        api.onRequest = { clock.offsetMillis += 15_000 }
+        val late = async { runCatching { coordinator.refresh() } }
+        runCurrent()
+        assertEquals(Failure.STALE, (late.await().exceptionOrNull() as AuthException).failure)
+        assertNull(coordinator.authority())
+    }
+
+    @Test fun logoutAndAccountSwitchFenceNonCooperativeResponse() = runTest {
+        val (repo, api) = fixture.repository()
+        val clock = Clock(testScheduler)
+        val coordinator = DriverSessionCoordinator(repo, clock, backgroundScope)
+        val release = CompletableDeferred<Unit>()
+        api.onRequest = { if (it.path == readinessPath) withContext(NonCancellable) { release.await() } }
+        val old = async { coordinator.refresh() }
+        runCurrent()
+        repo.auth.logout()
+        val account = UUID.randomUUID()
+        api.identity = api.identity.copy(accountId = account)
+        api.profile = api.profile.replace(fixture.account.toString(), account.toString())
+        repo.auth.login("next@example.test", "synthetic")
+        val nextRepository = DriverRepository(repo.auth, api.identity, repo.auth.state.value.epoch)
+        val next = DriverSessionCoordinator(nextRepository, clock, backgroundScope)
+        api.onRequest = null
+        assertEquals(account, next.refresh().snapshot.profile.accountId)
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(old.isCancelled)
+        assertNull(coordinator.state.value.display)
+        assertNull(coordinator.authority())
+        assertEquals(account, next.authority()?.snapshot?.profile?.accountId)
+    }
+
+    @Test fun absenceTransportDeniedAndRevokedSessionAreDistinct() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        api.readinessVehicle = "null"
+        val first = coordinator.refresh()
+        assertNull(first.snapshot.vehicle)
+        assertNull(first.snapshot.ride)
+        api.readinessProfileFailure = Failure.NETWORK
+        assertEquals(Failure.NETWORK, failRead(coordinator))
+        assertEquals(first.snapshot, coordinator.state.value.display)
+        assertNull(coordinator.authority())
+        api.readinessProfileFailure = Failure.NOT_FOUND
+        assertEquals(Failure.NOT_FOUND, failRead(coordinator))
+        assertNull(coordinator.state.value.display)
+        api.readinessProfileFailure = Failure.FORBIDDEN
+        assertEquals(Failure.FORBIDDEN, failRead(coordinator))
+        assertNull(coordinator.authority())
+        api.readinessProfileFailure = Failure.UNAUTHORIZED
+        assertEquals(Failure.UNAUTHORIZED, failRead(coordinator))
+        runCurrent()
+        assertEquals(SessionStatus.SESSION_EXPIRED, repo.auth.state.value.status)
+        assertNull(coordinator.state.value.display)
+        assertNull(coordinator.authority())
+    }
+
+    @Test fun restoredProcessStartsWithoutAuthorityAndCanRecoverOfflineRide() = runTest {
+        val api = DriverFixtures.Api()
+        val disk = DriverFixtures.RefreshStore()
+        AuthRepository(api, disk).login("synthetic@example.test", "synthetic")
+        val restored = AuthRepository(api, disk)
+        restored.bootstrap()
+        api.profile = api.profile.replace("\"online\":true", "\"online\":false")
+        api.hasActive = true
+        val coordinator = DriverSessionCoordinator(DriverRepository(restored, api.identity, restored.state.value.epoch),
+            Clock(testScheduler), backgroundScope)
+        assertNull(coordinator.authority())
+        coordinator.foreground(Any(), true, 0)
+        runCurrent()
+        assertEquals(fixture.booking, coordinator.authority()?.snapshot?.ride?.bookingId)
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(4, api.calls.count { it.path == readinessPath })
+        assertEquals(0, api.calls.count { it.path == offersPath })
+    }
+
+    private suspend fun failRead(coordinator: DriverSessionCoordinator): Failure =
+        (runCatching { coordinator.refresh() }.exceptionOrNull() as AuthException).failure
+}

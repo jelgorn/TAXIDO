@@ -26,8 +26,7 @@ enum class DriverDestination(val title: String, val section: DriverSection) {
 fun DriverState.canChangePresence(): Boolean = fresh && !busy && pending == null && profile != null &&
     (profile.online || profile.approvalStatus == Approval.APPROVED && vehicleReady())
 
-fun DriverState.vehicleReady(): Boolean = vehicle?.let { v -> v.active && v.approvalStatus == Approval.APPROVED &&
-    assignments.any { it.endedAt == null && it.vehicle.vehicleId == v.vehicleId } } == true
+fun DriverState.vehicleReady(): Boolean = vehicle?.let { it.active && it.approvalStatus == Approval.APPROVED } == true
 
 fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null &&
     profile?.online == true && profile.approvalStatus == Approval.APPROVED && vehicleReady()

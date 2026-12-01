@@ -23,9 +23,11 @@ data class CommandResult(val pending: PendingCommand? = null, val profile: Drive
 class DriverCommands(private val store: PendingCommandStore,
     private val storageContext: CoroutineContext = Dispatchers.IO) {
     private val lock = Mutex()
-    suspend fun hasPending(repository: DriverRepository): Boolean = withContext(storageContext) {
+    suspend fun hasPending(repository: DriverRepository): Boolean = pendingIfIdle(repository) != false
+
+    suspend fun pendingIfIdle(repository: DriverRepository): Boolean? = withContext(storageContext) {
         repository.checkSession()
-        if (!lock.tryLock()) return@withContext true
+        if (!lock.tryLock()) return@withContext null
         try { (store.load() != null).also { repository.checkSession() } } finally { lock.unlock() }
     }
     private suspend fun locked(block: suspend () -> CommandResult): CommandResult = withContext(storageContext) {
@@ -42,7 +44,8 @@ class DriverCommands(private val store: PendingCommandStore,
             reconcile(repository, pending)
         }
     }
-    suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false): CommandResult = locked {
+    suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false,
+        checkAuthority: (() -> Unit)? = null): CommandResult = locked {
         repository.checkSession()
         require(intent.accountId == repository.identity.accountId)
         if (store.load()?.let { it.accountId != intent.accountId } == true) throw AuthException(Failure.STORAGE)
@@ -55,18 +58,27 @@ class DriverCommands(private val store: PendingCommandStore,
         store.save(intent)
         currentCoroutineContext().ensureActive()
         repository.checkSession()
+        try {
+            checkAuthority?.invoke()
+        } catch (error: AuthException) {
+            if (!retryOriginal) store.clear()
+            throw error
+        }
         val result = try {
             when (intent.operation) {
-                DriverOperation.PRESENCE -> CommandResult(profile = repository.presence(intent))
-                DriverOperation.ACCEPT -> CommandResult(accepted = repository.accept(intent), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
-                DriverOperation.DECLINE -> CommandResult(declined = repository.decline(intent), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
+                DriverOperation.PRESENCE -> CommandResult(profile = repository.presence(intent, checkAuthority))
+                DriverOperation.ACCEPT -> CommandResult(accepted = repository.accept(intent, checkAuthority), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
+                DriverOperation.DECLINE -> CommandResult(declined = repository.decline(intent, checkAuthority), decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED)
                 DriverOperation.ARRIVE, DriverOperation.START -> {
-                    val snapshot = repository.ride(intent.driverId)
-                    if (!retryable(intent, snapshot)) throw AuthException(Failure.CONFLICT)
-                    CommandResult(ride = repository.rideCommand(intent))
+                    if (retryOriginal || checkAuthority == null) {
+                        val snapshot = repository.ride(intent.driverId)
+                        if (!retryable(intent, snapshot)) throw AuthException(Failure.CONFLICT)
+                    }
+                    checkAuthority?.invoke()
+                    CommandResult(ride = repository.rideCommand(intent, checkAuthority))
                 }
-                DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent))
-                DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent))
+                DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent, checkAuthority))
+                DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent, checkAuthority))
             }
         } catch (error: AuthException) {
             repository.checkSession()

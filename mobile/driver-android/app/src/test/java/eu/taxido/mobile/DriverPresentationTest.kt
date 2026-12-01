@@ -70,7 +70,7 @@ class DriverPresentationTest {
     @Test fun onlineRequiresEligibleVehicleButOfflineRemainsAvailable() {
         val offline = ready().copy(profile = profile.copy(online = false))
         assertTrue(offline.canChangePresence())
-        for (state in listOf(offline.copy(vehicle = null), offline.copy(assignments = emptyList()),
+        for (state in listOf(offline.copy(vehicle = null),
             offline.copy(vehicle = vehicle.copy(active = false)),
             offline.copy(vehicle = vehicle.copy(approvalStatus = Approval.PENDING)))) {
             assertFalse(state.canChangePresence())
@@ -83,7 +83,7 @@ class DriverPresentationTest {
         for (s in listOf(ready().copy(pending = f.intent()),
             ready().copy(fresh = false), ready().copy(busy = true), ready().copy(vehicle = null),
             ready().copy(vehicle = vehicle.copy(active = false)), ready().copy(vehicle = vehicle.copy(approvalStatus = Approval.PENDING)),
-            ready().copy(assignments = emptyList()), ready().copy(profile = profile.copy(online = false))))
+            ready().copy(profile = profile.copy(online = false))))
             assertFalse(s.canStartShift())
     }
     @Test fun destinationsUseOnlyTheExistingFeatureSections() {

@@ -184,6 +184,18 @@ mapuje doménové a validačné chyby, integrity konflikt na 409 a DB nedostupno
 Ostatné moduly majú vlastné handlers/error DTO; nepredpokladať jeden univerzálny error mapper.
 OpenAPI producent sa týmto dokumentom nezavádza.
 
+<a id="driver-readiness-rt-00"></a>
+### Driver readiness RT-00
+
+`DispatchService.readiness` otvára read-only transakciu PostgreSQL `REPEATABLE READ` pred
+overením aktívnej identity a načítaním Driver profilu, aktuálneho priradenia a vlastnej rezervácie
+s booking detailom. JDBC aj JPA čítania sa pripájajú k rovnakej transakcii. Zmeny prítomnosti,
+priradenia alebo rezervácie commitnuté počas čítania sú viditeľné až v neskoršom snapshote.
+Profil a aktuálne priradenie číta Driver application rozhranie. Dispatch a Booking overujú a
+projektujú vlastnú rezerváciu v existujúcich hraniciach. Čítanie neberie writer lock.
+Autorita príkazov a GPS zápisov zostáva na ich pôvodných endpointoch.
+[HTTP a Android kontrakt](../product/android-driver-operations.md#driver-readiness-rt-00).
+
 ## 7. Security architektúra
 
 [SecurityConfiguration](../../backend/src/main/java/eu/taxido/backend/configuration/SecurityConfiguration.java) má tri ordered chains:
