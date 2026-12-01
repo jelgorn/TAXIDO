@@ -94,7 +94,7 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(42);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(43);
         // Fixture setup runs on the test thread. Reuse its connection across JDBC statements.
         migrationSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
@@ -430,7 +430,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("51");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("52");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }
@@ -565,20 +565,20 @@ class BookingCreationIntegrationTest {
         assertThat(runtime.queryForObject("SELECT enabled FROM taxido.payment_intent_retention_policy WHERE id=1",Boolean.class)).isFalse();
         assertThatThrownBy(()->runtime.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=true,approval_reference='UNAPPROVED'")).isInstanceOf(DataAccessException.class);
         migration.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=true,approval_reference='ISOLATED_TEST_ONLY',batch_size=2");
-        assertThat(post("/api/v1/admin/demo-payment-intents/cleanup",Map.of(),admin,key()).statusCode()).isEqualTo(404);assertThat(count("payment_intent")).isEqualTo(1);
+        assertNoCleanupCandidates();assertThat(count("payment_intent")).isEqualTo(1);
         assertThatThrownBy(()->runtime.execute("DELETE FROM taxido.payment_intent")).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->migration.execute("DELETE FROM taxido.gopay_audit")).isInstanceOf(DataAccessException.class);
     }
     @Test void retentionPreservesExpiredAuthorizedAttempts() throws Exception {
         Instant expiry=Instant.parse(tree(getPath("/api/v1/quotes/"+quote,customer)).get("expiresAt").asString());beforeStatus=()->clock.now=expiry;
         String id=key();processedIntent(id,key(),customer);migration.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=true,approval_reference='ISOLATED_TEST_ONLY'");
-        assertThat(post("/api/v1/admin/demo-payment-intents/cleanup",Map.of(),admin,key()).statusCode()).isEqualTo(404);
+        assertNoCleanupCandidates();
         assertThat(runtime.queryForObject("SELECT status FROM taxido.payment_intent",String.class)).isEqualTo("EXPIRED");assertThat(count("gopay_observation")).isEqualTo(2);
     }
     @Test void recentRejectedIntentKeepsRetryIdentityInsideMinimumRetentionWindow() throws Exception {
         providerState=eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State.CANCELED;String id=key(),key=key();var first=processedIntent(id,key,customer);
         migration.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=true,approval_reference='ISOLATED_TEST_ONLY'");
-        assertThat(post("/api/v1/admin/demo-payment-intents/cleanup",Map.of(),admin,key()).statusCode()).isEqualTo(404);assertThat(intent(id,key,customer).body()).isEqualTo(first.body());
+        assertNoCleanupCandidates();assertThat(intent(id,key,customer).body()).isEqualTo(first.body());
         org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).create(any(),org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.anyString());
     }
     @Test void pendingIntentExpiresBeforeWorkerWithoutCallingProvider() throws Exception {
@@ -602,6 +602,11 @@ class BookingCreationIntegrationTest {
         csrf();assertThat(request("POST","/api/v1/web/auth/login",Map.of("email",customer.email(),"password",PASSWORD),null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(204);
         assertThat(request("POST","/api/v1/payment-intents",Map.of("intentId",id,"quoteId",quote),null,key(),null,jar).statusCode()).isEqualTo(403);
         doReturn(30).when(intents).recent(any(),any());assertThat(processedIntent(id,key(),customer).statusCode()).isEqualTo(429);assertThat(count("payment_intent")).isZero();assertCounts(0,0,0,0);
+    }
+    private void assertNoCleanupCandidates() throws Exception {
+        var response=post("/api/v1/admin/payment-intents/cleanup",Map.of(),admin,key());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(tree(response).get("removed").asInt()).isZero();
     }
     private HttpResponse<String> processedIntent(String id,String key,Actor actor) throws Exception {
         var response=intent(id,key,actor);if(response.statusCode()!=200)return response;

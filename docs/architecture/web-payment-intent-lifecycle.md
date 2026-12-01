@@ -290,6 +290,21 @@ Configuration, real Sandbox execution, operational reconciliation and rollback a
 [Sandbox runbook](../operations/gopay-sandbox.md). Gate results/source identity belong to
 [STATUS](../STATUS.md#gopay03), implementation/activation to [FEATURE_MATRIX](../FEATURE_MATRIX.md#t5).
 
+<a id="legacy-intent-retention-v52"></a>
+## Legacy DEMO intent retention (DATA-FIX-03A)
+
+[V52](../../backend/src/main/resources/db/migration/V52__restrict_legacy_payment_intent_cleanup.sql) narrows the existing database cleanup function. The ADMIN routes are `GET /api/v1/admin/payment-intents/backlog` and `POST /api/v1/admin/payment-intents/cleanup`. The POST accepts `{}` and one Idempotency-Key. It requires an active ADMIN and a current session. The database policy stays **OFF** by default. The owner approved a seven-day minimum after expiry for this legacy scope. The existing policy still requires a separate approval reference to enable execution and defaults to 50 rows per batch with a maximum of 100.
+
+V52 filters for `mode='DEMO'`, no authorization or claim, and an expiry strictly before the policy cutoff. It requires a contiguous receipt sequence from `CREATE`, the intent's owner and adapter reference on every event, and nondecreasing event times. An unauthorised expiry requires `EXPIRE` in revision 1 at or after the quote expiry. A rejection must end in a matching authorization or reconcile result with outcome `REJECTED`. Results match the immediately preceding attempt by operation and key. Legacy reconciliation can follow a recorded `UNKNOWN` outcome or take over an outstanding attempt after its 30-second claim expires. A final rejection closes recovery for the same adapter reference. Ambiguous or damaged histories stay intact.
+
+Any booking for the intent or its quote, bound payment record, GoPay payment, reconciliation request, or sandbox approval for the intent or its quote excludes it. The GoPay payment parent covers operation, observation, audit and financial reservation dependencies. The quote remains available as a separate pricing record.
+
+The SQL entry point requires `READ COMMITTED` and rejects other isolation levels before any write. The policy row serializes batches. The nonwaiting share lock excludes concurrent sandbox approval writes before candidate selection takes its snapshot. A writer that holds the conflicting lock first causes a sanitized `503` and the operator can retry with the same key. Candidates are ordered by expiry and ID and locked with `FOR UPDATE SKIP LOCKED`. Foreign keys remain the final guard for physical references. Deletion of the selected intent events and intents and insertion of the immutable batch receipt commit together. The same actor and key return the original batch ID and count while the policy is enabled. [Final verification](../STATUS.md#data-fix-03a-final).
+
+Sandbox admission takes the approval table write lock before locking the approval row and reserving the V46 budget. After consuming approval, it checks the actual database time against the quote deadline, approval deadline and end of the budget window. Expiry rolls back consumption and reservation and causes the enclosing checkout transaction to roll back its `CREATE`. The worker still checks expiry before provider work. [Sandbox admission runbook](../operations/gopay-sandbox.md).
+
+The function signature, runtime grant and receipt format continue across V51 and V52. The V51 application can call the V52 function. A staging rollback that swaps application artifacts still requires matching migration manifests. See the [verification and deployment gate](../STATUS.md#data-fix-03a-final).
+
 ## Historical WEB-PAY-01A checkpoint (superseded runtime, evidence preserved)
 
 # WEB-PAY-01A — Payment intent before Booking

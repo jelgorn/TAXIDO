@@ -2,6 +2,9 @@
 
 | Pole | Hodnota |
 |---|---|
+| checked_ref_data_fix_03a | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Výsledky](#data-fix-03a). |
+| checked_ref_data_fix_03a_final | 2026-12-01 · `main` / `97423d246ea5cee2f4799a531e73af09588477a8` + opravený lokálny kandidát V52. [Finálne overenie](#data-fix-03a-final). |
+| checked_ref_data_fix_03a_final_review | 2026-12-01 · identický lokálny kandidát nad `97423d246ea5cee2f4799a531e73af09588477a8`. [Nezávislé finálne review](#data-fix-03a-final-review). |
 | type | REFERENCE |
 | checked_ref_finops_01c | 2026-11-28. Lokálny pracovný strom `feat/finops-01b-google-usage-budget` nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Rozsah](#finops-01c). |
 | checked_ref_finops_01b | 2026-11-28. Lokálny pracovný strom `feat/finops-01b-google-usage-budget` nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Rozsah](#finops-01b). |
@@ -29,6 +32,243 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="data-fix-03a"></a>
+## DATA-FIX-03A — bezpečná retencia legacy payment intentov
+
+Vlastník 1. 12. 2026 schválil D02 iba v rozsahu WP01/DD-05 a sedem dní po expirácii
+pre preukázateľne bezpečné legacy DEMO pokusy. V52 zužuje existujúcu DB funkciu a politika
+ostáva predvolene OFF. Hranice vlastní [platobný kontrakt](architecture/web-payment-intent-lifecycle.md#legacy-intent-retention-v52).
+Ostatné rozhodnutia DATA-DESIGN-01 sú otvorené.
+
+### Baseline a identita
+
+Lokálny aj vzdialený `main` boli na `97423d246ea5cee2f4799a531e73af09588477a8`.
+[Hosted CI 46528306026](https://github.com/jelgorn/TAXIDO/actions/runs/46528306026)
+má na tomto integrovanom checkoute všetkých 6 jobov SUCCESS vrátane backendu a CI gate.
+Tento beh je gate DATA-FIX-02. Testovaný kandidát DATA-FIX-03A je dirty working tree nad uvedeným SHA.
+Vstupné dokumentačné zmeny v README, STATUS a DATA-DESIGN-01 sú zachované. Pre tento kandidát
+nevznikol PR head/base ani nový hosted checkout.
+
+Obsahový manifest vstupov má pre každý súbor riadok `SHA-256␠␠relatívna-cesta\n`, zoradený
+podľa cesty, vrátane novej migrácie. Finálny backend (src, Docker/Compose a Maven vstupy), 497 súborov:
+`746d5155648bcef23aaa90dd626e85ed61a08fc2f03a552cc0224582ffc80b76`. CI, staging a dotknuté
+Android runner skripty, 68 súborov: `7635847068989f1e323261df7dcdf8a727d0ea217fef8659f198905ba1298d7c`.
+SQL preflight fixtures F02 a F03 pod `docs/migration` sa zhodujú s baseline.
+
+### Reprodukcia DD-05 a migrácia
+
+V30 vyberal neautorizované `REJECTED/EXPIRED` intents podľa cutoffu aj po pridaní GoPay.
+Na izolovanej V51 skutočný runtime DB účet spustil zmiešaný batch so starším bezpečným DEMO
+a vhodným GoPay intentom. `gopay_payment_intent_id_fkey` odmietol DELETE s SQLSTATE `23503`.
+Obidva intenty aj ich eventy zostali uložené a počet batch auditov ostal nula.
+
+[V52](../backend/src/main/resources/db/migration/V52__restrict_legacy_payment_intent_cleanup.sql)
+povolí výhradne DEMO bez autorizácie a claimu, po expirácii a schválenom cutoffe.
+REJECTED potrebuje finálny odmietnutý výsledok. EXPIRED potrebuje prvý `EXPIRE` po `CREATE`.
+Účet a pricing quote sú parenty. Každý booking podľa intentu alebo quote, payment record
+podľa intentu, GoPay payment, reconcile request a sandbox approval podľa quote alebo intentu
+chráni svoj intent pred výberom. Payment events a earnings sú za booking/payment väzbami.
+GoPay operácie, observations, audity, notification linkage a sandbox reservation sú za provider
+väzbou. Staging/native GoPay admission ďalej používa tieto autoritatívne väzby.
+Pre logickú V47 väzbu na quote sa pri výbere používa zdieľaný zámok tabuľky bez čakania.
+Súbežný FK zápis chráni riadkový zámok a konečná FK kontrola. V1–V51 sú bez zmien.
+
+Upgrade V51 → V52 vykonal jedinú Flyway migráciu. Validácia a ďalšie migrate prešli, opakovaný
+beh aplikoval 0 migrácií. Kontrola porovnala pred a po upgrade históriu V1–V51, intent/event
+dáta, politiku, funkčný OID/vlastníka/ACL/search path a historický earnings a platobný výrez.
+Čistý install a runtime ACL prešli v cielených testoch.
+
+### Cielené regresie
+
+Windows, JDK 21.0.10, Maven 3.9.12, Docker 29.9.2, izolovaný PostgreSQL 17.11 s pinned PostGIS.
+Širšia cielená sada prešla 408/408 vrátane booking creation/fulfillment, receipt integrity,
+driver earnings, GoPay lifecycle, least privilege a V51 snapshot kodekov. Po spresnení pravidla
+pre EXPIRED a doplnení súbežných scenárov prešla finálna cielená sada 17/17
+`-Dtest=GoPayFoundationIntegrationTest,SandboxEarningsTest test`, bez zlyhaní, chýb a skipov.
+Aktuálny ADMIN endpoint potvrdil OFF, 403 pre CUSTOMER, 401 pre expirovanú ADMIN session,
+prioritu podľa expirácie, batch limit 1, presný cutoff, replay, paralelné dávky dvoch aktérov,
+preskočenie zamknutého intentu a fail-closed pri zápise sandbox approval. Kontrolovaná chyba
+po INSERT auditu vrátila späť audit aj obe DELETE operácie. Zachovali sa chránené payment a
+recovery väzby aj finančná história. GoPay a routing použili kontrolované fixtures.
+
+### Úplné Maven verify a balenie
+
+Prvý úplný beh skončil po 28:45 s 2 123 testami, 0 failures, 1 error a 1 opt-in skip.
+V príprave `SpatialGeographyIntegrationTest` zostal starý počet 19 migrácií po V32.
+V52 zvyšuje tento počet na 20. Backend manifest pred opravou očakávania je
+`f8a7997013009c0eae47d1ddd55240d1fbfa09bcb25cd72661fd86bc36d15092`.
+Po oprave očakávaného počtu v PostGIS fixture prešlo `SpatialGeographyIntegrationTest` 7/7.
+Druhý úplný beh sa prerušil bez výsledku Maven. Úplný `mvnw.cmd --batch-mode --no-transfer-progress verify`
+na rovnakom opravenom vstupe skončil 1. 12. 2026 po 29:22 s **BUILD SUCCESS**. Maven eviduje
+**2 129 testov, 0 failures, 0 errors a 1 opt-in benchmark skip**. Backendové a CI/staging manifesty
+vstupov pred a po finálnom behu sú zhodné.
+
+CI baliaci skript overil výsledný runtime JAR so SHA-256
+`fd7d0ba07329ae9289df764c3ac465685851031c579ebf804308dc0ee46fb4ea`.
+Všetkých 52 zabalených SQL sa zhoduje so zdrojmi. V1–V51 a 496 runtime tried sú bajtovo
+zhodné s V51 JAR. Staging SQL manifesty sa líšia iba pridanou V52.
+Offline CI skripty 7/7, staging preflight/deploy 39/39 a Android runner provenance 37/37 PASS.
+Produkčné Java triedy, webové zdroje a kód APK sú bez zmien.
+
+### Kompatibilita runtime a prevádzková brána
+
+Skutočný lokálny V51 JAR (`c6068742450e8d3f7c8ca79a589bbe9dfde356d490529ee9535c744c68a0d43d`)
+spustený na oddelenej V52 schéme. SQL V1–V52 sa prehralo v samostatnom kontajneri. Bežná ADMIN cesta
+vrátila 409 pri OFF, po izolovanom schválení 200 s jedným odstráneným legacy intentom a pri replay
+identický batch receipt. Toto overenie pokrýva runtime kompatibilitu. Automatický staging
+rollback porovnáva celé SQL manifesty, ktoré sa medzi V51 a V52 líšia. Prvý upgrade na V52 vyžaduje
+schválené údržbové okno, zálohu a overiteľný postup obnovy pre skutočný východiskový staging stav.
+Nasadenie a prevádzkové brány NOT_RUN, aktuálny stav staging DB UNKNOWN.
+
+Implementácia pôvodne zaznamenala lokálny PASS a `MERGE_BLOCKER count 0`. Toto je výsledok
+pôvodnej testovej sady. Pripravenosť kandidáta určuje nasledujúce nezávislé review.
+
+<a id="data-fix-03a-review"></a>
+### DATA-FIX-03A-REVIEW
+
+**2026-12-01 · NO-GO pre integračný PR · `MERGE_BLOCKER count 3` · `DEPLOYMENT_BLOCKER count 1`.**
+Izolované provider-OFF CI môže bezpečne spustiť testy. Kandidát potrebuje opravu pred integračným
+PR. Pred merge zostáva povinné úplné hosted CI opraveného kandidáta.
+
+1. **P1 · Neúplný dôkaz udalostí.** Pred V36 historické constraints akceptovali `CREATE →
+   AUTHORIZE_STARTED → RECONCILE_RESULT(REJECTED)` bez `RECONCILE_STARTED` a `EXPIRE` pred
+   expiráciou. V52 zmazala oba intenty. Zmazala aj izolovanú simuláciu poškodenej histórie
+   s chýbajúcim `CREATE`. Pre všetky tri prípady zapísala úspešný audit. Výber musí overiť
+   celú relevantnú sekvenciu a čas udalostí. [Predikát V52](../backend/src/main/resources/db/migration/V52__restrict_legacy_payment_intent_cleanup.sql#L24).
+2. **P2 · Admission po expirácii.** Cleanup s nulovou dávkou držal `SHARE` na approval tabuľke.
+   V47 prešla overením platného quote a V46 rezerváciou. `UPDATE` potom čakal na `RowExclusiveLock`.
+   Po potvrdení cleanupu V47 vrátila `true` po expirácii a commitla spotrebovaný approval,
+   CREATE a rezerváciu. Worker má samostatnú zábranu CREATE po expirácii, no schválený rozpočet
+   už je zaťažený. Overenie termínu musí nasledovať po poslednom blokujúcom kroku.
+   [V47](../backend/src/main/resources/db/migration/V47__staging_sandbox_quote_approval.sql#L37).
+3. **P2 · Sandbox approval mimo snapshotu.** `taxido_app` v `REPEATABLE READ` získal snapshot,
+   owner medzitým commitol logický approval, potom cleanup získal `SHARE` a intent zmazal.
+   Predvolený aplikačný `READ COMMITTED` bol overený. SQL funkcia iné izolácie pripúšťa.
+   SQL hranica má vynútiť kompatibilnú izoláciu alebo použiť väzbu, ktorá chráni aj starší snapshot.
+   [Zámok a anti-join V52](../backend/src/main/resources/db/migration/V52__restrict_legacy_payment_intent_cleanup.sql#L19).
+
+Izolovaný PostgreSQL 17/PostGIS potvrdil DD-05 na V51, dávku na V52, default OFF, odmietnutie
+CUSTOMER/DRIVER a expirovanej session, runtime ACL aj pri nastavenom GUC, replay a rollback po chybe
+auditu. Pri vypnutí politiky počas čakania sa zámok dočkal stavu OFF a cleanup odmietol dávku.
+FK writer pred cleanupom znamenal `SKIP LOCKED`; FK writer po cleanupe počkal a dostal `23503`.
+Pri approval writer-first sa cleanup odmietol s `55P03` bez auditu. Pri cleanup-first priamy
+owner INSERT po commite vytvoril neviazaný approval na zachovaný expirovaný quote. Taký zápis
+je mimo runbooku pre čerstvý quote a admission ho nevie spotrebovať. Fyzický orphan nevznikol.
+
+Review potvrdilo nezmenené snapshoty a finančné dôkazy vo vykonaných regresiách. Opakovaná žiadosť
+s pôvodným expirovaným quote nemôže založiť nový CREATE a recovery pôvodného ID po zmazaní skončí
+bez záznamu. Starý technický kľúč sa uvoľní pre novú žiadosť s novým platným quote. Súbežný scenár
+č. 2 je samostatná chyba pri vytváraní novej rezervácie.
+
+Nezávislé cielené Maven regresie prešli 308/308 bez skipov. `GoPayFoundationIntegrationTest`,
+`RuntimeLeastPrivilegeIntegrationTest` a `SpatialGeographyIntegrationTest` prešli 99/99.
+GoPay lifecycle, historická integrita, booking receipts a sandbox earnings prešli 205/205.
+V50 limity a ACL pre Google FINOPS prešli 4/4. Offline CI/preflight/deploy/Android skripty
+prešli 7/7, 39/39 a 51/51. Znovu overený V51 JAR na V52 vrátil HTTP 409 pri OFF, HTTP 403 pre
+DRIVER a CUSTOMER a pri kolízii schvaľovania `503 PAYMENT_UNAVAILABLE` bez auditu. Po izolovanom
+schválení vrátil HTTP 200 s jedným odstráneným intentom a pri replay identický výsledok. Flyway
+upgrade, čistá inštalácia, validate aj opakovaný migrate prešli. Zmena očakávania 19 → 20 zachovala
+PostGIS porovnania snapshotov a restore. CI baliaci skript zabalil V52 a odmietol V51.
+
+Obsahové manifesty 497 backendových a 68 CI/staging/Android vstupov aj SHA-256 JAR hore sa zhodujú
+s úspešným úplným Maven verify nad `97423d246ea5cee2f4799a531e73af09588477a8` a pracovným diffom.
+Úplný Maven verify, Web a Android buildy sa pri review neopakovali. Kód a testové zdroje ostali
+nezmenené. Použili sa iba izolované syntetické dáta.
+
+Stav nasadenej staging databázy ostáva UNKNOWN. Prvý upgrade na V52 musí vychádzať zo skutočnej
+nasadenej verzie a overenej obnovy. Ochrana automatického rollbacku vyžaduje zhodný manifest.
+Deployment a obnova sú NOT_RUN.
+
+<a id="data-fix-03a-final"></a>
+### DATA-FIX-03A-FINAL
+
+**PASS — pripravené na cielené nezávislé finálne review.** `MERGE_BLOCKER count 0` pre tri opravené
+nálezy. Pred merge zostáva povinné úplné hosted CI. `DEPLOYMENT_BLOCKER count 1`.
+
+Rozsah je WP01 a tri potvrdené review nálezy. Pred úpravou ich znova reprodukovala pôvodná
+nezávislá SQL sonda na nezmenenom review kandidátovi. Lokálny aj vzdialený `main` boli na
+`97423d246ea5cee2f4799a531e73af09588477a8`. V52 je necommitnutá, dostupná história Git ju neobsahuje
+a staging workflow nemá zaznamenaný deployment run. Doterajšie aplikácie V52 v evidencii boli
+izolované. Oprava ostáva v kandidátskej V52, ktorá nahrádza dve existujúce funkcie.
+V1–V51 sú bez zmien. Skutočná východisková staging schéma ostáva UNKNOWN.
+
+| Nález | Zmena a regresia |
+|---|---|
+| DF03A-R01 | V52 overuje každú revíziu, bind k intentu a čas udalostí. Povoľuje doložené finálne odmietnutie vrátane starého reconcile a expiráciu bez autorizácie. V izolovaných sadách zostali zachované neúplné a nekonzistentné histórie aj ich eventy. Platná expirácia, priame odmietnutie, odmietnutie po UNKNOWN a odmietnutie po 30-sekundovom prevzatí claimu sa mohli odstrániť. |
+| DF03A-R02 | Admission získa `ROW EXCLUSIVE` pred riadkom approval a V46 budgetom. Po zápise consumption vyhodnotí čas podľa `clock_timestamp()` voči quote, approval a budget deadline. `P4701` vráti späť consumption aj rezerváciu, `false` vyvolá v existujúcej aplikácii rollback celého checkoutu. HTTP test s bariérou v poslednom `UPDATE` pokryl všetky tri termíny, zachovanie legitímnej rezervácie a nulový provider call. Nezávislá SQL sonda prešla v oboch poradiach s `removed=0` aj `removed=1`. |
+| DF03A-R03 | DB funkcia pred akýmkoľvek zápisom vyžaduje `READ COMMITTED`. `taxido_app` v `REPEATABLE READ` a `SERIALIZABLE` dostal `0A000`. `READ COMMITTED` po commite owner approval vybral iný, bezpečný intent. Bežná ADMIN cesta zostala funkčná. |
+
+Predtým admission držala zámok approval riadka a V46 budgetu a až pri `UPDATE` žiadala
+tabuľkový `ROW EXCLUSIVE`. Teraz nasleduje po existujúcich account/quote zámkoch aplikačného
+checkoutu poradie tabuľka approval → riadok approval → budget → zápis consumption → kontrola
+aktuálneho času. Cleanup drží politiku → `SHARE NOWAIT` → intenty cez `SKIP LOCKED`.
+Pri writer-first cleanup vráti sanitizovanú 503. Pri cleanup-first writer čaká pred rezerváciou.
+Tabuľkový zámok sa uplatňuje aj pri prázdnej dávke. Samostatná kontrola vo workeri ostáva.
+[Kontrakt](architecture/web-payment-intent-lifecycle.md#legacy-intent-retention-v52) · [Sandbox runbook](operations/gopay-sandbox.md).
+
+Manifest pred finálnym behom obsahuje 497 backendových vstupov so SHA-256
+`3095d1f904108dac0f40d01a85f979fb8e71c8c1ab0ea84aad56ed1a281d5c3f` a 68 CI/staging/Android
+vstupov so SHA-256 `7635847068989f1e323261df7dcdf8a727d0ea217fef8659f198905ba1298d7c`.
+Izolované Maven regresie prešli 388/388, vrátane 42 GoPay lifecycle, 77 booking creation,
+54 receipts, 101 historických invariantov, 86 ACL a 7 PostGIS testov. Nezávislá SQL sada,
+V51 JAR na opravenej V52, offline CI 7/7, staging 39/39 a Android runner 51/51 prešli.
+
+Úplný `mvnw.cmd --batch-mode --no-transfer-progress verify` skončil 1. 12. 2026 za 24:56
+výsledkom **BUILD SUCCESS**. Maven eviduje 2 132 testov, 0 failures, 0 errors a 1 opt-in skip
+`GeographicDatabaseBenchmarkTest`. Obsahové manifesty pred a po behu sú zhodné. CI baliaci
+skript vytvoril JAR so SHA-256 `9c87c333bbbec3f4196648dad2176aa6ad0288128cbba37dba2b8b20bdda7972`.
+Všetkých 52 SQL sa zhoduje so zdrojmi. V1–V51 a 496 runtime tried sú bajtovo zhodné s V51 JAR.
+V52 SQL má SHA-256 `05f086961f9499fb1091765e5432b7abc9a248b105f2eb33bac28be7a78b8238`.
+Lokálna TLS/PostGIS brána overila V1–V52, runtime grants a odmietnutie priveľkých oprávnení.
+Overila aj štart kandidátskeho JAR so staging profilom, startup Flyway OFF, health a bearer.
+Redigovaný Gitleaks 8.30.1 scan upravených a nových súborov skončil bez nálezov.
+
+Retenčná politika ostáva predvolene OFF. Testy použili izolované dáta a kontrolovaných providerov.
+Pri intenzívnom zápise approval môže `NOWAIT` odkladať cleanup. Hosted CI kandidáta je NOT_RUN.
+Prvý staging upgrade vyžaduje overenie skutočného východiska a overiteľnú obnovu. Automatický
+rollback stále vyžaduje zhodný migračný manifest. Deployment a obnova sú NOT_RUN.
+
+<a id="data-fix-03a-final-review"></a>
+### DATA-FIX-03A-FINAL-REVIEW
+
+**2026-12-01 · GO na integračný PR a provider-OFF hosted CI · `MERGE_BLOCKER count 0` · `DEPLOYMENT_BLOCKER count 1`.**
+R01, R02 a R03 sú uzavreté v rozsahu review bez nového potvrdeného nálezu. Hosted CI kandidáta je
+NOT_RUN a jeho úplný úspešný beh zostáva bránou pred merge. Retenčná politika je predvolene OFF.
+
+- **R01 PASS.** Rozšírená izolovaná PostgreSQL/PostGIS sonda zachovala záznamy aj celé eventy
+  všetkých 13 poškodených alebo nevyriešených histórií. Zahŕňali pôvodné tri prípady, medzeru v revíziách,
+  nesprávny kľúč, predčasné prevzatie claimu, oneskorený výsledok pôvodného workera, duplicitný výsledok,
+  nezhodu finálneho stavu, spätný čas a neplatnú identitu. Platné `EXPIRED`, priame `REJECTED` a finálne
+  odmietnutie po jednom aj dvoch platných prevzatiach claimu sa dali odstrániť.
+- **R02 PASS.** Writer-first odmietol cleanup s `55P03` bez auditu. Pri cleanup-first čakala admission
+  pred rezerváciou pri prázdnej aj neprázdnej dávke. Expirovaný quote skončil bez spotreby approval,
+  rezervácie a `CREATE`. Ďalšia admission počkala a úspešne commitla pred termínom. HTTP regresie
+  s bariérou v poslednom `UPDATE` pokryli quote, approval aj budget expiry, úplný rollback a platnú
+  paralelnú rezerváciu. Aplikačná cesta zamyká account/quote pred approval tabuľkou, approval riadkom
+  a budgetom. HTTP cleanup zamyká ADMIN účet pred DB poradím policy → `SHARE NOWAIT` → intent.
+  Po finálnom `clock_timestamp()` nasleduje návrat, kontrola existujúcich deferred receipts a commit.
+  V preverených cestách sa už nezískava ďalší business zámok pre admission. Worker pred provider CREATE
+  naďalej kontroluje expiráciu.
+- **R03 PASS.** Priama runtime sonda potvrdila čerstvý snapshot v `READ COMMITTED` po commite owner
+  approval. `REPEATABLE READ` a `SERIALIZABLE` vrátili `0A000` pred mazaním. ADMIN HTTP a skutočný
+  V51 JAR na opravenej V52 prešli. Existujúci SECURITY DEFINER owner, `search_path` a ACL ostali
+  zachované. Sonda odmietla priamy runtime `DELETE` aj s nastaveným retenčným GUC.
+
+Po spustení lokálneho Docker enginu prešlo **289/289** cielených JVM regresií bez skipov, vrátane
+54 booking/payment receipt, 6 GoPay foundation, 42 GoPay lifecycle, 101 historických invariantov
+a 86 runtime ACL. Prvý pokus sa zastavil pri inicializácii Testcontainers pre nedostupný Docker.
+Zmiešaná dávka, audit, replay, FK súbeh a rollback prešli aj v samostatnej sade.
+
+Od predchádzajúceho review sa v obsahovom manifeste zmenili iba V52 a tri testové zdroje.
+Review potvrdilo zhodu 497 a 68 vstupov s úplným Maven verify z FINAL a znovu zabalilo JAR so
+SHA-256 `9c87c333bbbec3f4196648dad2176aa6ad0288128cbba37dba2b8b20bdda7972`. V1–V52 sú v JAR presne,
+V1–V51 aj 496 produkčných tried sú bajtovo zhodné s V51 JAR. Úplný Maven verify, Web a Android buildy
+sa pri review neopakovali. Review aktualizovalo iba dokumentáciu.
+
+Staging schéma je UNKNOWN. Prvý upgrade potrebuje overenú východiskovú schému, schválené údržbové
+okno, zálohu a overiteľný postup obnovy. Automatický rollback stále kontroluje zhodný migračný
+manifest. Nasadenie a obnova sú NOT_RUN.
 
 <a id="data-fix-01"></a>
 ## DATA-FIX-01 — 2026-11-30

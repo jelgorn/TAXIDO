@@ -1,6 +1,8 @@
 package eu.taxido.backend;
 
 import java.net.URI;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -29,6 +31,11 @@ class GoPayTestConfiguration {
     /** Provision synthetic approval with the migration owner, then publish its selector. */
     static UUID admit(FullRideTestEnvironment env, java.util.List<UUID> accounts,
                       long maxIntentCents, int perAccount, int count, long totalCents, String reference) throws java.io.IOException {
+        return admit(env,accounts,maxIntentCents,perAccount,count,totalCents,reference,null);
+    }
+
+    static UUID admit(FullRideTestEnvironment env, java.util.List<UUID> accounts,
+                      long maxIntentCents, int perAccount, int count, long totalCents, String reference, Instant closesAt) throws java.io.IOException {
         var config=env.app.getBean(GoPayConfiguration.class);
         var file=config.nativeAdmissionFile();
         if(file==null) {
@@ -42,8 +49,8 @@ class GoPayTestConfiguration {
                     (id,merchant_goid,approval_reference,accounts,opens_at,closes_at,max_intent_cents,
                      max_intents_per_account,max_intents,max_total_cents)
                 VALUES (?,?,?,string_to_array(?,',')::uuid[],clock_timestamp()-interval '1 hour',
-                    clock_timestamp()+interval '1 hour',?,?,?,?)
-                """,id,config.merchantGoId(),reference,cohort,maxIntentCents,perAccount,count,totalCents);
+                    coalesce(?::timestamptz,clock_timestamp()+interval '1 hour'),?,?,?,?)
+                """,id,config.merchantGoId(),reference,cohort,closesAt==null?null:Timestamp.from(closesAt),maxIntentCents,perAccount,count,totalCents);
         java.nio.file.Files.writeString(file,env.mapper.writeValueAsString(java.util.Map.of("budgetId",id,"approvalReference",reference)));
         return id;
     }

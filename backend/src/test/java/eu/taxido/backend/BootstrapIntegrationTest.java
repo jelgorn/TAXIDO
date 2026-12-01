@@ -109,8 +109,8 @@ class BootstrapIntegrationTest {
 
     @Test
     void v1AndV2AreAppliedByMigrationRole() {
-        assertThat(initialMigration.migrationsExecuted).isEqualTo(51);
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("51");
+        assertThat(initialMigration.migrationsExecuted).isEqualTo(52);
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("52");
         assertThat(jdbc.queryForObject("select metadata_value from taxido.application_metadata "
                 + "where metadata_key = 'bootstrap.version'", String.class)).isEqualTo("1");
     }
