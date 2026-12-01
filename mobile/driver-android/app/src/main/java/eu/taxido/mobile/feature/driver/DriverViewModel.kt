@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.driver
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
@@ -25,7 +26,7 @@ data class DriverState(val section: DriverSection = DriverSection.PROFILE, val p
     val decision: OfferDecision? = null, val pending: PendingCommand? = null, val accepted: AcceptanceView? = null,
     val declined: OfferView? = null, val failure: Failure? = null, val newOffer: Boolean = false,
     val ride: ActiveRide? = null, val rideFresh: Boolean = false, val contact: CustomerContact? = null,
-    val contactFailure: Failure? = null, val rideDecision: RideDecision? = null,
+    val contactFailure: Failure? = null, val contactLoading: Boolean = false, val rideDecision: RideDecision? = null,
     val lifecycleReceipt: ActiveBooking? = null, val completion: CompletionView? = null,
     val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
 
@@ -53,6 +54,96 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private var rideGeneration = 0L
     private var restored = false
     private var previousOfferIds: Set<UUID>? = null
+    private var contactScope: RideScope? = null
+    private var contactInvalidation: Long? = null
+    private var contactRead: Job? = null
+
+    init {
+        viewModelScope.launch {
+            combine(coordinator.state, coordinator.foregroundOwner, repository.auth.state, state) { _, _, _, _ -> Unit }
+                .collect {
+                    val session = repository.auth.state.value
+                    if (session.epoch != repository.epoch || session.status != SessionStatus.REFRESHING &&
+                        (session.status != SessionStatus.AUTHENTICATED || session.identity != repository.identity) ||
+                        visible && !coordinator.ownsForeground(this@DriverViewModel)) {
+                        observer?.cancel()
+                        assignmentRead?.cancel()
+                        action?.cancel()
+                        clearContact()
+                        mutable.value = DriverState(section = mutable.value.section)
+                        return@collect
+                    }
+                    val reads = coordinator.state.value
+                    val displayed = mutable.value
+                    val denied = reads.failure?.deniedRead == true || reads.failure == Failure.NOT_FOUND
+                    val ride = reads.display?.ride
+                    if (visible && (denied || displayed.ride != null && displayed.ride.scope != ride?.scope)) {
+                        mutable.value = displayed.copy(
+                            profile = displayed.profile.takeUnless { denied }, vehicle = displayed.vehicle.takeUnless { denied },
+                            active = displayed.active?.takeUnless { denied || it.bookingId == displayed.ride?.bookingId },
+                            ride = null, fresh = false, rideFresh = false, rideDecision = null,
+                            contact = null, contactFailure = null, contactLoading = false)
+                    }
+                    syncContact()
+                }
+        }
+    }
+
+    private fun currentRideAuthority(ride: ActiveRide): DriverReadiness? = coordinator.authority()?.snapshot?.takeIf {
+        coordinator.ownsForeground(this) && it.profile.approvalStatus == Approval.APPROVED &&
+            it.profile.driverId == ride.driverId && it.ride == ride
+    }
+
+    private fun contactRide(snapshot: DriverReadiness?): ActiveRide? {
+        val value = mutable.value
+        snapshot ?: return null
+        return snapshot.ride?.takeIf {
+            visible && coordinator.ownsForeground(this) && value.section == DriverSection.ACTIVE && value.pending == null &&
+                snapshot.profile.approvalStatus == Approval.APPROVED && snapshot.profile.driverId == it.driverId &&
+                value.ride?.scope == it.scope
+        }
+    }
+
+    private fun clearContact() {
+        contactRead?.cancel()
+        contactRead = null
+        contactScope = null
+        contactInvalidation = null
+        mutable.update { it.copy(contact = null, contactFailure = null, contactLoading = false) }
+    }
+
+    private fun syncContact() {
+        val proof = coordinator.authority()
+        val ride = contactRide(proof?.snapshot)
+        val key = ride?.scope
+        if (key == contactScope && proof?.invalidation == contactInvalidation) return
+        clearContact()
+        if (ride == null || !mutable.value.fresh || mutable.value.busy || mutable.value.refreshing) return
+        contactScope = key
+        contactInvalidation = proof?.invalidation
+        mutable.update { it.copy(contactLoading = true) }
+        contactRead = viewModelScope.launch {
+            val result = try {
+                Result.success(withTimeoutOrNull(8_000) { repository.contact(ride) } ?: throw AuthException(Failure.NETWORK))
+            } catch (error: AuthException) {
+                Result.failure(error)
+            }
+            ensureActive()
+            val latest = coordinator.authority()
+            if (contactRide(latest?.snapshot)?.scope != key || latest?.invalidation != proof?.invalidation) {
+                clearContact()
+                return@launch
+            }
+            mutable.update { it.copy(contact = result.getOrNull(), contactLoading = false,
+                contactFailure = (result.exceptionOrNull() as? AuthException)?.failure) }
+        }
+    }
+
+    internal fun visibleContact(expected: RideScope): CustomerContact? {
+        val value = mutable.value
+        val ride = value.ride ?: return null
+        return value.visibleRideContact()?.takeIf { ride.scope == expected && currentRideAuthority(ride) != null }
+    }
 
     fun foreground(value: Boolean, permission: Boolean, approximateOnly: Boolean) {
         if (value == visible && (!value || coordinator.ownsForeground(this))) {
@@ -67,6 +158,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         visible = value; granted = permission; approximate = approximateOnly
         restored = false
         generation++; observer?.cancel(); action?.cancel()
+        clearContact()
         coordinator.foreground(this, value, mutable.value.page)
         mutable.value = mutable.value.copy(fresh = false, refreshing = false, busy = false, decision = null, detail = null,
             ride = null, rideFresh = false, contact = null, contactFailure = null, rideDecision = null, assignments = emptyList())
@@ -131,6 +223,11 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         try { repository.checkSession() } catch (_: AuthException) { throw CancellationException() }
     }
 
+    private fun requireCommandAuthority(read: VerifiedReadiness) {
+        if (!coordinator.ownsForeground(this)) throw AuthException(Failure.STALE)
+        coordinator.requireAuthority(read)
+    }
+
     private suspend fun recover(expected: Long) {
         val recovered = commands.restore(repository)
         current(expected)
@@ -146,10 +243,11 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
         val active = displayRide?.summary()
         val ride = displayRide?.takeIf { prior.section == DriverSection.ACTIVE }
-        val sameRide = ride != null && ride.bookingId == prior.ride?.bookingId
+        val sameRide = ride != null && ride.scope == prior.ride?.scope
         val readiness = read != null
+        val contactAllowed = sameRide && readiness && display?.profile?.approvalStatus == Approval.APPROVED
         mutable.value = prior.copy(profile = display?.profile, vehicle = display?.vehicle,
-            active = active ?: prior.active.takeIf { !readiness && failure?.deniedRead != true && failure != Failure.NOT_FOUND },
+            active = active ?: prior.active.takeIf { display == null && !readiness && failure?.deniedRead != true && failure != Failure.NOT_FOUND },
             assignments = prior.assignments.takeUnless { failure?.deniedRead == true || failure == Failure.NOT_FOUND }.orEmpty(),
             selectedId = prior.selectedId.takeIf { active == null && display?.profile?.online == true },
             detail = prior.detail.takeIf { active == null && display?.profile?.online == true && readiness },
@@ -157,7 +255,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             failure = failure,
             decision = prior.decision.takeIf { readiness && active == null && display?.profile?.online == true },
             ride = ride, rideFresh = readiness && sameRide && prior.rideFresh,
-            contact = prior.contact.takeIf { sameRide && readiness }, contactFailure = prior.contactFailure.takeIf { sameRide },
+            contact = prior.contact.takeIf { contactAllowed }, contactFailure = prior.contactFailure.takeIf { contactAllowed },
+            contactLoading = prior.contactLoading && contactAllowed,
             rideDecision = prior.rideDecision?.takeIf { readiness && it.ride == ride })
         if (!readiness) {
             navigation?.stop()
@@ -172,18 +271,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             current(expected)
             if (display == null || coordinator.authority()?.snapshot != display) return
             val profile = display.profile
-            var contact = mutable.value.contact
-            var contactFailure: Failure? = null
             var detail = mutable.value.detail
             val id = mutable.value.selectedId
-            if (ride != null && profile.approvalStatus == Approval.APPROVED && mutable.value.pending == null) {
-                try { contact = repository.contact(ride) }
-                catch (error: AuthException) {
-                    if (error.failure.deniedRead) throw error
-                    contact = null
-                    contactFailure = error.failure
-                }
-            } else if (id != null && detail == null) {
+            if (id != null && detail == null) {
                 try { detail = repository.offer(id) }
                 catch (error: AuthException) { if (error.failure != Failure.NOT_FOUND) throw error }
             }
@@ -196,8 +286,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             mutable.value = value.copy(profile = profile, vehicle = display.vehicle, active = active ?: value.active.takeIf { !prior.fresh },
                 selectedId = detail?.offerId, detail = detail, fresh = true, refreshing = false,
                 failure = Failure.NOT_FOUND.takeIf { id != null && detail == null } ?: coordinator.state.value.offerFailure,
-                ride = ride, rideFresh = value.section == DriverSection.ACTIVE && contactFailure == null, contact = contact, contactFailure = contactFailure,
-                rideDecision = value.rideDecision?.takeIf { it.ride == ride && contactFailure == null })
+                ride = ride, rideFresh = value.section == DriverSection.ACTIVE && ride != null,
+                rideDecision = value.rideDecision?.takeIf { it.ride == ride })
             if (profile.approvalStatus != Approval.APPROVED || !profile.online && shift?.purpose != TrackingPurpose.ACTIVE_RIDE)
                 location.stopConsent()
             configureLocation()
@@ -206,7 +296,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             if (error.failure.deniedRead) coordinator.reject(error.failure)
             navigation?.stop()
             mutable.value = mutable.value.copy(fresh = false, refreshing = false, detail = null, decision = null,
-                failure = error.failure, rideFresh = false, contact = null, contactFailure = error.failure, rideDecision = null)
+                failure = error.failure, rideFresh = false, rideDecision = null)
             configureLocation()
         }
     }
@@ -231,7 +321,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
 
     fun refresh() {
         if (!visible || !coordinator.ownsForeground(this) || mutable.value.busy) return
-        mutable.value = mutable.value.copy(refreshing = true, contact = null, contactFailure = null, rideFresh = false)
+        if (mutable.value.contactFailure?.retryableRead == true) clearContact()
+        mutable.value = mutable.value.copy(refreshing = true, rideFresh = false)
         coordinator.requestRefresh()
         if (mutable.value.section == DriverSection.VEHICLE) loadAssignments()
     }
@@ -248,14 +339,14 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
 
     suspend fun applyPushCorrection(signal: PushCorrection) {
         val snapshot = mutable.value
-        if (!visible || !snapshot.fresh || snapshot.busy || snapshot.pending != null) return
+        if (!visible || !coordinator.ownsForeground(this) || !snapshot.fresh || snapshot.busy || snapshot.pending != null) return
         if (signal.type == PushCorrectionType.OFFER_UNAVAILABLE) {
             val visibleOffer = snapshot.selectedId == signal.subject || snapshot.offers?.items?.any { it.offerId == signal.subject } == true
             if (!visibleOffer) return
             val confirmed = verifyPushOffer(signal.subject) ?: return
             if (confirmed.actionable || confirmed.effectiveStatus.name !in setOf("REVOKED", "EXPIRED")) return
             val current = mutable.value
-            if (!visible || current.busy || current.pending != null) return
+            if (!visible || !coordinator.ownsForeground(this) || current.busy || current.pending != null) return
             mutable.value = current.copy(offers = current.offers?.let { page ->
                 page.copy(items = page.items.map { if (it.offerId == signal.subject) confirmed else it })
             }, detail = if (current.selectedId == signal.subject) confirmed else current.detail,
@@ -264,19 +355,24 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val status = try { repository.historyDetail(signal.subject).ride.status } catch (_: AuthException) { return }
             if ("DRIVER_RIDE_$status" != signal.type.name) return
             val current = mutable.value
-            if (visible && current.active?.bookingId == signal.subject && !current.busy && current.pending == null) {
+            if (visible && coordinator.ownsForeground(this) && current.active?.scope == snapshot.active.scope &&
+                !current.busy && current.pending == null) {
                 navigation?.stop()
                 coordinator.invalidateBooking(signal.subject)
-                mutable.value = current.copy(active = null, ride = null, rideFresh = false, rideDecision = null, contact = null)
+                clearContact()
+                mutable.value = mutable.value.copy(active = null, ride = null, rideFresh = false, rideDecision = null)
             }
         }
     }
     private fun DriverState.moveTo(section: DriverSection): DriverState {
         if (this.section == section) return this
         if (this.section == DriverSection.VEHICLE) assignmentRead?.cancel()
-        if (section != DriverSection.ACTIVE) navigation?.stop()
+        if (section != DriverSection.ACTIVE) {
+            navigation?.stop()
+            clearContact()
+        }
         return copy(section = section, decision = null, newOffer = false, assignments = emptyList(),
-            ride = null, contact = null, contactFailure = null, rideFresh = false, rideDecision = null)
+            ride = null, contact = null, contactFailure = null, contactLoading = false, rideFresh = false, rideDecision = null)
     }
     fun section(section: DriverSection) {
         val current = mutable.value
@@ -308,9 +404,12 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         if (!visible || !coordinator.ownsForeground(this) || mutable.value.busy) return
         navigation?.stop()
         observer?.cancel(); generation++
-        if (mutates) restored = false
+        if (mutates) {
+            restored = false
+            clearContact()
+        }
         mutable.value = mutable.value.copy(busy = true, decision = null, failure = null, refreshing = false,
-            contact = null, contactFailure = null, rideFresh = false, rideDecision = null)
+            rideFresh = false, rideDecision = null)
         configureLocation()
         val expected = generation
         action = viewModelScope.launch {
@@ -320,11 +419,11 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 current(expected)
             } catch (error: AuthException) {
                 current(expected)
-                mutable.value = mutable.value.copy(failure = error.failure, fresh = false, contact = null, rideFresh = false, rideDecision = null)
+                mutable.value = mutable.value.copy(failure = error.failure, fresh = false, rideFresh = false, rideDecision = null)
                 if (error.failure == Failure.STORAGE) restored = false
             } finally {
                 if (mutates) coordinator.endMutation(this@DriverViewModel)
-                if (generation == expected && visible) {
+                if (generation == expected && visible && coordinator.ownsForeground(this@DriverViewModel)) {
                     mutable.value = mutable.value.copy(busy = false)
                     configureLocation(); observeReads()
                 }
@@ -343,7 +442,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             if (profile.driverId != intent.driverId || profile.online == online ||
                 online && (profile.approvalStatus != Approval.APPROVED || vehicle?.active != true || vehicle.approvalStatus != Approval.APPROVED))
                 throw AuthException(Failure.CONFLICT)
-            applyResult(commands.execute(repository, intent) { coordinator.requireAuthority(read) })
+            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) })
         }
     }
     fun prepare(operation: DriverOperation) {
@@ -359,15 +458,17 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun cancelDecision() { mutable.value = mutable.value.copy(decision = null) }
     fun prepareRide(operation: DriverOperation) {
         val s = mutable.value; val ride = s.ride ?: return
-        if (!s.rideFresh || !s.fresh || s.contactFailure != null || s.pending != null || s.profile?.approvalStatus != Approval.APPROVED ||
+        if (!s.canPrepareRide() || currentRideAuthority(ride) == null ||
             !permitted(ride, operation)) return
         if (operation == DriverOperation.ABORT) {
             if (!s.busy && s.section == DriverSection.ACTIVE) mutable.value = s.copy(rideDecision = RideDecision(ride, operation))
             return
         }
         command {
-            val fresh = requireRide(coordinator.revalidate().snapshot, ride, operation)
+            val read = coordinator.revalidate()
+            val fresh = requireRide(read.snapshot, ride, operation)
             currentCoroutineContext().ensureActive()
+            requireCommandAuthority(read)
             mutable.value = mutable.value.copy(ride = fresh, rideFresh = true, rideDecision = RideDecision(fresh, operation))
         }
     }
@@ -379,13 +480,14 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun navigate() {
         val s = mutable.value; val expected = s.ride ?: return
         if (!s.fresh || !s.rideFresh || s.section != DriverSection.ACTIVE || s.pending != null ||
-            s.profile?.approvalStatus != Approval.APPROVED || expected.status == RideStatus.ARRIVED || navigation?.state?.value?.plan != null) return
+            currentRideAuthority(expected) == null || expected.status == RideStatus.ARRIVED || navigation?.state?.value?.plan != null) return
         command {
-            val snapshot = coordinator.revalidate().snapshot
+            val read = coordinator.revalidate()
+            val snapshot = read.snapshot
             val profile = snapshot.profile
             val fresh = snapshot.ride
             currentCoroutineContext().ensureActive()
-            repository.checkSession()
+            requireCommandAuthority(read)
             if (profile.approvalStatus != Approval.APPROVED || profile.driverId != expected.driverId || fresh != expected)
                 throw AuthException(Failure.CONFLICT)
             rideGeneration++
@@ -396,7 +498,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun confirmRide(abortReason: AbortReason? = null) {
         val s = mutable.value; val decision = s.rideDecision ?: return
         if (!s.fresh || (!s.rideFresh && !s.refreshing) || s.pending != null ||
-            s.section != DriverSection.ACTIVE || s.ride != decision.ride ||
+            s.section != DriverSection.ACTIVE || s.ride != decision.ride || currentRideAuthority(decision.ride) == null ||
             (decision.operation == DriverOperation.ABORT) != (abortReason != null)) return
         // Confirmation requires a new read even when the previous ride is still displayed.
         command(mutates = true) {
@@ -404,7 +506,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val fresh = requireRide(read.snapshot, decision.ride, decision.operation)
             val intent = PendingCommand(repository.identity.accountId, fresh.driverId, decision.operation, Instant.now(),
                 bookingId = fresh.bookingId, vehicleId = fresh.vehicleId, abortReason = abortReason)
-            applyResult(commands.execute(repository, intent) { coordinator.requireAuthority(read) })
+            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) }, rideDenialScope = fresh.bookingId)
         }
     }
     private fun permitted(ride: ActiveRide, operation: DriverOperation) = when (operation) {
@@ -431,13 +533,13 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             if (!readiness.snapshot.dispatchReady || readiness.snapshot.profile.driverId != driver.driverId ||
                 readiness.snapshot.vehicle?.vehicleId != decision.offer.vehicleId) throw AuthException(Failure.CONFLICT)
             val fresh = repository.offer(decision.offer.offerId)
-            coordinator.requireAuthority(readiness)
+            requireCommandAuthority(readiness)
             if (!fresh.canRespond(clock.now(), clock.elapsedNanos()) || fresh.bookingId != decision.offer.bookingId || fresh.vehicleId != decision.offer.vehicleId)
                 throw AuthException(Failure.CONFLICT)
             val intent = PendingCommand(repository.identity.accountId, driver.driverId, decision.operation, Instant.now(),
                 fresh.offerId, fresh.bookingId, fresh.vehicleId)
             applyResult(commands.execute(repository, intent) {
-                coordinator.requireAuthority(readiness)
+                requireCommandAuthority(readiness)
                 if (!fresh.canRespond(clock.now(), clock.elapsedNanos())) throw AuthException(Failure.CONFLICT)
             })
         }
@@ -447,17 +549,33 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         command(mutates = true) {
             val read = coordinator.revalidate()
             if (read.snapshot.profile.driverId != intent.driverId) throw AuthException(Failure.STALE)
-            applyResult(commands.execute(repository, intent, retryOriginal = true) { coordinator.requireAuthority(read) })
+            val rideDenialScope = intent.bookingId.takeIf {
+                intent.operation in setOf(DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE, DriverOperation.ABORT)
+            }
+            applyResult(commands.execute(repository, intent, retryOriginal = true) { requireCommandAuthority(read) },
+                rideDenialScope = rideDenialScope)
         }
     }
     fun reconcile() { command { applyResult(commands.restore(repository), invalidateReads = false) } }
-    private suspend fun applyResult(result: CommandResult, invalidateReads: Boolean = true) {
+    private suspend fun applyResult(result: CommandResult, invalidateReads: Boolean = true, rideDenialScope: UUID? = null) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
-        val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId
+        if (!coordinator.ownsForeground(this)) throw CancellationException()
+        val deniedId = rideDenialScope.takeIf {
+            result.pending == null && result.failure in setOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.UNAUTHORIZED)
+        }
+        val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: deniedId
         val terminalActive = terminalId != null && mutable.value.active?.bookingId == terminalId
         if (terminalId != null) coordinator.invalidateBooking(terminalId)
         else if (invalidateReads) coordinator.invalidate()
+        val reads = coordinator.state.value
+        val nextActive = when {
+            !invalidateReads && reads.display != null -> reads.display.ride?.summary()
+            !invalidateReads && (reads.failure?.deniedRead == true || reads.failure == Failure.NOT_FOUND) -> null
+            else -> result.ride?.summary() ?: result.active ?: mutable.value.active.takeUnless { terminalActive }
+        }
+        val retainedRide = mutable.value.ride?.takeIf { it.bookingId != terminalId && nextActive?.scope == it.scope }
+        if (retainedRide == null) clearContact()
         mutable.value = mutable.value.copy(pending = result.pending,
             accepted = if (result.decisionOutcome != null) result.accepted else result.accepted ?: mutable.value.accepted,
             declined = if (result.decisionOutcome != null) result.declined else result.declined ?: mutable.value.declined,
@@ -466,9 +584,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 mutable.value.decisionOutcome == DecisionOutcome.INCONSISTENT &&
                 result.decisionOutcome in setOf(null, DecisionOutcome.UNKNOWN)) DecisionOutcome.INCONSISTENT else result.decisionOutcome,
             profile = result.profile ?: mutable.value.profile,
-            active = result.ride?.summary() ?: result.active ?: mutable.value.active.takeUnless { terminalActive },
+            active = nextActive,
             failure = result.failure, fresh = false, detail = null, decision = null,
-            ride = null, rideFresh = false, contact = null, contactFailure = null, rideDecision = null,
+            ride = retainedRide, rideFresh = false, rideDecision = null,
             lifecycleReceipt = result.ride?.summary()?.takeIf { result.pending == null } ?: mutable.value.lifecycleReceipt,
             completion = result.completion ?: mutable.value.completion,
             aborted = result.aborted ?: mutable.value.aborted)

@@ -6,6 +6,7 @@ import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.OfferPage
 import eu.taxido.mobile.feature.ride.ActiveRide
+import eu.taxido.mobile.feature.ride.scope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -35,6 +36,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     val state = mutable.asStateFlow()
     private data class Foreground(val owner: Any, val offerPage: Int?)
     private val foreground = MutableStateFlow<Foreground?>(null)
+    internal val foregroundOwner = foreground.map { it?.owner }.distinctUntilChanged()
     private val service = MutableStateFlow(false)
     private val mutation = MutableStateFlow<Any?>(null)
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -221,11 +223,14 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             val snapshot = withTimeoutOrNull(8_000) { repository.readiness() } ?: throw AuthException(Failure.NETWORK)
             currentCoroutineContext().ensureActive()
             repository.checkSession()
-            val verified = VerifiedReadiness(snapshot, started, credentials, expected)
-            if (expected != generation || !allowed(verified)) {
+            if (expected != generation || !allowed(VerifiedReadiness(snapshot, started, credentials, expected))) {
                 if (expected == generation) mutable.update { it.copy(verified = null, offers = null) }
                 return Result.failure(AuthException(Failure.STALE))
             }
+            val previous = state.value.display
+            if (previous?.ride?.scope != snapshot.ride?.scope || previous?.profile?.driverId != snapshot.profile.driverId ||
+                previous.profile.approvalStatus != snapshot.profile.approvalStatus) generation++
+            val verified = VerifiedReadiness(snapshot, started, credentials, generation)
             mutable.update { it.copy(display = snapshot, verified = verified, failure = null,
                 offers = it.offers.takeIf { snapshot.offerEligible },
                 offerFailure = it.offerFailure.takeIf { snapshot.offerEligible }) }

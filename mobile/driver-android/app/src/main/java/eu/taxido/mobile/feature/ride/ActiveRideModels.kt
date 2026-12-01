@@ -17,6 +17,10 @@ data class ActiveRide(val bookingId: UUID, val status: RideStatus, val arrivedAt
     override fun toString() = "ActiveRide[bookingId=$bookingId,status=$status]"
 }
 data class RideTrip(val distanceMeters: java.math.BigDecimal?, val durationSeconds: java.math.BigDecimal?)
+internal data class RideScope(val bookingId: UUID, val driverId: UUID, val vehicleId: UUID)
+internal val ActiveRide.scope get() = RideScope(bookingId, driverId, vehicleId)
+internal val ActiveBooking.scope get() = RideScope(bookingId, driverId, vehicleId)
+
 class CustomerContact(val bookingId: UUID, val name: String, val phoneNumber: String) {
     override fun toString() = "CustomerContact[redacted]"
 }

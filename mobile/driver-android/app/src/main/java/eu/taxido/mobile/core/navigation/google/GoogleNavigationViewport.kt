@@ -14,16 +14,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import eu.taxido.mobile.R
-import eu.taxido.mobile.feature.ride.RideStop
+import eu.taxido.mobile.feature.ride.ActiveRide
 import com.google.android.libraries.navigation.NavigationView
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
 @Composable
-fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, stops: List<RideStop> = emptyList(), contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, locationAllowed: Boolean = false, onLocationUnavailable: () -> Unit = {}) {
+fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, ride: ActiveRide? = null, contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, locationAllowed: Boolean = false, onLocationUnavailable: () -> Unit = {}) {
     val view = remember(activity, browsing) { NavigationView(activity) }
+    var stopMarkers by remember(view) { mutableStateOf<RideStopMarkers<Marker>?>(null) }
     DisposableEffect(view, activity, browsing) {
         var started = false
         var resumed = false
@@ -34,7 +36,14 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
         fun pause() { if (resumed) { view.onPause(); resumed = false } }
         fun stop() { pause(); if (started) { view.onStop(); started = false } }
-        fun destroy() { if (!destroyed) { stop(); view.onDestroy(); destroyed = true } }
+        fun destroy() {
+            if (destroyed) return
+            destroyed = true
+            stopMarkers?.forget()
+            stopMarkers = null
+            stop()
+            view.onDestroy()
+        }
         view.onCreate(null)
         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { view.onStart(); started = true }
         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) resume()
@@ -65,6 +74,17 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
                 if (browsing) {
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.1486, 17.1077), 13f))
                     map.uiSettings.isMyLocationButtonEnabled = true
+                    stopMarkers = RideStopMarkers(
+                        add = { pin -> map.addMarker(MarkerOptions().position(pin.position())
+                            .icon(stopIcon(activity, pin.kind)).title(stopTitle(pin.kind))) },
+                        update = { marker, previous, next ->
+                            if (previous.latitude != next.latitude || previous.longitude != next.longitude) marker.position = next.position()
+                            if (previous.kind != next.kind) {
+                                marker.setIcon(stopIcon(activity, next.kind))
+                                marker.title = stopTitle(next.kind)
+                            }
+                        },
+                        remove = { it.remove() })
                 } else if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                     try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
                     catch (_: SecurityException) { onLocationUnavailable() }
@@ -78,17 +98,10 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             destroy()
         }
     }
-    DisposableEffect(view, stops, browsing) {
-        var disposed = false
-        if(browsing) view.getMapAsync { map ->
-            if (!disposed) {
-            map.clear()
-            stops.forEach { stop -> map.addMarker(MarkerOptions().position(LatLng(stop.latitude,stop.longitude))
-                .icon(BitmapDescriptorFactory.fromBitmap(stopMarker(activity, stop.kind=="PICKUP")))
-                .title(if(stop.kind=="PICKUP") "Vyzdvihnutie" else if(stop.kind=="DROPOFF") "Cieľ" else "Medzizastávka")) }
-            }
-        }
-        onDispose { disposed = true }
+    val markers = stopMarkers
+    LaunchedEffect(markers, ride) {
+        // The view may have been destroyed since this recomposition.
+        if (markers === stopMarkers) markers?.render(ride)
     }
     DisposableEffect(view, contentBottom, contentRight, browsing) {
         var disposed = false
@@ -116,6 +129,15 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         onDispose { disposed = true }
     }
     AndroidView(factory = { view }, modifier = modifier)
+}
+
+private fun StopPin.position() = LatLng(latitude, longitude)
+private fun stopIcon(activity: ComponentActivity, kind: String) =
+    BitmapDescriptorFactory.fromBitmap(stopMarker(activity, kind == "PICKUP"))
+private fun stopTitle(kind: String) = when (kind) {
+    "PICKUP" -> "Vyzdvihnutie"
+    "DROPOFF" -> "Cieľ"
+    else -> "Medzizastávka"
 }
 
 private fun stopMarker(activity: ComponentActivity, pickup: Boolean): android.graphics.Bitmap {

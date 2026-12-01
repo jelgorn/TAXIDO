@@ -34,15 +34,15 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
     completionEarning: @Composable () -> Unit = {}) {
     var drawer by remember { mutableStateOf(false) }
     var expanded by remember(ui.page) { mutableStateOf(false) }
-    var localDialog by remember(ui.page) { mutableStateOf("") }
+    var callAction by remember(ui.page, ui.rideBookingId, ui.customer != null) { mutableStateOf<(() -> Unit)?>(null) }
     var backNotice by remember(ui.page) { mutableStateOf("") }
     val notice = ui.snackbar.ifEmpty { backNotice }
     var measuredSheet by remember { mutableIntStateOf(0) }
     val account = ui.page in setOf(DriverPage.PROFILE, DriverPage.VEHICLE, DriverPage.EARNINGS, DriverPage.HISTORY)
     val home = ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE)
     LaunchedEffect(ui.page) { drawer = false }
-    BackHandler(drawer || localDialog.isNotEmpty() || expanded || account || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED,DriverPage.ABORTED)) {
-        when { drawer -> drawer = false; localDialog.isNotEmpty() -> localDialog = ""; expanded -> expanded = false; account || ui.page in setOf(DriverPage.COMPLETED,DriverPage.ABORTED) -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice="Jazda pokračuje"; else -> Unit }
+    BackHandler(drawer || callAction != null || expanded || account || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED,DriverPage.ABORTED)) {
+        when { drawer -> drawer = false; callAction != null -> callAction = null; expanded -> expanded = false; account || ui.page in setOf(DriverPage.COMPLETED,DriverPage.ABORTED) -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice="Jazda pokračuje"; else -> Unit }
     }
     BoxWithConstraints(modifier.fillMaxSize().background(DriverStyle.background).semantics { testTagsAsResourceId = true }.testTag("driver-screen")) {
         val landscape = maxWidth > maxHeight
@@ -84,11 +84,11 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
                     actions.recenter?.let { DriverIconButton("target", "Vycentrovať mapu na vozidlo", it, filled = true) }
                 }
-                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { localDialog = "call" },landscape,short,completionEarning)
+                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { callAction = actions.call },landscape,short,completionEarning)
             }
         }
         if (drawer && home) DriverDrawer(ui, { drawer = false }, actions)
-        val dialog = ui.confirmation ?: localDialog.takeIf { it.isNotEmpty() }
+        val dialog = ui.confirmation ?: "call".takeIf { callAction != null }
         if (ui.abortBookingId != null) key(ui.abortBookingId) {
             var selected by remember { mutableStateOf<AbortReason?>(null) }
             DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Server ukončí jazdu a uvoľní rezervované vozidlo.",
@@ -109,8 +109,8 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
             if (dialog == "Dokončiť jazdu?") "Potvrďte, že zákazník vystúpil na cieľovom mieste."
             else if (dialog == "call") "Kontakt je dostupný až po pridelení jazdy." else "Potvrďte vykonanie úkonu.",
             if (dialog == "call") "Rozumiem" else if (dialog == "Dokončiť jazdu?") "Potvrdiť dokončenie" else "Potvrdiť",
-            { if (dialog == "call") { actions.call(); localDialog = "" } else actions.confirm() },
-            { actions.cancel(); localDialog = "" }, ui.busy)
+            { if (dialog == "call") { callAction?.invoke(); callAction = null } else actions.confirm() },
+            { actions.cancel(); callAction = null }, ui.busy)
     }
 }
 
@@ -161,6 +161,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             DriverHeading(when (ui.page) { DriverPage.PICKUP -> "Na ceste k zákazníkovi"; DriverPage.ARRIVED -> "Ste na mieste"; else -> "Prebieha jazda" }, 21, Modifier.weight(1f), heavy = true)
                             if (ui.page == DriverPage.ACTIVE) RideDetailsButton(expanded,expand)
                         }
+                        if (ui.rideStale) DriverText("Posledné overené údaje jazdy", 13, color = DriverStyle.muted)
                         if (ui.page == DriverPage.ARRIVED) { Spacer(Modifier.height(6.dp)); DriverText("Počkajte, kým zákazník nastúpi.", 15) }
                         Spacer(Modifier.height(12.dp)); RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Cieľ" else "Vyzdvihnutie", if (ui.page == DriverPage.ACTIVE) ui.destination else ui.pickup, ui.page == DriverPage.ACTIVE, compact = true)
                         if (ui.eta != null && ui.page != DriverPage.ARRIVED) { Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,7 +169,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             if(ui.eta.contains(" · ")) DriverText("· "+ui.eta.substringAfter(" · "),16,color = DriverStyle.muted,modifier = Modifier.alignByBaseline(),height = 1.3f)
                         } }
                         if (ui.page != DriverPage.ACTIVE) Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f)) { DriverText(ui.customer ?: "—", 16, true); DriverText("Zákazníčka", 13, color = DriverStyle.muted) }
+                            Column(Modifier.weight(1f)) { DriverText(ui.customer ?: "—", 16, true); DriverText(ui.contactStatus ?: "Zákazníčka", 13, color = DriverStyle.muted) }
                             DriverIconButton("call", "Zavolať zákazníkovi", call, filled = true, enabled = ui.customer != null, size = 20)
                             RideDetailsButton(expanded,expand)
                         }
@@ -180,7 +181,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                                 Spacer(Modifier.height(12.dp)); RouteStopRow("Medzizastávka ${index+1}",stop,compact=true)
                             }
                             if(ui.page==DriverPage.ACTIVE) Row(verticalAlignment=Alignment.CenterVertically) {
-                                DriverText("Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
+                                DriverText(ui.contactStatus ?: "Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
                                 if(ui.customer!=null) DriverIconButton("call","Zavolať zákazníkovi",call,filled=true,size=20)
                             }
                             DriverText("Kategória: ${ui.category}",14)

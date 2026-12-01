@@ -104,7 +104,12 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
             }
         } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
     }
-    suspend fun contact(snapshot: ActiveRide): CustomerContact = ActiveRideJson.contact(request("GET", "$root/active-booking/customer-contact"), snapshot)
+    suspend fun contact(snapshot: ActiveRide): CustomerContact {
+        checkSession()
+        val body = auth.requestOptionalGet("$root/active-booking/customer-contact", epoch)
+        checkSession()
+        return ActiveRideJson.contact(body, snapshot)
+    }
     suspend fun rideCommand(intent: PendingCommand, admit: (() -> Unit)? = null): ActiveRide {
         require(intent.operation == DriverOperation.ARRIVE || intent.operation == DriverOperation.START)
         return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}", admit = admit), intent.driverId, intent)

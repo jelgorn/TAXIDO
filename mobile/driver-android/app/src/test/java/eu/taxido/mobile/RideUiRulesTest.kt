@@ -28,33 +28,36 @@ class RideUiRulesTest {
     }
     @Test fun staleFailureSectionIdentityAndApprovalGuardsRemoveContactAndBlockActions() {
         assertNotNull(ready.visibleRideContact()); assertTrue(ready.canPrepareRide())
-        for (s in listOf(ready.copy(fresh = false), ready.copy(rideFresh = false), ready.copy(refreshing = true), ready.copy(busy = true),
-            ready.copy(pending = RideFixtures.intent()), ready.copy(contactFailure = Failure.NOT_FOUND),
-            ready.copy(failure = Failure.NETWORK), ready.copy(section = DriverSection.PROFILE),
+        for (s in listOf(ready.copy(fresh = false), ready.copy(rideFresh = false), ready.copy(busy = true),
+            ready.copy(pending = RideFixtures.intent()),
+            ready.copy(fresh = false, failure = Failure.NETWORK), ready.copy(section = DriverSection.PROFILE),
             ready.copy(profile = profile.copy(driverId = f.booking)), ready.copy(ride = null),
             ready.copy(rideDecision = RideDecision(ride, DriverOperation.ARRIVE))) +
             Approval.entries.filter { it != Approval.APPROVED }.map { ready.copy(profile = profile.copy(approvalStatus = it)) }) {
             assertNull(s.visibleRideContact()); assertFalse(s.canPrepareRide())
         }
+        assertFalse(ready.copy(refreshing = true).canPrepareRide())
         assertNull(ready.copy(contact = CustomerContact(RideFixtures.nextBooking, "Synthetic", "+421900000000")).visibleRideContact())
     }
     @Test fun confirmationRequiresExactOriginalRideAndFreshApprovedIdentity() {
         val s = ready.copy(rideDecision = RideDecision(ride, DriverOperation.ARRIVE))
         assertTrue(s.canConfirmRide())
         for (blocked in listOf(s.copy(busy = true), s.copy(fresh = false), s.copy(rideFresh = false),
-            s.copy(contactFailure = Failure.NOT_FOUND), s.copy(pending = RideFixtures.intent()),
+            s.copy(pending = RideFixtures.intent()),
             s.copy(ride = ride.copy(bookingId = RideFixtures.nextBooking)), s.copy(ride = ride.copy(vehicleId = f.booking)),
             s.copy(section = DriverSection.OFFERS), s.copy(profile = profile.copy(approvalStatus = Approval.SUSPENDED))))
             assertFalse(blocked.canConfirmRide())
     }
-    @Test fun contactFailuresNeverRenderCompletionOrAuthorizeActions() {
+    @Test fun contactFailuresOnlyAffectContact() {
         for (failure in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.NOT_FOUND)) {
             val state = ready.copy(contactFailure = failure)
             val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, f.identity, f.time, ride.bookingId)
             assertEquals(DriverPage.PICKUP, ui.page)
-            assertFalse(ui.enabled)
+            assertTrue(ui.enabled)
             assertNull(ui.customer)
-            assertEquals(if (failure == Failure.NETWORK) "connection" else "server", ui.feedback)
+            assertEquals("Kontakt je nedostupný.", ui.contactStatus)
+            assertEquals("", ui.feedback)
+            assertTrue(state.copy(rideDecision = RideDecision(ride, DriverOperation.ARRIVE)).canConfirmRide())
         }
     }
     @Test fun originalCompletionADoesNotReplaceCurrentBOrAuthorizePendingActions() {

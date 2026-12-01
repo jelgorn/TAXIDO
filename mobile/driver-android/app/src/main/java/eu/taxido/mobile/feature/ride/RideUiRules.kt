@@ -16,13 +16,18 @@ fun ridePhase(status: RideStatus): String = when (status) {
 }
 
 fun DriverState.hasVerifiedRide(): Boolean = section == DriverSection.ACTIVE && fresh && rideFresh && !refreshing &&
-    contactFailure == null && failure == null && ride != null && profile?.driverId == ride.driverId
+    failure == null && ride != null && profile?.driverId == ride.driverId
 
 fun DriverState.canPrepareRide(): Boolean = hasVerifiedRide() && !busy && pending == null && rideDecision == null && decision == null &&
     profile?.approvalStatus == Approval.APPROVED
 
-fun DriverState.visibleRideContact(): CustomerContact? = contact?.takeIf {
-    canPrepareRide() && it.bookingId == ride?.bookingId
+fun DriverState.visibleRideContact(): CustomerContact? {
+    val displayed = ride ?: return null
+    return contact?.takeIf {
+        section == DriverSection.ACTIVE && fresh && (rideFresh || refreshing) && !busy && pending == null &&
+            rideDecision == null && decision == null && profile?.approvalStatus == Approval.APPROVED &&
+            profile.driverId == displayed.driverId && contactFailure == null && it.bookingId == displayed.bookingId
+    }
 }
 
 fun DriverState.canConfirmRide(): Boolean = rideDecision?.let {

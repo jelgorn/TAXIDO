@@ -24,6 +24,10 @@ class DriverUiMapperTest {
             val next=blocked.toDriverUiState(DriverDestination.ACTIVE_RIDE,f.identity,f.time)
             assertNull(next.customer);assertFalse(next.enabled)
         }
+        val stale = s.copy(fresh = false, rideFresh = false).toDriverUiState(DriverDestination.ACTIVE_RIDE, f.identity, f.time)
+        assertTrue(stale.rideStale)
+        assertEquals(ui.pickup, stale.pickup)
+        assertEquals(ui.destination, stale.destination)
     }
     @Test fun countdownUsesServerDurationAndNeverContainsPreviewIdentity() {
         val offer=DriverJson.offer(f.offer(expires=f.time.plusSeconds(27)),f.offer)
@@ -69,7 +73,7 @@ class DriverUiMapperTest {
         assertFalse(ui.enabled);assertEquals("Účet je pozastavený.",ui.inlineError)
         val failed=s.copy(contactFailure=eu.taxido.mobile.core.network.Failure.NETWORK)
             .toDriverUiState(DriverDestination.ACTIVE_RIDE,f.identity,f.time)
-        assertNull(failed.customer);assertEquals("connection",failed.feedback);assertFalse(failed.enabled)
+        assertNull(failed.customer);assertEquals("Kontakt je nedostupný.",failed.contactStatus);assertTrue(failed.enabled)
         assertEquals("pending",s.copy(pending=f.intent()).toDriverUiState(DriverDestination.ACTIVE_RIDE,f.identity,f.time).feedback)
         val conflict=s.copy(failure=eu.taxido.mobile.core.network.Failure.CONFLICT).toDriverUiState(DriverDestination.HOME,f.identity,f.time)
         assertEquals(driverFailure(eu.taxido.mobile.core.network.Failure.CONFLICT),conflict.feedbackMessage)
