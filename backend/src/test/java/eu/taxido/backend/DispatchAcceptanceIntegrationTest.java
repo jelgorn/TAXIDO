@@ -334,13 +334,83 @@ class DispatchAcceptanceIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings={"accept","decline"})
-    void allocatorWaitPastOfferDeadlineRollsBackHttpResponse(String action) throws Exception {
-        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
-        clock.now=migration.queryForObject("SELECT clock_timestamp()",Timestamp.class).toInstant();
+    void commitPhaseDeadlineRollsBackHttpResponseWithCollectionOff(String action) throws Exception {
+        clock.now=databaseNow();
         org.mockito.Mockito.doCallRealMethod().when(offerClock).now();
         var offer=offer();
         var before=outboxState();
         int receipts=count("booking_creation_idempotency");
+        var entered=new AtomicBoolean();
+        doAnswer(invocation->{
+            invocation.callRealMethod();
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void beforeCommit(boolean readOnly) {
+                            assertThat(databaseNow()).isBefore(offer.expiresAt());
+                            waitUntilDatabaseTime(offer.expiresAt());
+                            entered.set(true);
+                        }
+                    });
+            return null;
+        }).when(offers).audit(any(),org.mockito.ArgumentMatchers.eq(action.equals("accept")?"ACCEPTED":"DECLINED"),any(),any());
+
+        assertResponseRolledBack(offerResponse(action,offer.offerId()),"OFFER_NOT_ACTIONABLE",receipts,before);
+        assertThat(entered).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"accept","decline"})
+    void allocatorWaitPastOfferDeadlineRollsBackHttpResponse(String action) throws Exception {
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        clock.now=databaseNow();
+        org.mockito.Mockito.doCallRealMethod().when(offerClock).now();
+        var offer=offer();
+        var before=outboxState();
+        int receipts=count("booking_creation_idempotency");
+        waitUntilDatabaseTime(offer.expiresAt().minusSeconds(3));
+        var response=offerResponseWhileAllocatorLocked(action,offer.offerId(),()->{
+            assertThat(databaseNow()).isBefore(offer.expiresAt());
+            waitUntilDatabaseTime(offer.expiresAt());
+        });
+        assertResponseRolledBack(response,"OFFER_NOT_ACTIONABLE",receipts,before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans={false,true})
+    void acceptanceRechecksDatabaseGpsFreshnessAfterAllocatorWait(boolean expires) throws Exception {
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        clock.now=databaseNow();
+        org.mockito.Mockito.doCallRealMethod().when(offerClock).now();
+        var offer=offer();
+        var freshness=app.getBean(eu.taxido.backend.drivers.application.DriverLocationPolicy.class).freshness();
+        Instant gpsDeadline=databaseNow().plusSeconds(expires?3:12);
+        var sampleTime=Timestamp.from(gpsDeadline.minus(freshness));
+        migration.update("DELETE FROM taxido.driver_current_location WHERE driver_id=?",driverId);
+        migration.update("""
+                INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at)
+                VALUES (?,48.1,17.1,10,?,?)
+                """,driverId,sampleTime,sampleTime);
+        assertThat(tree(getOffer(offer.offerId(),driver)).get("actionable").asBoolean()).isTrue();
+        var before=outboxState();
+        int receipts=count("booking_creation_idempotency");
+        var response=offerResponseWhileAllocatorLocked("accept",offer.offerId(),()->{
+            assertThat(databaseNow()).isBefore(gpsDeadline);
+            if(expires) waitUntilDatabaseTime(gpsDeadline);
+            assertThat(databaseNow()).isBefore(offer.expiresAt());
+        });
+        if(expires) {
+            assertResponseRolledBack(response,"CANDIDATE_NOT_ELIGIBLE",receipts,before);
+            assertThat(runtime.queryForObject("SELECT observed_at FROM taxido.driver_current_location WHERE driver_id=?",
+                    Timestamp.class,driverId)).isEqualTo(sampleTime);
+        } else {
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(databaseNow()).isBefore(gpsDeadline);
+            assertAssigned(offer.offerId());assertOffers(1,2);
+            assertThat(count("realtime_event")).isEqualTo(4);
+        }
+    }
+
+    private HttpResponse<String> offerResponseWhileAllocatorLocked(String action,UUID offer,Runnable beforeRelease) throws Exception {
         try(var lock=migration.getDataSource().getConnection();var pool=Executors.newVirtualThreadPerTaskExecutor()) {
             lock.setAutoCommit(false);
             int pid;
@@ -349,21 +419,23 @@ class DispatchAcceptanceIntegrationTest {
                 assertThat(row.next()).isTrue();
                 pid=row.getInt(1);
             }
-            waitUntilDatabaseTime(offer.expiresAt().minusSeconds(3));
-            var pending=pool.submit(()->offerResponse(action,offer.offerId()));
+            var pending=pool.submit(()->offerResponse(action,offer));
             try {
                 awaitBlockedBy(pid);
-                assertThat(migration.queryForObject("SELECT clock_timestamp() < ?",Boolean.class,Timestamp.from(offer.expiresAt()))).isTrue();
                 assertThat(pending.isDone()).isFalse();
-                waitUntilDatabaseTime(offer.expiresAt());
+                beforeRelease.run();
                 lock.commit();
             } finally {
                 lock.rollback();
             }
-            var response=pending.get(10,TimeUnit.SECONDS);
-            assertThat(response.statusCode()).isEqualTo(409);
-            assertThat(tree(response).get("code").asString()).isEqualTo("OFFER_NOT_ACTIONABLE");
+            return pending.get(10,TimeUnit.SECONDS);
         }
+    }
+
+    private void assertResponseRolledBack(HttpResponse<String> response,String code,int receipts,List<List<Map<String,Object>>> before) {
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(tree(response).get("code").asString()).isEqualTo(code);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
         assertUnassigned();
         assertThat(offerState()).isEqualTo("OFFERED");
         assertThat(count("booking_creation_idempotency")).isEqualTo(receipts);
@@ -397,6 +469,10 @@ class DispatchAcceptanceIntegrationTest {
 
     private HttpResponse<String> offerResponse(String action,UUID id) throws Exception {
         return post(OFFERS+"/"+id+"/"+action,Map.of(),driver,null);
+    }
+
+    private Instant databaseNow() {
+        return migration.queryForObject("SELECT clock_timestamp()",Timestamp.class).toInstant();
     }
 
     private void waitUntilDatabaseTime(Instant instant) {
@@ -499,6 +575,72 @@ class DispatchAcceptanceIntegrationTest {
         var page=withActor(actor,()->replay.replay(RealtimeReplay.Role.DRIVER,watermark,20));
         assertThat(page.status()).isEqualTo(RealtimeReplay.ReplayStatus.OK);
         return page.events();
+    }
+
+    @Test void fleetActivityRecoveryUsesPhysicalOfferStatusWhileReplayIsHealthy() throws Exception {
+        String path="/api/v1/admin/fleets/"+attachFleet()+"/activity";
+        var foreign=seed("fleet-foreign-driver@example.test","DRIVER",passwords.encode(PASSWORD));
+        readyDriver(foreign,"BA456CD");
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        clock.now=databaseNow();
+        var offer=offer();
+        var baseline=withActor(driver,()->replay.snapshot(RealtimeReplay.Role.DRIVER,()->dispatch.own(offer.offerId())));
+        assertThat(baseline.value().actionable()).isTrue();
+        assertThat(getOffer(offer.offerId(),foreign).statusCode()).isEqualTo(404);
+        var recovery=new OfferRecoveryContractTest.Recovery();
+        recovery.observe(baseline.value().status(),baseline.value().actionable(),
+                Duration.between(baseline.value().serverNow(),baseline.value().expiresAt()).toMillis(),0,0);
+        var stream=outboxState();
+        assertThat(recovery.canRespond(0)).isTrue();
+
+        assertThat(post(path,Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
+        assertThat(driverEvents(driver,baseline.watermark())).isEmpty();
+        clock.now=offer.createdAt().plusSeconds(5);
+        var first=recovery.begin(5_000);
+        var inactive=readOwnOffer(offer.offerId());
+        assertThat(inactive.status()).isEqualTo("OFFERED");
+        assertThat(inactive.effectiveStatus()).isEqualTo("REVOKED");
+        assertThat(inactive.actionable()).isFalse();
+        assertThat(recovery.complete(first,inactive.status(),inactive.actionable(),
+                Duration.between(inactive.serverNow(),inactive.expiresAt()).toMillis(),5_000)).isTrue();
+        assertThat(recovery.canRespond(5_000)).isFalse();
+
+        assertThat(post(path,Map.of("active",true),admin,null).statusCode()).isEqualTo(200);
+        assertThat(driverEvents(driver,baseline.watermark())).isEmpty();
+        assertThat(outboxState()).isEqualTo(stream);
+        assertThat(recovery.begin(9_999)).isNull();
+        clock.now=offer.createdAt().plusSeconds(10);
+        var second=recovery.begin(10_000);
+        var active=readOwnOffer(offer.offerId());
+        assertThat(active.status()).isEqualTo("OFFERED");
+        assertThat(active.effectiveStatus()).isEqualTo("OFFERED");
+        assertThat(active.actionable()).isTrue();
+        assertThat(recovery.complete(second,active.status(),active.actionable(),
+                Duration.between(active.serverNow(),active.expiresAt()).toMillis(),10_000)).isTrue();
+        assertThat(recovery.canRespond(10_000)).isTrue();
+        assertOffers(1,1);
+
+        assertThat(decline(offer.offerId(),driver).statusCode()).isEqualTo(200);
+        var committed=outboxState();
+        var terminal=readOwnOffer(offer.offerId());
+        assertThat(terminal.status()).isEqualTo("DECLINED");
+        recovery.observe(terminal.status(),terminal.actionable(),5_000,10_000,10_000);
+        assertThat(recovery.canRespond(10_000)).isFalse();
+        assertThat(recovery.begin(10_000)).isNull();
+        assertThat(recovery.begin(15_000)).isNull();
+        assertThat(driverEvents(driver,baseline.watermark())).singleElement().satisfies(event->{
+            assertThat(event.aggregateId()).isEqualTo(offer.offerId());
+            assertThat(event.aggregateRevision()).isEqualTo(2L);
+        });
+        assertThat(decline(offer.offerId(),driver).statusCode()).isEqualTo(200);
+        assertThat(getOffer(offer.offerId(),foreign).statusCode()).isEqualTo(404);
+        assertThat(outboxState()).isEqualTo(committed);
+    }
+
+    private eu.taxido.backend.dispatch.application.OfferView readOwnOffer(UUID offer) throws Exception {
+        var response=getOffer(offer,driver);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return mapper.readValue(response.body(),eu.taxido.backend.dispatch.application.OfferView.class);
     }
 
     @Test void acceptsOwnOfferAtomicallyWithServerIdentifiersAndBothAudits() throws Exception {

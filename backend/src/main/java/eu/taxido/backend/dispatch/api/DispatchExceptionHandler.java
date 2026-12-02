@@ -1,4 +1,5 @@
 package eu.taxido.backend.dispatch.api;
+import java.sql.SQLException;
 import eu.taxido.backend.dispatch.application.DispatchException;
 import eu.taxido.backend.bookings.application.BookingException;
 import eu.taxido.backend.drivers.application.DriverException;
@@ -24,7 +25,12 @@ class DispatchExceptionHandler {
     @ExceptionHandler({DriverException.class,VehicleException.class,FleetException.class}) ResponseEntity<Error> ineligible() {return error(409,"CANDIDATE_NOT_ELIGIBLE","Driver and vehicle are not eligible for this operation.");}
     @ExceptionHandler({MethodArgumentNotValidException.class,HttpMessageNotReadableException.class,MethodArgumentTypeMismatchException.class}) ResponseEntity<Error> invalid() {return error(400,"INVALID_REQUEST","Dispatch request is invalid.");}
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class) ResponseEntity<Error> media() {return error(415,"UNSUPPORTED_MEDIA_TYPE","Use application/json.");}
-    @ExceptionHandler(DataIntegrityViolationException.class) ResponseEntity<Error> conflict() {return error(409,"OFFER_STATE_CONFLICT","Offer operation conflicts with stored data.");}
+    @ExceptionHandler(DataIntegrityViolationException.class) ResponseEntity<Error> conflict(DataIntegrityViolationException failure) {
+        if(failure.getMostSpecificCause() instanceof SQLException sql && "23514".equals(sql.getSQLState())
+                && sql.getMessage().lines().findFirst().orElse("").endsWith(": Automatic offer expired before response commit"))
+            return error(409,"OFFER_NOT_ACTIONABLE","Offer has expired.");
+        return error(409,"OFFER_STATE_CONFLICT","Offer operation conflicts with stored data.");
+    }
     @ExceptionHandler(DataAccessException.class) ResponseEntity<Error> unavailable() {return error(503,"DISPATCH_UNAVAILABLE","Dispatch service is unavailable.");}
     private ResponseEntity<Error> error(int status,String code,String message) {return ResponseEntity.status(status).header("Cache-Control","no-store").body(new Error(status,code,message));}
     record Error(int status,String code,String message) { }

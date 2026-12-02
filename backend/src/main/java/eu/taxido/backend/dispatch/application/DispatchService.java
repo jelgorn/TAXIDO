@@ -347,7 +347,8 @@ public class DispatchService {
         close(offer,"ACCEPTED","DRIVER_ACCEPTED",confirmed);
         bookings.assignDriver(offer.bookingId(),actor,driver,reservation,confirmed);
         for(var competing:all) if(!competing.id().equals(id) && competing.status().equals("OFFERED")) close(competing,"REVOKED","BOOKING_ASSIGNED",confirmed);
-        requireResponseBeforeDeadline(offer);
+        Instant checkedAt=requireResponseBeforeDeadline(offer);
+        if(!locations.isLocationFreshAt(driver,checkedAt)) throw conflict("CANDIDATE_NOT_ELIGIBLE","Driver location is no longer eligible.");
         return new AcceptanceView(offer.bookingId(),id,"ASSIGNED",driver,offer.vehicleId(),confirmed);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -370,8 +371,10 @@ public class DispatchService {
         requireResponseBeforeDeadline(offer);
         return result;
     }
-    private void requireResponseBeforeDeadline(DispatchOffer offer) {
-        if(!repository.responseBeforeDeadline(offer.expiresAt())) throw conflict("OFFER_NOT_ACTIONABLE","Offer has expired.");
+    private Instant requireResponseBeforeDeadline(DispatchOffer offer) {
+        Instant checkedAt=repository.finishResponseWrites();
+        if(!checkedAt.isBefore(offer.expiresAt())) throw conflict("OFFER_NOT_ACTIONABLE","Offer has expired.");
+        return checkedAt;
     }
     /** Bounded expiry + reconciliation; only Offer locks, with non-locking cross-module reads. */
     @Transactional(isolation=Isolation.READ_COMMITTED)

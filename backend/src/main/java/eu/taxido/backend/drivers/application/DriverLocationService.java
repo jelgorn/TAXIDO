@@ -48,6 +48,12 @@ public class DriverLocationService {
         return sample.filter(s->s.accuracyMeters()<=policy.maxAccuracyMeters() && !s.receivedAt().isAfter(now)
                 && !s.observedAt().isAfter(now.plus(policy.futureSkew())) && now.isBefore(policy.expiresAt(s.observedAt(),s.receivedAt()))).isPresent();
     }
+
+    /** Dispatch has already validated and locked this sample. Its age can increase during allocator contention. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean isLocationFreshAt(UUID driver,Instant now) {
+        return locations.current(driver).filter(s->now.isBefore(policy.expiresAt(s.observedAt(),s.receivedAt()))).isPresent();
+    }
     private Receipt receipt(DriverLocationRepository.Sample sample) {return new Receipt(sample.driverId(),sample.observedAt(),sample.receivedAt(),policy.expiresAt(sample.observedAt(),sample.receivedAt()));}
     public record Receipt(UUID driverId,Instant observedAt,Instant receivedAt,Instant expiresAt) { }
 }

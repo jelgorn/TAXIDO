@@ -4,12 +4,12 @@
 |---|---|
 | type | ADR |
 | status | DRAFT |
-| decision | Cieľová architektúra je zadaná v RT-01. Kandidát V53–V54 po FIX-01 čaká na nezávislé RT-01-R02 review. |
+| decision | Cieľová architektúra je zadaná v RT-01. Kandidát V53–V54 po FIX-02 čaká na nezávislé RT-01-R03 review a úspešnú hosted CI. |
 | owner | Backend, databázový a prevádzkový maintainer |
 | scope | Outbox, kontrakt udalostí, replay, ochrana údajov a odovzdanie RT-02 |
 | sources | [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52), [API-02](backend.md#api-02--kompatibilita-rest-a-realtime), [DATA-DESIGN-01](../audits/DATA-DESIGN-01.md), [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql), [V54](../../backend/src/main/resources/db/migration/V54__realtime_projection_invalidations.sql) |
 | checked_at | 2026-12-02 |
-| checked_ref | Základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`, review `06a9d117c3d721fa03da05cb5ae0e738896765f9` a FIX-01. [Overenie implementácie](../STATUS.md#rt-01-fix-01). |
+| checked_ref | Základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`, review `b55e3beec61e9413bf84f93ab8dcf0fc5d09c3f3` a FIX-02. [Overenie implementácie](../STATUS.md#rt-01-fix-02). |
 
 ## Rozhodnutie
 
@@ -87,13 +87,59 @@ iba hodnotenú jazdu a nemení REST odpoveď ani pravidlo jedného hodnotenia.
 | Stav/rola účtu, existencia customer profilu, aktivita celej flotily, prevádzkové zóny a zmeny geokonfigurácie | REST recovery uvedené nižšie. Pre revokovanú identitu platí ukončenie session/streamu. Členstvo a rola fleet manažéra vstupujú do administratívnej autorizácie, aktuálna ponuka používa afiliácie a aktivitu flotily. |
 | `expiresAt`, search deadline, GPS poloha, presnosť, freshness a readiness lease | Lokálna expirácia podľa `serverNow` a `expiresAt`, pôvodné serverové kontroly času a REST recovery. Žiadny durable event z GPS vzorky. |
 
-Pri otvorení, návrate do popredia a obnove spojenia #53/#55 načítajú vlastnené ponuky.
-Kým UI zobrazuje akčnú ponuku, obnoví ju aj cez REST. Ak uplynie 5 s od posledného
-úspešného čítania alebo nastane expirácia, UI vypne akcie až do nového platného
-čítania. Obnova platí aj pri zdravom streame pre závislosti bez
-individuálnej invalidácie. REST príkaz vždy znova overí eligibility. Poll ponúk je
-oddelený od existujúceho pravidla a samostatného 15 s readiness lease. Termíny sú
-podmienkou klientského handoveru, meranie dostupnosti a odozvy patrí k aktivačnému gate.
+### Obnova otvorenej ponuky pre #53 a #54
+
+Zmena aktivity flotily využíva ohraničenú REST revalidáciu, variant B. Pri variante
+A je otvorená automatická ponuka unikátna na vodiča a vozidlo podľa V32. Aktuálne
+afiliácie majú čiastočné indexy podľa vodiča a vozidla, história má indexy začínajúce
+`fleet_id`. Lookup by mohol prejsť od otvorených ponúk k aktuálnym afiliáciám alebo
+opačným smerom. Aj s deduplikáciou je horná hranica zápisov súčtom dotknutých
+aktuálnych afiliácií vodičov a vozidiel s otvorenou ponukou. Schéma neobmedzuje veľkosť
+flotily. Syntetický `EXPLAIN ANALYZE` na PostgreSQL 17 s indexmi V8/V32 vybral
+bitmap scan otvorených ponúk a indexové lookupy aktuálnych afiliácií. Pre 100 000
+ponúk vrátane histórie našiel 1 000 otvorených ponúk dotknutej flotily. Aj pri tomto
+pláne by V53 vykonal zápisy po jednotlivých ponukách pod globálnym alokátorom
+a exkluzívnym Fleet context lockom. Variant B zachováva existujúci wire formát aj
+zápisy pri zmene flotily.
+
+1. Pri načítaní vlastneného snapshotu alebo pri spracovaní autorizovanej invalidácie
+   získanej zo zdravého SSE začne existujúci `DriverSessionCoordinator` obnovu známej
+   ponuky s fyzickým `status=OFFERED` a kladným TTL. Obnova pokračuje aj pri
+   `effectiveStatus=REVOKED` a `actionable=false`. Číta existujúci vlastnený detail
+   `GET /api/v1/drivers/me/offers/{id}`. Ak stránka výsledkov ponuku neobsahuje,
+   o jej stave rozhodne vlastnený detail. Pri návrate do popredia, resync a
+   výpadku SSE použije koordinátor rovnaký
+   mechanizmus spolu s existujúcim snapshotom alebo REST fallbackom.
+2. Koordinátor zdieľa jeden prebiehajúci offer GET pre ten istý session scope a cieľ
+   medzi časovačom, invalidáciou a čítaním UI. Po úspechu je ďalší periodický termín
+   5 s od začiatku GET. Pomalý GET obsadí tento slot až do dokončenia alebo zrušenia.
+   Deadline GET je skorší z jeho začiatku + 5 s a lokálnej expirácie ponuky. Po
+   zrušení sa oneskorený výsledok zahodí. Pri zdravej sieti a úspešných odpovediach
+   sa ďalšie čítanie začne do 5 s a obnova sa prejaví do 5 s + latencia GET,
+   najviac do 10 s, ak ponuka medzitým neexpiruje. Pri nedostupnej sieti čas
+   obnovenia akčnosti závisí od nasledujúceho úspešného čítania pred expiráciou.
+3. Pri neúspešnom alebo neplatnom GET koordinátor hneď vypne akcie. Retryable GET
+   používa lokálny backoff 2, 4 a najviac 5 s od skončenia pokusu. Ďalší štart je
+   najskôr 5 s od začiatku predošlého GET a najskôr po platnom `Retry-After` pri
+   429/503. Ak je najskorší ďalší termín na alebo za TTL, ďalší GET nevznikne.
+   Akcie sa vypnú aj po 5 s od začiatku posledného úspešného GET. Znova sa povolia
+   po platnom `actionable=true` pre tú istú ponuku, aktuálnu session a platnú
+   readiness authority. Readiness lease má samostatných 15 s.
+4. TTL sa naplánuje pomocou monotónneho času začiatku GET a rozdielu
+   `expiresAt - serverNow`. Ďalšie čítanie môže lokálnu hranicu iba skrátiť.
+   Expirácia, fyzický terminal stav, autoritatívna absencia vlastnenej ponuky,
+   strata prístupu, OFFLINE alebo zmena session rušia naplánovanú aj rozpracovanú
+   obnovu. Neskorá odpoveď ani odpoveď pre prekonanú invalidáciu nesmie vrátiť
+   akcie. Bez otvorenej ponuky zdravé SSE nemá periodický offer GET. Časovač
+   obnovy sám neposúva kurzor ani revíziu SSE. ACCEPT a DECLINE zostávajú
+   autoritatívne REST príkazy s pôvodnými idempotentnými receipts.
+
+Handover `#54` používa existujúce polia `status`, `effectiveStatus`, `actionable`,
+`serverNow` a `expiresAt` a jeden existujúci offer scheduler. `#53` zachová
+scope, poradie a snapshot watermark. `OfferRecoveryContractTest` modeluje čas
+a životný cyklus. `DispatchAcceptanceIntegrationTest` spája tento model s vlastneným
+HTTP čítaním a zdravým replayom. Meranie skutočných klientskych požiadaviek a
+odozvy patrí k #54 a aktivačnému gate.
 
 ## Atómovosť a kurzor
 
@@ -130,16 +176,25 @@ ACCEPT už má Fleet → zoradené účty → Booking → Driver → Vehicle →
 a zapisuje rezerváciu a oba audity. DECLINE zamyká rovnaký kontext po ponuku pre svoju
 vetvu. Odložené FK acceptance viažu vlastnú rezerváciu na ponuku už uzamknutú v tej istej
 transakcii. V18 a platobné receipt kontroly čítajú autoritatívne riadky tejto transakcie.
-Na konci príkazu `SET CONSTRAINTS ALL IMMEDIATE` vyprázdni odložené kontroly aj realtime
-triggery vrátane prípadného čakania na alokátor. Pôvodný V32 guard ostáva účinný.
-Nasleduje posledný SQL dotaz, ktorý porovná DB `clock_timestamp() < expires_at`.
-Toto čítanie je linearizačný bod pre časovú podmienku novej odpovede. Rovnosť či
-neskorší čas abortujú celú transakciu. Viditeľnosť mutácie nastane po úspešnom commite.
-Medzi časovým bodom a viditeľnosťou sú ešte JDBC/JPA dokončenie, WAL a plánovanie
-PostgreSQL. Ich ukončenie pred `expires_at` nie je súčasťou garancie. Pri držanom
-alokátore prebehne už len odložená databázová práca, finálny časový dotaz a commit
-alebo rollback. Päťsekundový `lock_timeout` zostáva technickým limitom. Replay
-commitnutej odpovede použije existujúci receipt a neprejde novou deadline kontrolou.
+Po poslednom zápise `SET CONSTRAINTS` selektívne spustí `realtime_offer_change`,
+`realtime_booking_change` a `realtime_offer_capacity_eligibility`, teda V53/V54
+producentov, ktorých môžu tieto príkazy naplánovať. Zámok alokátora získavajú
+existujúce trigger funkcie s právami vlastníka. Runtime používateľ má nad
+`realtime_policy` naďalej iba SELECT. Čakanie na alokátor tak prebehne
+pred čítaním DB `clock_timestamp()`. Rovnosť či neskorší čas voči `expires_at`
+odmietnu celú odpoveď. Včasný ACCEPT tým istým DB časom znova overí stále uzamknutú
+autoritívnu GPS vzorku. Znova sa overuje jej vek, pretože presnosť, čas prijatia
+a čas pozorovania už prešli eligibility kontrolou pred zápismi. Pri vytvorení ponuky
+dispatch vynucuje, že jej TTL končí najneskôr s booking search deadline. Pôvodné
+kontroly eligibility vrátane kontroly prevádzkových zón zostávajú v business fáze.
+Klientsky readiness lease neposkytuje serveru časovú autoritu.
+
+V32 ostáva odložený a znovu overí `clock_timestamp() < expires_at` v commitovej fáze
+aj pri zbere OFF. Ostatné odložené FK a receipt kontroly tiež zostávajú naplánované
+na commit. Chyba V32 vracia `409 OFFER_NOT_ACTIONABLE` a rollback zahŕňa outbox, head
+aj revízie. Commitová kontrola predchádza viditeľnosti a WAL durability. Päťsekundový
+`lock_timeout` zostáva technickým limitom. Replay commitnutej odpovede použije
+existujúci receipt bez novej časovej kontroly.
 [PostgreSQL SET CONSTRAINTS](https://www.postgresql.org/docs/17/sql-set-constraints.html) ·
 [PostgreSQL clock_timestamp](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT).
 

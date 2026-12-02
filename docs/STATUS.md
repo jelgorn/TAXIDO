@@ -3,7 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-01 overenie a gates](#rt-01-fix-01). |
+| checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-02 overenie a gates](#rt-01-fix-02). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
@@ -140,8 +140,48 @@ erasure. Zber a SSE ostávajú OFF.
 R01-06 zostáva **BLOCKED** pre zapnutie zberu do doplnenia read-only staging ACL kontroly
 realtime tabuliek a funkcií s negatívnymi regresiami uvedenými v ADR-005.
 Staging, live provideri, zariadenia, zmiešaná lock kontencia pod záťažou, kapacita a
-throughput sú **NOT_VERIFIED**. Finálny merge vyžaduje úspešnú hosted CI na FIX-01
-a nezávislé RT-01-R02 review. Predchádzajúci beh 46831809700 patrí pôvodnému kandidátovi.
+throughput sú **NOT_VERIFIED**. Nezávislé RT-01-R02 review našlo blokátory R01-01 a
+R01-03 na FIX-01. Hosted [46929439803](https://github.com/jelgorn/TAXIDO/actions/runs/46929439803)
+na FIX-01 zlyhala. Beh 46831809700 patrí pôvodnému kandidátovi.
+
+<a id="rt-01-fix-02"></a>
+### RT-01-FIX-02 — deadline, GPS a obnova ponuky
+
+[Draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) pokračuje nad base
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. Review a reprodukcia vychádzali z
+`b55e3beec61e9413bf84f93ab8dcf0fc5d09c3f3`. Pred opravou pôvodný worker test
+nezachytil očakávanú V32 výnimku. Pridané HTTP reprodukcie na pôvodnom kóde vrátili
+200 pre ACCEPT a DECLINE so zberom OFF po deadline aj pre ACCEPT po expirácii GPS
+počas čakania na alokátor.
+
+| Oblasť | Mechanizmus a regresia |
+| --- | --- |
+| R01-01A · deadline | Selektívne dokončenie V53/V54 triggerov pre reakciu zachová odložený V32 guard. `DispatchAcceptanceIntegrationTest.commitPhaseDeadlineRollsBackHttpResponseWithCollectionOff` pokrýva oba HTTP príkazy s pauzou pred commitom. `allocatorWaitPastOfferDeadlineRollsBackHttpResponse` preukazuje oba príkazy s reálnym čakaním cez `pg_blocking_pids`. Včasnú odpoveď a replay pri ON aj OFF overuje `timelyHttpOfferResponseAndItsReplayRespectCollectionPolicy`. |
+| R01-01B · GPS | ACCEPT po alokátore overí vek uzamknutej autoritatívnej vzorky podľa PostgreSQL času. `acceptanceRechecksDatabaseGpsFreshnessAfterAllocatorWait` pokrýva platnú aj expirovanú GPS pri stále platnej ponuke. Odmietnuté odpovede porovnajú booking, rezervácie, receipts, audity, eventy, head aj revízie. |
+| R01-03 · flotila | [ADR-005 a handover #53/#54](architecture/adr-005-transactional-realtime.md#obnova-otvorenej-ponuky-pre-53-a-54) volia REST obnovu počas fyzického `OFFERED` s platným TTL. `fleetActivityRecoveryUsesPhysicalOfferStatusWhileReplayIsHealthy` overuje deaktiváciu, obnovu akčnosti bez eventu a workera, fyzický terminal stav, ownership a idempotenciu. `OfferRecoveryContractTest` overuje single-flight, časovú hranicu akcií, pomalú a neúspešnú obnovu, Retry-After, expiráciu, session a idle. Ide o klientsky referenčný model pre #54. |
+| Atómovosť a poradie | Outbox používa rovnakú V53 transakciu a alokátor. Rollback HTTP reakcií, opačné poradie commitov a MVCC snapshot overujú `DispatchAcceptanceIntegrationTest` a `RealtimeReplayIntegrationTest`. Business zámky sa získajú pred alokátorom a pod alokátorom sa nevykonáva externé I/O. |
+| R01-02 a R01-04 | Doterajší rating a revision baseline pokrývajú pôvodné testy `ratingInvalidatesOnlyOwnBookingAndOtherAggregatesRefreshThroughRest` a `firstEventEstablishesBaselineAndResyncRestartsItInTheCurrentEpoch`. |
+
+Testovaný checkout bol `b55e3beec61e9413bf84f93ab8dcf0fc5d09c3f3` + FIX-02.
+Git strom kódu a testov pred zahrnutím dokumentácie je
+`253fc2cca212cd948b8437040d9ad5678f4f4f1f`. Lokálne overenie používalo Java 21
+a izolovaný PostgreSQL 17/PostGIS z Testcontainers. Výsledok hosted CI patrí
+jej skutočnému checkoutu a eviduje sa na PR.
+
+| Kontrola | Výsledok |
+| --- | --- |
+| Cielený Maven `verify` | **PASS**, 663/663 v 23 triedach, 0 failures, errors a skips. Celý `AutomaticOrchestrationIntegrationTest` 14/14 vrátane pôvodného `realWorkerAdvancesAfterTimeoutAndDecline`. `DispatchAcceptanceIntegrationTest` 95/95, `DispatchOffersIntegrationTest` 70/70, `BookingFulfillmentIntegrationTest` 47/47, `OfferRecoveryContractTest` 4/4 a `RealtimeReplayIntegrationTest` 6/6. Prešli aj cancellation a receipt integrity, GPS, Fleet, Driver/Vehicle, readiness, viac-JVM dispatch, crash recovery a hranice modulov. |
+| Flyway a JAR | **PASS**, fresh V1–V54 v `BootstrapIntegrationTest`, upgrade V52 → V53 → V54 v `RealtimeReplayIntegrationTest`, s uchovaním event ID, stream headu a revízie. Flyway `validate` a opakovaný `migrate` prešli. `RuntimeLeastPrivilegeIntegrationTest` 86/86. Žiadna migrácia nepribudla. `package_backend.py` a porovnanie obsahu JAR so zdrojom potvrdili všetkých 54 SQL súborov. |
+
+Existujúci `DriverSessionCoordinatorTest` prešiel **11/11** s Java 21 a externým
+ASCII build adresárom po chybe štartu workera v pôvodnej Unicode ceste.
+Python kontroly CI a stagingu prešli **14/14** a **39/39** podľa výberu backend CI.
+
+R01-05 zostáva **BLOCKED** do schválenia retencie a erasure v #33 a overenia cleanupu
+v #34. R01-06 čaká na read-only staging ACL a jeho negatívne regresie pred aktiváciou.
+Zber a SSE ostávajú OFF. Staging, live provideri, zariadenia, produkčná schéma,
+zmiešaná lock kontencia pod záťažou a kapacita sú **NOT_VERIFIED**. Finálny merge
+vyžaduje nezávislé RT-01-R03 a úspešnú hosted CI na FIX-02.
 
 <a id="api-02"></a>
 ## API-02 — REST a realtime kompatibilita
