@@ -75,6 +75,35 @@ vplyv GoPay/SMTP na dispatch a expiry, aj pri izolácii realtime workerov. Klien
 integrácia a fyzické zariadenia patria do #54/#55. Pred merge treba nezávislé RT-02-R01
 review a úspešný CI gate na aktuálnom kandidátovi.
 
+### Cielené overenie a meranie
+
+Čistý checkout `d04e520f9a967f96dc644b4bb94896bd2beaa8b1`, Java 21,
+PostgreSQL 17.11 s PostGIS. Maven `package` pre deväť cielených tried vrátane
+výslovne zapnutého `-Dtaxido.rt02.load=true` vykázal **150 PASS, 0 preskočených,
+0 zlyhaní a 0 chýb**. Zahŕňa reálne HTTP streamy a autentifikáciu, šesť typov
+eventov, snapshot/replay/reconciliation, receipt, scope/session fencing, reset
+epochy, login do iného účtu, rollback, recovery po reštarte, medzeru v histórii,
+GPS scope, ohraničený writer a zablokovaný SMTP/GoPay mock. Testy runtime ACL
+odmietli chýbajúci SELECT aj nadbytočné column UPDATE, TRUNCATE a PUBLIC EXECUTE.
+Čistá migrácia, upgrade V52 → V53 → V54 → V55 a Flyway validate prešli.
+Lokálny release kontrolór potvrdil Flyway V1–V55 v JAR.
+SHA-256 lokálneho JAR `98c66e2af62c4c29efac1feb1bc52f00a13a08b27cf837f8518c86efb9646c07`.
+
+| Otvorené Driver SSE | Vek readiness eventu p50/p95/p99 | Commit dávky | Odčítaný peak fronty | Odčítané JDBC sloty peak/idle | JVM platformové vlákna / heap |
+|---:|---:|---:|---:|---:|---:|
+| 200 | 393/668/690 ms | 35 ms | 124 | 5/1 z 10 | 126 / 201 MiB |
+| 400 | 745/1255/1301 ms | 38 ms | 320 | 5/1 z 10 | 128 / 200 MiB |
+
+Izolovaný burst aktualizoval profil každého Drivera v jednej transakcii. REST readiness
+p95 bol 20 ms pred otvorením streamov a 20/10 ms pri príslušnej záťaži.
+`EXPLAIN (ANALYZE, BUFFERS)` použil `realtime_event_pkey` pre scoped replay
+s `LIMIT 16`; v tomto meraní dva riadky a 0,039 ms execution. Idle pool držal
+jeden slot pre spoločný PostgreSQL listener. Test transportu dokladá heartbeat bez
+replay alebo session SQL. Tento rozsah nepokrýva súbežné Customer tracking streamy,
+offer age pri záťaži, percentily alokátor lock wait, reconnect storm, produkčnú SQL
+frekvenciu ani staging ingress. [#36](https://github.com/jelgorn/TAXIDO/issues/36)
+vlastní reprezentatívny load gate.
+
 ## RT-01 — transakčný realtime základ
 
 [Issue #52](https://github.com/jelgorn/TAXIDO/issues/52) · [ADR-005, katalóg a RT-02 handover](architecture/adr-005-transactional-realtime.md).
