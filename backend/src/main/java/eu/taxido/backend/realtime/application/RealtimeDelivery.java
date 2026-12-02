@@ -291,7 +291,8 @@ public class RealtimeDelivery implements SmartLifecycle {
         private volatile boolean ready;
         private volatile AsyncContext async;
         private ServletOutputStream output;
-        private boolean fieldStarted;
+        private enum Prefix { NONE, BUFFERED, FLUSHED }
+        private Prefix prefix=Prefix.NONE;
         private Frame pending;
         private Instant lastLocation;
         private final boolean reconnect;
@@ -347,7 +348,7 @@ public class RealtimeDelivery implements SmartLifecycle {
                     flush();
                     return;
                 }
-                if (!fieldStarted) {
+                if (prefix==Prefix.NONE) {
                     Frame frame=next();
                     if (frame==null || closed.get()) return;
                     blockedSince=System.nanoTime();
@@ -356,7 +357,12 @@ public class RealtimeDelivery implements SmartLifecycle {
                         return;
                     }
                     output.write(START_EVENT.data().getBytes(StandardCharsets.US_ASCII));
-                    fieldStarted=true;
+                    prefix=Prefix.BUFFERED;
+                    if (!writable()) return;
+                }
+                if (prefix==Prefix.BUFFERED) {
+                    output.flush();
+                    prefix=Prefix.FLUSHED;
                     if (!writable()) return;
                 }
                 var admission=asActor(()->replay.admitFrame(scope,epoch,this::authorizedPayload));
@@ -364,7 +370,7 @@ public class RealtimeDelivery implements SmartLifecycle {
                     close(admission.grant()==RealtimeReplay.Grant.POLICY?End.POLICY:End.REVOKED);
                     return;
                 }
-                fieldStarted=false;
+                prefix=Prefix.NONE;
                 if (!closed.get()) write(admission.value());
             } catch (IdentityException denied) {
                 close(End.REVOKED);
@@ -373,7 +379,7 @@ public class RealtimeDelivery implements SmartLifecycle {
                 close(End.FAILURE);
             } finally {
                 busy.set(false);
-                if (!closed.get() && (fieldStarted || pending!=null || head.get()>position || depth>0
+                if (!closed.get() && (prefix!=Prefix.NONE || pending!=null || head.get()>position || depth>0
                         || System.nanoTime()>=heartbeatAt || System.nanoTime()>=trackingAt)) submit();
             }
         }

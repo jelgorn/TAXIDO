@@ -74,7 +74,7 @@ Samostatný scheduler gate [#27](https://github.com/jelgorn/TAXIDO/issues/27) vl
 vplyv GoPay/SMTP na dispatch a expiry, aj pri izolácii realtime workerov. Klientska
 integrácia a fyzické zariadenia patria do #54/#55. R01 na heade `690984a321fe84c2c5398b943b426ab0b2b23560`
 našlo dva merge blockery. FIX-01 mení admission SSE a poradie ACK voči Identity.
-Pred merge treba nezávislé RT-02-R02 a úspešný CI gate na aktuálnom kandidátovi.
+R02 na `b3660593` ponechalo otvorený začiatok transportu a časovú platnosť ACK po čakaní.
 
 ### RT-02-FIX-01
 
@@ -95,6 +95,23 @@ Schéma a balený manifest zostávajú na V55.
 
 R01-03 až 05 blokujú aktiváciu. R01-06 a 07 zostávajú otvorené následné práce.
 Zber, SSE a živí provideri majú naďalej predvolený stav OFF.
+
+### RT-02-FIX-02
+
+Kandidát pre R03 nad `b3660593bca148d0fb81778411a665822329ec96` pridáva flush
+neutrálneho SSE prefixu pred snímkou a finálny SELECT pre ACK po rozhodnutí
+unikátneho indexu. [Transport a transakčné hranice](architecture/adr-005-transactional-realtime.md#začiatok-dátového-rámca).
+
+Lokálne prešlo 33 testov tried RealtimeTransportTest a RealtimeReplayIntegrationTest.
+Osem scenárov používa skutočný HTTP/1.1 NIO konektor Tomcatu 11.0.27, produkčný
+writer a riadený výsledok autorizačnej služby. Klient číta prefix pred uvoľnením
+writera. Pokryté sú zamietnutie, dokončenie prijatého rámca, ďalší rámec, zmena
+polohy, čiastočný rámec a opätovné spojenie z pôvodného kurzora. Syntetická
+pauza sama nemeria zaplnenie TCP buffra. Šesť transakčných scenárov v PostgreSQL
+17.11 pozoruje blokujúci PID dvoch volaní ACK služby, commit alebo rollback prvého,
+platnú duplicitu, epochu a každú z troch časových hraníc. Dĺžku transakcie
+a rollback riadi fixture. Migrácie V1–V55 a predvolené OFF zostávajú v pôvodnom stave.
+Pred merge treba nezávislé R03. Aktivačné a prevádzkové brány vyššie sú otvorené.
 
 ### Cielené overenie a meranie
 

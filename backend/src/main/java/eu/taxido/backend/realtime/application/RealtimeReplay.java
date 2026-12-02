@@ -179,24 +179,24 @@ public class RealtimeReplay {
         if (start.status()!=ReplayStatus.OK || start.position()==0) throw RealtimeProjections.resync();
         var scope=start.scope();
         Instant sessionExpiry=identity.lockSessionExpiry(scope.identityScope());
+        // A conflicting transaction may commit or roll back while the unique index waits.
+        // This provisional insert is visible only if the subsequent entitlement check succeeds.
+        boolean inserted=sql.update("""
+                INSERT INTO taxido.realtime_offer_receipt(session_id,event_id)
+                VALUES (?,?) ON CONFLICT DO NOTHING
+                """,scope.session(),id)==1;
         Instant offerExpiry=ownedOfferExpiry.get();
         return sql.query("""
-                WITH entitlement AS MATERIALIZED (
-                    SELECT e.event_id,e.occurred_at FROM taxido.realtime_policy p
-                    JOIN taxido.realtime_event e ON e.epoch=p.epoch
-                    JOIN taxido.identity_account_role r ON r.account_id=e.account_id AND r.role=e.recipient_role
-                    WHERE p.singleton AND p.enabled AND p.epoch=? AND e.account_id=? AND e.recipient_role='DRIVER'
-                      AND e.position=? AND e.event_id=? AND e.event_type='offer.changed' AND e.aggregate_id=?
-                      AND e.schema_version=1 AND e.aggregate_revision BETWEEN 1 AND 9007199254740991
-                      AND e.expires_at>e.occurred_at AND clock_timestamp()<LEAST(e.expires_at,?::timestamptz,?::timestamptz)
-                ), inserted AS (
-                    INSERT INTO taxido.realtime_offer_receipt(session_id,event_id)
-                    SELECT ?,event_id FROM entitlement ON CONFLICT DO NOTHING RETURNING TRUE
-                )
-                SELECT EXISTS(SELECT FROM inserted),occurred_at FROM entitlement
-                """,(rs,n)->new Receipt(rs.getBoolean(1),rs.getTimestamp(2).toInstant()),start.epoch(),scope.account(),
-                start.position(),id,offer,java.sql.Timestamp.from(sessionExpiry),java.sql.Timestamp.from(offerExpiry),
-                scope.session()).stream().findFirst().orElseThrow(RealtimeProjections::resync);
+                SELECT e.occurred_at FROM taxido.realtime_policy p
+                JOIN taxido.realtime_event e ON e.epoch=p.epoch
+                JOIN taxido.identity_account_role r ON r.account_id=e.account_id AND r.role=e.recipient_role
+                WHERE p.singleton AND p.enabled AND p.epoch=? AND e.account_id=? AND e.recipient_role='DRIVER'
+                  AND e.position=? AND e.event_id=? AND e.event_type='offer.changed' AND e.aggregate_id=?
+                  AND e.schema_version=1 AND e.aggregate_revision BETWEEN 1 AND 9007199254740991
+                  AND e.expires_at>e.occurred_at AND clock_timestamp()<LEAST(e.expires_at,?::timestamptz,?::timestamptz)
+                """,(rs,n)->new Receipt(inserted,rs.getTimestamp(1).toInstant()),start.epoch(),scope.account(),
+                start.position(),id,offer,java.sql.Timestamp.from(sessionExpiry),java.sql.Timestamp.from(offerExpiry))
+                .stream().findFirst().orElseThrow(RealtimeProjections::resync);
     }
 
     record Admission<T>(Grant grant,T value) { }

@@ -381,8 +381,16 @@ a rezerve pre business requesty. SSE lifecycle sa zastaví pred graceful shutdow
 
 Jediný writer spojenia začne na pripravenom `ServletOutputStream` spoločným poľom
 `event:`. Samotný prefix neobsahuje typ, ID ani dáta a klientovi nevydá udalosť.
-Ak servlet vráti backpressure, writer čaká na `onWritePossible`. Počas čakania
-nemá povolenie na payload. Keď je transport pripravený pokračovať, prvý SELECT
+Samotné `write` môže uložiť všetkých šesť bajtov v servletovom buffri.
+Writer počká na pripravenosť, vykoná samostatný `flush` prefixu a opäť overí
+pripravenosť. Stav spojenia rozlišuje prefix v buffri a dokončené volanie flush.
+Pri backpressure pokračuje po `onWritePossible` od príslušného kroku.
+Tomcat 11.0.27 pri flushi aktívneho HTTP/1.1 výstupu prenesie bajty cez
+`OutputBuffer.realWriteBytes` do `org.apache.coyote.Response.doWrite`.
+Registrovaný WriteListener používa neblokujúci socketový výstup. V tomto bode
+konektor prevzal začiatok konkrétneho poľa. Každý rámec tak stojí jeden flush
+navyše. Pri zmene kontajnera, filtra alebo konektora treba zopakovať loopback bránu.
+Až potom prvý SELECT
 v novej transakcii REPEATABLE READ vytvorí autoritatívnu snímku pre tento začatý
 rámec. **Táto snímka je linearizačný bod úspešnej admission.** Všetky čítania
 musia potvrdiť session, účet, rolu, epochu a oprávnenie k zdroju. Durable event
@@ -407,13 +415,18 @@ ACK používa jednu transakciu READ COMMITTED. Po overení podpísaného kurzora
 zdieľaný riadkový zámok na účte a potom na konkrétnej živej session. Logout, rotácia
 aj globálna revokácia zamykajú účet pred zmenou session. Pri čakaní na skoršiu
 revokáciu Identity znova vyhodnotí platnosť session. Pri opačnom poradí revokácia
-čaká až na koniec receipt transakcie. Dispatch prečíta expiráciu vlastnenej
-ponuky podľa aktuálneho Drivera. Vlastníka a deadline ponuky runtime nemôže prepísať.
-Finálny INSERT číta aktuálne členstvo v role, politiku a scoped event podľa pozície, typu, ponuky
-a ID. `clock_timestamp()` musí byť pred všetkými tromi deadline hodnotami session,
-ponuky a eventu. Unikátny kľúč V55 a `ON CONFLICT DO NOTHING` zachovávajú jednu
-položku aj pri súbežných platných ACK. Úspech HTTP nasleduje po commite. Jediným
-trvalým zápisom tejto operácie je technický receipt.
+čaká až na koniec receipt transakcie. Dva ACK môžu držať oba zdieľané zámky súčasne.
+Predbežný INSERT použije kľúč session a eventu s `ON CONFLICT DO NOTHING`.
+Rozhodnutie unikátneho indexu môže čakať na commit alebo rollback konkurenta.
+Po návrate z INSERT Dispatch overí vlastníctvo a načíta deadline ponuky. Účet
+vodiča, vlastník ponuky a jej deadline majú voči runtime nemennú väzbu.
+Posledný SELECT používa novú READ COMMITTED snímku pre členstvo v role, aktívnu epochu
+a koreláciu účtu, roly, pozície, typu, verzie, revízie, ponuky a ID eventu.
+Databázový `clock_timestamp()` musí byť pred deadline session, ponuky aj eventu.
+Tento príkaz rozhoduje o platnosti aj pri duplicite. Zamietnutie vyvolá rollback
+celého pokusu vrátane prípadného INSERT. Pôvodný receipt inej transakcie zostane
+zachovaný. Čas `received_at` pochádza z pokusu o INSERT. Úspech HTTP nasleduje po
+commite. Jediným trvalým zápisom tejto operácie je technický receipt.
 
 Pri zmene účtu v prehliadači úspešný password login revokuje pôvodnú session rodinu
 z cookie. Google login s prihláseným účtom sa riadi existujúcim pravidlom odhlásenia.

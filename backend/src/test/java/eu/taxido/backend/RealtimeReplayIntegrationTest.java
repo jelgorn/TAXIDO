@@ -515,6 +515,56 @@ class RealtimeReplayIntegrationTest {
         assertThat(receipts(fixture)).isZero();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"commit","rollback","session","event","offer","epoch"})
+    void receiptValidatesAfterUniqueKeyWait(String outcome) throws Exception {
+        var fixture=receiptFixture();
+        Instant deadline=fixture.now().plusSeconds(2);
+        if (outcome.equals("session")) owner.update("UPDATE taxido.identity_session SET expires_at=? WHERE id=?",
+                stamp(deadline),driver.session());
+        if (outcome.equals("event")) owner.update("UPDATE taxido.realtime_event SET expires_at=? WHERE event_id=?",
+                stamp(deadline),fixture.event());
+        var firstPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        var transaction=new TransactionTemplate(context.getBean(DataSourceTransactionManager.class));
+        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            var first=workers.submit(()->{
+                authenticate(driver);
+                try {
+                    transaction.executeWithoutResult(status->{
+                        ack(fixture,()->fixture.now().plusSeconds(120));
+                        firstPid.complete(new JdbcTemplate(runtimeDataSource).queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        await(release);
+                        if (!outcome.equals("commit")) status.setRollbackOnly();
+                    });
+                } finally {SecurityContextHolder.clearContext();}
+            });
+            int blocker=firstPid.get(5,TimeUnit.SECONDS);
+            var result=workers.submit(()->{
+                authenticate(driver);
+                try { ack(fixture,()->outcome.equals("offer")?deadline:fixture.now().plusSeconds(120)); }
+                finally { SecurityContextHolder.clearContext(); }
+                return true;
+            });
+            try {
+                awaitLockWait(blocker);
+                if (outcome.equals("epoch")) {policy(false);policy(true);}
+                else if (!outcome.equals("commit") && !outcome.equals("rollback")) {
+                    org.awaitility.Awaitility.await().atMost(3,TimeUnit.SECONDS).until(()->
+                            owner.queryForObject("SELECT clock_timestamp()>=?",Boolean.class,stamp(deadline)));
+                }
+            } finally {release.countDown();}
+            first.get(5,TimeUnit.SECONDS);
+            if (outcome.equals("commit") || outcome.equals("rollback")) {
+                assertThat(result.get(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(receipts(fixture)).isOne();
+            } else {
+                assertThatThrownBy(()->result.get(5,TimeUnit.SECONDS)).hasCauseInstanceOf(IdentityException.class);
+                assertThat(receipts(fixture)).isZero();
+            }
+        }
+    }
+
     @Test
     void lifecycleCommitAheadOfReceiptRejectsTheWaitingWriter() throws Exception {
         var fixture=receiptFixture();

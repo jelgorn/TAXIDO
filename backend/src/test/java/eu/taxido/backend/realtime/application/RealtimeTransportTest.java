@@ -29,6 +29,136 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class RealtimeTransportTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"logout","epoch","owner","in-flight","ride-ended","expired","latest","disconnect"})
+    void connectorHandsOffPrefixBeforeEachAdmission(String change,@org.junit.jupiter.api.io.TempDir java.nio.file.Path base)
+            throws Exception {
+        boolean tracking=Set.of("ride-ended","expired","latest").contains(change);
+        try(var fixture=new Fixture(10000)) {
+            var scope=fixture.scope("wire",tracking?0:2,tracking?RealtimeReplay.Role.CUSTOMER:RealtimeReplay.Role.DRIVER);
+            UUID booking=tracking?UUID.randomUUID():null;
+            var event=fixture.event(scope);
+            when(fixture.replay.read(scope,fixture.epoch,0,2)).thenReturn(new RealtimeReplay.Page(
+                    RealtimeReplay.ReplayStatus.OK,List.of(event,event),false));
+            var now=Instant.now();
+            var sample=new RealtimeDispatchAccess.Location(48,17,5,now,now.plusSeconds(60));
+            if (tracking) when(fixture.dispatch.latestTracking(booking)).thenReturn(sample);
+            var release=new CountDownLatch(1);
+            var currentEpoch=new AtomicBoolean(true);
+            var captureBeforePause=new AtomicBoolean(change.equals("in-flight"));
+            var admittedFrame=new CountDownLatch(1);
+            doAnswer(call->{
+                java.util.function.Supplier<?> payload=call.getArgument(2);
+                if (captureBeforePause.compareAndSet(true,false)) {
+                    var admitted=new RealtimeReplay.Admission<>(RealtimeReplay.Grant.ALLOWED,payload.get());
+                    admittedFrame.countDown();
+                    if (!release.await(8,TimeUnit.SECONDS)) throw new AssertionError("In-flight frame not released");
+                    return admitted;
+                }
+                if (!release.await(8,TimeUnit.SECONDS)) throw new AssertionError("Client did not observe prefix");
+                if (!currentEpoch.get()) return new RealtimeReplay.Admission<>(RealtimeReplay.Grant.POLICY,null);
+                if (!fixture.sessions.contains(scope.identityScope())) return new RealtimeReplay.Admission<>(RealtimeReplay.Grant.SESSION,null);
+                return new RealtimeReplay.Admission<>(RealtimeReplay.Grant.ALLOWED,payload.get());
+            }).when(fixture.replay).admitFrame(any(),any(),any());
+            var tomcat=new org.apache.catalina.startup.Tomcat();
+            tomcat.setBaseDir(base.toString());
+            tomcat.setPort(0);
+            tomcat.getConnector().setProperty("address","127.0.0.1");
+            var context=tomcat.addContext("",base.toString());
+            var servlet=org.apache.catalina.startup.Tomcat.addServlet(context,"stream",new jakarta.servlet.http.HttpServlet() {
+                @Override protected void doGet(HttpServletRequest request,HttpServletResponse response) throws java.io.IOException {
+                    fixture.delivery.open(scope.role(),request.getHeader("Last-Event-ID"),booking,request,response);
+                }
+            });
+            servlet.setAsyncSupported(true);
+            context.addServletMappingDecoded("/stream","stream");
+            try {
+                tomcat.start();
+                var url=java.net.URI.create("http://127.0.0.1:"+tomcat.getConnector().getLocalPort()+"/stream");
+                var connection=(java.net.HttpURLConnection)url.toURL().openConnection();
+                connection.setRequestProperty("Last-Event-ID","wire");
+                connection.setReadTimeout(5000);
+                try(var body=connection.getInputStream()) {
+                    // Heartbeats can precede discovery of the durable head.
+                    var reader=new java.io.BufferedReader(new java.io.InputStreamReader(body,StandardCharsets.UTF_8));
+                    int initial=reader.read();
+                    while (initial==':') {
+                        assertThat(reader.readLine()).isEqualTo(" heartbeat");
+                        assertThat(reader.readLine()).isEmpty();
+                        initial=reader.read();
+                    }
+                    assertThat(initial).isEqualTo((int)'e');
+                    for (char c:"vent:".toCharArray()) assertThat(reader.read()).isEqualTo((int)c);
+                    switch (change) {
+                        case "logout" -> fixture.sessions.remove(scope.identityScope());
+                        case "in-flight" -> {
+                            assertThat(admittedFrame.await(2,TimeUnit.SECONDS)).isTrue();
+                            fixture.sessions.remove(scope.identityScope());
+                        }
+                        case "epoch" -> currentEpoch.set(false);
+                        case "owner" -> when(fixture.projections.owns(scope.role(),event)).thenReturn(false);
+                        case "ride-ended" -> when(fixture.dispatch.latestTracking(booking)).thenReturn(null);
+                        case "expired" -> when(fixture.dispatch.latestTracking(booking)).thenReturn(
+                                new RealtimeDispatchAccess.Location(48,17,5,now.minusSeconds(90),now.minusSeconds(1)));
+                        case "latest" -> when(fixture.dispatch.latestTracking(booking)).thenReturn(
+                                new RealtimeDispatchAccess.Location(49,17,5,now.plusSeconds(1),now.plusSeconds(60)));
+                        case "disconnect" -> {
+                            long retryAt=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(100);
+                            connection.disconnect();
+                            release.countDown();
+                            org.awaitility.Awaitility.await().atMost(6,TimeUnit.SECONDS).until(()->
+                                    System.nanoTime()>=retryAt && !fixture.metrics.find("taxido.realtime.disconnect").counters().isEmpty());
+                            var reconnect=url.toURL().openConnection();
+                            reconnect.setRequestProperty("Last-Event-ID","wire");
+                            reconnect.setReadTimeout(5000);
+                            try (var resumed=new java.io.BufferedReader(new java.io.InputStreamReader(
+                                    reconnect.getInputStream(),StandardCharsets.UTF_8))) {
+                                String line;
+                                do {line=resumed.readLine();} while (line!=null && (line.isEmpty() || line.startsWith(":")));
+                                assertThat(line).isEqualTo("event: readiness.changed");
+                                assertThat(resumed.readLine()).isEqualTo("id: stored-cursor");
+                                assertThat(resumed.readLine()).contains(event.eventId().toString());
+                                assertThat(resumed.readLine()).isEmpty();
+                            }
+                            return;
+                        }
+                    }
+                    release.countDown();
+                    switch (change) {
+                        case "logout","epoch" -> assertThat(reader.read()).isEqualTo(-1);
+                        case "ride-ended","expired" -> {
+                            assertThat(reader.readLine()).isEmpty();
+                            assertThat(reader.readLine()).isEmpty();
+                        }
+                        case "latest" -> {
+                            assertThat(reader.readLine()).isEqualTo(" location.latest");
+                            assertThat(reader.readLine()).startsWith("data: ").contains("49.0").doesNotContain("48.0");
+                            assertThat(reader.readLine()).isEmpty();
+                        }
+                        case "owner" -> {
+                            assertThat(reader.readLine()).isEqualTo(" resync-required");
+                            assertThat(reader.readLine()).contains("RESYNC_REQUIRED");
+                            assertThat(reader.readLine()).isEmpty();
+                            assertThat(reader.read()).isEqualTo(-1);
+                        }
+                        case "in-flight" -> {
+                            assertThat(reader.readLine()).isEqualTo(" readiness.changed");
+                            assertThat(reader.readLine()).isEqualTo("id: stored-cursor");
+                            assertThat(reader.readLine()).startsWith("data: ");
+                            assertThat(reader.readLine()).isEmpty();
+                            assertThat(reader.readLine()).isEqualTo("event:");
+                            assertThat(reader.read()).isEqualTo(-1);
+                        }
+                    }
+                }
+            } finally {
+                release.countDown();
+                tomcat.stop();
+                tomcat.destroy();
+            }
+        }
+    }
+
     @Test
     void revocationBeforeAdmissionPreventsTheQueuedWrite() throws Exception {
         try(var fixture=new Fixture(1000)) {
