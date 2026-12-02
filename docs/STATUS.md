@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
 | checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
 | checked_ref_client_fix_05 | 2026-12-02 · základ `05f07cc12f154c143301ecfe41b2991302a2053b` a testovaný Driver strom `962123155487bcbdd21529525930599be1f0157e`. [Overenie](#client-fix-05). |
 | checked_ref_client_fix_02 | 2026-12-01 · lokálna vetva `codex/client-fix-02` nad `e5c46b25a189186a716f916b3971b5f15d76bfbe`. [Rozsah a výsledky](#client-fix-02). |
@@ -102,6 +103,39 @@
   - Android test debug `c87223c02a6eca60d06f0d9c560b7d473797971e8c0d7afda1b351e343945475`
 - Fyzické zariadenie, live Google Navigation/Maps a produkčné prostredie ostávajú NOT_VERIFIED.
   Vizuálne schválenie PENDING. Opravený kandidát čaká na nové nezávislé review.
+
+<a id="client-fix-05-ordering"></a>
+### Poradie recovery pozorovaní
+
+- Nezávislé re-review na PR #78 HEAD `0089193459e5160fcb86efc7971c6480c41a4827`
+  uzavrelo MB-01 a pôvodné scenáre MB-02 a identifikovalo MB-03. Pri pending COMPLETE A
+  mohlo recovery ignorovať platné pozorovanie, že zobrazená B už skončila. Na tomto HEAD
+  [hosted CI #46776654310](https://github.com/jelgorn/TAXIDO/actions/runs/46776654310)
+  testovalo checkout `a58f1af9176c840bf7b3b6332266120305bffad0` s rovnakým stromom ako HEAD.
+  Driver, scope a gate prešli, Driver vykázal 350 JVM testov.
+- MB-03 RED na uvedenom HEAD s dvoma pridanými testmi. Pending A, readiness B a následné
+  potvrdené 404 aj 200/C ponechali B. GREEN na zdroji
+  `0fbf86918c94393a55579f7f635a51ad69d33fa7`, Driver strom
+  `6cdfc266170676c079422d2bc7c2e25082eec267`. Nové testy pokrývajú obe poradia
+  readiness a recovery odpovedí, ekvivalentné a opakované čítania, definitívne denied
+  a zmenu credentials, drivera alebo vozidla. Zachované regresie pokrývajú logout,
+  výpadok recovery, nešpecifické 404, potvrdený ARRIVE/START a COMPLETE A/B bez automatického POST.
+- Recovery GET berie epoch, ownera, credentials a verziu projekcie pri štarte čítania.
+  Pri neskorom rozpore koordinátor ponechá poslednú publikovanú projekciu bez autority a vyžiada
+  readiness. Doklad príkazu ostáva viazaný na pôvodný intent.
+  [Kontrakt](product/android-driver-operations.md#zobrazenie-jazdy-a-kontakt-46).
+- JDK 21, `testDebugUnitTest` 359 úspešných, 0 failures, errors a skips. Prešli aj `lintDebug`,
+  `assembleDebug`, `assembleDebugAndroidTest` a `git diff --check`.
+- I22 PASS na čistom zdrojovom commite vyššie, API 37, izolované Spring/PostgreSQL/PostGIS
+  fixtures. Prešlo 14 prípravných a UI testov a 1 obnova COMPLETE A/B po ukončení procesu.
+  Hostiteľ potvrdil ukončenie procesu, zachovaný šifrovaný intent a nulový bootstrap replay.
+  Fixture exit 0, cleanup bez chýb, screenshoty OFF.
+  [Reprodukcia](../mobile/driver-android/README.md#historické-drv02c-a-i22-procesné-recovery-brány).
+- SHA-256 zostavených aj nainštalovaných I22 APK.
+  - Driver debug `840d466297f15c5e9f749f89ab75aae5ff0f915d8ffb86c0f120cda956b0f71b`
+  - Android test debug `c87223c02a6eca60d06f0d9c560b7d473797971e8c0d7afda1b351e343945475`
+- Fyzické zariadenie, live Google Navigation/Maps a produkcia ostávajú NOT_VERIFIED.
+  Vizuálne schválenie PENDING. Nový kandidát čaká na nezávislé review.
 
 <a id="rt-00"></a>
 ## RT-00 — spoločné Driver REST čítania
