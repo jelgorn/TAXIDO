@@ -63,7 +63,8 @@ class AutomaticDispatchAd02IntegrationTest {
     }
     @AfterAll void stop() {if(env!=null) env.close();if(matrix!=null) matrix.close();}
     @BeforeEach void restore() throws Exception {
-        matrix.response=null;matrix.status=200;matrix.beforeResponse=()->{};clock.now=clock.now.plusSeconds(3);
+        matrix.response=null;matrix.status=200;matrix.beforeResponse=()->{};
+        clock.now=env.sql.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
         if(!clock.now.isBefore(refreshAt)) {
             for(var client:List.of(admin,customer,near.client(),far.client())) client.call("POST","/web/auth/refresh",null,204);
             refreshAt=clock.now.plusSeconds(600);
@@ -74,6 +75,8 @@ class AutomaticDispatchAd02IntegrationTest {
         dispatch.reconcileBatch();
         for(var driver:List.of(near,far)) {admin.call("POST","/admin/drivers/"+driver.id()+"/approve",null,200);
             driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);}
+        // The previous scenario's samples can be too recent or ahead of the reset clock.
+        env.sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id IN (?,?)",near.id(),far.id());
         gps(near,48.1235,17.1235,10);gps(far,48.13,17.13,10);
     }
     @Test void roadEtaSelectsFartherDriverCreatesSystemOfferThenRealDriverAccepts() throws Exception {

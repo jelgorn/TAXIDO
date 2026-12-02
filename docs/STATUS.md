@@ -3,7 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-02 overenie a gates](#rt-01-fix-02). |
+| checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
@@ -180,8 +180,45 @@ Python kontroly CI a stagingu prešli **14/14** a **39/39** podľa výberu backe
 R01-05 zostáva **BLOCKED** do schválenia retencie a erasure v #33 a overenia cleanupu
 v #34. R01-06 čaká na read-only staging ACL a jeho negatívne regresie pred aktiváciou.
 Zber a SSE ostávajú OFF. Staging, live provideri, zariadenia, produkčná schéma,
-zmiešaná lock kontencia pod záťažou a kapacita sú **NOT_VERIFIED**. Finálny merge
-vyžaduje nezávislé RT-01-R03 a úspešnú hosted CI na FIX-02.
+zmiešaná lock kontencia pod záťažou a kapacita sú **NOT_VERIFIED**. RT-01-R03 uzavrelo
+pôvodné nálezy a našlo nový blokátor v integračnej fixture. Pokračovanie je v [FIX-03](#rt-01-fix-03).
+
+<a id="rt-01-fix-03"></a>
+### RT-01-FIX-03 — synchronizácia testovacích hodín
+
+[Draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) pokračuje nad základom
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. Na čistom review heade
+`01a029028bff1626613bd9d810d0b72c27e75ec6` prešla orchestrácia 13/14. Po scenári so
+skutočným workerom `sequentialDeclineThenAcceptStopsWorkflowAndPreservesPairs` dostal
+HTTP 409 pri očakávanom 200. RT-01-R03 preukázalo, že čas PostgreSQL počas reálnych
+čakaní predbehne hodiny fixture a GPS prekročí 30-sekundovú hranicu. Izolovaná skúška
+overila aj opačný nesúlad. Čas vytvorenia objednávky 4,9 s v budúcnosti podľa DB
+viedol pri čerstvej GPS k `409 OFFER_STATE_CONFLICT`.
+
+`AutomaticDispatchAd02IntegrationTest.restore()` nastaví hodiny scenára na `clock_timestamp()`.
+Odstráni iba predchádzajúce GPS vzorky dvoch vodičov tejto fixture a odošle nové cez HTTP.
+Tým zachová kontrolu poradia a frekvencie v rámci každého scenára. Deterministické posuny
+aplikačných hodín ostávajú dostupné v jednotlivých testoch.
+
+Lokálne overenie prebehlo 2026-12-02 s Java 21 a izolovaným PostgreSQL 17/PostGIS.
+Testovaný checkout `01a029028bff1626613bd9d810d0b72c27e75ec6` obsahoval FIX-03 v Git
+strome `1b9b68702293b6a05a9903344bf9ca547cb769a4` pred pridaním tohto záznamu.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Celá orchestrácia | **PASS 14/14**. Pôvodný DECLINE → ACCEPT prešiel po `realWorkerAdvancesAfterTimeoutAndDecline`. Testy pokryli aj 15 s expiráciu ponuky, stale GPS, lease, scheduler a rollback. |
+| Samostatné opakovania orchestrácie | **PASS 14/14 a 14/14** v dvoch samostatných Maven behoch. Spoločný beh s AD02 a cieleným Dispatch Acceptance prešiel **50/50**. Všetky tri Maven behy skončili bez zlyhaní, chýb a preskočení. |
+| Zdieľaná fixture | **PASS 26/26** v celej triede `AutomaticDispatchAd02IntegrationTest`. Pokryté sú HTTP ACCEPT/replay, expirácia GPS/ETA a vyhľadávania, idempotencia páru a DB súbehy. Samostatný `AutomaticDispatchEvidenceFixture` cez existujúci `fixture.sh` prešiel **11/11**. |
+| Deadline a replay | `DispatchAcceptanceIntegrationTest` **PASS 8/8** pre ACCEPT/DECLINE. Po 2 prípady pokryli commitový guard so zberom OFF a čakanie na alokátor so zberom ON. Ďalšie 4 prípady pokryli včasné odpovede a ich idempotentný replay pri ON aj OFF. |
+| GPS po alokátore | `acceptanceRechecksDatabaseGpsFreshnessAfterAllocatorWait` **PASS 2/2**. Expirovaná vzorka pri platnej ponuke viedla k `409 CANDIDATE_NOT_ELIGIBLE` s rollbackom. Čerstvá vzorka umožnila `200` a assignment. |
+| GPS po reálnom čakaní | Izolovaný kontrolný beh DECLINE → ACCEPT po 32 s čakania v DB. Vzorka stará 33,292 s pri zostávajúcom TTL približne 14,9 s vrátila `409 CANDIDATE_NOT_ELIGIBLE` bez rezervácie. Po resete mala nová vzorka 0,758 s. ACCEPT vrátil `200 ASSIGNED` a vytvoril jednu aktívnu rezerváciu. |
+
+Rozsah FIX-03 tvorí AD02 fixture a tento záznam. Produkčný kód, REST kontrakty a CI workflow
+sú zhodné s review headom. Migračný strom je identický. Flyway checksumy V32 `-1016277500`,
+V53 `-701671467` a V54 `1524276054` sú zhodné.
+
+Pred merge zostáva review FIX-03 a úspešný hosted `CI gate` na aktuálnom PR heade.
+Výsledok automatického behu eviduje PR. [Hosted kontroly](https://github.com/jelgorn/TAXIDO/pull/85/checks).
 
 <a id="api-02"></a>
 ## API-02 — REST a realtime kompatibilita
