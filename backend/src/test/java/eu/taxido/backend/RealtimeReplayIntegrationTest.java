@@ -78,7 +78,7 @@ class RealtimeReplayIntegrationTest {
     private record Actor(UUID account, UUID session) { }
 
     @BeforeAll
-    static void migrateV52ToV53() {
+    static void migrateV52ThroughV53ToV54() {
         var config = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false);
         assertThat(config.target("52").load().migrate().migrationsExecuted).isEqualTo(52);
@@ -88,12 +88,27 @@ class RealtimeReplayIntegrationTest {
                 INSERT INTO taxido.identity_account(id,email_normalized,state,created_at,email_verified_at)
                 VALUES (?,?,'ACTIVE',now(),now())
                 """, legacy, legacy + "@example.test");
+        assertThat(config.target("53").load().migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(owner.queryForObject("SELECT enabled FROM taxido.realtime_policy", Boolean.class)).isFalse();
+        owner.update("UPDATE taxido.realtime_policy SET enabled=true");
+        UUID legacyDriver=UUID.randomUUID();
+        owner.update("""
+                INSERT INTO taxido.driver_profile(id,account_id,approval_status,created_at,updated_at)
+                VALUES (?,?,'PENDING',?,?)
+                """, legacyDriver, legacy, stamp(NOW), stamp(NOW));
+        owner.update("UPDATE taxido.realtime_policy SET enabled=false");
+        UUID previousEvent=owner.queryForObject("SELECT event_id FROM taxido.realtime_event WHERE account_id=?",
+                UUID.class,legacy);
         var latest = config.target("latest").load();
         assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(owner.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?", String.class, legacy))
                 .isEqualTo("ACTIVE");
+        assertThat(owner.queryForObject("SELECT event_id FROM taxido.realtime_event WHERE account_id=?",
+                UUID.class,legacy)).isEqualTo(previousEvent);
+        assertThat(owner.queryForObject("SELECT position FROM taxido.realtime_head WHERE account_id=?", Long.class,legacy)).isEqualTo(1);
+        assertThat(owner.queryForObject("SELECT revision FROM taxido.realtime_revision WHERE account_id=?", Long.class,legacy)).isEqualTo(1);
         assertThat(owner.queryForObject("SELECT enabled FROM taxido.realtime_policy", Boolean.class)).isFalse();
         runtimeDataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "taxido_app", APP_PASSWORD);
         var jdbc = new JdbcTemplate(runtimeDataSource);
@@ -170,8 +185,76 @@ class RealtimeReplayIntegrationTest {
         var event = replay.replay(DRIVER, watermark, 1).events().getFirst();
         assertThat(event.aggregateRevision()).isEqualTo(1);
         assertThat(displayName()).isEqualTo("Successful");
-        assertThat(replay.reconcile(DRIVER, RealtimeEvent.EventType.READINESS_CHANGED, profile, this::displayName))
-                .isEqualTo(new RealtimeReplay.Reconciliation<>("Successful", 1));
+        assertThat(replay.reconcile(DRIVER, event, this::displayName))
+                .contains(new RealtimeReplay.Reconciliation<>("Successful", 1));
+    }
+
+    @Test
+    void firstEventEstablishesBaselineAndResyncRestartsItInTheCurrentEpoch() {
+        policy(true);
+        var app = new JdbcTemplate(runtimeDataSource);
+        new TransactionTemplate(new DataSourceTransactionManager(runtimeDataSource)).executeWithoutResult(status -> {
+            for (int i = 1; i <= 41; i++) {
+                app.update("UPDATE taxido.driver_profile SET display_name=? WHERE id=?", "revision " + i, profile);
+            }
+        });
+        var before = replay.snapshot(DRIVER, this::displayName);
+        assertThat(before.value()).isEqualTo("revision 41");
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 42' WHERE id=?", profile);
+        var first = replay.replay(DRIVER, before.watermark(), 1).events().getFirst();
+        assertThat(first.aggregateRevision()).isEqualTo(42);
+        assertThat(replay.reconcile(DRIVER, first, this::displayName))
+                .contains(new RealtimeReplay.Reconciliation<>("revision 42", 42));
+        assertThat(replay.replay(DRIVER, before.watermark(), 1).events().getFirst().eventId()).isEqualTo(first.eventId());
+
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 43' WHERE id=?", profile);
+        var next = replay.replay(DRIVER, first.cursor(), 1).events().getFirst();
+        assertThat(next.aggregateRevision()).isEqualTo(43);
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 44' WHERE id=?", profile);
+        assertThat(replay.reconcile(DRIVER, next, this::displayName))
+                .contains(new RealtimeReplay.Reconciliation<>("revision 44", 44));
+        var covered = replay.replay(DRIVER, next.cursor(), 1).events().getFirst();
+        assertThat(covered.aggregateRevision()).isEqualTo(44);
+
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 45' WHERE id=?", profile);
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 46' WHERE id=?", profile);
+        owner.update("DELETE FROM taxido.realtime_event WHERE account_id=? AND aggregate_id=? AND aggregate_revision=45",
+                driver.account(), profile);
+        assertThat(replay.replay(DRIVER, covered.cursor(), 10).status()).isEqualTo(RESYNC_REQUIRED);
+        var recovered = replay.snapshot(DRIVER, this::displayName);
+        assertThat(recovered.value()).isEqualTo("revision 46");
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 47' WHERE id=?", profile);
+        var afterResync = replay.replay(DRIVER, recovered.watermark(), 1).events().getFirst();
+        assertThat(afterResync.aggregateRevision()).isEqualTo(47);
+        assertThat(replay.reconcile(DRIVER, afterResync, this::displayName))
+                .contains(new RealtimeReplay.Reconciliation<>("revision 47", 47));
+
+        policy(false);
+        policy(true);
+        assertThat(replay.replay(DRIVER, afterResync.cursor(), 1).status()).isEqualTo(RESYNC_REQUIRED);
+        assertThat(replay.reconcile(DRIVER, afterResync, () -> { throw new AssertionError("stale epoch"); })).isEmpty();
+        var newEpoch = replay.snapshot(DRIVER, this::displayName);
+        app.update("UPDATE taxido.driver_profile SET display_name='revision 48' WHERE id=?", profile);
+        var afterEpochChange = replay.replay(DRIVER, newEpoch.watermark(), 1).events().getFirst();
+        assertThat(replay.reconcile(DRIVER, afterEpochChange, this::displayName))
+                .contains(new RealtimeReplay.Reconciliation<>("revision 48", 48));
+
+        var newDriver = actor();
+        authenticate(newDriver);
+        UUID newProfile = UUID.randomUUID();
+        var empty = replay.snapshot(DRIVER, () -> List.of());
+        app.update("""
+                INSERT INTO taxido.driver_profile(id,account_id,approval_status,created_at,updated_at,display_name)
+                VALUES (?,?,'PENDING',?,?,'New profile')
+                """, newProfile, newDriver.account(), stamp(NOW), stamp(NOW));
+        var created = replay.replay(DRIVER, empty.watermark(), 1).events().getFirst();
+        assertThat(created.aggregateId()).isEqualTo(newProfile);
+        assertThat(created.aggregateRevision()).isEqualTo(1);
+        assertThat(replay.reconcile(DRIVER, created, () -> readDisplayName(newProfile)))
+                .contains(new RealtimeReplay.Reconciliation<>("New profile", 1));
+        assertThat(replay.reconcile(DRIVER, afterEpochChange, () -> { throw new AssertionError("foreign scope"); })).isEmpty();
+        owner.update("DELETE FROM taxido.realtime_revision WHERE account_id=? AND aggregate_id=?",newDriver.account(),newProfile);
+        assertThat(replay.reconcile(DRIVER, created, () -> readDisplayName(newProfile))).isEmpty();
     }
 
     @Test
@@ -330,6 +413,10 @@ class RealtimeReplayIntegrationTest {
     }
 
     private String displayName() {
+        return readDisplayName(profile);
+    }
+
+    private String readDisplayName(UUID profile) {
         return new JdbcTemplate(runtimeDataSource).queryForObject("SELECT display_name FROM taxido.driver_profile WHERE id=?",
                 String.class, profile);
     }

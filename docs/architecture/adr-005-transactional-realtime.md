@@ -4,12 +4,12 @@
 |---|---|
 | type | ADR |
 | status | DRAFT |
-| decision | Cieľová architektúra je zadaná v RT-01. Implementačný návrh V53 čaká na nezávislé review. |
+| decision | Cieľová architektúra je zadaná v RT-01. Kandidát V53–V54 po FIX-01 čaká na nezávislé RT-01-R02 review. |
 | owner | Backend, databázový a prevádzkový maintainer |
 | scope | Outbox, kontrakt udalostí, replay, ochrana údajov a odovzdanie RT-02 |
-| sources | [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52), [API-02](backend.md#api-02--kompatibilita-rest-a-realtime), [DATA-DESIGN-01](../audits/DATA-DESIGN-01.md), [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql) |
+| sources | [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52), [API-02](backend.md#api-02--kompatibilita-rest-a-realtime), [DATA-DESIGN-01](../audits/DATA-DESIGN-01.md), [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql), [V54](../../backend/src/main/resources/db/migration/V54__realtime_projection_invalidations.sql) |
 | checked_at | 2026-12-02 |
-| checked_ref | Základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Overenie implementácie](../STATUS.md#rt-01). |
+| checked_ref | Základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`, review `06a9d117c3d721fa03da05cb5ae0e738896765f9` a FIX-01. [Overenie implementácie](../STATUS.md#rt-01-fix-01). |
 
 ## Rozhodnutie
 
@@ -53,8 +53,8 @@ projekciu pri jednotlivom evente a celú dotknutú projekciu pri medzere. V53 ne
 
 | Event a aggregate | Zdroj faktu a mutačné cesty | Príjemca a REST obnova | Expirácia |
 |---|---|---|---|
-| `offer.changed` / `OFFER` | `DispatchService.createAutomaticOffer` a `close` pri ACCEPT, DECLINE, REVOKED a EXPIRED zapisujú `dispatch_offer_audit`. Reconciliation batch a prehodnotenie pri automatickom dispatchi používajú rovnaký zápis. Samotný `last_checked_at` je interný. | Účet vlastníka ponuky podľa `dispatch_offer.driver_id`. `GET /api/v1/drivers/me/offers` alebo detail ponuky. | OFFERED preberá presný `dispatch_offer.expires_at` po 15 s. Ostatné zmeny 5 minút. |
-| `booking.changed` / `BOOKING` | `BookingService` zapisuje `booking_transition_audit` pri CREATE, CANCEL, EXPIRE, ASSIGN, ARRIVE, START, COMPLETE a ABORT. Zahrnuté sú worker expirácia, GoPay binding a Dispatch command cesty. Opakované receipts nevykonajú druhý prechod. Existujúci ADMIN write endpoint pre obnovu jazdy bol vyradený. | Customer vlastník podľa `booking.owner_account_id`. `GET /api/v1/bookings/{id}`, zoznam, assignment alebo vlastnený ride detail. | 5 minút. |
+| `offer.changed` / `OFFER` | `DispatchService.createAutomaticOffer` a `close` pri ACCEPT, DECLINE, REVOKED a EXPIRED zapisujú `dispatch_offer_audit`. Reconciliation používa ten istý audit. V54 zachytáva aj zmeny eligibility nižšie. Samotný `last_checked_at` je interný. | Účet vlastníka ponuky podľa `dispatch_offer.driver_id`. `GET /api/v1/drivers/me/offers` alebo detail ponuky. | Vytvorenie preberá presný `dispatch_offer.expires_at` po 15 s. Ostatné invalidácie majú 5 minút. |
+| `booking.changed` / `BOOKING` | `booking_transition_audit` pri CREATE, CANCEL, EXPIRE, ASSIGN, ARRIVE, START, COMPLETE a ABORT. V54 zachytí úspešný INSERT do `booking_driver_rating` bez ďalšieho business auditu. Opakované receipts ani odmietnutý rating nevytvoria druhý event. | Customer vlastník podľa `booking.owner_account_id`. `GET /api/v1/bookings/{id}`, zoznam, assignment alebo vlastnený ride detail. | 5 minút. |
 | `ride.changed` / `RIDE` | Rovnaký Booking receipt, keď obsahuje preukázanú `reservation_id`. Zachytáva pridelenie, príchod, začiatok, dokončenie a abort vrátane uvoľnenia kapacity v tej istej transakcii. | Driver z presnej rezervácie. `GET /api/v1/drivers/me/readiness`, active-booking alebo vlastnená história jazdy. | 5 minút. |
 | `payment-intent.changed` / `PAYMENT_INTENT` | `PaymentIntentService` a `GoPayLifecycle` zapisujú `payment_intent_event`. Relevantné zmeny `gopay_payment` pokrývajú aj checkout URL a provider stav, ktoré sa menia bez nového intent receiptu. Vstup/výstup efektovej operácie z množiny rozpracovaných operácií môže invalidovať `checkoutResolved` pri REJECTED/EXPIRED. Technické STATUS pokusy nezakladajú event iba kvôli lease. | Vlastník intentu. `GET /api/v1/payment-intents/{id}`. URL, stav providera a finančné údaje sa čítajú len cez autorizované REST. | 5 minút. |
 | `payment.changed` / `PAYMENT` | `PaymentRepository.bind` a `financial` zapisujú `payment_event` po bindingu, capture, void, refund alebo reconciliation. Vstup/výstup zo stavu UNKNOWN/REVIEW pri CAPTURE, VOID alebo REFUND a zmena disposition REVIEW invalidujú aj odvodené pole reconciliation pri existujúcom Bookingu. Overený finančný výsledok uloží worker. | Vlastník Bookingu pre `GET /api/v1/bookings/{id}/payment`. Po dokončení či aborte aj Driver z preukázanej rezervácie pre vlastnený detail histórie. Aggregate ID je booking ID. | 5 minút. |
@@ -66,6 +66,34 @@ jedného agregátu v jednej transakcii môžu vytvoriť viaceré invalidácie. J
 môže bezpečne pokryť po preukázaní revízie. Žiadny event nemení 15 s offer TTL,
 samostatný 15 s readiness lease, GPS freshness, dispatch eligible pravidlá, aktívne
 priradenie, stopky checkoutu, zárobky, idempotency ani FINOPS rozpočet.
+
+Vlastné `rating` konkrétnej jazdy patrí do revízne garantovanej projekcie `BOOKING`.
+`driver.ratingAverage` a `driver.ratingCount` v detailoch jázd a súhrn v
+`GET /api/v1/drivers/me/profile` sú živé REST polia. Pri otvorení alebo návrate do
+popredia klient znovu načíta zobrazený detail alebo profil aj pri funkčnom streame.
+Počas neprerušeného zobrazenia sa tieto polia obnovia pri manuálnom refreshi alebo pri
+ďalšom autorizovanom čítaní tej istej projekcie. Rovnaké pravidlo platí pre iné jazdy
+toho vodiča. Ich revízia nevyjadruje čerstvosť živého súhrnu. Jeden rating invaliduje
+iba hodnotenú jazdu a nemení REST odpoveď ani pravidlo jedného hodnotenia.
+
+### Závislosti odvodenej platnosti ponuky
+
+| Zmena, ktorú číta `DispatchService.validity` | Invalidácia alebo obnova |
+|---|---|
+| Stav ponuky, vrátane assignmentu, ktorý akceptuje ponuku a zatvára konkurentov | Existujúci `dispatch_offer_audit`. |
+| Booking CANCEL alebo EXPIRE z SEARCHING | V54 z lifecycle auditu invaliduje stále otvorenú automatickú ponuku. REST môže ukázať `REVOKED` skôr než reconciliation zapíše fyzický prechod. Neskorší audit môže prideliť ďalšiu revíziu. |
+| Stav CARD autorizácie v `payment_record` alebo účinný provider stav, autorizácia, capture, void či disposition v `gopay_payment` | V54 invaliduje otvorenú ponuku dotknutého SEARCHING bookingu. Technický lease operácie sám nevstupuje do dispatch autorizácie. |
+| Approval a online vodiča, identita aktívneho priradenia, approval, activity a kategória vozidla, vznik/uvoľnenie rezervácie kapacity alebo afiliácia vodiča či vozidla | V54 invaliduje aktuálne otvorené automatické ponuky podľa priamo dotknutého vodiča alebo vozidla. Každý trigger číta vlastníka cez samotnú ponuku a jej driver profil. |
+| Stav/rola účtu, existencia customer profilu, aktivita celej flotily, prevádzkové zóny a zmeny geokonfigurácie | REST recovery uvedené nižšie. Pre revokovanú identitu platí ukončenie session/streamu. Členstvo a rola fleet manažéra vstupujú do administratívnej autorizácie, aktuálna ponuka používa afiliácie a aktivitu flotily. |
+| `expiresAt`, search deadline, GPS poloha, presnosť, freshness a readiness lease | Lokálna expirácia podľa `serverNow` a `expiresAt`, pôvodné serverové kontroly času a REST recovery. Žiadny durable event z GPS vzorky. |
+
+Pri otvorení, návrate do popredia a obnove spojenia #53/#55 načítajú vlastnené ponuky.
+Kým UI zobrazuje akčnú ponuku, obnoví ju aj cez REST. Ak uplynie 5 s od posledného
+úspešného čítania alebo nastane expirácia, UI vypne akcie až do nového platného
+čítania. Obnova platí aj pri zdravom streame pre závislosti bez
+individuálnej invalidácie. REST príkaz vždy znova overí eligibility. Poll ponúk je
+oddelený od existujúceho pravidla a samostatného 15 s readiness lease. Termíny sú
+podmienkou klientského handoveru, meranie dostupnosti a odozvy patrí k aktivačnému gate.
 
 ## Atómovosť a kurzor
 
@@ -92,11 +120,28 @@ a môže pri opačnom poradí commitov klesnúť. PostgreSQL drží zámok do ko
 a Repeatable Read používa jednu MVCC snímku. [Zámky PostgreSQL 17](https://www.postgresql.org/docs/17/explicit-locking.html) · [Izolácia](https://www.postgresql.org/docs/17/transaction-iso.html).
 
 Poradie je business zápisy a až potom realtime allocator. Trigger používa bežné MVCC
-čítania zdrojov, outbox nemá FK zámky do business tabuliek. Writer ponechá V53 triggery
-deferred. Pred pridaním ďalšej deferred kontroly, ktorá zamyká business riadky inej transakcie,
-preskúmaj lock order. Pri vypnutej politike sa allocator nezamyká. Triggery ostávajú krátkou
+čítania zdrojov, outbox nemá FK zámky do business tabuliek. Triggery sú predvolene deferred.
+Pri vypnutej politike sa allocator nezamyká. Triggery ostávajú krátkou
 režijnou prácou. V53 read index je primárny kľúč (account, role, position), ktorý umožňuje
 prefix seek a včasné ukončenie po limite. Expiry index slúži budúcemu cleanupu.
+
+ACCEPT a DECLINE pre novú odpoveď dokončia business zápisy a všetky čítania odpovede.
+ACCEPT už má Fleet → zoradené účty → Booking → Driver → Vehicle → Location → Offers
+a zapisuje rezerváciu a oba audity. DECLINE zamyká rovnaký kontext po ponuku pre svoju
+vetvu. Odložené FK acceptance viažu vlastnú rezerváciu na ponuku už uzamknutú v tej istej
+transakcii. V18 a platobné receipt kontroly čítajú autoritatívne riadky tejto transakcie.
+Na konci príkazu `SET CONSTRAINTS ALL IMMEDIATE` vyprázdni odložené kontroly aj realtime
+triggery vrátane prípadného čakania na alokátor. Pôvodný V32 guard ostáva účinný.
+Nasleduje posledný SQL dotaz, ktorý porovná DB `clock_timestamp() < expires_at`.
+Toto čítanie je linearizačný bod pre časovú podmienku novej odpovede. Rovnosť či
+neskorší čas abortujú celú transakciu. Viditeľnosť mutácie nastane po úspešnom commite.
+Medzi časovým bodom a viditeľnosťou sú ešte JDBC/JPA dokončenie, WAL a plánovanie
+PostgreSQL. Ich ukončenie pred `expires_at` nie je súčasťou garancie. Pri držanom
+alokátore prebehne už len odložená databázová práca, finálny časový dotaz a commit
+alebo rollback. Päťsekundový `lock_timeout` zostáva technickým limitom. Replay
+commitnutej odpovede použije existujúci receipt a neprejde novou deadline kontrolou.
+[PostgreSQL SET CONSTRAINTS](https://www.postgresql.org/docs/17/sql-set-constraints.html) ·
+[PostgreSQL clock_timestamp](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT).
 
 ## Envelope, snapshot a replay
 
@@ -114,8 +159,11 @@ prefix seek a včasné ukončenie po limite. Expiry index slúži budúcemu clea
 `RealtimeReplay.snapshot` číta Identity, head a autorizovanú projekciu v jednej read-only
 `REPEATABLE READ` transakcii. Controller v RT-02 musí dodať kompozíciu, ktorá pokrýva celý
 zvolený stream. Snapshot z jedného detailu nemá voči zvyšku streamu žiadny watermark.
-`reconcile` dá detailu iba jeho revíziu v rovnakej DB snímke. Existujúce REST endpointy
+`reconcile` overí kurzor eventu v rovnakej session, scope a policy epoche. V jednej DB
+snímke načíta autorizovaný detail a vráti ho s revíziou aspoň rovnou revízii eventu.
+Neúspešné overenie alebo nižšia preukázaná revízia vracia prázdny výsledok. Existujúce REST endpointy
 je potrebné skladať cez ich application služby so zdieľanou transakciou a autorizáciou.
+RT-02 odovzdá serverom načítaný event a autorizované čítanie pre ten istý agregát.
 Hranica je prvé čítanie v transakcii. Skorší commit je v stave aj heade. Commit počas
 čítania alebo medzi snapshotom a subscription má vyššiu pozíciu a ostane v replayi.
 Snapshot a replay čítajú rovnakú PostgreSQL primárnu inštanciu.
@@ -124,11 +172,26 @@ Snapshot a replay čítajú rovnakú PostgreSQL primárnu inštanciu.
 za tokenom. Chýbajúca vnútorná alebo posledná pozícia, expirovaný event, neznámy event alebo
 verzia, budúca pozícia, neplatný alebo cudzí token vrátia `RESYNC_REQUIRED` bez dát.
 Čerstvý snapshot používa aktuálny head vrátane už expirovaných udalostí. Event id je
-stabilné po opakovaní a reštarte. Klient potvrdí pozíciu po autorizovanej reconciliácii,
-v tej istej session epoche a s revíziou aspoň rovnou eventu. Potvrdenie musí pokrývať
-súvislý prefix. Pri opakovaní už pokrytej revízie môže túto pozíciu potvrdiť bez ďalšej aplikácie.
-Skok revízie, nekompatibilita alebo neúplné čítanie vyžadujú spoločný snapshot recovery.
-Ak sa obnova opakovane nedarí, klient ponechá REST a čaká na zmenu session alebo kompatibility.
+stabilné po opakovaní a reštarte.
+
+### Východisková revízia pre #53, #54 a #55
+
+1. Po úspešnom snapshot resync klient najprv aplikuje celý snapshot a potom uloží
+   jeho watermark. Mapa revízií je prázdna. Kľúč mapy tvorí typ eventu a ID agregátu
+   v aktuálnom account-role, session a policy epoch scope.
+2. Prvý autorizovaný event pre neznámy kľúč môže mať ľubovoľnú platnú revíziu,
+   napríklad 42 pre existujúci agregát alebo 1 pre nový. Klient vykoná `reconcile`.
+   Až po aplikovaní získaného stavu uloží skutočne preukázanú revíziu a potvrdí event.
+   Ak resource už zmizol, RT-02 musí poskytnúť autorizovaný dôkaz absencie z tej istej
+   snímky. Samotná neoverená alebo generická chybová odpoveď nestačí.
+3. Pri známej revízii nasledujúca revízia vyžaduje rovnaké čítanie. Duplicitu
+   `eventId` alebo revíziu už pokrytú aplikovaným stavom môže klient spracovať bez
+   ďalšej aplikácie. Ak čítanie predbehne replay, klient si uloží vyššiu preukázanú revíziu,
+   pričom potvrdzuje pozície len v poradí prijatého súvislého prefixu.
+4. Skok nad známu revíziu + 1, chýbajúca pozícia, nekompatibilita, neúplné čítanie
+   alebo zmena epochy zastavia potvrdzovanie. Nový úplný snapshot znovu začína s prázdnou
+   mapou, takže ďalší autorizovaný event s revíziou vyššou než 1 už nemusí spustiť resync.
+   Pri opakovanom zlyhaní klient ponechá REST a čaká na zmenu session alebo kompatibility.
 
 | Reader / producent | Správanie |
 |---|---|
@@ -175,7 +238,13 @@ Distribuovaný N/N−1 SSE reader je samostatná kontrola RT-02 až RT-04.
   odpojenie pomalých klientov, idempotentný receipt ACK a kontrolované FCM TTL.
   Pri zmene DB politiky najprv zastaviť SSE, odvodniť existujúcich writerov, prepnúť
   epochu a nanovo vyžiadať snapshoty. Až potom sprístupniť novú epochu. Kľúč ani replay
-  sa nezapínajú deploymentom V53. #27 a #30 vlastnia scheduler izoláciu a ingress.
+  sa nezapínajú deploymentom V53–V54. #27 a #30 vlastnia scheduler izoláciu a ingress.
+- R01-06 pred aktiváciou vyžaduje rozšíriť staging `runtime-check.sql` o katalógovú
+  read-only kontrolu efektívnych práv `taxido_app`. Overí SELECT nad `realtime_policy`,
+  `realtime_head`, `realtime_revision` a `realtime_event`, zákaz mutácie a TRUNCATE
+  vrátane práv odvodených cez roly, ako aj zákaz priameho EXECUTE interných producer
+  a policy funkcií. Izolovaná regresia gate musí odmietnuť chýbajúci SELECT aj
+  nadbytočné UPDATE alebo EXECUTE.
 - Pre [#36](https://github.com/jelgorn/TAXIDO/issues/36) navrhujeme pri 2× špičke DEMO
   aspoň 30 minút zmerať p99 event allocator wait, počet lock timeout/deadlock,
   p95 vek doručenej ponuky, podiel resync a rast outboxu. Preskúmať per-scope alokáciu

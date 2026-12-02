@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import eu.taxido.backend.bookings.application.BookingService;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.realtime.application.RealtimeEvent;
+import eu.taxido.backend.realtime.application.RealtimeReplay;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +85,7 @@ class DispatchAcceptanceIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("12").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(41);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(42);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -91,6 +94,7 @@ class DispatchAcceptanceIntegrationTest {
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
+        registry.add("taxido.realtime.cursor-key",()->java.util.Base64.getUrlEncoder().encodeToString(new byte[32]));
         registry.add("taxido.pricing.routing.provider",()->"OSRM");
         registry.add("taxido.pricing.osrm.enabled",()->true);registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
         registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
@@ -114,6 +118,7 @@ class DispatchAcceptanceIntegrationTest {
     @Autowired private eu.taxido.backend.dispatch.application.DispatchService dispatch;
     @Autowired private eu.taxido.backend.drivers.application.DriverService drivers;
     @Autowired private eu.taxido.backend.identity.repository.IdentityRepository identities;
+    @Autowired private RealtimeReplay replay;
     @LocalServerPort private int port;
     private JdbcTemplate migration;
     private Actor admin,customer,other,driver;
@@ -126,6 +131,8 @@ class DispatchAcceptanceIntegrationTest {
     @BeforeEach void fixture() throws Exception {
         org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
+        migration.update("UPDATE taxido.realtime_policy SET enabled=false");
+        migration.execute("TRUNCATE taxido.realtime_event,taxido.realtime_revision,taxido.realtime_head");
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
         OSRM.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
@@ -325,6 +332,175 @@ class DispatchAcceptanceIntegrationTest {
         assertThat(count("dispatch_offer")).isEqualTo(first.equals("offline")?0:1); assertUnassigned();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings={"accept","decline"})
+    void allocatorWaitPastOfferDeadlineRollsBackHttpResponse(String action) throws Exception {
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        clock.now=migration.queryForObject("SELECT clock_timestamp()",Timestamp.class).toInstant();
+        org.mockito.Mockito.doCallRealMethod().when(offerClock).now();
+        var offer=offer();
+        var before=outboxState();
+        int receipts=count("booking_creation_idempotency");
+        try(var lock=migration.getDataSource().getConnection();var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            lock.setAutoCommit(false);
+            int pid;
+            try(var statement=lock.createStatement();
+                var row=statement.executeQuery("SELECT pg_backend_pid() FROM taxido.realtime_policy WHERE singleton FOR NO KEY UPDATE")) {
+                assertThat(row.next()).isTrue();
+                pid=row.getInt(1);
+            }
+            waitUntilDatabaseTime(offer.expiresAt().minusSeconds(3));
+            var pending=pool.submit(()->offerResponse(action,offer.offerId()));
+            try {
+                awaitBlockedBy(pid);
+                assertThat(migration.queryForObject("SELECT clock_timestamp() < ?",Boolean.class,Timestamp.from(offer.expiresAt()))).isTrue();
+                assertThat(pending.isDone()).isFalse();
+                waitUntilDatabaseTime(offer.expiresAt());
+                lock.commit();
+            } finally {
+                lock.rollback();
+            }
+            var response=pending.get(10,TimeUnit.SECONDS);
+            assertThat(response.statusCode()).isEqualTo(409);
+            assertThat(tree(response).get("code").asString()).isEqualTo("OFFER_NOT_ACTIONABLE");
+        }
+        assertUnassigned();
+        assertThat(offerState()).isEqualTo("OFFERED");
+        assertThat(count("booking_creation_idempotency")).isEqualTo(receipts);
+        assertOffers(1,1);
+        assertThat(outboxState()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"accept:on","decline:on","accept:off","decline:off"})
+    void timelyHttpOfferResponseAndItsReplayRespectCollectionPolicy(String scenario) throws Exception {
+        boolean enabled=scenario.endsWith(":on");
+        String action=scenario.split(":")[0];
+        migration.update("UPDATE taxido.realtime_policy SET enabled=?",enabled);
+        var offer=offer();
+        var first=offerResponse(action,offer.offerId());
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(offerState()).isEqualTo(action.equals("accept")?"ACCEPTED":"DECLINED");
+        if(action.equals("accept")) assertAssigned(offer.offerId());
+        else assertUnassigned();
+        assertOffers(1,2);
+        var committed=outboxState();
+        assertThat(count("realtime_event")).isEqualTo(enabled?(action.equals("accept")?4:2):0);
+        clock.now=offer.expiresAt().plusSeconds(1);
+        var retry=offerResponse(action,offer.offerId());
+        assertThat(retry.statusCode()).isEqualTo(200);
+        if(action.equals("accept")) assertThat(tree(retry)).isEqualTo(tree(first));
+        else assertThat(tree(retry).get("effectiveStatus").asString()).isEqualTo("DECLINED");
+        assertOffers(1,2);
+        assertThat(outboxState()).isEqualTo(committed);
+    }
+
+    private HttpResponse<String> offerResponse(String action,UUID id) throws Exception {
+        return post(OFFERS+"/"+id+"/"+action,Map.of(),driver,null);
+    }
+
+    private void waitUntilDatabaseTime(Instant instant) {
+        migration.query("SELECT pg_sleep(greatest(0,extract(epoch FROM (?::timestamptz-clock_timestamp()))))",
+                (rs,n)->true,Timestamp.from(instant));
+    }
+
+    private List<List<Map<String,Object>>> outboxState() {
+        return List.of(
+                migration.queryForList("SELECT * FROM taxido.realtime_event ORDER BY account_id,recipient_role,position"),
+                migration.queryForList("SELECT * FROM taxido.realtime_head ORDER BY account_id,recipient_role"),
+                migration.queryForList("SELECT * FROM taxido.realtime_revision ORDER BY account_id,recipient_role,event_type,aggregate_id"));
+    }
+
+    @Test void cancellationInvalidatesOwnOfferBeforeReconciliationAndIsAtomicAndIdempotent() throws Exception {
+        var foreign=seed("foreign-driver@example.test","DRIVER",passwords.encode(PASSWORD));
+        readyDriver(foreign,"BA456CD");
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        var offer=offer();
+        var snapshot=withActor(driver,()->replay.snapshot(RealtimeReplay.Role.DRIVER,()->dispatch.own(offer.offerId())));
+        assertThat(snapshot.value().actionable()).isTrue();
+        String foreignWatermark=withActor(foreign,()->replay.snapshot(RealtimeReplay.Role.DRIVER,List::of)).watermark();
+        UUID booking=UUID.fromString(bookingId);
+        withActor(customer,()->{
+            new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+                assertThat(bookings.cancel(booking).status()).isEqualTo("CANCELLED");
+                status.setRollbackOnly();
+            });
+            return null;
+        });
+        assertThat(bookingState()).isEqualTo("SEARCHING");
+        assertThat(driverEvents(driver,snapshot.watermark())).isEmpty();
+        assertThat(tree(getOffer(offer.offerId(),driver)).get("actionable").asBoolean()).isTrue();
+
+        assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(200);
+        var view=tree(getOffer(offer.offerId(),driver));
+        assertThat(view.get("effectiveStatus").asString()).isEqualTo("REVOKED");
+        assertThat(view.get("actionable").asBoolean()).isFalse();
+        assertThat(offerState()).isEqualTo("OFFERED");
+        var events=driverEvents(driver,snapshot.watermark());
+        assertThat(events).singleElement().satisfies(event->{
+            assertThat(event.eventType()).isEqualTo(RealtimeEvent.EventType.OFFER_CHANGED);
+            assertThat(event.aggregateId()).isEqualTo(offer.offerId());
+            assertThat(event.aggregateRevision()).isEqualTo(2);
+        });
+        var invalidated=events.getFirst();
+        assertThat(driverEvents(foreign,foreignWatermark)).isEmpty();
+        assertThat(getOffer(offer.offerId(),foreign).statusCode()).isEqualTo(404);
+        assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(200);
+        assertThat(driverEvents(driver,invalidated.cursor())).isEmpty();
+        assertThat(dispatch.reconcileBatch()).isEqualTo(1);
+        assertThat(offerState()).isEqualTo("REVOKED");
+        assertThat(driverEvents(driver,invalidated.cursor())).singleElement().satisfies(event->{
+            assertThat(event.aggregateId()).isEqualTo(offer.offerId());
+            assertThat(event.aggregateRevision()).isEqualTo(3);
+        });
+        assertThat(count("dispatch_offer_audit")).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"offline","assignment","vehicleActive","providerReview","fleetAffiliation","fleetActivity"})
+    void eligibilityUpdatesInvalidateOrRefreshCurrentOfferWithoutAWorker(String change) throws Exception {
+        String fleet=change.startsWith("fleet")?attachFleet():null;
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        var offer=offer();
+        String watermark=withActor(driver,()->replay.snapshot(RealtimeReplay.Role.DRIVER,()->dispatch.own(offer.offerId()))).watermark();
+        switch(change) {
+            case "offline" -> assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),driver.token(),null,null,
+                    new LinkedHashMap<>()).statusCode()).isEqualTo(200);
+            case "assignment" -> invalidate(change);
+            case "vehicleActive" -> assertThat(post("/api/v1/admin/vehicles/"+vehicleId+"/activity",Map.of("active",false),admin,null).statusCode()).isEqualTo(200);
+            case "providerReview" -> {
+                UUID intent=runtime.queryForObject("SELECT intent_id FROM taxido.payment_record WHERE booking_id=?",UUID.class,UUID.fromString(bookingId));
+                app.getBean(eu.taxido.backend.payments.repository.GoPayOperationRepository.class).disposition(intent,"REVIEW");
+            }
+            case "fleetActivity" -> assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
+            case "fleetAffiliation" -> withAdmin(()->{
+                new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+                    drivers.endAssignment(driverId);
+                    UUID affiliation=runtime.queryForObject("SELECT id FROM taxido.fleet_driver_affiliation WHERE driver_id=? AND ended_at IS NULL",UUID.class,driverId);
+                    fleets.endAffiliation(UUID.fromString(fleet),eu.taxido.backend.fleet.domain.FleetAffiliation.Resource.DRIVER,affiliation,"Isolated test");
+                });
+                return null;
+            });
+            default -> throw new AssertionError(change);
+        }
+        assertThat(tree(getOffer(offer.offerId(),driver)).get("actionable").asBoolean()).isFalse();
+        assertThat(offerState()).isEqualTo("OFFERED");
+        var events=driverEvents(driver,watermark).stream().filter(e->e.eventType()==RealtimeEvent.EventType.OFFER_CHANGED).toList();
+        assertThat(events).allSatisfy(event->assertThat(event.aggregateId()).isEqualTo(offer.offerId()));
+        var revisions=events.stream().map(RealtimeEvent::aggregateRevision).toList();
+        switch(change) {
+            case "fleetActivity" -> assertThat(revisions).isEmpty();
+            case "fleetAffiliation" -> assertThat(revisions).containsExactly(2L,3L);
+            default -> assertThat(revisions).containsExactly(2L);
+        }
+    }
+
+    private List<RealtimeEvent> driverEvents(Actor actor,String watermark) throws Exception {
+        var page=withActor(actor,()->replay.replay(RealtimeReplay.Role.DRIVER,watermark,20));
+        assertThat(page.status()).isEqualTo(RealtimeReplay.ReplayStatus.OK);
+        return page.events();
+    }
+
     @Test void acceptsOwnOfferAtomicallyWithServerIdentifiersAndBothAudits() throws Exception {
         var o=offer();String snapshot=runtime.queryForObject("SELECT (to_jsonb(b)-'status')::text FROM taxido.booking b",String.class);
         var response=accept(o.offerId(),driver);assertThat(response.statusCode()).isEqualTo(200);
@@ -482,7 +658,7 @@ class DispatchAcceptanceIntegrationTest {
         assertAssigned(o.offerId());assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();
     }
     @Test void runtimeReservationPrivilegesAndV13ValidationProtectHistory() throws Exception {
-        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("53");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("54");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET driver_id=driver_id","DELETE FROM taxido.dispatch_capacity_reservation","TRUNCATE taxido.dispatch_capacity_reservation","ALTER TABLE taxido.dispatch_capacity_reservation ADD bad integer","UPDATE taxido.booking_transition_audit SET reservation_id=reservation_id"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertAssigned(o.offerId());
     }
@@ -595,7 +771,12 @@ class DispatchAcceptanceIntegrationTest {
     @Autowired private eu.taxido.backend.vehicles.application.VehicleService vehicles;
     private void vehiclesSuspend() {vehicles.suspend(vehicleId,"Isolated test");}
     private <T> T withAdmin(Callable<T> action) throws Exception {
-        var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        return withActor(admin,action);
+    }
+    private <T> T withActor(Actor actor,Callable<T> action) throws Exception {
+        var principal=identities.authenticate(tokens.hash(actor.token()),clock.now).orElseThrow();
+        var authorities=principal.roles().stream().map(role->new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+role)).toList();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,authorities));
         try {return action.call();}finally {org.springframework.security.core.context.SecurityContextHolder.clearContext();}
     }
     private void awaitBlockedBy(int pid) {

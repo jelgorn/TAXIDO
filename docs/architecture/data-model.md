@@ -349,7 +349,7 @@ Plný fyzický zoznam a predicates zostávajú v migráciách; EXPLAIN ani objem
   Toto tvrdenie sa nevzťahuje paušálne na každé volanie staršieho interného demo payment adaptéra.
 - JPA a JdbcTemplate sa používajú v existujúcich Spring transakciách; zmena prístupovej vrstvy nesmie obísť doménové lock/receipt hranice.
 
-### Realtime outbox V53
+### Realtime outbox V53–V54
 
 [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql)
 derivuje invalidácie z existujúcich owner zápisov v tej istej transakcii. `realtime_policy`
@@ -357,6 +357,8 @@ drží epochu a default OFF, `realtime_head` poslednú pozíciu účtu a roly, `
 poradie zmeny v agregáte a `realtime_event` nemennú replay projekciu. Outbox nemá FK na
 business históriu. Účet a agregát sú linkovateľné UUID. Runtime má SELECT a aplikácia
 nepoužíva priame zapisovacie oprávnenie. Fyzický cleanup a erasure ostávajú na schválení.
+[V54](../../backend/src/main/resources/db/migration/V54__realtime_projection_invalidations.sql)
+do rovnakého outboxu premieta nový rating a zmeny odvodenej platnosti ponúk.
 [Kontrakt, lock order a retencia](adr-005-transactional-realtime.md).
 
 ## 9. Bezpečnosť a DB roly

@@ -129,7 +129,7 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("53")) throw new IllegalStateException("Expected V53");
+            if(!flyway.info().current().getVersion().getVersion().equals("54")) throw new IllegalStateException("Expected V54");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,

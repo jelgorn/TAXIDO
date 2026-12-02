@@ -45,6 +45,7 @@ class DispatchAcceptTimingTest {
         when(drivers.dispatchCandidate(driver)).thenReturn(candidate);when(drivers.lockForDispatch(driver,"ECONOMY")).thenReturn(candidate);
         when(repository.own(offerId,driver)).thenReturn(Optional.of(offer));when(repository.lockBookingOffers(booking)).thenReturn(List.of(offer));
         when(repository.close(eq(offerId),eq("ACCEPTED"),eq("DRIVER_ACCEPTED"),any())).thenReturn(true);
+        when(repository.responseBeforeDeadline(offer.expiresAt())).thenReturn(true);
         when(bookings.dispatchContext(booking)).thenReturn(Optional.of(ready));when(bookings.lockForDispatch(booking)).thenReturn(Optional.of(ready));
         var coordination=mock(AutomaticDispatchRepository.class);when(coordination.now()).thenAnswer(i->clock.instant());
         var geography=mock(GeographicDriverDiscovery.class);when(geography.zonesAllow(any(),anyDouble(),anyDouble())).thenReturn(true);
@@ -70,6 +71,7 @@ class DispatchAcceptTimingTest {
         order.verify(repository).close(offerId,"ACCEPTED","DRIVER_ACCEPTED",clock.instant());
         order.verify(repository).audit(offer,"ACCEPTED","DRIVER_ACCEPTED",clock.instant());
         order.verify(bookings).assignDriver(eq(booking),eq(actor),eq(driver),any(),eq(clock.instant()));
+        order.verify(repository).responseBeforeDeadline(offer.expiresAt());
         verify(repository,times(1)).reserve(any(),any(),any());verify(bookings,times(1)).assignDriver(any(),any(),any(),any(),any());
         verify(samples,times(1)).lockCurrent(driver);
     }

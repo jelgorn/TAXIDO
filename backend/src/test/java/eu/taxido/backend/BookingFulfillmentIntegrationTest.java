@@ -22,6 +22,8 @@ import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingService;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.realtime.application.RealtimeEvent;
+import eu.taxido.backend.realtime.application.RealtimeReplay;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(42);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(43);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -83,6 +85,7 @@ class BookingFulfillmentIntegrationTest {
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
+        registry.add("taxido.realtime.cursor-key",()->java.util.Base64.getUrlEncoder().encodeToString(new byte[32]));
         registry.add("taxido.pricing.routing.provider",()->"OSRM");
         registry.add("taxido.pricing.osrm.enabled",()->true);registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
         registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
@@ -100,6 +103,8 @@ class BookingFulfillmentIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
+    @Autowired private RealtimeReplay replay;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired private eu.taxido.backend.drivers.application.DriverService drivers;
     @LocalServerPort private int port;
     private JdbcTemplate migration;
@@ -112,6 +117,8 @@ class BookingFulfillmentIntegrationTest {
     @BeforeEach void fixture() throws Exception {
         org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
+        migration.update("UPDATE taxido.realtime_policy SET enabled=false");
+        migration.execute("TRUNCATE taxido.realtime_event,taxido.realtime_revision,taxido.realtime_head");
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
         OSRM.reset();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
@@ -233,6 +240,75 @@ class BookingFulfillmentIntegrationTest {
         assertThat(getPath(API+"/"+bookingId,other).statusCode()).isEqualTo(404);
         assertThat(request("PUT","/api/v1/admin/drivers/"+driverId+"/customer-profile",Map.of("displayName","Wrong"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);
     }
+    @Test void ratingInvalidatesOnlyOwnBookingAndOtherAggregatesRefreshThroughRest()throws Exception {
+        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
+        accepted();start();assertThat(complete().statusCode()).isEqualTo(200);
+        UUID ratedBooking=UUID.fromString(bookingId);
+        bookingId=tree(create(createQuote(other,false),key(),other)).get("bookingId").asString();
+        accepted();
+        UUID otherBooking=UUID.fromString(bookingId);
+        var before=asActor(customer,()->replay.snapshot(RealtimeReplay.Role.CUSTOMER,()->bookings.get(ratedBooking)));
+        var foreign=asActor(other,()->replay.snapshot(RealtimeReplay.Role.CUSTOMER,()->bookings.get(otherBooking)));
+        var driverBefore=asActor(driver,()->replay.snapshot(RealtimeReplay.Role.DRIVER,()->bookings.driverRating(driverId)));
+        assertThat(before.value().rating()).isNull();
+        assertThat(foreign.value().driver().ratingCount()).isZero();
+        assertThat(driverBefore.value().count()).isZero();
+        long previousRevision=runtime.queryForObject("""
+                SELECT revision FROM taxido.realtime_revision
+                WHERE account_id=? AND event_type='booking.changed' AND aggregate_id=?
+                """,Long.class,customer.id(),ratedBooking);
+
+        asActor(customer,()->{
+            new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+                assertThat(bookings.rate(ratedBooking,2).rating()).isEqualTo(2);
+                status.setRollbackOnly();
+            });
+            return null;
+        });
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_driver_rating",Integer.class)).isZero();
+        assertThat(ratingEvents(customer,RealtimeReplay.Role.CUSTOMER,before.watermark())).isEmpty();
+
+        String path=API+"/"+ratedBooking;
+        var rated=post(path+"/rating",Map.of("stars",4),customer,null);
+        assertThat(rated.statusCode()).isEqualTo(200);
+        assertThat(tree(rated)).isEqualTo(ok(path,customer));
+        var events=ratingEvents(customer,RealtimeReplay.Role.CUSTOMER,before.watermark());
+        assertThat(events).singleElement().satisfies(event->{
+            assertThat(event.eventType()).isEqualTo(RealtimeEvent.EventType.BOOKING_CHANGED);
+            assertThat(event.aggregateId()).isEqualTo(ratedBooking);
+            assertThat(event.aggregateRevision()).isEqualTo(previousRevision+1);
+        });
+        var event=events.getFirst();
+        var reconciled=asActor(customer,()->replay.reconcile(RealtimeReplay.Role.CUSTOMER,event,()->bookings.get(ratedBooking))).orElseThrow();
+        assertThat(reconciled.aggregateRevision()).isEqualTo(event.aggregateRevision());
+        assertThat(reconciled.value().rating()).isEqualTo(4);
+        error(post(path+"/rating",Map.of("stars",3),customer,null),409,"RATING_EXISTS");
+        assertThat(ratingEvents(customer,RealtimeReplay.Role.CUSTOMER,event.cursor())).isEmpty();
+        assertThat(ratingEvents(other,RealtimeReplay.Role.CUSTOMER,foreign.watermark())).isEmpty();
+        assertThat(ratingEvents(driver,RealtimeReplay.Role.DRIVER,driverBefore.watermark())).isEmpty();
+
+        var refreshed=ok(API+"/"+otherBooking,other);
+        assertThat(refreshed.has("rating")).isFalse();
+        for(var projection:List.of(refreshed.get("driver"),ok("/api/v1/drivers/me/profile",driver))) {
+            assertThat(projection.get("ratingCount").asLong()).isEqualTo(1);
+            assertThat(projection.get("ratingAverage").decimalValue()).isEqualByComparingTo("4");
+        }
+    }
+
+    private List<RealtimeEvent> ratingEvents(Actor actor,RealtimeReplay.Role role,String watermark) {
+        var page=asActor(actor,()->replay.replay(role,watermark,20));
+        assertThat(page.status()).isEqualTo(RealtimeReplay.ReplayStatus.OK);
+        return page.events();
+    }
+
+    private <T> T asActor(Actor actor,java.util.function.Supplier<T> action) {
+        var principal=identities.authenticate(tokens.hash(actor.token()),clock.now).orElseThrow();
+        var authorities=principal.roles().stream().map(role->new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+role)).toList();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,authorities));
+        try {return action.get();} finally {org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+    }
+
     @Test void persistedAddressLabelsSurviveFreshLoginAndRemainUnverified()throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","placeId","fixture-place","source","PLACES"),Map.of("source","MAP")));

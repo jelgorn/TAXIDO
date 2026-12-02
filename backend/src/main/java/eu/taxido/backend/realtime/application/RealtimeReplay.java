@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -53,16 +54,20 @@ public class RealtimeReplay {
         return new Snapshot<>(value, watermark);
     }
 
-    /** A targeted read proves a revision for one resource and never mints a stream watermark. */
-    public <T> Reconciliation<T> reconcile(Role role, EventType type, UUID aggregate, Supplier<T> readAuthorizedState) {
+    /** A targeted read proves a revision in the event cursor's scope and epoch without minting a watermark. */
+    public <T> Optional<Reconciliation<T>> reconcile(Role role, RealtimeEvent event, Supplier<T> readAuthorizedState) {
         var scope = scope(role);
+        var head = head(scope);
+        if (!head.enabled() || cursors == null) return Optional.empty();
+        long position = cursors.validate(event.cursor(), scope, head.epoch(), clock.instant());
+        if (position <= 0 || position > head.position()) return Optional.empty();
         T value = readAuthorizedState.get();
         long revision = sql.query("""
                 SELECT revision FROM taxido.realtime_revision
                 WHERE account_id=? AND recipient_role=? AND event_type=? AND aggregate_id=?
-                """, (rs, n) -> rs.getLong(1), scope.account(), role.name(), type.wireName(), aggregate)
+                """, (rs, n) -> rs.getLong(1), scope.account(), role.name(), event.eventType().wireName(), event.aggregateId())
                 .stream().findFirst().orElse(0L);
-        return new Reconciliation<>(value, revision);
+        return revision >= event.aggregateRevision() ? Optional.of(new Reconciliation<>(value, revision)) : Optional.empty();
     }
 
     public Page replay(Role role, String token, int limit) {
