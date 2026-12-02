@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
 | checked_ref_client_fix_05 | 2026-12-02 · základ `05f07cc12f154c143301ecfe41b2991302a2053b` a testovaný Driver strom `962123155487bcbdd21529525930599be1f0157e`. [Overenie](#client-fix-05). |
 | checked_ref_client_fix_02 | 2026-12-01 · lokálna vetva `codex/client-fix-02` nad `e5c46b25a189186a716f916b3971b5f15d76bfbe`. [Rozsah a výsledky](#client-fix-02). |
 | checked_ref_client_fix_03 | 2026-12-01 · lokálny checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a pracovný diff #44. [Spoločný kandidát](#client-fix-03). |
@@ -67,6 +68,40 @@
   trasy po odmietnutí lifecycle príkazu. JVM regresie prešli a finálne review má 0 blokátorov.
 - Fyzické zariadenie, live Google Navigation/Maps SDK a produkčné prostredie ostávajú NOT_VERIFIED.
   Vizuálne schválenie PENDING. Ďalšie session hardening a SSE patria do #49 a #54.
+
+### Pôvodný kandidát a hosted CI
+
+- PR #78 HEAD `7068d9a01da4ed5b8f5631800d4092d7177f6e73`, BASE
+  `05f07cc12f154c143301ecfe41b2991302a2053b`. [Hosted CI #46771416471](https://github.com/jelgorn/TAXIDO/actions/runs/46771416471)
+  testoval checkout `828ed172319d5beb57ba3be4f85901d92036e031` so stromom
+  `4ebd4840b2f810d22d12929a893bb5fe1611aaf0`, zhodným s pôvodným HEAD. Driver JVM
+  (336 testov), lint, oba debug APK buildy, scope a gate prešli.
+- Následné nezávislé review pôvodného HEAD označilo dva merge blockery. Display sa mohol vrátiť
+  do staršej fázy po ARRIVE/START a po recovery COMPLETE mohol ponechať trasu pôvodnej jazdy.
+  Staršie výsledky v tejto sekcii patria pôvodnému kandidátovi.
+
+### Opravený kandidát
+
+- Zdrojový commit `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom
+  `256214cd3158683620c5b6b5254c4372fc89e698`. Validovaná odpoveď ARRIVE/START posunie
+  fázu display. Potvrdená absencia alebo zmena aktuálnej jazdy pri COMPLETE recovery odstráni
+  starú trasu a kontakt. Authority sa obnovuje z readiness. [Kontrakt](product/android-driver-operations.md#zobrazenie-jazdy-a-kontakt-46).
+- RED na pôvodnom HEAD s pridanými štyrmi testmi a pôvodným produkčným kódom: ARRIVE a START
+  ponechali staršiu fázu. Recovery pri 404 aj pri 200 s jazdou B ponechalo jazdu A.
+  GREEN na opravenom strome: všetky štyri regresie aj oneskorené čítania, nešpecifický 404,
+  transportná chyba, zmena účtu a zmena driver/vehicle pri rovnakom bookingu prešli.
+- JDK 21, `testDebugUnitTest` 350 úspešných, 0 failures, errors a skips. Prešli aj `lintDebug`,
+  `assembleDebug`, `assembleDebugAndroidTest` a `git diff --check`.
+- I22 PASS na čistom zdrojovom commite vyššie, API 37 a izolované Spring/PostgreSQL/PostGIS
+  fixtures. Prešlo 14 prípravných a UI testov vrátane Active Ride a 1 test obnovy COMPLETE
+  A/B po ukončení procesu. Hostiteľské kontroly potvrdili ukončenie procesu, zachovaný
+  šifrovaný intent a nulový bootstrap replay. Fixture exit 0, cleanup bez chýb, screenshoty OFF.
+  [Postup reprodukcie](../mobile/driver-android/README.md#historické-drv02c-a-i22-procesné-recovery-brány).
+- SHA-256 APK zo snapshotu I22, potvrdené aj na nainštalovaných APK.
+  - Driver debug `b4913b4d4ac309b720860d7ca9ad92357907de5ac4b16b7e757b193f7f885d96`
+  - Android test debug `c87223c02a6eca60d06f0d9c560b7d473797971e8c0d7afda1b351e343945475`
+- Fyzické zariadenie, live Google Navigation/Maps a produkčné prostredie ostávajú NOT_VERIFIED.
+  Vizuálne schválenie PENDING. Opravený kandidát čaká na nové nezávislé review.
 
 <a id="rt-00"></a>
 ## RT-00 — spoločné Driver REST čítania
