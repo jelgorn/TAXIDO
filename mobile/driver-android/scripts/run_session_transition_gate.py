@@ -18,8 +18,9 @@ APPS = {
     "driver": ("eu.taxido.mobile", "LogoutStorageDeviceTest", 5),
 }
 SCENARIOS = (
-    "before-seal", "logout-sealed", "logout-complete", "switch-sealed",
-    "switch-cleared", "switch-complete", "rotating",
+    "logout-ready", "rotating", "prepared", "before-seal", "switch-before-seal",
+    "granted-before-write", "logout-granted", "switch-granted", "write-failed",
+    "logout-sealed", "logout-complete", "switch-clearing", "switch-cleared", "switch-complete",
 )
 
 
@@ -30,7 +31,10 @@ def main():
     parser.add_argument("--customer-apks", type=Path, required=True, help="app/outputs/apk directory")
     parser.add_argument("--driver-apks", type=Path, required=True, help="app/outputs/apk directory")
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--raw-output", type=Path, help="directory for synthetic instrumentation output")
     args = parser.parse_args()
+    if args.raw_output is not None:
+        args.raw_output.mkdir(parents=True, exist_ok=True)
     adb = [args.adb, "-s", args.serial]
 
     def command(*parts):
@@ -43,9 +47,13 @@ def main():
         raise RuntimeError("Select a dedicated Android emulator")
     if git("status", "--porcelain"):
         raise RuntimeError("Record evidence from a clean source revision")
+    api = int(command("shell", "getprop", "ro.build.version.sdk"))
+    if api != 37:
+        raise RuntimeError(f"Expected Android API 37, got {api}")
     result = {
         "sha": git("rev-parse", "HEAD"),
-        "api": int(command("shell", "getprop", "ro.build.version.sdk")),
+        "git_tree": git("rev-parse", "HEAD^{tree}"),
+        "api": api,
         "apps": {},
         "process_boundaries": [],
     }
@@ -100,8 +108,13 @@ def main():
                 if process.poll() is None:
                     process.kill()
 
+    def save_output(name, output):
+        if args.raw_output is not None:
+            (args.raw_output / f"{name}.txt").write_text(output, encoding="utf-8")
+
     def probe(app, scenario, old_pid):
         output = subprocess.check_output(phase(app, scenario, "probe"), text=True, timeout=60)
+        save_output(f"{app}-{scenario}", output)
         match = re.search(rf"(?m)^INSTRUMENTATION_STATUS: session_gate=probed:{scenario}:(\d+)$", output)
         if not match or "OK (1 test)" not in output or old_pid == int(match[1]):
             raise RuntimeError(f"{app}/{scenario}: bootstrap did not pass in a new PID")
@@ -125,6 +138,7 @@ def main():
                 raise RuntimeError(f"{app}: instrumentation install failed")
             test, count = APPS[app][1:]
             output = subprocess.check_output(instrument(app, test), text=True, timeout=90)
+            save_output(f"{app}-{test}", output)
             if f"OK ({count} tests)" not in output:
                 raise RuntimeError(f"{app}/{test}: instrumentation failed")
             result["apps"][app]["storage_instrumentation_cases"] = count

@@ -140,8 +140,8 @@ class AuthRepositoryTest {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(expected, error.failure) }
     }
 
-    @Test fun supersededReadyIsSealedBeforeTheNextOwnerTouchesStorage() = runBlocking {
-        for (logout in listOf(false, true)) {
+    @Test fun publicationOrderControlsTheRecordSeenByLogoutAndAccountSwitch() = runBlocking {
+        for ((logout, grantFirst) in listOf(false to false, false to true, true to false, true to true)) {
             val api = Api()
             val backing = MemoryStore()
             val oldReady = CompletableDeferred<Unit>()
@@ -151,12 +151,20 @@ class AuthRepositoryTest {
             var heldOld = false
             var heldNext = false
             val store = object : SessionStore by backing {
-                override fun save(value: StoredRefresh) {
-                    backing.save(value)
-                    if (!heldOld && value.recovery == Recovery.READY && value.token == tokens(2).refresh) {
+                override fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
+                    val racing = !heldOld && value.token == tokens(2).refresh
+                    if (!racing || grantFirst) {
+                        authorizeCommit()
+                        backing.save(value)
+                    }
+                    if (racing) {
                         heldOld = true
                         oldReady.complete(Unit)
                         check(releaseOld.await(10, TimeUnit.SECONDS))
+                        if (!grantFirst) {
+                            authorizeCommit()
+                            backing.save(value)
+                        }
                     }
                 }
                 private fun holdSuccessor() {
@@ -180,12 +188,15 @@ class AuthRepositoryTest {
                 assertNull(auth.state.value.identity)
                 releaseOld.countDown()
                 withTimeout(5_000) { successor.await() }
-                assertEquals(Recovery.LOGOUT_PENDING, backing.value?.recovery)
+                assertEquals(if (grantFirst) Recovery.READY else Recovery.ROTATING, backing.value?.recovery)
+                assertEquals(tokens(if (grantFirst) 2 else 1).refresh, backing.value?.token)
+                assertNull(auth.state.value.identity)
                 releaseNext.countDown()
                 next.await()
                 stale.await()
                 if (logout) {
                     assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+                    assertEquals(tokens(if (grantFirst) 2 else 1).refresh, api.logoutToken)
                     assertNull(backing.value)
                 } else assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
             } finally {
@@ -194,6 +205,31 @@ class AuthRepositoryTest {
             }
         }
         Unit
+    }
+
+    @Test fun cancelledLoginCannotPublishPreparedCredentials() = runBlocking {
+        val backing = MemoryStore()
+        val prepared = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val store = object : SessionStore by backing {
+            override fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
+                prepared.complete(Unit)
+                check(release.await(10, TimeUnit.SECONDS))
+                authorizeCommit()
+                backing.save(value)
+            }
+        }
+        val auth = AuthRepository(Api(), store)
+        val login = launch { auth.login(identity.email, "test") }
+        try {
+            withTimeout(5_000) { prepared.await() }
+            login.cancel()
+        } finally {
+            release.countDown()
+        }
+        login.join()
+        assertTrue(backing.writes.isEmpty())
+        assertNull(auth.state.value.identity)
     }
 
     @Test fun failedSwitchInvalidationRequiresExplicitRecoveryAndSendsNoLogin() = runTest {
@@ -261,12 +297,13 @@ class AuthRepositoryTest {
                 val writeEntered = CompletableDeferred<Unit>()
                 val releaseWrite = CountDownLatch(1)
                 val store = object : SessionStore by memory {
-                    override fun save(value: StoredRefresh) {
+                    override fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
                         assertEquals("auth-test-storage", Thread.currentThread().name.substringBefore(" @"))
                         if (value.recovery == Recovery.READY && value.token == tokens(2).refresh) {
                             writeEntered.complete(Unit)
                             assertTrue(releaseWrite.await(5, TimeUnit.SECONDS))
                         }
+                        authorizeCommit()
                         memory.save(value)
                     }
                 }
@@ -291,6 +328,7 @@ class AuthRepositoryTest {
                 replacement.await()
                 assertTrue(memory.value?.token == tokens(3).refresh)
                 assertEquals("other@example.test", auth.state.value.identity?.email)
+                assertEquals(listOf(Recovery.READY, Recovery.ROTATING, Recovery.READY), memory.writes)
                 assertEquals(1, api.requests)
             }
         }

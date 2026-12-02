@@ -55,10 +55,10 @@ Account/role/email zmena posunie epoch a zruší staré HTTP calls; neskoré odp
 
 `AuthRepository` vlastní všetky operácie s refresh úložiskom. Mutex drží poradie bootstrapu,
 loginu, rotácie a logoutu. Keystore, šifrovanie a zápis vrátane fsync bežia na `Dispatchers.IO`.
-Repozitár kontroluje epochu pred a po I/O pod krátkym monitorom. Aktuálnu epochu možno zmeniť
-počas rozbehnutého zápisu. Nový vlastník začne pracovať s diskom až po jeho ukončení a zastaraný
-výsledok sa nepublikuje. Rozbehnutý zápis `READY`, ktorý zistí zmenu epochy, sa pred uvoľnením
-mutexu pokúsi uložiť ako `LOGOUT_PENDING`. Začatý prechod dokončí lokálnu invalidáciu aj pri
+Po príprave zašifrovaného `READY` v pamäti krátky auth monitor zoradí povolenie na zápis so
+zmenou epochy. Ak vyhrá zmena epochy, writer nesmie začať zápis. Ak vyhrá povolenie,
+nový vlastník prevezme súbor až po uvoľnení mutexu. Zmena epochy ihneď odoberie prístup
+a trvalá invalidácia sa potvrdzuje samostatne. Začatý prechod dokončí lokálnu invalidáciu aj pri
 zrušení formulára. Chyba invalidácie blokuje ďalší login do výslovného vyriešenia.
 [Trvalé body prechodu a bootstrap](android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
 

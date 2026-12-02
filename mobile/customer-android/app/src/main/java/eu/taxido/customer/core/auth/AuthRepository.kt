@@ -84,16 +84,16 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         synchronized(guard) { checkEpoch(expected) }
         result
     }
-    private suspend fun saveReady(tokens: Tokens, expected: Long) = storage(expected) {
-        val ready = StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY)
-        try {
-            store.save(ready)
-        } finally {
-            if (synchronized(guard) { epoch != expected }) {
-                // Seal before releasing operations. The successor still owns invalidation and can
-                // retry it if this write fails. A pending token remains usable for family revocation.
-                try { store.save(ready.withRecovery(Recovery.LOGOUT_PENDING)) }
-                catch (_: Exception) { /* No durable confirmation. */ }
+    private suspend fun saveReady(tokens: Tokens, expected: Long) {
+        val caller = currentCoroutineContext()
+        storage(expected) {
+            store.save(StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY)) {
+                // Commit permission and epoch invalidation are ordered here. The operations
+                // mutex still owns the file until this publication attempt completes.
+                synchronized(guard) {
+                    checkEpoch(expected)
+                    caller.ensureActive()
+                }
             }
         }
     }

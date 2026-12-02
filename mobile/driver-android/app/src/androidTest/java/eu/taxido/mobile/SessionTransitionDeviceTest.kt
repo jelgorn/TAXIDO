@@ -88,17 +88,23 @@ class SessionTransitionDeviceTest {
 
         if (args.getString("session_gate_phase") == "probe") {
             try {
+                when (scenario) {
+                    "before-seal", "switch-before-seal", "switch-clearing", "granted-before-write", "rotating", "prepared", "write-failed" ->
+                        assertEquals(Recovery.ROTATING, disk.load()?.recovery)
+                    "logout-sealed" -> assertEquals(Recovery.LOGOUT_PENDING, disk.load()?.recovery)
+                }
                 val auth = AuthRepository(api, disk)
                 auth.bootstrap()
                 when (scenario) {
-                    "before-seal", "isolation" -> {
-                        if (scenario == "isolation") {
-                            assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
-                            assertTrue(api.refreshInputs.isEmpty())
-                        } else {
-                            assertEquals(accountA, auth.state.value.identity)
-                            assertEquals(listOf(tokens(if (scenario == "isolation") 1 else 2).refresh), api.refreshInputs)
-                        }
+                    "isolation" -> {
+                        assertNull(auth.state.value.identity)
+                        assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
+                        assertTrue(api.refreshInputs.isEmpty())
+                    }
+                    "logout-ready", "logout-granted", "switch-granted" -> {
+                        assertEquals(accountA, auth.state.value.identity)
+                        val original = if (scenario == "logout-ready") 1 else 2
+                        assertEquals(listOf(tokens(original).refresh), api.refreshInputs)
                     }
                     "switch-complete" -> {
                         assertEquals(accountB, auth.state.value.identity)
@@ -108,8 +114,9 @@ class SessionTransitionDeviceTest {
                         assertNull(auth.state.value.identity)
                         assertTrue(api.refreshInputs.isEmpty())
                         val expected = when (scenario) {
-                            "logout-sealed", "switch-sealed" -> SessionStatus.LOGOUT_UNCONFIRMED
-                            "rotating" -> SessionStatus.SESSION_EXPIRED
+                            "logout-sealed" -> SessionStatus.LOGOUT_UNCONFIRMED
+                            "rotating", "before-seal", "switch-before-seal", "switch-clearing",
+                            "granted-before-write", "prepared", "write-failed" -> SessionStatus.SESSION_EXPIRED
                             else -> SessionStatus.ANONYMOUS
                         }
                         assertEquals(expected, auth.state.value.status)
@@ -122,19 +129,56 @@ class SessionTransitionDeviceTest {
 
         val readyStarted = CompletableDeferred<Unit>()
         val releaseReady = CountDownLatch(1)
-        val hitReadyRace = scenario in setOf("before-seal", "logout-sealed", "switch-sealed")
+        val beforeSeal = scenario in setOf("before-seal", "switch-before-seal")
+        val switching = scenario in setOf("switch-before-seal", "switch-clearing", "switch-granted")
+        val grantFirst = scenario in setOf("logout-granted", "switch-granted", "granted-before-write")
+        val hitReadyRace = beforeSeal || grantFirst || scenario in setOf("logout-sealed", "switch-clearing", "prepared", "write-failed")
         val store = object : SessionStore by disk {
-            override fun save(value: StoredRefresh) {
-                if (hitReadyRace && value.recovery == Recovery.READY && value.token == tokens(2).refresh) {
+            override fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
+                val racing = hitReadyRace && value.recovery == Recovery.READY && value.token == tokens(2).refresh
+                disk.save(value) {
+                    if (!racing) {
+                        authorizeCommit()
+                        return@save
+                    }
+                    assertEquals(Recovery.ROTATING, disk.load()?.recovery)
+                    if (scenario == "prepared") hold(scenario)
+                    if (scenario == "write-failed") {
+                        authorizeCommit()
+                        throw AuthException(Failure.STORAGE)
+                    }
+                    if (grantFirst) authorizeCommit()
                     readyStarted.complete(Unit)
                     check(releaseReady.await(10, TimeUnit.SECONDS))
-                    disk.save(value)
-                    if (scenario == "before-seal") hold(scenario)
-                } else disk.save(value)
+                    if (scenario == "granted-before-write") hold(scenario)
+                    if (!grantFirst) {
+                        try {
+                            authorizeCommit()
+                            fail("Superseded writer acquired commit permission")
+                        } catch (error: AuthException) {
+                            assertEquals(Failure.STALE, error.failure)
+                            if (beforeSeal) hold(scenario)
+                            throw error
+                        }
+                    }
+                }
+                if (racing && grantFirst) {
+                    assertEquals(Recovery.READY, disk.load()?.recovery)
+                    assertEquals(tokens(2).refresh, disk.load()?.token)
+                    hold(scenario)
+                }
+            }
+            override fun load(): StoredRefresh? {
+                val saved = disk.load()
+                if (scenario == "logout-ready") {
+                    assertEquals(Recovery.READY, saved?.recovery)
+                    hold(scenario)
+                }
+                return saved
             }
             override fun clear() {
-                if (scenario == "switch-sealed" && releaseReady.count == 0L) {
-                    assertEquals(Recovery.LOGOUT_PENDING, disk.load()?.recovery)
+                if (scenario == "switch-clearing" && releaseReady.count == 0L) {
+                    assertEquals(Recovery.ROTATING, disk.load()?.recovery)
                     hold(scenario)
                 }
                 disk.clear()
@@ -153,9 +197,10 @@ class SessionTransitionDeviceTest {
                 }
                 auth.request("GET", "/api/v1/drivers/me")
             }
-            "before-seal", "logout-sealed", "switch-sealed" -> {
+            "before-seal", "switch-before-seal", "logout-sealed", "switch-clearing",
+            "logout-granted", "switch-granted", "granted-before-write" -> {
                 api.beforeLogout = {
-                    assertEquals(tokens(2).refresh, it)
+                    assertEquals(tokens(1).refresh, it)
                     assertEquals(Recovery.LOGOUT_PENDING, disk.load()?.recovery)
                     hold(scenario)
                 }
@@ -164,11 +209,22 @@ class SessionTransitionDeviceTest {
                     catch (error: AuthException) { assertEquals(Failure.STALE, error.failure) }
                 }
                 withTimeout(10_000) { readyStarted.await() }
-                launch { if (scenario == "switch-sealed") auth.login(accountB.email, "synthetic") else auth.logout() }
+                launch { if (switching) auth.login(accountB.email, "synthetic") else auth.logout() }
                 try {
                     withTimeout(10_000) { auth.state.first { it.epoch != oldEpoch } }
                     assertNull(auth.state.value.identity)
                 } finally { releaseReady.countDown() }
+            }
+            "prepared", "write-failed" -> {
+                try {
+                    auth.request("GET", "/api/v1/drivers/me")
+                    fail("Failed publication returned")
+                } catch (error: AuthException) {
+                    assertEquals(Failure.STORAGE, error.failure)
+                    assertNull(auth.state.value.identity)
+                    assertEquals(Recovery.ROTATING, disk.load()?.recovery)
+                    hold(scenario)
+                }
             }
             "switch-cleared" -> {
                 api.beforeLoginB = { assertNull(disk.load()); hold(scenario) }
@@ -179,6 +235,7 @@ class SessionTransitionDeviceTest {
                 assertEquals(accountB, auth.state.value.identity)
                 hold(scenario)
             }
+            "logout-ready" -> auth.logout()
             "logout-complete" -> {
                 auth.logout()
                 assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
