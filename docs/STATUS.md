@@ -79,21 +79,31 @@ SSE, fyzické zariadenia, platené volania, live provideri a deployment sú **NO
 
 ### Overenie kandidáta RT-01
 
-Implementačný HEAD v [draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85)
-`90c1ddece5afc69774816be1924bbb248ea0d078`. Strom
-`0a20a67053ebe6106a7c88141da29fd74b0d874d`. Hosted run
-[46828041929](https://github.com/jelgorn/TAXIDO/actions/runs/46828041929)
-má základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`, PR head `90c1dde`
-a merge checkout `c07cc589db3ce3257bb6aa29c0b78be05acca519` so zhodným stromom.
+Overený implementačný HEAD v [draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) je
+`ad5ef25ee9c36a0bb894d03ced46976586c0f03c` nad základom
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. Hosted run
+[46831809700](https://github.com/jelgorn/TAXIDO/actions/runs/46831809700) vykázal v logu backendu
+merge checkout `d9be0bc89202e2385ddaed20dabe1217fcf43d44`. Strom checkoutu aj overeného HEAD
+je `4655e31992312e0a7e95dde74bda83771c8b650a`. Tento záznam je následný dokumentačný commit.
+[Kontroly aktuálneho draft PR](https://github.com/jelgorn/TAXIDO/pull/85/checks) majú vlastnú identitu.
 
 | Kontrola | Výsledok a rozsah |
 | --- | --- |
-| Cielený Maven verify | **PASS**, 8 testov bez zlyhaní a skipov. `RealtimeReplayIntegrationTest` overuje V52 → V53, opačné poradie commitov, MVCC race, rollback a zlyhanie persistencie, gap, expiráciu, scope/session, podvrhnutý podpis, runtime grants a indexový plán. `RealtimeEventContractTest` overuje wire fixture. `CustomerDispatchDriverHttpLifecycleIntegrationTest` prešiel s aktívnym outboxom, idempotentným replayom, súbežným dispatchom, 15 s TTL, capture a izoláciou Driver histórie. |
+| Lokálny cielený Maven verify | **PASS**, 94 testov na overenom implementačnom HEAD bez zlyhaní a skipov. `RealtimeReplayIntegrationTest` overuje V52 → V53, opačné poradie commitov, MVCC race, rollback a zlyhanie persistencie, gap, expiráciu, scope/session, podvrhnutý podpis, runtime grants a indexový plán. `RealtimeEventContractTest` overuje wire fixture. `CustomerDispatchDriverHttpLifecycleIntegrationTest` prešiel s aktívnym outboxom, idempotentným replayom, súbežným dispatchom, 15 s TTL, capture a izoláciou Driver histórie. Prešlo všetkých 86 testov `RuntimeLeastPrivilegeIntegrationTest`. |
+| Lokálny plný Maven verify po oprave | **INTERRUPTED** pred záverečným sumárom. Kompletný výsledok opraveného zdroja poskytol hosted backendový job. |
+| Hosted backend, Web a obe APK | **PASS**, vrátane scope a aggregate CI gate v 46831809700. Backend: 2 140 PASS, 0 FAIL, 0 errors, 1 existujúci opt-in geografický benchmark preskočený. Web a APK: existujúci REST kontrakt a reprezentatívne kompatibilitné fixtures. V1 realtime fixtures modelujú nového čitateľa. Release SSE reader je v rozsahu RT-02 až RT-04. |
 | V53 databáza a balík | **PASS**, fresh Flyway V1–V53 a V52 → V53 na PostgreSQL 17/PostGIS. `package_backend.py` overil presný migračný manifest JAR. |
 | Predchádzajúci backend na V53 | **PASS**, pôvodný artefakt z [46820535006](https://github.com/jelgorn/TAXIDO/actions/runs/46820535006), checkout `b2e473bee47de976077bd3b304763fef839d7b7c` s rovnakým stromom ako baseline. SHA-256 overené. Na izolovanej V53 so zberom OFF prešli `/actuator/health` a existujúci cookie/CSRF endpoint. |
 | Lokálne Python kontroly | **PASS**, 14 CI/contract, 48 staging a 51 Driver runner testov. Štyri testy lokálneho nginx/OpenSSL ingressu preskočené pre chýbajúce runtime závislosti. |
-| Hosted Web, Customer Android, Driver Android | **PASS** v run 46828041929. Existujúci REST kontrakt a reprezentatívne kompatibilitné fixtures. V1 realtime fixtures modelujú nového čitateľa. Release SSE reader zostáva v rozsahu RT-02 až RT-04. |
-| Prvý plný Maven verify a hosted backend | **FAIL**, lokálne aj v 46828041929. Z 2 141 scenárov 1 katalógová asercia, 0 errors, 1 opt-in benchmark preskočený. `RuntimeLeastPrivilegeIntegrationTest.catalogConfirmsEffectivePrivilegeBoundary` vyžaduje presné vlastníctvo a `search_path` každého defineru. Oprava dopĺňa konkrétnu `capture_realtime_change()` do množiny vlastníka `taxido_migration`. Existujúci zoznam EXECUTE grantov, fixný `search_path` a zákaz EXECUTE pre PUBLIC ostávajú kontrolované. Ďalší beh sledujú [kontroly draft PR](https://github.com/jelgorn/TAXIDO/pull/85/checks). |
+
+Prvý plný lokálny a hosted backendový beh mal **FAIL** na kandidátovi
+`90c1ddece5afc69774816be1924bbb248ea0d078`. Hosted run
+[46828041929](https://github.com/jelgorn/TAXIDO/actions/runs/46828041929) testoval checkout
+`c07cc589db3ce3257bb6aa29c0b78be05acca519` so zhodným stromom
+`0a20a67053ebe6106a7c88141da29fd74b0d874d`. Katalógová asercia očakávala pôvodný zoznam
+definerov. Oprava doplnila presnú `capture_realtime_change()` do množiny vlastníka
+`taxido_migration` a zachovala kontroly `search_path`, EXECUTE grantov aj zákazu EXECUTE pre PUBLIC.
+Nezávislé review RT-01 a manuálny merge ostávajú otvorené.
 
 <a id="api-02"></a>
 ## API-02 — REST a realtime kompatibilita
