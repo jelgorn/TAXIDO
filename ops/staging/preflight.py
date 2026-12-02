@@ -19,7 +19,7 @@ from uuid import UUID
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 52
+SCHEMA_VERSION = 53
 
 
 class InvalidConfig(Exception):

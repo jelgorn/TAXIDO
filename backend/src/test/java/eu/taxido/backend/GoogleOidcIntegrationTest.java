@@ -340,7 +340,7 @@ class GoogleOidcIntegrationTest {
             jdbc.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())", id, "upgrade@example.test");
             jdbc.update("INSERT INTO taxido.identity_credentials VALUES (?,?)", id, hash);
             var current = Flyway.configure().dataSource(db.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-            assertThat(current.migrate().migrationsExecuted).isEqualTo(32);
+            assertThat(current.migrate().migrationsExecuted).isEqualTo(33);
             assertThat(current.migrate().migrationsExecuted).isZero(); assertThat(current.validateWithResult().validationSuccessful).isTrue();
             assertThat(jdbc.queryForObject("SELECT password_hash FROM taxido.identity_credentials WHERE account_id=?", String.class, id)).isEqualTo(hash);
         }

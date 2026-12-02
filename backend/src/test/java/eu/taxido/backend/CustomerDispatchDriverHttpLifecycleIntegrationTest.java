@@ -16,6 +16,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
 
     @Test void registrationThroughCompletionWithLiveSecurityAndImmutableReceipts() throws Exception {
         try(var env=new FullRideTestEnvironment()) {
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             var admin=env.client();admin.login(env.adminEmail);
             var customer=env.client();UUID owner=customer.register("i19-owner-"+env.suffix+"@example.test");
             assertThat(customer.call("GET","/web/auth/me",null,200).get("roles").toString()).isEqualTo("[\"CUSTOMER\"]");
@@ -78,14 +79,46 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             customer.call("POST","/web/auth/logout",null,204);customer.login("i19-owner-"+env.suffix+"@example.test");
             assertThat(customer.call("GET","/bookings?scope=HISTORY&limit=20",null,200).get("items").toString()).contains(id,"COMPLETED");
             completedInvariants(env,id,owner,driver);
+            assertThat(env.sql.queryForList("""
+                    SELECT aggregate_revision FROM taxido.realtime_event
+                    WHERE account_id=? AND event_type='booking.changed' AND aggregate_id=? ORDER BY position
+                    """,Long.class,owner,UUID.fromString(id))).containsExactly(1L,2L,3L,4L,5L);
+            assertThat(env.sql.queryForList("""
+                    SELECT aggregate_revision FROM taxido.realtime_event
+                    WHERE account_id=? AND event_type='ride.changed' AND aggregate_id=? ORDER BY position
+                    """,Long.class,driver.account(),UUID.fromString(id))).containsExactly(1L,2L,3L,4L);
+            assertThat(env.sql.queryForList("""
+                    SELECT aggregate_revision FROM taxido.realtime_event
+                    WHERE account_id=? AND event_type='offer.changed' AND aggregate_id=? ORDER BY position
+                    """,Long.class,driver.account(),fixture.offerId())).containsExactly(1L,2L);
+            assertThat(env.sql.queryForObject("""
+                    SELECT e.expires_at=o.expires_at AND o.expires_at-o.created_at=interval '15 seconds'
+                    FROM taxido.realtime_event e JOIN taxido.dispatch_offer o ON o.id=e.aggregate_id
+                    WHERE e.event_type='offer.changed' AND e.aggregate_revision=1 AND o.id=?
+                    """,Boolean.class,fixture.offerId())).isTrue();
+            assertThat(env.sql.queryForObject("""
+                    SELECT count(*) FROM taxido.realtime_event
+                    WHERE account_id=? AND event_type='payment.changed' AND aggregate_id=?
+                    """,Integer.class,owner,UUID.fromString(id))).isPositive();
+            assertThat(env.sql.queryForObject("""
+                    SELECT (SELECT count(*) FROM taxido.realtime_event e
+                        WHERE e.account_id=p.owner_account_id AND e.event_type='payment-intent.changed' AND e.aggregate_id=p.id)
+                      > (SELECT count(*) FROM taxido.payment_intent_event i WHERE i.intent_id=p.id)
+                    FROM taxido.payment_intent p WHERE p.owner_account_id=? AND p.booking_id=?
+                    """,Boolean.class,owner,UUID.fromString(id))).isTrue();
+            assertThat(env.sql.queryForObject("""
+                    SELECT count(*) FROM taxido.realtime_event
+                    WHERE aggregate_id=? AND account_id NOT IN (?,?)
+                    """,Integer.class,UUID.fromString(id),owner,driver.account())).isZero();
             assertThat(env.routing.calls.get()).isGreaterThan(0);
-            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(52);
+            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(53);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'",Integer.class)).isPositive();
         }
     }
 
     @Test void twoEligibleDriversRaceForOneOfferAndOnlyItsOwnerCanAcceptThroughHttp() throws Exception {
         try(var env=new FullRideTestEnvironment()) {
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             var admin=env.client();admin.login(env.adminEmail);var customer=env.client();
             customer.register("i19-race-"+env.suffix+"@example.test");
             customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Race","phoneNumber","+421900000001"),201);
@@ -112,6 +145,10 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             assertThat(count(env,"booking_transition_audit",id,"operation='ASSIGN'")).isEqualTo(1);
             assertThat(count(env,"dispatch_offer",id,"status='ACCEPTED'")).isEqualTo(1);
             assertThat(count(env,"dispatch_offer",id,"true")).isEqualTo(1);
+            assertThat(env.sql.queryForList("""
+                    SELECT e.aggregate_revision FROM taxido.realtime_event e JOIN taxido.dispatch_offer o ON o.id=e.aggregate_id
+                    WHERE o.booking_id=? AND e.event_type='offer.changed' ORDER BY e.position
+                    """,Long.class,UUID.fromString(id))).containsExactly(1L,2L);
         }
     }
 

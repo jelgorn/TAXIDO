@@ -34,7 +34,7 @@ public final class FullAppE2eFixture {
         var history = flyway.info();
         var current = history.current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().toString()).isEqualTo("52");
+        assertThat(current.getVersion().toString()).isEqualTo("53");
         assertThat(history.pending()).isEmpty();
         assertThat(history.applied()).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
         assertThat(history.applied()).extracting(MigrationInfo::getVersion).isSorted();

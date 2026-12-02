@@ -1,0 +1,355 @@
+package eu.taxido.backend;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.sql.DataSource;
+
+import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.identity.application.IdentityException;
+import eu.taxido.backend.identity.domain.AccountRole;
+import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
+import eu.taxido.backend.identity.repository.IdentityRepository;
+import eu.taxido.backend.realtime.application.RealtimeEvent;
+import eu.taxido.backend.realtime.application.RealtimeReplay;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.MountableFile;
+
+import static eu.taxido.backend.realtime.application.RealtimeReplay.ReplayStatus.*;
+import static eu.taxido.backend.realtime.application.RealtimeReplay.Role.*;
+import static org.assertj.core.api.Assertions.*;
+
+@Testcontainers
+class RealtimeReplayIntegrationTest {
+    private static final Instant NOW = Instant.parse("2026-12-02T00:00:00Z");
+    private static final String APP_PASSWORD = UUID.randomUUID().toString();
+    private static final String MIGRATION_PASSWORD = UUID.randomUUID().toString();
+    private static final AtomicReference<Instant> TIME = new AtomicReference<>(NOW);
+
+    @Container
+    static final PostgisTestContainer POSTGRES = new PostgisTestContainer();
+    static {
+        POSTGRES.withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
+                .withEnv("TAXIDO_DB_APP_PASSWORD", APP_PASSWORD)
+                .withEnv("TAXIDO_DB_MIGRATION_PASSWORD", MIGRATION_PASSWORD)
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),
+                        "/docker-entrypoint-initdb.d/00-bootstrap.sh")
+                .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),
+                        "/opt/taxido/bootstrap.sql");
+    }
+
+    @EnableTransactionManagement
+    static class TransactionConfiguration { }
+
+    private static DataSource runtimeDataSource;
+    private static JdbcTemplate owner;
+    private static AnnotationConfigApplicationContext context;
+    private static RealtimeReplay replay;
+    private Actor driver;
+    private UUID profile;
+
+    private record Actor(UUID account, UUID session) { }
+
+    @BeforeAll
+    static void migrateV52ToV53() {
+        var config = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
+                .defaultSchema("taxido").createSchemas(false);
+        assertThat(config.target("52").load().migrate().migrationsExecuted).isEqualTo(52);
+        owner = new JdbcTemplate(config.getDataSource());
+        UUID legacy = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO taxido.identity_account(id,email_normalized,state,created_at,email_verified_at)
+                VALUES (?,?,'ACTIVE',now(),now())
+                """, legacy, legacy + "@example.test");
+        var latest = config.target("latest").load();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+        latest.validate();
+        assertThat(latest.migrate().migrationsExecuted).isZero();
+        assertThat(owner.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?", String.class, legacy))
+                .isEqualTo("ACTIVE");
+        assertThat(owner.queryForObject("SELECT enabled FROM taxido.realtime_policy", Boolean.class)).isFalse();
+        runtimeDataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "taxido_app", APP_PASSWORD);
+        var jdbc = new JdbcTemplate(runtimeDataSource);
+        var clock = new Clock() {
+            public ZoneId getZone() { return ZoneOffset.UTC; }
+            public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
+            public Instant instant() { return TIME.get(); }
+        };
+        context = new AnnotationConfigApplicationContext();
+        context.register(TransactionConfiguration.class);
+        context.registerBean(DataSourceTransactionManager.class, () -> new DataSourceTransactionManager(runtimeDataSource));
+        context.registerBean(RealtimeReplay.class, () -> new RealtimeReplay(jdbc,
+                new IdentityAccountAccess(new IdentityRepository(jdbc), clock), clock,
+                Base64.getUrlEncoder().encodeToString(new byte[32])));
+        context.refresh();
+        replay = context.getBean(RealtimeReplay.class);
+    }
+
+    @AfterAll
+    static void close() { if (context != null) context.close(); }
+
+    @BeforeEach
+    void setUp() {
+        TIME.set(NOW);
+        policy(false);
+        driver = actor();
+        profile = UUID.randomUUID();
+        new JdbcTemplate(runtimeDataSource).update("""
+                INSERT INTO taxido.driver_profile(id,account_id,approval_status,created_at,updated_at)
+                VALUES (?,?,'PENDING',?,?)
+                """, profile, driver.account(), stamp(NOW), stamp(NOW));
+        authenticate(driver);
+    }
+
+    @AfterEach
+    void clearAuthentication() { SecurityContextHolder.clearContext(); }
+
+    @Test
+    void defaultOffPreservesRestAndRuntimeCannotMutateOutbox() {
+        assertThat(replay.snapshot(DRIVER, this::displayName).watermark()).isNull();
+        assertThat(replay.replay(DRIVER, null, 2).status()).isEqualTo(DISABLED);
+        new JdbcTemplate(runtimeDataSource).update("UPDATE taxido.driver_profile SET display_name='Disabled' WHERE id=?", profile);
+        assertThat(eventCount()).isZero();
+        var app = new JdbcTemplate(runtimeDataSource);
+        assertThatThrownBy(() -> app.update("UPDATE taxido.realtime_policy SET enabled=true")).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> app.update("DELETE FROM taxido.realtime_event")).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> app.execute("""
+                SELECT taxido.append_realtime_event(gen_random_uuid(),'DRIVER','readiness.changed',
+                    gen_random_uuid(),now(),now()+interval '1 minute')
+                """)).isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void rollbackAndOutboxFailureRollBackBusinessAndPosition() {
+        policy(true);
+        String watermark = replay.snapshot(DRIVER, this::displayName).watermark();
+        var tx = new TransactionTemplate(context.getBean(DataSourceTransactionManager.class));
+        var app = new JdbcTemplate(runtimeDataSource);
+        tx.executeWithoutResult(status -> {
+            app.update("UPDATE taxido.driver_profile SET display_name='Rolled back' WHERE id=?", profile);
+            assertThat(eventCount()).isZero();
+            status.setRollbackOnly();
+        });
+        owner.execute("ALTER TABLE taxido.realtime_event ADD CONSTRAINT fixture_outbox_failure CHECK (false) NOT VALID");
+        try {
+            assertThatThrownBy(() -> app.update("UPDATE taxido.driver_profile SET display_name='Failed' WHERE id=?", profile))
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class);
+        } finally {
+            owner.execute("ALTER TABLE taxido.realtime_event DROP CONSTRAINT fixture_outbox_failure");
+        }
+        assertThat(displayName()).isNull();
+        assertThat(replay.replay(DRIVER, watermark, 1).events()).isEmpty();
+        app.update("UPDATE taxido.driver_profile SET display_name='Successful' WHERE id=?", profile);
+        var event = replay.replay(DRIVER, watermark, 1).events().getFirst();
+        assertThat(event.aggregateRevision()).isEqualTo(1);
+        assertThat(displayName()).isEqualTo("Successful");
+        assertThat(replay.reconcile(DRIVER, RealtimeEvent.EventType.READINESS_CHANGED, profile, this::displayName))
+                .isEqualTo(new RealtimeReplay.Reconciliation<>("Successful", 1));
+    }
+
+    @Test
+    void snapshotRaceAndInverseCommitOrderKeepBothChangesInReplay() throws Exception {
+        policy(true);
+        UUID vehicle = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO taxido.vehicle(id,registration_number,brand,model,passenger_capacity,category,
+                    approval_status,created_at,updated_at)
+                VALUES (?,'RT01TEST','Synthetic','RT01',4,'ECONOMY','PENDING',?,?)
+                """, vehicle, stamp(NOW), stamp(NOW));
+        try (var early = runtimeDataSource.getConnection();
+             var late = runtimeDataSource.getConnection();
+             var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            early.setAutoCommit(false);
+            late.setAutoCommit(false);
+            execute(early, "UPDATE taxido.driver_profile SET display_name='Committed last' WHERE id=?", profile);
+            var snapshotEntered = new CountDownLatch(1);
+            var laterCommitted = new CountDownLatch(1);
+            var snapshot = executor.submit(() -> {
+                authenticate(driver);
+                try {
+                    return replay.snapshot(DRIVER, () -> {
+                        snapshotEntered.countDown();
+                        await(laterCommitted);
+                        return new JdbcTemplate(runtimeDataSource).queryForObject("""
+                                SELECT count(*) FROM taxido.driver_vehicle_assignment WHERE driver_id=?
+                                """, Integer.class, profile);
+                    });
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                await(snapshotEntered);
+                execute(late, """
+                        INSERT INTO taxido.driver_vehicle_assignment(id,driver_id,vehicle_id,assigned_by,assigned_at)
+                        VALUES (gen_random_uuid(),?,?,?,?)
+                        """, profile, vehicle, driver.account(), stamp(NOW.plusSeconds(1)));
+                late.commit();
+            } finally {
+                laterCommitted.countDown();
+            }
+            var before = snapshot.get(10, TimeUnit.SECONDS);
+            assertThat(before.value()).isZero();
+            var first = replay.replay(DRIVER, before.watermark(), 1);
+            assertThat(first.hasMore()).isFalse();
+            assertThat(first.events()).extracting(RealtimeEvent::aggregateRevision).containsExactly(1L);
+            early.commit();
+            var second = replay.replay(DRIVER, first.events().getFirst().cursor(), 1);
+            assertThat(second.events()).extracting(RealtimeEvent::aggregateRevision).containsExactly(2L);
+            var fromStart = replay.replay(DRIVER, before.watermark(), 1);
+            assertThat(fromStart.hasMore()).isTrue();
+            assertThat(fromStart.events()).extracting(RealtimeEvent::eventId)
+                    .containsExactly(first.events().getFirst().eventId());
+            assertThat(replay.replay(DRIVER, second.events().getFirst().cursor(), 1).events()).isEmpty();
+            assertThat(displayName()).isEqualTo("Committed last");
+        }
+    }
+
+    @Test
+    void resyncOnMissingExpiredOrForeignHistoryAndScopeChanges() {
+        policy(true);
+        String before = replay.snapshot(DRIVER, this::displayName).watermark();
+        var app = new JdbcTemplate(runtimeDataSource);
+        app.update("UPDATE taxido.driver_profile SET display_name='Changed' WHERE id=?", profile);
+        assertThat(replay.replay(DRIVER, before, 100).events()).hasSize(1);
+        assertThat(replay.replay(DRIVER, before + "x", 100).status()).isEqualTo(RESYNC_REQUIRED);
+        assertThat(replay.replay(DRIVER, (before.startsWith("A") ? "B" : "A") + before.substring(1), 100).status())
+                .isEqualTo(RESYNC_REQUIRED);
+        assertThat(replay.replay(CUSTOMER, before, 100).status()).isEqualTo(RESYNC_REQUIRED);
+        authenticate(actor());
+        assertThat(replay.replay(DRIVER, before, 100).status()).isEqualTo(RESYNC_REQUIRED);
+        authenticate(new Actor(driver.account(), session(driver.account())));
+        assertThat(replay.replay(DRIVER, before, 100).status()).isEqualTo(RESYNC_REQUIRED);
+        authenticate(driver);
+        TIME.set(NOW.plusSeconds(300));
+        assertThat(replay.replay(DRIVER, before, 100).status()).isEqualTo(RESYNC_REQUIRED);
+        TIME.set(NOW.plusSeconds(600));
+        assertThat(replay.replay(DRIVER, before, 100).status()).isEqualTo(RESYNC_REQUIRED);
+        TIME.set(NOW);
+        owner.update("DELETE FROM taxido.realtime_event WHERE account_id=?", driver.account());
+        var gap = replay.replay(DRIVER, before, 100);
+        assertThat(gap.status()).isEqualTo(RESYNC_REQUIRED);
+        assertThat(gap.events()).isEmpty();
+        var recovered = replay.snapshot(DRIVER, this::displayName);
+        assertThat(recovered.value()).isEqualTo("Changed");
+        assertThat(replay.replay(DRIVER, recovered.watermark(), 100).status()).isEqualTo(OK);
+        policy(false);
+        policy(true);
+        assertThat(replay.replay(DRIVER, recovered.watermark(), 100).status()).isEqualTo(RESYNC_REQUIRED);
+        owner.update("UPDATE taxido.identity_session SET revoked_at=? WHERE id=?", stamp(NOW), driver.session());
+        assertThatThrownBy(() -> replay.replay(DRIVER, before, 100)).isInstanceOf(IdentityException.class);
+    }
+
+    @Test
+    void boundedReplayUsesScopeAndPositionIndex() {
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(owner.getDataSource()));
+        tx.executeWithoutResult(status -> {
+            try {
+                owner.update("""
+                        INSERT INTO taxido.realtime_event(account_id,recipient_role,position,epoch,schema_version,
+                            event_type,aggregate_id,aggregate_revision,occurred_at,expires_at)
+                        SELECT a.id,'DRIVER',n,p.epoch,1,'readiness.changed',a.id,n,CURRENT_TIMESTAMP,
+                            CURRENT_TIMESTAMP + interval '5 minutes'
+                        FROM (SELECT gen_random_uuid() AS id FROM generate_series(1,1000)) a
+                        CROSS JOIN generate_series(1,25) n CROSS JOIN taxido.realtime_policy p
+                        """);
+                owner.execute("ANALYZE taxido.realtime_event");
+                assertThat(owner.queryForList("""
+                        EXPLAIN (COSTS OFF)
+                        SELECT position,event_id,event_type,schema_version,aggregate_id,aggregate_revision,occurred_at,expires_at
+                        FROM taxido.realtime_event
+                        WHERE account_id=? AND recipient_role='DRIVER' AND position>0 AND epoch=?
+                        ORDER BY position LIMIT 10
+                        """, String.class, driver.account(), owner.queryForObject("SELECT epoch FROM taxido.realtime_policy", UUID.class)))
+                        .anySatisfy(line -> assertThat(line).contains("Index Scan using realtime_event_pkey"));
+            } finally {
+                status.setRollbackOnly();
+            }
+        });
+    }
+
+    private Actor actor() {
+        UUID id = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO taxido.identity_account(id,email_normalized,state,created_at,email_verified_at)
+                VALUES (?,?,'ACTIVE',?,?)
+                """, id, id + "@example.test", stamp(NOW), stamp(NOW));
+        owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER'),(?,'DRIVER')", id, id);
+        return new Actor(id, session(id));
+    }
+
+    private UUID session(UUID account) {
+        UUID id = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO taxido.identity_session(id,account_id,token_hash,created_at,expires_at)
+                VALUES (?,?,decode(replace(?::text,'-','')||replace(?::text,'-',''),'hex'),?,?)
+                """, id, account, id, id, stamp(NOW), stamp(NOW.plusSeconds(3600)));
+        return id;
+    }
+
+    private static void authenticate(Actor actor) {
+        var principal = new AuthenticatedIdentity(actor.account(), actor.session(), "synthetic@example.test",
+                Set.of(AccountRole.CUSTOMER, AccountRole.DRIVER));
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+    }
+
+    private void policy(boolean enabled) {
+        owner.update("UPDATE taxido.realtime_policy SET enabled=?", enabled);
+    }
+
+    private int eventCount() {
+        return owner.queryForObject("SELECT count(*) FROM taxido.realtime_event WHERE account_id=?", Integer.class, driver.account());
+    }
+
+    private String displayName() {
+        return new JdbcTemplate(runtimeDataSource).queryForObject("SELECT display_name FROM taxido.driver_profile WHERE id=?",
+                String.class, profile);
+    }
+
+    private static java.sql.Timestamp stamp(Instant at) { return java.sql.Timestamp.from(at); }
+
+    private static void execute(Connection connection, String query, Object... args) throws Exception {
+        try (var statement = connection.prepareStatement(query)) {
+            for (int i = 0; i < args.length; i++) statement.setObject(i + 1, args[i]);
+            statement.setQueryTimeout(5);
+            statement.executeUpdate();
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+}

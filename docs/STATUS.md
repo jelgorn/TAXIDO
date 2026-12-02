@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation a gates](#rt-01). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
@@ -47,6 +48,34 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="rt-01"></a>
+## RT-01 — transakčný realtime základ
+
+[Issue #52](https://github.com/jelgorn/TAXIDO/issues/52) · [ADR-005, katalóg a RT-02 handover](architecture/adr-005-transactional-realtime.md).
+Lokálny a vzdialený `main` pred prácou zhodne `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`.
+Čistý checkout a pracovná vetva `codex/rt-01-transactional-realtime`.
+Zmeny existujúcich vetiev a worktreeov neboli súčasťou úlohy.
+
+| Závislosť | Integrovaný squash na baseline main | Hosted CI na PR | Hranica dôkazu |
+| --- | --- | --- | --- |
+| #29 RT-00 | [#75](https://github.com/jelgorn/TAXIDO/pull/75), `841cc76297e8f15c5244fd641e1bb9dcb964696f` | [46744002110](https://github.com/jelgorn/TAXIDO/actions/runs/46744002110) PASS | REST agregácia a kontrolovaný lokálny/emulátorový scope. [RT-00 evidencia](#rt-00). |
+| #46 Driver display/contact | [#78](https://github.com/jelgorn/TAXIDO/pull/78), `d6e54332997470bab932cefd9bfec22e55688879` | [46780078275](https://github.com/jelgorn/TAXIDO/actions/runs/46780078275) PASS, Driver | [Review a regresie](#client-fix-05-ordering). |
+| #49 Session/transport | [#79](https://github.com/jelgorn/TAXIDO/pull/79), `efcf4eb45016f31f7bd5796c3ce76383256c3787` | [46797487518](https://github.com/jelgorn/TAXIDO/actions/runs/46797487518) PASS, obidve APK | [Deterministické regresie](#client-fix-08). Životnosť SSE session rieši RT-02. |
+| #31 API-02 | [#80](https://github.com/jelgorn/TAXIDO/pull/80), `0ab5fb156b1e1f28b9e27747fd8715a5316f658b` | [46820535006](https://github.com/jelgorn/TAXIDO/actions/runs/46820535006) PASS, všetky štyri komponenty | [Nezávislé review a technická DEMO matica](#api-02-r01). |
+
+Na GitHube nie sú pri týchto PR evidované formálne review submissions. Repo obsahuje
+nezávislé zistenia a regresie v uvedených sekciách. Samostatný zdrojový súbor
+`REALTIME-ARCHITECTURE-DESIGN-01` sa vo verziovanom strome ani dodanej prílohe nenašiel.
+Vstupné rozhodnutia boli overené podľa #52, naviazaných issues a zadania.
+V52 bola integrovaná cez [#59](https://github.com/jelgorn/TAXIDO/pull/59), squash
+`25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1`. RT-01 pridáva V53. Nasadená schéma zostáva UNKNOWN.
+
+V53 zber je predvolene OFF a ladený výhradne na izolovanej PostgreSQL. FCM ostáva best-effort.
+Retenčné a erasure rozhodnutia [#33](https://github.com/jelgorn/TAXIDO/issues/33) sú
+**WAITING_FOR_OWNER_APPROVAL**. RT-02 aktivačný gate vyžaduje #33, plný snapshot a
+session fencing, bounded delivery a samostatné scheduler/ingress a capacity overenie.
+SSE, fyzické zariadenia, platené volania, live provideri a deployment sú **NOT_RUN**.
 
 <a id="api-02"></a>
 ## API-02 — REST a realtime kompatibilita

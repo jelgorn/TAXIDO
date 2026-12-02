@@ -1,0 +1,12 @@
+{
+  "eventId": "30000000-0000-4000-8000-000000000001",
+  "eventType": "booking.changed",
+  "schemaVersion": 1,
+  "aggregateType": "BOOKING",
+  "aggregateId": "30000000-0000-4000-8000-000000000002",
+  "aggregateRevision": 4,
+  "occurredAt": "2026-11-26T12:00:00Z",
+  "cursor": "opaque-fixture-cursor",
+  "expiresAt": "2026-11-26T12:05:00Z",
+  "payload": {"snapshotId": "30000000-0000-4000-8000-000000000002"}
+}

@@ -1,4 +1,4 @@
-"""API-02 reference decisions over a test-only envelope. No transport or production reader."""
+"""API-02 reference decisions and RT-01 v1 wire compatibility fixtures."""
 import json
 import re
 import unittest
@@ -132,3 +132,44 @@ class EventCompatibilityTest(unittest.TestCase):
         committed = reconcile_cursor(decision, "previous", **binding)
         self.assertEqual(committed, self.event["cursor"])
         self.assertEqual(reconcile_cursor(receive(body, last_revision=4), committed, **binding), committed)
+
+
+class RealtimeV1CompatibilityTest(unittest.TestCase):
+    def setUp(self):
+        self.event = json.loads(FIXTURE.with_name("v1-booking-changed.json").read_text(encoding="utf-8"))
+
+    def receive_v1(self, event, *, stream_supported=True):
+        if not stream_supported:
+            return "REST_ONLY", None
+        try:
+            if event["aggregateType"] != "BOOKING":
+                return "RESYNC", None
+            stamp = datetime.fromisoformat(event["occurredAt"])
+            if not stamp <= NOW < datetime.fromisoformat(event["expiresAt"]):
+                return "RESYNC", None
+            # Scope has already been checked on the authenticated channel. The old
+            # reference reader models the common strict interpretation of the event.
+            return receive(json.dumps({
+                "eventId": event["eventId"], "eventType": event["eventType"],
+                "schemaVersion": event["schemaVersion"], "aggregateId": event["aggregateId"],
+                "aggregateRevision": event["aggregateRevision"], "recipient": {"accountId": ACCOUNT},
+                "cursor": event["cursor"], "expiresAt": event["expiresAt"],
+                "payload": {"bookingId": event["payload"]["snapshotId"]},
+            }))
+        except (KeyError, TypeError, ValueError):
+            return "RESYNC", None
+
+    def test_v1_reader_uses_only_known_fields_with_or_without_additions(self):
+        baseline = ("READ_OWNED_SNAPSHOT", "opaque-fixture-cursor")
+        self.assertEqual(self.receive_v1(self.event), baseline)
+        additive = self.event | {"optional": ["future"], "payload": self.event["payload"] | {"hint": "future"}}
+        self.assertEqual(self.receive_v1(additive), baseline)
+        self.assertNotIn("recipient", self.event)
+        self.assertEqual(set(self.event["payload"]), {"snapshotId"})
+
+    def test_old_rest_client_and_critical_new_type_or_version_hold_cursor(self):
+        self.assertEqual(self.receive_v1(self.event, stream_supported=False), ("REST_ONLY", None))
+        for patch in ({"schemaVersion": 2}, {"eventType": "payment.critical-future"}, {"aggregateType": "PAYMENT"},
+                      {"occurredAt": None}, {"payload": {"snapshotId": ACCOUNT}}, {"aggregateRevision": 6}):
+            with self.subTest(patch=patch):
+                self.assertIn(self.receive_v1(self.event | patch), [("RESYNC", None), ("REJECT_SCOPE", None)])
