@@ -53,8 +53,8 @@ class RealtimeDeliveryIntegrationTest {
             String foreignEmail="rt02-foreign-"+env.suffix+"@example.test";
             foreign.register(foreignEmail);
             var driver=driver(env,admin,"sse");
-            String bearer=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-sse-"+env.suffix+"@example.test")
-                    .get("accessToken").asString();
+            var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-sse-"+env.suffix+"@example.test");
+            String bearer=tokens.get("accessToken").asString();
 
             assertThat(env.client().call("GET",CUSTOMER+"/snapshot",null,401).get("code").asString()).isEqualTo("UNAUTHENTICATED");
             customer.call("GET",DRIVER+"/snapshot",null,403);
@@ -96,6 +96,8 @@ class RealtimeDeliveryIntegrationTest {
                 JsonNode offerEvent=driverStream.event("offer.changed");
                 String receipt=DRIVER+"/offers/"+offer.offerId()+"/receipts/"+offerEvent.get("eventId").asString();
                 String offerCursor=offerEvent.get("cursor").asString();
+                String bookingStatus=env.sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,
+                        UUID.fromString(bookingId));
                 var withoutCsrf=env.http.send(request(env,receipt,cookie(driver.client())).header("X-Realtime-Cursor",offerCursor)
                         .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString());
                 assertThat(withoutCsrf.statusCode()).isEqualTo(403);
@@ -106,6 +108,8 @@ class RealtimeDeliveryIntegrationTest {
                     assertThat(second.get(8,TimeUnit.SECONDS)).isEqualTo(204);
                 }
                 assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.realtime_offer_receipt",Integer.class)).isEqualTo(1);
+                assertThat(env.sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,
+                        UUID.fromString(bookingId))).isEqualTo(bookingStatus);
                 String offerRest="/drivers/me/offers/"+offer.offerId();
                 var open=driver.client().call("GET",offerRest,null,200);
                 assertThat(open.get("status").asString()).isEqualTo("OFFERED");
@@ -131,8 +135,16 @@ class RealtimeDeliveryIntegrationTest {
                 customerStream.untilClosed();
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/arrive",null,200);
                 assertThat(secondStream.event("booking.changed").get("aggregateId").asString()).isEqualTo(bookingId);
-                AndroidAuthenticationHttpIntegrationTest.call(env,"POST","/logout",null,bearer,204);
+                var rotated=AndroidAuthenticationHttpIntegrationTest.call(env,"POST","/refresh",
+                        Map.of("refreshToken",tokens.get("refreshToken").asString()),null,200);
                 driverStream.untilClosed();
+                String successor=rotated.get("accessToken").asString();
+                status(env,DRIVER+"/stream",bearer(successor),"Last-Event-ID",offerCursor,409);
+                String successorCursor=snapshot(env,DRIVER,bearer(successor)).get("watermark").asString();
+                try(var refreshed=stream(env,DRIVER,bearer(successor),successorCursor)) {
+                    AndroidAuthenticationHttpIntegrationTest.call(env,"POST","/logout",null,successor,204);
+                    refreshed.untilClosed();
+                }
                 device.login(foreignEmail);
                 secondStream.untilClosed();
                 String newAccount=snapshot(env,CUSTOMER,cookie(device)).get("watermark").asString();

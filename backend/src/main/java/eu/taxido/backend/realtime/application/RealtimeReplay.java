@@ -171,7 +171,43 @@ public class RealtimeReplay {
         });
     }
 
-    public Grant grant(RecipientScope scope,UUID epoch) {
+    record Receipt(boolean inserted,Instant occurredAt) { }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED,timeout=5)
+    public Receipt recordOfferReceipt(UUID offer,UUID id,String token,Supplier<Instant> ownedOfferExpiry) {
+        var start=start(Role.DRIVER,token);
+        if (start.status()!=ReplayStatus.OK || start.position()==0) throw RealtimeProjections.resync();
+        var scope=start.scope();
+        Instant sessionExpiry=identity.lockSessionExpiry(scope.identityScope());
+        Instant offerExpiry=ownedOfferExpiry.get();
+        return sql.query("""
+                WITH entitlement AS MATERIALIZED (
+                    SELECT e.event_id,e.occurred_at FROM taxido.realtime_policy p
+                    JOIN taxido.realtime_event e ON e.epoch=p.epoch
+                    JOIN taxido.identity_account_role r ON r.account_id=e.account_id AND r.role=e.recipient_role
+                    WHERE p.singleton AND p.enabled AND p.epoch=? AND e.account_id=? AND e.recipient_role='DRIVER'
+                      AND e.position=? AND e.event_id=? AND e.event_type='offer.changed' AND e.aggregate_id=?
+                      AND e.schema_version=1 AND e.aggregate_revision BETWEEN 1 AND 9007199254740991
+                      AND e.expires_at>e.occurred_at AND clock_timestamp()<LEAST(e.expires_at,?::timestamptz,?::timestamptz)
+                ), inserted AS (
+                    INSERT INTO taxido.realtime_offer_receipt(session_id,event_id)
+                    SELECT ?,event_id FROM entitlement ON CONFLICT DO NOTHING RETURNING TRUE
+                )
+                SELECT EXISTS(SELECT FROM inserted),occurred_at FROM entitlement
+                """,(rs,n)->new Receipt(rs.getBoolean(1),rs.getTimestamp(2).toInstant()),start.epoch(),scope.account(),
+                start.position(),id,offer,java.sql.Timestamp.from(sessionExpiry),java.sql.Timestamp.from(offerExpiry),
+                scope.session()).stream().findFirst().orElseThrow(RealtimeProjections::resync);
+    }
+
+    record Admission<T>(Grant grant,T value) { }
+
+    /** Invoked by the servlet writer only after the common field prefix has entered the transport. */
+    public <T> Admission<T> admitFrame(RecipientScope scope,UUID epoch,Supplier<T> authorizedFrame) {
+        Grant grant=grant(scope,epoch);
+        return new Admission<>(grant,grant==Grant.ALLOWED?authorizedFrame.get():null);
+    }
+
+    private Grant grant(RecipientScope scope,UUID epoch) {
         var current=head(scope);
         if (!current.enabled() || cursors==null || !current.epoch().equals(epoch)) return Grant.POLICY;
         return identity.liveSessions(List.of(scope.identityScope())).contains(scope.identityScope())

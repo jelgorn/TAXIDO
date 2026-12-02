@@ -377,11 +377,44 @@ slotov, recovery najviac jeden. Každý writer používa DB len pri krátkom č�
 zapnutí kontroluje pool proti počtu writerov, snapshot slotov, listeneru, recovery
 a rezerve pre business requesty. SSE lifecycle sa zastaví pred graceful shutdown Tomcatu.
 
-Session expiry, logout, refresh rotation, odstránenie roly a deaktiváciu kontroluje
-recovery cyklus a čerstvá kontrola pred začatím zápisu udalosti. Po skončení DB kontroly
-sa žiadny DB zámok nedrží počas zápisu. Autorizovaný rámec už na ceste môže doraziť po
-commite revokácie. Nasledujúci grant číta aktuálnu session a epochu. Heartbeat neobnovuje
-session ani readiness lease. Izolovaná revokácia jednej session zachová ostatné zariadenia.
+#### Začiatok dátového rámca
+
+Jediný writer spojenia začne na pripravenom `ServletOutputStream` spoločným poľom
+`event:`. Samotný prefix neobsahuje typ, ID ani dáta a klientovi nevydá udalosť.
+Ak servlet vráti backpressure, writer čaká na `onWritePossible`. Počas čakania
+nemá povolenie na payload. Keď je transport pripravený pokračovať, prvý SELECT
+v novej transakcii REPEATABLE READ vytvorí autoritatívnu snímku pre tento začatý
+rámec. **Táto snímka je linearizačný bod úspešnej admission.** Všetky čítania
+musia potvrdiť session, účet, rolu, epochu a oprávnenie k zdroju. Durable event
+navyše musí mať platnú expiráciu. Pri GPS sa znovu načíta najnovšia vzorka cez
+`RideLocationService.read` vrátane Customer vlastníctva, jazdy, rezervácie,
+schváleného Drivera, jeho zdrojovej session a freshness pravidiel. Prvé zistenie
+zmeny polohy slúži len na rozhodnutie začať pole. Po strate prístupu alebo pri
+starej vzorke sa súradnice do transportu nedostanú.
+
+Po skončení transakcie ten istý writer dokončí rozpracované pole, dátové riadky
+a flush. Zmena commitnutá pred snímkou platí už pre tento rámec. Pri zmene po
+snímke sa už začatý rámec môže dokončiť. Každý ďalší rámec vo fronte má vlastnú
+admission. Kurzor na serveri postupuje až po flushi. Pri odmietnutej GPS vzorke
+sa prázdne pole ukončí bez dát a bez ID. Heartbeat používa iba transport.
+Periodický recovery ukončuje aj nečinné spojenia. Jediný writer a stav čiastočného
+poľa sú lokálne pre spojenie v JVM. Poradie už commitnutých zmien voči snímke
+určuje spoločný PostgreSQL primary aj pre ďalšiu JVM. Viacuzlový rollout čaká na overenie.
+
+#### Poradie receipt a Identity lifecycle
+
+ACK používa jednu transakciu READ COMMITTED. Po overení podpísaného kurzora získa
+zdieľaný riadkový zámok na účte a potom na konkrétnej živej session. Logout, rotácia
+aj globálna revokácia zamykajú účet pred zmenou session. Pri čakaní na skoršiu
+revokáciu Identity znova vyhodnotí platnosť session. Pri opačnom poradí revokácia
+čaká až na koniec receipt transakcie. Dispatch prečíta expiráciu vlastnenej
+ponuky podľa aktuálneho Drivera. Vlastníka a deadline ponuky runtime nemôže prepísať.
+Finálny INSERT číta aktuálne členstvo v role, politiku a scoped event podľa pozície, typu, ponuky
+a ID. `clock_timestamp()` musí byť pred všetkými tromi deadline hodnotami session,
+ponuky a eventu. Unikátny kľúč V55 a `ON CONFLICT DO NOTHING` zachovávajú jednu
+položku aj pri súbežných platných ACK. Úspech HTTP nasleduje po commite. Jediným
+trvalým zápisom tejto operácie je technický receipt.
+
 Pri zmene účtu v prehliadači úspešný password login revokuje pôvodnú session rodinu
 z cookie. Google login s prihláseným účtom sa riadi existujúcim pravidlom odhlásenia.
 Natívny klient pri zmene účtu vlastní zrušenie lokálneho transportu a logout starej

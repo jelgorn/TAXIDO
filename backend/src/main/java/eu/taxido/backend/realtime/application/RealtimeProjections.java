@@ -18,7 +18,6 @@ import eu.taxido.backend.realtime.application.RealtimeReplay.Role;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,21 +29,19 @@ public class RealtimeProjections {
     private final PaymentIntentService intents;
     private final RealtimeReplay replay;
     private final RealtimeSettings settings;
-    private final JdbcTemplate sql;
     private final Clock clock;
     private final MeterRegistry meters;
     private final Semaphore snapshots;
 
     public RealtimeProjections(BookingService bookings,RealtimeDispatchAccess dispatch,
                                PaymentService payments,PaymentIntentService intents,RealtimeReplay replay,
-                               RealtimeSettings settings,JdbcTemplate sql,Clock clock,MeterRegistry meters) {
+                               RealtimeSettings settings,Clock clock,MeterRegistry meters) {
         this.bookings=bookings;
         this.dispatch=dispatch;
         this.payments=payments;
         this.intents=intents;
         this.replay=replay;
         this.settings=settings;
-        this.sql=sql;
         this.clock=clock;
         this.meters=meters;
         this.snapshots=new Semaphore(settings.snapshotConcurrency());
@@ -71,30 +68,10 @@ public class RealtimeProjections {
 
     public void acknowledge(UUID offer,UUID id,String cursor) {
         requireEnabled();
-        var event=replay.scopedEvent(Role.DRIVER,id,cursor).filter(value->
-                value.eventType()==RealtimeEvent.EventType.OFFER_CHANGED && offer.equals(value.aggregateId()))
-                .orElseThrow(RealtimeProjections::resync);
-        if (!dispatch.ownsOffer(offer)) throw resync();
-        var view=dispatch.offerWindow(offer);
-        if (!view.expiresAt().isAfter(view.serverNow()) || !event.expiresAt().isAfter(clock.instant())) throw resync();
-        var start=replay.start(Role.DRIVER,cursor);
-        if (start.status()!=RealtimeReplay.ReplayStatus.OK) throw resync();
-        var receipt=sql.queryForObject("""
-                WITH entitlement AS (
-                    SELECT enabled AND epoch=? AND clock_timestamp() < LEAST(?::timestamptz,?::timestamptz) AS eligible
-                    FROM taxido.realtime_policy WHERE singleton
-                ), inserted AS (
-                    INSERT INTO taxido.realtime_offer_receipt(session_id,event_id)
-                    SELECT ?,? FROM entitlement WHERE eligible
-                    ON CONFLICT DO NOTHING RETURNING TRUE
-                )
-                SELECT eligible,EXISTS(SELECT FROM inserted) FROM entitlement
-                """,(rs,n)->new Receipt(rs.getBoolean(1),rs.getBoolean(2)),
-                start.epoch(),java.sql.Timestamp.from(view.expiresAt()),java.sql.Timestamp.from(event.expiresAt()),
-                start.scope().session(),id);
-        if (receipt==null || !receipt.eligible()) throw resync();
+        var receipt=replay.recordOfferReceipt(offer,id,cursor,()->
+                dispatch.ownedOfferExpiry(offer).orElseThrow(RealtimeProjections::resync));
         if (receipt.inserted()) {
-            var age=java.time.Duration.between(event.occurredAt(),clock.instant());
+            var age=java.time.Duration.between(receipt.occurredAt(),clock.instant());
             if (!age.isNegative()) meters.timer("taxido.realtime.client.ack.latency").record(age);
             meters.counter("taxido.realtime.client.ack").increment();
         }
@@ -173,5 +150,4 @@ public class RealtimeProjections {
             this(type,id,present,present?read.get():null);
         }
     }
-    private record Receipt(boolean eligible,boolean inserted) { }
 }

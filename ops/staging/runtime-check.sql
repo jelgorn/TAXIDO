@@ -4,8 +4,8 @@ WITH realtime_acl AS (
     SELECT NOT EXISTS (
         SELECT FROM (VALUES ('realtime_policy'),('realtime_head'),('realtime_revision'),('realtime_event')) v(name)
         WHERE NOT has_table_privilege('taxido.'||v.name,'SELECT')
-           OR has_any_column_privilege('taxido.'||v.name,'INSERT,UPDATE')
-           OR has_table_privilege('taxido.'||v.name,'DELETE,TRUNCATE,TRIGGER,REFERENCES')
+           OR has_any_column_privilege('taxido.'||v.name,'INSERT,UPDATE,REFERENCES')
+           OR has_table_privilege('taxido.'||v.name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
     )
     AND NOT EXISTS (
         SELECT FROM (VALUES
@@ -22,8 +22,8 @@ WITH realtime_acl AS (
     AND has_column_privilege('taxido.realtime_offer_receipt','session_id','INSERT')
     AND has_column_privilege('taxido.realtime_offer_receipt','event_id','INSERT')
     AND NOT has_column_privilege('taxido.realtime_offer_receipt','received_at','INSERT')
-    AND NOT has_any_column_privilege('taxido.realtime_offer_receipt','SELECT,UPDATE')
-    AND NOT has_table_privilege('taxido.realtime_offer_receipt','DELETE,TRUNCATE,TRIGGER,REFERENCES')
+    AND NOT has_any_column_privilege('taxido.realtime_offer_receipt','SELECT,UPDATE,REFERENCES')
+    AND NOT has_table_privilege('taxido.realtime_offer_receipt','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
     AS allowed
 )
 SELECT 'D2_DB_PASS'

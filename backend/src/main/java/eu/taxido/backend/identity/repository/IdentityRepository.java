@@ -86,6 +86,21 @@ public class IdentityRepository {
                 """, Boolean.class, sessionId, accountId, ts(now)));
     }
 
+    public Optional<Instant> lockSessionExpiry(UUID account, UUID session, AccountRole role) {
+        // Identity writers lock account before family/session. Concurrent readers can share both locks.
+        var locked = jdbc.query("SELECT id FROM taxido.identity_account WHERE id=? FOR SHARE",
+                (rs,n)->rs.getObject(1,UUID.class),account);
+        if (locked.isEmpty()) return Optional.empty();
+        return jdbc.query("""
+                SELECT s.expires_at FROM taxido.identity_session s
+                JOIN taxido.identity_account a ON a.id=s.account_id
+                JOIN taxido.identity_account_role r ON r.account_id=a.id
+                WHERE s.id=? AND s.account_id=? AND r.role=? AND s.revoked_at IS NULL
+                  AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL AND s.expires_at>clock_timestamp()
+                FOR SHARE OF s
+                """,(rs,n)->rs.getTimestamp(1).toInstant(),session,account,role.name()).stream().findFirst();
+    }
+
     public java.util.Set<eu.taxido.backend.identity.application.IdentityAccountAccess.SessionScope> liveSessions(
             java.util.List<eu.taxido.backend.identity.application.IdentityAccountAccess.SessionScope> scopes, Instant now) {
         if (scopes.isEmpty()) return java.util.Set.of();

@@ -1,7 +1,9 @@
 package eu.taxido.backend.dispatch.application;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import eu.taxido.backend.drivers.application.DriverCustomerProfile;
@@ -47,9 +49,8 @@ class DispatchRealtimeAccess implements RealtimeDispatchAccess {
         }
     }
 
-    @Override public OfferWindow offerWindow(UUID offer) {
-        var view=dispatch.own(offer);
-        return new OfferWindow(view.serverNow(),view.expiresAt());
+    @Override public Optional<Instant> ownedOfferExpiry(UUID offer) {
+        return dispatch.ownedOfferExpiry(offer);
     }
 
     @Override public Object ride(UUID booking) {

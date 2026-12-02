@@ -49,6 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class RealtimeDelivery implements SmartLifecycle {
     private enum End { DISCONNECT, REVOKED, POLICY, TIMEOUT, SLOW, OVERLOAD, RESYNC, FAILURE, SHUTDOWN }
+    private static final Frame START_EVENT=new Frame("event:",null,false);
     private static final String CHANNEL = "taxido_realtime_event";
 
     private final RealtimeReplay replay;
@@ -290,6 +291,7 @@ public class RealtimeDelivery implements SmartLifecycle {
         private volatile boolean ready;
         private volatile AsyncContext async;
         private ServletOutputStream output;
+        private boolean fieldStarted;
         private Frame pending;
         private Instant lastLocation;
         private final boolean reconnect;
@@ -343,23 +345,27 @@ public class RealtimeDelivery implements SmartLifecycle {
                 if (closed.get() || !writable()) return;
                 if (pending!=null) {
                     flush();
-                } else {
+                    return;
+                }
+                if (!fieldStarted) {
                     Frame frame=next();
                     if (frame==null || closed.get()) return;
-                    byte[] data=frame.data().getBytes(StandardCharsets.UTF_8);
-                    // The write grant ends at the fresh policy/session observation. Any frame already
-                    // granted can be in flight while revocation commits. No database lock spans the write.
-                    if (frame.event()!=null && !authorize(frame.event())) {
-                        if (closed.get()) return;
-                        frame=resyncFrame("authorization");
-                        data=frame.data().getBytes(StandardCharsets.UTF_8);
-                    }
-                    if (closed.get()) return;
-                    pending=frame;
                     blockedSince=System.nanoTime();
-                    output.write(data);
-                    if (writable()) flush();
+                    if (frame!=START_EVENT) {
+                        write(frame);
+                        return;
+                    }
+                    output.write(START_EVENT.data().getBytes(StandardCharsets.US_ASCII));
+                    fieldStarted=true;
+                    if (!writable()) return;
                 }
+                var admission=asActor(()->replay.admitFrame(scope,epoch,this::authorizedPayload));
+                if (admission.grant()!=RealtimeReplay.Grant.ALLOWED) {
+                    close(admission.grant()==RealtimeReplay.Grant.POLICY?End.POLICY:End.REVOKED);
+                    return;
+                }
+                fieldStarted=false;
+                if (!closed.get()) write(admission.value());
             } catch (IdentityException denied) {
                 close(End.REVOKED);
             } catch (IOException | RuntimeException failed) {
@@ -367,7 +373,7 @@ public class RealtimeDelivery implements SmartLifecycle {
                 close(End.FAILURE);
             } finally {
                 busy.set(false);
-                if (!closed.get() && (pending!=null || head.get()>position || depth>0
+                if (!closed.get() && (fieldStarted || pending!=null || head.get()>position || depth>0
                         || System.nanoTime()>=heartbeatAt || System.nanoTime()>=trackingAt)) submit();
             }
         }
@@ -380,6 +386,12 @@ public class RealtimeDelivery implements SmartLifecycle {
             }
             ready=true;
             return true;
+        }
+
+        private void write(Frame frame) throws IOException {
+            pending=frame;
+            output.write(frame.data().getBytes(StandardCharsets.UTF_8));
+            if (writable()) flush();
         }
 
         private void flush() throws IOException {
@@ -401,56 +413,51 @@ public class RealtimeDelivery implements SmartLifecycle {
                 meters.counter("taxido.realtime.delivery","outcome","queued").increment(depth);
                 head.accumulateAndGet(position+depth,Math::max);
             }
-            var event=queue.peekFirst();
-            if (event!=null) {
-                return new Frame("id: "+event.cursor()+"\nevent: "+event.eventType().wireName()
-                        +"\ndata: "+json.writeValueAsString(event)+"\n\n",event,false);
-            }
+            if (!queue.isEmpty()) return START_EVENT;
             long now=System.nanoTime();
             if (now>=heartbeatAt) return new Frame(": heartbeat\n\n",null,false);
             if (now>=trackingAt) {
                 trackingAt=now+nanos(settings.trackingMillis());
-                var location=location();
-                if (location!=null && !location.observedAt().equals(lastLocation)) {
-                    lastLocation=location.observedAt();
-                    return new Frame("event: location.latest\ndata: "+json.writeValueAsString(location)+"\n\n",null,false);
-                }
+                if (asActor(()->newLocation()!=null)) return START_EVENT;
             }
             return null;
         }
 
-        private RealtimeDispatchAccess.Location location() {
-            if (!live()) return null;
+        private <T> T asActor(java.util.function.Supplier<T> operation) {
             SecurityContextHolder.getContext().setAuthentication(actor);
             try {
-                var location=dispatch.latestTracking(trackingBooking);
-                return location!=null && location.expiresAt().isAfter(clock.instant()) && live()?location:null;
+                return operation.get();
             } finally {
                 SecurityContextHolder.clearContext();
             }
         }
 
-        private boolean authorize(RealtimeEvent event) {
-            SecurityContextHolder.getContext().setAuthentication(actor);
-            try {
-                if (!projections.owns(scope.role(),event) || !live()) return false;
-                if (!event.expiresAt().isAfter(clock.instant())) {
-                    count("expired","delivery");
-                    return false;
+        private RealtimeDispatchAccess.Location newLocation() {
+            var location=dispatch.latestTracking(trackingBooking);
+            return location!=null && !location.observedAt().equals(lastLocation)
+                    && location.expiresAt().isAfter(clock.instant())?location:null;
+        }
+
+        // Called inside one admission snapshot. The writer has already sent "event:" and is ready.
+        private Frame authorizedPayload() {
+            var event=queue.peekFirst();
+            if (event!=null) {
+                boolean owned=projections.owns(scope.role(),event);
+                boolean expired=!event.expiresAt().isAfter(clock.instant());
+                if (!owned || expired) {
+                    if (expired) count("expired","delivery");
+                    count("resync","authorization");
+                    return new Frame(" resync-required\ndata: {\"code\":\"RESYNC_REQUIRED\"}\n\n",null,true);
                 }
                 count("delivery","attempted");
-                return true;
-            } finally {
-                SecurityContextHolder.clearContext();
+                return new Frame(" "+event.eventType().wireName()+"\nid: "+event.cursor()
+                        +"\ndata: "+json.writeValueAsString(event)+"\n\n",event,false);
             }
-        }
-
-        private boolean live() {
-            return switch (replay.grant(scope,epoch)) {
-                case ALLOWED -> true;
-                case POLICY -> {close(End.POLICY); yield false;}
-                case SESSION -> {close(End.REVOKED); yield false;}
-            };
+            var location=newLocation();
+            // An empty SSE field with no data or id dispatches nothing and leaves Last-Event-ID intact.
+            if (location==null) return new Frame("\n\n",null,false);
+            lastLocation=location.observedAt();
+            return new Frame(" location.latest\ndata: "+json.writeValueAsString(location)+"\n\n",null,false);
         }
 
         private Frame resyncFrame(String reason) {

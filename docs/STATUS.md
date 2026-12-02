@@ -49,7 +49,7 @@
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
-<a id="rt-01"></a>
+<a id="rt-02"></a>
 ## RT-02 — backend SSE doručenie, bezpečnosť a obnova
 
 [Issue #53](https://github.com/jelgorn/TAXIDO/issues/53) · [HTTP kontrakt a handover](architecture/adr-005-transactional-realtime.md#rt-02-http-kontrakt-a-handover).
@@ -72,8 +72,29 @@ presná ingress konfigurácia a staging smoke [#30](https://github.com/jelgorn/T
 efektívna staging ACL kontrola a reprezentatívne meranie [#36](https://github.com/jelgorn/TAXIDO/issues/36).
 Samostatný scheduler gate [#27](https://github.com/jelgorn/TAXIDO/issues/27) vlastní
 vplyv GoPay/SMTP na dispatch a expiry, aj pri izolácii realtime workerov. Klientska
-integrácia a fyzické zariadenia patria do #54/#55. Pred merge treba nezávislé RT-02-R01
-review a úspešný CI gate na aktuálnom kandidátovi.
+integrácia a fyzické zariadenia patria do #54/#55. R01 na heade `690984a321fe84c2c5398b943b426ab0b2b23560`
+našlo dva merge blockery. FIX-01 mení admission SSE a poradie ACK voči Identity.
+Pred merge treba nezávislé RT-02-R02 a úspešný CI gate na aktuálnom kandidátovi.
+
+### RT-02-FIX-01
+
+Transport overuje session, policy a oprávnenie v jednej MVCC snímke po začatí
+spoločného poľa SSE. Súradnice pochádzajú z autorizovaného čítania v tej istej
+snímke. ACK drží zámky účtu a session až po commit. Hranicu expirácie kontroluje
+PostgreSQL v príkaze INSERT. [Presný kontrakt](architecture/adr-005-transactional-realtime.md#začiatok-dátového-rámca).
+Runtime ACL gate overuje aj zdedené stĺpcové REFERENCES a tabuľkové MAINTAIN.
+Schéma a balený manifest zostávajú na V55.
+
+| Otvorený nález R01 | Závislosť a následné overenie |
+|---|---|
+| 03 · limit snapshotu | S klientmi #54/#55 dohodnúť stránkovanú históriu a rozsah watermarku. Overiť rast histórie nad 100. |
+| 04 · použiteľný vek ponuky | V #36 spojiť čas vytvorenia aktívnej ponuky s príjmom a dokončenou klientskou reconciliation. |
+| 05 · reconnect a detekcia odpojenia | S ingressom #30 zmerať uvoľnenie kapacity a obnovu súvislého prefixu pri špičke #36. |
+| 06 · počet SQL a priorita trackingu | V #36 profilovať snapshot a opakované čítania polohy počas durable backlogu. |
+| 07 · snímka reconciliation | Pred cleanupom #34 spojiť dôkaz eventu, projekciu a revíziu do jednej snímky. |
+
+R01-03 až 05 blokujú aktiváciu. R01-06 a 07 zostávajú otvorené následné práce.
+Zber, SSE a živí provideri majú naďalej predvolený stav OFF.
 
 ### Cielené overenie a meranie
 
@@ -113,6 +134,7 @@ pôvodné načítanie identity v Dispatch business ceste a ponecháva realtime �
 samostatné. Lokálny TLS nástroj teraz vykonáva celý read-only SQL dotaz vrátane CTE
 pre realtime oprávnenia.
 
+<a id="rt-01"></a>
 ## RT-01 — transakčný realtime základ
 
 [Issue #52](https://github.com/jelgorn/TAXIDO/issues/52) · [ADR-005, katalóg a RT-02 handover](architecture/adr-005-transactional-realtime.md).
