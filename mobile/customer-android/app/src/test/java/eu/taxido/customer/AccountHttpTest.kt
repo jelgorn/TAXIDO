@@ -1,7 +1,10 @@
 package eu.taxido.customer
 
+import eu.taxido.customer.core.auth.LogoutResult
+import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.*
 import eu.taxido.customer.feature.authentication.AccountValidation
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -74,7 +77,8 @@ class AccountHttpTest {
             assertEquals(1, server.requestCount)
         }
     }
-    @Test fun confirmedLogoutStillAllowsRegistrationFromTheNewAnonymousSession() = runTest {
+    // Virtual time can expire the logout timeout before the real HTTP socket responds.
+    @Test fun confirmedLogoutStillAllowsRegistrationFromTheNewAnonymousSession() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             val tokens = AuthJson.body("accessToken" to "a".repeat(43), "tokenType" to "Bearer",
@@ -84,8 +88,10 @@ class AccountHttpTest {
             server.enqueue(json("""{"accountId":"${customer.accountId}","email":"customer@example.test","roles":["CUSTOMER"]}""", 200))
             val auth = eu.taxido.customer.core.auth.AuthRepository(api, MemorySession())
             auth.login("customer@example.test", "synthetic-password")
-            assertEquals(eu.taxido.customer.core.auth.SessionStatus.AUTHENTICATED, auth.state.value.status)
+            assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
             server.enqueue(MockResponse(code = 204)); auth.logout()
+            assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
+            assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
             server.enqueue(json("{\"message\":\"generic\"}", 202))
             api.register("next@example.test", "synthetic-password", auth.state.value.epoch)
             assertEquals(4, server.requestCount)

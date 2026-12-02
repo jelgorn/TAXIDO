@@ -111,6 +111,12 @@ Customer, Driver a aggregate CI gate prešli na tomto checkoute.
 Fyzické zariadenia a Android instrumentačný beh sú **NOT_RUN**. Overenie Androidu má rozsah JVM,
 lintu a buildov. Testy realtime majú rozsah offline kontraktu s REST fallbackom.
 
+[Opakovaný hosted beh](https://github.com/jelgorn/TAXIDO/actions/runs/46806764916) po doplnení
+evidencie odhalil časový problém v nezmenenom `AccountHttpTest.confirmedLogoutStillAllowsRegistrationFromTheNewAnonymousSession`.
+Virtuálny čas v `runTest` vie vypršať timeout odhlásenia skôr, než reálny MockWebServer doručí 204.
+Oprava používa reálny čas v HTTP teste a explicitne overuje ANONYMOUS a CONFIRMED pred registráciou.
+Produkčný timeout, ochrana epochy a test pôvodnej registrácie zostávajú v platnosti.
+
 <a id="client-fix-08"></a>
 ## CLIENT-FIX-08 — Android session a transport
 
