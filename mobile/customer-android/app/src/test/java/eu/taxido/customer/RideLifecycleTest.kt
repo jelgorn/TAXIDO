@@ -1,6 +1,8 @@
 package eu.taxido.customer
 
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import eu.taxido.customer.app.CustomerShellViewModel
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.network.*
 import eu.taxido.customer.feature.booking.*
@@ -74,7 +76,7 @@ class RideLifecycleTest {
     }
     private suspend fun TestScope.fixture(block: suspend TestScope.(BookingApi, AuthRepository, BookingCommands, RideViewModel) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler); Dispatchers.setMain(dispatcher)
-        val api = BookingApi(); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
+        val api = BookingApi(); val auth = AuthRepository(api, MemorySession(), dispatcher); auth.login(customer.email, "synthetic-password")
         val commands = BookingCommands(auth, BookingMemoryStore()); val model = RideViewModel(auth, commands, dispatcher)
         try { runCurrent(); block(api, auth, commands, model) }
         finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
@@ -208,11 +210,287 @@ class RideLifecycleTest {
         advanceTimeBy(1); runCurrent(); assertEquals(2, api.calls.size)
         model.cancel(); runCurrent(); assertTrue(api.calls.none { it is BookingRequest.Cancel })
     } }
-    @Test fun searchingCancelIsOneExplicitPostFollowedByAuthoritativeGet() = runTest { fixture { api, _, _, model ->
+    @Test fun searchingCancelIsOneExplicitPostFollowedByAuthoritativeGet() = runTest { fixture { api, auth, _, model ->
+        val epoch = auth.state.value.epoch
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
         api.reply = { bookingBody("CANCELLED") }
-        model.cancel(); model.cancel(); runCurrent(); assertEquals(1, api.calls.count { it is BookingRequest.Cancel })
-        assertEquals(BookingStatus.CANCELLED, model.state.value.detail!!.status); assertTrue(model.state.value.fresh)
+        model.cancel(); runCurrent()
+        assertEquals(cancelReconciled, api.calls)
+        assertEquals(cancelReconciled.map { BookingApi.Call(it, customer.accountId, epoch) }, api.admissions)
+        assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
+        assertFalse(model.state.value.cancelling || model.state.value.cancelUnknown)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun deferredCancelRefreshesTheOtherDetailAfterReconcilingTheOriginalRide() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        model.show(BookingScope.ACTIVE, otherRide, true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        assertEquals(otherRide, model.state.value.id)
+        assertNull(model.state.value.detail)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + BookingRequest.Detail(otherRide), api.calls)
+        assertEquals(otherRide, model.state.value.detail?.id)
+        assertEquals(BookingStatus.EXPIRED, model.state.value.detail?.status)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun backDuringCancelRefreshesTheRideOverview() = runTest { fixture { api, auth, _, model ->
+        val shell = CustomerShellViewModel()
+        shell.session(auth.state.value)
+        shell.detail(bookingId)
+        val receipt = startDeferredCancel(api, model)
+        assertTrue(shell.back())
+        val back = shell.navigation.value
+        assertNull(back.bookingId)
+        model.show(back.bookingScope, back.bookingId, true, overview = true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + listOf(activePage, historyPage), api.calls)
+        with(model.state.value) {
+            assertTrue(overview)
+            assertNull(detail)
+            assertTrue(activeItems.isEmpty())
+            assertEquals(BookingStatus.CANCELLED, items.single().status)
+            assertTrue(fresh)
+        }
+    } }
+    @Test fun navigatingFromCancelToHomeRefreshesItsActiveList() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        model.show(BookingScope.ACTIVE, null, true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        assertFalse(model.state.value.loaded)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + activePage, api.calls)
+        with(model.state.value) {
+            assertFalse(overview)
+            assertNull(id)
+            assertTrue(items.isEmpty())
+            assertTrue(loaded && fresh)
+        }
+    } }
+    @Test fun selectingHistoryListDuringCancelRefreshesItsOverview() = runTest { fixture { api, auth, _, model ->
+        val shell = CustomerShellViewModel()
+        shell.session(auth.state.value)
+        shell.detail(bookingId)
+        val receipt = startDeferredCancel(api, model)
+        shell.rides(BookingScope.HISTORY)
+        val list = shell.navigation.value
+        model.show(list.bookingScope, list.bookingId, true, overview = true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        assertFalse(model.state.value.loaded)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + listOf(activePage, historyPage), api.calls)
+        with(model.state.value) {
+            assertEquals(BookingScope.HISTORY, scope)
+            assertEquals(bookingId, items.single().id)
+            assertEquals(BookingStatus.CANCELLED, items.single().status)
+            assertTrue(overview && fresh)
+        }
+    } }
+    @Test fun lostCancelResponseRefreshesCurrentListWithoutReplayingOrGuessing() = runTest { fixture { api, _, _, model ->
+        // The server still reports A as searching after the lost response.
+        val receipt = startDeferredCancel(api, model, originalStatus = "SEARCHING")
+        model.show(BookingScope.ACTIVE, null, true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+
+        receipt.completeExceptionally(AuthException(Failure.NETWORK)); runCurrent()
+
+        assertEquals(cancelReconciled + activePage, api.calls)
+        with(model.state.value) {
+            assertNull(detail)
+            assertEquals(bookingId, items.single().id)
+            assertEquals(BookingStatus.SEARCHING, items.single().status)
+            assertTrue(fresh)
+            assertNull(failure)
+        }
+    } }
+    @Test fun cancelBusinessDenialRefreshesTheCurrentDetail() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model, originalStatus = "ASSIGNED")
+        model.show(BookingScope.HISTORY, otherRide, true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+
+        receipt.completeExceptionally(AuthException(Failure.CONFLICT, "BOOKING_STATE_CONFLICT")); runCurrent()
+
+        assertEquals(cancelReconciled + BookingRequest.Detail(otherRide), api.calls)
+        with(model.state.value) {
+            assertEquals(otherRide, detail?.id)
+            assertEquals(BookingStatus.EXPIRED, detail?.status)
+            assertFalse(cancelUnknown)
+            assertNull(failure)
+            assertTrue(fresh)
+        }
+    } }
+    @Test fun cancelDeadlineBeforeReconciliationUsesGetForTheStillSelectedRide() = runTest { fixture { api, _, _, model ->
+        startDeferredCancel(api, model)
+
+        advanceTimeBy(60_000); runCurrent()
+
+        assertEquals(cancelReconciled, api.calls)
+        assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
+        assertFalse(model.state.value.cancelling || model.state.value.cancelUnknown)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun returningToTheOriginalIdResolvesTheNewSelectionWithItsOwnGet() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        model.show(BookingScope.ACTIVE, otherRide, true); runCurrent()
+        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        assertNull(model.state.value.detail)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + originalDetail, api.calls)
+        assertEquals(bookingId, model.state.value.detail?.id)
+        assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun accountSwitchRejectsLateCancelAndKeepsTheNewAccountsSnapshot() = runTest { fixture { api, auth, _, model ->
+        val receipt = startDeferredCancel(api, model, ignoreCancellation = true)
+        model.show(BookingScope.HISTORY, otherRide, true)
+        model.show(BookingScope.HISTORY, otherRide, false); runCurrent()
+        val oldEpoch = auth.state.value.epoch
+        api.identity = customer.copy(accountId = UUID.randomUUID(), email = "other@example.test")
+        auth.login(api.identity.email, "synthetic-password"); runCurrent()
+        assertTrue(auth.state.value.epoch > oldEpoch)
+        assertEquals(api.identity.accountId, auth.state.value.identity?.accountId)
+        assertEquals(cancelStart, api.calls)
+        model.show(BookingScope.HISTORY, otherRide, true); runCurrent()
+        val newState = model.state.value
+        assertEquals(otherRide, newState.detail?.id)
+        assertEquals(auth.state.value.epoch, newState.epoch)
+        assertTrue(newState.fresh)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelStart + BookingRequest.Detail(otherRide), api.calls)
+        assertEquals(cancelStart.map { BookingApi.Call(it, customer.accountId, oldEpoch) } +
+            BookingApi.Call(BookingRequest.Detail(otherRide), api.identity.accountId, newState.epoch), api.admissions)
+        assertEquals(newState, model.state.value)
+    } }
+    @Test fun logoutInvalidatesDeferredCancelAndLeavesProtectedStateEmpty() = runTest { fixture { api, auth, _, model ->
+        val receipt = startDeferredCancel(api, model, ignoreCancellation = true)
+        model.show(BookingScope.ACTIVE, null, true, overview = true); runCurrent()
+        val oldEpoch = auth.state.value.epoch
+        auth.logout(); runCurrent()
+        assertTrue(auth.state.value.epoch > oldEpoch)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelStart, api.calls)
+        assertEquals(cancelStart.map { BookingApi.Call(it, customer.accountId, oldEpoch) }, api.admissions)
+        assertEquals(RideState(epoch = auth.state.value.epoch), model.state.value)
+    } }
+    @Test fun clearingViewModelWhileCancelIsInFlightDiscardsItsCompletion() = runTest { fixture { api, _, _, model ->
+        val owner = ViewModelStore()
+        owner.put("rides", model)
+        val receipt = startDeferredCancel(api, model, ignoreCancellation = true)
+        model.show(BookingScope.HISTORY, otherRide, true); runCurrent()
+        owner.clear()
+        val clearedState = model.state.value
+        assertEquals(otherRide, clearedState.id)
+        assertNull(clearedState.detail)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelStart, api.calls)
+        assertEquals(clearedState, model.state.value)
+    } }
+    @Test fun multipleSelectionsDuringCancelOnlyRefreshTheLastOne() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        val last = UUID.randomUUID()
+        model.show(BookingScope.ACTIVE, otherRide, true); runCurrent()
+        model.show(BookingScope.HISTORY, last, true); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        assertEquals(last, model.state.value.id)
+        assertNull(model.state.value.detail)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + BookingRequest.Detail(last), api.calls)
+        assertEquals(last, model.state.value.detail?.id)
+        assertEquals(BookingStatus.EXPIRED, model.state.value.detail?.status)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun lateCurrentSelectionGetCannotOverwriteASelectionMadeAfterCancel() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        val last = UUID.randomUUID()
+        val releaseRead = CompletableDeferred<Unit>()
+        val previousReply = api.reply
+        val detailB = BookingRequest.Detail(otherRide)
+        api.reply = { request ->
+            if (request == detailB) withContext(NonCancellable) { releaseRead.await() }
+            previousReply(request)
+        }
+        model.show(BookingScope.HISTORY, otherRide, true); runCurrent()
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+        assertEquals(cancelReconciled + detailB, api.calls)
+        assertTrue(model.state.value.loading)
+        model.show(BookingScope.HISTORY, last, true); runCurrent()
+        val lastState = model.state.value
+        assertEquals(last, lastState.detail?.id)
+        assertTrue(lastState.fresh)
+
+        releaseRead.complete(Unit); runCurrent()
+
+        assertEquals(cancelReconciled + listOf(detailB, BookingRequest.Detail(last)), api.calls)
+        assertEquals(lastState, model.state.value)
+    } }
+    @Test fun repeatedCancelWhileDeferredStillSendsExactlyOnePost() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        model.cancel(); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        assertTrue(model.state.value.cancelling)
+        assertFalse(model.state.value.fresh)
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+        model.cancel(); runCurrent()
+
+        assertEquals(cancelReconciled, api.calls)
+        assertFalse(model.state.value.cancelling)
+        assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun hiddenSelectionWaitsForForegroundAdmissionAfterCancel() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        model.show(BookingScope.HISTORY, otherRide, true)
+        model.show(BookingScope.HISTORY, otherRide, false); runCurrent()
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled, api.calls)
+        assertEquals(otherRide, model.state.value.id)
+        assertNull(model.state.value.detail)
+        assertFalse(model.state.value.fresh)
+        model.show(BookingScope.HISTORY, otherRide, true); runCurrent()
+        assertEquals(cancelReconciled + BookingRequest.Detail(otherRide), api.calls)
+        assertEquals(otherRide, model.state.value.detail?.id)
+        assertTrue(model.state.value.fresh)
+    } }
+    @Test fun failedCurrentSelectionRefreshRecoversWithGetWithoutReplayingCancel() = runTest { fixture { api, _, _, model ->
+        val receipt = startDeferredCancel(api, model)
+        val reply = api.reply
+        api.reply = { request -> if (request == activePage) throw AuthException(Failure.RATE_LIMITED) else reply(request) }
+        model.show(BookingScope.ACTIVE, null, true); runCurrent()
+
+        receipt.complete(bookingBody("CANCELLED")); runCurrent()
+
+        assertEquals(cancelReconciled + activePage, api.calls)
+        assertEquals(Failure.RATE_LIMITED, model.state.value.failure)
+        assertFalse(model.state.value.fresh || model.state.value.loading || model.state.value.cancelUnknown)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(cancelReconciled + activePage, api.calls)
+        api.reply = reply
+        model.refresh(); runCurrent()
+        assertEquals(cancelReconciled + listOf(activePage, activePage), api.calls)
+        assertTrue(model.state.value.loaded && model.state.value.fresh)
+        assertNull(model.state.value.failure)
     } }
     @Test fun cancelAcceptRaceCannotOptimisticallyOverwriteAssigned() = runTest { fixture { api, auth, commands, _ ->
         api.reply = { if (it is BookingRequest.Cancel) throw AuthException(Failure.CONFLICT, "BOOKING_STATE_CONFLICT") else bookingBody("ASSIGNED") }
@@ -229,7 +507,9 @@ class RideLifecycleTest {
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent(); api.reply = { throw AuthException(Failure.NETWORK) }
         model.cancel(); runCurrent(); advanceTimeBy(60_000); runCurrent()
         assertTrue(model.state.value.cancelUnknown); assertFalse(model.state.value.fresh)
-        assertEquals(1, api.calls.count { it is BookingRequest.Cancel })
+        assertEquals(cancelReconciled, api.calls)
+        assertEquals(BookingStatus.SEARCHING, model.state.value.detail?.status)
+        assertEquals(Failure.NETWORK, model.state.value.failure)
     } }
     @Test fun forbiddenDetailNeverBecomesOtherAccountsData() = runTest { fixture { api, _, _, model ->
         api.reply = { throw AuthException(Failure.NOT_FOUND) }
@@ -264,5 +544,32 @@ class RideLifecycleTest {
             val request = server.takeRequest(); assertEquals("POST", request.method); assertEquals("/api/v1/bookings/$bookingId/cancel", request.target)
             assertEquals(0, request.body!!.size); assertNull(request.headers["Idempotency-Key"]); assertEquals(1, server.requestCount)
         }
+    }
+
+    private val otherRide = UUID.fromString("63e4567e-e89b-12d3-a456-426614174001")
+    private val activePage = BookingRequest.List(BookingScope.ACTIVE)
+    private val historyPage = BookingRequest.List(BookingScope.HISTORY)
+    private val cancelRequest = BookingRequest.Cancel(bookingId)
+    private val originalDetail = BookingRequest.Detail(bookingId)
+    private val cancelStart = listOf(originalDetail, cancelRequest)
+    private val cancelReconciled = cancelStart + originalDetail
+
+    private fun TestScope.startDeferredCancel(api: BookingApi, model: RideViewModel, originalStatus: String = "CANCELLED",
+        ignoreCancellation: Boolean = false): CompletableDeferred<String> {
+        val receipt = CompletableDeferred<String>()
+        api.reply = { request -> when (request) {
+            cancelRequest -> if (ignoreCancellation) withContext(NonCancellable) { receipt.await() } else receipt.await()
+            originalDetail -> if (cancelRequest in api.calls) bookingBody(originalStatus) else bookingBody()
+            activePage -> bookingPage(originalStatus == "SEARCHING")
+            historyPage -> bookingPage().replace("SEARCHING", originalStatus)
+            is BookingRequest.Detail -> bookingBody("EXPIRED").replace(bookingId.toString(), request.id.toString())
+            else -> error("Unexpected booking request")
+        } }
+        model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
+        assertEquals(BookingStatus.SEARCHING, model.state.value.detail?.status)
+        assertTrue(model.state.value.fresh)
+        model.cancel(); runCurrent()
+        assertEquals(cancelStart, api.calls)
+        return receipt
     }
 }

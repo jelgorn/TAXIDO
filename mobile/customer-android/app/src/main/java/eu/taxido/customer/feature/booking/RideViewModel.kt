@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.*
 import java.util.UUID
@@ -34,24 +35,40 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     val state = mutable.asStateFlow()
     private var visible = false
     private var read: Job? = null
-    private var mutation: Job? = null
+    private enum class MutationKind { CANCEL, RATE }
+    private class Mutation(val kind: MutationKind, val account: UUID, val epoch: Long, val booking: UUID, val selection: Long) {
+        lateinit var job: Job
+
+        fun belongsTo(session: SessionState) = epoch == session.epoch &&
+            (session.status.keepsOwner || session.status == SessionStatus.AUTHENTICATED && session.identity?.accountId == account)
+    }
+    private class RefreshRequest(val epoch: Long, val selection: Long)
+    private var mutation: Mutation? = null
+    private var selection = 0L
+    @Volatile private var deferredRefresh: RefreshRequest? = null
     private var imageRead: Job? = null
     private var imageAttempt: UUID? = null
     private var generation = 0L
     private var pushReading = false
     private val cursors = mutableSetOf<String>()
 
+    override fun onCleared() {
+        mutation = null
+        deferredRefresh = null
+    }
+
     init { viewModelScope.launch { auth.state.collect { session ->
+        invalidateMutation(session)
         tracking.sessionChanged(session)
         if (session.epoch != mutable.value.epoch || (session.status != SessionStatus.AUTHENTICATED && !session.status.keepsOwner)) {
-            generation++; read?.cancel(); mutation?.cancel(); clearImage(); cursors.clear()
+            resetSelection()
             mutable.value = RideState(epoch = session.epoch)
         }
         if (session.status.keepsOwner) {
             generation++; read?.cancel(); clearImage()
             mutable.value = mutable.value.copy(fresh = false, loading = false, photo = null)
         }
-        if (session.status == SessionStatus.AUTHENTICATED && visible && mutation?.isActive != true) refresh()
+        if (session.status == SessionStatus.AUTHENTICATED) refresh()
     } } }
 
     fun show(scope: BookingScope, id: UUID?, foreground: Boolean, overview: Boolean = false) {
@@ -63,18 +80,42 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             mutable.value = mutable.value.copy(fresh = false, loading = false, photo = null)
             return
         }
-        val changed = scope != mutable.value.scope || id != mutable.value.id || overview != mutable.value.overview
+        val session = auth.state.value
+        invalidateMutation(session)
+        val changed = session.epoch != mutable.value.epoch ||
+            scope != mutable.value.scope || id != mutable.value.id || overview != mutable.value.overview
         if (changed) {
-            generation++; read?.cancel(); clearImage(); cursors.clear()
-            mutable.value = RideState(epoch = auth.state.value.epoch, scope = scope, id = id, overview = overview)
+            resetSelection()
+            mutable.value = RideState(epoch = session.epoch, scope = scope, id = id, overview = overview)
         }
         val resumed = foreground && !visible
         visible = foreground
         if (changed || resumed) refresh()
     }
-    private fun allowed() = visible && auth.state.value.status == SessionStatus.AUTHENTICATED && auth.state.value.epoch == mutable.value.epoch
+    private fun resetSelection() {
+        selection++
+        deferredRefresh = null
+        generation++; read?.cancel(); clearImage(); cursors.clear()
+    }
+    private fun invalidateMutation(session: SessionState) {
+        val owner = mutation ?: return
+        if (owner.belongsTo(session)) return
+        mutation = null
+        deferredRefresh = null
+        owner.job.cancel()
+    }
+    private fun allowed(session: SessionState = auth.state.value) = viewModelScope.isActive && visible &&
+        session.status == SessionStatus.AUTHENTICATED && session.epoch == mutable.value.epoch
     fun refresh() {
-        if (!allowed() || mutation?.isActive == true || pushReading) return
+        val session = auth.state.value
+        invalidateMutation(session)
+        if (!viewModelScope.isActive || !visible || session.epoch != mutable.value.epoch) return
+        if (mutation != null) {
+            deferredRefresh = RefreshRequest(session.epoch, selection)
+            return
+        }
+        if (!allowed(session) || pushReading) return
+        deferredRefresh = null
         tracking.unavailable(TrackingStatus.WAITING)
         generation++; read?.cancel(); cursors.clear()
         if (mutable.value.photo == null) clearImage()
@@ -82,11 +123,13 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         load(false)
     }
     fun refreshFromPush(booking: UUID) {
-        if (read?.isActive != true && (mutable.value.id == null || mutable.value.id == booking)) refresh()
+        if ((mutation != null || read?.isActive != true) && (mutable.value.id == null || mutable.value.id == booking)) refresh()
     }
     /** A tap owns one read on the same network/epoch boundary as the visible ride. */
     suspend fun verifyPushRide(id: UUID, epoch: Long): BookingView? {
-        if (pushReading || mutation?.isActive == true) return null
+        val session = auth.state.value
+        invalidateMutation(session)
+        if (!viewModelScope.isActive || session.epoch != epoch || pushReading || mutation != null) return null
         pushReading = true
         generation++
         return try {
@@ -99,7 +142,8 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         }
     }
     fun more() {
-        if (allowed() && !mutable.value.loading && mutable.value.id == null && (mutable.value.cursor != null || mutable.value.activeCursor != null)) load(true)
+        if (allowed() && mutation == null && !mutable.value.loading && mutable.value.id == null &&
+            (mutable.value.cursor != null || mutable.value.activeCursor != null)) load(true)
     }
     private fun load(append: Boolean) {
         val ticket = generation; val snapshot = mutable.value; val epoch = snapshot.epoch
@@ -187,28 +231,9 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     fun rate(stars: Int) {
         val snapshot = mutable.value
         val id = snapshot.id ?: return
-        if (!allowed() || stars !in 1..5 || !snapshot.fresh || snapshot.detail?.canRate() != true || mutation?.isActive == true) return
-        generation++
-        val previousRead = read
-        previousRead?.cancel()
-        mutable.value = snapshot.copy(ratingBusy = true, ratingFailure = null)
-        mutation = viewModelScope.launch {
-            fun sameRide() = mutable.value.epoch == snapshot.epoch && mutable.value.id == id
-            try {
-                previousRead?.join()
-                val result = withContext(io) { withTimeout(60_000) { commands.rate(id, stars, snapshot.epoch) } }
-                if (sameRide()) mutable.value = mutable.value.copy(detail = result.booking ?: snapshot.detail,
-                    fresh = result.booking != null && allowed(), ratingFailure = result.failure)
-            } catch (_: TimeoutCancellationException) {
-                if (sameRide()) mutable.value = mutable.value.copy(fresh = false, ratingFailure = Failure.NETWORK)
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: AuthException) {
-                if (sameRide()) mutable.value = mutable.value.copy(fresh = false, ratingFailure = error.failure)
-            } finally {
-                if (sameRide()) mutable.value = mutable.value.copy(ratingBusy = false)
-                mutation = null
-                if (!sameRide() && allowed()) refresh()
-            }
+        if (stars !in 1..5 || !snapshot.fresh || snapshot.detail?.canRate() != true) return
+        mutate(MutationKind.RATE, snapshot, id) {
+            commands.rate(id, stars, snapshot.epoch)
         }
     }
     private fun failed(ticket: Long, failure: Failure) {
@@ -219,27 +244,83 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     }
     fun cancel() {
         val snapshot = mutable.value
-        if (!allowed() || snapshot.cancelling || !snapshot.fresh || snapshot.detail?.status != BookingStatus.SEARCHING || snapshot.id == null) return
-        generation++; val ticket = generation; val previousRead = read; previousRead?.cancel()
-        mutable.value = snapshot.copy(cancelling = true, fresh = false, failure = null)
-        mutation = viewModelScope.launch {
-            try {
-                previousRead?.join()
-                val result = withContext(io) { withTimeout(60_000) { commands.cancel(snapshot.id, snapshot.epoch) } }
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.id == snapshot.id) mutable.value = mutable.value.copy(
-                    detail = result.booking ?: snapshot.detail, assignment = null, cancelling = false,
-                    fresh = result.booking != null && allowed(), cancelUnknown = result.booking == null, failure = result.failure)
-            } catch (_: TimeoutCancellationException) { cancelFailed(ticket, Failure.NETWORK) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: AuthException) { cancelFailed(ticket, error.failure) }
-            finally {
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.cancelling) mutable.value = mutable.value.copy(cancelling = false, fresh = false, cancelUnknown = true)
-                mutation = null
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.id == snapshot.id && allowed() && mutable.value.fresh && mutable.value.detail?.status?.active() == true) load(false)
-            }
+        val id = snapshot.id ?: return
+        if (!snapshot.fresh || snapshot.detail?.status != BookingStatus.SEARCHING) return
+        mutate(MutationKind.CANCEL, snapshot, id) { beforeReconcile ->
+            commands.cancel(id, snapshot.epoch, beforeReconcile)
         }
     }
-    private fun cancelFailed(ticket: Long, failure: Failure) {
-        if (ticket == generation) mutable.value = mutable.value.copy(cancelling = false, fresh = false, cancelUnknown = true, failure = failure)
+
+    private fun mutate(kind: MutationKind, snapshot: RideState, id: UUID,
+        command: suspend (() -> Unit) -> BookingResult) {
+        val session = auth.state.value
+        val account = session.identity?.accountId ?: return
+        invalidateMutation(session)
+        if (!allowed(session) || mutation != null) return
+        val owner = Mutation(kind, account, session.epoch, id, selection)
+        generation++
+        val previousRead = read
+        owner.job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            var result: BookingResult? = null
+            var refreshAfterError = false
+            var coveredRefresh: RefreshRequest? = null
+            try {
+                previousRead?.join()
+                val completed = withContext(io) {
+                    // A snapshot can cover only refresh requests recorded before its GET.
+                    withTimeout(60_000) { command { coveredRefresh = deferredRefresh } }
+                }
+                ensureActive()
+                result = completed
+            } catch (_: TimeoutCancellationException) {
+                result = BookingResult(failure = Failure.NETWORK)
+                refreshAfterError = kind == MutationKind.CANCEL
+            } catch (error: AuthException) {
+                result = BookingResult(failure = error.failure)
+                refreshAfterError = kind == MutationKind.CANCEL
+            } finally {
+                finishMutation(owner, result, coveredRefresh, refreshAfterError)
+            }
+        }
+        mutation = owner
+        previousRead?.cancel()
+        mutable.value = when (kind) {
+            MutationKind.CANCEL -> snapshot.copy(cancelling = true, fresh = false, failure = null)
+            MutationKind.RATE -> snapshot.copy(ratingBusy = true, ratingFailure = null)
+        }
+        owner.job.start()
+    }
+
+    private fun finishMutation(owner: Mutation, result: BookingResult?, coveredRefresh: RefreshRequest?, refreshAfterError: Boolean) {
+        if (mutation !== owner) return
+        mutation = null
+        val session = auth.state.value
+        val current = mutable.value
+        if (!viewModelScope.isActive || !owner.belongsTo(session) || current.epoch != owner.epoch) {
+            deferredRefresh = null
+            return
+        }
+        val sameSelection = selection == owner.selection && current.id == owner.booking
+        val authenticated = session.status == SessionStatus.AUTHENTICATED
+        val detail = result?.booking?.takeIf { authenticated && it.id == owner.booking }
+        val pending = deferredRefresh
+        val covered = sameSelection && detail != null && pending != null && pending === coveredRefresh
+        if (covered) deferredRefresh = null
+        val refreshPending = !covered && pending?.epoch == owner.epoch && pending.selection == selection
+        val ticket = generation
+        if (sameSelection) {
+            val failure = result?.failure.takeIf { authenticated }
+            val fresh = detail != null && allowed(session)
+            mutable.value = when (owner.kind) {
+                MutationKind.CANCEL -> current.copy(detail = detail ?: current.detail, assignment = null, cancelling = false,
+                    fresh = fresh, cancelUnknown = detail == null, failure = failure)
+                MutationKind.RATE -> current.copy(detail = detail ?: current.detail, ratingBusy = false,
+                    fresh = fresh, ratingFailure = failure)
+            }
+        }
+        val resumePolling = owner.kind == MutationKind.CANCEL && detail?.status?.active() == true
+        if (ticket == generation && (refreshPending || refreshAfterError || resumePolling)) {
+            refresh()
+        }
     }
 }

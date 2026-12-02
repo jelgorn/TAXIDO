@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_04 | 2026-12-02 · základ `49afaf674b0703395ae00d014de2a8d6e66dcf76` a testovaný Customer commit `fad8875a008edf47d9217bd15d8e2c6c2df23ed0`. [Overenie](#client-fix-04). |
 | checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
@@ -48,6 +49,74 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="client-fix-04"></a>
+## CLIENT-FIX-04 — Navigácia počas zrušenia jazdy
+
+[#45](https://github.com/jelgorn/TAXIDO/issues/45) · [Customer kontrakt](product/android-customer-ride-status.md#storno-a-terminálny-stav-demo-07).
+Na overenom `origin/main` `49afaf674b0703395ae00d014de2a8d6e66dcf76` bola CUS-02
+reprodukovaná s pridaným JVM testom (blob `205d8b2663cf5f7ae1c5d261abd77c5d25111a86`).
+Po `GET A → POST cancel A → GET A` chýbal očakávaný `GET B`. Základ zahŕňal CLIENT-FIX-08,
+API-02 a RT-01. Otvorený [RT-02 PR #86](https://github.com/jelgorn/TAXIDO/pull/86) nedodával opravu
+produkčnej cesty Customer ViewModelu.
+
+Lokálne JVM a build kontroly boli spustené nad základom s pracovným diffom opravy.
+Testovaný Customer strom `1f1c6adcad9f2cfe887cde18cdd63a565d04e5c0` zodpovedá commitu
+`fad8875a008edf47d9217bd15d8e2c6c2df23ed0`. Cancel zostáva viazaný na pôvodný účet, epochu
+a booking UUID. Autoritatívny GET pre nový výber ide cez existujúci koordinátor čítania.
+Pôvodný command naďalej overuje výsledok cez detail pôvodného bookingu. Keď vyprší jeho
+časový limit pred dokončením overenia, koordinátor môže načítať aktuálny výber.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| T01–T06 | PASS. Bez navigácie, Back cez shell, zoznam histórie, Home, iný detail, stratená odpoveď a business konflikt. Asserty overujú typ, booking UUID alebo rozsah GET, poradie požiadaviek a stav obrazovky. |
+| T07–T11 | PASS. Výmena účtu, logout s novou epochou, `ViewModelStore.clear()`, A → B → C a oneskorený GET. |
+| T12–T14 | PASS. Duplicitná akcia bez ďalšieho POST, skrytý výber do opätovného foreground admission, rate-limit chyba s explicitnou GET obnovou a nepotvrdený výsledok pri výpadku GET pre pôvodný detail. |
+| Cielené JVM testy | 77 PASS, 0 failures, errors a skips. `RideLifecycleTest`, `CustomerNavigationTest` a `CustomerTrackingTest`. |
+| Celý Customer Android | 255 JVM PASS, 0 failures, errors a skips. `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` a overenie podpisov oboch debug APK prešli. Windows, JDK 21, SDK 37.0, Gradle 9.6.1, offline cache cez ASCII junction. |
+| Emulator API 37 | 2/2 PASS. `RideCancelNavigationDeviceTest` používa produkčný Compose shell, `RideScreen` a ViewModel so syntetickým `AuthApi`. Overený systémový Back a zmena detailu cez shell počas odloženej odpovede. Google, push, tracking a screenshoty OFF. |
+
+Prvý [hosted beh #46967752990](https://github.com/jelgorn/TAXIDO/actions/runs/46967752990)
+pre [draft PR #87](https://github.com/jelgorn/TAXIDO/pull/87) prešiel pre CI scope, Customer Android
+a CI gate. PR head `28702fc7d312f97020b88db5989fbc39f42f8cac`, PR base
+`49afaf674b0703395ae00d014de2a8d6e66dcf76` a skutočný checkout z logu
+`efd39be20048c8f83b22dfe1e1342e65f4b08080`. Checkout a PR head majú zhodný strom
+`ee6e40ba3af90cc9edf9027267a0764008acd03f`. Hosted JVM výsledok 255 PASS, 0 failures a skips.
+Prešli lint, build a podpisy oboch provider-OFF debug APK. Backend, Web a Driver boli mimo CI scope.
+Nezávislé review zostáva otvorené.
+
+Fyzické zariadenie, beh proti reálnemu backendu, live poskytovatelia, platby a end-to-end SSE
+sú v tomto scope `NOT_RUN`. REST a durable recovery kontrakty ostávajú platné.
+
+<a id="client-fix-04-fix-01"></a>
+### CLIENT-FIX-04-FIX-01 — Vlastníctvo mutácií a odložená obnova
+
+[#45](https://github.com/jelgorn/TAXIDO/issues/45) · [Draft PR #87](https://github.com/jelgorn/TAXIDO/pull/87) ·
+[Customer kontrakt](product/android-customer-ride-status.md#storno-a-terminálny-stav-demo-07).
+Pôvodný PR head `959caa337acb1f9c72cb198a3297e390d6403343`, base `main`
+`49afaf674b0703395ae00d014de2a8d6e66dcf76`. Čistý lokálny checkout opravy
+`97d781cc6858939da5fcd80699755bb210a944da`, Customer podstrom
+`8135541f5bb29de811a5448225d11f47bb709cc9`. Nezávislé behy pridali iba pôvodný
+testovací súbor sond, blob `01e392fac2f9907cb386ad60c28c35494cebe769`, na príslušný checkout.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Pôvodný head, 14 nezávislých sond | 9 JUnit PASS, 5 FAIL. Reprodukovali sa R01-01 až R01-05. |
+| Checkout opravy, 14 nezávislých sond | 13 JUnit PASS, 1 FAIL. R01-02 až R01-05 prešli. R01-01 sa zastaví pri podmienke reprodukcie: sonda očakáva dva predčasné GET pre C, oprava pred dokončením storna B pripustí nula. Verziovaná regresia `oldRatingCannotOpenReadsOrLetCancelBWriteIntoSelectionC` bola RED na pôvodnom heade a GREEN na oprave. Overuje, že C po dokončení B dostane vlastný snapshot a kontroluje účet, epochu aj poradie requestov. Zelený JUnit výsledok R01-06 eviduje reprodukciu otvoreného rizika. |
+| Pôvodné T01–T14 a FIX-01 | 14/14 pôvodných prípadov a 10/10 nových regresií prešlo. Pôvodné asserty zostali zachované. T01, T07 a T08 priamo porovnávajú syntetického vlastníka a epochu transportu. |
+| Customer Android | 265 JVM PASS, 0 failures, errors a skips. Prešli `:app:lintDebug`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest` a overenie podpisov oboch APK. Windows, JDK 21, SDK 37.0, Gradle 9.6.1 offline cez ASCII cestu. |
+| Emulátor API 37 | 2/2 `RideCancelNavigationDeviceTest` na APK z čistého checkoutu opravy. Systémový Back a výber iného detailu cez produkčný Compose shell s odloženým syntetickým `AuthApi`. Google, push, tracking a screenshoty OFF. |
+
+R01-06 zostáva **DEFERRED**. Storno aj hodnotenie môžu v rovnakej epoche
+čakať v `previousRead.join()` dlhšie než 60 s pred odoslaním POST, napríklad
+počas neprerušiteľného dokončenia auth obnovy predchádzajúceho GET. Slot a odložená
+obnova v tejto epoche čakajú na ukončenie čítania. Zánik ViewModelu alebo zmena epochy
+invalidujú vlastníka. Navrhovaný samostatný follow-up má zahrnúť ukončenie čítania do
+celkového časového rozpočtu a rozlíšiť preukázateľne neodoslaný POST od neznámeho
+výsledku po odoslaní. Sonda blokuje GET 60 001 ms a potvrdzuje, že sa dovtedy neodoslal POST.
+
+Fyzické zariadenie, reálny backend, live provideri, platby a end-to-end SSE majú stav
+`NOT_RUN`. Nezávislé review **CLIENT-FIX-04-R02** je otvorenou podmienkou merge.
 
 <a id="rt-01"></a>
 ## RT-01 — transakčný realtime základ
