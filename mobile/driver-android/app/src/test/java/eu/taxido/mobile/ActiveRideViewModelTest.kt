@@ -303,6 +303,164 @@ class ActiveRideViewModelTest {
     @Test fun delayedReadCannotOverwriteConfirmedArrive() =
         delayedReadCannotOverwrite(DriverOperation.ARRIVE, replacement = false)
 
+    @Test fun recoveryAbsenceClearsCurrentBWhileCompleteAIsPending() =
+        recoveryReplacesCurrentB(replacement = null)
+
+    @Test fun recoveryPresentCReplacesCurrentBWhileCompleteAIsPending() =
+        recoveryReplacesCurrentB(replacement = UUID.fromString("23e4567e-e89b-12d3-a456-426614174012"))
+
+    @Test fun readinessInFlightCannotRestoreBWhenReadOnlyRecoveryConfirmsAbsence() =
+        recoveryReplacesCurrentB(replacement = null, holdReadiness = true)
+
+    private fun recoveryReplacesCurrentB(replacement: UUID?, holdReadiness: Boolean = false) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val release = CompletableDeferred<Unit>()
+        val releaseReadiness = CompletableDeferred<Unit>()
+        try {
+            val (repo, api) = fixture()
+            val intent = r.intent()
+            val store = DriverFixtures.Store().apply { value = intent }
+            val commands = DriverCommands(store, Dispatchers.Main)
+            val shift = DriverShift(repo, source, clock(testScheduler), commands, backgroundScope)
+            val m = model(testScheduler, repo, commands, shift)
+            api.activeBody = r.ride(booking = r.nextBooking).replace("48.123456", "48.555555")
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            assertEquals(r.nextBooking, m.state.value.ride?.bookingId)
+            assertEquals(intent, m.state.value.pending)
+            assertEquals(r.nextBooking, shift.coordinator.authority()?.snapshot?.ride?.bookingId)
+            val oldAddress = m.state.value.ride!!.stops.first().address()
+            val pins = mutableSetOf<Any>()
+            val markers = RideStopMarkers({ Any().also(pins::add) }, { _, _, _ -> }, { pins.remove(it) })
+            markers.render(m.state.value.ride)
+            val oldPins = pins.toSet()
+            assertTrue(oldPins.isNotEmpty())
+            val entered = CompletableDeferred<Unit>()
+            api.onRequest = { if (it.path.endsWith("/active-booking") && !entered.isCompleted) {
+                entered.complete(Unit)
+                release.await()
+            } }
+            m.refresh(); runCurrent()
+            assertTrue(entered.isCompleted)
+            val olderRead = if (holdReadiness) {
+                val oldBody = """{"profile":${api.profile},"activeVehicle":${api.readinessVehicle},"activeBooking":${api.activeBody}}"""
+                val readinessEntered = CompletableDeferred<Unit>()
+                api.responseFor = { call ->
+                    if (call.path.endsWith("/readiness") && !readinessEntered.isCompleted) {
+                        readinessEntered.complete(Unit); releaseReadiness.await(); oldBody
+                    } else null
+                }
+                async { runCatching { shift.coordinator.refresh() } }.also {
+                    runCurrent()
+                    assertTrue(readinessEntered.isCompleted)
+                }
+            } else null
+            api.hasActive = replacement != null
+            if (replacement != null) api.activeBody = r.ride(booking = replacement)
+            api.readinessProfileFailure = Failure.NETWORK
+            release.complete(Unit); runCurrent()
+            releaseReadiness.complete(Unit); runCurrent()
+            if (olderRead != null) assertEquals(Failure.STALE, (olderRead.await().exceptionOrNull() as AuthException).failure)
+            val state = m.state.value
+            val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, repo.identity, f.time, f.booking)
+            assertEquals(replacement, state.ride?.bookingId)
+            assertEquals(replacement, state.active?.bookingId)
+            assertNotEquals(oldAddress, ui.pickup)
+            markers.render(state.ride)
+            assertTrue(pins.none { it in oldPins })
+            assertEquals(if (replacement == null) 0 else 3, pins.size)
+            assertEquals(replacement != null, ui.rideStale)
+            assertFalse(ui.enabled)
+            assertNull(shift.coordinator.authority())
+            assertNull(shift.coordinator.gpsAuthority())
+            assertNull(state.contact)
+            assertNull(state.completion)
+            assertEquals(intent, state.pending)
+            assertEquals(intent, store.value)
+            api.readinessProfileFailure = null
+            val readinessCount = api.calls.count { it.path.endsWith("/readiness") }
+            val recoveryCount = api.calls.count { it.path.endsWith("/active-booking") }
+            repeat(2) { m.refresh(); runCurrent() }
+            assertEquals(readinessCount + 2, api.calls.count { it.path.endsWith("/readiness") })
+            assertEquals(recoveryCount + 2, api.calls.count { it.path.endsWith("/active-booking") })
+            assertEquals(replacement, m.state.value.ride?.bookingId)
+            assertEquals(intent, m.state.value.pending)
+            assertEquals(intent, store.value)
+            assertFalse(api.calls.any { it.method == "POST" })
+            shift.close()
+        } finally {
+            release.complete(Unit); releaseReadiness.complete(Unit)
+            models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun lateRecoveryAbsenceCannotClearNewlyVerifiedC() = lateRecoveryKeepsNewRead(absent = true)
+
+    @Test fun lateRecoveryBDoesNotReplaceNewlyVerifiedC() = lateRecoveryKeepsNewRead(absent = false)
+
+    @Test fun lateRecoveryCannotRepublishRideAfterDefinitiveReadinessDenial() =
+        lateRecoveryKeepsNewRead(absent = false, denied = true)
+
+    private fun lateRecoveryKeepsNewRead(absent: Boolean, denied: Boolean = false) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val release = CompletableDeferred<Unit>()
+        try {
+            val (repo, api) = fixture()
+            val intent = r.intent()
+            val store = DriverFixtures.Store().apply { value = intent }
+            val commands = DriverCommands(store, Dispatchers.Main)
+            val shift = DriverShift(repo, source, clock(testScheduler), commands, backgroundScope)
+            val m = model(testScheduler, repo, commands, shift)
+            api.activeBody = r.ride(booking = r.nextBooking).replace("48.123456", "48.555555")
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            val oldAddress = m.state.value.ride!!.stops.first().address()
+            val pins = mutableSetOf<Any>()
+            val markers = RideStopMarkers({ Any().also(pins::add) }, { _, _, _ -> }, { pins.remove(it) })
+            markers.render(m.state.value.ride)
+            val oldPins = pins.toSet()
+            val oldBody = api.activeBody
+            val entered = CompletableDeferred<Unit>()
+            api.responseFor = { call ->
+                if (call.path.endsWith("/active-booking") && !entered.isCompleted) {
+                    entered.complete(Unit); release.await()
+                    if (absent) throw AuthException(Failure.NOT_FOUND, activeBookingAbsent = true)
+                    oldBody
+                } else null
+            }
+            m.refresh(); runCurrent()
+            assertTrue(entered.isCompleted)
+            val next = UUID.fromString("23e4567e-e89b-12d3-a456-426614174012")
+            api.activeBody = r.ride(booking = next)
+            if (denied) api.readinessProfileFailure = Failure.FORBIDDEN
+            val confirmed = async { runCatching { shift.coordinator.refresh() } }
+            runCurrent()
+            if (denied) assertEquals(Failure.FORBIDDEN, (confirmed.await().exceptionOrNull() as AuthException).failure)
+            else assertEquals(next, confirmed.await().getOrThrow().snapshot.ride?.bookingId)
+            api.readinessProfileFailure = Failure.NETWORK
+            release.complete(Unit); runCurrent()
+            val state = m.state.value
+            val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, repo.identity, f.time, f.booking)
+            assertEquals(next.takeUnless { denied }, state.ride?.bookingId)
+            assertEquals(state.ride?.bookingId, state.active?.bookingId)
+            assertEquals(!denied, ui.rideStale)
+            assertNotEquals(oldAddress, ui.pickup)
+            markers.render(state.ride)
+            assertTrue(pins.none { it in oldPins })
+            assertEquals(if (denied) 0 else 3, pins.size)
+            assertFalse(ui.enabled)
+            assertNull(shift.coordinator.authority())
+            assertNull(shift.coordinator.gpsAuthority())
+            assertNull(state.contact)
+            assertNull(state.completion)
+            assertEquals(intent, state.pending)
+            assertEquals(intent, store.value)
+            assertFalse(api.calls.any { it.method == "POST" })
+            shift.close()
+        } finally {
+            release.complete(Unit)
+            models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain()
+        }
+    }
+
     @Test fun delayedReadCannotRestoreAAfterConfirmedAbsence() =
         delayedReadCannotOverwrite(DriverOperation.COMPLETE, replacement = false)
 

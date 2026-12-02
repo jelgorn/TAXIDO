@@ -228,8 +228,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         coordinator.requireAuthority(read)
     }
 
+    private fun beginRideObservation() = coordinator.beginRideObservation(this)
+
     private suspend fun recover(expected: Long) {
-        val recovered = commands.restore(repository)
+        val recovered = commands.restore(repository, ::beginRideObservation)
         current(expected)
         if (recovered != CommandResult() || mutable.value.pending != null) applyResult(recovered, invalidateReads = false)
         restored = true
@@ -506,7 +508,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val fresh = requireRide(read.snapshot, decision.ride, decision.operation)
             val intent = PendingCommand(repository.identity.accountId, fresh.driverId, decision.operation, Instant.now(),
                 bookingId = fresh.bookingId, vehicleId = fresh.vehicleId, abortReason = abortReason)
-            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) }, rideIntent = intent)
+            applyResult(commands.execute(repository, intent, beginRideObservation = ::beginRideObservation) {
+                requireCommandAuthority(read)
+            }, rideIntent = intent)
         }
     }
     private fun permitted(ride: ActiveRide, operation: DriverOperation) = when (operation) {
@@ -549,11 +553,13 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         command(mutates = true) {
             val read = coordinator.revalidate()
             if (read.snapshot.profile.driverId != intent.driverId) throw AuthException(Failure.STALE)
-            applyResult(commands.execute(repository, intent, retryOriginal = true) { requireCommandAuthority(read) },
+            applyResult(commands.execute(repository, intent, retryOriginal = true, beginRideObservation = ::beginRideObservation) {
+                requireCommandAuthority(read)
+            },
                 rideIntent = intent.takeIf { it.operation.isLifecycle })
         }
     }
-    fun reconcile() { command { applyResult(commands.restore(repository), invalidateReads = false) } }
+    fun reconcile() { command { applyResult(commands.restore(repository, ::beginRideObservation), invalidateReads = false) } }
     private suspend fun applyResult(result: CommandResult, invalidateReads: Boolean = true, rideIntent: PendingCommand? = null) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
@@ -565,10 +571,11 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         if (terminalId != null) coordinator.invalidateBooking(terminalId)
         else {
             when (val observation = result.activeRideObservation) {
-                is ActiveRideObservation.Absent -> coordinator.projectRide(this, observation.intent, null)
-                is ActiveRideObservation.Present -> coordinator.projectRide(this, observation.intent, observation.ride)
+                is ActiveRideObservation.Confirmed -> observation.fence?.let {
+                    coordinator.projectRideObservation(this, observation.driverId, observation.ride, it)
+                }
                 ActiveRideObservation.Unknown -> if (rideIntent != null && result.rideReceipt != null)
-                    coordinator.projectRide(this, rideIntent, result.rideReceipt)
+                    coordinator.projectRideReceipt(this, rideIntent, result.rideReceipt)
             }
             if (invalidateReads) coordinator.invalidate()
         }

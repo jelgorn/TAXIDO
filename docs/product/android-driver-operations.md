@@ -103,6 +103,13 @@ Zápisy a GPS čakajú na nové platné readiness. Pri obnove intentu potvrdená
 nová jazda odstráni pôvodnú trasu. Chyba čítania ponechá poslednú projekciu. COMPLETE intent
 ostáva uložený do získania korelovaného dokladu. Obnova ho môže čítať bez odoslania POST.
 
+Recovery GET zachytí reláciu, revíziu credentials, foreground vlastníka a verziu projekcie
+pri začatí čítania. Potvrdená aktuálna jazda vodiča alebo jej absencia môže aktualizovať
+zobrazenie aj pri pending intente pre iný booking. Pri rozpore s medzičasom publikovaným
+serverovým stavom koordinátor ponechá tento stav na zobrazenie, zruší autoritu a vyžiada
+readiness. Zmena epoch alebo credentials a zmena vlastníka obrazovky ohradia starú odpoveď.
+Rovnaké recovery pozorovanie bez súbežného čítania nepredĺži platnosť readiness.
+
 Kontakt sa načíta samostatne pre viditeľnú a povolenú jazdu schváleného vodiča. Výsledok platí
 len pre aktuálnu session, vlastníka obrazovky, rezerváciu a vozidlo. Kontakt vyčistí odchod z
 obrazovky, strata oprávnenia alebo scope. Stav načítavania a chyby patria kontaktu. Contact GET
