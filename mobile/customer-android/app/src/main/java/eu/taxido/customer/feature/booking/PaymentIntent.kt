@@ -2,6 +2,7 @@ package eu.taxido.customer.feature.booking
 
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.core.network.parseContractObject
 import java.math.BigDecimal
 import java.net.URI
 import java.time.Instant
@@ -19,7 +20,7 @@ data class PaymentIntent(val id: UUID, val quoteId: UUID, val amount: BigDecimal
 
 object PaymentIntentJson {
     fun view(body: String, expectedId: UUID, expectedQuote: UUID): PaymentIntent = try {
-        val root = Json.parseToJsonElement(body).jsonObject
+        val root = parseContractObject(body)
         require(root.uuid("intentId") == expectedId && root.uuid("quoteId") == expectedQuote)
         require(root.text("method") == "CARD" && root.text("mode") == "GOPAY" && root.text("currency") == "EUR")
         val value = root.getValue("amount").jsonPrimitive

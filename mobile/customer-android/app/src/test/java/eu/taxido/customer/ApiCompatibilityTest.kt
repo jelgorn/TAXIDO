@@ -21,7 +21,8 @@ class ApiCompatibilityTest {
         assertEquals(setOf(Role.CUSTOMER), identity.roles)
         assertEquals(identity, AuthJson.identity(fixture("identity-additive")))
         for (invalid in listOf("{", "null", baseline.replace("\"CUSTOMER\"", "\"OPERATOR\""),
-            baseline.replace("\"CUSTOMER\"", "null"), baseline.replace("\"email\":", "\"other\":"))) {
+            baseline.replace("\"CUSTOMER\"", "null"), baseline.replace("\"email\":", "\"other\":"),
+            baseline.replaceFirst("{", """{"email":"customer@example.test","""))) {
             assertEquals(Failure.PROTOCOL, assertThrows(AuthException::class.java) { AuthJson.identity(invalid) }.failure)
         }
     }
@@ -37,8 +38,11 @@ class ApiCompatibilityTest {
         assertEquals(payment, PaymentIntentJson.view(
             baseline.replaceFirst("{", """{"metadata":{"status":"PAID"},"""), id, quote))
         assertEquals(payment, PaymentIntentJson.view(
+            baseline.replaceFirst("{", """{"metadata":{"note":"contains \"a\": followed by text"},"""), id, quote))
+        assertEquals(payment, PaymentIntentJson.view(
             baseline.replace(Regex(""",\s*"providerState": null,\s*"checkoutResolved": false"""), ""), id, quote))
         for (invalid in listOf("{", baseline.replace("18.45", "\"18.45\""), baseline.replace("EUR", "USD"),
+            baseline.replaceFirst("{", """{"st\u0061tus":"UNKNOWN","""),
             baseline.replace("UNKNOWN", "PAID"), baseline.replace("\"revision\": 2", "\"revision\": 2.0"),
             baseline.replace("\"revision\": 2", "\"revision\": null"), baseline.replace("\"revision\":", "\"other\":"),
             baseline.replace("12:15:00Z", "12:00:00Z"), baseline.replace(quote.toString(), id.toString()))) {
@@ -53,6 +57,7 @@ class ApiCompatibilityTest {
         validatePushRegistration(baseline)
         validatePushRegistration(baseline.replaceFirst("{", """{"metadata":{"hint":true},"""))
         for (invalid in listOf(baseline.replace("\"active\":true", "\"active\":false"),
+            baseline.replaceFirst("{", """{"active":true,"""),
             baseline.replace("\"active\":true", "\"other\":true"),
             baseline.replace("\"generation\":1", "\"generation\":1.5"),
             baseline.replace("\"generation\":1", "\"generation\":\"1\""),

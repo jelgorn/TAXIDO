@@ -430,6 +430,11 @@ class BookingFulfillmentIntegrationTest {
         assertThat(complete().statusCode()).isEqualTo(200);
         String completed=bookingId;
         var historical=ok(HISTORY+"/"+completed,driver);
+        assertThat(historical.propertyNames()).containsExactlyInAnyOrder("ride","vehicle","payment");
+        assertThat(historical.get("vehicle").propertyNames()).containsExactlyInAnyOrder("vehicleId","brand","model",
+                "color","registrationNumber","category");
+        assertThat(historical.get("payment").propertyNames()).containsExactlyInAnyOrder("status","mode","environment","reconciliation");
+        assertHistoryRideShape(historical.get("ride"));
         assertThat(historical.get("ride").get("status").asString()).isEqualTo("COMPLETED");
         assertThat(historical.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");
         assertThat(historical.get("ride").get("grossTotal").decimalValue())
@@ -445,6 +450,8 @@ class BookingFulfillmentIntegrationTest {
         accepted();assertThat(abort().statusCode()).isEqualTo(200);
         assertThat(ok(HISTORY+"/"+bookingId,driver).get("ride").get("stops").size()).isEqualTo(4);
         var first=ok(HISTORY+"?size=1",driver);var second=ok(HISTORY+"?size=1&page=1",driver);
+        assertThat(first.propertyNames()).containsExactlyInAnyOrder("items","page","size","hasMore");
+        assertHistoryRideShape(first.get("items").get(0));
         assertThat(first.get("items").get(0).get("bookingId").asString()).isEqualTo(bookingId);
         assertThat(first.get("items").get(0).get("status").asString()).isEqualTo("ABORTED");
         assertThat(first.get("items").get(0).get("stops").size()).isEqualTo(2);
@@ -453,6 +460,13 @@ class BookingFulfillmentIntegrationTest {
         assertThat(second.get("hasMore").asBoolean()).isFalse();
         assertThat(ok(HISTORY+"?size=1&page=2",driver).get("items").size()).isZero();
         assertThat(count("driver_earning")).isZero();
+    }
+    private static void assertHistoryRideShape(JsonNode ride) {
+        assertThat(ride.propertyNames()).containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
+                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","stops");
+        for(var stop:ride.get("stops")) {
+            assertThat(stop.propertyNames()).containsExactlyInAnyOrder("position","kind","name","formattedAddress");
+        }
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
         accepted();var customerJar=cookieLogin(customer);var driverJar=cookieLogin(driver);

@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ApiError, identityFrom } from "../src/lib/api/client.ts";
+import { ApiError, identityFrom, readContractJson, SpringClient } from "../src/lib/api/client.ts";
 import { intentFrom } from "../src/lib/api/payment-intents.ts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(
   new URL(`../../contracts/fixtures/rest/${name}.json`, import.meta.url), "utf8"));
+
+test("REST reads reject duplicate members and tolerate escaped punctuation in values", async () => {
+  const value = { metadata: { note: 'contains "a": followed by text', empty: { "": true } } };
+  assert.deepEqual(await readContractJson(Response.json(value)), value);
+  const body = '{"metadata":{"hint":true,"h\\u0069nt":true}}';
+  const client = new SpringClient({ fetch: async () => new Response(body), cookie: () => "" });
+  await assert.rejects(client.get("/api/v1/bookings"), { code: "INVALID_RESPONSE" });
+});
 
 test("identity accepts reordered additive responses and projects only verified fields", () => {
   const baseline = fixture("identity");

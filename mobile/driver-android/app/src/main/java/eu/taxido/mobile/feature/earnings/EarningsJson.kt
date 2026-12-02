@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.earnings
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.parseContractObject
 import eu.taxido.mobile.feature.driver.DriverJson
 import java.math.BigDecimal
 import java.time.Instant
@@ -150,7 +151,7 @@ object EarningsJson {
     }
     private inline fun <T> parse(body: String, read: (JsonObject) -> T): T = try {
         require(body.length <= 64 * 1024)
-        read(Json.parseToJsonElement(body).jsonObject)
+        read(parseContractObject(body))
     } catch (_: Exception) {
         throw AuthException(Failure.PROTOCOL)
     }

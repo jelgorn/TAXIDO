@@ -68,6 +68,15 @@ def receive(body, *, bound_epoch=7, current_epoch=7, owned_booking=BOOKING,
         return recovery
 
 
+def reconcile_cursor(decision, previous, *, required_revision, snapshot_revision,
+                     still_owned, bound_epoch, current_epoch):
+    action, cursor = decision
+    if (action == "READ_OWNED_SNAPSHOT" and still_owned and current_epoch == bound_epoch
+            and type(snapshot_revision) is int and snapshot_revision >= required_revision):
+        return cursor
+    return previous
+
+
 class EventCompatibilityTest(unittest.TestCase):
     def setUp(self):
         self.event = json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -110,3 +119,16 @@ class EventCompatibilityTest(unittest.TestCase):
         self.assertEqual(receive(unknown, recovery_used=True), ("REST_ONLY", None))
         self.assertEqual(receive(json.dumps(self.event), last_revision=4), ("ALREADY_RECONCILED", None))
         self.assertEqual(receive(json.dumps(self.event), sse_enabled=False), ("REST_ONLY", None))
+
+    def test_cursor_commits_only_after_current_owned_snapshot_covers_the_event(self):
+        body = json.dumps(self.event)
+        decision = receive(body)
+        binding = dict(required_revision=self.event["aggregateRevision"], bound_epoch=7, current_epoch=7,
+                       snapshot_revision=4, still_owned=True)
+        for invalid in ({"current_epoch": 8}, {"snapshot_revision": None}, {"snapshot_revision": 3},
+                        {"still_owned": False}):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(reconcile_cursor(decision, "previous", **(binding | invalid)), "previous")
+        committed = reconcile_cursor(decision, "previous", **binding)
+        self.assertEqual(committed, self.event["cursor"])
+        self.assertEqual(reconcile_cursor(receive(body, last_revision=4), committed, **binding), committed)

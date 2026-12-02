@@ -70,6 +70,7 @@ class MobilePushCustomerIntegrationTest {
         assertThat(rebound.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(rebound.body()).doesNotContain(CUSTOMER_FID,proof,"accountId","driverId");
         customerRegistration=uuid(json(rebound),"registrationId");
+        assertThat(json(rebound).propertyNames()).containsExactlyInAnyOrder("registrationId","generation","active");
         assertThat(customerRegistration).isEqualTo(uuid(json(both),"registrationId")).isNotEqualTo(driverRegistration);
         assertThat(json(rebound).get("generation").asLong()).isEqualTo(json(both).get("generation").asLong()+1);
         var registry=env.app.getBean(PushRepository.class);

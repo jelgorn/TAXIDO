@@ -58,7 +58,10 @@ class DriverEarningsIntegrationTest {
         assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
         assertThat(count(booking,"driver_earning")).isZero();assertThat(historical.fingerprint(env.sql)).isEqualTo(historical.beforeUpgrade);
         var summary=driver.client().send("GET","/drivers/me/earnings/summary",null,null,false);assertThat(summary.headers().firstValue("cache-control")).hasValue("no-store");
-        assertThat(env.mapper.readTree(summary.body()).get("totalCompletedRides").asLong()).isEqualTo(5);
+        var earningsSummary=env.mapper.readTree(summary.body());
+        assertThat(earningsSummary.propertyNames()).containsExactlyInAnyOrder("currency","totalCompletedRides",
+                "grossRideValue","totalPlatformCommission","totalDriverEarnings","pendingDemoConfirmation","confirmedDemoEarnings");
+        assertThat(earningsSummary.get("totalCompletedRides").asLong()).isEqualTo(5);
         for(var row:env.sql.queryForList("SELECT gross_amount,platform_commission,driver_earning,commission_rate FROM taxido.driver_earning")) {
             var gross=(BigDecimal)row.get("gross_amount");var commission=gross.multiply((BigDecimal)row.get("commission_rate")).setScale(2,java.math.RoundingMode.HALF_UP);
             assertThat((BigDecimal)row.get("platform_commission")).isEqualByComparingTo(commission);assertThat((BigDecimal)row.get("driver_earning")).isEqualByComparingTo(gross.subtract(commission));
@@ -90,7 +93,10 @@ class DriverEarningsIntegrationTest {
     @Test void ownerOnlyEmptyPaginationSuspensionAndRevokedSessions() throws Exception {
         var empty=driver("empty");assertThat(empty.client().call("GET","/drivers/me/earnings/summary",null,200).get("totalCompletedRides").asLong()).isZero();assertThat(empty.client().call("GET","/drivers/me/earnings",null,200).get("items").size()).isZero();
         var response=driver.client().send("GET","/drivers/me/earnings?size=1&page=0",null,null,false);assertThat(response.headers().firstValue("cache-control")).hasValue("no-store");var first=env.mapper.readTree(response.body());
+        assertThat(first.propertyNames()).containsExactlyInAnyOrder("items","page","size","hasMore");
         assertThat(first.get("items").size()).isEqualTo(1);assertThat(first.get("hasMore").asBoolean()).isTrue();
+        assertThat(first.get("items").get(0).propertyNames()).containsExactlyInAnyOrder("earningId","bookingId","completedAt",
+                "paymentMethod","currency","grossAmount","platformCommission","driverEarning","status");
         var next=driver.client().call("GET","/drivers/me/earnings?size=1&page=1",null,200);assertThat(next.get("items").get(0).get("earningId")).isNotEqualTo(first.get("items").get(0).get("earningId"));
         assertThat(driver.client().call("GET","/drivers/me/earnings?size=1&page=10000",null,200).get("items").size()).isZero();
         for(String invalid:List.of("size=0","size=101","page=-1","page=10001","size=abc","page=2147483648"))driver.client().call("GET","/drivers/me/earnings?"+invalid,null,400);

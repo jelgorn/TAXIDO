@@ -795,10 +795,23 @@ class GoPayLifecycleIntegrationTest {
         worker.runBatch();worker.runBatch();
         assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("REFUNDED");
         var earning=driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200);
+        var earningFields=new String[]{"bookingId","completedAt","grossAmount","platformCommission","driverEarning","adjustment",
+                "netDriverEarning","currency","paymentMethod","environment","policyVersion","commissionRate","commissionBasis",
+                "rounding","paymentStatus","status"};
+        assertThat(earning.propertyNames()).containsExactlyInAnyOrder(earningFields);
+        var page=driver.call("GET","/drivers/me/earnings/sandbox",null,200);
+        assertThat(page.propertyNames()).containsExactlyInAnyOrder("items","page","size","hasMore");
+        assertThat(page.get("items").get(0).propertyNames()).containsExactlyInAnyOrder(earningFields);
         assertThat(earning.get("status").asString()).isEqualTo("REFUNDED");
         assertThat(earning.get("netDriverEarning").decimalValue()).isZero();
         assertThat(earning.get("adjustment").decimalValue()).isEqualByComparingTo(earning.get("driverEarning").decimalValue().negate());
-        var summary=driver.call("GET","/drivers/me/earnings/sandbox/summary",null,200).get("allTime");
+        var summaryResponse=driver.call("GET","/drivers/me/earnings/sandbox/summary",null,200);
+        assertThat(summaryResponse.propertyNames()).containsExactlyInAnyOrder("currency","timeZone","date","allTime","day");
+        var totalsFields=new String[]{"totalCompletedRides","grossRideValue","totalPlatformCommission","totalDriverEarnings",
+                "pendingEarnings","confirmedEarnings","reconciliationRequired","refundedRides"};
+        var summary=summaryResponse.get("allTime");
+        assertThat(summary.propertyNames()).containsExactlyInAnyOrder(totalsFields);
+        assertThat(summaryResponse.get("day").propertyNames()).containsExactlyInAnyOrder(totalsFields);
         assertThat(summary.get("totalDriverEarnings").decimalValue()).isZero();
         assertThat(summary.get("refundedRides").asLong()).isEqualTo(1);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_driver_earning",Integer.class)).isEqualTo(1);

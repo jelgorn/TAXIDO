@@ -22,6 +22,7 @@ import eu.taxido.customer.app.customerAccess
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.MobileHttpApi
+import eu.taxido.customer.core.network.parseContractObject
 import eu.taxido.customer.core.security.AndroidAtomicBlob
 import eu.taxido.customer.core.security.AndroidSecretKeyProvider
 import java.io.File
@@ -46,7 +47,7 @@ internal enum class PushPermission { PERMISSION_REQUIRED, CHANNEL_BLOCKED, APP_B
 internal enum class PushRegistration { OFF, AVAILABLE, SYNCING, REGISTERED, UNAVAILABLE }
 
 internal fun validatePushRegistration(body: String) {
-    val result = Json.parseToJsonElement(body).jsonObject
+    val result = parseContractObject(body)
     val registrationId = result.getValue("registrationId").jsonPrimitive
     require(registrationId.isString && UUID.fromString(registrationId.content).toString() == registrationId.content)
     require(result.getValue("generation").jsonPrimitive.let { !it.isString && it.long > 0 })

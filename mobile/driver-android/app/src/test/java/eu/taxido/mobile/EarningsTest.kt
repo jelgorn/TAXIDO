@@ -34,6 +34,10 @@ class EarningsTest {
         assertEquals(totals, EarningsJson.summary(contract("driver-earnings-additive")))
         val nested = fixture.item.replaceFirst("{", """{"metadata":{"status":"PAID_OUT"},""")
         assertEquals(page, EarningsJson.page(fixture.body(nested), 0, 20))
+        protocol {
+            val duplicate = fixture.item.replaceFirst("{", """{"currency":"EUR",""")
+            EarningsJson.page(fixture.body(duplicate), 0, 20)
+        }
         val sandbox = fixture.sandboxSummary.replaceFirst("\"day\":{", """"day":{"metadata":{"currency":"USD"},""")
         assertEquals(EarningsJson.sandboxSummary(fixture.sandboxSummary), EarningsJson.sandboxSummary(sandbox))
         protocol { EarningsJson.summary(contract("driver-earnings").replace("\"currency\":", "\"unknown\":")) }

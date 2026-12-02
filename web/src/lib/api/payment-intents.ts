@@ -1,4 +1,4 @@
-import { ApiError, spring, type ResourceReadGuard } from "./client.ts";
+import { ApiError, readContractJson, spring, type ResourceReadGuard } from "./client.ts";
 import { uuid, instant } from "./bookings.ts";
 import type { WebSession } from "./session.ts";
 export type PaymentIntent = { intentId:string;quoteId:string;method:"CARD";mode:"GOPAY"|"DEMO";gwUrl:string|null;environment:"SANDBOX"|"PRODUCTION"|null;amount:number;currency:"EUR";status:"PENDING_AUTHORIZATION"|"UNKNOWN"|"AUTHORIZED"|"REJECTED"|"EXPIRED"|"BOOKING_CREATED";createdAt:string;expiresAt:string;authorizedAt:string|null;bookingId:string|null;revision:number };
@@ -26,7 +26,7 @@ export const intentApi = {
   create:async(id:string,quote:string,key:string,account:string,current:()=>boolean,signal:AbortSignal,beforeSend?:()=>void)=>{
     if(!uuid(id)||!uuid(quote)||!uuid(key))throw new ApiError(400,"INVALID_REQUEST");
     const r=await spring.ownedMutation("/api/v1/payment-intents",{intentId:id,quoteId:quote},200,"POST",account,current,signal,key,beforeSend);
-    const p=intentFrom(await r.json(),id,quote);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
+    const p=intentFrom(await readContractJson(r),id,quote);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
   },
   read:async(owner:WebSession,id:string,quote:string,account:string,current:()=>boolean,signal:AbortSignal,guard?:ResourceReadGuard)=>{
     if(!uuid(id)||!uuid(quote))throw new ApiError(400,"INVALID_REQUEST");
@@ -36,6 +36,6 @@ export const intentApi = {
   reconcile:async(id:string,quote:string,key:string,account:string,current:()=>boolean,signal:AbortSignal)=>{
     if(!uuid(id)||!uuid(quote)||!uuid(key))throw new ApiError(400,"INVALID_REQUEST");
     const r=await spring.ownedMutation(`/api/v1/payment-intents/${id}/reconcile`,{},200,"POST",account,current,signal,key);
-    const p=intentFrom(await r.json(),id,quote);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
+    const p=intentFrom(await readContractJson(r),id,quote);if(!current())throw new ApiError(0,"SESSION_CHANGED");return p;
   },
 };

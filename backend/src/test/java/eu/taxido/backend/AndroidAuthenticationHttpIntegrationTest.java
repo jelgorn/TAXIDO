@@ -25,6 +25,19 @@ class AndroidAuthenticationHttpIntegrationTest {
             var account = UUID.fromString(identity.get("accountId").asString());
             assertThat(identity.get("email").asString()).isEqualTo(email);
             assertThat(identity.get("roles").toString()).isEqualTo("[\"CUSTOMER\"]");
+            String sessionCount = "SELECT count(*) FROM taxido.identity_session WHERE account_id=?";
+            long sessionsBefore = environment.sql.queryForObject(sessionCount, Long.class, account);
+            for (var invalid : java.util.List.of(Map.of("resumeVerification", "true"), Map.of("unknownField", true))) {
+                var invalidLogin = new java.util.HashMap<String, Object>(invalid);
+                invalidLogin.put("email", email);
+                invalidLogin.put("password", environment.password);
+                assertThat(call(environment, "POST", "/login", invalidLogin, null, 400).get("code").asString())
+                        .isEqualTo("INVALID_REQUEST");
+            }
+            assertThat(environment.sql.queryForObject(sessionCount, Long.class, account)).isEqualTo(sessionsBefore);
+            var customerLogin = call(environment, "POST", "/login",
+                    Map.of("email", email, "password", environment.password, "resumeVerification", true), null, 200);
+            assertThat(me(environment, customerLogin, 200)).isEqualTo(identity);
 
             call(environment, "POST", "/refresh", refreshBody(first), access(first), 400);
             call(environment, "POST", "/logout", refreshBody(first), access(first), 400);

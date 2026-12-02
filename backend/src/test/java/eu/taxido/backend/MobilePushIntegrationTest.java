@@ -68,6 +68,7 @@ class MobilePushIntegrationTest {
         var first=register(installation,fid,context,bearer);assertThat(first.statusCode()).isEqualTo(200);
         assertThat(first.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(first.body()).doesNotContain(fid,installationSecret,"firebaseInstallationId","token","accountId");registration=UUID.fromString(json(first).get("registrationId").asString());
+        assertThat(json(first).propertyNames()).containsExactlyInAnyOrder("registrationId","generation","active");
         long generation=json(first).get("generation").asLong();
         assertThat(json(register(installation,fid,context,bearer)).get("generation").asLong()).isEqualTo(generation);
         assertThat(register(UUID.randomUUID(),fid,context,bearer).statusCode()).isEqualTo(409);

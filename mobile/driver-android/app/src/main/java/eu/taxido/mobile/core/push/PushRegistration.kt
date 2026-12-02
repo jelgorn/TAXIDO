@@ -5,6 +5,7 @@ import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.model.Role
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.parseContractObject
 import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,7 +37,7 @@ class PushRegistration(private val auth: AuthRepository, private val store: Push
             put("installationSecret", old.installationSecret)
         }.toString(), expectedEpoch = session.epoch)
         try {
-            val json = Json.parseToJsonElement(response).jsonObject
+            val json = parseContractObject(response)
             val registrationId = json.getValue("registrationId").jsonPrimitive
             require(registrationId.isString && UUID.fromString(registrationId.content).toString() == registrationId.content)
             require(!json.getValue("active").jsonPrimitive.isString && json.getValue("active").jsonPrimitive.boolean)

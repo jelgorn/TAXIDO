@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.driver
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.parseContractObject
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -88,7 +89,7 @@ object DriverHistoryJson {
         it.content
     }
     private inline fun <T> parse(body: String, read: (JsonObject) -> T): T = try {
-        read(Json.parseToJsonElement(body).jsonObject)
+        read(parseContractObject(body))
     } catch (_: IllegalArgumentException) {
         throw AuthException(Failure.PROTOCOL)
     } catch (_: IllegalStateException) {
