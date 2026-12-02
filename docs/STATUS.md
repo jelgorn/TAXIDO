@@ -4,6 +4,7 @@
 |---|---|
 | type | REFERENCE |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
+| checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
 | checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
 | checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
@@ -57,9 +58,8 @@ Obsahuje RT-00 (#75), izoláciu zobrazenia a kontaktu (#78) a session/transport 
 Pôvodné ARCH-DEEP-01 §8 a CLIENT-DEEP-01 s. 18 a 52 opisovali starší auditovaný strom
 `97423d246ea5cee2f4799a531e73af09588477a8`. Realtime rozsah vychádza z aktuálnych #31 a #52–#55.
 
-V GitHube chýba release, deployment a výslovný doklad podpory N-1 pre ktorýkoľvek zo štyroch
-komponentov. H je reprodukovateľný predchádzajúci integračný zdroj pre skúšku parserov.
-Schválenie H alebo inej distribuovanej verzie pre N-1 zostáva otvorené.
+V pôvodnom overení chýbal doklad podpory N-1 pre ktorýkoľvek zo štyroch komponentov.
+Schválenie H ako technickej DEMO referencie a stav distribúcie sú v [API-02-R01](#api-02-r01).
 
 | Klient | H → existujúci výstup H | H → existujúci výstup N | N → existujúci výstup N | N → existujúci výstup H | H → hypotetické aditívne metadáta |
 | --- | --- | --- | --- | --- | --- |
@@ -116,6 +116,66 @@ evidencie odhalil časový problém v nezmenenom `AccountHttpTest.confirmedLogou
 Virtuálny čas v `runTest` vie vypršať timeout odhlásenia skôr, než reálny MockWebServer doručí 204.
 Oprava používa reálny čas v HTTP teste a explicitne overuje ANONYMOUS a CONFIRMED pred registráciou.
 Produkčný timeout, ochrana epochy a test pôvodnej registrácie zostávajú v platnosti.
+
+<a id="api-02-r01"></a>
+## API-02-R01 — Nezávislé overenie DEMO kompatibility
+
+Vlastník schválil `efcf4eb45016f31f7bd5796c3ce76383256c3787` ako technické DEMO N-1
+pre všetkých klientov aj backend. GitHub Releases, tags a deployments nevykázali záznamy.
+Podporovaná distribúcia mimo GitHubu zostáva nepotvrdená. [Issue #31](https://github.com/jelgorn/TAXIDO/issues/31)
+
+Review začalo na `d0ccac8d7a1d960d82bc8b0a42b47f03104202d0`. Base a merge base boli H.
+Úspešný [hosted beh #46807620960](https://github.com/jelgorn/TAXIDO/actions/runs/46807620960)
+testoval merge checkout `172d3b91f695c61ee5dcc05ebe8590c6896f91f3` so stromom
+`2cb2b429775a813940d8eff2d67d94166613a659` zhodným s pôvodným headom.
+N v nasledujúcej matici je opravený zdrojový commit
+`e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. Aktuálny hosted merge gate vyhodnocuj
+podľa presného checkoutu v [kontrolách PR #80](https://github.com/jelgorn/TAXIDO/pull/80/checks).
+
+| Klient | H → H | H → N | N → N | N → H | Request a response overené cez HTTP |
+| --- | --- | --- | --- | --- | --- |
+| Web | PASS | PASS | PASS | PASS | Node 24, produkčný `SpringClient`, cookie/CSRF login a logout, owner read, booking, payment intent a payment receipt. |
+| Customer Android | PASS | PASS | PASS | PASS | JVM, produkčný `MobileHttpApi` a `AuthRepository`, bearer login a logout, `PaymentIntentJson` s očakávaným quote, booking a stavom. |
+| Driver Android | PASS | PASS | PASS | PASS | JVM, produkčný `MobileHttpApi` a `DriverRepository`, bearer login a logout, DEMO earnings summary/page, história page/detail, vlastníctvo a finančný stav. |
+
+Samostatné backendy H/N použili reálny Spring HTTP, Flyway V1–V52 a disposable PostgreSQL/PostGIS
+so syntetickou historickou knižkou a kontrolovanými provider fixtures. Jadrom fixture je
+`DriverEarningsIntegrationTest` s `FullRideTestEnvironment`. Probe použili nezmenené produkčné
+serializéry a parsery z oboch zdrojových stromov. Driver H na živej odpovedi po doplnení
+syntetických metadát v testovacom vstupe vrátil `PROTOCOL`. Driver N premietol rovnaké dáta
+s metadátami aj bez nich na zhodný výsledok. Matica pokrýva uvedené reprezentatívne toky.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Backend H | 243 HTTP/integračných testov PASS vrátane webových a bearer sessions, lifecycle, GPS, push, earnings, payment a booking receipts. |
+| Backend N | 49 cielených testov PASS. HTTP login odmietol nesprávny typ aj neznáme pole bez vzniku session. Zachoval sa natívny boolean Customer request aj pôvodný Driver request. Obe DATA-FIX-02 snapshot sady prešli. |
+| Historický wire shape | HTTP guardy presných kľúčov pre obe registrácie push, Driver GPS receipt, Driver históriu vrátane stop/vehicle/payment a DEMO/Sandbox earnings vrátane vnorených polí. Customer GPS a ride GPS receipt už pokrýval `RideLocationIntegrationTest`. |
+| Web N | Typecheck, lint, production build, unit/contract sada a 9 Playwright preview PASS. Cielená regresia neplatného CARD ACK drží recovery marker a pôvodný idempotency key bez druhého POST. |
+| Android N | Customer 239 a Driver 373 JVM testov PASS. Lint, debug APK a test APK oboch aplikácií PASS. Na izolovanom emulátore API 37 prešli Customer storage/payment recovery (4) a Driver storage/history/earnings (8). |
+| Customer logout | Tri vynútené samostatné JVM behy s reálnym MockWebServerom PASS. 204 vedie na `CONFIRMED` a `ANONYMOUS` pred registráciou. Produkčný 30 s timeout a epoch guard ostali zhodné s H. |
+| Realtime a CI scope | 12 Python testov PASS. Testovací cursor sa potvrdí až po autorizovanom snapshot čítaní s pokrytou revíziou a aktuálnou epochou. Testy pokrývajú aj duplicitný replay, expiráciu, scope, medzeru a REST fallback. |
+
+Jackson zmeny v N zasahujú globálny Spring mapper pri typed bindovaní. GoPay a routing
+adaptéry čítajú provider dáta ako strom alebo používajú vlastný mapper. V51 booking receipt
+a quote snapshot majú izolované striktné mapery. Overenie vlastností existujúcich snapshotov,
+finančných transakcií a čítania historickej knižky použilo existujúce integračné testy.
+Verzionované DB migrácie, tarify ani reálne provider nastavenie sa v tomto review nemenili.
+
+REST readery v kontrolovaných tokoch odmietajú duplicitné JSON členy pred projekciou.
+Historické polia citlivé na zmenu majú HTTP producer guardy. Aditívne rozšírenie uzavretých
+tvarov ostáva **BLOCKED** do preukázania kompatibility všetkých podporovaných klientov.
+Source merge závisí od reprezentatívnej DEMO matice, bezpečnostných invariantov a úspešného
+hosted CI na aktuálnom PR. Sandbox validácia ostáva **BLOCKED** podľa [#81](https://github.com/jelgorn/TAXIDO/issues/81)
+a [#83](https://github.com/jelgorn/TAXIDO/issues/83). Rozsah a príčiny nestability ešte podliehajú auditu.
+Požadovaný statický cenník vlastní [#82](https://github.com/jelgorn/TAXIDO/issues/82).
+V kontrolovanom kontraktovom rozsahu sa nepreukázala nová pricing regresia spôsobená API-02.
+Produkčný release a finálny [DEMO gate #41](https://github.com/jelgorn/TAXIDO/issues/41) vyžadujú
+samostatné overenie. Fyzické zariadenia, živý sandbox, provider aktivácia a deployment sú **NOT_RUN**.
+
+Realtime handoff pre [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52) odovzdáva pravidlá
+envelope, validácie, držania cursoru a autorizovaného REST zosúladenia. RT-01 vlastní
+event catalog, transakčný outbox, commit ordering a watermark. Delivery, replay a recovery
+patria do [RT-02 / #53](https://github.com/jelgorn/TAXIDO/issues/53). SSE je OFF.
 
 <a id="client-fix-08"></a>
 ## CLIENT-FIX-08 — Android session a transport

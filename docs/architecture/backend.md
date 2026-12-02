@@ -23,15 +23,21 @@
 - **N** je kandidát na nasadenie. **N-1** je bezprostredne predchádzajúca verzia každého klienta
   a backendu, ktorú maintainer výslovne podporuje v danom rolloute. Zaznamenaj SHA, verziu artefaktu
   a dôkaz o distribúcii alebo schválení. CI artefakt ani posledný commit na `main` sám neurčuje podporu.
-  Aktuálny referenčný Git SHA a stav podporovaných verzií sú v [STATUS](../STATUS.md#api-02).
+  Pre technický DEMO gate vlastník schválil spoločný historický baseline H
+  `efcf4eb45016f31f7bd5796c3ce76383256c3787`. Over pre každý klientsky typ H → H,
+  H → N, N → N a rollback N → H. Distribúcia, podpora release verzií a povolenie aditívneho
+  rollout-u majú samostatné dôkazy v [STATUS](../STATUS.md#api-02-r01).
 - REST reader validuje povinné hodnoty, explicitnú nullability, typy, jednotky, menu, korelácie,
   timestampy a bezpečnostné predpoklady. Odpoveď premietne do známych polí. Nové nepovinné polia,
   vnorené metadáta a iné poradie členov sú kompatibilné v otvorenej projekcii iba po overení
   všetkých podporovaných readerov. Unknown hodnoty sa neprenášajú do stavu, logov, UI ani úložiska.
   Nepovinné pole nesmie byť podmienkou existujúceho toku pri rollbacku.
+  Kontrolované REST readery odmietajú opakovaný názov člena pred validáciou povinných polí.
 - Uzavreté kontrakty zahŕňajú verziované perzistentné snapshoty, recovery markery, existujúce
-  FCM signály a úzke GPS projekcie/receipts s presným tvarom. V Driver histórii a zárobkoch
-  kontakt a telefón zákazníka nemajú miesto. Producer minimalizuje údaje aj pred serializáciou.
+  FCM signály a úzke GPS projekcie/receipts s presným tvarom. Historický H vyžaduje presné
+  kľúče aj pri push registration receipt oboch APK, Driver ride history a DEMO/Sandbox earnings
+  vrátane vnorených polí. Tieto REST odpovede si zachovávajú pôvodný tvar pre historické readery.
+  Producer Driver histórie a zárobkov vynecháva kontakt a telefón zákazníka pred serializáciou.
   Bezpečnostné pravidlá backendu pre requesty platia samostatne vrátane zákazu nedefinovaných
   polí, falošných enum hodnôt a implicitných konverzií číselných a booleovských vstupov.
 - Zmena povinného poľa, typu, nullability, presnosti, meny, jednotiek, identity, vlastníctva,
