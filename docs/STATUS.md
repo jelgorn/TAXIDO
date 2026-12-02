@@ -112,6 +112,48 @@
 | Customer | `f4c0284877a484989227e6d3e25e8336316a965d` | `0a9de5ad3cf9af28f28543478f2fd716ceb06515e87ead105f5a102ee680c862` | `6c02188528558dd90f793a85a68c7dd1dd54e76e65217e1ba3eee81d46f7a180` |
 | Driver | `a74c13d09981c4db0df61dae36dc801be6e6a580` | `a6580c883efdd88ab9cc6c2a00498a14a3367ccb60a7d0a897fd3356923408e3` | `41f12da94cd7e9bd42080e1dbaa4b38ffd56c6b1a9307ea4067f916e364f3cb1` |
 
+### Atómové povolenie publikácie READY
+
+- **MB-01 FIXED** v oboch APK. Povolenie zápisu po príprave ciphertextu sa zoradí so zmenou
+  epochy pod auth monitorom. `operations` drží výlučný prístup k súboru až do ukončenia pokusu
+  o zápis. Ak invalidácia vyhrá, starý writer nezačne mutáciu súboru. Podrobné poradie A/B/C,
+  bootstrap po rozhodujúcich hraniciach a zlyhaniach sú v
+  [crash transition matrix](product/android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
+- **RED** na PR HEAD `7c052cb4fca49c896397b3ebdc087ca08b3b0fdd` s lokálnou úpravou dvoch runtime testov
+  (SHA-256 diffu `e82c1e37c310a6b24816515abdff7ce0dfe59cb8f5f32155aa5e0005bd6ac6ea`).
+  Na API 37 boli `before-seal` a `switch-before-seal` RED v Customer aj Driver. Writer po zmene
+  epochy uložil READY, host ukončil proces pred následným sealom a bootstrap obnovil A.
+  Tieto štyri negatívne výsledky nahrádzajú pôvodné očakávanie obnovy v teste `before-seal`.
+- **GREEN** na čistom zdrojovom commite `0210e04fb58b38e3eec2f23c9300204291591909`, strom
+  `a417c0dee8eeaf48e71fcdf8557bc5a038c6a487`. JDK 21, Customer **236** a Driver **372** JVM testov
+  s nulou failures, errors a skips. `lintDebug`, `assembleDebug` a `assembleDebugAndroidTest`
+  prešli pre obe APK. Úplná JVM sada zahŕňa existujúce regresie transportu, booking/payment recovery
+  a Driver command/readiness recovery.
+- API 37, platformový `AtomicFile` a Android Keystore, syntetický `AuthApi`, provideri aj screenshoty OFF.
+  [Session gate](../mobile/driver-android/scripts/run_session_transition_gate.py) prešiel **30/30**,
+  vrátane odlišného PID pred/po `am force-stop` a izolácie APK. Pri `ROTATING`, `LOGOUT_PENDING`
+  a prázdnom úložisku bolo nula refresh volaní. Obe poradia grantu a invalidácie boli
+  overené pre logout aj výmenu. Po vyčistení je A nedostupný a z dokončenej výmeny sa obnovil B.
+- **MB-02 CLOSED** · pôvodný Driver `LogoutStorageDeviceTest` **5/5**. **Customer logout production
+  blocker CLOSED** · `SecureStorageDeviceTest` **3/3**, syntetický Customer UI logout **1/1**
+  a existujúce JVM regresie logoutu vrátane retry po lokálnom fallbacku.
+- PR base pri lokálnom overení `d6e54332997470bab932cefd9bfec22e55688879`.
+  [Hosted gate aktuálneho draftu](https://github.com/jelgorn/TAXIDO/pull/79/checks).
+  Lokálny scope pokrýva ukončenie procesu na API 37. Výpadok napájania, runtime API 26–36,
+  fyzické zariadenia, integrácia s #45, live provideri a nasadenie neboli overené.
+
+| APK | Android strom runtime revízie | Debug APK SHA-256 | Test APK SHA-256 |
+|---|---|---|---|
+| Customer | `0c2e482c45f741712de6c00464825cc80a31dc24` | `3911cd34a7f6b586b44ed1c13473b215870389ddbc80ea2c80c3b470c477cc43` | `a54714b034f77c0f535db5fe1e8961594e82e7d81360419f2acd64db7283ee14` |
+| Driver | `1ed40308cfd473783241fa5f2ae4c1774f374173` | `295de994128436f29fc1d55acd9642caef1a2300f804dd7dc49083fc00a69f46` | `faa06aea089748a4c79744977737b5d88bf442d21213431d18131d85e012e906` |
+
+| Pretek pri ukončení procesu | Customer PID → PID | Driver PID → PID |
+|---|---|---|
+| `before-seal` | 3092 → 3136 | 4262 → 4308 |
+| `switch-before-seal` | 3170 → 3216 | 4343 → 4386 |
+| `logout-granted` | 3334 → 3378 | 4498 → 4541 |
+| `switch-granted` | 3414 → 3459 | 4577 → 4620 |
+
 <a id="client-fix-05"></a>
 ## CLIENT-FIX-05 — zobrazenie jazdy, kontakt a markery
 

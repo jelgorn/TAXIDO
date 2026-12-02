@@ -129,6 +129,8 @@ budú súčasťou [#54](https://github.com/jelgorn/TAXIDO/issues/54) a [#55](htt
 | Chyba pri príprave alebo náhrade `READY`. | Stará hodnota, prázdny/nečitateľný stav, prípadne nový `READY`, ak autorizovaná výmena nastala pred chybou overovacieho čítania. | Starý `ROTATING` sa nereplayuje. Platný nový `READY` môže byť obnoviteľný po už povolenom commite. Proces, ktorý dostal chybu, nepridelí prístup. |
 | Všetky lokálne mechanizmy invalidácie zlyhajú a revokácia je neistá. | Posledný platný `READY` môže prežiť. | Výsledok invalidácie je neistý. Nový proces môže overiť a obnoviť ešte platný credential. |
 
+Pri prvom zápise na staršom `AtomicFile` môže byť celý ciphertext čitateľný už pred návratom
+z `finishWrite`. Aj táto publikácia vyžaduje predchádzajúce povolenie podľa prípadu C.
 Hranicou je ukončenie procesu na bežiacom systéme. Gate API 37 neoveruje stratu napájania,
 garancie hardvéru ani runtime API 26–36. Identita z `READY` vždy vyžaduje serverové overenie.
 
