@@ -55,17 +55,19 @@
   Existujúce session, CSRF, bearer, consent, ownership, idempotency a FINOPS pravidlá platia
   rovnako počas rollout aj rollbacku.
 
-### Budúci realtime kontrakt
+### Realtime kontrakt a historický fixture API-02
 
 REST wire zmluva, verzia event envelope, verzia payloadu daného typu, formát uloženého doménového
 snapshotu a vydanie aplikácie sú samostatné osi. `schemaVersion` je verzia envelope. Ak typ
 vyžaduje samostatný verzovaný payload, RT-01 určí jeho verziu a podporované kombinácie.
 Poradové číslo business zmeny vyjadruje `aggregateRevision`. Cursor je nepriehľadný údaj doručenia.
 
-Referenčný [fixture](../../contracts/fixtures/realtime/booking-changed.json) má identitu `eventId`,
+Historický API-02 [fixture](../../contracts/fixtures/realtime/booking-changed.json) má identitu `eventId`,
 `eventType`, `schemaVersion`, `aggregateId`, `aggregateRevision`, `recipient`, `cursor`,
 `expiresAt` a `payload`. Reprezentuje bezpečný pokyn na opätovné autorizované čítanie rezervácie.
-Názov `booking.changed` je príklad pre test. Produkčný katalóg a source-of-truth eventov vlastní RT-01.
+Aktuálny RT-01 katalóg a pravidlá verzie v1 vlastní [ADR-005](adr-005-transactional-realtime.md).
+[V1 fixture](../../contracts/fixtures/realtime/v1-booking-changed.json) dopĺňa `aggregateType` a
+`occurredAt`, používa `payload.snapshotId` a ponecháva recipient scope na serveri.
 Pri aplikovaní sa vyžaduje overený účet/rola, aktuálna session epocha, scope rezervácie a povolenie
 na daný údaj vrátane consentu, ak je potrebný. PII, prihlasovacie údaje a neznámy payload sa
 nepublikujú ani nelogujú. Session a scope sa overujú pri doručení aj pred použitím výsledku čítania.

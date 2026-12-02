@@ -347,6 +347,8 @@ public class DispatchService {
         close(offer,"ACCEPTED","DRIVER_ACCEPTED",confirmed);
         bookings.assignDriver(offer.bookingId(),actor,driver,reservation,confirmed);
         for(var competing:all) if(!competing.id().equals(id) && competing.status().equals("OFFERED")) close(competing,"REVOKED","BOOKING_ASSIGNED",confirmed);
+        Instant checkedAt=requireResponseBeforeDeadline(offer);
+        if(!locations.isLocationFreshAt(driver,checkedAt)) throw conflict("CANDIDATE_NOT_ELIGIBLE","Driver location is no longer eligible.");
         return new AcceptanceView(offer.bookingId(),id,"ASSIGNED",driver,offer.vehicleId(),confirmed);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -364,7 +366,15 @@ public class DispatchService {
         Instant time=offerNow(offer);
         var validity=validity(offer,time);
         if(!offer.status().equals("OFFERED") || validity!=null) throw conflict("OFFER_NOT_ACTIONABLE","Offer can no longer be declined as active.");
-        close(offer,"DECLINED","DRIVER_DECLINED",time);return view(repository.own(id,driver).orElseThrow());
+        close(offer,"DECLINED","DRIVER_DECLINED",time);
+        var result=view(repository.own(id,driver).orElseThrow());
+        requireResponseBeforeDeadline(offer);
+        return result;
+    }
+    private Instant requireResponseBeforeDeadline(DispatchOffer offer) {
+        Instant checkedAt=repository.finishResponseWrites();
+        if(!checkedAt.isBefore(offer.expiresAt())) throw conflict("OFFER_NOT_ACTIONABLE","Offer has expired.");
+        return checkedAt;
     }
     /** Bounded expiry + reconciliation; only Offer locks, with non-locking cross-module reads. */
     @Transactional(isolation=Isolation.READ_COMMITTED)

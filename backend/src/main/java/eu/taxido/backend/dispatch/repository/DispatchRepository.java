@@ -19,6 +19,14 @@ public class DispatchRepository {
     public DispatchRepository(JdbcTemplate jdbc,ObjectMapper json) {this.jdbc=jdbc;this.json=json;}
     /** Transaction-local bound on all dispatch command lock waits; expiry never becomes an automatic retry. */
     public void commandLockTimeout() {jdbc.query("SELECT set_config('lock_timeout','5s',true)",(rs,row)->rs.getString(1));}
+    public Instant finishResponseWrites() {
+        // These are the producers queued by ACCEPT/DECLINE. Keep the V32 deadline guard deferred.
+        jdbc.execute("""
+                SET CONSTRAINTS taxido.realtime_offer_change, taxido.realtime_booking_change,
+                                taxido.realtime_offer_capacity_eligibility IMMEDIATE
+                """);
+        return jdbc.queryForObject("SELECT clock_timestamp()",(rs,row)->rs.getTimestamp(1).toInstant());
+    }
     public Optional<DispatchOffer> pair(UUID booking,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",this::map,booking,driver).stream().findFirst();}
     public int countBookingOffers(UUID booking) {return jdbc.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE booking_id=?",Integer.class,booking);}
     public boolean hasManualHistory(UUID booking) {

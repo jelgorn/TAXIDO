@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
@@ -47,6 +48,177 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="rt-01"></a>
+## RT-01 — transakčný realtime základ
+
+[Issue #52](https://github.com/jelgorn/TAXIDO/issues/52) · [ADR-005, katalóg a RT-02 handover](architecture/adr-005-transactional-realtime.md).
+Lokálny a vzdialený `main` pred prácou zhodne `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`.
+Čistý checkout a pracovná vetva `codex/rt-01-transactional-realtime`.
+Zmeny existujúcich vetiev a worktreeov neboli súčasťou úlohy.
+
+| Závislosť | Integrovaný squash na baseline main | Hosted CI na PR | Hranica dôkazu |
+| --- | --- | --- | --- |
+| #29 RT-00 | [#75](https://github.com/jelgorn/TAXIDO/pull/75), `841cc76297e8f15c5244fd641e1bb9dcb964696f` | [46744002110](https://github.com/jelgorn/TAXIDO/actions/runs/46744002110) PASS | REST agregácia a kontrolovaný lokálny/emulátorový scope. [RT-00 evidencia](#rt-00). |
+| #46 Driver display/contact | [#78](https://github.com/jelgorn/TAXIDO/pull/78), `d6e54332997470bab932cefd9bfec22e55688879` | [46780078275](https://github.com/jelgorn/TAXIDO/actions/runs/46780078275) PASS, Driver | [Review a regresie](#client-fix-05-ordering). |
+| #49 Session/transport | [#79](https://github.com/jelgorn/TAXIDO/pull/79), `efcf4eb45016f31f7bd5796c3ce76383256c3787` | [46797487518](https://github.com/jelgorn/TAXIDO/actions/runs/46797487518) PASS, obidve APK | [Deterministické regresie](#client-fix-08). Životnosť SSE session rieši RT-02. |
+| #31 API-02 | [#80](https://github.com/jelgorn/TAXIDO/pull/80), `0ab5fb156b1e1f28b9e27747fd8715a5316f658b` | [46820535006](https://github.com/jelgorn/TAXIDO/actions/runs/46820535006) PASS, všetky štyri komponenty | [Nezávislé review a technická DEMO matica](#api-02-r01). |
+
+Na GitHube nie sú pri týchto PR evidované formálne review submissions. Repo obsahuje
+nezávislé zistenia a regresie v uvedených sekciách. Samostatný zdrojový súbor
+`REALTIME-ARCHITECTURE-DESIGN-01` sa vo verziovanom strome ani dodanej prílohe nenašiel.
+Vstupné rozhodnutia boli overené podľa #52, naviazaných issues a zadania.
+V52 bola integrovaná cez [#59](https://github.com/jelgorn/TAXIDO/pull/59), squash
+`25c457b2f54fa9bc0ca6c4085fb2e5fa25eef2a1`. RT-01 pridáva V53. Nasadená schéma zostáva UNKNOWN.
+
+V53 zber je predvolene OFF a ladený výhradne na izolovanej PostgreSQL. FCM ostáva best-effort.
+Retenčné a erasure rozhodnutia [#33](https://github.com/jelgorn/TAXIDO/issues/33) sú
+**WAITING_FOR_OWNER_APPROVAL**. RT-02 aktivačný gate vyžaduje #33, plný snapshot a
+session fencing, bounded delivery a samostatné scheduler/ingress a capacity overenie.
+SSE, fyzické zariadenia, platené volania, live provideri a deployment sú **NOT_RUN**.
+
+### Historické overenie pôvodného kandidáta RT-01
+
+Overený implementačný HEAD v [draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) je
+`ad5ef25ee9c36a0bb894d03ced46976586c0f03c` nad základom
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. Hosted run
+[46831809700](https://github.com/jelgorn/TAXIDO/actions/runs/46831809700) vykázal v logu backendu
+merge checkout `d9be0bc89202e2385ddaed20dabe1217fcf43d44`. Strom checkoutu aj overeného HEAD
+je `4655e31992312e0a7e95dde74bda83771c8b650a`. Tento záznam je následný dokumentačný commit.
+[Kontroly aktuálneho draft PR](https://github.com/jelgorn/TAXIDO/pull/85/checks) majú vlastnú identitu.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Lokálny cielený Maven verify | **PASS**, 94 testov na overenom implementačnom HEAD bez zlyhaní a skipov. `RealtimeReplayIntegrationTest` overuje V52 → V53, opačné poradie commitov, MVCC race, rollback a zlyhanie persistencie, gap, expiráciu, scope/session, podvrhnutý podpis, runtime grants a indexový plán. `RealtimeEventContractTest` overuje wire fixture. `CustomerDispatchDriverHttpLifecycleIntegrationTest` prešiel s aktívnym outboxom, idempotentným replayom, súbežným dispatchom, 15 s TTL, capture a izoláciou Driver histórie. Prešlo všetkých 86 testov `RuntimeLeastPrivilegeIntegrationTest`. |
+| Lokálny plný Maven verify po oprave | **INTERRUPTED** pred záverečným sumárom. Kompletný výsledok opraveného zdroja poskytol hosted backendový job. |
+| Hosted backend, Web a obe APK | **PASS**, vrátane scope a aggregate CI gate v 46831809700. Backend: 2 140 PASS, 0 FAIL, 0 errors, 1 existujúci opt-in geografický benchmark preskočený. Web a APK: existujúci REST kontrakt a reprezentatívne kompatibilitné fixtures. V1 realtime fixtures modelujú nového čitateľa. Release SSE reader je v rozsahu RT-02 až RT-04. |
+| V53 databáza a balík | **PASS**, fresh Flyway V1–V53 a V52 → V53 na PostgreSQL 17/PostGIS. `package_backend.py` overil presný migračný manifest JAR. |
+| Predchádzajúci backend na V53 | **PASS**, pôvodný artefakt z [46820535006](https://github.com/jelgorn/TAXIDO/actions/runs/46820535006), checkout `b2e473bee47de976077bd3b304763fef839d7b7c` s rovnakým stromom ako baseline. SHA-256 overené. Na izolovanej V53 so zberom OFF prešli `/actuator/health` a existujúci cookie/CSRF endpoint. |
+| Lokálne Python kontroly | **PASS**, 14 CI/contract, 48 staging a 51 Driver runner testov. Štyri testy lokálneho nginx/OpenSSL ingressu preskočené pre chýbajúce runtime závislosti. |
+
+Prvý plný lokálny a hosted backendový beh mal **FAIL** na kandidátovi
+`90c1ddece5afc69774816be1924bbb248ea0d078`. Hosted run
+[46828041929](https://github.com/jelgorn/TAXIDO/actions/runs/46828041929) testoval checkout
+`c07cc589db3ce3257bb6aa29c0b78be05acca519` so zhodným stromom
+`0a20a67053ebe6106a7c88141da29fd74b0d874d`. Katalógová asercia očakávala pôvodný zoznam
+definerov. Oprava doplnila presnú `capture_realtime_change()` do množiny vlastníka
+`taxido_migration` a zachovala kontroly `search_path`, EXECUTE grantov aj zákazu EXECUTE pre PUBLIC.
+Nezávislé RT-01-R01 bolo následne dokončené na `06a9d117c3d721fa03da05cb5ae0e738896765f9`.
+
+<a id="rt-01-fix-01"></a>
+### RT-01-FIX-01 — transakčná korektnosť
+
+[Draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) pokračuje nad base
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b` po review head
+`06a9d117c3d721fa03da05cb5ae0e738896765f9`. V53 má pôvodný checksum.
+V54 pridáva invalidácie nad rovnakým outboxom. Main a GitHub deployments
+nepreukázali nasadenie V53 v trvalej databáze. Nasadená schéma zostáva UNKNOWN.
+
+| Nález | Zavedený mechanizmus a regresia |
+| --- | --- |
+| R01-01 | `DispatchService.requireResponseBeforeDeadline` spustí `SET CONSTRAINTS ALL IMMEDIATE` pred finálnym DB časovým porovnaním. `DispatchAcceptanceIntegrationTest.allocatorWaitPastOfferDeadlineRollsBackHttpResponse` preukazuje cez `pg_blocking_pids` čakanie ACCEPT aj DECLINE, rollback stavu/rezervácie/auditov/outboxu a zachovanie headu/revízie. `timelyHttpOfferResponseAndItsReplayRespectCollectionPolicy` pokrýva úspešnú reakciu a replay so zberom ON aj OFF. |
+| R01-02 | V54 `realtime_rating_change` z úspešného INSERT invaliduje hodnotenú rezerváciu. `BookingFulfillmentIntegrationTest.ratingInvalidatesOnlyOwnBookingAndOtherAggregatesRefreshThroughRest` pokrýva owner replay, revíziu, rollback, druhé hodnotenie a REST obnovu živého súhrnu. |
+| R01-03 | V54 `realtime_offer_booking_eligibility` zachytí CANCEL/EXPIRE. `DispatchAcceptanceIntegrationTest.cancellationInvalidatesOwnOfferBeforeReconciliationAndIsAtomicAndIdempotent` overuje odchýlku fyzického a odvodeného stavu, owner replay, rollback, idempotenciu a nasledujúci reconciliation. `eligibilityUpdatesInvalidateOrRefreshCurrentOfferWithoutAWorker` pokrýva priame eligibility aj REST obnovu pri zmene aktivity celej flotily. Katalóg a refresh pravidlo vlastní ADR-005. |
+| R01-04 | `RealtimeReplay.reconcile` viaže autorizované čítanie s revíziou na scope a epochu kurzora eventu. `RealtimeReplayIntegrationTest.firstEventEstablishesBaselineAndResyncRestartsItInTheCurrentEpoch` preveruje prvú revíziu 42, následné revízie, duplicitu, medzeru, nový agregát, resync a zmenu epochy. Pravidlá pre #53, #54 a #55 sú v ADR-005. |
+
+Lokálne testy bežali 2026-12-02 na checkout SHA `06a9d117c3d721fa03da05cb5ae0e738896765f9`
+s FIX-01 WIP, Java 21 a izolovaným PostgreSQL 17.11/PostGIS z Testcontainers.
+Git strom kódu, testov, skriptov a CI pred dostagovaním dokumentácie je
+`ffbbb7ac1657ad8dc20e74fe5d215b15cd2518a8`.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Cielené Maven regresie | **PASS**, 418 jedinečných testov v dvoch behoch. Prvý beh mal 374 testov a dve zlyhania v testovom nastavení foreign-driver profilu a allowliste vlastníctva nových DB funkcií. Opravené triedy `DispatchAcceptanceIntegrationTest`, `RuntimeLeastPrivilegeIntegrationTest` a rozšírený `RealtimeReplayIntegrationTest` prešli v následnom `mvnw verify` spolu s Provider-OFF konfiguráciou, 225/225, 0 failures, errors a skips. Ďalších 193 testov prešlo na rovnakom produkčnom kóde v deviatich triedach prvého behu vrátane fulfillment/rating, dispatch offers, AD02, HTTP ride lifecycle, GoPay foundation a wire kontraktu. |
+| Flyway a artefakt | **PASS**, fresh V1–V54, V52 → V53 → V54 s uchovaním event ID, stream headu a revízie z V53, `validate` a opakovaný `migrate` bez zmien. `package_backend.py` overil presný migračný manifest lokálneho JAR. |
+| Python | **PASS**, 14 CI/contract, 48 staging a 51 Driver runner testov. Štyri staging ingress testy boli preskočené pre lokálne runtime závislosti. |
+
+R01-05 zostáva **BLOCKED** pre zapnutie zberu. [#33](https://github.com/jelgorn/TAXIDO/issues/33)
+vlastní retenčné a erasure rozhodnutia. [#34](https://github.com/jelgorn/TAXIDO/issues/34)
+vlastní bounded cleanup, test medzier po zmazaní časti alebo celej histórie a fencing pri
+erasure. Zber a SSE ostávajú OFF.
+
+R01-06 zostáva **BLOCKED** pre zapnutie zberu do doplnenia read-only staging ACL kontroly
+realtime tabuliek a funkcií s negatívnymi regresiami uvedenými v ADR-005.
+Staging, live provideri, zariadenia, zmiešaná lock kontencia pod záťažou, kapacita a
+throughput sú **NOT_VERIFIED**. Nezávislé RT-01-R02 review našlo blokátory R01-01 a
+R01-03 na FIX-01. Hosted [46929439803](https://github.com/jelgorn/TAXIDO/actions/runs/46929439803)
+na FIX-01 zlyhala. Beh 46831809700 patrí pôvodnému kandidátovi.
+
+<a id="rt-01-fix-02"></a>
+### RT-01-FIX-02 — deadline, GPS a obnova ponuky
+
+[Draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) pokračuje nad base
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. Review a reprodukcia vychádzali z
+`b55e3beec61e9413bf84f93ab8dcf0fc5d09c3f3`. Pred opravou pôvodný worker test
+nezachytil očakávanú V32 výnimku. Pridané HTTP reprodukcie na pôvodnom kóde vrátili
+200 pre ACCEPT a DECLINE so zberom OFF po deadline aj pre ACCEPT po expirácii GPS
+počas čakania na alokátor.
+
+| Oblasť | Mechanizmus a regresia |
+| --- | --- |
+| R01-01A · deadline | Selektívne dokončenie V53/V54 triggerov pre reakciu zachová odložený V32 guard. `DispatchAcceptanceIntegrationTest.commitPhaseDeadlineRollsBackHttpResponseWithCollectionOff` pokrýva oba HTTP príkazy s pauzou pred commitom. `allocatorWaitPastOfferDeadlineRollsBackHttpResponse` preukazuje oba príkazy s reálnym čakaním cez `pg_blocking_pids`. Včasnú odpoveď a replay pri ON aj OFF overuje `timelyHttpOfferResponseAndItsReplayRespectCollectionPolicy`. |
+| R01-01B · GPS | ACCEPT po alokátore overí vek uzamknutej autoritatívnej vzorky podľa PostgreSQL času. `acceptanceRechecksDatabaseGpsFreshnessAfterAllocatorWait` pokrýva platnú aj expirovanú GPS pri stále platnej ponuke. Odmietnuté odpovede porovnajú booking, rezervácie, receipts, audity, eventy, head aj revízie. |
+| R01-03 · flotila | [ADR-005 a handover #53/#54](architecture/adr-005-transactional-realtime.md#obnova-otvorenej-ponuky-pre-53-a-54) volia REST obnovu počas fyzického `OFFERED` s platným TTL. `fleetActivityRecoveryUsesPhysicalOfferStatusWhileReplayIsHealthy` overuje deaktiváciu, obnovu akčnosti bez eventu a workera, fyzický terminal stav, ownership a idempotenciu. `OfferRecoveryContractTest` overuje single-flight, časovú hranicu akcií, pomalú a neúspešnú obnovu, Retry-After, expiráciu, session a idle. Ide o klientsky referenčný model pre #54. |
+| Atómovosť a poradie | Outbox používa rovnakú V53 transakciu a alokátor. Rollback HTTP reakcií, opačné poradie commitov a MVCC snapshot overujú `DispatchAcceptanceIntegrationTest` a `RealtimeReplayIntegrationTest`. Business zámky sa získajú pred alokátorom a pod alokátorom sa nevykonáva externé I/O. |
+| R01-02 a R01-04 | Doterajší rating a revision baseline pokrývajú pôvodné testy `ratingInvalidatesOnlyOwnBookingAndOtherAggregatesRefreshThroughRest` a `firstEventEstablishesBaselineAndResyncRestartsItInTheCurrentEpoch`. |
+
+Testovaný checkout bol `b55e3beec61e9413bf84f93ab8dcf0fc5d09c3f3` + FIX-02.
+Git strom kódu a testov pred zahrnutím dokumentácie je
+`253fc2cca212cd948b8437040d9ad5678f4f4f1f`. Lokálne overenie používalo Java 21
+a izolovaný PostgreSQL 17/PostGIS z Testcontainers. Výsledok hosted CI patrí
+jej skutočnému checkoutu a eviduje sa na PR.
+
+| Kontrola | Výsledok |
+| --- | --- |
+| Cielený Maven `verify` | **PASS**, 663/663 v 23 triedach, 0 failures, errors a skips. Celý `AutomaticOrchestrationIntegrationTest` 14/14 vrátane pôvodného `realWorkerAdvancesAfterTimeoutAndDecline`. `DispatchAcceptanceIntegrationTest` 95/95, `DispatchOffersIntegrationTest` 70/70, `BookingFulfillmentIntegrationTest` 47/47, `OfferRecoveryContractTest` 4/4 a `RealtimeReplayIntegrationTest` 6/6. Prešli aj cancellation a receipt integrity, GPS, Fleet, Driver/Vehicle, readiness, viac-JVM dispatch, crash recovery a hranice modulov. |
+| Flyway a JAR | **PASS**, fresh V1–V54 v `BootstrapIntegrationTest`, upgrade V52 → V53 → V54 v `RealtimeReplayIntegrationTest`, s uchovaním event ID, stream headu a revízie. Flyway `validate` a opakovaný `migrate` prešli. `RuntimeLeastPrivilegeIntegrationTest` 86/86. Žiadna migrácia nepribudla. `package_backend.py` a porovnanie obsahu JAR so zdrojom potvrdili všetkých 54 SQL súborov. |
+
+Existujúci `DriverSessionCoordinatorTest` prešiel **11/11** s Java 21 a externým
+ASCII build adresárom po chybe štartu workera v pôvodnej Unicode ceste.
+Python kontroly CI a stagingu prešli **14/14** a **39/39** podľa výberu backend CI.
+
+R01-05 zostáva **BLOCKED** do schválenia retencie a erasure v #33 a overenia cleanupu
+v #34. R01-06 čaká na read-only staging ACL a jeho negatívne regresie pred aktiváciou.
+Zber a SSE ostávajú OFF. Staging, live provideri, zariadenia, produkčná schéma,
+zmiešaná lock kontencia pod záťažou a kapacita sú **NOT_VERIFIED**. RT-01-R03 uzavrelo
+pôvodné nálezy a našlo nový blokátor v integračnej fixture. Pokračovanie je v [FIX-03](#rt-01-fix-03).
+
+<a id="rt-01-fix-03"></a>
+### RT-01-FIX-03 — synchronizácia testovacích hodín
+
+[Draft PR #85](https://github.com/jelgorn/TAXIDO/pull/85) pokračuje nad základom
+`0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. Na čistom review heade
+`01a029028bff1626613bd9d810d0b72c27e75ec6` prešla orchestrácia 13/14. Po scenári so
+skutočným workerom `sequentialDeclineThenAcceptStopsWorkflowAndPreservesPairs` dostal
+HTTP 409 pri očakávanom 200. RT-01-R03 preukázalo, že čas PostgreSQL počas reálnych
+čakaní predbehne hodiny fixture a GPS prekročí 30-sekundovú hranicu. Izolovaná skúška
+overila aj opačný nesúlad. Čas vytvorenia objednávky 4,9 s v budúcnosti podľa DB
+viedol pri čerstvej GPS k `409 OFFER_STATE_CONFLICT`.
+
+`AutomaticDispatchAd02IntegrationTest.restore()` nastaví hodiny scenára na `clock_timestamp()`.
+Odstráni iba predchádzajúce GPS vzorky dvoch vodičov tejto fixture a odošle nové cez HTTP.
+Tým zachová kontrolu poradia a frekvencie v rámci každého scenára. Deterministické posuny
+aplikačných hodín ostávajú dostupné v jednotlivých testoch.
+
+Lokálne overenie prebehlo 2026-12-02 s Java 21 a izolovaným PostgreSQL 17/PostGIS.
+Testovaný checkout `01a029028bff1626613bd9d810d0b72c27e75ec6` obsahoval FIX-03 v Git
+strome `1b9b68702293b6a05a9903344bf9ca547cb769a4` pred pridaním tohto záznamu.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Celá orchestrácia | **PASS 14/14**. Pôvodný DECLINE → ACCEPT prešiel po `realWorkerAdvancesAfterTimeoutAndDecline`. Testy pokryli aj 15 s expiráciu ponuky, stale GPS, lease, scheduler a rollback. |
+| Samostatné opakovania orchestrácie | **PASS 14/14 a 14/14** v dvoch samostatných Maven behoch. Spoločný beh s AD02 a cieleným Dispatch Acceptance prešiel **50/50**. Všetky tri Maven behy skončili bez zlyhaní, chýb a preskočení. |
+| Zdieľaná fixture | **PASS 26/26** v celej triede `AutomaticDispatchAd02IntegrationTest`. Pokryté sú HTTP ACCEPT/replay, expirácia GPS/ETA a vyhľadávania, idempotencia páru a DB súbehy. Samostatný `AutomaticDispatchEvidenceFixture` cez existujúci `fixture.sh` prešiel **11/11**. |
+| Deadline a replay | `DispatchAcceptanceIntegrationTest` **PASS 8/8** pre ACCEPT/DECLINE. Po 2 prípady pokryli commitový guard so zberom OFF a čakanie na alokátor so zberom ON. Ďalšie 4 prípady pokryli včasné odpovede a ich idempotentný replay pri ON aj OFF. |
+| GPS po alokátore | `acceptanceRechecksDatabaseGpsFreshnessAfterAllocatorWait` **PASS 2/2**. Expirovaná vzorka pri platnej ponuke viedla k `409 CANDIDATE_NOT_ELIGIBLE` s rollbackom. Čerstvá vzorka umožnila `200` a assignment. |
+| GPS po reálnom čakaní | Izolovaný kontrolný beh DECLINE → ACCEPT po 32 s čakania v DB. Vzorka stará 33,292 s pri zostávajúcom TTL približne 14,9 s vrátila `409 CANDIDATE_NOT_ELIGIBLE` bez rezervácie. Po resete mala nová vzorka 0,758 s. ACCEPT vrátil `200 ASSIGNED` a vytvoril jednu aktívnu rezerváciu. |
+
+Rozsah FIX-03 tvorí AD02 fixture a tento záznam. Produkčný kód, REST kontrakty a CI workflow
+sú zhodné s review headom. Migračný strom je identický. Flyway checksumy V32 `-1016277500`,
+V53 `-701671467` a V54 `1524276054` sú zhodné.
+
+Pred merge zostáva review FIX-03 a úspešný hosted `CI gate` na aktuálnom PR heade.
+Výsledok automatického behu eviduje PR. [Hosted kontroly](https://github.com/jelgorn/TAXIDO/pull/85/checks).
 
 <a id="api-02"></a>
 ## API-02 — REST a realtime kompatibilita
