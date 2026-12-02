@@ -41,7 +41,8 @@ public class LocalDbGate {
         if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 55).mapToObj(Integer::toString).toList()))
             throw new AssertionError("V1-V55 required");
         String file = Files.readString(Path.of("ops/staging/runtime-check.sql"));
-        String query = file.substring(file.indexOf("SELECT 'D2_DB_PASS'"), file.lastIndexOf("ROLLBACK;"));
+        String begin = "BEGIN READ ONLY;";
+        String query = file.substring(file.indexOf(begin) + begin.length(), file.lastIndexOf("ROLLBACK;"));
         if (!runtimeCheck(query)) throw new AssertionError("Runtime TLS/grants check failed");
         try (var owner = connect("test_bootstrap", value("D2_TEST_BOOTSTRAP_PASSWORD")); var s = owner.createStatement()) {
             s.execute("GRANT CREATE ON SCHEMA taxido TO taxido_app");

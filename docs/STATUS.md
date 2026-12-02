@@ -104,6 +104,15 @@ offer age pri záťaži, percentily alokátor lock wait, reconnect storm, produk
 frekvenciu ani staging ingress. [#36](https://github.com/jelgorn/TAXIDO/issues/36)
 vlastní reprezentatívny load gate.
 
+[Hosted CI 46956764908](https://github.com/jelgorn/TAXIDO/actions/runs/46956764908)
+testovalo merge checkout `e06d266e17578837c60e39b47c7112886c00665b`
+pre PR head `367efb7a352a7596175db3abe6de43cbfc152268`. Web, obe Android vetvy a
+CI scope prešli. Backend vykázal 2 174 testov, 8 zlyhaní, 1 chybu a 2 preskočené.
+Všetkých deväť neúspechov bolo v `DispatchAcceptTimingTest`. Oprava zachováva
+pôvodné načítanie identity v Dispatch business ceste a ponecháva realtime čítanie
+samostatné. Lokálny TLS nástroj teraz vykonáva celý read-only SQL dotaz vrátane CTE
+pre realtime oprávnenia.
+
 ## RT-01 — transakčný realtime základ
 
 [Issue #52](https://github.com/jelgorn/TAXIDO/issues/52) · [ADR-005, katalóg a RT-02 handover](architecture/adr-005-transactional-realtime.md).

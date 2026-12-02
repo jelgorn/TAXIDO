@@ -394,7 +394,7 @@ public class DispatchService {
         repository.audit(offer,target,reason,now);
         if(target.equals("REVOKED") || target.equals("EXPIRED")) pushEvents.offerUnavailable(offer.id(),offer.driverId(),now);
     }
-    private UUID currentDriver() {return drivers.currentDriverId();}
+    private UUID currentDriver() {return drivers.me(accounts.requireAuthenticatedAccount()).driverId();}
     private String validity(DispatchOffer offer,Instant time) {
         if(!offer.automatic()) return "BOOKING_NOT_READY";
         if(!time.isBefore(offer.expiresAt())) return "OFFER_TTL_ELAPSED";
