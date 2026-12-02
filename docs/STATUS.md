@@ -88,6 +88,36 @@ Nezávislé review zostáva otvorené.
 Fyzické zariadenie, beh proti reálnemu backendu, live poskytovatelia, platby a end-to-end SSE
 sú v tomto scope `NOT_RUN`. REST a durable recovery kontrakty ostávajú platné.
 
+<a id="client-fix-04-fix-01"></a>
+### CLIENT-FIX-04-FIX-01 — Vlastníctvo mutácií a odložená obnova
+
+[#45](https://github.com/jelgorn/TAXIDO/issues/45) · [Draft PR #87](https://github.com/jelgorn/TAXIDO/pull/87) ·
+[Customer kontrakt](product/android-customer-ride-status.md#storno-a-terminálny-stav-demo-07).
+Pôvodný PR head `959caa337acb1f9c72cb198a3297e390d6403343`, base `main`
+`49afaf674b0703395ae00d014de2a8d6e66dcf76`. Čistý lokálny checkout opravy
+`97d781cc6858939da5fcd80699755bb210a944da`, Customer podstrom
+`8135541f5bb29de811a5448225d11f47bb709cc9`. Nezávislé behy pridali iba pôvodný
+testovací súbor sond, blob `01e392fac2f9907cb386ad60c28c35494cebe769`, na príslušný checkout.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Pôvodný head, 14 nezávislých sond | 9 JUnit PASS, 5 FAIL. Reprodukovali sa R01-01 až R01-05. |
+| Checkout opravy, 14 nezávislých sond | 13 JUnit PASS, 1 FAIL. R01-02 až R01-05 prešli. R01-01 sa zastaví pri podmienke reprodukcie: sonda očakáva dva predčasné GET pre C, oprava pred dokončením storna B pripustí nula. Verziovaná regresia `oldRatingCannotOpenReadsOrLetCancelBWriteIntoSelectionC` bola RED na pôvodnom heade a GREEN na oprave. Overuje, že C po dokončení B dostane vlastný snapshot a kontroluje účet, epochu aj poradie requestov. Zelený JUnit výsledok R01-06 eviduje reprodukciu otvoreného rizika. |
+| Pôvodné T01–T14 a FIX-01 | 14/14 pôvodných prípadov a 10/10 nových regresií prešlo. Pôvodné asserty zostali zachované. T01, T07 a T08 priamo porovnávajú syntetického vlastníka a epochu transportu. |
+| Customer Android | 265 JVM PASS, 0 failures, errors a skips. Prešli `:app:lintDebug`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest` a overenie podpisov oboch APK. Windows, JDK 21, SDK 37.0, Gradle 9.6.1 offline cez ASCII cestu. |
+| Emulátor API 37 | 2/2 `RideCancelNavigationDeviceTest` na APK z čistého checkoutu opravy. Systémový Back a výber iného detailu cez produkčný Compose shell s odloženým syntetickým `AuthApi`. Google, push, tracking a screenshoty OFF. |
+
+R01-06 zostáva **DEFERRED**. Storno aj hodnotenie môžu v rovnakej epoche
+čakať v `previousRead.join()` dlhšie než 60 s pred odoslaním POST, napríklad
+počas neprerušiteľného dokončenia auth obnovy predchádzajúceho GET. Slot a odložená
+obnova v tejto epoche čakajú na ukončenie čítania. Zánik ViewModelu alebo zmena epochy
+invalidujú vlastníka. Navrhovaný samostatný follow-up má zahrnúť ukončenie čítania do
+celkového časového rozpočtu a rozlíšiť preukázateľne neodoslaný POST od neznámeho
+výsledku po odoslaní. Sonda blokuje GET 60 001 ms a potvrdzuje, že sa dovtedy neodoslal POST.
+
+Fyzické zariadenie, reálny backend, live provideri, platby a end-to-end SSE majú stav
+`NOT_RUN`. Nezávislé review **CLIENT-FIX-04-R02** je otvorenou podmienkou merge.
+
 <a id="rt-01"></a>
 ## RT-01 — transakčný realtime základ
 
