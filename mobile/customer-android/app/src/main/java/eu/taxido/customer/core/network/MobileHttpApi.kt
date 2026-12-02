@@ -2,9 +2,11 @@ package eu.taxido.customer.core.network
 
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
@@ -19,10 +21,11 @@ import okio.BufferedSink
 import kotlinx.serialization.json.jsonObject
 
 /** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
-class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
+class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi, AccountApi {
     private val epochGuard = Any()
     private var minimumEpoch = Long.MIN_VALUE
     private val base = baseUrl.toHttpUrl().also {
+        require(requestTimeoutMillis > 0)
         require(it.encodedPath == "/" && it.query == null && it.fragment == null && it.username.isEmpty() && it.password.isEmpty())
         require(it.isHttps || (debug && it.scheme == "http" && it.host in setOf("10.0.2.2", "127.0.0.1", "localhost")))
     }
@@ -38,7 +41,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
         }
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build()
+        .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
         send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password).dropLast(1) + ",\"resumeVerification\":true}", null, epoch, setOf(200)))
@@ -165,29 +168,43 @@ class MobileHttpApi(baseUrl: String, debug: Boolean) : AuthApi, AccountApi {
             }
         }
         request.method(method, requestBody)
-        return suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request.build())
-            continuation.invokeOnCancellation { call.cancel() }
-            val callback = object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    val stale = synchronized(epochGuard) { epoch < minimumEpoch }
-                    continuation.resumeWithException(AuthException(if (stale) Failure.STALE else Failure.NETWORK))
-                }
-                override fun onResponse(call: Call, response: Response) {
-                    try {
-                        val result = response.use(decode)
-                        continuation.resume(result)
-                    } catch (error: Exception) {
-                        continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))
+        fun isStale() = synchronized(epochGuard) { epoch < minimumEpoch }
+        // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
+        return withContext(Dispatchers.IO) {
+            withTimeoutOrNull(requestTimeoutMillis) {
+                suspendCancellableCoroutine<T> { continuation ->
+                    val call = client.newCall(request.build())
+                    continuation.invokeOnCancellation { call.cancel() }
+                    val callback = object : Callback {
+                        override fun onFailure(call: Call, e: IOException) {
+                            continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            val result = try {
+                                response.use {
+                                    if (!continuation.isActive) return
+                                    if (isStale()) throw AuthException(Failure.STALE)
+                                    Result.success(decode(it))
+                                }
+                            } catch (error: Exception) {
+                                Result.failure(if (error is AuthException) error else AuthException(Failure.NETWORK))
+                            }
+                            if (isStale()) continuation.resumeWithException(AuthException(Failure.STALE))
+                            else continuation.resumeWith(result)
+                        }
                     }
+                    // Refusal can resume an unconfined caller, so publish it outside the transport monitor.
+                    val stale = synchronized(epochGuard) {
+                        if (epoch < minimumEpoch) true
+                        else {
+                            if (continuation.isActive) call.enqueue(callback)
+                            false
+                        }
+                    }
+                    if (stale) continuation.resumeWithException(AuthException(Failure.STALE))
                 }
-            }
-            // Enqueue and cancellation share a boundary: an old owner cannot enqueue a mutation
-            // after its epoch has already been cancelled, even if its coroutine was delayed.
-            synchronized(epochGuard) {
-                if (epoch < minimumEpoch) continuation.resumeWithException(AuthException(Failure.STALE))
-                else if (continuation.isActive) call.enqueue(callback)
-            }
+            } ?: throw AuthException(Failure.NETWORK)
         }
     }
 

@@ -4,7 +4,7 @@ import android.os.SystemClock
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.auth.SessionStatus
-import eu.taxido.customer.core.model.Role
+import eu.taxido.customer.core.auth.authorizes
 import eu.taxido.customer.core.network.*
 import java.time.Duration
 import java.time.Instant
@@ -94,8 +94,7 @@ class CustomerTrackingCore(private val auth: AuthRepository, private val scope: 
     private fun authorized(id: UUID, epoch: Long, revision: Long): Boolean {
         val session = auth.state.value
         return enabled && !stopped && selected == id && selectedEpoch == epoch &&
-            session.epoch == epoch && session.revision == revision && session.status == SessionStatus.AUTHENTICATED &&
-            session.identity?.roles?.contains(Role.CUSTOMER) == true
+            session.authorizes(epoch, revision)
     }
     // A wall-clock rollback cannot give a repeated server point a new lifetime.
     private fun conservativeNow(time: Long): Instant {

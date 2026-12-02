@@ -48,19 +48,91 @@ a nedostanú sa do exceptions/logov. Chyby sú normalizované do pevného `Failu
 | LOGOUT_UNCONFIRMED | Bez Home; explicitný retry alebo výslovné lokálne zabudnutie |
 
 Access, identity a credential revision sú iba v pamäti. Jediný process-wide mutex serializuje
-login/bootstrap/refresh/logout; krátky monitor chráni epoch a atomické prechody aj pred inými vláknami.
+login/bootstrap/refresh/logout. Keystore, šifrovanie a disk bežia na `Dispatchers.IO` pod mutexom,
+so samostatnou krátkou kontrolou epochy pred a po operácii. Zmena epochy nečaká na fsync. Nová disková
+operácia môže začať až po dokončení starej. Prijatý login pri zrušení formulára ešte vymaže starý
+lokálny credential. Odoslanie loginu vyžaduje aktívny formulár.
 Login/logout/nový bootstrap posunú epoch a zrušia staré OkHttp calls. Každá odpoveď kontroluje epoch;
 funguje to aj keď testovací transport cancellation ignoruje. `/me` po rotácii je povinné.
 Zmena accountId, rolí alebo e-mailu posunie epoch a odpojí starý feature state.
 
 Pri 401 sa pod mutexom porovná epoch aj credential revision pôvodného requestu. Ak iný request
-už refreshol, použije sa jeho výsledok. Inak sa vykoná jedna rotácia a `/me`. Iba GET s nezmenenou
-identitou môže mať jeden nový pokus; druhá 401 session ukončí. Business POST/PUT/PATCH/DELETE
+už refreshol, použije sa jeho výsledok. Úspešné `/me` s rovnakým tokenom nemení credential revision.
+Inak sa vykoná jedna rotácia a `/me`. Iba GET s nezmenenou identitou môže mať jeden nový pokus. Druhá 401 ukončí reláciu, ak odmietnutý credential stále patrí aktuálnej relácii. Business POST/PUT/PATCH/DELETE
 sa nikdy automaticky neprehrá, hoci koordinátor môže session obnoviť pre ďalší explicitný krok.
 Oneskorená 401 predchádzajúceho účtu neodhlási novú session. I21/I22 musia všetky feature HTTP
 operácie viesť cez túto hranicu; command idempotency/reconciliation patrí ich serverovým kontraktom.
 
+<a id="android-session-lifecycle"></a>
+### Spoločný Android session lifecycle pre budúce SSE
+
+- Odber patrí existujúcemu ownerovi autentifikovanej epochy, serverovej identity a roly.
+  Customer používa na publikovanie aj revíziu overenia, Driver revíziu credentials. Aktuálny stav
+  musí autorizovať zachytenú epochu a revíziu pri pripájaní aj pri publikovaní eventu.
+- Logout, výmena účtu, expirácia, zistená revokácia, strata roly alebo ownership a zrušenie
+  lifecycle ownera ukončia odber. Nový owner má samostatný scope. Vstupy od starého ownera
+  sa zahodia aj po oneskorenom doručení. Dáta na UI sa publikujú iba do aktuálneho owner scope.
+- Počas refreshu pozastaviť spracovanie a zavrieť odber s pôvodným bearerom. Rovnaká identita
+  po uložení `READY` a novom `/me` ponechá epochu. Nové spojenie získa aktuálny bearer a revíziu.
+  Autoritu jazdy, príkazov a readiness naďalej poskytuje server. Event môže vyžiadať čítanie cez
+  existujúceho ownera. Neudeľuje command authority, readiness lease, GPS consent ani FGS štart.
+- HTTP posúva monotónnu minimálnu epochu pod tým istým monitorom ako enqueue. Driver `requestChecked`
+  kontroluje pri enqueue aj existujúci UI owner alebo GPS lease, cez synchrónne snapshoty bez vstupu
+  do auth mutexu. Lock poradie je auth guard → transport guard. Pred prijatím sa neaktuálny request
+  neodošle. Prijaté queued/running calls sa zrušia a oneskorené odpovede sa zahodia pri kontrole
+  epochy. Už odoslaná mutácia môže na serveri prebehnúť aj po klientskom zrušení. Jej výsledok sa
+  zisťuje existujúcim recovery postupom.
+
+Overenie REST hraníc eviduje [CLIENT-FIX-08](../STATUS.md#client-fix-08). Pripojenie a reconnect
+budú súčasťou [#54](https://github.com/jelgorn/TAXIDO/issues/54) a [#55](https://github.com/jelgorn/TAXIDO/issues/55).
+
 ## Keystore a crash consistency
+
+### Trvalé prechody relácie v oboch APK
+
+- Zmena epochy pod auth monitorom okamžite odoberie oprávnenie v pamäti a zruší staré HTTP
+  volania. Poradie pri súbehu je dané tým istým monitorom pre bootstrap, login/výmenu účtu,
+  logout/zabudnutie, expiráciu, revokáciu a zmenu serverom overenej identity alebo roly.
+- Mutex `operations` vlastní všetok prístup k refresh súboru v rámci procesu. Login aj refresh
+  pripravia ciphertext `READY` v pamäti. Pred prvou mutáciou súboru storage vyžiada jednorazové
+  povolenie pod auth monitorom. Návrat z úspešnej kontroly pod monitorom je bod linearizácie
+  voči zmene epochy. Pri nesúlade epochy alebo zrušenom cancellable loginu sa ciphertext zahodí
+  pred volaním `AtomicFile.startWrite()`. Táto hranica platí aj na starom `AtomicFile` API 26,
+  ktorý pri prvom zápise môže otvoriť priamo cieľový súbor.
+- Povolený writer dokončí najviac jednu náhradu cez `AtomicFile` pod `operations`.
+  Fyzická publikácia nastane pri platformovom commite súboru, na API 37 pri premenovaní
+  `.new` na base v `finishWrite`. Úspech potvrdí explicitný fsync a následný readback.
+  Nová epocha môže odobrať prístup počas I/O. Nepreberie súbor, kým predchádzajúci writer uvoľní mutex.
+  Kontrola po I/O bráni publikovaniu zastaranej identity v pamäti.
+- Poradie zámkov je `operations` → auth monitor → transport monitor. Cesta so zmenou epochy
+  uvoľní auth monitor pred čakaním na `operations`. Transport pri enqueue nevstupuje do auth mutexu.
+  Main nečaká na fsync, Keystore ani súborovú operáciu pod auth monitorom.
+- Trvalú invalidáciu potvrdzuje uložený a prečítaný `LOGOUT_PENDING` alebo úspešné lokálne
+  vyčistenie. Pri logoute sa mazanie súboru a kľúča skúša nezávisle. Na nový login treba úspešné
+  vyčistenie pôvodnej lokálnej relácie. Serverové potvrdenie logoutu je samostatný výsledok.
+  Ak vyhrala invalidácia počas rotácie, refresh z `ROTATING` sa môže použiť na výslovný logout,
+  pretože server pri revokácii akceptuje aj spotrebovaný credential tej istej rodiny.
+
+| Hranica ukončenia procesu | Obnoviteľný diskový stav | Bootstrap po reštarte |
+|---|---|---|
+| A. Starý `READY(A)` existuje pred invalidáciou. Epocha sa zmení a proces skončí pred trvalým markerom, zmazaním alebo potvrdenou revokáciou. | Pôvodný `READY(A)`. | A sa môže obnoviť, ak je credential stále platný a server potvrdí identitu/rolu. |
+| Zápis `ROTATING(A)` prebieha alebo zlyhá pred refresh POST. | Predchádzajúci `READY(A)` alebo `ROTATING(A)`, prípadne nečitateľný záznam pri chybe úložiska. | Podľa čitateľného markeru. Pôvodný proces ešte neodoslal refresh. |
+| Trvalý `ROTATING(A)` pred POST, POST bez overiteľnej odpovede alebo prijatá náhrada pred začatím prípravy. | `ROTATING(A)`. | Nula refresh POST. Customer prejde do `ROTATION_UNCERTAIN`, Driver do `SESSION_EXPIRED`. |
+| Pripravený ciphertext pred povolením. | `ROTATING(A)` pri refreshi, prázdny súborový stav pri logine po vyčistení. | Nula refresh POST. |
+| B. Logout, switch, iná zmena epochy alebo zrušenie loginu vyhrá pred povolením. Starý writer pokračuje a proces skončí pred akoukoľvek nápravou. | Writer nevykonal náhradu. Pri refreshi ostáva `ROTATING(A)`, po vyčistení pre login ostáva prázdne úložisko. | A sa v tomto poradí neobnoví. Nula refresh POST pre `ROTATING` alebo prázdne úložisko. |
+| C. Writer získa povolenie pred konkurenčnou zmenou epochy. Proces skončí pred fyzickým commitom. | Predchádzajúci `ROTATING(A)` alebo prázdne úložisko. Prerušený prvý zápis môže zanechať nečitateľný záznam, ktorý sa spracuje ako chyba úložiska. | Žiadna obnova z rozpracovaného platformového zápisu na API 37. |
+| C. Povolený writer dokončí fyzický commit, proces skončí pred potvrdenou trvalou invalidáciou. | Nový `READY(A)`. | A môže byť ešte obnovený jednou novou rotáciou a overením na serveri, aj keď starý proces už odobral prístup v pamäti. |
+| Logout potvrdil marker alebo lokálny fallback, prípadne server revokoval rodinu. | `LOGOUT_PENDING`, neprítomný/nečitateľný záznam alebo serverom revokovaný `READY`. | A sa neobnoví. Marker a prázdny/nečitateľný záznam nevykonajú refresh POST. `LOGOUT_PENDING` umožňuje výslovný logout retry. |
+| Výmena A → B dokončila vyčistenie A, B sa ešte neuložil alebo jeho zápis bol odmietnutý. | Prázdne úložisko. | Žiadna obnova A ani B. |
+| Výmena A → B fyzicky uložila `READY(B)`. | `READY(B)`. | Bootstrap môže obnoviť iba B po rotácii a serverovom overení. |
+| Zrušenie coroutine počas vlastnenej rotácie alebo prijatej invalidácie. | Rozhoduje poradie povolenia a posledný trvalý zápis. Vlastnená rotácia a invalidácia môžu dobehnúť. | Zrušený caller neposiela GET replay. Zrušenie pred povolením pri bežnom logine nepovolí zápis. |
+| Chyba pri príprave alebo náhrade `READY`. | Stará hodnota, prázdny/nečitateľný stav, prípadne nový `READY`, ak autorizovaná výmena nastala pred chybou overovacieho čítania. | Starý `ROTATING` sa nereplayuje. Platný nový `READY` môže byť obnoviteľný po už povolenom commite. Proces, ktorý dostal chybu, nepridelí prístup. |
+| Všetky lokálne mechanizmy invalidácie zlyhajú a revokácia je neistá. | Posledný platný `READY` môže prežiť. | Výsledok invalidácie je neistý. Nový proces môže overiť a obnoviť ešte platný credential. |
+
+Pri prvom zápise na staršom `AtomicFile` môže byť celý ciphertext čitateľný už pred návratom
+z `finishWrite`. Aj táto publikácia vyžaduje predchádzajúce povolenie podľa prípadu C.
+Hranicou je ukončenie procesu na bežiacom systéme. Gate API 37 neoveruje stratu napájania,
+garancie hardvéru ani runtime API 26–36. Identita z `READY` vždy vyžaduje serverové overenie.
 
 `SessionStore`, `AtomicBlob` a `SecretKeyProvider` tvoria samostatnú test boundary.
 Produkčne: neexportovateľný AndroidKeyStore AES-256 kľúč, platformové `AES/GCM/NoPadding`,
@@ -82,18 +154,6 @@ neprítomnosti kontroluje výsledok mazania. Pri neistom čítaní existujúci e
 skúsi súbor aj samostatný refresh kľúč; logout zachová zachytený token pre pokus o serverovú revokáciu.
 Poškodený súbor má bounded read. Plain byte buffers sa po použití nulujú, JVM String nezaručuje
 okamžitú fyzickú zeroizáciu. Hardware backing/StrongBox sa nepredpokladá a nevyžaduje bez device dôkazu.
-
-| Zlyhanie / pád | Trvalý výsledok | Recovery |
-|---|---|---|
-| Pred markerom, bez odoslania HTTP | READY | Starý token sa ešte smie použiť pri ďalšom explicitnom bootstrap |
-| Zápis markeru zlyhá | Predchádzajúci READY, HTTP sa neposlal | Session sa lokálne uzavrie; žiadny spotrebovaný token sa nereplayoval |
-| Marker dokončený, proces padne pred/po odoslaní | ROTATING | Nový login; žiadne hádanie serverového commitu |
-| Server commitne, response sa stratí/reset/timeout | ROTATING | SESSION_EXPIRED; žiadny retry starého tokenu |
-| Neplatný refresh success DTO | ROTATING | Rovnaký fail-closed výsledok |
-| Nový token doručený, atomic replacement zlyhá | ROTATING | Nový login po reštarte |
-| Nový token + READY uložené, proces padne pred `/me` | Nový READY | Nová rotácia a skutočné `/me`, nikdy stará identita |
-| Nové `/me` odmietne credential / zmení roly | Bez chráneného starého state | Expired alebo nový overený epoch |
-| ROTATING načítané po reštarte | Marker sa vymaže | Login bez refresh HTTP |
 
 ## Pravdivý logout
 

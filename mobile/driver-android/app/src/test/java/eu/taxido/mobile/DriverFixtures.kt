@@ -9,6 +9,9 @@ import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.AbortReason
 import java.time.Instant
 import java.util.UUID
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 
 object DriverFixtures {
     val account = UUID.fromString("23e4567e-e89b-12d3-a456-426614174000")
@@ -116,7 +119,9 @@ object DriverFixtures {
         }
     }
     suspend fun repository(api: Api = Api()): Pair<DriverRepository, Api> {
-        val auth = AuthRepository(api, RefreshStore()); auth.login("synthetic@example.test", "synthetic")
+        val dispatcher = currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher
+        val auth = AuthRepository(api, RefreshStore(), dispatcher)
+        auth.login("synthetic@example.test", "synthetic")
         return DriverRepository(auth, api.identity, auth.state.value.epoch) to api
     }
 }

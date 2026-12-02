@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
 
 /** Compiled into JVM/test APK only. No fixture or synthetic source in debug/release APKs. */
-class TrackingHarness {
+class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     val account = UUID.fromString("23e4567e-e89b-12d3-a456-426614174000")
     val driver = UUID.fromString("23e4567e-e89b-12d3-a456-426614174001")
     val vehicle = UUID.fromString("23e4567e-e89b-12d3-a456-426614174002")
@@ -99,7 +99,7 @@ class TrackingHarness {
         override fun load() = stored
         override fun save(value: StoredRefresh) { stored = value }
         override fun clear() { stored = null }
-    })
+    }, storageDispatcher)
     suspend fun repository(): DriverRepository {
         auth.login("tracking@example.test", "synthetic")
         return DriverRepository(auth, identity, auth.state.value.epoch)

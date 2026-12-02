@@ -52,6 +52,16 @@ Mutex serializuje login/refresh/logout; concurrent401 používa jednu rotation. 
 marker sa zapíše pred odoslaním one-use refresh. Po neistom výsledku alebo process death s markerom
 sa starý token znova nepoužije. READY bootstrap vykoná refresh + `/me`, až potom workspace.
 Account/role/email zmena posunie epoch a zruší staré HTTP calls; neskoré odpovede neobnovia starý účet.
+
+`AuthRepository` vlastní všetky operácie s refresh úložiskom. Mutex drží poradie bootstrapu,
+loginu, rotácie a logoutu. Keystore, šifrovanie a zápis vrátane fsync bežia na `Dispatchers.IO`.
+Po príprave zašifrovaného `READY` v pamäti krátky auth monitor zoradí povolenie na zápis so
+zmenou epochy. Ak vyhrá zmena epochy, writer nesmie začať zápis. Ak vyhrá povolenie,
+nový vlastník prevezme súbor až po uvoľnení mutexu. Zmena epochy ihneď odoberie prístup
+a trvalá invalidácia sa potvrdzuje samostatne. Začatý prechod dokončí lokálnu invalidáciu aj pri
+zrušení formulára. Chyba invalidácie blokuje ďalší login do výslovného vyriešenia.
+[Trvalé body prechodu a bootstrap](android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
+
 ### Obnova relácie pri výpadku
 
 | Stav | Správanie Customer APK |
@@ -76,14 +86,19 @@ kontext notifikácie a vyžiada vlastný Booking. [Rozsah overenia](../STATUS.md
 
 401 môže viesť k refreshu a jednému replay iba bezpečného GET pri rovnakej serverovej identite.
 POST/PATCH, register, verify, reset, refresh a logout sa nikdy automaticky neopakujú.
-Logout najprv zapíše LOGOUT_PENDING. Stratená odpoveď nesmie pri reštarte zobraziť profil;
-UI ponúka explicitný refresh-only logout retry alebo pravdivo označené lokálne vymazanie.
-Odmietnutý credential, serverom potvrdený logout a local-only sú odlíšené stavy.
+Logout najprv zapíše `LOGOUT_PENDING`. Ak je súbor nečitateľný alebo zápis zlyhá, aplikácia
+skúsi nezávisle zmazať súbor a refresh kľúč. S dostupným tokenom stále skúsi refresh-only
+revokáciu. Pri jej výpadku môže v pôvodnom procese použiť zachytený token na výslovný retry
+aj po náhradnom zmazaní súboru. Po reštarte s `LOGOUT_PENDING` profil ostáva skrytý.
+UI rozlišuje odmietnutý credential, serverom potvrdený logout, lokálne vymazanie a neistý výsledok.
 
 Transport: systémový TLS trust, release HTTPS, debug loopback-only HTTP, no cookies,
 no redirects/authenticator/logging interceptor, retryOnConnectionFailure=false a one-shot mutation
 bodies aj proti503 Retry-After:0. Response limit64KiB, connect10s/read15s/write15s/call25s,
-typed failure, epoch cancellation. Žiadny trust-all SSL, provider key alebo DB secret.
+typed failure, epoch cancellation. Samostatný coroutine deadline 25 s pokrýva aj frontu a čakanie
+na callback po zrušení pri blokujúcom DNS. Rozbehnutá rotácia a prijatý logout môžu dokončiť
+durable stav po zrušení volajúceho. Čakajúci odberateľ refreshu sa môže zrušiť a zrušený vlastník
+po rotácii nevykoná GET replay. [Spoločný lifecycle kontrakt Android](android-authentication.md#android-session-lifecycle).
 
 ## Registrácia a overenie e-mailu
 

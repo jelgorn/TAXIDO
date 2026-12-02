@@ -1,12 +1,15 @@
 package eu.taxido.customer
 
 import android.content.pm.ApplicationInfo
+import android.system.Os
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.security.*
 import java.io.File
+import java.io.FileNotFoundException
 import java.time.Instant
+import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,5 +50,33 @@ class SecureStorageDeviceTest {
             }
         }
         assertTrue(File(context.noBackupFilesDir, "customer-refresh.v1").canonicalPath.startsWith(context.noBackupFilesDir.canonicalPath + File.separator))
+    }
+
+    @Test fun unreadableRefreshFileIsNotAbsenceAndCleanupKeepsOtherKeys() {
+        val id = UUID.randomUUID().toString()
+        val file = File(context.noBackupFilesDir, "unreadable-refresh-$id")
+        val key = AndroidSecretKeyProvider("taxido.test.refresh.$id")
+        val unrelated = AndroidSecretKeyProvider("taxido.test.unrelated.$id")
+        val blob = AndroidAtomicBlob(file)
+        val store = EncryptedSessionStore(blob, key)
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        try {
+            assertNull(blob.read())
+            unrelated.get()
+            store.save(StoredRefresh("r".repeat(43), Instant.now().plusSeconds(900), Recovery.READY))
+            Os.chmod(file.path, 0)
+            try { blob.read(); fail("Expected unreadable file") } catch (_: FileNotFoundException) {
+                assertTrue(file.isFile)
+            }
+            try { store.load(); fail("Expected storage failure") } catch (error: AuthException) {
+                assertEquals(eu.taxido.customer.core.network.Failure.STORAGE, error.failure)
+            }
+            assertFalse(file.exists())
+            assertFalse(keyStore.containsAlias("taxido.test.refresh.$id"))
+            assertTrue(keyStore.containsAlias("taxido.test.unrelated.$id"))
+        } finally {
+            if (file.exists()) Os.chmod(file.path, 384)
+            try { store.clear() } finally { unrelated.delete() }
+        }
     }
 }

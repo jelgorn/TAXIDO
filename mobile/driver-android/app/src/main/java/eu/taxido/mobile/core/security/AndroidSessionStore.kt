@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -30,13 +31,21 @@ class AndroidSecretKeyProvider(private val alias: String = "taxido.refresh.v1") 
     }
 }
 
-class AndroidAtomicBlob(private val file: File) : AtomicBlob {
-    private val atomic = AtomicFile(file)
+class AndroidAtomicBlob private constructor(
+    fileProvider: () -> File,
+    private val openRead: (AtomicFile) -> FileInputStream,
+) : AtomicBlob {
+    constructor(fileProvider: () -> File) : this(fileProvider, AtomicFile::openRead)
+    constructor(file: File) : this({ file })
+    internal constructor(file: File, openRead: (AtomicFile) -> FileInputStream) : this({ file }, openRead)
+
+    private val file by lazy(fileProvider)
+    private val atomic by lazy { AtomicFile(file) }
     // Callers serialize this file. An inaccessible path or retained atomic backup is not absence.
     private fun absent() = listOf(file, File(file.path + ".bak"), File(file.path + ".new"))
         .all { Files.notExists(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
     override fun read(): ByteArray? {
-        val stream = try { atomic.openRead() } catch (error: FileNotFoundException) {
+        val stream = try { openRead(atomic) } catch (error: FileNotFoundException) {
             if (absent()) return null
             throw error
         }
@@ -62,4 +71,4 @@ class AndroidAtomicBlob(private val file: File) : AtomicBlob {
 }
 
 fun androidSessionStore(context: Context): SessionStore = EncryptedSessionStore(
-    AndroidAtomicBlob(File(context.noBackupFilesDir, "refresh.v1")), AndroidSecretKeyProvider())
+    AndroidAtomicBlob { File(context.noBackupFilesDir, "refresh.v1") }, AndroidSecretKeyProvider())

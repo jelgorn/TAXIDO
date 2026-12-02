@@ -249,7 +249,7 @@ class RideTrackingTest {
         assertTrue(h.paths.last().contains(bookingB.toString())); assertEquals(1, h.maximumListeners); owner.close()
     }
     @Test fun unchangedMeAndSafeCredentialRefreshPreserveActivatedRide() = runTest {
-        val h = TrackingHarness(); val repo = h.repository()
+        val h = TrackingHarness(StandardTestDispatcher(testScheduler)); val repo = h.repository()
         val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
         shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
         val revision = h.auth.state.value.revision

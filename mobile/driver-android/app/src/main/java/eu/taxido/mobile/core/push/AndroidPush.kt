@@ -73,12 +73,14 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
             } else false
         } catch (_: Exception) { false }
         auth.revokeDevice = { access, epoch ->
-            cancelOffers(); mutableTap.value = null
             try {
-                val installation = registration.installation()
-                val registered = registration.hasRegistration()
-                registration.clearContext()
-                if (registered) api.request("DELETE", "/api/v1/drivers/me/devices/$installation", null, access, epoch)
+                val installed = withContext(Dispatchers.IO) {
+                    cancelOffers(); mutableTap.value = null
+                    val installation = registration.installation().takeIf { registration.hasRegistration() }
+                    registration.clearContext()
+                    installation
+                }
+                if (installed != null) api.request("DELETE", "/api/v1/drivers/me/devices/$installed", null, access, epoch)
                 mutable.value = if (configured) RegistrationStatus.SIGNED_OUT else RegistrationStatus.NOT_CONFIGURED
             } catch (_: Exception) { mutable.value = RegistrationStatus.REVOCATION_UNCONFIRMED }
         }

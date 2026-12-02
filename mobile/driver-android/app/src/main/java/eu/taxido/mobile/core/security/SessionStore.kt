@@ -7,6 +7,7 @@ import java.security.GeneralSecurityException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,6 +22,12 @@ class StoredRefresh(val token: String, val expiresAt: Instant, val recovery: Rec
 interface SessionStore {
     fun load(): StoredRefresh?
     fun save(value: StoredRefresh)
+
+    /** Prepare without touching the committed record. Publish only if the commit callback returns. */
+    fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
+        authorizeCommit() // In-memory stores have no preparation step.
+        save(value)
+    }
     fun clear()
 }
 
@@ -61,17 +68,25 @@ class EncryptedSessionStore(private val blob: AtomicBlob, private val keys: Secr
         }
     }
 
-    override fun save(value: StoredRefresh) {
+    override fun save(value: StoredRefresh) = save(value) {}
+
+    override fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
         try {
             val plain = eu.taxido.mobile.core.network.AuthJson.body("refresh" to value.token,
                 "expires" to value.expiresAt.toString(), "recovery" to value.recovery.name).toByteArray()
-            try {
+            val encrypted = try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, keys.get()) // Provider generates a fresh random 96-bit IV.
                 require(cipher.iv.size == 12)
                 cipher.updateAAD(aad)
-                blob.replace(byteArrayOf(1) + cipher.iv + cipher.doFinal(plain))
+                byteArrayOf(1) + cipher.iv + cipher.doFinal(plain)
             } finally { plain.fill(0) }
+            authorizeCommit()
+            blob.replace(encrypted)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: AuthException) {
+            throw error
         } catch (error: GeneralSecurityException) {
             // An invalidated key must not permanently prevent a fresh password login.
             // Discard the unusable record; never retry a refresh with its old credential.

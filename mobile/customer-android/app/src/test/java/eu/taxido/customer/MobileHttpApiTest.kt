@@ -1,12 +1,22 @@
 package eu.taxido.customer
 
 import eu.taxido.customer.core.network.*
+import java.net.UnknownHostException
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
+import okhttp3.Call
+import okhttp3.Dns
+import okhttp3.EventListener
+import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -19,6 +29,130 @@ class MobileHttpApiTest {
     private fun json(body: String, code: Int = 200) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
     private suspend fun expect(reason: Failure, block: suspend () -> Unit) {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(reason, error.failure) }
+    }
+
+    private fun configure(api: MobileHttpApi, change: (OkHttpClient) -> OkHttpClient): OkHttpClient {
+        val field = MobileHttpApi::class.java.getDeclaredField("client").apply { isAccessible = true }
+        return change(field.get(api) as OkHttpClient).also { field.set(api, it) }
+    }
+
+    @Test fun epochInvalidationCancelsRunningAndQueuedCallsAndDiscardsOldResult() = runBlocking {
+        MockWebServer().use { server ->
+            val received = CountDownLatch(1)
+            val releaseResponse = CountDownLatch(1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.url.encodedPath == "/api/v1/auth/logout") return MockResponse(code = 204)
+                    received.countDown()
+                    check(releaseResponse.await(5, TimeUnit.SECONDS))
+                    return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("{}").build()
+                }
+            }
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val client = configure(api) { original -> original.newBuilder()
+                .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 1 }).build() }
+            suspend fun send(): Failure? = try { api.request("POST", "/api/v1/customers/me", "{}", access, 10); null }
+                catch (error: AuthException) { error.failure }
+            try {
+                val running = async(Dispatchers.IO) { send() }
+                assertTrue(received.await(5, TimeUnit.SECONDS))
+                withContext(Dispatchers.IO) {
+                    val queued = async(start = CoroutineStart.UNDISPATCHED) { send() }
+                    assertEquals(1, client.dispatcher.queuedCallsCount())
+                    api.cancelBefore(11)
+                    releaseResponse.countDown()
+                    assertEquals(Failure.STALE, running.await())
+                    assertEquals(Failure.STALE, queued.await())
+                }
+                assertEquals(1, server.requestCount)
+                api.logout(refresh, 11)
+                assertEquals(2, server.requestCount)
+            } finally {
+                releaseResponse.countDown()
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdownNow()
+            }
+        }
+    }
+
+    @Test fun invalidatedOrCancelledCallWaitingBeforeEnqueueCannotSendMutation() = runBlocking {
+        for (cancel in listOf(false, true)) {
+            MockWebServer().use { server ->
+                server.start()
+                val api = MobileHttpApi(server.url("/").toString(), true)
+                val beforeAdmission = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val starts = AtomicInteger()
+                val client = configure(api) { original -> original.newBuilder().eventListenerFactory { call ->
+                    if (call.request().tag(Long::class.javaObjectType) == 10L) {
+                        beforeAdmission.countDown()
+                        assertTrue(release.await(5, TimeUnit.SECONDS))
+                    }
+                    object : EventListener() {
+                        override fun callStart(call: Call) { starts.incrementAndGet() }
+                    }
+                }.build() }
+                try {
+                    val request = async(Dispatchers.IO) {
+                        try { api.request("POST", "/api/v1/customers/me", "{}", access, 10); null } catch (error: AuthException) { error.failure }
+                    }
+                    try {
+                        assertTrue(beforeAdmission.await(5, TimeUnit.SECONDS))
+                        if (cancel) request.cancel() else {
+                            api.cancelBefore(11)
+                            api.cancelBefore(9)
+                        }
+                    } finally {
+                        release.countDown()
+                    }
+                    request.join()
+                    if (cancel) assertTrue(request.isCancelled) else assertEquals(Failure.STALE, request.await())
+                    assertEquals(0, starts.get())
+                    assertEquals(0, server.requestCount)
+
+                    server.enqueue(MockResponse(code = 204))
+                    api.logout(refresh, 11)
+                    assertEquals(1, starts.get())
+                    assertEquals(1, server.requestCount)
+                    assertEquals("/api/v1/auth/logout", server.takeRequest().url.encodedPath)
+                } finally {
+                    client.connectionPool.evictAll()
+                    client.dispatcher.executorService.shutdownNow()
+                }
+            }
+        }
+    }
+
+    @Test fun cancellationAndOwnDeadlineFinishWhileDnsCallbackIsBlocked() = runBlocking {
+        for (cancel in listOf(false, true)) {
+            val api = MobileHttpApi("http://localhost:18139", true, requestTimeoutMillis = if (cancel) 25_000 else 1_000)
+            val inDns = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val callback = CountDownLatch(1)
+            val client = configure(api) { original -> original.newBuilder().dns(Dns {
+                inDns.countDown()
+                release.await()
+                throw UnknownHostException("Released synthetic DNS")
+            }).eventListener(object : EventListener() {
+                override fun callFailed(call: Call, ioe: java.io.IOException) { callback.countDown() }
+            }).build() }
+            try {
+                val request = async(Dispatchers.IO) {
+                    try { api.refresh(refresh, 1); null } catch (error: AuthException) { error.failure }
+                }
+                assertTrue(inDns.await(5, TimeUnit.SECONDS))
+                if (cancel) request.cancel()
+                withTimeout(3_000) { request.join() }
+                if (cancel) assertTrue(request.isCancelled) else assertEquals(Failure.NETWORK, request.await())
+                assertEquals(1L, callback.count)
+            } finally {
+                release.countDown()
+                assertTrue(callback.await(5, TimeUnit.SECONDS))
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdownNow()
+            }
+        }
     }
 
     @Test fun exactMobileTransportNeverMixesCredentialsCookiesOrCsrf() = runTest {

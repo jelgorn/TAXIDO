@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
 | checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
 | checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
 | checked_ref_client_fix_05 | 2026-12-02 · základ `05f07cc12f154c143301ecfe41b2991302a2053b` a testovaný Driver strom `962123155487bcbdd21529525930599be1f0157e`. [Overenie](#client-fix-05). |
@@ -44,6 +45,114 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="client-fix-08"></a>
+## CLIENT-FIX-08 — Android session a transport
+
+- [#49](https://github.com/jelgorn/TAXIDO/issues/49). Overený základ `d6e54332997470bab932cefd9bfec22e55688879`
+  obsahuje squash commity #74, #75 a #78. CROSS-01 bol potvrdený v oboch APK. Driver DRV-04 už mal
+  monotónnu epoch floor a atómové kontrolovanie epochy s enqueue. Kandidát dopĺňa overenie fronty,
+  zrušenia a oneskorených výsledkov v oboch APK.
+- [Customer auth](product/android-customer-authentication.md#session-a-bezpečnosť) a
+  [spoločný lifecycle kontrakt](product/android-authentication.md#android-session-lifecycle) popisujú
+  IO a poradie lockov, recovery a hranicu pre budúce SSE.
+- Deterministické regresie používajú bariéry pred I/O, refresh odpoveďou, enqueue a DNS callbackom.
+  Auth testy pokrývajú single-flight, durable `ROTATING` pred odoslaním, chyby zápisov, stratu odpovede,
+  reštart, zrušenie, logout a izoláciu účtov. OkHttp testy rozlišujú odmietnutý, queued a už odoslaný
+  request. Customer booking/payment a Driver command/readiness/GPS testy overujú zachovanie recovery
+  a hraníc bočných účinkov v existujúcich REST tokoch.
+- Lokálny PASS na Windows, JDK 21.0.10, SDK 37.0 a Gradle 9.6.1. Testovaný checkout bol základ
+  `d6e54332997470bab932cefd9bfec22e55688879` s pracovnými Android stromami Customer
+  `2a3ce6a8a9742cc5aa5bdf13fd298827a3b42a2b` a Driver `c2ea2dd1dbc1b24cf88b973273921c1a3324abb2`.
+  `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` prešli
+  v oboch projektoch. Customer 230 a Driver 368 JVM testov, 0 failures, errors a skips.
+  Použila sa existujúca ASCII junction rovnakého checkoutu, externé build adresáre, offline Gradle
+  cache a syntetické fixtures. Úvodný štart test workerov z Unicode cesty zlyhal pred testami.
+- Samostatný cielený beh na čistom zdrojovom commite `14410ddd202989ece7bbd0cbadf5a298ab69be3c`
+  overil 69 Customer a 91 Driver JVM testov s 0 failures, errors a skips.
+- [Hosted CI #46786164014](https://github.com/jelgorn/TAXIDO/actions/runs/46786164014) pre draft PR #79
+  prešlo pre oba Android joby, scope a gate. PR HEAD `14410ddd202989ece7bbd0cbadf5a298ab69be3c`,
+  BASE `d6e54332997470bab932cefd9bfec22e55688879`, skutočný checkout oboch jobov
+  `9fd27f019e19612119b0471c7b4296275e9642e1`. Strom checkoutu a HEAD je zhodný
+  (`2346a3e08461fda1378aa112e0d6c2ee79a0796c`). Hosted JVM výsledky boli 230 Customer a 368 Driver
+  s 0 failures a skips. Lint a zostavenie debug a test APK prešli v oboch joboch.
+- Emulátor, fyzické zariadenie, live provideri a nasadenie sú `NOT_RUN` v tomto scope. Nezávislé
+  review kandidáta zostáva otvorené. SSE overenie pripojenia a reconnectu patrí #53–#55.
+
+### Trvalá invalidácia po nezávislom review PR #79
+
+- RED na pôvodnom HEAD `e38f7c6ab840d902ba00f3841ee28eb4bf007e5e` s pridanými JVM bariérami.
+  V každej APK zlyhali obe regresie MB-01. Po uvoľnení starého zápisu zostal pred vstupom nového
+  vlastníka stav `READY` a chyba invalidácie výmeny účtu skončila v bežnom login stave.
+  RED pre MB-02 na API 37: pôvodný Driver `LogoutStorageDeviceTest` prešiel 4/5, post-open
+  scenár zlyhal na `NoSuchFieldException` pri injekcii chyby.
+- GREEN na lokálnom zdroji `0db900fb21b85b25430b82a45b900bbb088258ea`: Customer 235 JVM testov,
+  Driver 371, v oboch 0 failures, errors a skips. Prešli `:app:lintDebug`, `:app:assembleDebug`
+  a `:app:assembleDebugAndroidTest`. Nasledujúci commit zmenil iba umiestnenie hostiteľského runnera.
+- Runtime PASS na zdroji `2ac18f01dfe853cd2d4bf0fe95857c830c2ec64c`, emulátor API 37, provider-OFF,
+  screenshoty OFF. [Hostiteľský runner](../mobile/driver-android/scripts/run_session_transition_gate.py)
+  overil zánik pôvodného PID cez `am force-stop` a bootstrap s novým PID v 16 scenároch.
+  Použil produkčné Android `AtomicFile` a Android Keystore s izolovanými testovacími aliasmi
+  a syntetickým `AuthApi`. Driver `LogoutStorageDeviceTest` prešiel 5/5, Customer
+  `SecureStorageDeviceTest` 3/3 vrátane skutočnej chyby čítania a nedotknutého cudzieho aliasu.
+- Pred prvým trvalým dôkazom invalidácie bolo ešte možné obnoviť predchádzajúci účet.
+  Po `LOGOUT_PENDING`, po vyčistení pôvodného účtu a po potvrdení logoutu sa A neobnovil.
+  Po dokončenej výmene sa obnovil B. Bootstrap s `ROTATING` v oboch APK zavolal
+  `AuthApi.refresh` nulakrát. Vyčistenie Driver aliasu s rovnakým názvom ponechalo Customer
+  credential obnoviteľný. JVM pokrytie obsahuje zlyhania čítania, zápisu markera, zmazania
+  súboru, invalidácie kľúča a serverovej revokácie.
+- [Trvalé body prechodu a bootstrap](product/android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
+  Pri úplnom zlyhaní všetkých trvalých mechanizmov a nepotvrdenej revokácii zostáva výsledok neistý.
+  Samostatný non-blocking follow-up je Driver readiness timeout pri čakajúcej rotácii.
+  Kombinácia s #45, fyzické zariadenia a nasadenie zostávajú neoverené. Draft čaká na nezávislé
+  re-review. [Hosted kontroly PR #79](https://github.com/jelgorn/TAXIDO/pull/79/checks).
+
+| APK | Android strom runtime revízie | Debug APK SHA-256 | Test APK SHA-256 |
+|---|---|---|---|
+| Customer | `f4c0284877a484989227e6d3e25e8336316a965d` | `0a9de5ad3cf9af28f28543478f2fd716ceb06515e87ead105f5a102ee680c862` | `6c02188528558dd90f793a85a68c7dd1dd54e76e65217e1ba3eee81d46f7a180` |
+| Driver | `a74c13d09981c4db0df61dae36dc801be6e6a580` | `a6580c883efdd88ab9cc6c2a00498a14a3367ccb60a7d0a897fd3356923408e3` | `41f12da94cd7e9bd42080e1dbaa4b38ffd56c6b1a9307ea4067f916e364f3cb1` |
+
+### Atómové povolenie publikácie READY
+
+- **MB-01 FIXED** v oboch APK. Povolenie zápisu po príprave ciphertextu sa zoradí so zmenou
+  epochy pod auth monitorom. `operations` drží výlučný prístup k súboru až do ukončenia pokusu
+  o zápis. Ak invalidácia vyhrá, starý writer nezačne mutáciu súboru. Podrobné poradie A/B/C,
+  bootstrap po rozhodujúcich hraniciach a zlyhaniach sú v
+  [crash transition matrix](product/android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
+- **RED** na PR HEAD `7c052cb4fca49c896397b3ebdc087ca08b3b0fdd` s lokálnou úpravou dvoch runtime testov
+  (SHA-256 diffu `e82c1e37c310a6b24816515abdff7ce0dfe59cb8f5f32155aa5e0005bd6ac6ea`).
+  Na API 37 boli `before-seal` a `switch-before-seal` RED v Customer aj Driver. Writer po zmene
+  epochy uložil READY, host ukončil proces pred následným sealom a bootstrap obnovil A.
+  Tieto štyri negatívne výsledky nahrádzajú pôvodné očakávanie obnovy v teste `before-seal`.
+- **GREEN** na čistom zdrojovom commite `0210e04fb58b38e3eec2f23c9300204291591909`, strom
+  `a417c0dee8eeaf48e71fcdf8557bc5a038c6a487`. JDK 21, Customer **236** a Driver **372** JVM testov
+  s nulou failures, errors a skips. `lintDebug`, `assembleDebug` a `assembleDebugAndroidTest`
+  prešli pre obe APK. Úplná JVM sada zahŕňa existujúce regresie transportu, booking/payment recovery
+  a Driver command/readiness recovery.
+- API 37, platformový `AtomicFile` a Android Keystore, syntetický `AuthApi`, provideri aj screenshoty OFF.
+  [Session gate](../mobile/driver-android/scripts/run_session_transition_gate.py) prešiel **30/30**,
+  vrátane odlišného PID pred/po `am force-stop` a izolácie APK. Pri `ROTATING`, `LOGOUT_PENDING`
+  a prázdnom úložisku bolo nula refresh volaní. Obe poradia grantu a invalidácie boli
+  overené pre logout aj výmenu. Po vyčistení je A nedostupný a z dokončenej výmeny sa obnovil B.
+- **MB-02 CLOSED** · pôvodný Driver `LogoutStorageDeviceTest` **5/5**. **Customer logout production
+  blocker CLOSED** · `SecureStorageDeviceTest` **3/3**, syntetický Customer UI logout **1/1**
+  a existujúce JVM regresie logoutu vrátane retry po lokálnom fallbacku.
+- PR base pri lokálnom overení `d6e54332997470bab932cefd9bfec22e55688879`.
+  [Hosted gate aktuálneho draftu](https://github.com/jelgorn/TAXIDO/pull/79/checks).
+  Lokálny scope pokrýva ukončenie procesu na API 37. Výpadok napájania, runtime API 26–36,
+  fyzické zariadenia, integrácia s #45, live provideri a nasadenie neboli overené.
+
+| APK | Android strom runtime revízie | Debug APK SHA-256 | Test APK SHA-256 |
+|---|---|---|---|
+| Customer | `0c2e482c45f741712de6c00464825cc80a31dc24` | `3911cd34a7f6b586b44ed1c13473b215870389ddbc80ea2c80c3b470c477cc43` | `a54714b034f77c0f535db5fe1e8961594e82e7d81360419f2acd64db7283ee14` |
+| Driver | `1ed40308cfd473783241fa5f2ae4c1774f374173` | `295de994128436f29fc1d55acd9642caef1a2300f804dd7dc49083fc00a69f46` | `faa06aea089748a4c79744977737b5d88bf442d21213431d18131d85e012e906` |
+
+| Pretek pri ukončení procesu | Customer PID → PID | Driver PID → PID |
+|---|---|---|
+| `before-seal` | 3092 → 3136 | 4262 → 4308 |
+| `switch-before-seal` | 3170 → 3216 | 4343 → 4386 |
+| `logout-granted` | 3334 → 3378 | 4498 → 4541 |
+| `switch-granted` | 3414 → 3459 | 4577 → 4620 |
 
 <a id="client-fix-05"></a>
 ## CLIENT-FIX-05 — zobrazenie jazdy, kontakt a markery
