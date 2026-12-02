@@ -88,6 +88,29 @@ overuje referenčné rozhodnutia pred RT-01, vrátane scope, expirácií, držan
 a REST fallbacku. OpenAPI diff gate čaká na autoritatívnu schému. SSE transport, live provideri,
 fyzické zariadenia a nasadenie nemajú v API-02 nový runtime dôkaz ani aktiváciu.
 
+### Overenie kandidáta
+
+Implementačný commit `8ed974a6a0e51eefd3f2ffe41610c844a1745f44`, strom
+`7ff9b8781c8a56cf1b0630ca872e02a03ba1efb7`. Lokálne JVM a Node testy začali na zhodných
+aplikačných zdrojoch a testoch pred commitom. GitHub [draft PR #80](https://github.com/jelgorn/TAXIDO/pull/80)
+spustil [CI na merge checkoute](https://github.com/jelgorn/TAXIDO/actions/runs/46802703767)
+`32a12e2815eea6eade3a9e05db70d560e0d49cde` so zhodným stromom. Scope, Backend, Web,
+Customer, Driver a aggregate CI gate prešli na tomto checkoute.
+
+| Kontrola | Výsledok |
+| --- | --- |
+| Backend Java 21, `RestCompatibilityTest` a oba DATA-FIX-02 snapshot testy | 24 PASS, 0 FAIL, 0 SKIP |
+| Backend Java 21, úplné Maven `verify` s Testcontainers PostgreSQL/PostGIS, lokálne aj hosted | 2 134 PASS, 0 FAIL, 1 SKIP. Preskočený existujúci opt-in geografický benchmark. Kontrola zabalených V1–V52 PASS. |
+| Web Node 24.15, typecheck, lint, production build a unit | PASS, 276 unit PASS, 0 FAIL, 0 SKIP |
+| Web Playwright | 9 preview PASS a 102 syntetických HTTP scenárov auth/profile/booking/detail pred poslednou korekciou identity. Po korekcii a novom production builde opakované auth/profile scenáre 10 PASS. |
+| Customer Android | 239 JVM PASS, 0 FAIL, 0 SKIP. Lint a debug aj instrumentačný APK build PASS. |
+| Driver Android | 373 JVM PASS, 0 FAIL, 0 SKIP. Lint a debug aj instrumentačný APK build PASS. |
+| CI scope, sanitizácia a realtime reference, Python | 11 PASS, z toho 4 realtime testy. Staging preflight/rollback testy 39 PASS na syntetických dátach. |
+| Referenčný H | 5 Web assertions, 2 Customer JVM, 2 Driver JVM a 1 Spring/Jackson producer test úspešne charakterizovali pôvodné správanie. Jeden Driver probe očakáva PROTOCOL pri aditívnom tvare. |
+
+Fyzické zariadenia a Android instrumentačný beh sú **NOT_RUN**. Overenie Androidu má rozsah JVM,
+lintu a buildov. Testy realtime majú rozsah offline kontraktu s REST fallbackom.
+
 <a id="client-fix-08"></a>
 ## CLIENT-FIX-08 — Android session a transport
 
