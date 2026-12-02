@@ -73,6 +73,40 @@ class RealtimeTransportTest {
         }
     }
 
+    @Test
+    void executorOverflowClosesOnlyTheRejectedStreamAndShutdownClosesQueuedWork() throws Exception {
+        try(var fixture=new Fixture(1000,1)) {
+            var scope=fixture.scope("in-flight",1);
+            fixture.scope("queued",0);
+            fixture.scope("overflow",0);
+            var event=fixture.event(scope);
+            var preparing=new CountDownLatch(1);
+            var release=new CountDownLatch(1);
+            when(fixture.projections.owns(scope.role(),event)).thenAnswer(invocation->{
+                preparing.countDown();
+                if (!release.await(5,TimeUnit.SECONDS)) throw new AssertionError("Write preparation did not resume");
+                return true;
+            });
+            when(fixture.replay.grant(scope,fixture.epoch)).thenReturn(RealtimeReplay.Grant.ALLOWED);
+            var first=fixture.open("in-flight",true);
+            try {
+                assertThat(preparing.await(5,TimeUnit.SECONDS)).isTrue();
+                var queued=fixture.open("queued",true);
+                var overflow=fixture.open("overflow",true);
+                assertThat(overflow.closed.await(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(first.closed.getCount()).isEqualTo(1);
+                assertThat(queued.closed.getCount()).isEqualTo(1);
+                assertThat(fixture.metrics.get("taxido.realtime.queue.overflow").counter().count()).isEqualTo(1);
+                fixture.delivery.stop();
+                assertThat(first.closed.await(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(queued.closed.await(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(first.output.body()).doesNotContain("id: ");
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         private final RealtimeReplay replay=mock(RealtimeReplay.class);
         private final RealtimeProjections projections=mock(RealtimeProjections.class);
@@ -82,13 +116,15 @@ class RealtimeTransportTest {
         private final Set<IdentityAccountAccess.SessionScope> sessions=java.util.concurrent.ConcurrentHashMap.newKeySet();
         private final RealtimeDelivery delivery;
 
-        Fixture(int writeTimeout) throws SQLException {
+        Fixture(int writeTimeout) throws SQLException {this(writeTimeout,8);}
+
+        Fixture(int writeTimeout,int executorQueue) throws SQLException {
             var dataSource=mock(DataSource.class);
             when(dataSource.getConnection()).thenThrow(new SQLException("synthetic dropped signal"));
             var identity=mock(IdentityAccountAccess.class);
             when(identity.liveSessions(anyList())).thenReturn(sessions);
             when(replay.heads(anyList())).thenAnswer(invocation->new RealtimeReplay.Heads(epoch,true,Map.copyOf(heads)));
-            var settings=new RealtimeSettings(true,8,2,1,100,1,8,2,
+            var settings=new RealtimeSettings(true,8,2,1,100,1,executorQueue,2,
                     30000,30000,1000,writeTimeout,10000,2000,1,10);
             delivery=new RealtimeDelivery(replay,projections,identity,mock(RealtimeDispatchAccess.class),settings,
                     dataSource,metrics,new ObjectMapper(),Clock.systemUTC());

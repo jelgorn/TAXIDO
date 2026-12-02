@@ -342,8 +342,7 @@ public class RealtimeDelivery implements SmartLifecycle {
             try {
                 if (closed.get() || !writable()) return;
                 if (pending!=null) {
-                    output.flush();
-                    finished();
+                    flush();
                 } else {
                     Frame frame=next();
                     if (frame==null || closed.get()) return;
@@ -359,10 +358,7 @@ public class RealtimeDelivery implements SmartLifecycle {
                     pending=frame;
                     blockedSince=System.nanoTime();
                     output.write(data);
-                    if (writable()) {
-                        output.flush();
-                        finished();
-                    }
+                    if (writable()) flush();
                 }
             } catch (IdentityException denied) {
                 close(End.REVOKED);
@@ -384,6 +380,11 @@ public class RealtimeDelivery implements SmartLifecycle {
             }
             ready=true;
             return true;
+        }
+
+        private void flush() throws IOException {
+            output.flush();
+            if (writable()) finished();
         }
 
         private Frame next() {

@@ -58,8 +58,10 @@ class WebIdentityController {
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> login(@Valid @RequestBody IdentityController.LoginRequest request,
+                               @AuthenticationPrincipal AuthenticatedIdentity previous,
                                HttpServletRequest http, HttpServletResponse response) {
         var result = identity.login(request.email(), request.password(), http.getRemoteAddr(), SessionTransport.WEB);
+        if (previous != null && !previous.accountId().equals(result.accountId())) identity.logout(previous);
         google.cancel(http, response);
         sessions.write(result, http, response);
         return ResponseEntity.noContent().build();

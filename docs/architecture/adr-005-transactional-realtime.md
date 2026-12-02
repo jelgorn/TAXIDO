@@ -382,6 +382,10 @@ recovery cyklus a čerstvá kontrola pred začatím zápisu udalosti. Po skonče
 sa žiadny DB zámok nedrží počas zápisu. Autorizovaný rámec už na ceste môže doraziť po
 commite revokácie. Nasledujúci grant číta aktuálnu session a epochu. Heartbeat neobnovuje
 session ani readiness lease. Izolovaná revokácia jednej session zachová ostatné zariadenia.
+Pri zmene účtu v prehliadači úspešný password login revokuje pôvodnú session rodinu
+z cookie. Google login s prihláseným účtom sa riadi existujúcim pravidlom odhlásenia.
+Natívny klient pri zmene účtu vlastní zrušenie lokálneho transportu a logout starej
+bearer session podľa #49.
 
 Ingress #30 má povoliť výhradne metódy a cesty z tabuľky, TLS a správnu cookie/bearer/CSRF
 hranicu. Pre stream nastaviť `proxy_buffering off`, vypnúť cache a transformácie a nastaviť
@@ -389,7 +393,7 @@ proxy read timeout nad heartbeat interval s rezervou. Počítať s reconnectom p
 30-minútového streamu a deployi. Web proxy musí prenášať stream aj `Last-Event-ID`
 a zachovať hlavičky bez bufferovania. Vyskúšať samostatne #30 vrátane 30 min smoke a rolling restartu.
 
-Výchozí stav `TAXIDO_REALTIME_DELIVERY_ENABLED=false` a DB `realtime_policy.enabled=false`.
+Predvolený stav je `TAXIDO_REALTIME_DELIVERY_ENABLED=false` a DB `realtime_policy.enabled=false`.
 Cursor kľúč sa nastavuje oddelene cez `TAXIDO_REALTIME_CURSOR_KEY`. Zapnutie patrí do
 samostatne schváleného okna. Pri rollbacku vypnúť routing/delivery, ukončiť pripojenia
 a obnoviť bežné REST čítania. Zmenu DB epochy vykonať podľa postupu vyššie.

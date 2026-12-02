@@ -50,7 +50,8 @@ class RealtimeDeliveryIntegrationTest {
             var device=env.client();
             device.login(email);
             var foreign=env.client();
-            foreign.register("rt02-foreign-"+env.suffix+"@example.test");
+            String foreignEmail="rt02-foreign-"+env.suffix+"@example.test";
+            foreign.register(foreignEmail);
             var driver=driver(env,admin,"sse");
             String bearer=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-sse-"+env.suffix+"@example.test")
                     .get("accessToken").asString();
@@ -132,8 +133,14 @@ class RealtimeDeliveryIntegrationTest {
                 assertThat(secondStream.event("booking.changed").get("aggregateId").asString()).isEqualTo(bookingId);
                 AndroidAuthenticationHttpIntegrationTest.call(env,"POST","/logout",null,bearer,204);
                 driverStream.untilClosed();
-                env.sql.update("UPDATE taxido.realtime_policy SET enabled=false");
+                device.login(foreignEmail);
                 secondStream.untilClosed();
+                String newAccount=snapshot(env,CUSTOMER,cookie(device)).get("watermark").asString();
+                status(env,CUSTOMER+"/stream",cookie(device),"Last-Event-ID",deviceCursor,409);
+                try(var switched=stream(env,CUSTOMER,cookie(device),newAccount)) {
+                    env.sql.update("UPDATE taxido.realtime_policy SET enabled=false");
+                    switched.untilClosed();
+                }
             }
         }
     }
