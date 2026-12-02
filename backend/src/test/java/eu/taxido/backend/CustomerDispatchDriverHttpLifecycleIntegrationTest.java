@@ -78,6 +78,11 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             customer.call("GET","/bookings/"+id+"/assignment",null,404);
             customer.call("POST","/web/auth/logout",null,204);customer.login("i19-owner-"+env.suffix+"@example.test");
             assertThat(customer.call("GET","/bookings?scope=HISTORY&limit=20",null,200).get("items").toString()).contains(id,"COMPLETED");
+            env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class).runBatch();
+            assertThat(customer.call("GET","/bookings/"+id+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
+            assertThat(driver.client().call("GET","/drivers/me/bookings/history/"+id,null,200)
+                    .get("payment").get("status").asString()).isEqualTo("CAPTURED");
+            foreign.client().call("GET","/drivers/me/bookings/history/"+id,null,404);
             completedInvariants(env,id,owner,driver);
             assertThat(env.sql.queryForList("""
                     SELECT aggregate_revision FROM taxido.realtime_event
@@ -100,6 +105,11 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
                     SELECT count(*) FROM taxido.realtime_event
                     WHERE account_id=? AND event_type='payment.changed' AND aggregate_id=?
                     """,Integer.class,owner,UUID.fromString(id))).isPositive();
+            assertThat(env.sql.queryForList("""
+                    SELECT aggregate_revision FROM taxido.realtime_event
+                    WHERE account_id=? AND recipient_role='DRIVER' AND event_type='payment.changed' AND aggregate_id=?
+                    ORDER BY position
+                    """,Long.class,driver.account(),UUID.fromString(id))).containsExactly(1L);
             assertThat(env.sql.queryForObject("""
                     SELECT (SELECT count(*) FROM taxido.realtime_event e
                         WHERE e.account_id=p.owner_account_id AND e.event_type='payment-intent.changed' AND e.aggregate_id=p.id)

@@ -36,7 +36,7 @@ CREATE TABLE taxido.realtime_event (
     PRIMARY KEY (account_id,recipient_role,position),
     UNIQUE (account_id,recipient_role,event_type,aggregate_id,aggregate_revision),
     CHECK ((recipient_role = 'CUSTOMER' AND event_type IN ('booking.changed','payment.changed','payment-intent.changed'))
-        OR (recipient_role = 'DRIVER' AND event_type IN ('offer.changed','ride.changed','readiness.changed')))
+        OR (recipient_role = 'DRIVER' AND event_type IN ('offer.changed','ride.changed','readiness.changed','payment.changed')))
 );
 CREATE INDEX realtime_event_expiry_idx ON taxido.realtime_event(expires_at);
 
@@ -76,6 +76,25 @@ BEGIN
         VALUES (recipient,role_name,event_position,stream_epoch,1,kind,aggregate,event_revision,occurred,expires);
 END $$;
 
+CREATE FUNCTION taxido.capture_realtime_payment(booking uuid, recipient uuid, occurred timestamptz)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,taxido,pg_temp AS $$
+DECLARE
+    driver_account uuid;
+BEGIN
+    PERFORM taxido.append_realtime_event(recipient,'CUSTOMER','payment.changed',booking,
+                                         occurred,occurred+interval '5 minutes');
+    FOR driver_account IN
+        SELECT DISTINCT d.account_id
+        FROM taxido.dispatch_capacity_reservation r
+        JOIN taxido.driver_profile d ON d.id=r.driver_id
+        JOIN taxido.dispatch_offer a ON a.id=r.accepted_offer_id AND a.status='ACCEPTED'
+        WHERE r.booking_id=booking AND r.status='RELEASED' AND r.release_reason IN ('RIDE_COMPLETED','RIDE_ABORTED')
+    LOOP
+        PERFORM taxido.append_realtime_event(driver_account,'DRIVER','payment.changed',booking,
+                                             occurred,occurred+interval '5 minutes');
+    END LOOP;
+END $$;
+
 CREATE FUNCTION taxido.capture_realtime_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,taxido,pg_temp AS $$
 DECLARE
@@ -113,8 +132,7 @@ BEGIN
     WHEN 'payment_event' THEN
         SELECT b.owner_account_id,b.id INTO STRICT recipient,booking
           FROM taxido.payment_record p JOIN taxido.booking b ON b.id=p.booking_id WHERE p.id=NEW.payment_id;
-        PERFORM taxido.append_realtime_event(recipient,'CUSTOMER','payment.changed',booking,
-                                             NEW.occurred_at,NEW.occurred_at+interval '5 minutes');
+        PERFORM taxido.capture_realtime_payment(booking,recipient,NEW.occurred_at);
     WHEN 'gopay_payment' THEN
         IF (OLD.provider_state,OLD.checkout_url,OLD.disposition,OLD.authorized_at,OLD.captured_at,OLD.voided_at)
             IS NOT DISTINCT FROM
@@ -124,16 +142,28 @@ BEGIN
         occurred := clock_timestamp();
         PERFORM taxido.append_realtime_event(NEW.owner_account_id,'CUSTOMER','payment-intent.changed',NEW.intent_id,
                                              occurred,occurred+interval '5 minutes');
+        IF (OLD.disposition='REVIEW') <> (NEW.disposition='REVIEW') THEN
+            SELECT booking_id INTO STRICT booking FROM taxido.payment_intent WHERE id=NEW.intent_id;
+            IF booking IS NOT NULL THEN
+                PERFORM taxido.capture_realtime_payment(booking,NEW.owner_account_id,occurred);
+            END IF;
+        END IF;
     WHEN 'gopay_operation' THEN
-        -- Only admission to or exit from an unresolved financial operation can affect checkoutResolved.
-        IF NEW.kind='STATUS' OR (TG_OP='INSERT' AND NEW.state NOT IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW'))
-            OR (TG_OP='UPDATE' AND (OLD.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW'))
-            = (NEW.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW'))) THEN RETURN NULL; END IF;
-        SELECT owner_account_id,status INTO STRICT recipient,intent_status FROM taxido.payment_intent WHERE id=NEW.intent_id;
-        IF intent_status NOT IN ('REJECTED','EXPIRED') THEN RETURN NULL; END IF;
+        IF NEW.kind='STATUS' OR (TG_OP='UPDATE' AND OLD.state=NEW.state) THEN RETURN NULL; END IF;
+        SELECT owner_account_id,status,booking_id INTO STRICT recipient,intent_status,booking
+          FROM taxido.payment_intent WHERE id=NEW.intent_id;
         occurred := clock_timestamp();
-        PERFORM taxido.append_realtime_event(recipient,'CUSTOMER','payment-intent.changed',NEW.intent_id,
-                                             occurred,occurred+interval '5 minutes');
+        IF intent_status IN ('REJECTED','EXPIRED')
+            AND coalesce(OLD.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW'),false)
+                <> (NEW.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW')) THEN
+            PERFORM taxido.append_realtime_event(recipient,'CUSTOMER','payment-intent.changed',NEW.intent_id,
+                                                 occurred,occurred+interval '5 minutes');
+        END IF;
+        IF booking IS NOT NULL AND NEW.kind IN ('CAPTURE','VOID','REFUND')
+            AND (CASE WHEN OLD.state IN ('UNKNOWN','REVIEW') THEN OLD.state END)
+                IS DISTINCT FROM (CASE WHEN NEW.state IN ('UNKNOWN','REVIEW') THEN NEW.state END) THEN
+            PERFORM taxido.capture_realtime_payment(booking,recipient,occurred);
+        END IF;
     WHEN 'driver_profile' THEN
         IF TG_OP='UPDATE' AND (OLD.approval_status,OLD.online,OLD.display_name,OLD.image_id)
             IS NOT DISTINCT FROM (NEW.approval_status,NEW.online,NEW.display_name,NEW.image_id) THEN RETURN NULL; END IF;
@@ -160,6 +190,7 @@ END $$;
 
 REVOKE ALL ON FUNCTION taxido.realtime_policy_epoch(),
     taxido.append_realtime_event(uuid,text,text,uuid,timestamptz,timestamptz),
+    taxido.capture_realtime_payment(uuid,uuid,timestamptz),
     taxido.capture_realtime_change() FROM PUBLIC;
 
 CREATE CONSTRAINT TRIGGER realtime_booking_change AFTER INSERT ON taxido.booking_transition_audit
