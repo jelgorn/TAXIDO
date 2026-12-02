@@ -27,6 +27,10 @@ public class PaymentIntentRepository {
     }
     private static Instant time(ResultSet r,String field) throws SQLException {var t=r.getTimestamp(field);return t==null?null:t.toInstant();}
     public Optional<Intent> own(UUID id,UUID owner,boolean lock) {return jdbc.query(SELECT+"WHERE i.id=? AND i.owner_account_id=?"+(lock?" FOR UPDATE OF i":""),this::map,id,owner).stream().findFirst();}
+    public java.util.List<PaymentIntentView> realtimeIntents(UUID owner,int limit) {
+        return jdbc.query(SELECT+"WHERE i.owner_account_id=? ORDER BY i.created_at DESC,i.id DESC LIMIT ?",
+                (r,n)->map(r,n).view(),owner,limit);
+    }
     public Optional<Intent> byKey(UUID owner,byte[] key) {return jdbc.query(SELECT+"WHERE i.owner_account_id=? AND i.key_hash=?",this::map,owner,key).stream().findFirst();}
     public java.util.List<UUID> bindingCandidates() {return jdbc.query("SELECT id FROM taxido.payment_intent WHERE mode='GOPAY' AND status='AUTHORIZED' ORDER BY authorized_at,id LIMIT 16",(r,n)->r.getObject(1,UUID.class));}
     public Optional<Intent> byId(UUID id) {return jdbc.query(SELECT+"WHERE i.id=?",this::map,id).stream().findFirst();}

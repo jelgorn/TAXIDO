@@ -178,6 +178,8 @@ public class DispatchService {
         return new OfferPage(items.stream().map(o->view(o,o.automatic()?automaticNow:manualNow)).toList(),page,size,rows.size()>size);
     }
     public OfferView own(UUID id) {return view(repository.own(id,currentDriver()).orElseThrow(this::missing));}
+    public boolean ownsOffer(UUID id) {return repository.own(id,currentDriver()).isPresent();}
+    public boolean ownsReadiness(UUID id) {return currentDriver().equals(id);}
     /** Trusted send-time read. No locks, mutation, TTL extension or caller security impersonation. */
     public boolean pushActionable(UUID offerId,UUID driverId,UUID accountId) {
         if(!accounts.isActiveDriver(accountId)) return false;
@@ -392,7 +394,7 @@ public class DispatchService {
         repository.audit(offer,target,reason,now);
         if(target.equals("REVOKED") || target.equals("EXPIRED")) pushEvents.offerUnavailable(offer.id(),offer.driverId(),now);
     }
-    private UUID currentDriver() {return drivers.me(accounts.requireAuthenticatedAccount()).driverId();}
+    private UUID currentDriver() {return drivers.currentDriverId();}
     private String validity(DispatchOffer offer,Instant time) {
         if(!offer.automatic()) return "BOOKING_NOT_READY";
         if(!time.isBefore(offer.expiresAt())) return "OFFER_TTL_ELAPSED";

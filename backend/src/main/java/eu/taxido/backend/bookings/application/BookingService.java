@@ -282,6 +282,7 @@ public class BookingService {
     public Optional<String> lockRideTrackingStatus(UUID id) {return repository.lockRideTrackingStatus(id);}
     /** Live CUSTOMER ownership and active-state boundary; never loads the contact for a customer assignment read. */
     public Optional<String> ownFulfillmentStatus(UUID id) {return repository.ownActiveStatus(id,customers.currentAccountId());}
+    public boolean ownsBooking(UUID id) {return repository.own(id,customers.currentAccountId()).isPresent();}
     /** Existing immutable ASSIGN receipt; caller must separately prove the ACTIVE accepted reservation in Dispatch. */
     public boolean confirmedAssignment(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
         return repository.assignmentTime(id,driver,reservation).filter(acceptedAt::equals).isPresent();

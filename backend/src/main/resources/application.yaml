@@ -63,6 +63,10 @@ management:
         enabled: false
 
 taxido:
+  realtime:
+    cursor-key: ${TAXIDO_REALTIME_CURSOR_KEY:}
+    delivery:
+      enabled: ${TAXIDO_REALTIME_DELIVERY_ENABLED:false}
   google:
     usage:
       paid-calls-enabled: ${TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED:false}

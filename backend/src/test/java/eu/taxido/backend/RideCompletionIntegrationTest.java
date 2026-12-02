@@ -79,7 +79,7 @@ class RideCompletionIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("15").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(39);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(40);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -334,7 +334,7 @@ class RideCompletionIntegrationTest {
         assertThat(complete(driver).statusCode()).isEqualTo(200);var original=completedTime();clock.now=clock.now.plusSeconds(601);assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(409);assertThat(start(driver).statusCode()).isEqualTo(404);assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(completedTime()).isEqualTo(original);assertCompleted();
     }
     @Test void v16RejectsPartialReleasePartialCompletionAndMutableHistoryAtCommit() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("54");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("55");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='COMPLETED'","UPDATE taxido.booking SET status='COMPLETED',completed_at='infinity'","UPDATE taxido.booking SET status='COMPLETED',completed_at=started_at-interval '1 second'","UPDATE taxido.booking SET status='COMPLETED',completed_at=started_at","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at,release_reason='RIDE_COMPLETED'","UPDATE taxido.booking SET started_at=started_at+interval '1 second'","UPDATE taxido.booking SET arrived_at=arrived_at+interval '1 second'"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->runtime.execute("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot) SELECT gen_random_uuid(),customer_id,owner_account_id,quote_id,'COMPLETED',payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot FROM taxido.booking"))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("Completion requires a server timestamp");

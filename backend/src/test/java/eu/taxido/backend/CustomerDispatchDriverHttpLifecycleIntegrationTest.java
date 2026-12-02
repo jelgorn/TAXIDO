@@ -121,7 +121,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
                     WHERE aggregate_id=? AND account_id NOT IN (?,?)
                     """,Integer.class,UUID.fromString(id),owner,driver.account())).isZero();
             assertThat(env.routing.calls.get()).isGreaterThan(0);
-            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(54);
+            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(55);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'",Integer.class)).isPositive();
         }
     }
@@ -172,7 +172,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
         }
     }
 
-    private Driver driver(FullRideTestEnvironment env,FullRideTestEnvironment.Client admin,String name) throws Exception {
+    static Driver driver(FullRideTestEnvironment env,FullRideTestEnvironment.Client admin,String name) throws Exception {
         var client=env.client();UUID account=client.register("i19-driver-"+name+"-"+env.suffix+"@example.test");
         String id=admin.call("POST","/admin/drivers",Map.of("accountId",account),201).get("driverId").asString();
         assertThat(client.call("GET","/web/auth/me",null,200).get("roles").toString()).contains("DRIVER");
@@ -184,7 +184,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
         client.call("PATCH","/drivers/me/presence",Map.of("online",true),200);
         return new Driver(client,id,vehicle,account);
     }
-    private JsonNode quote(FullRideTestEnvironment.Client customer) throws Exception {
+    static JsonNode quote(FullRideTestEnvironment.Client customer) throws Exception {
         return customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
                 "pickup",Map.of("latitude",48.123456,"longitude",17.123456),"stops",List.of(Map.of("latitude",48.2234567,"longitude",17.2234567)),
                 "dropoff",Map.of("latitude",48.423456,"longitude",17.423456)),201);

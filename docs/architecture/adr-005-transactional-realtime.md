@@ -306,3 +306,94 @@ Distribuovaný N/N−1 SSE reader je samostatná kontrola RT-02 až RT-04.
   alebo post-commit index pri p99 lock wait nad 20 ms, prírastku write p99 nad 10 %
   alebo ak viac než 1 % ponúk v syntetickej sieti dorazí po expirácii. Cieľ p95 veku
   doručenej ponuky je pod 7,5 s. Čísla sú návrh pre meranie, bez capacity PASS.
+
+## RT-02 HTTP kontrakt a handover
+
+| Metóda a cesta | Kontrakt |
+|---|---|
+| `GET /api/v1/realtime/{role}/snapshot` | `{value, watermark}`. Role segment je `driver` alebo `customer`. Aplikovať celý `value` a až potom uložiť `watermark`. |
+| `GET /api/v1/realtime/{role}/stream` | Poslať `Last-Event-ID` s watermarkom alebo naposledy spracovaným súvislým kurzorom. `Accept: text/event-stream`. Voliteľné `trackingBooking=<uuid>` iba pre Customer stream a vlastnenú aktívnu jazdu. |
+| `GET /api/v1/realtime/{role}/events/{eventId}` | `X-Realtime-Cursor` s kurzorom konkrétneho eventu. Odpoveď `{value:{aggregateType,aggregateId,present,value},aggregateRevision}`. Pri `present=false` dokladá server uložený event v aktuálnom scope a chýbajúcu vlastnenú projekciu v rovnakej DB snímke ako revízia. |
+| `POST /api/v1/realtime/driver/offers/{offerId}/receipts/{eventId}` | `X-Realtime-Cursor` s kurzorom offer eventu, prázdne telo. `204` pri prvom aj opakovanom platnom potvrdení. Kontroluje aktuálny scope, session, event, vlastníctvo a hranicu skoršej z expirácie ponuky a eventu. ACCEPT a DECLINE používajú existujúce REST endpointy. |
+
+Použiť Android bearer alebo web session cookie. Pri cookie POST platí existujúca CSRF kontrola.
+Tokeny nepatria do URL. SSE úspech používa `Content-Type: text/event-stream; charset=UTF-8`,
+`Cache-Control: private, no-store, no-transform` a `X-Accel-Buffering: no`.
+Durable rámec má `id: <cursor>`, `event: <eventType>`, `data: <jednoriadkový v1 JSON>`
+a ukončujúci prázdny riadok. Heartbeat je komentár `: heartbeat` bez dát alebo ID.
+Ak používateľský agent automaticky reconnectuje s posledným prijatým SSE ID, klient musí
+ukončiť automatický reconnect a spravovať kurzor z poslednej aplikovanej udalosti sám.
+Opakované udalosti majú rovnaký `eventId`. Kurzory sú viazané aj na access session.
+
+Snapshot Driver pokrýva readiness, profil, vlastnené ponuky, aktívnu jazdu s platbou
+a vlastnenú históriu jázd s platobnou projekciou dostupnú pre aktívne schváleného Drivera.
+Customer obsahuje vlastnené aktívne aj historické bookingy s ride detailom, platbou,
+aktívnym assignmentom a vlastnené payment intents. Pri preplnení alebo neúplnom čítaní sa
+watermark nevydá. Variant B používa polia `status`, `effectiveStatus`, `actionable`,
+`serverNow` a `expiresAt` z existujúcej offer projekcie a jej vlastnený REST detail.
+
+Tracking používa samostatný rámec `event: location.latest` s aktuálnou autorizovanou
+vzorkou a jej expiráciou. Nemá `id`, ACK ani durable replay. Realtime číta iba najnovšiu
+vzorku, keď je transport pripravený a durable dávka je prázdna. Výsledok podlieha
+existujúcim pravidlám vlastníctva, aktívnej jazdy, čerstvosti a prístupu zdrojovej Driver
+session. GPS upload a fallback zostávajú v existujúcom tracking REST. Retencia sa nemení.
+
+HTTP `401 UNAUTHENTICATED`, `403 FORBIDDEN/CSRF_INVALID`, `409 RESYNC_REQUIRED`,
+`429 REALTIME_RATE_LIMITED/REALTIME_CAPACITY/REALTIME_SNAPSHOT_BUSY` s `Retry-After`,
+`503 REALTIME_DISABLED/REALTIME_SNAPSHOT_LIMIT`. Tracking používa existujúce
+`404 BOOKING_NOT_FOUND` a `409 RIDE_TRACKING_INACTIVE`. Neplatné UUID vracia
+`400 INVALID_REQUEST`. Po otvorení sa neobnoviteľný replay hlási rámcom
+`event: resync-required` a `data: {"code":"RESYNC_REQUIRED"}` bez ID, potom EOF.
+Po resync začať novým snapshotom. Pri opakovanom zlyhaní alebo počas rollout OFF použiť REST.
+
+### Obnova, kapacita a ukončenie
+
+V55 používa PostgreSQL `LISTEN/NOTIFY` s prázdnym signálom po úspešnom commite
+pre každý outbox INSERT vrátane odložených V53/V54 triggerov. Listener zdieľajú všetky
+streamy procesu. Neprenáša dáta a jeho výpadok pokrýva periodický recovery cyklus.
+Recovery zisťuje head pre všetkých pripojených account-role scopes jedným batched SELECTom
+nad primárnym kľúčom headu. Session kontrola používa samostatný batched SELECT. Iba
+aktívne scopes s backlogom čítajú replay, ktorého rozsah určuje PK
+`realtime_event(account_id,recipient_role,position)` a limit dávky. Session s rovnakým
+účtom má vlastný podpísaný cursor a vlastný postup. Otvorený stream nedrží DB spojenie.
+
+Nastavenia `taxido.realtime.delivery.*` majú tieto predvolené hranice:
+
+| Nastavenie | Predvolené |
+|---|---:|
+| `connections` / `per-account` / `per-session` | 640 / 4 / 2 |
+| `reconnect-millis` | 1500 |
+| `workers` / `executor-queue` / `replay-batch` | 4 / 640 / 16 |
+| `recovery-millis` / `session-check-millis` | 250 / 2000 |
+| `heartbeat-millis` / `write-timeout-millis` / `stream-timeout-millis` | 15000 / 5000 / 1800000 |
+| `tracking-millis` | 2000 |
+| `snapshot-concurrency` / `snapshot-limit` | 2 / 100 na kolekciu |
+
+Nedostupný writer alebo pomalé zapisovanie ukončí spojenie. Buffer pripojenia drží
+najviac jednu dávku a refill čaká na jej vyprázdnenie. Durable potvrdenie klienta vzniká
+až po aplikovaní, takže opätovné spojenie obnoví nezapísaný prefix z outboxu. Heartbeat
+vykonáva iba transportnú prácu. PostgreSQL listener obsadí jeden zo zdieľaných pool
+slotov, recovery najviac jeden. Každý writer používa DB len pri krátkom čítaní. Boot pri
+zapnutí kontroluje pool proti počtu writerov, snapshot slotov, listeneru, recovery
+a rezerve pre business requesty. SSE lifecycle sa zastaví pred graceful shutdown Tomcatu.
+
+Session expiry, logout, refresh rotation, odstránenie roly a deaktiváciu kontroluje
+recovery cyklus a čerstvá kontrola pred začatím zápisu udalosti. Po skončení DB kontroly
+sa žiadny DB zámok nedrží počas zápisu. Autorizovaný rámec už na ceste môže doraziť po
+commite revokácie. Nasledujúci grant číta aktuálnu session a epochu. Heartbeat neobnovuje
+session ani readiness lease. Izolovaná revokácia jednej session zachová ostatné zariadenia.
+
+Ingress #30 má povoliť výhradne metódy a cesty z tabuľky, TLS a správnu cookie/bearer/CSRF
+hranicu. Pre stream nastaviť `proxy_buffering off`, vypnúť cache a transformácie a nastaviť
+proxy read timeout nad heartbeat interval s rezervou. Počítať s reconnectom pri rolloveri
+30-minútového streamu a deployi. Web proxy musí prenášať stream aj `Last-Event-ID`
+a zachovať hlavičky bez bufferovania. Vyskúšať samostatne #30 vrátane 30 min smoke a rolling restartu.
+
+Výchozí stav `TAXIDO_REALTIME_DELIVERY_ENABLED=false` a DB `realtime_policy.enabled=false`.
+Cursor kľúč sa nastavuje oddelene cez `TAXIDO_REALTIME_CURSOR_KEY`. Zapnutie patrí do
+samostatne schváleného okna. Pri rollbacku vypnúť routing/delivery, ukončiť pripojenia
+a obnoviť bežné REST čítania. Zmenu DB epochy vykonať podľa postupu vyššie.
+V55 receipt ukladá iba kľúč `(session_id,event_id)` a čas prijatia. Schválený
+cleanup/erasure a retenčné lehoty pre outbox a receipts zostávajú v #33/#34.
+FCM používa svoj existujúci samostatný wake-up tok. Prijatie FCM providerom a úspešný
+socket flush sa merajú oddelene od klientského ACK.

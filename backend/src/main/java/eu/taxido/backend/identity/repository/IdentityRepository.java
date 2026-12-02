@@ -86,6 +86,28 @@ public class IdentityRepository {
                 """, Boolean.class, sessionId, accountId, ts(now)));
     }
 
+    public java.util.Set<eu.taxido.backend.identity.application.IdentityAccountAccess.SessionScope> liveSessions(
+            java.util.List<eu.taxido.backend.identity.application.IdentityAccountAccess.SessionScope> scopes, Instant now) {
+        if (scopes.isEmpty()) return java.util.Set.of();
+        return new java.util.HashSet<>(jdbc.query(connection -> {
+            var statement=connection.prepareStatement("""
+                    SELECT sc.account,sc.session,sc.role
+                    FROM unnest(?::uuid[], ?::uuid[], ?::text[]) AS sc(account,session,role)
+                    JOIN taxido.identity_session s ON s.id=sc.session AND s.account_id=sc.account
+                    JOIN taxido.identity_account a ON a.id=sc.account
+                    JOIN taxido.identity_account_role r ON r.account_id=sc.account AND r.role=sc.role
+                    WHERE s.revoked_at IS NULL AND s.expires_at>?
+                      AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL
+                    """);
+            statement.setArray(1,connection.createArrayOf("uuid",scopes.stream().map(s->s.account()).toArray()));
+            statement.setArray(2,connection.createArrayOf("uuid",scopes.stream().map(s->s.session()).toArray()));
+            statement.setArray(3,connection.createArrayOf("text",scopes.stream().map(s->s.role().name()).toArray()));
+            statement.setTimestamp(4,ts(now));
+            return statement;
+        }, (rs,n)->new eu.taxido.backend.identity.application.IdentityAccountAccess.SessionScope(
+                rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),AccountRole.valueOf(rs.getString(3)))));
+    }
+
     public java.util.Optional<UUID> mobileFamily(UUID accountId,UUID sessionId,Instant now) {
         return jdbc.query("""
                 SELECT f.id FROM taxido.identity_refresh_family f JOIN taxido.identity_session s ON s.family_id=f.id

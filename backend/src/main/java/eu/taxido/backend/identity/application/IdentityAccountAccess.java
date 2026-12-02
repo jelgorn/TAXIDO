@@ -68,6 +68,13 @@ public class IdentityAccountAccess {
         return identities.isActiveDriver(accountId) && identities.hasActiveSession(accountId,sessionId,clock.instant());
     }
 
+    public record SessionScope(UUID account, UUID session, AccountRole role) { }
+
+    @Transactional(readOnly=true,timeout=3)
+    public java.util.Set<SessionScope> liveSessions(java.util.List<SessionScope> scopes) {
+        return identities.liveSessions(scopes,clock.instant());
+    }
+
     public boolean isActiveDriver(UUID accountId) { return identities.isActiveDriver(accountId); }
 
     /** Device routing follows the refresh family, not the short-lived access token. */

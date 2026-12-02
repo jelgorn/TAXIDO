@@ -1,0 +1,104 @@
+package eu.taxido.backend.dispatch.application;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import eu.taxido.backend.drivers.application.DriverCustomerProfile;
+import eu.taxido.backend.drivers.application.DriverView;
+import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.identity.application.IdentityException;
+import eu.taxido.backend.payments.application.PaymentService;
+import eu.taxido.backend.realtime.application.RealtimeDispatchAccess;
+import eu.taxido.backend.realtime.application.RealtimeProjections;
+import org.springframework.stereotype.Service;
+
+@Service
+class DispatchRealtimeAccess implements RealtimeDispatchAccess {
+    private final DispatchService dispatch;
+    private final BookingFulfillmentReads fulfillment;
+    private final RideLocationService tracking;
+    private final DriverCustomerProfile profiles;
+    private final DriverCustomerProfile.RatingReader ratings;
+    private final IdentityAccountAccess identity;
+
+    DispatchRealtimeAccess(DispatchService dispatch,BookingFulfillmentReads fulfillment,RideLocationService tracking,
+                           DriverCustomerProfile profiles,DriverCustomerProfile.RatingReader ratings,IdentityAccountAccess identity) {
+        this.dispatch=dispatch;
+        this.fulfillment=fulfillment;
+        this.tracking=tracking;
+        this.profiles=profiles;
+        this.ratings=ratings;
+        this.identity=identity;
+    }
+
+    @Override public boolean ownsOffer(UUID id) {return dispatch.ownsOffer(id);}
+    @Override public boolean ownsRide(UUID id,boolean terminalOnly) {return fulfillment.ownsRide(id,terminalOnly);}
+    @Override public boolean ownsReadiness(UUID id) {return dispatch.ownsReadiness(id);}
+    @Override public Object offer(UUID id) {return dispatch.own(id);}
+    @Override public Object readiness() {return new ReadinessProjection(dispatch.readiness(),profile());}
+    @Override public Object assignment(UUID booking) {return fulfillment.assignment(booking);}
+    @Override public Object historicalPayment(UUID booking) {return fulfillment.historyDetail(booking).payment();}
+    @Override public void requireTracking(UUID booking) {
+        try {
+            tracking.read(booking);
+        } catch (DispatchException unavailable) {
+            throw new IdentityException(unavailable.status(),unavailable.code(),unavailable.getMessage());
+        }
+    }
+
+    @Override public OfferWindow offerWindow(UUID offer) {
+        var view=dispatch.own(offer);
+        return new OfferWindow(view.serverNow(),view.expiresAt());
+    }
+
+    @Override public Object ride(UUID booking) {
+        var active=dispatch.readiness().activeBooking();
+        return active!=null && active.bookingId().equals(booking)?active:fulfillment.historyDetail(booking);
+    }
+
+    @Override public Location latestTracking(UUID booking) {
+        try {
+            return tracking.read(booking).map(value->new Location(value.latitude(),value.longitude(),
+                    value.accuracyMeters(),value.observedAt(),value.expiresAt())).orElse(null);
+        } catch (DispatchException unavailable) {
+            if (unavailable.status().value()==404 || unavailable.status().value()==409) return null;
+            throw unavailable;
+        }
+    }
+
+    @Override public Object snapshot(int limit) {
+        var readiness=dispatch.readiness();
+        var offers=new ArrayList<OfferView>();
+        var rides=new ArrayList<BookingFulfillmentReads.HistoryDetail>();
+        int page=0;
+        DispatchService.OfferPage offerPage;
+        do {
+            offerPage=dispatch.ownPage(page++,Math.min(25,limit+1));
+            if (offers.size()+offerPage.items().size()>limit) throw RealtimeProjections.snapshotLimit();
+            offers.addAll(offerPage.items());
+        } while (offerPage.hasNext());
+        boolean historyAvailable=fulfillment.driverHistoryAvailable();
+        if (historyAvailable) {
+            page=0;
+            int size=Math.min(10,limit+1);
+            BookingFulfillmentReads.History history;
+            do {
+                history=fulfillment.history(page++,size);
+                if (page*size>limit && history.hasMore() || rides.size()+history.items().size()>limit) {
+                    throw RealtimeProjections.snapshotLimit();
+                }
+                for (var item:history.items()) rides.add(fulfillment.historyDetail(item.bookingId()));
+            } while (history.hasMore());
+        }
+        var active=readiness.activeBooking();
+        return new DriverSnapshot(readiness,profile(),List.copyOf(offers),List.copyOf(rides),
+                active!=null?fulfillment.activeRidePayment(active.bookingId()):null);
+    }
+
+    private DriverView profile() {return profiles.own(identity.requireAuthenticatedAccount(),ratings);}
+
+    public record ReadinessProjection(DispatchService.DriverReadiness readiness,DriverView profile) { }
+    public record DriverSnapshot(DispatchService.DriverReadiness readiness,DriverView profile,List<OfferView> offers,
+                                List<BookingFulfillmentReads.HistoryDetail> rides,PaymentService.HistoryReceipt activePayment) { }
+}

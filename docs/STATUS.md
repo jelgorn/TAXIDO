@@ -50,6 +50,31 @@
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
 <a id="rt-01"></a>
+## RT-02 — backend SSE doručenie, bezpečnosť a obnova
+
+[Issue #53](https://github.com/jelgorn/TAXIDO/issues/53) · [HTTP kontrakt a handover](architecture/adr-005-transactional-realtime.md#rt-02-http-kontrakt-a-handover).
+Pracovný základ `49afaf674b0703395ae00d014de2a8d6e66dcf76` bol čistý a zhodný
+s `origin/main`. [PR #85](https://github.com/jelgorn/TAXIDO/pull/85) uzavrel technické
+RT-01 review blockery. Jeho squash strom je identický s checkoutom
+`9ba98941f5d32d903a5205565b36a7a424ed4e0e` z [CI 46940279096](https://github.com/jelgorn/TAXIDO/actions/runs/46940279096).
+[PR #75](https://github.com/jelgorn/TAXIDO/pull/75), [#78](https://github.com/jelgorn/TAXIDO/pull/78),
+[#79](https://github.com/jelgorn/TAXIDO/pull/79) a [#80](https://github.com/jelgorn/TAXIDO/pull/80)
+sú súčasťou základu. Ich pôvodné CI a hranice dôkazu sú v [RT-01](#rt-01).
+
+V55 zavádza transakčný commit signál a insert-only receipt ponuky. Schéma V1–V54
+si ponecháva checksumy. Doručenie aj zber majú predvolený stav **OFF**. Kontrolované
+testy používajú izolované PostgreSQL/PostGIS a syntetické provider fixtures. Handover
+definuje presné metódy, framing, reconciliation, resync, cursor a ingress nastavenia.
+
+Aktiváciu blokuje schválenie retencie/erasure [#33](https://github.com/jelgorn/TAXIDO/issues/33),
+cleanup podľa schválenej politiky [#34](https://github.com/jelgorn/TAXIDO/issues/34),
+presná ingress konfigurácia a staging smoke [#30](https://github.com/jelgorn/TAXIDO/issues/30),
+efektívna staging ACL kontrola a reprezentatívne meranie [#36](https://github.com/jelgorn/TAXIDO/issues/36).
+Samostatný scheduler gate [#27](https://github.com/jelgorn/TAXIDO/issues/27) vlastní
+vplyv GoPay/SMTP na dispatch a expiry, aj pri izolácii realtime workerov. Klientska
+integrácia a fyzické zariadenia patria do #54/#55. Pred merge treba nezávislé RT-02-R01
+review a úspešný CI gate na aktuálnom kandidátovi.
+
 ## RT-01 — transakčný realtime základ
 
 [Issue #52](https://github.com/jelgorn/TAXIDO/issues/52) · [ADR-005, katalóg a RT-02 handover](architecture/adr-005-transactional-realtime.md).

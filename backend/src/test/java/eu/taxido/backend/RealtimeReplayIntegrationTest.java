@@ -78,7 +78,7 @@ class RealtimeReplayIntegrationTest {
     private record Actor(UUID account, UUID session) { }
 
     @BeforeAll
-    static void migrateV52ThroughV53ToV54() {
+    static void migrateV52ThroughV55() {
         var config = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false);
         assertThat(config.target("52").load().migrate().migrationsExecuted).isEqualTo(52);
@@ -99,6 +99,7 @@ class RealtimeReplayIntegrationTest {
         owner.update("UPDATE taxido.realtime_policy SET enabled=false");
         UUID previousEvent=owner.queryForObject("SELECT event_id FROM taxido.realtime_event WHERE account_id=?",
                 UUID.class,legacy);
+        assertThat(config.target("54").load().migrate().migrationsExecuted).isEqualTo(1);
         var latest = config.target("latest").load();
         assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
         latest.validate();
@@ -129,6 +130,61 @@ class RealtimeReplayIntegrationTest {
 
     @AfterAll
     static void close() { if (context != null) context.close(); }
+
+    @Test
+    void stagingRealtimeAclRejectsMissingSelectAndExcessEffectivePrivileges() throws Exception {
+        String check=java.nio.file.Files.readString(Path.of("../ops/staging/runtime-check.sql"));
+        String acl=check.substring(check.indexOf("WITH realtime_acl"),check.indexOf("SELECT 'D2_DB_PASS'"))
+                +"SELECT allowed FROM realtime_acl";
+        var runtime=new JdbcTemplate(runtimeDataSource);
+        assertThat(runtime.queryForObject(acl,Boolean.class)).isTrue();
+        for (String[] fault : List.of(
+                new String[]{"REVOKE SELECT ON taxido.realtime_head FROM taxido_app",
+                             "GRANT SELECT ON taxido.realtime_head TO taxido_app"},
+                new String[]{"GRANT UPDATE (position) ON taxido.realtime_head TO taxido_app",
+                             "REVOKE UPDATE (position) ON taxido.realtime_head FROM taxido_app"},
+                new String[]{"GRANT TRUNCATE ON taxido.realtime_event TO taxido_app",
+                             "REVOKE TRUNCATE ON taxido.realtime_event FROM taxido_app"},
+                new String[]{"GRANT EXECUTE ON FUNCTION taxido.signal_realtime_event() TO PUBLIC",
+                             "REVOKE EXECUTE ON FUNCTION taxido.signal_realtime_event() FROM PUBLIC"})) {
+            owner.execute(fault[0]);
+            try {
+                assertThat(runtime.queryForObject(acl,Boolean.class)).isFalse();
+            } finally {
+                owner.execute(fault[1]);
+            }
+        }
+        assertThat(runtime.queryForObject(acl,Boolean.class)).isTrue();
+    }
+
+    @Test
+    void postgresSignalCoalescesOnCommitAndDoesNotEscapeRollback() throws Exception {
+        try (var listener=runtimeDataSource.getConnection();var statement=listener.createStatement();
+             var writer=runtimeDataSource.getConnection()) {
+            statement.execute("LISTEN taxido_realtime_event");
+            var notifications=listener.unwrap(org.postgresql.PGConnection.class);
+            policy(true);
+            writer.setAutoCommit(false);
+            try (var update=writer.prepareStatement("UPDATE taxido.driver_profile SET display_name=?,updated_at=? WHERE id=?")) {
+                update.setString(1,"Rolled back");
+                update.setTimestamp(2,stamp(NOW));
+                update.setObject(3,profile);
+                update.executeUpdate();
+                writer.rollback();
+                assertThat(notifications.getNotifications(100)).isNullOrEmpty();
+                update.setString(1,"First committed name");
+                update.executeUpdate();
+                update.setString(1,"Final committed name");
+                update.executeUpdate();
+                assertThat(notifications.getNotifications(100)).isNullOrEmpty();
+                writer.commit();
+                assertThat(notifications.getNotifications(2000)).singleElement().satisfies(signal->{
+                    assertThat(signal.getName()).isEqualTo("taxido_realtime_event");
+                    assertThat(signal.getParameter()).isEmpty();
+                });
+            }
+        }
+    }
 
     @BeforeEach
     void setUp() {
