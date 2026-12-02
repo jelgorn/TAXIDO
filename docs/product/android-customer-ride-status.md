@@ -4,7 +4,13 @@
 
 Pôvodný `POST /api/v1/bookings/{bookingId}/cancel` platí v stave SEARCHING. Potvrdenie a stav
 prebiehajúcej požiadavky sú viazané na pôvodné UUID. Po odpovedi, konflikte aj strate
-odpovede sa číta serverový detail. CANCELLED, EXPIRED a ABORTED používajú vlastné terminálne
+odpovede sa číta serverový detail pôvodnej jazdy. Ak sa počas operácie zmení výber obrazovky,
+viditeľný zoznam alebo detail získa vlastný snapshot z GET po skončení operácie, pokiaľ je
+ViewModel aktívny a pôvodný účet aj epocha majú oprávnenie na čítanie. Skryté obrazovky
+sa obnovia pri návrate podľa existujúcich pravidiel. Navigácia sama neposiela ďalší POST.
+[Overenie CLIENT-FIX-04](../STATUS.md#client-fix-04).
+
+CANCELLED, EXPIRED a ABORTED používajú vlastné terminálne
 obrazovky a návrat na Úvod. `abortedByDriver=true` označuje predštartové ukončenie vodičom.
 Historický ABORTED bez tohto poľa má všeobecný text.
 

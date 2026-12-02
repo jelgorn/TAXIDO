@@ -219,27 +219,35 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     }
     fun cancel() {
         val snapshot = mutable.value
-        if (!allowed() || snapshot.cancelling || !snapshot.fresh || snapshot.detail?.status != BookingStatus.SEARCHING || snapshot.id == null) return
-        generation++; val ticket = generation; val previousRead = read; previousRead?.cancel()
+        val account = auth.state.value.identity?.accountId ?: return
+        if (!allowed() || mutation?.isActive == true || snapshot.cancelling || !snapshot.fresh ||
+            snapshot.detail?.status != BookingStatus.SEARCHING || snapshot.id == null) return
+        generation++
+        val previousRead = read
+        previousRead?.cancel()
         mutable.value = snapshot.copy(cancelling = true, fresh = false, failure = null)
         mutation = viewModelScope.launch {
-            try {
+            var reconciliationAttempted = false
+            val result = try {
                 previousRead?.join()
-                val result = withContext(io) { withTimeout(60_000) { commands.cancel(snapshot.id, snapshot.epoch) } }
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.id == snapshot.id) mutable.value = mutable.value.copy(
-                    detail = result.booking ?: snapshot.detail, assignment = null, cancelling = false,
-                    fresh = result.booking != null && allowed(), cancelUnknown = result.booking == null, failure = result.failure)
-            } catch (_: TimeoutCancellationException) { cancelFailed(ticket, Failure.NETWORK) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: AuthException) { cancelFailed(ticket, error.failure) }
-            finally {
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.cancelling) mutable.value = mutable.value.copy(cancelling = false, fresh = false, cancelUnknown = true)
-                mutation = null
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.id == snapshot.id && allowed() && mutable.value.fresh && mutable.value.detail?.status?.active() == true) load(false)
+                withContext(io) { withTimeout(60_000) { commands.cancel(snapshot.id, snapshot.epoch) } }
+                    .also { reconciliationAttempted = true }
+            } catch (_: TimeoutCancellationException) { BookingResult(failure = Failure.NETWORK) }
+            catch (error: AuthException) { BookingResult(failure = error.failure) }
+
+            ensureActive()
+            mutation = null
+            val session = auth.state.value
+            val current = mutable.value
+            if (session.epoch != snapshot.epoch || current.epoch != snapshot.epoch) return@launch
+            val sameOwner = session.status == SessionStatus.AUTHENTICATED && session.identity?.accountId == account
+            // A selection change clears cancelling. Returning to the same ID still needs a fresh read.
+            if (current.cancelling && (sameOwner || session.status.keepsOwner)) {
+                val detail = result.booking.takeIf { sameOwner }
+                mutable.value = current.copy(detail = detail ?: current.detail, assignment = null, cancelling = false,
+                    fresh = detail != null && allowed(), cancelUnknown = detail == null, failure = result.failure.takeIf { sameOwner })
             }
+            if (sameOwner && (!current.cancelling || !reconciliationAttempted || result.booking?.status?.active() == true)) refresh()
         }
-    }
-    private fun cancelFailed(ticket: Long, failure: Failure) {
-        if (ticket == generation) mutable.value = mutable.value.copy(cancelling = false, fresh = false, cancelUnknown = true, failure = failure)
     }
 }
