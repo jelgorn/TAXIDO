@@ -60,8 +60,9 @@ Po `GET A → POST cancel A → GET A` chýbal očakávaný `GET B`. Základ zah
 API-02 a RT-01. Otvorený [RT-02 PR #86](https://github.com/jelgorn/TAXIDO/pull/86) nedodával opravu
 produkčnej cesty Customer ViewModelu.
 
-Lokálne overený commit `fad8875a008edf47d9217bd15d8e2c6c2df23ed0` má Customer strom
-`1f1c6adcad9f2cfe887cde18cdd63a565d04e5c0`. Cancel zostáva viazaný na pôvodný účet, epochu
+Lokálne JVM a build kontroly boli spustené nad základom s pracovným diffom opravy.
+Testovaný Customer strom `1f1c6adcad9f2cfe887cde18cdd63a565d04e5c0` zodpovedá commitu
+`fad8875a008edf47d9217bd15d8e2c6c2df23ed0`. Cancel zostáva viazaný na pôvodný účet, epochu
 a booking UUID. Autoritatívny GET pre nový výber ide cez existujúci koordinátor čítania.
 Pôvodný command naďalej overuje výsledok cez detail pôvodného bookingu. Keď vyprší jeho
 časový limit pred dokončením overenia, koordinátor môže načítať aktuálny výber.
@@ -74,6 +75,15 @@ Pôvodný command naďalej overuje výsledok cez detail pôvodného bookingu. Ke
 | Cielené JVM testy | 77 PASS, 0 failures, errors a skips. `RideLifecycleTest`, `CustomerNavigationTest` a `CustomerTrackingTest`. |
 | Celý Customer Android | 255 JVM PASS, 0 failures, errors a skips. `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` a overenie podpisov oboch debug APK prešli. Windows, JDK 21, SDK 37.0, Gradle 9.6.1, offline cache cez ASCII junction. |
 | Emulator API 37 | 2/2 PASS. `RideCancelNavigationDeviceTest` používa produkčný Compose shell, `RideScreen` a ViewModel so syntetickým `AuthApi`. Overený systémový Back a zmena detailu cez shell počas odloženej odpovede. Google, push, tracking a screenshoty OFF. |
+
+Prvý [hosted beh #46967752990](https://github.com/jelgorn/TAXIDO/actions/runs/46967752990)
+pre [draft PR #87](https://github.com/jelgorn/TAXIDO/pull/87) prešiel pre CI scope, Customer Android
+a CI gate. PR head `28702fc7d312f97020b88db5989fbc39f42f8cac`, PR base
+`49afaf674b0703395ae00d014de2a8d6e66dcf76` a skutočný checkout z logu
+`efd39be20048c8f83b22dfe1e1342e65f4b08080`. Checkout a PR head majú zhodný strom
+`ee6e40ba3af90cc9edf9027267a0764008acd03f`. Hosted JVM výsledok 255 PASS, 0 failures a skips.
+Prešli lint, build a podpisy oboch provider-OFF debug APK. Backend, Web a Driver boli mimo CI scope.
+Nezávislé review zostáva otvorené.
 
 Fyzické zariadenie, beh proti reálnemu backendu, live poskytovatelia, platby a end-to-end SSE
 sú v tomto scope `NOT_RUN`. REST a durable recovery kontrakty ostávajú platné.
