@@ -28,6 +28,22 @@ class EarningsTest {
     private val totals = EarningsJson.summary(fixture.summary)
     private val page = EarningsJson.page(fixture.body(), 0, 20)
 
+    @Test fun additiveMetadataDoesNotChangeTotalsOrRows() {
+        fun contract(name: String) = requireNotNull(javaClass.getResource("/$name.json")).readText()
+        assertEquals(totals, EarningsJson.summary(contract("driver-earnings")))
+        assertEquals(totals, EarningsJson.summary(contract("driver-earnings-additive")))
+        val nested = fixture.item.replaceFirst("{", """{"metadata":{"status":"PAID_OUT"},""")
+        assertEquals(page, EarningsJson.page(fixture.body(nested), 0, 20))
+        val sandbox = fixture.sandboxSummary.replaceFirst("\"day\":{", """"day":{"metadata":{"currency":"USD"},""")
+        assertEquals(EarningsJson.sandboxSummary(fixture.sandboxSummary), EarningsJson.sandboxSummary(sandbox))
+        protocol { EarningsJson.summary(contract("driver-earnings").replace("\"currency\":", "\"unknown\":")) }
+        protocol { EarningsJson.summary(contract("driver-earnings").replace("10.00", "null")) }
+        protocol {
+            EarningsJson.sandboxDetail(fixture.sandboxItem.replace("\"paymentStatus\":\"REFUNDED\"", "\"paymentStatus\":\"PAID_OUT\""),
+                java.util.UUID.fromString("00000000-0000-4000-8000-000000000002"))
+        }
+    }
+
     @Test fun exactSummaryHistoryAndMoneyFormatting() {
         assertEquals(BigDecimal("9.00"), totals.totalDriverEarnings)
         assertEquals(BigDecimal("9.00"), page.items.single().driverEarning)

@@ -45,6 +45,14 @@ import kotlinx.serialization.json.*
 internal enum class PushPermission { PERMISSION_REQUIRED, CHANNEL_BLOCKED, APP_BLOCKED, ALLOWED }
 internal enum class PushRegistration { OFF, AVAILABLE, SYNCING, REGISTERED, UNAVAILABLE }
 
+internal fun validatePushRegistration(body: String) {
+    val result = Json.parseToJsonElement(body).jsonObject
+    val registrationId = result.getValue("registrationId").jsonPrimitive
+    require(registrationId.isString && UUID.fromString(registrationId.content).toString() == registrationId.content)
+    require(result.getValue("generation").jsonPrimitive.let { !it.isString && it.long > 0 })
+    require(result.getValue("active").jsonPrimitive.let { !it.isString && it.boolean })
+}
+
 internal class AndroidPush(private val context: Context, private val auth: AuthRepository, api: MobileHttpApi) {
     companion object {
         const val CHANNEL = "customer_ride_updates_v1"
@@ -196,11 +204,7 @@ internal class AndroidPush(private val context: Context, private val auth: AuthR
                 put("contextId", contextId.toString()); put("firebaseInstallationId", fid)
                 put("notificationsEnabled", enabled); put("installationSecret", old.proof)
             }.toString()
-            val result = Json.parseToJsonElement(auth.request("PUT", path(old.installation), body, session.epoch)).jsonObject
-            require(result.keys == setOf("registrationId", "generation", "active"))
-            require(UUID.fromString(result.getValue("registrationId").jsonPrimitive.content).toString() == result.getValue("registrationId").jsonPrimitive.content)
-            require(result.getValue("generation").jsonPrimitive.let { !it.isString && it.long > 0 })
-            require(result.getValue("active").jsonPrimitive.let { !it.isString && it.boolean })
+            validatePushRegistration(auth.request("PUT", path(old.installation), body, session.epoch))
             synchronized(guard) {
                 val live = auth.state.value
                 if (!live.customerAccess() || session.epoch != live.epoch || account != live.identity?.accountId) return

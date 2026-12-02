@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
 | checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
 | checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
@@ -45,6 +46,47 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="api-02"></a>
+## API-02 — REST a realtime kompatibilita
+
+[Issue #31](https://github.com/jelgorn/TAXIDO/issues/31) a [normatívny kontrakt](architecture/backend.md#api-02--kompatibilita-rest-a-realtime).
+Základ a historická technická referencia H pre Web, Customer Android, Driver Android aj
+Backend je `efcf4eb45016f31f7bd5796c3ce76383256c3787`, aktuálny integrovaný `main` pred API-02.
+Obsahuje RT-00 (#75), izoláciu zobrazenia a kontaktu (#78) a session/transport hardening (#79).
+Pôvodné ARCH-DEEP-01 §8 a CLIENT-DEEP-01 s. 18 a 52 opisovali starší auditovaný strom
+`97423d246ea5cee2f4799a531e73af09588477a8`. Realtime rozsah vychádza z aktuálnych #31 a #52–#55.
+
+V GitHube chýba release, deployment a výslovný doklad podpory N-1 pre ktorýkoľvek zo štyroch
+komponentov. H je reprodukovateľný predchádzajúci integračný zdroj pre skúšku parserov.
+Schválenie H alebo inej distribuovanej verzie pre N-1 zostáva otvorené.
+
+| Klient | H → existujúci výstup H | H → existujúci výstup N | N → existujúci výstup N | N → existujúci výstup H | H → hypotetické aditívne metadáta |
+| --- | --- | --- | --- | --- | --- |
+| Web | PASS, pôvodný Node parser | PASS, zhodný fixture | PASS, Node | PASS, zhodný fixture | Prijme, ale starý reader prenesie neznáme polia do stavu. |
+| Customer Android | PASS, pôvodný JVM parser | PASS, zhodný fixture | PASS, JVM | PASS, zhodný fixture | PASS pre testované identity a payment intent. |
+| Driver Android | PASS, pôvodný JVM parser | PASS, zhodný fixture | PASS, JVM | PASS, zhodný fixture | **FAIL**, pôvodný `EarningsJson.summary` odmietne metadata ako PROTOCOL. |
+
+Matica má rozsah reprezentatívnych fixtures pre identity, payment intent a zárobky. Výstup
+HTTP DTO overil Jackson na H aj N s rovnakými kanonickými JSON dátami. Historické probe
+spustili pôvodné produkčné parsery z H s testovacím harnessom a syntetickými fixtures.
+Rollback dôkaz platí pre tieto tvary. Distribuované verzie, úplná runtime matica a podporované
+N/N-1 sú **NOT_VERIFIED**. Rollout blocker: pred pridaním polí do historicky uzavretých Driver
+odpovedí určiť podporovaný release a jeho parser. Počas migrácie ponechať starú projekciu alebo
+počkať na potvrdený upgrade; súčasné wire odpovede API-02 nové polia nevydávajú.
+
+| Nález | Zmena a regresia |
+| --- | --- |
+| Web, P2. `identityFrom`, `intentFrom`, `paymentFrom` vydávali aj nespracované polia. | Premietajú iba známe údaje. `api-compatibility.test.ts` a `payments.test.ts` preverujú identitu, role, stavy, menu, presnosť, koreláciu, nullable polia a expiráciu. |
+| Customer/Driver Android, P2. Presný REST receipt registrácie zariadenia zlyhal pri pridaní metadát. | `validatePushRegistration` a `PushRegistration.synchronize` čítajú validovaný aktívny receipt. `ApiCompatibilityTest` a `PushTest` pokrývajú typy, rozšírenie a existujúci session scope. FCM správy a GPS projekcie si ponechávajú presný tvar. |
+| Driver Android, P2. `EarningsJson` a `DriverHistoryJson` odmietali nepovinné metadáta, niektoré známe payment stavy sa čítali ako ľubovoľný text. | Tolerantná projekcia so zachovanými finančnými, vlastníckymi, chronologickými a privacy kontrolami. `EarningsTest` a `DriverHistoryTest` porovnávajú výsledný stav a odmietajú neplatné údaje. |
+| Backend, P2. Konfigurácia MVC spoliehala pri skalároch na defaults Jacksonu. | Explicitné typy requestov, kontrola enum ordinalov a float-to-int. `RestCompatibilityTest` používa produkčné nastavenie Spring/Jackson. DATA-FIX-02 snapshot reader testy ostávajú strict. |
+
+Zdieľané fixtures pod `contracts/fixtures` vyberajú všetky štyri existujúce CI joby.
+`test_ci_scope.py` overuje aj samostatnú zmenu fixture. `test_realtime_compatibility.py`
+overuje referenčné rozhodnutia pred RT-01, vrátane scope, expirácií, držania cursoru pri chybe
+a REST fallbacku. OpenAPI diff gate čaká na autoritatívnu schému. SSE transport, live provideri,
+fyzické zariadenia a nasadenie nemajú v API-02 nový runtime dôkaz ani aktiváciu.
 
 <a id="client-fix-08"></a>
 ## CLIENT-FIX-08 — Android session a transport

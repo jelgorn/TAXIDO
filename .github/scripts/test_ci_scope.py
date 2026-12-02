@@ -14,7 +14,8 @@ class ScopeTest(unittest.TestCase):
 
     def test_shared_or_unknown_changes_run_all(self):
         for path in ("backend/pom.xml", "docs/migration/rules.md", "ops/staging/preflight.py",
-                     "mobile/shared/config", ".github/workflows/ci.yml", "unexpected"):
+                     "mobile/shared/config", ".github/workflows/ci.yml", "contracts/fixtures/rest/identity.json",
+                     "contracts/fixtures/realtime/booking-changed.json", "unexpected"):
             with self.subTest(path=path):
                 self.assertEqual(select([path]), set(CHECKS))
 

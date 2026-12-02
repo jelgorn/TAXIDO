@@ -13,7 +13,9 @@ export function intentFrom(value:unknown,id:string,quote:string,allowHistorical=
     || p.authorizedAt!==null && (!instant(p.authorizedAt) || Date.parse(p.authorizedAt)<Date.parse(p.createdAt))
     || ["AUTHORIZED","BOOKING_CREATED"].includes(p.status) && !p.authorizedAt
     || (p.status==="BOOKING_CREATED" ? !uuid(p.bookingId) : p.bookingId!==null))throw new ApiError(502,"INVALID_PAYMENT_INTENT");
-  return p;
+  return {intentId:p.intentId,quoteId:p.quoteId,method:p.method,mode:p.mode,gwUrl:p.gwUrl,
+    environment:p.environment,amount:p.amount,currency:p.currency,status:p.status,createdAt:p.createdAt,
+    expiresAt:p.expiresAt,authorizedAt:p.authorizedAt,bookingId:p.bookingId,revision:p.revision};
 }
 export function goPayCheckoutUrl(value:unknown):value is string {
   if(typeof value!=="string")return false;

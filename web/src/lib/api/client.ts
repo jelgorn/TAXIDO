@@ -52,10 +52,12 @@ export function identityFrom(value: unknown): Identity {
     typeof data.email !== "string" ||
     !data.email.includes("@") ||
     !Array.isArray(data.roles) ||
-    !data.roles.every((role) => ["CUSTOMER", "DRIVER", "ADMIN"].includes(role))
+    data.roles.length === 0 ||
+    new Set(data.roles).size !== data.roles.length ||
+    !data.roles.every((role) => role === "CUSTOMER" || role === "DRIVER" || role === "ADMIN")
   )
     throw new ApiError(502, "INVALID_IDENTITY");
-  return data as Identity;
+  return { accountId: data.accountId, email: data.email, roles: [...data.roles] };
 }
 type Transport = { fetch: typeof fetch; cookie: () => string };
 export class SpringClient {

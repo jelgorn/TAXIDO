@@ -64,6 +64,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions { unitTests.isReturnDefaultValues = false }
+    sourceSets.getByName("test").resources.directories += rootProject.file("../../contracts/fixtures/rest").path
     sourceSets.getByName("test").kotlin.directories += "src/navigationTest/java"
     sourceSets.getByName("androidTest").kotlin.directories += "src/navigationTest/java"
     sourceSets.getByName("test").kotlin.directories += "src/trackingTest/java"

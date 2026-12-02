@@ -1,0 +1,10 @@
+{
+  "metadata": {"source": "fixture"},
+  "confirmedDemoEarnings": 0.00,
+  "pendingDemoConfirmation": 9.00,
+  "totalDriverEarnings": 9.00,
+  "totalPlatformCommission": 1.00,
+  "grossRideValue": 10.00,
+  "totalCompletedRides": 1,
+  "currency": "EUR"
+}

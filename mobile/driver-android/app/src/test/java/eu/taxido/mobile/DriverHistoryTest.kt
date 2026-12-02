@@ -25,14 +25,21 @@ class DriverHistoryTest {
     private fun detail(body: String) =
         """{"ride":$body,"vehicle":null,"payment":{"status":"AUTHORIZED","mode":"GOPAY","environment":"SANDBOX","reconciliation":null}}"""
 
-    @Test fun exactShapeRejectsContactAndForeignDetailAndValidatesTieOrder() {
+    @Test fun additiveProjectionStillRejectsContactForeignDetailAndInvalidAuthority() {
         assertEquals(listOf(second, first), page("${ride(second)},${ride(first)}", 0, false).items.map { it.bookingId })
-        assertEquals("AUTHORIZED", DriverHistoryJson.detail(detail(ride(first)), first).payment.status)
+        val baseline = DriverHistoryJson.detail(detail(ride(first)), first)
+        assertEquals("AUTHORIZED", baseline.payment.status)
+        assertEquals(baseline, DriverHistoryJson.detail(detail(ride(first))
+            .replaceFirst("{", """{"metadata":true,""")
+            .replaceFirst("\"position\":0", """"metadata":{"hint":true},"position":0"""), first))
         for (parse in listOf<() -> Unit>(
             { page("${ride(first)},${ride(second)}", 0, false) },
             { page("${ride(first)},${ride(first)}", 0, false) },
             { DriverHistoryJson.detail(detail(ride(first)), second) },
             { DriverHistoryJson.detail(detail(ride(first).replace("\"status\":", "\"contact\":{},\"status\":")), first) },
+            { DriverHistoryJson.detail(detail(ride(first)).replace("AUTHORIZED", "PAID"), first) },
+            { DriverHistoryJson.detail(detail(ride(first)).replace("\"vehicle\":null", "\"metadata\":null"), first) },
+            { DriverHistoryJson.detail(detail(ride(first)).replace("2026-11-26", "2026-11-31"), first) },
         )) {
             val error = assertThrows(AuthException::class.java) { parse() }
             assertEquals(Failure.PROTOCOL, error.failure)

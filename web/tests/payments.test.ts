@@ -7,6 +7,7 @@ const b=bookingFixture(),binding={bookingId:b.bookingId,paymentMethod:'CARD' as 
 const p={paymentId:crypto.randomUUID(),bookingId:b.bookingId,method:'CARD',mode:'DEMO',status:'DEMO_AUTHORIZED',amount:b.price.grossTotal,currency:'EUR',createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:null};
 test('payment projection binds method, amount, currency, booking and demo timestamps',()=>{
  assert.equal(paymentFrom(p,binding).status,'DEMO_AUTHORIZED');
+ assert.deepEqual(paymentFrom({...p,metadata:{status:'CAPTURED'}},binding),paymentFrom(p,binding));
  for(const patch of [{amount:999},{currency:'USD'},{method:'CASH'},{bookingId:crypto.randomUUID()},{status:'PAID'},{status:'DEMO_SUCCEEDED'},{authorizedAt:null},{mode:'NONE'}])assert.throws(()=>paymentFrom({...p,...patch},binding));
  assert.equal(paymentFrom({...p,status:'DEMO_SUCCEEDED',settledAt:b.createdAt},binding).status,'DEMO_SUCCEEDED');
 });

@@ -4,6 +4,7 @@
 |---|---|
 | type | REFERENCE |
 | checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
+| checked_ref_api_02 | 2026-12-02 · Kontrola nad `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Rozsah a dôkazy](../STATUS.md#api-02). |
 | checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; assignment audit a profilové timestamps. [Overenie](../STATUS.md#data-fix-01). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
@@ -14,6 +15,72 @@
 | checked_at | 2026-11-25 |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01 WIP; aktuálna source identity a overenia v STATUS#auth-ux-01. Predchádzajúca referencia: 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
 | checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálny V41, GoPay a vyradený ADMIN dispatch/recovery; staršie technické checkpointy ostávajú historické. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. CLEANUP-01 (2026-11-20): iba oprava recovery test odkazu a rozlíšenie historického kontraktu od dnešného regression testu; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP, bez nového aplikačného PASS. |
+
+## API-02 — Kompatibilita REST a realtime
+
+### REST a rollout N/N-1
+
+- **N** je kandidát na nasadenie. **N-1** je bezprostredne predchádzajúca verzia každého klienta
+  a backendu, ktorú maintainer výslovne podporuje v danom rolloute. Zaznamenaj SHA, verziu artefaktu
+  a dôkaz o distribúcii alebo schválení. CI artefakt ani posledný commit na `main` sám neurčuje podporu.
+  Aktuálny referenčný Git SHA a stav podporovaných verzií sú v [STATUS](../STATUS.md#api-02).
+- REST reader validuje povinné hodnoty, explicitnú nullability, typy, jednotky, menu, korelácie,
+  timestampy a bezpečnostné predpoklady. Odpoveď premietne do známych polí. Nové nepovinné polia,
+  vnorené metadáta a iné poradie členov sú kompatibilné v otvorenej projekcii iba po overení
+  všetkých podporovaných readerov. Unknown hodnoty sa neprenášajú do stavu, logov, UI ani úložiska.
+  Nepovinné pole nesmie byť podmienkou existujúceho toku pri rollbacku.
+- Uzavreté kontrakty zahŕňajú verziované perzistentné snapshoty, recovery markery, existujúce
+  FCM signály a úzke GPS projekcie/receipts s presným tvarom. V Driver histórii a zárobkoch
+  kontakt a telefón zákazníka nemajú miesto. Producer minimalizuje údaje aj pred serializáciou.
+  Bezpečnostné pravidlá backendu pre requesty platia samostatne vrátane zákazu nedefinovaných
+  polí, falošných enum hodnôt a implicitných konverzií číselných a booleovských vstupov.
+- Zmena povinného poľa, typu, nullability, presnosti, meny, jednotiek, identity, vlastníctva,
+  významu stavu alebo recovery error code je breaking. Nová enum hodnota je breaking pre
+  reader bez bezpečnej behaviorálnej vetvy. Existujúci Customer stav UNKNOWN je iba neakčný
+  stav zobrazenia. Neznámy stav nemôže potvrdiť platbu, jazdu, ponuku ani predĺžiť readiness lease.
+- Pred breaking zmenou zaznamenaj dôvod a dotknuté toky, publikuj opt-in kontrakt alebo
+  zachovaj pôvodnú projekciu, over staré aj nové klienty a obe strany backend rollout/rollbacku.
+  Až po potvrdení migrácie a ukončení podpory N-1 možno starý tvar vyradiť. Ak podporu alebo
+  kompatibilitu nevieme preukázať, odlož nové polia na problémových endpointoch. API-02 ponecháva
+  existujúci výstup backendu. #32 (TXD-015) si ponecháva finančné hranice, lock order, rollback a
+  idempotentný replay. #30 (TXD-008) si ponecháva presný ingress allowlist a default deny.
+- Pri rollbacku vypni SSE pred zmenou producenta a ponechaj autorizované REST čítania a commands.
+  Nevymazávaj durable recovery marker a neopakuj mutáciu po neplatnej alebo stratenej odpovedi.
+  Existujúce session, CSRF, bearer, consent, ownership, idempotency a FINOPS pravidlá platia
+  rovnako počas rollout aj rollbacku.
+
+### Budúci realtime kontrakt
+
+REST wire zmluva, verzia event envelope, verzia payloadu daného typu, formát uloženého doménového
+snapshotu a vydanie aplikácie sú samostatné osi. `schemaVersion` je verzia envelope. Ak typ
+vyžaduje samostatný verzovaný payload, RT-01 určí jeho verziu a podporované kombinácie.
+Poradové číslo business zmeny vyjadruje `aggregateRevision`. Cursor je nepriehľadný údaj doručenia.
+
+Referenčný [fixture](../../contracts/fixtures/realtime/booking-changed.json) má identitu `eventId`,
+`eventType`, `schemaVersion`, `aggregateId`, `aggregateRevision`, `recipient`, `cursor`,
+`expiresAt` a `payload`. Reprezentuje bezpečný pokyn na opätovné autorizované čítanie rezervácie.
+Názov `booking.changed` je príklad pre test. Produkčný katalóg a source-of-truth eventov vlastní RT-01.
+Pri aplikovaní sa vyžaduje overený účet/rola, aktuálna session epocha, scope rezervácie a povolenie
+na daný údaj vrátane consentu, ak je potrebný. PII, prihlasovacie údaje a neznámy payload sa
+nepublikujú ani nelogujú. Session a scope sa overujú pri doručení aj pred použitím výsledku čítania.
+
+| Prijatý event | Správanie a cursor |
+| --- | --- |
+| Známy podporovaný typ s aditívnymi poľami | Validuj povinné polia a použi iba známu projekciu. Cursor potvrď až po úspešnej reconciliácii v rovnakej epoche. |
+| Chýbajúce povinné pole, neplatný typ, expirácia alebo medzera v revízii | Nič nepouži, cursor ponechaj a spusti jedno koordinované REST zosúladenie so serverovým watermarkom. |
+| Neznámy typ alebo nepodporovaná verzia | Predpokladaj kritický event a použi rovnaké zosúladenie. Ignorovanie je prípustné iba pre typ výslovne klasifikovaný spoločným kontraktom ako bezpečný na preskočenie. Počiatočný zoznam je prázdny. Payload si výnimku nemôže udeliť. |
+| Opakovaná nekompatibilita po zosúladení | Preruš stream tejto session a pokračuj existujúcim REST režimom. Ďalšie pripojenie až pri zmene kompatibility, session alebo schválenej politiky. |
+| Cudzí účet/aggregate, odobratý consent alebo stará epocha | Odmietni bez publikovania, logovania obsahu alebo posunutia cursoru. Zneplatni neplatnú subscription bez sprístupnenia cudzieho stavu. |
+| Už reconciliovaná revízia | Bez opätovnej aplikácie. Replay, deduplikácia, compacted watermark a bezpečný posun riešia RT-01/02. |
+
+RT-01 [#52](https://github.com/jelgorn/TAXIDO/issues/52) vlastní transakčný outbox, katalóg,
+commit ordering, retenčné pravidlá a snapshot watermark. RT-02 [#53](https://github.com/jelgorn/TAXIDO/issues/53)
+vlastní autorizované SSE doručenie, replay, deduplikáciu, backpressure, ACK a fallback.
+RT-03 [#54](https://github.com/jelgorn/TAXIDO/issues/54) integruje Driver stream s jedným koordinátorom,
+15 s readiness lease, samostatnou expiráciou ponuky a overením pred príkazom.
+RT-04 [#55](https://github.com/jelgorn/TAXIDO/issues/55) integruje Customer/Web session, booking,
+payment a location recovery. REST vlastní commands, GPS, snapshots a autoritatívne čítania.
+FCM zostáva best-effort signálom na prebudenie. SSE aktivácia vyžaduje samostatný rollout gate.
 
 ## 1. Účel a baseline
 

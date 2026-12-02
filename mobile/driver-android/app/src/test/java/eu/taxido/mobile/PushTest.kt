@@ -250,7 +250,8 @@ class PushTest {
         }
     }
     @Test fun rotationAndAccountSwitchNeverAcceptTheOldContext() = runTest {
-        val delegate = DriverFixtures.Api(); var next = receipt()
+        val delegate = DriverFixtures.Api()
+        val next = receipt().replaceFirst("{", """{"metadata":{"hint":true},""")
         val api = object : AuthApi by delegate {
             override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?) = next
         }
