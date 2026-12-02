@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import eu.taxido.mobile.feature.ride.visibleRideContact
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +25,7 @@ import eu.taxido.mobile.core.model.Identity
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.hasVerifiedRide
+import eu.taxido.mobile.feature.ride.scope
 import eu.taxido.mobile.feature.ride.canPrepareRide
 import eu.taxido.mobile.core.navigation.*
 import eu.taxido.mobile.core.navigation.google.*
@@ -187,13 +187,14 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     }
     val location by model.location.state.collectAsStateWithLifecycle()
-    val routeBooking = state.ride?.bookingId?.takeIf { it == state.active?.bookingId }
-    var roadLine by remember(epoch, routeBooking) { mutableStateOf<String?>(null) }
-    var roadUnavailable by remember(epoch, routeBooking) { mutableStateOf(false) }
-    LaunchedEffect(demoMap, epoch, routeBooking) {
-        if (demoMap && routeBooking != null) {
-            model.state.first { it.ride?.bookingId == routeBooking && it.hasVerifiedRide() }
-            try { roadLine = DriverRepository(auth, identity, epoch).demoMapRoute(routeBooking) }
+    val mapRide = state.ride?.takeIf { it.scope == state.active?.scope }
+    val routeScope = mapRide?.scope
+    var roadLine by remember(epoch, routeScope) { mutableStateOf<String?>(null) }
+    var roadUnavailable by remember(epoch, routeScope) { mutableStateOf(false) }
+    LaunchedEffect(demoMap, epoch, routeScope) {
+        if (demoMap && routeScope != null) {
+            model.state.first { it.ride?.scope == routeScope && it.hasVerifiedRide() }
+            try { roadLine = DriverRepository(auth, identity, epoch).demoMapRoute(routeScope.bookingId) }
             catch (_: eu.taxido.mobile.core.network.AuthException) { roadUnavailable = true }
         }
     }
@@ -369,7 +370,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             confirm = { if(model.state.value.rideDecision != null) model.confirmRide() else model.confirm() },
             cancel = { model.cancelDecision(); model.cancelRideDecision() },
             call = {
-                model.state.value.visibleRideContact()?.let { contact ->
+                routeScope?.let(model::visibleContact)?.let { contact ->
                     activityContext.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL,
                         android.net.Uri.fromParts("tel", contact.phoneNumber, null)))
                 }
@@ -381,14 +382,12 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         ), Modifier.fillMaxSize().safeDrawingPadding(), map = { modifier, bottom, right ->
             if (!navigationOpen && hasMap) {
                 if (demoMap) {
-                    val showRide = state.fresh && state.rideFresh && routeBooking != null
                     val data = DriverMapState(currentFix.takeIf { permissionState.first && !permissionState.second },
-                        state.ride?.stops.orEmpty().takeIf { showRide }.orEmpty(), roadLine.takeIf { showRide },
-                        showRide && roadUnavailable, recenterToken)
+                        mapRide?.stops.orEmpty(), roadLine, roadUnavailable, recenterToken)
                     with(LocalDensity.current) { DriverDemoMap(data, modifier.padding(bottom = bottom.toDp(), end = right.toDp())) }
                 } else if (navigationViewport != null) navigationViewport(modifier)
                 else GoogleNavigationViewport(requireNotNull(activity), modifier, browsing = true,
-                    stops = if(state.hasVerifiedRide()) state.ride?.stops.orEmpty() else emptyList(),
+                    ride = mapRide,
                     contentBottom = bottom, contentRight = right, recenterToken = recenterToken, locationAllowed = permissionState.first)
             } else androidx.compose.foundation.layout.Box(modifier.background(DriverStyle.background))
         }, earnings = { back ->

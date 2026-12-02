@@ -117,6 +117,78 @@ class DriverSessionCoordinatorTest {
         assertEquals(Failure.STALE, (runCatching { coordinator.requireAuthority(forced) }.exceptionOrNull() as AuthException).failure)
     }
 
+    @Test fun equivalentRecoveryFencesOlderConflictingObservationWithoutRefreshingLease() = runTest {
+        val (repo, api) = fixture.repository()
+        api.hasActive = true
+        api.activeBody = RideFixtures.ride(booking = RideFixtures.nextBooking)
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        val owner = Any()
+        coordinator.foreground(owner, true, null)
+        runCurrent()
+        val proof = requireNotNull(coordinator.authority())
+        val older = coordinator.beginRideObservation(owner)
+        val newer = coordinator.beginRideObservation(owner)
+        coordinator.projectRideObservation(owner, fixture.driver, proof.snapshot.ride, newer)
+        assertSame(proof, coordinator.authority())
+        coordinator.projectRideObservation(owner, fixture.driver, null, older)
+        assertEquals(RideFixtures.nextBooking, coordinator.state.value.display?.ride?.bookingId)
+        assertNull(coordinator.authority())
+        assertNull(coordinator.gpsAuthority())
+        assertFalse(api.calls.any { it.method == "POST" })
+    }
+
+    @Test fun oldCredentialObservationCannotRevokeNewCredentialProof() = runTest {
+        val (repo, api) = fixture.repository()
+        api.hasActive = true
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        val owner = Any()
+        coordinator.foreground(owner, true, null)
+        runCurrent()
+        val before = requireNotNull(coordinator.authority())
+        val old = coordinator.beginRideObservation(owner)
+        var unauthorized = false
+        api.onRequest = {
+            if (it.path.endsWith("/drivers/me") && !unauthorized) {
+                unauthorized = true
+                throw AuthException(Failure.UNAUTHORIZED)
+            }
+        }
+        assertEquals(fixture.driver, repo.profile()?.driverId)
+        runCurrent()
+        val after = coordinator.refresh()
+        assertTrue(after.credentialRevision > before.credentialRevision)
+        assertEquals(repo.epoch, repo.auth.state.value.epoch)
+        coordinator.projectRideObservation(owner, fixture.driver, null, old)
+        assertEquals(fixture.booking, coordinator.state.value.display?.ride?.bookingId)
+        assertSame(after, coordinator.gpsAuthority())
+        assertFalse(api.calls.any { it.method == "POST" })
+    }
+
+    @Test fun oldRecoveryCannotReplaceNewDriverOrVehicleWithSameBooking() = runTest {
+        for (changeDriver in listOf(true, false)) {
+            val (repo, api) = fixture.repository()
+            api.hasActive = true
+            api.activeBody = RideFixtures.ride()
+            val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+            val owner = Any()
+            coordinator.foreground(owner, true, null)
+            runCurrent()
+            val original = requireNotNull(coordinator.authority()?.snapshot?.ride)
+            val old = coordinator.beginRideObservation(owner)
+            val changedId = if (changeDriver) fixture.driver else fixture.vehicle
+            api.activeBody = api.activeBody.replace(changedId.toString(), RideFixtures.nextBooking.toString())
+            if (changeDriver) api.profile = api.profile.replace(changedId.toString(), RideFixtures.nextBooking.toString())
+            val newProof = coordinator.refresh()
+            assertNotEquals(original, newProof.snapshot.ride)
+            coordinator.projectRideObservation(owner, fixture.driver, original, old)
+            assertEquals(newProof.snapshot.ride, coordinator.state.value.display?.ride)
+            if (changeDriver) assertSame(newProof, coordinator.gpsAuthority())
+            else assertNull(coordinator.gpsAuthority())
+            assertFalse(api.calls.any { it.method == "POST" })
+            coordinator.close()
+        }
+    }
+
     @Test fun slowResponseUsesReadStartAndInvalidationCannotExtendLease() = runTest {
         val (repo, api) = fixture.repository()
         val clock = Clock(testScheduler)

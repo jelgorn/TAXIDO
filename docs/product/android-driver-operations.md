@@ -89,6 +89,36 @@ Individuálna expirácia ponuky používa svoj existujúci časový kontrakt.
 Invalidácia od príkazu alebo budúceho transportu budí tú istú readiness slučku. RT-00 používa REST
 a existujúcu procesnú a session životnosť. [Overenie](../STATUS.md#rt-00).
 
+### Zobrazenie jazdy a kontakt (#46)
+
+Active Ride číta posledný overený snapshot zo session koordinátora. Pri pomalej alebo
+neúspešnej obnove ostávajú údaje jazdy a body trasy viditeľné s označením posledného overenia.
+Readiness rozhoduje o dostupnosti príkazov a každý zápis má vlastné serverové overenie.
+Definitívne zamietnutie, koniec jazdy a zmena vlastníka odstránia dotknutú projekciu.
+Prehliadacia mapa spravuje markery podľa vlastníka jazdy a pozície zastávky.
+
+Korelovaná odpoveď ARRIVE alebo START aktualizuje fázu v display projekcii koordinátora.
+Zápisy a GPS čakajú na nové platné readiness. Pri obnove intentu potvrdená absencia z
+`GET /api/v1/drivers/me/active-booking` (404 s `ACTIVE_BOOKING_NOT_FOUND`) alebo potvrdená
+nová jazda odstráni pôvodnú trasu. Chyba čítania ponechá poslednú projekciu. COMPLETE intent
+ostáva uložený do získania korelovaného dokladu. Obnova ho môže čítať bez odoslania POST.
+
+Recovery GET zachytí reláciu, revíziu credentials, foreground vlastníka a verziu projekcie
+pri začatí čítania. Potvrdená aktuálna jazda vodiča alebo jej absencia môže aktualizovať
+zobrazenie aj pri pending intente pre iný booking. Pri rozpore s medzičasom publikovaným
+serverovým stavom koordinátor ponechá tento stav na zobrazenie, zruší autoritu a vyžiada
+readiness. Zmena epoch alebo credentials a zmena vlastníka obrazovky ohradia starú odpoveď.
+Rovnaké recovery pozorovanie bez súbežného čítania nepredĺži platnosť readiness.
+
+Kontakt sa načíta samostatne pre viditeľnú a povolenú jazdu schváleného vodiča. Výsledok platí
+len pre aktuálnu session, vlastníka obrazovky, rezerváciu a vozidlo. Kontakt vyčistí odchod z
+obrazovky, strata oprávnenia alebo scope. Stav načítavania a chyby patria kontaktu. Contact GET
+má jeden pokus na scope, manuálne obnovenie umožní opakovať dočasnú chybu. Pri 401 sa kontakt
+skryje. Existujúci readiness tok ďalej overuje session a spravuje potrebnú rotáciu.
+
+Projekcia používa doménový snapshot koordinátora. SSE a resync patria do #54. Hardening
+session transportu patrí do #49. [Overenie](../STATUS.md#client-fix-05).
+
 ### Vlastný profil DEMO-06
 
 `GET /api/v1/drivers/me/profile` dopĺňa `displayName`, `profileImageReference`,

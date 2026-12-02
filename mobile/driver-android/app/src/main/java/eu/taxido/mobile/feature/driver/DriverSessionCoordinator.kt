@@ -5,7 +5,10 @@ import eu.taxido.mobile.core.location.LocationClock
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.OfferPage
+import eu.taxido.mobile.feature.offers.PendingCommand
 import eu.taxido.mobile.feature.ride.ActiveRide
+import eu.taxido.mobile.feature.ride.scope
+import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -20,7 +23,11 @@ class VerifiedReadiness internal constructor(val snapshot: DriverReadiness, inte
     internal val credentialRevision: Long, internal val invalidation: Long)
 
 data class DriverReadState(val display: DriverReadiness? = null, val verified: VerifiedReadiness? = null,
-    val failure: Failure? = null, val offers: OfferPage? = null, val offerFailure: Failure? = null)
+    val failure: Failure? = null, val offers: OfferPage? = null, val offerFailure: Failure? = null,
+    internal val observationRevision: Long = 0)
+
+internal class RideObservationFence(val owner: Any, val accountId: UUID, val epoch: Long, val credentials: Long,
+    val projection: Long)
 
 internal val Failure.retryableRead get() = this in setOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)
 internal val Failure.deniedRead get() = this in setOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.STALE)
@@ -35,12 +42,14 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     val state = mutable.asStateFlow()
     private data class Foreground(val owner: Any, val offerPage: Int?)
     private val foreground = MutableStateFlow<Foreground?>(null)
+    internal val foregroundOwner = foreground.map { it?.owner }.distinctUntilChanged()
     private val service = MutableStateFlow(false)
     private val mutation = MutableStateFlow<Any?>(null)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var generation = 0L
     private var expiry: Job? = null
     private var inFlight: Deferred<Result<VerifiedReadiness>>? = null
+    private var fetching = false
     private var credentialRevision = repository.auth.state.value.revision
 
     init {
@@ -149,14 +158,65 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     fun invalidate() = invalidateBooking(null)
 
-    fun invalidateBooking(bookingId: java.util.UUID?) {
+    fun invalidateBooking(bookingId: UUID?) {
+        val display = state.value.display
+        invalidateDisplay(if (bookingId != null && display?.ride?.bookingId == bookingId) display.copy(ride = null) else display)
+    }
+
+    /** Captured in the command's I/O context immediately before its active-booking GET. */
+    internal fun beginRideObservation(owner: Any): RideObservationFence {
+        val session = repository.auth.state.value
+        val projection = state.value.observationRevision
+        repository.checkSession()
+        if (!ownsForeground(owner)) throw AuthException(Failure.STALE)
+        return RideObservationFence(owner, repository.identity.accountId, repository.epoch, session.revision, projection)
+    }
+
+    internal fun projectRideObservation(owner: Any, driverId: UUID, observed: ActiveRide?, fence: RideObservationFence) {
+        repository.checkSession()
+        if (!lifetime.isActive || !ownsForeground(owner) || fence.owner !== owner ||
+            fence.accountId != repository.identity.accountId || fence.epoch != repository.epoch ||
+            fence.credentials != repository.auth.state.value.revision) return
+        val reads = state.value
+        val display = reads.display
+        if (display != null && display.profile.driverId != driverId || observed != null && observed.driverId != driverId) return
+        val current = display?.ride
+        val regresses = current != null && observed != null && current.scope == observed.scope && observed.regresses(current)
+        // A later publication makes a conflicting overlap ambiguous. Keep its display and revalidate.
+        if (fence.projection != reads.observationRevision || regresses) {
+            if (observed != current) invalidate()
+            return
+        }
+        // Even an equivalent observation can fence an outstanding read that has not published yet.
+        if (observed != current || fetching) invalidateDisplay(display?.copy(ride = observed))
+        else mutable.update { it.copy(observationRevision = it.observationRevision + 1) }
+    }
+
+    /** A business receipt is scoped to its intent and never issues readiness. */
+    internal fun projectRideReceipt(owner: Any, intent: PendingCommand, observed: ActiveRide) {
+        repository.checkSession()
+        if (!ownsForeground(owner) || intent.accountId != repository.identity.accountId) throw AuthException(Failure.STALE)
+        val display = state.value.display
+        if (display == null) {
+            if (fetching) invalidateDisplay(null)
+            return
+        }
+        val current = display.ride ?: return
+        if (display.profile.driverId != intent.driverId || current.driverId != intent.driverId ||
+            current.bookingId != intent.bookingId || current.vehicleId != intent.vehicleId) return
+        if (observed.scope != current.scope || observed.regresses(current)) return
+        if (observed != current) invalidateDisplay(display.copy(ride = observed))
+    }
+
+    private fun ActiveRide.regresses(current: ActiveRide) = status < current.status ||
+        current.arrivedAt != null && current.arrivedAt != arrivedAt ||
+        current.startedAt != null && current.startedAt != startedAt
+
+    private fun invalidateDisplay(display: DriverReadiness?) {
         generation++
         expiry?.cancel()
-        mutable.update { state ->
-            val display = state.display
-            val retained = if (bookingId != null && display?.ride?.bookingId == bookingId) display.copy(ride = null) else display
-            state.copy(display = retained, verified = null, offers = null, offerFailure = null)
-        }
+        mutable.update { it.copy(display = display, verified = null, offers = null, offerFailure = null,
+            observationRevision = it.observationRevision + 1) }
         wake.trySend(Unit)
     }
 
@@ -169,7 +229,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     fun reject(failure: Failure) {
         generation++
         expiry?.cancel()
-        mutable.value = DriverReadState(failure = failure)
+        mutable.update { DriverReadState(failure = failure, observationRevision = it.observationRevision + 1) }
         if (failure == Failure.FORBIDDEN) checkDeniedIdentity()
     }
 
@@ -188,7 +248,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         mutation.value = null
         inFlight = null
         expiry = null
-        mutable.value = DriverReadState()
+        mutable.update { DriverReadState(observationRevision = it.observationRevision + 1) }
     }
 
     suspend fun refresh(): VerifiedReadiness = read().getOrThrow().also(::requireAuthority)
@@ -218,17 +278,24 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         if (session.status == SessionStatus.REFRESHING) return Result.failure(AuthException(Failure.STALE))
         val credentials = session.revision
         return try {
-            val snapshot = withTimeoutOrNull(8_000) { repository.readiness() } ?: throw AuthException(Failure.NETWORK)
+            fetching = true
+            val snapshot = try {
+                withTimeoutOrNull(8_000) { repository.readiness() } ?: throw AuthException(Failure.NETWORK)
+            } finally { fetching = false }
             currentCoroutineContext().ensureActive()
             repository.checkSession()
-            val verified = VerifiedReadiness(snapshot, started, credentials, expected)
-            if (expected != generation || !allowed(verified)) {
+            if (expected != generation || !allowed(VerifiedReadiness(snapshot, started, credentials, expected))) {
                 if (expected == generation) mutable.update { it.copy(verified = null, offers = null) }
                 return Result.failure(AuthException(Failure.STALE))
             }
+            val previous = state.value.display
+            if (previous?.ride?.scope != snapshot.ride?.scope || previous?.profile?.driverId != snapshot.profile.driverId ||
+                previous.profile.approvalStatus != snapshot.profile.approvalStatus) generation++
+            val verified = VerifiedReadiness(snapshot, started, credentials, generation)
             mutable.update { it.copy(display = snapshot, verified = verified, failure = null,
                 offers = it.offers.takeIf { snapshot.offerEligible },
-                offerFailure = it.offerFailure.takeIf { snapshot.offerEligible }) }
+                offerFailure = it.offerFailure.takeIf { snapshot.offerEligible },
+                observationRevision = it.observationRevision + 1) }
             expiry?.cancel()
             expiry = scope.launch {
                 val remaining = (15_000_000_000L - (clock.elapsedNanos() - started)).coerceAtLeast(0)
@@ -239,8 +306,10 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         } catch (error: AuthException) {
             if (expected == generation && lifetime.isActive && repository.auth.state.value.epoch == repository.epoch &&
                 credentials == repository.auth.state.value.revision) {
-                mutable.update { it.copy(display = it.display.takeUnless { _ -> error.failure.deniedRead || error.failure == Failure.NOT_FOUND },
-                    verified = null, failure = error.failure, offers = null, offerFailure = null) }
+                val denied = error.failure.deniedRead || error.failure == Failure.NOT_FOUND
+                mutable.update { it.copy(display = it.display.takeUnless { denied },
+                    verified = null, failure = error.failure, offers = null, offerFailure = null,
+                    observationRevision = it.observationRevision + if (denied) 1 else 0) }
                 if (error.failure == Failure.FORBIDDEN) checkDeniedIdentity()
             }
             Result.failure(error)

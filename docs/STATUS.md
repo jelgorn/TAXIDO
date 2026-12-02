@@ -3,6 +3,9 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
+| checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
+| checked_ref_client_fix_05 | 2026-12-02 · základ `05f07cc12f154c143301ecfe41b2991302a2053b` a testovaný Driver strom `962123155487bcbdd21529525930599be1f0157e`. [Overenie](#client-fix-05). |
 | checked_ref_client_fix_02 | 2026-12-01 · lokálna vetva `codex/client-fix-02` nad `e5c46b25a189186a716f916b3971b5f15d76bfbe`. [Rozsah a výsledky](#client-fix-02). |
 | checked_ref_client_fix_03 | 2026-12-01 · lokálny checkpoint `8805a5c26a228feb4c8ddc1d48f26ed96239cd65` a pracovný diff #44. [Spoločný kandidát](#client-fix-03). |
 | checked_ref_client_fix_combined_review | 2026-12-01 · identický spoločný zdrojový a testový diff #43 + #44. [Nezávislé review](#client-fix-combined-review). |
@@ -41,6 +44,98 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="client-fix-05"></a>
+## CLIENT-FIX-05 — zobrazenie jazdy, kontakt a markery
+
+- [#46](https://github.com/jelgorn/TAXIDO/issues/46) nad integrovaným RT-00 (#75). Z DRV-02
+  ostalo resetovanie detailov pri obnove, blokovanie lifecycle kontaktom a prekresľovanie
+  markerov. Spoločný REST koordinátor, jeho single-flight a 15 s readiness lease už zabezpečil RT-00.
+- Overený display ostáva viditeľný a označený po strate freshness. Odmietnutie, terminálny
+  stav, zmena ownera a relácie vyčistia príslušné údaje. Zápisy naďalej vyžadujú nútené
+  readiness čítanie. Samostatný kontakt má vlastnú dostupnosť a pri chybe neudeľuje
+  ani neodoberá command authority. [Kontrakt](product/android-driver-operations.md#zobrazenie-jazdy-a-kontakt-46).
+- Lokálny PASS na Driver strome `962123155487bcbdd21529525930599be1f0157e` nad
+  `05f07cc12f154c143301ecfe41b2991302a2053b`. JDK 21, 336 JVM testov, 0 failures,
+  errors a skips. `lintDebug`, `assembleDebug` a `assembleDebugAndroidTest` prešli.
+  Android coverage zahŕňa timeout, scope, definitívne zamietnutie, kontakt 401/403/404,
+  nútený command preflight, obnovu intentu a reconciliáciu markerov na testovacích objektoch.
+- Plný I22 PASS na tom istom Driver strome so syntetickým API 37 emulátorom a izolovaným
+  Spring/PostgreSQL/PostGIS. Prešlo 14 prípravných a UI testov, 1 test obnovy COMPLETE A/B
+  a hostiteľské kontroly ukončenia procesu a identity APK. Fixture exit 0, cleanup bez chýb,
+  screenshoty OFF. [Reprodukcia](../mobile/driver-android/README.md#historické-drv02c-a-i22-procesné-recovery-brány).
+- Adversarial review našlo štyri blokujúce prípady pri zmene vlastníka počas preflightu,
+  opakovanej rotácii vyvolanej contact 401, prerušovaní pomalej obnovy intentu a zobrazení starej
+  trasy po odmietnutí lifecycle príkazu. JVM regresie prešli a finálne review má 0 blokátorov.
+- Fyzické zariadenie, live Google Navigation/Maps SDK a produkčné prostredie ostávajú NOT_VERIFIED.
+  Vizuálne schválenie PENDING. Ďalšie session hardening a SSE patria do #49 a #54.
+
+### Pôvodný kandidát a hosted CI
+
+- PR #78 HEAD `7068d9a01da4ed5b8f5631800d4092d7177f6e73`, BASE
+  `05f07cc12f154c143301ecfe41b2991302a2053b`. [Hosted CI #46771416471](https://github.com/jelgorn/TAXIDO/actions/runs/46771416471)
+  testoval checkout `828ed172319d5beb57ba3be4f85901d92036e031` so stromom
+  `4ebd4840b2f810d22d12929a893bb5fe1611aaf0`, zhodným s pôvodným HEAD. Driver JVM
+  (336 testov), lint, oba debug APK buildy, scope a gate prešli.
+- Následné nezávislé review pôvodného HEAD označilo dva merge blockery. Display sa mohol vrátiť
+  do staršej fázy po ARRIVE/START a po recovery COMPLETE mohol ponechať trasu pôvodnej jazdy.
+  Staršie výsledky v tejto sekcii patria pôvodnému kandidátovi.
+
+### Opravený kandidát
+
+- Zdrojový commit `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom
+  `256214cd3158683620c5b6b5254c4372fc89e698`. Validovaná odpoveď ARRIVE/START posunie
+  fázu display. Potvrdená absencia alebo zmena aktuálnej jazdy pri COMPLETE recovery odstráni
+  starú trasu a kontakt. Authority sa obnovuje z readiness. [Kontrakt](product/android-driver-operations.md#zobrazenie-jazdy-a-kontakt-46).
+- RED na pôvodnom HEAD s pridanými štyrmi testmi a pôvodným produkčným kódom: ARRIVE a START
+  ponechali staršiu fázu. Recovery pri 404 aj pri 200 s jazdou B ponechalo jazdu A.
+  GREEN na opravenom strome: všetky štyri regresie aj oneskorené čítania, nešpecifický 404,
+  transportná chyba, zmena účtu a zmena driver/vehicle pri rovnakom bookingu prešli.
+- JDK 21, `testDebugUnitTest` 350 úspešných, 0 failures, errors a skips. Prešli aj `lintDebug`,
+  `assembleDebug`, `assembleDebugAndroidTest` a `git diff --check`.
+- I22 PASS na čistom zdrojovom commite vyššie, API 37 a izolované Spring/PostgreSQL/PostGIS
+  fixtures. Prešlo 14 prípravných a UI testov vrátane Active Ride a 1 test obnovy COMPLETE
+  A/B po ukončení procesu. Hostiteľské kontroly potvrdili ukončenie procesu, zachovaný
+  šifrovaný intent a nulový bootstrap replay. Fixture exit 0, cleanup bez chýb, screenshoty OFF.
+  [Postup reprodukcie](../mobile/driver-android/README.md#historické-drv02c-a-i22-procesné-recovery-brány).
+- SHA-256 APK zo snapshotu I22, potvrdené aj na nainštalovaných APK.
+  - Driver debug `b4913b4d4ac309b720860d7ca9ad92357907de5ac4b16b7e757b193f7f885d96`
+  - Android test debug `c87223c02a6eca60d06f0d9c560b7d473797971e8c0d7afda1b351e343945475`
+- Fyzické zariadenie, live Google Navigation/Maps a produkčné prostredie ostávajú NOT_VERIFIED.
+  Vizuálne schválenie PENDING. Opravený kandidát čaká na nové nezávislé review.
+
+<a id="client-fix-05-ordering"></a>
+### Poradie recovery pozorovaní
+
+- Nezávislé re-review na PR #78 HEAD `0089193459e5160fcb86efc7971c6480c41a4827`
+  uzavrelo MB-01 a pôvodné scenáre MB-02 a identifikovalo MB-03. Pri pending COMPLETE A
+  mohlo recovery ignorovať platné pozorovanie, že zobrazená B už skončila. Na tomto HEAD
+  [hosted CI #46776654310](https://github.com/jelgorn/TAXIDO/actions/runs/46776654310)
+  testovalo checkout `a58f1af9176c840bf7b3b6332266120305bffad0` s rovnakým stromom ako HEAD.
+  Driver, scope a gate prešli, Driver vykázal 350 JVM testov.
+- MB-03 RED na uvedenom HEAD s dvoma pridanými testmi. Pending A, readiness B a následné
+  potvrdené 404 aj 200/C ponechali B. GREEN na zdroji
+  `0fbf86918c94393a55579f7f635a51ad69d33fa7`, Driver strom
+  `6cdfc266170676c079422d2bc7c2e25082eec267`. Nové testy pokrývajú obe poradia
+  readiness a recovery odpovedí, ekvivalentné a opakované čítania, definitívne denied
+  a zmenu credentials, drivera alebo vozidla. Zachované regresie pokrývajú logout,
+  výpadok recovery, nešpecifické 404, potvrdený ARRIVE/START a COMPLETE A/B bez automatického POST.
+- Recovery GET berie epoch, ownera, credentials a verziu projekcie pri štarte čítania.
+  Pri neskorom rozpore koordinátor ponechá poslednú publikovanú projekciu bez autority a vyžiada
+  readiness. Doklad príkazu ostáva viazaný na pôvodný intent.
+  [Kontrakt](product/android-driver-operations.md#zobrazenie-jazdy-a-kontakt-46).
+- JDK 21, `testDebugUnitTest` 359 úspešných, 0 failures, errors a skips. Prešli aj `lintDebug`,
+  `assembleDebug`, `assembleDebugAndroidTest` a `git diff --check`.
+- I22 PASS na čistom zdrojovom commite vyššie, API 37, izolované Spring/PostgreSQL/PostGIS
+  fixtures. Prešlo 14 prípravných a UI testov a 1 obnova COMPLETE A/B po ukončení procesu.
+  Hostiteľ potvrdil ukončenie procesu, zachovaný šifrovaný intent a nulový bootstrap replay.
+  Fixture exit 0, cleanup bez chýb, screenshoty OFF.
+  [Reprodukcia](../mobile/driver-android/README.md#historické-drv02c-a-i22-procesné-recovery-brány).
+- SHA-256 zostavených aj nainštalovaných I22 APK.
+  - Driver debug `840d466297f15c5e9f749f89ab75aae5ff0f915d8ffb86c0f120cda956b0f71b`
+  - Android test debug `c87223c02a6eca60d06f0d9c560b7d473797971e8c0d7afda1b351e343945475`
+- Fyzické zariadenie, live Google Navigation/Maps a produkcia ostávajú NOT_VERIFIED.
+  Vizuálne schválenie PENDING. Nový kandidát čaká na nezávislé review.
 
 <a id="rt-00"></a>
 ## RT-00 — spoločné Driver REST čítania

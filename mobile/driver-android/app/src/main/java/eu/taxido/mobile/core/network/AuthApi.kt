@@ -14,7 +14,7 @@ data class OfferQuery(val page: Int, val size: Int = 20) {
     }
 }
 
-class AuthException(val failure: Failure) : Exception(failure.name)
+class AuthException(val failure: Failure, internal val activeBookingAbsent: Boolean = false) : Exception(failure.name)
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens

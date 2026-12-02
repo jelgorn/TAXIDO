@@ -65,6 +65,13 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
     suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
     suspend fun ride(driverId: UUID): ActiveRide? = absent { ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId) }
+    internal suspend fun recoveryRide(driverId: UUID): ActiveRide? = try {
+        ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId)
+    } catch (error: AuthException) {
+        checkSession()
+        if (error.failure != Failure.NOT_FOUND || !error.activeBookingAbsent) throw error
+        null
+    }
     suspend fun demoMapRoute(bookingId: UUID): String {
         checkSession()
         val body = auth.request("GET", "$root/bookings/$bookingId/demo-map-route", expectedEpoch = epoch)
@@ -104,7 +111,12 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
             }
         } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
     }
-    suspend fun contact(snapshot: ActiveRide): CustomerContact = ActiveRideJson.contact(request("GET", "$root/active-booking/customer-contact"), snapshot)
+    suspend fun contact(snapshot: ActiveRide): CustomerContact {
+        checkSession()
+        val body = auth.requestOptionalGet("$root/active-booking/customer-contact", epoch)
+        checkSession()
+        return ActiveRideJson.contact(body, snapshot)
+    }
     suspend fun rideCommand(intent: PendingCommand, admit: (() -> Unit)? = null): ActiveRide {
         require(intent.operation == DriverOperation.ARRIVE || intent.operation == DriverOperation.START)
         return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}", admit = admit), intent.driverId, intent)

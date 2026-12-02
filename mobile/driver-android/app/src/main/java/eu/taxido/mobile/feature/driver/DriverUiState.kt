@@ -16,7 +16,8 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val viaStops: List<String> = emptyList(), val locationWarning: String = "", val locationRecovery: Boolean = false,
     val routePreview: Boolean = false, val profilePhoto: android.graphics.Bitmap? = null,
     val driverRating: String? = null, val tripEstimate: String? = null,
-    val canAbort: Boolean = false, val abortBookingId: UUID? = null)
+    val canAbort: Boolean = false, val abortBookingId: UUID? = null,
+    val rideStale: Boolean = false, val contactStatus: String? = null, val rideBookingId: UUID? = null)
 data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -> Unit = {}, val logout: () -> Unit = {},
     val presence: () -> Unit = {}, val accept: () -> Unit = {}, val decline: () -> Unit = {}, val arrive: () -> Unit = {},
     val start: () -> Unit = {}, val complete: () -> Unit = {}, val confirm: () -> Unit = {}, val cancel: () -> Unit = {},

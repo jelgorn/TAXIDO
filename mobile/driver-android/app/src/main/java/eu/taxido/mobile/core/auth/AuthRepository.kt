@@ -172,9 +172,15 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
         else api.requestChecked(method, path, body, access, epoch, query, admit)
     }
 
-    suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, api::profileImage)
+    suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, send = api::profileImage)
 
-    private suspend fun <T> authorized(method: String, expectedEpoch: Long?, send: suspend (String, Long) -> T): T {
+    internal suspend fun requestOptionalGet(path: String, expectedEpoch: Long): String =
+        authorized("GET", expectedEpoch, recoverUnauthorized = false) { access, epoch ->
+            api.request("GET", path, null, access, epoch, null)
+        }
+
+    private suspend fun <T> authorized(method: String, expectedEpoch: Long?, recoverUnauthorized: Boolean = true,
+        send: suspend (String, Long) -> T): T {
         val original = snapshot()
         if (expectedEpoch != null && original.epoch != expectedEpoch) throw AuthException(Failure.STALE)
         try {
@@ -182,7 +188,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore) 
             synchronized(guard) { checkEpoch(original.epoch) }
             return result
         } catch (error: AuthException) {
-            if (error.failure != Failure.UNAUTHORIZED) throw error
+            if (error.failure != Failure.UNAUTHORIZED || !recoverUnauthorized) throw error
             val recovered = recover(original)
             currentCoroutineContext().ensureActive()
             if (method != "GET" || recovered.epoch != original.epoch || recovered.identity != original.identity) throw error

@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.ride.*
+import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -14,10 +15,19 @@ import kotlinx.coroutines.withContext
 
 enum class DecisionOutcome { CONFIRMED_COMMITTED, CONFIRMED_NOT_COMMITTED, UNKNOWN, INCONSISTENT }
 
-data class CommandResult(val pending: PendingCommand? = null, val profile: DriverView? = null,
+internal sealed interface ActiveRideObservation {
+    data object Unknown : ActiveRideObservation
+    // A confirmed null is the owned active-booking endpoint's explicit absence result.
+    data class Confirmed(val driverId: UUID, val ride: ActiveRide?, val fence: RideObservationFence?) : ActiveRideObservation
+}
+
+internal data class CommandResult(val pending: PendingCommand? = null, val profile: DriverView? = null,
     val accepted: AcceptanceView? = null, val active: ActiveBooking? = null, val declined: OfferView? = null,
-    val failure: Failure? = null, val ride: ActiveRide? = null, val completion: CompletionView? = null,
-    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
+    val failure: Failure? = null, val rideReceipt: ActiveRide? = null, val completion: CompletionView? = null,
+    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null,
+    val activeRideObservation: ActiveRideObservation = ActiveRideObservation.Unknown) {
+    val ride get() = rideReceipt ?: (activeRideObservation as? ActiveRideObservation.Confirmed)?.ride
+}
 
 /** Serializes Driver command admission and access to the durable intent. */
 class DriverCommands(private val store: PendingCommandStore,
@@ -43,15 +53,17 @@ class DriverCommands(private val store: PendingCommandStore,
         repository.checkSession()
         return store.load()?.takeIf { it.accountId == repository.identity.accountId }
     }
-    suspend fun restore(repository: DriverRepository): CommandResult = withContext(storageContext) {
+    internal suspend fun restore(repository: DriverRepository,
+        beginRideObservation: (() -> RideObservationFence)? = null): CommandResult = withContext(storageContext) {
         operations.withLock {
             lock.withLock {
                 val pending = own(repository)
-                if (pending == null) CommandResult() else reconcile(repository, pending)
+                if (pending == null) CommandResult() else reconcile(repository, pending, beginRideObservation)
             }
         }
     }
-    suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false,
+    internal suspend fun execute(repository: DriverRepository, intent: PendingCommand, retryOriginal: Boolean = false,
+        beginRideObservation: (() -> RideObservationFence)? = null,
         checkAuthority: (() -> Unit)? = null): CommandResult = locked {
         repository.checkSession()
         require(intent.accountId == repository.identity.accountId)
@@ -82,7 +94,7 @@ class DriverCommands(private val store: PendingCommandStore,
                         if (!retryable(intent, snapshot)) throw AuthException(Failure.CONFLICT)
                     }
                     checkAuthority?.invoke()
-                    CommandResult(ride = repository.rideCommand(intent, checkAuthority))
+                    CommandResult(rideReceipt = repository.rideCommand(intent, checkAuthority))
                 }
                 DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent, checkAuthority))
                 DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent, checkAuthority))
@@ -95,7 +107,7 @@ class DriverCommands(private val store: PendingCommandStore,
                 store.clear()
                 return@locked CommandResult(failure = error.failure, decisionOutcome = intent.outcome(DecisionOutcome.CONFIRMED_NOT_COMMITTED))
             }
-            return@locked try { reconcile(repository, intent).let { if (it.pending != null && it.failure == null) it.copy(failure = error.failure) else it } }
+            return@locked try { reconcile(repository, intent, beginRideObservation).let { if (it.pending != null && it.failure == null) it.copy(failure = error.failure) else it } }
                 catch (read: AuthException) { repository.checkSession(); CommandResult(pending = intent, failure = read.failure,
                     decisionOutcome = intent.outcome(if (read.failure == Failure.PROTOCOL) DecisionOutcome.INCONSISTENT else DecisionOutcome.UNKNOWN)) }
         }
@@ -103,7 +115,15 @@ class DriverCommands(private val store: PendingCommandStore,
         store.clear()
         result
     }
-    private suspend fun reconcile(repository: DriverRepository, intent: PendingCommand): CommandResult {
+    private suspend fun reconcile(repository: DriverRepository, intent: PendingCommand,
+        beginRideObservation: (() -> RideObservationFence)?): CommandResult {
+        var observation: ActiveRideObservation = ActiveRideObservation.Unknown
+        suspend fun readCurrentRide(driverId: UUID): ActiveRide? {
+            val fence = beginRideObservation?.invoke()
+            val ride = repository.recoveryRide(driverId)
+            observation = ActiveRideObservation.Confirmed(driverId, ride, fence)
+            return ride
+        }
         return try {
             val profile = repository.profile()
             if (profile == null || profile.driverId != intent.driverId) return CommandResult(pending = intent, failure = Failure.PROTOCOL,
@@ -140,34 +160,36 @@ class DriverCommands(private val store: PendingCommandStore,
                     }
                 }
                 DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE -> {
-                    val ride = repository.ride(intent.driverId)
-                    val same = ride?.bookingId == intent.bookingId && ride?.vehicleId == intent.vehicleId && ride?.driverId == intent.driverId
+                    val ride = readCurrentRide(profile.driverId)
+                    val same = ride != null && ride.bookingId == intent.bookingId && ride.vehicleId == intent.vehicleId &&
+                        ride.driverId == intent.driverId
                     val reached = same && when (intent.operation) {
                         DriverOperation.ARRIVE -> ride.status in setOf(RideStatus.ARRIVED, RideStatus.IN_PROGRESS)
                         DriverOperation.START -> ride.status == RideStatus.IN_PROGRESS
                         else -> false // Neither active 404 nor a new B proves COMPLETE A.
                     }
-                    CommandResult(pending = intent.takeUnless { reached }, profile = profile, ride = ride)
+                    CommandResult(pending = intent.takeUnless { reached }, profile = profile)
                 }
                 DriverOperation.ABORT -> {
                     val receipt = repository.abortReceipt(intent)
                     if (receipt != null) CommandResult(profile = profile, aborted = receipt)
                     else {
-                        val ride = repository.ride(intent.driverId)
+                        val ride = readCurrentRide(profile.driverId)
                         val booking = requireNotNull(intent.bookingId)
                         val superseded = if (ride?.bookingId == booking) {
                             if (ride.vehicleId != intent.vehicleId) throw AuthException(Failure.PROTOCOL)
                             ride.status == RideStatus.IN_PROGRESS
                         } else repository.completedInHistory(booking)
-                        CommandResult(pending = intent.takeUnless { superseded }, profile = profile, ride = ride,
+                        CommandResult(pending = intent.takeUnless { superseded }, profile = profile,
                             failure = Failure.CONFLICT.takeIf { superseded })
                     }
                 }
             }
             repository.checkSession()
             if (result.pending == null) store.clear()
-            result
+            result.copy(activeRideObservation = observation)
         } catch (error: AuthException) { repository.checkSession(); CommandResult(pending = intent, failure = error.failure,
+            activeRideObservation = observation,
             decisionOutcome = intent.outcome(if (error.failure == Failure.PROTOCOL) DecisionOutcome.INCONSISTENT else DecisionOutcome.UNKNOWN)) }
     }
     private fun requireOffer(offer: OfferView, intent: PendingCommand) {

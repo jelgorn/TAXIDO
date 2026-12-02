@@ -71,6 +71,9 @@ class ActiveRideUiDeviceTest {
             compose.runOnIdle {s=blocked};compose.onNodeWithText("Test customer").assertDoesNotExist()
             compose.onNodeWithContentDescription("Zavolať zákazníkovi").assertIsNotEnabled()
         }
+        compose.runOnIdle { s = clean.copy(contactFailure = Failure.NOT_FOUND) }
+        compose.onNodeWithText("Kontakt je nedostupný.").assertIsDisplayed()
+        compose.onNodeWithText("Som na mieste").assertIsEnabled()
         assertEquals(0,calls)
     }
     @Test fun completionAIsNotTheCurrentRideB() {
@@ -93,9 +96,12 @@ class ActiveRideUiDeviceTest {
         var s by mutableStateOf(state());var writes=0;var reads=0
         compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(arrive={writes++},retry={reads++}))}}
         val bounds=compose.onNodeWithText("Som na mieste").fetchSemanticsNode().boundsInRoot
+        val pickup = state().ride!!.stops.first().address()
         repeat(6) { index->
             compose.runOnIdle {s=state().copy(refreshing=index%2==0,rideFresh=index%2!=0)}
             assertEquals(bounds,compose.onNodeWithText("Som na mieste").fetchSemanticsNode().boundsInRoot);assertEquals(0,writes)
+            compose.onNodeWithText(pickup).assertIsDisplayed()
+            if (index % 2 == 0) compose.onNodeWithText("Posledné overené údaje jazdy").assertIsDisplayed()
         }
         compose.runOnIdle {s=state().copy(pending=PendingCommand(id,id,DriverOperation.COMPLETE,time,bookingId=id,vehicleId=id))}
         compose.onNodeWithText("Overiť pôvodný príkaz").performClick();assertEquals(1,reads);assertEquals(0,writes)
