@@ -1,6 +1,7 @@
 package eu.taxido.mobile.feature.driver
 
 import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.auth.authorizes
 import eu.taxido.mobile.core.location.LocationClock
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
@@ -148,8 +149,8 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     private fun allowed(value: VerifiedReadiness): Boolean {
         val session = repository.auth.state.value
-        return lifetime.isActive && session.status == SessionStatus.AUTHENTICATED && session.epoch == repository.epoch &&
-            session.identity == repository.identity && session.revision == value.credentialRevision &&
+        return lifetime.isActive && session.authorizes(repository.epoch, value.credentialRevision) &&
+            session.identity == repository.identity &&
             clock.elapsedNanos() - value.startedNanos in 0 until 15_000_000_000L
     }
 

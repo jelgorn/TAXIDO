@@ -52,6 +52,14 @@ Mutex serializuje login/refresh/logout; concurrent401 používa jednu rotation. 
 marker sa zapíše pred odoslaním one-use refresh. Po neistom výsledku alebo process death s markerom
 sa starý token znova nepoužije. READY bootstrap vykoná refresh + `/me`, až potom workspace.
 Account/role/email zmena posunie epoch a zruší staré HTTP calls; neskoré odpovede neobnovia starý účet.
+
+`AuthRepository` vlastní všetky operácie s refresh úložiskom. Mutex drží poradie bootstrapu,
+loginu, rotácie a logoutu. Keystore, šifrovanie a zápis vrátane fsync bežia na `Dispatchers.IO`.
+Repozitár kontroluje epochu pred a po I/O pod krátkym monitorom. Aktuálnu epochu možno zmeniť
+počas rozbehnutého zápisu. Nový vlastník začne pracovať s diskom až po jeho ukončení a zastaraný
+výsledok sa nepublikuje. Prijatá zmena účtu dokončí zmazanie starého lokálneho credentialu aj po
+zrušení formulára. Zrušený formulár ďalej neodosiela login.
+
 ### Obnova relácie pri výpadku
 
 | Stav | Správanie Customer APK |
@@ -83,7 +91,10 @@ Odmietnutý credential, serverom potvrdený logout a local-only sú odlíšené 
 Transport: systémový TLS trust, release HTTPS, debug loopback-only HTTP, no cookies,
 no redirects/authenticator/logging interceptor, retryOnConnectionFailure=false a one-shot mutation
 bodies aj proti503 Retry-After:0. Response limit64KiB, connect10s/read15s/write15s/call25s,
-typed failure, epoch cancellation. Žiadny trust-all SSL, provider key alebo DB secret.
+typed failure, epoch cancellation. Samostatný coroutine deadline 25 s pokrýva aj frontu a čakanie
+na callback po zrušení pri blokujúcom DNS. Rozbehnutá rotácia a prijatý logout môžu dokončiť
+durable stav po zrušení volajúceho. Čakajúci odberateľ refreshu sa môže zrušiť a zrušený vlastník
+po rotácii nevykoná GET replay. [Spoločný lifecycle kontrakt Android](android-authentication.md#android-session-lifecycle).
 
 ## Registrácia a overenie e-mailu
 

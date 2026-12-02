@@ -2,8 +2,8 @@ package eu.taxido.mobile.core.network
 
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -101,40 +101,53 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             }
         }
         request.method(method, requestBody)
-        // A cancelled Call can leave its callback pending on DNS. Bound the coroutine independently.
-        // withTimeoutOrNull consumes only this deadline; parent cancellation still propagates.
-        return withTimeoutOrNull(requestTimeoutMillis) { suspendCancellableCoroutine<T> { continuation ->
-            val call = client.newCall(request.build())
-            continuation.invokeOnCancellation { call.cancel() }
-            val callback = object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    val stale = synchronized(epochGuard) { epoch < minimumEpoch }
-                    continuation.resumeWithException(AuthException(if (stale) Failure.STALE else Failure.NETWORK))
-                }
-                override fun onResponse(call: Call, response: Response) {
-                    if (!continuation.isActive) { response.close(); return }
-                    try {
-                        val result = response.use(decode)
-                        continuation.resume(result)
-                    } catch (error: Exception) {
-                        continuation.resumeWithException(if (error is AuthException) error else AuthException(Failure.NETWORK))
+        fun isStale() = synchronized(epochGuard) { epoch < minimumEpoch }
+        // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
+        return withTimeoutOrNull(requestTimeoutMillis) {
+            suspendCancellableCoroutine<T> { continuation ->
+                val call = client.newCall(request.build())
+                continuation.invokeOnCancellation { call.cancel() }
+                val callback = object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val result = try {
+                            response.use {
+                                if (!continuation.isActive) return
+                                if (isStale()) throw AuthException(Failure.STALE)
+                                Result.success(decode(it))
+                            }
+                        } catch (error: Exception) {
+                            Result.failure(if (error is AuthException) error else AuthException(Failure.NETWORK))
+                        }
+                        if (isStale()) continuation.resumeWithException(AuthException(Failure.STALE))
+                        else continuation.resumeWith(result)
                     }
                 }
-            }
-            synchronized(epochGuard) {
-                if (epoch < minimumEpoch) continuation.resumeWithException(AuthException(Failure.STALE))
-                else if (continuation.isActive) {
-                    try {
-                        admit()
-                        if (continuation.isActive) call.enqueue(callback)
-                    } catch (error: AuthException) {
-                        continuation.resumeWithException(error)
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        continuation.cancel(error)
+                // Refusal can resume an unconfined caller, so publish it outside the transport monitor.
+                val refusal = try {
+                    synchronized(epochGuard) {
+                        if (epoch < minimumEpoch) AuthException(Failure.STALE)
+                        else {
+                            if (continuation.isActive) {
+                                // This callback reads owner and lease snapshots without taking the auth guard.
+                                admit()
+                                if (continuation.isActive) call.enqueue(callback)
+                            }
+                            null
+                        }
                     }
+                } catch (error: AuthException) {
+                    error
+                } catch (error: CancellationException) {
+                    continuation.cancel(error)
+                    null
                 }
+                if (refusal != null) continuation.resumeWithException(refusal)
             }
-        } } ?: throw AuthException(Failure.NETWORK)
+        } ?: throw AuthException(Failure.NETWORK)
     }
 
     private fun read(response: Response, expected: Int?): String {

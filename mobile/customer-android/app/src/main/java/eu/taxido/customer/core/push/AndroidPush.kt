@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 
@@ -79,7 +80,7 @@ internal class AndroidPush(private val context: Context, private val auth: AuthR
         configured = !controlled && configureFirebase()
         registrationState.value = if (configured || controlled) PushRegistration.AVAILABLE else PushRegistration.OFF
         auth.revokePushDevice = { access, epoch ->
-            val old = synchronized(guard) { clearBinding() }
+            val old = withContext(Dispatchers.IO) { synchronized(guard) { clearBinding() } }
             if (access != null && old?.account != null) {
                 withTimeoutOrNull(2000) {
                     try { api.request("DELETE", path(old.installation), null, access, epoch) }

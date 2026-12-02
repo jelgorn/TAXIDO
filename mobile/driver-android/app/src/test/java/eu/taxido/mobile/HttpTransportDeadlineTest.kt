@@ -86,6 +86,123 @@ class HttpTransportDeadlineTest {
         fun store() = EncryptedSessionStore(blob, keys)
     }
 
+    @Test fun epochInvalidationCancelsRunningAndQueuedCallsAndDiscardsOldResult() = runBlocking {
+        MockWebServer().use { server ->
+            val received = CountDownLatch(1)
+            val releaseResponse = CountDownLatch(1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.url.encodedPath == "/api/v1/auth/logout") return MockResponse(code = 204)
+                    received.countDown()
+                    check(releaseResponse.await(5, TimeUnit.SECONDS))
+                    return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("{}").build()
+                }
+            }
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val client = configure(api) { original -> original.newBuilder()
+                .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 1 }).build() }
+            suspend fun send(): Failure? = try { api.request("POST", "/api/v1/drivers/me/offers/test/accept", "{}", "a".repeat(43), 10); null }
+                catch (error: AuthException) { error.failure }
+            try {
+                val running = async(Dispatchers.IO) { send() }
+                assertTrue(received.await(5, TimeUnit.SECONDS))
+                withContext(Dispatchers.IO) {
+                    val queued = async(start = CoroutineStart.UNDISPATCHED) { send() }
+                    assertEquals(1, client.dispatcher.queuedCallsCount())
+                    api.cancelBefore(11)
+                    releaseResponse.countDown()
+                    assertEquals(Failure.STALE, running.await())
+                    assertEquals(Failure.STALE, queued.await())
+                }
+                assertEquals(1, server.requestCount)
+                api.logout("r".repeat(43), 11)
+                assertEquals(2, server.requestCount)
+            } finally {
+                releaseResponse.countDown()
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdownNow()
+            }
+        }
+    }
+
+    @Test fun invalidatedOrCancelledCallWaitingBeforeEnqueueCannotSendMutation() = runBlocking {
+        for (cancel in listOf(false, true)) {
+            MockWebServer().use { server ->
+                server.start()
+                val api = MobileHttpApi(server.url("/").toString(), true)
+                val beforeAdmission = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val starts = AtomicInteger()
+                val client = configure(api) { original -> original.newBuilder().eventListenerFactory { call ->
+                    if (call.request().tag(Long::class.javaObjectType) == 10L) {
+                        beforeAdmission.countDown()
+                        assertTrue(release.await(5, TimeUnit.SECONDS))
+                    }
+                    object : EventListener() {
+                        override fun callStart(call: Call) { starts.incrementAndGet() }
+                    }
+                }.build() }
+                try {
+                    val request = async(Dispatchers.IO) {
+                        try { api.request("POST", "/api/v1/drivers/me/offers/test/accept", "{}", "a".repeat(43), 10); null } catch (error: AuthException) { error.failure }
+                    }
+                    try {
+                        assertTrue(beforeAdmission.await(5, TimeUnit.SECONDS))
+                        if (cancel) request.cancel() else {
+                            api.cancelBefore(11)
+                            api.cancelBefore(9)
+                        }
+                    } finally {
+                        release.countDown()
+                    }
+                    request.join()
+                    if (cancel) assertTrue(request.isCancelled) else assertEquals(Failure.STALE, request.await())
+                    assertEquals(0, starts.get())
+                    assertEquals(0, server.requestCount)
+
+                    server.enqueue(MockResponse(code = 204))
+                    api.logout("r".repeat(43), 11)
+                    assertEquals(1, starts.get())
+                    assertEquals(1, server.requestCount)
+                    assertEquals("/api/v1/auth/logout", server.takeRequest().url.encodedPath)
+                } finally {
+                    client.connectionPool.evictAll()
+                    client.dispatcher.executorService.shutdownNow()
+                }
+            }
+        }
+    }
+
+    @Test fun cancellationInsideDriverAdmissionDoesNotEnqueue() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val starts = AtomicInteger()
+            val client = configure(api) { original -> original.newBuilder().eventListener(object : EventListener() {
+                override fun callStart(call: Call) { starts.incrementAndGet() }
+            }).build() }
+            try {
+                var visited = false
+                val request = launch {
+                    val owner = currentCoroutineContext().job
+                    api.requestChecked("PUT", "/api/v1/drivers/me/location", "{}", "a".repeat(43), 1, null) {
+                        visited = true
+                        owner.cancel()
+                    }
+                }
+                request.join()
+                assertTrue(visited)
+                assertTrue(request.isCancelled)
+                assertEquals(0, starts.get())
+                assertEquals(0, server.requestCount)
+            } finally {
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdownNow()
+            }
+        }
+    }
+
     @Test fun nestedDeadlineFinishesNonCancellableAwaitWithoutAnyCallback() = runBlocking {
         PendingHttp().use { pending ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

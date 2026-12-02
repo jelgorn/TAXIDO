@@ -3,6 +3,7 @@ package eu.taxido.customer
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.LogoutResult
 import eu.taxido.customer.core.auth.SessionStatus
+import eu.taxido.customer.core.auth.authorizes
 import eu.taxido.customer.core.model.Identity
 import eu.taxido.customer.core.model.Role
 import eu.taxido.customer.core.model.Tokens
@@ -14,8 +15,18 @@ import eu.taxido.customer.core.security.SessionStore
 import eu.taxido.customer.core.security.StoredRefresh
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,6 +52,7 @@ class AuthRepositoryTest {
         var mutations = 0
         var requests = 0
         var logoutCalls = 0
+        var logoutToken: String? = null
         var loginCalls = 0
         var meCalls = 0
         var loginFailure: Failure? = null
@@ -58,7 +70,7 @@ class AuthRepositoryTest {
             refreshes++; onRefresh?.invoke(); refreshFailure?.let { throw AuthException(it) }; issued = tokens(2); return issued
         }
         override suspend fun me(access: String, epoch: Long): Identity { meCalls++; onMe?.invoke(); return currentIdentity }
-        override suspend fun logout(refresh: String, epoch: Long) { logoutCalls++; logoutFailure?.let { throw AuthException(it) } }
+        override suspend fun logout(refresh: String, epoch: Long) { logoutCalls++; logoutToken = refresh; logoutFailure?.let { throw AuthException(it) } }
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
             requests++; if (method != "GET") mutations++
             onRequest?.invoke()
@@ -70,6 +82,184 @@ class AuthRepositoryTest {
     }
     private suspend fun failure(expected: Failure, block: suspend () -> Unit) {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(expected, error.failure) }
+    }
+
+    @Test fun bootstrapLoginImplicitRefreshAndLogoutKeepStorageOffMain() = runBlocking {
+        Executors.newSingleThreadExecutor { task -> Thread(task, "auth-test-main") }.asCoroutineDispatcher().use { main ->
+            val api = Api()
+            val memory = MemoryStore()
+            val store = object : SessionStore {
+                override fun load(): StoredRefresh? { assertOffMain(); return memory.load() }
+                override fun save(value: StoredRefresh) { assertOffMain(); memory.save(value) }
+                override fun clear() { assertOffMain(); memory.clear() }
+                private fun assertOffMain() = assertNotEquals("auth-test-main", Thread.currentThread().name.substringBefore(" @"))
+            }
+            val auth = AuthRepository(api, store)
+            withContext(main) {
+                auth.bootstrap()
+                assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
+                auth.login(identity.email, "test")
+                api.onRefresh = {
+                    assertEquals("auth-test-main", Thread.currentThread().name.substringBefore(" @"))
+                    assertEquals(Recovery.ROTATING, memory.value?.recovery)
+                }
+                auth.request("GET", "/api/v1/customers/me")
+                assertEquals(1, api.refreshes)
+                assertEquals(Recovery.READY, memory.value?.recovery)
+                auth.logout()
+                assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+                assertNull(memory.value)
+            }
+        }
+    }
+
+    @Test fun accountSwitchCanInvalidateOnMainDuringBlockedOldCredentialWrite() = runBlocking {
+        Executors.newSingleThreadExecutor { task -> Thread(task, "auth-test-main") }.asCoroutineDispatcher().use { main ->
+            Executors.newSingleThreadExecutor { task -> Thread(task, "auth-test-storage") }.asCoroutineDispatcher().use { io ->
+                val api = Api()
+                val memory = MemoryStore()
+                val writeEntered = CompletableDeferred<Unit>()
+                val releaseWrite = CountDownLatch(1)
+                val store = object : SessionStore by memory {
+                    override fun save(value: StoredRefresh) {
+                        assertEquals("auth-test-storage", Thread.currentThread().name.substringBefore(" @"))
+                        if (value.recovery == Recovery.READY && value.token == tokens(2).refresh) {
+                            writeEntered.complete(Unit)
+                            assertTrue(releaseWrite.await(5, TimeUnit.SECONDS))
+                        }
+                        memory.save(value)
+                    }
+                }
+                val auth = AuthRepository(api, store, io)
+                withContext(main) { auth.login(identity.email, "test") }
+                val old = auth.state.value
+                val request = async(main) { failure(Failure.STALE) { auth.request("GET", "/api/v1/customers/me") } }
+                val replacement = try {
+                    withTimeout(3_000) { writeEntered.await() }
+                    val nextIdentity = identity.copy(accountId = UUID.randomUUID(), email = "other@example.test")
+                    api.onLogin = { api.issued = tokens(3); api.currentIdentity = nextIdentity }
+                    val switching = async(main) { auth.login(nextIdentity.email, "test") }
+                    val switchingState = withTimeout(3_000) { auth.state.first { it.epoch != old.epoch } }
+                    assertFalse(switchingState.authorizes(old.epoch, old.revision))
+                    assertTrue(switchingState.busy)
+                    assertFalse(switching.isCompleted)
+                    switching
+                } finally {
+                    releaseWrite.countDown()
+                }
+                request.await()
+                replacement.await()
+                assertTrue(memory.value?.token == tokens(3).refresh)
+                assertEquals("other@example.test", auth.state.value.identity?.email)
+                assertEquals(1, api.requests)
+            }
+        }
+    }
+
+    @Test fun cancellingAcceptedAccountSwitchStillClearsPreviousDurableOwner() = runTest {
+        val api = Api()
+        val store = MemoryStore()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        val owner = auth.state.value
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.onMe = { entered.complete(Unit); release.await() }
+        val request = launch { failure(Failure.STALE) { auth.request("GET", "/api/v1/customers/me") } }
+        entered.await()
+        assertEquals(Recovery.READY, store.value?.recovery)
+        val switching = launch { auth.login("other@example.test", "test") }
+        auth.state.first { it.epoch != owner.epoch }
+        switching.cancel()
+        release.complete(Unit)
+        switching.join()
+        request.join()
+        assertEquals(1, api.loginCalls)
+        assertNull(store.value)
+        assertFalse(auth.state.value.busy)
+        assertNull(auth.state.value.identity)
+    }
+
+    @Test fun cancelledRefreshOwnerFinishesRotationWithoutReplayingItsRequest() = runTest {
+        val api = Api()
+        val store = MemoryStore()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        val owner = auth.state.value
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.onRefresh = { entered.complete(Unit); release.await() }
+        val request = launch { auth.request("GET", "/api/v1/customers/me") }
+        entered.await()
+        assertFalse(auth.state.value.authorizes(owner.epoch, owner.revision))
+        request.cancel()
+        release.complete(Unit)
+        request.cancelAndJoin()
+        val rotated = auth.state.value
+        assertEquals(owner.epoch, rotated.epoch)
+        assertFalse(rotated.authorizes(owner.epoch, owner.revision))
+        assertTrue(rotated.authorizes(rotated.epoch, rotated.revision))
+        assertEquals(Recovery.READY, store.value?.recovery)
+        assertEquals(1, api.refreshes)
+        assertEquals(1, api.requests)
+    }
+
+    @Test fun sessionAuthorityRejectsOldCallbacksOnLogoutSwitchExpiryRevocationAndRoleLoss() = runTest {
+        for (invalidation in listOf("logout", "switch", "expiry", "revocation", "role")) {
+            val api = Api()
+            val store = MemoryStore()
+            val auth = AuthRepository(api, store)
+            auth.login(identity.email, "test")
+            val owner = auth.state.value
+            assertTrue(owner.authorizes(owner.epoch, owner.revision))
+            when (invalidation) {
+                "logout" -> auth.logout()
+                "switch" -> {
+                    api.currentIdentity = identity.copy(accountId = UUID.randomUUID(), email = "other@example.test")
+                    auth.login(api.currentIdentity.email, "test")
+                }
+                "expiry" -> {
+                    val saved = requireNotNull(store.value)
+                    store.value = StoredRefresh(saved.token, Instant.EPOCH, Recovery.READY)
+                    failure(Failure.UNAUTHORIZED) { auth.request("GET", "/api/v1/customers/me") }
+                    assertEquals(0, api.refreshes)
+                }
+                "revocation" -> {
+                    api.refreshFailure = Failure.UNAUTHORIZED
+                    failure(Failure.UNAUTHORIZED) { auth.request("GET", "/api/v1/customers/me") }
+                    assertEquals(1, api.refreshes)
+                }
+                "role" -> {
+                    api.currentIdentity = identity.copy(roles = setOf(Role.ADMIN))
+                    auth.revalidate()
+                }
+            }
+            assertTrue(auth.state.value.epoch > owner.epoch)
+            assertFalse(auth.state.value.authorizes(owner.epoch, owner.revision))
+        }
+    }
+
+    @Test fun acceptedLogoutSurvivesCancellationWhileWaitingForRefreshAndUsesLatestDurableCredential() = runTest {
+        val api = Api()
+        val store = MemoryStore()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.onMe = { entered.complete(Unit); release.await() }
+        val request = launch { failure(Failure.STALE) { auth.request("GET", "/api/v1/customers/me") } }
+        entered.await()
+        assertEquals(Recovery.READY, store.value?.recovery)
+        val logout = launch { auth.logout() }
+        auth.state.first { it.status == SessionStatus.LOGGING_OUT }
+        logout.cancel()
+        release.complete(Unit)
+        logout.join()
+        request.join()
+        assertEquals(1, api.logoutCalls)
+        assertTrue(api.logoutToken == tokens(2).refresh)
+        assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+        assertNull(store.value)
     }
 
     @Test fun loginRequiresMeAndOnlyPersistsRefresh() = runTest {

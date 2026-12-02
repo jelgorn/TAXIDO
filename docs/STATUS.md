@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
 | checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
 | checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
 | checked_ref_client_fix_05 | 2026-12-02 · základ `05f07cc12f154c143301ecfe41b2991302a2053b` a testovaný Driver strom `962123155487bcbdd21529525930599be1f0157e`. [Overenie](#client-fix-05). |
@@ -44,6 +45,31 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="client-fix-08"></a>
+## CLIENT-FIX-08 — Android session a transport
+
+- [#49](https://github.com/jelgorn/TAXIDO/issues/49). Overený základ `d6e54332997470bab932cefd9bfec22e55688879`
+  obsahuje squash commity #74, #75 a #78. CROSS-01 bol potvrdený v oboch APK. Driver DRV-04 už mal
+  monotónnu epoch floor a atómové kontrolovanie epochy s enqueue. Kandidát dopĺňa overenie fronty,
+  zrušenia a oneskorených výsledkov v oboch APK.
+- [Customer auth](product/android-customer-authentication.md#session-a-bezpečnosť) a
+  [spoločný lifecycle kontrakt](product/android-authentication.md#android-session-lifecycle) popisujú
+  IO a poradie lockov, recovery a hranicu pre budúce SSE.
+- Deterministické regresie používajú bariéry pred I/O, refresh odpoveďou, enqueue a DNS callbackom.
+  Auth testy pokrývajú single-flight, durable `ROTATING` pred odoslaním, chyby zápisov, stratu odpovede,
+  reštart, zrušenie, logout a izoláciu účtov. OkHttp testy rozlišujú odmietnutý, queued a už odoslaný
+  request. Customer booking/payment a Driver command/readiness/GPS testy overujú zachovanie recovery
+  a hraníc bočných účinkov v existujúcich REST tokoch.
+- Lokálny PASS na Windows, JDK 21.0.10, SDK 37.0 a Gradle 9.6.1. Testovaný checkout bol základ
+  `d6e54332997470bab932cefd9bfec22e55688879` s pracovnými Android stromami Customer
+  `2a3ce6a8a9742cc5aa5bdf13fd298827a3b42a2b` a Driver `c2ea2dd1dbc1b24cf88b973273921c1a3324abb2`.
+  `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` prešli
+  v oboch projektoch. Customer 230 a Driver 368 JVM testov, 0 failures, errors a skips.
+  Použila sa existujúca ASCII junction rovnakého checkoutu, externé build adresáre, offline Gradle
+  cache a syntetické fixtures. Úvodný štart test workerov z Unicode cesty zlyhal pred testami.
+- Emulátor, fyzické zariadenie, live provideri a nasadenie sú `NOT_RUN` v tomto scope. Nezávislé
+  review kandidáta zostáva otvorené. SSE overenie pripojenia a reconnectu patrí #53–#55.
 
 <a id="client-fix-05"></a>
 ## CLIENT-FIX-05 — zobrazenie jazdy, kontakt a markery

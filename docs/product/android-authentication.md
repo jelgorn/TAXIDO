@@ -48,17 +48,43 @@ a nedostanú sa do exceptions/logov. Chyby sú normalizované do pevného `Failu
 | LOGOUT_UNCONFIRMED | Bez Home; explicitný retry alebo výslovné lokálne zabudnutie |
 
 Access, identity a credential revision sú iba v pamäti. Jediný process-wide mutex serializuje
-login/bootstrap/refresh/logout; krátky monitor chráni epoch a atomické prechody aj pred inými vláknami.
+login/bootstrap/refresh/logout. Keystore, šifrovanie a disk bežia na `Dispatchers.IO` pod mutexom,
+so samostatnou krátkou kontrolou epochy pred a po operácii. Zmena epochy nečaká na fsync. Nová disková
+operácia môže začať až po dokončení starej. Prijatý login pri zrušení formulára ešte vymaže starý
+lokálny credential. Odoslanie loginu vyžaduje aktívny formulár.
 Login/logout/nový bootstrap posunú epoch a zrušia staré OkHttp calls. Každá odpoveď kontroluje epoch;
 funguje to aj keď testovací transport cancellation ignoruje. `/me` po rotácii je povinné.
 Zmena accountId, rolí alebo e-mailu posunie epoch a odpojí starý feature state.
 
 Pri 401 sa pod mutexom porovná epoch aj credential revision pôvodného requestu. Ak iný request
-už refreshol, použije sa jeho výsledok. Inak sa vykoná jedna rotácia a `/me`. Iba GET s nezmenenou
-identitou môže mať jeden nový pokus; druhá 401 session ukončí. Business POST/PUT/PATCH/DELETE
+už refreshol, použije sa jeho výsledok. Úspešné `/me` s rovnakým tokenom nemení credential revision.
+Inak sa vykoná jedna rotácia a `/me`. Iba GET s nezmenenou identitou môže mať jeden nový pokus. Druhá 401 ukončí reláciu, ak odmietnutý credential stále patrí aktuálnej relácii. Business POST/PUT/PATCH/DELETE
 sa nikdy automaticky neprehrá, hoci koordinátor môže session obnoviť pre ďalší explicitný krok.
 Oneskorená 401 predchádzajúceho účtu neodhlási novú session. I21/I22 musia všetky feature HTTP
 operácie viesť cez túto hranicu; command idempotency/reconciliation patrí ich serverovým kontraktom.
+
+<a id="android-session-lifecycle"></a>
+### Spoločný Android session lifecycle pre budúce SSE
+
+- Odber patrí existujúcemu ownerovi autentifikovanej epochy, serverovej identity a roly.
+  Customer používa na publikovanie aj revíziu overenia, Driver revíziu credentials. Aktuálny stav
+  musí autorizovať zachytenú epochu a revíziu pri pripájaní aj pri publikovaní eventu.
+- Logout, výmena účtu, expirácia, zistená revokácia, strata roly alebo ownership a zrušenie
+  lifecycle ownera ukončia odber. Nový owner má samostatný scope. Vstupy od starého ownera
+  sa zahodia aj po oneskorenom doručení. Dáta na UI sa publikujú iba do aktuálneho owner scope.
+- Počas refreshu pozastaviť spracovanie a zavrieť odber s pôvodným bearerom. Rovnaká identita
+  po uložení `READY` a novom `/me` ponechá epochu. Nové spojenie získa aktuálny bearer a revíziu.
+  Autoritu jazdy, príkazov a readiness naďalej poskytuje server. Event môže vyžiadať čítanie cez
+  existujúceho ownera. Neudeľuje command authority, readiness lease, GPS consent ani FGS štart.
+- HTTP posúva monotónnu minimálnu epochu pod tým istým monitorom ako enqueue. Driver `requestChecked`
+  kontroluje pri enqueue aj existujúci UI owner alebo GPS lease, cez synchrónne snapshoty bez vstupu
+  do auth mutexu. Lock poradie je auth guard → transport guard. Pred prijatím sa neaktuálny request
+  neodošle. Prijaté queued/running calls sa zrušia a oneskorené odpovede sa zahodia pri kontrole
+  epochy. Už odoslaná mutácia môže na serveri prebehnúť aj po klientskom zrušení. Jej výsledok sa
+  zisťuje existujúcim recovery postupom.
+
+Overenie REST hraníc eviduje [CLIENT-FIX-08](../STATUS.md#client-fix-08). Pripojenie a reconnect
+budú súčasťou [#54](https://github.com/jelgorn/TAXIDO/issues/54) a [#55](https://github.com/jelgorn/TAXIDO/issues/55).
 
 ## Keystore a crash consistency
 

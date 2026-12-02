@@ -24,8 +24,11 @@ class AndroidSecretKeyProvider(private val alias: String = "taxido.customer.refr
     override fun delete() { store().deleteEntry(alias) }
 }
 
-class AndroidAtomicBlob(private val file: File) : AtomicBlob {
-    private val atomic = AtomicFile(file)
+class AndroidAtomicBlob(fileProvider: () -> File) : AtomicBlob {
+    constructor(file: File) : this({ file })
+
+    private val file by lazy(fileProvider)
+    private val atomic by lazy { AtomicFile(file) }
     override fun read(): ByteArray? {
         val stream = try { atomic.openRead() } catch (_: FileNotFoundException) { return null }
         return stream.use {
@@ -50,4 +53,4 @@ class AndroidAtomicBlob(private val file: File) : AtomicBlob {
 }
 
 fun androidSessionStore(context: Context): SessionStore = EncryptedSessionStore(
-    AndroidAtomicBlob(File(context.noBackupFilesDir, "customer-refresh.v1")), AndroidSecretKeyProvider())
+    AndroidAtomicBlob { File(context.noBackupFilesDir, "customer-refresh.v1") }, AndroidSecretKeyProvider())

@@ -21,7 +21,7 @@ class CustomerTrackingTest {
     private suspend fun TestScope.fixture(enabled: Boolean = true, base: CustomerApi = CustomerApi(),
         block: suspend TestScope.(BookingApi, AuthRepository, RideViewModel) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler); Dispatchers.setMain(dispatcher)
-        val api = BookingApi(base); val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
+        val api = BookingApi(base); val auth = AuthRepository(api, MemorySession(), dispatcher); auth.login(customer.email, "synthetic-password")
         api.reply = { when (it) {
             is BookingRequest.Assignment -> assignmentBody()
             is BookingRequest.DriverLocation -> trackingBody(trackingTime.plusMillis(testScheduler.currentTime))
@@ -30,7 +30,7 @@ class CustomerTrackingTest {
         val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, enabled,
             { testScheduler.currentTime }, { trackingTime.plusMillis(testScheduler.currentTime) })
         try { runCurrent(); block(api, auth, model) }
-        finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+        finally { model.viewModelScope.coroutineContext.job.cancelAndJoin(); Dispatchers.resetMain() }
     }
     private fun BookingApi.trackingCount() = calls.count { it is BookingRequest.DriverLocation }
 
