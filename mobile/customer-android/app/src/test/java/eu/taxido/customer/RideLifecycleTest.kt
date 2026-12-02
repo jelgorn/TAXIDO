@@ -210,11 +210,13 @@ class RideLifecycleTest {
         advanceTimeBy(1); runCurrent(); assertEquals(2, api.calls.size)
         model.cancel(); runCurrent(); assertTrue(api.calls.none { it is BookingRequest.Cancel })
     } }
-    @Test fun searchingCancelIsOneExplicitPostFollowedByAuthoritativeGet() = runTest { fixture { api, _, _, model ->
+    @Test fun searchingCancelIsOneExplicitPostFollowedByAuthoritativeGet() = runTest { fixture { api, auth, _, model ->
+        val epoch = auth.state.value.epoch
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
         api.reply = { bookingBody("CANCELLED") }
         model.cancel(); runCurrent()
         assertEquals(cancelReconciled, api.calls)
+        assertEquals(cancelReconciled.map { BookingApi.Call(it, customer.accountId, epoch) }, api.admissions)
         assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
         assertFalse(model.state.value.cancelling || model.state.value.cancelUnknown)
         assertTrue(model.state.value.fresh)
@@ -368,6 +370,8 @@ class RideLifecycleTest {
         receipt.complete(bookingBody("CANCELLED")); runCurrent()
 
         assertEquals(cancelStart + BookingRequest.Detail(otherRide), api.calls)
+        assertEquals(cancelStart.map { BookingApi.Call(it, customer.accountId, oldEpoch) } +
+            BookingApi.Call(BookingRequest.Detail(otherRide), api.identity.accountId, newState.epoch), api.admissions)
         assertEquals(newState, model.state.value)
     } }
     @Test fun logoutInvalidatesDeferredCancelAndLeavesProtectedStateEmpty() = runTest { fixture { api, auth, _, model ->
@@ -380,6 +384,7 @@ class RideLifecycleTest {
         receipt.complete(bookingBody("CANCELLED")); runCurrent()
 
         assertEquals(cancelStart, api.calls)
+        assertEquals(cancelStart.map { BookingApi.Call(it, customer.accountId, oldEpoch) }, api.admissions)
         assertEquals(RideState(epoch = auth.state.value.epoch), model.state.value)
     } }
     @Test fun clearingViewModelWhileCancelIsInFlightDiscardsItsCompletion() = runTest { fixture { api, _, _, model ->

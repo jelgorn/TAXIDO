@@ -2,13 +2,20 @@
 
 ## Storno a terminálny stav DEMO-07
 
-Pôvodný `POST /api/v1/bookings/{bookingId}/cancel` platí v stave SEARCHING. Potvrdenie a stav
-prebiehajúcej požiadavky sú viazané na pôvodné UUID. Po odpovedi, konflikte aj strate
-odpovede sa číta serverový detail pôvodnej jazdy. Ak sa počas operácie zmení výber obrazovky,
-viditeľný zoznam alebo detail získa vlastný snapshot z GET po skončení operácie, pokiaľ je
-ViewModel aktívny a pôvodný účet aj epocha majú oprávnenie na čítanie. Skryté obrazovky
-sa obnovia pri návrate podľa existujúcich pravidiel. Navigácia sama neposiela ďalší POST.
-[Overenie CLIENT-FIX-04](../STATUS.md#client-fix-04).
+`POST /api/v1/bookings/{bookingId}/cancel` platí v stave SEARCHING. Storno a hodnotenie
+zdieľajú jeden slot vo ViewModeli. Prijatá operácia vlastní slot pre pôvodný účet, epochu,
+UUID jazdy a konkrétny výber obrazovky. Pri návrate na rovnaké UUID ide o nový výber.
+Ukončenie starej operácie môže odovzdať čítanie koordinátoru, kým zápis výsledku vyžaduje
+pôvodný výber aj platnú reláciu. Zmena epochy okamžite uvoľní slot pre čítanie nového účtu.
+
+Po odpovedi, konflikte aj strate odpovede sa číta serverový detail pôvodnej jazdy. Ak
+foreground alebo push požiada o obnovu počas mutácie, ViewModel zaznamená jednu obnovu
+pre aktuálny výber. Úspešný GET pri storne pokrýva požiadavky zaznamenané pred týmto GET
+pre ten istý výber. Po neúspešnom overení alebo zmene výberu odloženú požiadavku prevezme
+existujúci koordinátor s pravidlami foregroundu, autorizácie a backoffu. Prerušené storno
+pri platnej relácii ukončí indikátor a ponechá výsledok nepotvrdený do ďalšieho čítania.
+Navigácia ani obnova neposielajú ďalší POST.
+[Overenie CLIENT-FIX-04-FIX-01](../STATUS.md#client-fix-04-fix-01).
 
 CANCELLED, EXPIRED a ABORTED používajú vlastné terminálne
 obrazovky a návrat na Úvod. `abortedByDriver=true` označuje predštartové ukončenie vodičom.

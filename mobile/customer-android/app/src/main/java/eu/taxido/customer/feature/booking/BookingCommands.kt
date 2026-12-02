@@ -86,7 +86,9 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
         }
     }
     /** Exactly one explicit mutation. Every ambiguous outcome is reconciled by GET, never retried. */
-    suspend fun cancel(id: UUID, epoch: Long): BookingResult = locked {
+    suspend fun cancel(id: UUID, epoch: Long): BookingResult = cancel(id, epoch) {}
+
+    internal suspend fun cancel(id: UUID, epoch: Long, beforeReconcile: () -> Unit): BookingResult = locked {
         owner(epoch)
         var failure: AuthException? = null
         try {
@@ -94,7 +96,10 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
             if (receipt.id != id || receipt.status != BookingStatus.CANCELLED) throw AuthException(Failure.PROTOCOL)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: AuthException) { failure = error }
-        try { BookingResult(booking = detail(id, epoch), failure = failure?.failure, code = failure?.code) }
+        try {
+            beforeReconcile()
+            BookingResult(booking = detail(id, epoch), failure = failure?.failure, code = failure?.code)
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: AuthException) { owner(epoch); BookingResult(failure = error.failure, code = error.code) }
     }

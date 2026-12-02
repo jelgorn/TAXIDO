@@ -1,6 +1,7 @@
 package eu.taxido.customer
 
 import eu.taxido.customer.core.auth.*
+import eu.taxido.customer.core.model.Tokens
 import eu.taxido.customer.core.network.*
 import eu.taxido.customer.core.security.*
 import eu.taxido.customer.feature.booking.*
@@ -32,7 +33,22 @@ internal class BookingMemoryStore : PendingBookingStore {
     override fun clear(account: UUID) { values.remove(account) }
 }
 internal class BookingApi(private val base: CustomerApi = CustomerApi()) : AuthApi by base {
+    data class Call(val request: BookingRequest, val account: UUID, val epoch: Long)
+
     val calls = mutableListOf<BookingRequest>()
+    val admissions = mutableListOf<Call>()
+    private val syntheticOwners = mutableMapOf<String, UUID>()
+    private fun tag(tokens: Tokens, access: String): Tokens {
+        syntheticOwners[access] = base.identity.accountId
+        return Tokens(access, tokens.expiresAt, tokens.refresh, tokens.refreshExpiresAt)
+    }
+
+    override suspend fun login(email: String, password: String, epoch: Long): Tokens =
+        tag(base.login(email, password, epoch), "initial-$epoch")
+
+    override suspend fun refresh(token: String, epoch: Long): Tokens =
+        tag(base.refresh(token, epoch), "rotated-$epoch")
+
     var reply: suspend (BookingRequest) -> String = { request -> if (request is BookingRequest.List) bookingPage(false) else bookingBody() }
     val paymentCalls = mutableListOf<PaymentIntentRequest>()
     var cardAvailable = true
@@ -45,7 +61,11 @@ internal class BookingApi(private val base: CustomerApi = CustomerApi()) : AuthA
         paymentCalls += request; return paymentReply(request)
     }
     var identity get() = base.identity; set(value) { base.identity = value }
-    override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String { calls += request; return reply(request) }
+    override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String {
+        admissions += Call(request, syntheticOwners.getValue(access), epoch)
+        calls += request
+        return reply(request)
+    }
 }
 
 internal fun cardIntentBody(id: UUID, status: String = "BOOKING_CREATED"): String {
