@@ -68,6 +68,14 @@
   v oboch projektoch. Customer 230 a Driver 368 JVM testov, 0 failures, errors a skips.
   Použila sa existujúca ASCII junction rovnakého checkoutu, externé build adresáre, offline Gradle
   cache a syntetické fixtures. Úvodný štart test workerov z Unicode cesty zlyhal pred testami.
+- Samostatný cielený beh na čistom zdrojovom commite `14410ddd202989ece7bbd0cbadf5a298ab69be3c`
+  overil 69 Customer a 91 Driver JVM testov s 0 failures, errors a skips.
+- [Hosted CI #46786164014](https://github.com/jelgorn/TAXIDO/actions/runs/46786164014) pre draft PR #79
+  prešlo pre oba Android joby, scope a gate. PR HEAD `14410ddd202989ece7bbd0cbadf5a298ab69be3c`,
+  BASE `d6e54332997470bab932cefd9bfec22e55688879`, skutočný checkout oboch jobov
+  `9fd27f019e19612119b0471c7b4296275e9642e1`. Strom checkoutu a HEAD je zhodný
+  (`2346a3e08461fda1378aa112e0d6c2ee79a0796c`). Hosted JVM výsledky boli 230 Customer a 368 Driver
+  s 0 failures a skips. Lint a zostavenie debug a test APK prešli v oboch joboch.
 - Emulátor, fyzické zariadenie, live provideri a nasadenie sú `NOT_RUN` v tomto scope. Nezávislé
   review kandidáta zostáva otvorené. SSE overenie pripojenia a reconnectu patrí #53–#55.
 
