@@ -60,6 +60,7 @@ object DriverFixtures {
         var failure: Failure? = null
         var mutateFailure: Failure? = null
         var onRequest: (suspend (Call) -> Unit)? = null
+        var responseFor: (suspend (Call) -> String?)? = null
         var onMutation: (suspend () -> Unit)? = null
         var onRefresh: (suspend () -> Unit)? = null
         fun tokens() = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(86400))
@@ -80,6 +81,7 @@ object DriverFixtures {
                 }
                 mutateFailure?.let { throw AuthException(it) }
             }
+            responseFor?.invoke(call)?.let { return it }
             return when {
                 path.endsWith("/presence") || path.endsWith("/me") -> profile
                 path.endsWith("/readiness") -> {
@@ -88,7 +90,8 @@ object DriverFixtures {
                 }
                 path.endsWith("/vehicles") -> assignments
                 path.endsWith("/active-vehicle") -> car
-                path.endsWith("/active-booking") -> if (hasActive) activeBody else throw AuthException(Failure.NOT_FOUND)
+                path.endsWith("/active-booking") -> if (hasActive) activeBody
+                    else throw AuthException(Failure.NOT_FOUND, activeBookingAbsent = true)
                 path.endsWith("/customer-contact") -> contactBody ?: throw AuthException(Failure.NOT_FOUND)
                 path.contains("/bookings/") && path.endsWith("/location") -> {
                     val observed = kotlinx.serialization.json.Json.parseToJsonElement(body!!).let {

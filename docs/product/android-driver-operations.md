@@ -97,6 +97,12 @@ Readiness rozhoduje o dostupnosti príkazov a každý zápis má vlastné server
 Definitívne zamietnutie, koniec jazdy a zmena vlastníka odstránia dotknutú projekciu.
 Prehliadacia mapa spravuje markery podľa vlastníka jazdy a pozície zastávky.
 
+Korelovaná odpoveď ARRIVE alebo START aktualizuje fázu v display projekcii koordinátora.
+Zápisy a GPS čakajú na nové platné readiness. Pri obnove intentu potvrdená absencia z
+`GET /api/v1/drivers/me/active-booking` (404 s `ACTIVE_BOOKING_NOT_FOUND`) alebo potvrdená
+nová jazda odstráni pôvodnú trasu. Chyba čítania ponechá poslednú projekciu. COMPLETE intent
+ostáva uložený do získania korelovaného dokladu. Obnova ho môže čítať bez odoslania POST.
+
 Kontakt sa načíta samostatne pre viditeľnú a povolenú jazdu schváleného vodiča. Výsledok platí
 len pre aktuálnu session, vlastníka obrazovky, rezerváciu a vozidlo. Kontakt vyčistí odchod z
 obrazovky, strata oprávnenia alebo scope. Stav načítavania a chyby patria kontaktu. Contact GET

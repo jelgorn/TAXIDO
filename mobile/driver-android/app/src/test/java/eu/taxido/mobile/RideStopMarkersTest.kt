@@ -46,4 +46,17 @@ class RideStopMarkersTest {
         markers.render(null)
         assertTrue(active.isEmpty())
     }
+
+    @Test fun changingDriverOrVehicleWithSameBookingReplacesMarkers() {
+        markers.render(ride)
+        var previous = active.toList()
+        val differentDriver = ride.copy(driverId = RideFixtures.nextBooking)
+        for (next in listOf(differentDriver, differentDriver.copy(vehicleId = RideFixtures.nextBooking))) {
+            markers.render(next)
+            assertEquals(ride.stops.size, active.size)
+            assertTrue(active.none { it in previous })
+            assertTrue(updates.isEmpty())
+            previous = active.toList()
+        }
+    }
 }

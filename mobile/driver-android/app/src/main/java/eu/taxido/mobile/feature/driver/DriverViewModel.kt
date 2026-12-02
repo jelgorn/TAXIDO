@@ -506,7 +506,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val fresh = requireRide(read.snapshot, decision.ride, decision.operation)
             val intent = PendingCommand(repository.identity.accountId, fresh.driverId, decision.operation, Instant.now(),
                 bookingId = fresh.bookingId, vehicleId = fresh.vehicleId, abortReason = abortReason)
-            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) }, rideDenialScope = fresh.bookingId)
+            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) }, rideIntent = intent)
         }
     }
     private fun permitted(ride: ActiveRide, operation: DriverOperation) = when (operation) {
@@ -549,33 +549,41 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         command(mutates = true) {
             val read = coordinator.revalidate()
             if (read.snapshot.profile.driverId != intent.driverId) throw AuthException(Failure.STALE)
-            val rideDenialScope = intent.bookingId.takeIf {
-                intent.operation in setOf(DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE, DriverOperation.ABORT)
-            }
             applyResult(commands.execute(repository, intent, retryOriginal = true) { requireCommandAuthority(read) },
-                rideDenialScope = rideDenialScope)
+                rideIntent = intent.takeIf { it.operation.isLifecycle })
         }
     }
     fun reconcile() { command { applyResult(commands.restore(repository), invalidateReads = false) } }
-    private suspend fun applyResult(result: CommandResult, invalidateReads: Boolean = true, rideDenialScope: UUID? = null) {
+    private suspend fun applyResult(result: CommandResult, invalidateReads: Boolean = true, rideIntent: PendingCommand? = null) {
         currentCoroutineContext().ensureActive()
         repository.checkSession()
         if (!coordinator.ownsForeground(this)) throw CancellationException()
-        val deniedId = rideDenialScope.takeIf {
+        val deniedId = rideIntent?.bookingId.takeIf {
             result.pending == null && result.failure in setOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.UNAUTHORIZED)
         }
         val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: deniedId
-        val terminalActive = terminalId != null && mutable.value.active?.bookingId == terminalId
         if (terminalId != null) coordinator.invalidateBooking(terminalId)
-        else if (invalidateReads) coordinator.invalidate()
-        val reads = coordinator.state.value
-        val nextActive = when {
-            !invalidateReads && reads.display != null -> reads.display.ride?.summary()
-            !invalidateReads && (reads.failure?.deniedRead == true || reads.failure == Failure.NOT_FOUND) -> null
-            else -> result.ride?.summary() ?: result.active ?: mutable.value.active.takeUnless { terminalActive }
+        else {
+            when (val observation = result.activeRideObservation) {
+                is ActiveRideObservation.Absent -> coordinator.projectRide(this, observation.intent, null)
+                is ActiveRideObservation.Present -> coordinator.projectRide(this, observation.intent, observation.ride)
+                ActiveRideObservation.Unknown -> if (rideIntent != null && result.rideReceipt != null)
+                    coordinator.projectRide(this, rideIntent, result.rideReceipt)
+            }
+            if (invalidateReads) coordinator.invalidate()
         }
-        val retainedRide = mutable.value.ride?.takeIf { it.bookingId != terminalId && nextActive?.scope == it.scope }
-        if (retainedRide == null) clearContact()
+        val reads = coordinator.state.value
+        val displayedRide = reads.display?.ride
+        val lifecycleResult = terminalId != null || rideIntent != null || result.pending?.operation?.isLifecycle == true ||
+            result.activeRideObservation != ActiveRideObservation.Unknown
+        val nextActive = when {
+            lifecycleResult -> displayedRide?.summary()
+            !invalidateReads && reads.display != null -> displayedRide?.summary()
+            !invalidateReads && (reads.failure?.deniedRead == true || reads.failure == Failure.NOT_FOUND) -> null
+            else -> result.active ?: mutable.value.active
+        }
+        val projectedRide = displayedRide?.takeIf { mutable.value.section == DriverSection.ACTIVE && nextActive?.scope == it.scope }
+        if (projectedRide == null || projectedRide.scope != mutable.value.ride?.scope) clearContact()
         mutable.value = mutable.value.copy(pending = result.pending,
             accepted = if (result.decisionOutcome != null) result.accepted else result.accepted ?: mutable.value.accepted,
             declined = if (result.decisionOutcome != null) result.declined else result.declined ?: mutable.value.declined,
@@ -583,10 +591,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             decisionOutcome = if (result.pending != null && result.pending == mutable.value.pending &&
                 mutable.value.decisionOutcome == DecisionOutcome.INCONSISTENT &&
                 result.decisionOutcome in setOf(null, DecisionOutcome.UNKNOWN)) DecisionOutcome.INCONSISTENT else result.decisionOutcome,
-            profile = result.profile ?: mutable.value.profile,
+            profile = (if (lifecycleResult) reads.display?.profile else result.profile) ?: mutable.value.profile,
             active = nextActive,
             failure = result.failure, fresh = false, detail = null, decision = null,
-            ride = retainedRide, rideFresh = false, rideDecision = null,
+            ride = projectedRide, rideFresh = false, rideDecision = null,
             lifecycleReceipt = result.ride?.summary()?.takeIf { result.pending == null } ?: mutable.value.lifecycleReceipt,
             completion = result.completion ?: mutable.value.completion,
             aborted = result.aborted ?: mutable.value.aborted)

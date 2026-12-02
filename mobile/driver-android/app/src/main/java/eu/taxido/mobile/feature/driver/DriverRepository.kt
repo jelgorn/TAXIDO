@@ -65,6 +65,13 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     suspend fun vehicle(): VehicleView? = absent { DriverJson.vehicle(request("GET", "$root/active-vehicle")) }
     suspend fun active(driverId: UUID): ActiveBooking? = absent { DriverJson.active(request("GET", "$root/active-booking"), driverId) }
     suspend fun ride(driverId: UUID): ActiveRide? = absent { ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId) }
+    internal suspend fun recoveryRide(driverId: UUID): ActiveRide? = try {
+        ActiveRideJson.ride(request("GET", "$root/active-booking"), driverId)
+    } catch (error: AuthException) {
+        checkSession()
+        if (error.failure != Failure.NOT_FOUND || !error.activeBookingAbsent) throw error
+        null
+    }
     suspend fun demoMapRoute(bookingId: UUID): String {
         checkSession()
         val body = auth.request("GET", "$root/bookings/$bookingId/demo-map-route", expectedEpoch = epoch)

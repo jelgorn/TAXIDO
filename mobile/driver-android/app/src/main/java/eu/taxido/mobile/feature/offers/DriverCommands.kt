@@ -14,10 +14,19 @@ import kotlinx.coroutines.withContext
 
 enum class DecisionOutcome { CONFIRMED_COMMITTED, CONFIRMED_NOT_COMMITTED, UNKNOWN, INCONSISTENT }
 
+sealed interface ActiveRideObservation {
+    data object Unknown : ActiveRideObservation
+    data class Absent(val intent: PendingCommand) : ActiveRideObservation
+    data class Present(val intent: PendingCommand, val ride: ActiveRide) : ActiveRideObservation
+}
+
 data class CommandResult(val pending: PendingCommand? = null, val profile: DriverView? = null,
     val accepted: AcceptanceView? = null, val active: ActiveBooking? = null, val declined: OfferView? = null,
-    val failure: Failure? = null, val ride: ActiveRide? = null, val completion: CompletionView? = null,
-    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
+    val failure: Failure? = null, val rideReceipt: ActiveRide? = null, val completion: CompletionView? = null,
+    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null,
+    val activeRideObservation: ActiveRideObservation = ActiveRideObservation.Unknown) {
+    val ride get() = rideReceipt ?: (activeRideObservation as? ActiveRideObservation.Present)?.ride
+}
 
 /** Serializes Driver command admission and access to the durable intent. */
 class DriverCommands(private val store: PendingCommandStore,
@@ -82,7 +91,7 @@ class DriverCommands(private val store: PendingCommandStore,
                         if (!retryable(intent, snapshot)) throw AuthException(Failure.CONFLICT)
                     }
                     checkAuthority?.invoke()
-                    CommandResult(ride = repository.rideCommand(intent, checkAuthority))
+                    CommandResult(rideReceipt = repository.rideCommand(intent, checkAuthority))
                 }
                 DriverOperation.COMPLETE -> CommandResult(completion = repository.complete(intent, checkAuthority))
                 DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent, checkAuthority))
@@ -140,14 +149,17 @@ class DriverCommands(private val store: PendingCommandStore,
                     }
                 }
                 DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE -> {
-                    val ride = repository.ride(intent.driverId)
-                    val same = ride?.bookingId == intent.bookingId && ride?.vehicleId == intent.vehicleId && ride?.driverId == intent.driverId
+                    val ride = repository.recoveryRide(intent.driverId)
+                    val same = ride != null && ride.bookingId == intent.bookingId && ride.vehicleId == intent.vehicleId &&
+                        ride.driverId == intent.driverId
                     val reached = same && when (intent.operation) {
                         DriverOperation.ARRIVE -> ride.status in setOf(RideStatus.ARRIVED, RideStatus.IN_PROGRESS)
                         DriverOperation.START -> ride.status == RideStatus.IN_PROGRESS
                         else -> false // Neither active 404 nor a new B proves COMPLETE A.
                     }
-                    CommandResult(pending = intent.takeUnless { reached }, profile = profile, ride = ride)
+                    val observation = if (ride == null) ActiveRideObservation.Absent(intent)
+                        else ActiveRideObservation.Present(intent, ride)
+                    CommandResult(pending = intent.takeUnless { reached }, profile = profile, activeRideObservation = observation)
                 }
                 DriverOperation.ABORT -> {
                     val receipt = repository.abortReceipt(intent)
@@ -159,7 +171,8 @@ class DriverCommands(private val store: PendingCommandStore,
                             if (ride.vehicleId != intent.vehicleId) throw AuthException(Failure.PROTOCOL)
                             ride.status == RideStatus.IN_PROGRESS
                         } else repository.completedInHistory(booking)
-                        CommandResult(pending = intent.takeUnless { superseded }, profile = profile, ride = ride,
+                        CommandResult(pending = intent.takeUnless { superseded }, profile = profile,
+                            activeRideObservation = ride?.let { ActiveRideObservation.Present(intent, it) } ?: ActiveRideObservation.Unknown,
                             failure = Failure.CONFLICT.takeIf { superseded })
                     }
                 }

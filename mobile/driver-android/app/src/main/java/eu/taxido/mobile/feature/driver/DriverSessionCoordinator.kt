@@ -5,6 +5,7 @@ import eu.taxido.mobile.core.location.LocationClock
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.OfferPage
+import eu.taxido.mobile.feature.offers.PendingCommand
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
 import kotlinx.coroutines.*
@@ -152,13 +153,36 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     fun invalidate() = invalidateBooking(null)
 
     fun invalidateBooking(bookingId: java.util.UUID?) {
+        val display = state.value.display
+        invalidateDisplay(if (bookingId != null && display?.ride?.bookingId == bookingId) display.copy(ride = null) else display)
+    }
+
+    /** Applies a correlated command receipt or active-booking observation to display only. */
+    internal fun projectRide(owner: Any, intent: PendingCommand, observed: ActiveRide?) {
+        repository.checkSession()
+        if (!ownsForeground(owner) || intent.accountId != repository.identity.accountId) throw AuthException(Failure.STALE)
+        val display = state.value.display
+        if (display == null) {
+            if (inFlight?.isCompleted == false) invalidateDisplay(null)
+            return
+        }
+        val current = display.ride ?: return
+        if (display.profile.driverId != intent.driverId || current.driverId != intent.driverId ||
+            current.bookingId != intent.bookingId || current.vehicleId != intent.vehicleId) return
+        if (observed != null) {
+            if (observed.driverId != intent.driverId) return
+            if (observed.bookingId == current.bookingId && (
+                observed.scope != current.scope || observed.status < current.status ||
+                    current.arrivedAt != null && current.arrivedAt != observed.arrivedAt ||
+                    current.startedAt != null && current.startedAt != observed.startedAt)) return
+        }
+        if (observed != current) invalidateDisplay(display.copy(ride = observed))
+    }
+
+    private fun invalidateDisplay(display: DriverReadiness?) {
         generation++
         expiry?.cancel()
-        mutable.update { state ->
-            val display = state.display
-            val retained = if (bookingId != null && display?.ride?.bookingId == bookingId) display.copy(ride = null) else display
-            state.copy(display = retained, verified = null, offers = null, offerFailure = null)
-        }
+        mutable.update { it.copy(display = display, verified = null, offers = null, offerFailure = null) }
         wake.trySend(Unit)
     }
 

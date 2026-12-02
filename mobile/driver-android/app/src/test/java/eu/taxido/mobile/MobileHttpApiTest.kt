@@ -69,6 +69,30 @@ class MobileHttpApiTest {
             }
         }
     }
+
+    @Test fun activeBookingAbsenceRequiresTheExactEndpointAndBackendErrorCode() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val path = "/api/v1/drivers/me/active-booking"
+            val absence = """{"status":404,"code":"ACTIVE_BOOKING_NOT_FOUND","message":"synthetic"}"""
+            for ((target, response, confirmed) in listOf(
+                Triple(path, json(absence, 404), true),
+                Triple(path, json(absence.replace("ACTIVE_BOOKING_NOT_FOUND", "BOOKING_NOT_FOUND"), 404), false),
+                Triple(path, json(absence.replace("404", "409"), 404), false),
+                Triple(path, MockResponse(code = 404, body = absence), false),
+                Triple(path, json("{", 404), false),
+                Triple(path, json("x".repeat(65_537), 404), false),
+                Triple("$path/customer-contact", json(absence, 404), false)
+            )) {
+                server.enqueue(response)
+                val error = runCatching { api.request("GET", target, null, access, 1) }.exceptionOrNull() as AuthException
+                assertEquals(Failure.NOT_FOUND, error.failure)
+                assertEquals(confirmed, error.activeBookingAbsent)
+                assertEquals("NOT_FOUND", error.message)
+            }
+        }
+    }
     @Test fun malformedSuccessStatusContentTypeAndOversizedBodyAreRejected() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)

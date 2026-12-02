@@ -6,6 +6,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
@@ -140,17 +143,35 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
             429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
-        }) // Never expose untrusted server text or include auth response bodies in exceptions.
+        }, activeBookingAbsent = isActiveBookingAbsent(response))
         if (expected != null && response.code != expected) throw AuthException(Failure.PROTOCOL)
+        if (response.code == 204) {
+            if (readBody(response).isNotEmpty()) throw AuthException(Failure.PROTOCOL)
+            return ""
+        }
+        return readJson(response)
+    }
+
+    private fun isActiveBookingAbsent(response: Response): Boolean {
+        if (response.code != 404 || response.request.method != "GET" ||
+            response.request.url.encodedPath != "/api/v1/drivers/me/active-booking") return false
+        // Only recognize the backend's specific absence signal. Never retain error text.
+        return runCatching {
+            val error = Json.parseToJsonElement(readJson(response)).jsonObject
+            error["status"] == JsonPrimitive(404) && error["code"] == JsonPrimitive("ACTIVE_BOOKING_NOT_FOUND")
+        }.getOrDefault(false)
+    }
+
+    private fun readJson(response: Response): String {
+        if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true)
+            throw AuthException(Failure.PROTOCOL)
+        return readBody(response).toString(Charsets.UTF_8)
+    }
+
+    private fun readBody(response: Response): ByteArray {
         val source = response.body.source()
         val limit = 64L * 1024
         if (response.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
-        val bytes = source.readByteArray()
-        if (response.code == 204) {
-            if (bytes.isNotEmpty()) throw AuthException(Failure.PROTOCOL)
-            return ""
-        }
-        if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true) throw AuthException(Failure.PROTOCOL)
-        return bytes.toString(Charsets.UTF_8)
+        return source.readByteArray()
     }
 }

@@ -8,6 +8,7 @@ import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.RideStatus
 import eu.taxido.mobile.feature.ride.canPrepareRide
 import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.navigation.google.RideStopMarkers
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.emptyFlow
@@ -207,6 +208,279 @@ class ActiveRideViewModelTest {
             assertNull(m.state.value.ride)
             assertNull(m.state.value.contact)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun confirmedArriveSurvivesFailedReadiness() = confirmedPhaseSurvivesFailedReadiness(
+        RideStatus.ASSIGNED, DriverOperation.ARRIVE, RideStatus.ARRIVED, DriverPage.ARRIVED)
+
+    @Test fun confirmedStartSurvivesFailedReadiness() = confirmedPhaseSurvivesFailedReadiness(
+        RideStatus.ARRIVED, DriverOperation.START, RideStatus.IN_PROGRESS, DriverPage.ACTIVE)
+
+    private fun confirmedPhaseSurvivesFailedReadiness(before: RideStatus, operation: DriverOperation,
+        after: RideStatus, page: DriverPage) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val m = model(testScheduler, repo)
+            api.activeBody = r.ride(before.name)
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            m.prepareRide(operation); runCurrent()
+            assertNotNull(m.state.value.rideDecision)
+            api.onMutation = {
+                api.lifecycleBody = r.ride(after.name)
+                api.activeBody = api.lifecycleBody
+                api.readinessProfileFailure = Failure.NETWORK
+            }
+            m.confirmRide(); runCurrent()
+
+            val state = m.state.value
+            val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, repo.identity, f.time, f.booking)
+            assertEquals(after, state.ride?.status)
+            assertEquals(after.name, state.active?.status)
+            assertEquals(page, ui.page)
+            assertTrue(ui.rideStale)
+            assertFalse(ui.enabled)
+            assertEquals(Failure.NETWORK, state.failure)
+            m.prepareRide(if (after == RideStatus.ARRIVED) DriverOperation.START else DriverOperation.COMPLETE)
+            m.confirmRide(); runCurrent()
+            assertNull(m.state.value.rideDecision)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun completeLossWithConfirmedAbsenceClearsDisplayDuringReadinessFailure() =
+        completeLossDuringReadinessFailure(replacement = false)
+
+    @Test fun completeLossWithReplacementClearsOldDisplayDuringReadinessFailure() =
+        completeLossDuringReadinessFailure(replacement = true)
+
+    private fun completeLossDuringReadinessFailure(replacement: Boolean) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            val pins = mutableSetOf<Any>()
+            val markers = RideStopMarkers({ Any().also(pins::add) }, { _, _, _ -> }, { pins.remove(it) })
+            api.activeBody = r.ride("IN_PROGRESS").replace("48.123456", "48.555555")
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            val oldAddress = m.state.value.ride!!.stops.first().address()
+            assertNotNull(m.state.value.contact)
+            markers.render(m.state.value.ride)
+            val oldPins = pins.toSet()
+            assertTrue(oldPins.isNotEmpty())
+            m.prepareRide(DriverOperation.COMPLETE); runCurrent()
+            assertNotNull(m.state.value.rideDecision)
+            api.mutateFailure = Failure.NETWORK
+            api.onMutation = {
+                api.hasActive = replacement
+                api.activeBody = r.ride(booking = r.nextBooking)
+                api.contactBody = r.contact(r.nextBooking)
+                api.readinessProfileFailure = Failure.NETWORK
+            }
+            m.confirmRide(); runCurrent()
+
+            val state = m.state.value
+            val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, repo.identity, f.time, f.booking)
+            assertEquals(r.nextBooking.takeIf { replacement }, state.ride?.bookingId)
+            assertEquals(state.ride?.bookingId, state.active?.bookingId)
+            assertNotEquals(oldAddress, ui.pickup)
+            markers.render(state.ride)
+            assertTrue(pins.none { it in oldPins })
+            assertEquals(if (replacement) 3 else 0, pins.size)
+            assertNull(state.contact)
+            assertNull(state.completion)
+            assertFalse(ui.enabled)
+            assertEquals(r.intent().copy(createdAt = state.pending!!.createdAt), state.pending)
+            assertEquals(state.pending, store.value)
+            advanceTimeBy(15_000); runCurrent()
+            assertEquals(1, api.calls.count { it.method == "POST" && it.path.endsWith("/complete") })
+            assertEquals(state.pending, store.value)
+            assertEquals(state.ride?.bookingId, m.state.value.ride?.bookingId)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun delayedReadCannotOverwriteConfirmedArrive() =
+        delayedReadCannotOverwrite(DriverOperation.ARRIVE, replacement = false)
+
+    @Test fun delayedReadCannotRestoreAAfterConfirmedAbsence() =
+        delayedReadCannotOverwrite(DriverOperation.COMPLETE, replacement = false)
+
+    @Test fun delayedReadCannotRestoreAAfterConfirmedReplacement() =
+        delayedReadCannotOverwrite(DriverOperation.COMPLETE, replacement = true)
+
+    private fun delayedReadCannotOverwrite(operation: DriverOperation, replacement: Boolean) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val releaseRead = CompletableDeferred<Unit>()
+        val releasePost = CompletableDeferred<Unit>()
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val commands = DriverCommands(store, Dispatchers.Main)
+            val shift = DriverShift(repo, source, clock(testScheduler), commands, backgroundScope)
+            val m = model(testScheduler, repo, commands, shift)
+            val completing = operation == DriverOperation.COMPLETE
+            api.activeBody = r.ride(if (completing) "IN_PROGRESS" else "ASSIGNED")
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            val oldReadiness = """{"profile":${api.profile},"activeVehicle":${api.readinessVehicle},"activeBooking":${api.activeBody}}"""
+            m.prepareRide(operation); runCurrent()
+            assertNotNull(m.state.value.rideDecision)
+            val postEntered = CompletableDeferred<Unit>()
+            api.onMutation = {
+                postEntered.complete(Unit)
+                releasePost.await()
+                api.lifecycleBody = r.ride("ARRIVED")
+                api.activeBody = if (completing) r.ride(booking = r.nextBooking) else api.lifecycleBody
+                api.hasActive = !completing || replacement
+                api.readinessProfileFailure = Failure.NETWORK
+            }
+            if (completing) api.mutateFailure = Failure.NETWORK
+            m.confirmRide(); runCurrent()
+            assertTrue(postEntered.isCompleted)
+            val readEntered = CompletableDeferred<Unit>()
+            api.responseFor = { call ->
+                if (call.path.endsWith("/readiness") && !readEntered.isCompleted) {
+                    readEntered.complete(Unit)
+                    releaseRead.await()
+                    oldReadiness
+                } else null
+            }
+            val oldRead = async { runCatching { shift.coordinator.refresh() } }
+            runCurrent()
+            assertTrue(readEntered.isCompleted)
+            releasePost.complete(Unit); runCurrent()
+            val expectedBooking = if (!completing) f.booking else r.nextBooking.takeIf { replacement }
+            val expectedPhase = if (!completing) RideStatus.ARRIVED else RideStatus.ASSIGNED.takeIf { replacement }
+            assertEquals(expectedBooking, m.state.value.ride?.bookingId)
+            assertEquals(expectedPhase, m.state.value.ride?.status)
+            assertNull(shift.coordinator.authority())
+            assertNull(shift.coordinator.gpsAuthority())
+            releaseRead.complete(Unit); runCurrent()
+            assertEquals(Failure.STALE, (oldRead.await().exceptionOrNull() as AuthException).failure)
+            assertEquals(expectedBooking, m.state.value.active?.bookingId)
+            assertEquals(expectedBooking, m.state.value.ride?.bookingId)
+            assertEquals(expectedPhase, m.state.value.ride?.status)
+            assertFalse(m.state.value.canPrepareRide())
+            assertNull(m.state.value.contact)
+            assertEquals(completing, store.value != null)
+            assertEquals(store.value, m.state.value.pending)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+            shift.close()
+        } finally {
+            releaseRead.complete(Unit); releasePost.complete(Unit)
+            models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun recoveryTransportFailureKeepsTheLastDisplay() = unverifiedRecoveryKeepsDisplay(Failure.NETWORK)
+
+    @Test fun generic404DoesNotConfirmAbsence() = unverifiedRecoveryKeepsDisplay(Failure.NOT_FOUND)
+
+    private fun unverifiedRecoveryKeepsDisplay(recoveryFailure: Failure) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            api.activeBody = r.ride("IN_PROGRESS")
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            val ride = m.state.value.ride
+            m.prepareRide(DriverOperation.COMPLETE); runCurrent()
+            api.mutateFailure = Failure.NETWORK
+            api.onMutation = { api.readinessProfileFailure = Failure.NETWORK }
+            api.onRequest = { if (it.path.endsWith("/active-booking")) throw AuthException(recoveryFailure) }
+            m.confirmRide(); runCurrent()
+            assertNotNull(ride)
+            assertEquals(ride, m.state.value.ride)
+            assertEquals(f.booking, m.state.value.active?.bookingId)
+            assertFalse(m.state.value.rideFresh)
+            assertFalse(m.state.value.canPrepareRide())
+            assertNull(m.state.value.contact)
+            assertNull(m.state.value.completion)
+            assertEquals(f.booking, m.state.value.pending?.bookingId)
+            assertEquals(m.state.value.pending, store.value)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun lateRecoveryCannotPublishAfterLogoutAndAccountSwitch() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val release = CompletableDeferred<Unit>()
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val commands = DriverCommands(store, Dispatchers.Main)
+            val old = model(testScheduler, repo, commands)
+            api.activeBody = r.ride("IN_PROGRESS")
+            old.section(DriverSection.ACTIVE); old.foreground(true, false, false); runCurrent()
+            old.prepareRide(DriverOperation.COMPLETE); runCurrent()
+            val entered = CompletableDeferred<Unit>()
+            api.mutateFailure = Failure.NETWORK
+            api.responseFor = { call ->
+                if (call.path.endsWith("/active-booking")) withContext(NonCancellable) {
+                    entered.complete(Unit); release.await(); r.ride(booking = r.nextBooking)
+                } else null
+            }
+            old.confirmRide(); runCurrent()
+            assertTrue(entered.isCompleted)
+            val pending = store.value
+            assertEquals(f.booking, pending?.bookingId)
+            repo.auth.logout()
+            runCurrent()
+            assertNull(old.state.value.contact)
+            assertNull(old.state.value.ride)
+            val nextAccount = UUID.fromString("23e4567e-e89b-12d3-a456-426614174010")
+            val nextBooking = UUID.fromString("23e4567e-e89b-12d3-a456-426614174011")
+            api.identity = api.identity.copy(accountId = nextAccount)
+            api.profile = api.profile.replace(f.account.toString(), nextAccount.toString())
+            api.activeBody = r.ride(booking = nextBooking)
+            api.contactBody = r.contact(nextBooking)
+            api.responseFor = null
+            repo.auth.login("next@example.test", "synthetic")
+            val next = model(testScheduler, DriverRepository(repo.auth, api.identity, repo.auth.state.value.epoch), commands)
+            next.section(DriverSection.ACTIVE); next.foreground(true, false, false); runCurrent()
+            release.complete(Unit); runCurrent()
+            assertNull(old.state.value.ride)
+            assertNull(old.state.value.contact)
+            assertEquals(nextBooking, next.state.value.ride?.bookingId)
+            assertEquals(nextBooking, next.state.value.contact?.bookingId)
+            assertNull(next.state.value.pending)
+            assertEquals(pending, store.value)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        } finally { release.complete(Unit); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun sameBookingWithDifferentDriverDropsTheOldContact() = changedRideOwnerDropsContact(changeDriver = true)
+
+    @Test fun sameBookingWithDifferentVehicleDropsTheOldContact() = changedRideOwnerDropsContact(changeDriver = false)
+
+    private fun changedRideOwnerDropsContact(changeDriver: Boolean) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val release = CompletableDeferred<Unit>()
+        try {
+            val (repo, api) = fixture()
+            val m = model(testScheduler, repo)
+            val entered = CompletableDeferred<Unit>()
+            api.responseFor = { call ->
+                if (call.path.endsWith("/customer-contact") && !entered.isCompleted) withContext(NonCancellable) {
+                    entered.complete(Unit); release.await(); r.contact(name = "Old contact")
+                } else null
+            }
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            assertTrue(entered.isCompleted)
+            assertTrue(m.state.value.contactLoading)
+            val changedId = if (changeDriver) f.driver else f.vehicle
+            api.activeBody = api.activeBody.replace(changedId.toString(), r.nextBooking.toString())
+            if (changeDriver) api.profile = api.profile.replace(changedId.toString(), r.nextBooking.toString())
+            api.contactBody = r.contact(name = "Current contact")
+            m.refresh(); runCurrent()
+            assertEquals(f.booking, m.state.value.ride?.bookingId)
+            assertEquals(r.nextBooking, m.state.value.ride?.let { if (changeDriver) it.driverId else it.vehicleId })
+            assertEquals("Current contact", m.state.value.contact?.name)
+            release.complete(Unit); runCurrent()
+            assertEquals("Current contact", m.state.value.contact?.name)
+            assertEquals(2, api.calls.count { it.path.endsWith("/customer-contact") })
+        } finally { release.complete(Unit); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 
     @Test fun aNewForegroundOwnerCancelsThePreviousModelsPreflight() = runTest {
