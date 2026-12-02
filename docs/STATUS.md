@@ -79,6 +79,39 @@
 - Emulátor, fyzické zariadenie, live provideri a nasadenie sú `NOT_RUN` v tomto scope. Nezávislé
   review kandidáta zostáva otvorené. SSE overenie pripojenia a reconnectu patrí #53–#55.
 
+### Trvalá invalidácia po nezávislom review PR #79
+
+- RED na pôvodnom HEAD `e38f7c6ab840d902ba00f3841ee28eb4bf007e5e` s pridanými JVM bariérami.
+  V každej APK zlyhali obe regresie MB-01. Po uvoľnení starého zápisu zostal pred vstupom nového
+  vlastníka stav `READY` a chyba invalidácie výmeny účtu skončila v bežnom login stave.
+  RED pre MB-02 na API 37: pôvodný Driver `LogoutStorageDeviceTest` prešiel 4/5, post-open
+  scenár zlyhal na `NoSuchFieldException` pri injekcii chyby.
+- GREEN na lokálnom zdroji `0db900fb21b85b25430b82a45b900bbb088258ea`: Customer 235 JVM testov,
+  Driver 371, v oboch 0 failures, errors a skips. Prešli `:app:lintDebug`, `:app:assembleDebug`
+  a `:app:assembleDebugAndroidTest`. Nasledujúci commit zmenil iba umiestnenie hostiteľského runnera.
+- Runtime PASS na zdroji `2ac18f01dfe853cd2d4bf0fe95857c830c2ec64c`, emulátor API 37, provider-OFF,
+  screenshoty OFF. [Hostiteľský runner](../mobile/driver-android/scripts/run_session_transition_gate.py)
+  overil zánik pôvodného PID cez `am force-stop` a bootstrap s novým PID v 16 scenároch.
+  Použil produkčné Android `AtomicFile` a Android Keystore s izolovanými testovacími aliasmi
+  a syntetickým `AuthApi`. Driver `LogoutStorageDeviceTest` prešiel 5/5, Customer
+  `SecureStorageDeviceTest` 3/3 vrátane skutočnej chyby čítania a nedotknutého cudzieho aliasu.
+- Pred prvým trvalým dôkazom invalidácie bolo ešte možné obnoviť predchádzajúci účet.
+  Po `LOGOUT_PENDING`, po vyčistení pôvodného účtu a po potvrdení logoutu sa A neobnovil.
+  Po dokončenej výmene sa obnovil B. Bootstrap s `ROTATING` v oboch APK zavolal
+  `AuthApi.refresh` nulakrát. Vyčistenie Driver aliasu s rovnakým názvom ponechalo Customer
+  credential obnoviteľný. JVM pokrytie obsahuje zlyhania čítania, zápisu markera, zmazania
+  súboru, invalidácie kľúča a serverovej revokácie.
+- [Trvalé body prechodu a bootstrap](product/android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
+  Pri úplnom zlyhaní všetkých trvalých mechanizmov a nepotvrdenej revokácii zostáva výsledok neistý.
+  Samostatný non-blocking follow-up je Driver readiness timeout pri čakajúcej rotácii.
+  Kombinácia s #45, fyzické zariadenia a nasadenie zostávajú neoverené. Draft čaká na nezávislé
+  re-review. [Hosted kontroly PR #79](https://github.com/jelgorn/TAXIDO/pull/79/checks).
+
+| APK | Android strom runtime revízie | Debug APK SHA-256 | Test APK SHA-256 |
+|---|---|---|---|
+| Customer | `f4c0284877a484989227e6d3e25e8336316a965d` | `0a9de5ad3cf9af28f28543478f2fd716ceb06515e87ead105f5a102ee680c862` | `6c02188528558dd90f793a85a68c7dd1dd54e76e65217e1ba3eee81d46f7a180` |
+| Driver | `a74c13d09981c4db0df61dae36dc801be6e6a580` | `a6580c883efdd88ab9cc6c2a00498a14a3367ccb60a7d0a897fd3356923408e3` | `41f12da94cd7e9bd42080e1dbaa4b38ffd56c6b1a9307ea4067f916e364f3cb1` |
+
 <a id="client-fix-05"></a>
 ## CLIENT-FIX-05 — zobrazenie jazdy, kontakt a markery
 
