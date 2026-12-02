@@ -54,6 +54,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private class Active(val tokens: Tokens, val identity: Identity, val epoch: Long, val credentialRevision: Long)
     private class Verification(val tokens: Tokens, val epoch: Long, val previous: Active?, val afterRotation: Boolean)
     private val operations = Mutex()
+    // Owned by operations, in case fallback deletion removed the disk token before a failed revocation.
+    private var pendingRevocation: String? = null
     private val guard = Any()
     private var epoch = 0L
     private var revision = 0L
@@ -81,6 +83,19 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         val result = action()
         synchronized(guard) { checkEpoch(expected) }
         result
+    }
+    private suspend fun saveReady(tokens: Tokens, expected: Long) = storage(expected) {
+        val ready = StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY)
+        try {
+            store.save(ready)
+        } finally {
+            if (synchronized(guard) { epoch != expected }) {
+                // Seal before releasing operations. The successor still owns invalidation and can
+                // retry it if this write fails. A pending token remains usable for family revocation.
+                try { store.save(ready.withRecovery(Recovery.LOGOUT_PENDING)) }
+                catch (_: Exception) { /* No durable confirmation. */ }
+            }
+        }
     }
     private fun snapshot(): Active = synchronized(guard) {
         (active ?: throw AuthException(Failure.UNAUTHORIZED)).also {
@@ -112,7 +127,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
 
     suspend fun bootstrap() {
         val expected = synchronized(guard) {
-            if (mutable.value.status == SessionStatus.LOGGING_OUT) return
+            val current = mutable.value
+            if (current.busy || current.status in setOf(SessionStatus.LOGGING_OUT, SessionStatus.LOGOUT_UNCONFIRMED)) return
             begin(SessionStatus.BOOTSTRAPPING)
         }
         operations.withLock {
@@ -148,12 +164,18 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             withContext(NonCancellable) {
                 operations.withLock { storage(expected, store::clear) }
             }
+        } catch (error: Exception) {
+            unconfirmed(expected, error.failure())
+            if (error is CancellationException) throw error
+            return
+        }
+        try {
             currentCoroutineContext().ensureActive()
             operations.withLock {
                 synchronized(guard) { checkEpoch(expected) }
                 val tokens = api.login(email.trim(), password, expected)
                 // Persist only the refresh credential, before any protected content is exposed.
-                storage(expected) { store.save(StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY)) }
+                saveReady(tokens, expected)
                 val identity = api.me(tokens.access, expected)
                 commit(tokens, identity, expected)
             }
@@ -183,7 +205,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             throw error
         }
         val check = Verification(tokens, expected, old, afterRotation = true)
-        storage(expected) { store.save(StoredRefresh(tokens.refresh, tokens.refreshExpiresAt, Recovery.READY)) }
+        saveReady(tokens, expected)
         update(expected) { verification = check }
         verify(check, retryNetwork = false)
     }
@@ -308,39 +330,56 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     }
 
     suspend fun logout(): Unit = withContext(NonCancellable) {
-        val (access, expected) = synchronized(guard) {
+        val (original, expected) = synchronized(guard) {
             if (mutable.value.status == SessionStatus.LOGGING_OUT) return@withContext
-            active?.tokens?.access to begin(SessionStatus.LOGGING_OUT)
+            (verification?.tokens ?: active?.tokens) to begin(SessionStatus.LOGGING_OUT)
         }
         operations.withLock {
+            var localFailure: Exception? = null
             try {
-                val saved = storage(expected, store::load)
-                if (saved == null) {
+                var refreshToken = original?.refresh ?: pendingRevocation
+                val saved = try { storage(expected, store::load) }
+                catch (error: Exception) {
+                    try { storage(expected, store::clear) }
+                    catch (_: Exception) { localFailure = error }
+                    if (refreshToken == null) throw error
+                    null
+                }
+                if (saved != null) {
+                    refreshToken = saved.token
+                    storage(expected) {
+                        try { store.save(saved.withRecovery(Recovery.LOGOUT_PENDING)) }
+                        catch (error: Exception) {
+                            try { store.clear() }
+                            catch (_: Exception) { localFailure = error }
+                        }
+                    }
+                }
+                val token = refreshToken
+                if (token == null) {
                     update(expected) { mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, logoutResult = LogoutResult.LOCAL_ONLY) }
                     return@withLock
                 }
-                storage(expected) {
-                    try { store.save(saved.withRecovery(Recovery.LOGOUT_PENDING)) }
-                    catch (error: Exception) {
-                        // A failed pending-marker write must not leave a READY credential to
-                        // resurrect protected UI at next boot. Deletion needs no replacement space.
-                        store.clear()
-                        throw error
-                    }
-                }
-                try { withTimeout(30_000) { revokePushDevice?.invoke(access, expected) } }
+                pendingRevocation = token
+                try { withTimeout(30_000) { revokePushDevice?.invoke(original?.access, expected) } }
                 catch (_: Exception) { /* Refresh-family revocation remains authoritative. */ }
-                api.logout(saved.token, expected)
-                finishLogout(expected, LogoutResult.CONFIRMED)
+                val result = try {
+                    withTimeout(30_000) { api.logout(token, expected) }
+                    LogoutResult.CONFIRMED
+                } catch (error: AuthException) {
+                    if (error.failure != Failure.UNAUTHORIZED) throw error
+                    LogoutResult.CREDENTIAL_REJECTED
+                }
+                pendingRevocation = null
+                finishLogout(expected, result)
             } catch (error: Exception) {
-                if (error is AuthException && error.failure == Failure.UNAUTHORIZED) {
-                    try { finishLogout(expected, LogoutResult.CREDENTIAL_REJECTED) } catch (storage: Exception) { unconfirmed(expected, storage.failure()) }
-                } else unconfirmed(expected, error.failure())
+                unconfirmed(expected, if (localFailure != null) Failure.STORAGE else error.failure())
             }
         }
     }
     private suspend fun finishLogout(expected: Long, result: LogoutResult) {
         storage(expected, store::clear)
+        pendingRevocation = null
         update(expected) {
             epoch++
             api.cancelBefore(epoch)

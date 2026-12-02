@@ -54,10 +54,10 @@ class EncryptedSessionStore(private val blob: AtomicBlob, private val keys: Secr
                 return StoredRefresh(token, Instant.parse(json.getValue("expires").jsonPrimitive.content),
                     Recovery.valueOf(json.getValue("recovery").jsonPrimitive.content))
             } finally { plain.fill(0) }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // Corruption, restore without the key, or key invalidation never authorizes a session.
-            try { blob.delete(); keys.delete() } catch (_: Exception) { /* Login remains blocked if storage cannot be cleared. */ }
-            throw AuthException(Failure.STORAGE)
+            try { clear() } catch (cleanup: Exception) { error.addSuppressed(cleanup) }
+            throw AuthException(Failure.STORAGE).apply { initCause(error) }
         }
     }
 
@@ -72,15 +72,18 @@ class EncryptedSessionStore(private val blob: AtomicBlob, private val keys: Secr
                 cipher.updateAAD(aad)
                 blob.replace(byteArrayOf(1) + cipher.iv + cipher.doFinal(plain))
             } finally { plain.fill(0) }
-        } catch (_: GeneralSecurityException) {
+        } catch (error: GeneralSecurityException) {
             // An invalidated key must not permanently prevent a fresh password login.
             // Discard the unusable record; never retry a refresh with its old credential.
-            try { blob.delete(); keys.delete() } catch (_: Exception) { /* Remain fail-closed. */ }
-            throw AuthException(Failure.STORAGE)
+            try { clear() } catch (cleanup: Exception) { error.addSuppressed(cleanup) }
+            throw AuthException(Failure.STORAGE).apply { initCause(error) }
         } catch (_: Exception) { throw AuthException(Failure.STORAGE) }
     }
 
     override fun clear() {
-        try { blob.delete() } catch (_: Exception) { throw AuthException(Failure.STORAGE) }
+        val failure = AuthException(Failure.STORAGE)
+        try { blob.delete() } catch (error: Exception) { failure.addSuppressed(error) }
+        try { keys.delete() } catch (error: Exception) { failure.addSuppressed(error) }
+        if (failure.suppressed.isNotEmpty()) throw failure
     }
 }

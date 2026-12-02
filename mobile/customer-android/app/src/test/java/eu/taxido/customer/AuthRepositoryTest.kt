@@ -10,7 +10,10 @@ import eu.taxido.customer.core.model.Tokens
 import eu.taxido.customer.core.network.AuthApi
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.core.security.AtomicBlob
+import eu.taxido.customer.core.security.EncryptedSessionStore
 import eu.taxido.customer.core.security.Recovery
+import eu.taxido.customer.core.security.SecretKeyProvider
 import eu.taxido.customer.core.security.SessionStore
 import eu.taxido.customer.core.security.StoredRefresh
 import java.time.Instant
@@ -18,6 +21,8 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -82,6 +87,90 @@ class AuthRepositoryTest {
     }
     private suspend fun failure(expected: Failure, block: suspend () -> Unit) {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(expected, error.failure) }
+    }
+
+    @Test fun supersededReadyIsSealedBeforeTheNextOwnerTouchesStorage() = runBlocking {
+        for (logout in listOf(false, true)) {
+            val api = Api()
+            val backing = MemoryStore()
+            val oldReady = CompletableDeferred<Unit>()
+            val successor = CompletableDeferred<Unit>()
+            val releaseOld = CountDownLatch(1)
+            val releaseNext = CountDownLatch(1)
+            var heldOld = false
+            var heldNext = false
+            val store = object : SessionStore by backing {
+                override fun save(value: StoredRefresh) {
+                    backing.save(value)
+                    if (!heldOld && value.recovery == Recovery.READY && value.token == tokens(2).refresh) {
+                        heldOld = true
+                        oldReady.complete(Unit)
+                        check(releaseOld.await(10, TimeUnit.SECONDS))
+                    }
+                }
+                private fun holdSuccessor() {
+                    if (heldOld && releaseOld.count == 0L && !heldNext) {
+                        heldNext = true
+                        successor.complete(Unit)
+                        check(releaseNext.await(10, TimeUnit.SECONDS))
+                    }
+                }
+                override fun load(): StoredRefresh? { holdSuccessor(); return backing.load() }
+                override fun clear() { holdSuccessor(); backing.clear() }
+            }
+            val auth = AuthRepository(api, store)
+            auth.login(identity.email, "test")
+            val previous = auth.state.value.epoch
+            val stale = async { failure(Failure.STALE) { auth.request("GET", "/api/v1/customers/me") } }
+            try {
+                withTimeout(5_000) { oldReady.await() }
+                val next = async { if (logout) auth.logout() else auth.login("other@example.test", "test") }
+                withTimeout(5_000) { auth.state.first { it.epoch != previous } }
+                assertNull(auth.state.value.identity)
+                releaseOld.countDown()
+                withTimeout(5_000) { successor.await() }
+                assertEquals(Recovery.LOGOUT_PENDING, backing.value?.recovery)
+                releaseNext.countDown()
+                next.await()
+                stale.await()
+                if (logout) {
+                    assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+                    assertNull(backing.value)
+                } else assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
+            } finally {
+                releaseOld.countDown()
+                releaseNext.countDown()
+            }
+        }
+        Unit
+    }
+
+    @Test fun failedSwitchInvalidationRequiresExplicitRecoveryAndSendsNoLogin() = runTest {
+        val api = Api()
+        val backing = MemoryStore()
+        var failClear = false
+        val store = object : SessionStore by backing {
+            override fun clear() {
+                if (failClear) throw AuthException(Failure.STORAGE)
+                backing.clear()
+            }
+        }
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        failClear = true
+        auth.login("other@example.test", "test")
+        assertNull(auth.state.value.identity)
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertEquals(Failure.STORAGE, auth.state.value.failure)
+        failClear = false
+        auth.bootstrap()
+        assertEquals(0, api.refreshes)
+        auth.login("other@example.test", "test")
+        assertEquals(1, api.loginCalls)
+        auth.forgetLocal()
+        assertEquals(LogoutResult.LOCAL_ONLY, auth.state.value.logoutResult)
+        auth.login("other@example.test", "test")
+        assertEquals(2, api.loginCalls)
     }
 
     @Test fun bootstrapLoginImplicitRefreshAndLogoutKeepStorageOffMain() = runBlocking {
@@ -472,14 +561,97 @@ class AuthRepositoryTest {
         assertEquals(1, api.refreshes); assertEquals(2, api.requests)
         assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status)
     }
+    @Test fun serverLogoutCanBeRetriedAfterFallbackRemovedTheDiskCredential() = runTest {
+        val api = Api()
+        val store = MemoryStore()
+        val auth = AuthRepository(api, store)
+        auth.login(identity.email, "test")
+        store.failSave = { it.recovery == Recovery.LOGOUT_PENDING }
+        api.logoutFailure = Failure.NETWORK
+        auth.logout()
+        assertNull(store.value)
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        api.logoutFailure = null
+        auth.logout()
+        assertEquals(2, api.logoutCalls)
+        assertEquals(tokens().refresh, api.logoutToken)
+        assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+    }
+
     @Test fun failedLogoutMarkerCannotRestoreReadyCredentialOnRestart() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "password")
         store.failSave = { it.recovery == Recovery.LOGOUT_PENDING }
         repo.logout()
-        assertNull(store.value); assertEquals(0, api.logoutCalls)
-        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, repo.state.value.status)
+        assertNull(store.value); assertEquals(1, api.logoutCalls)
+        assertEquals(LogoutResult.CONFIRMED, repo.state.value.logoutResult)
         val restarted = AuthRepository(api, store); restarted.bootstrap()
         assertEquals(SessionStatus.ANONYMOUS, restarted.state.value.status); assertEquals(0, api.refreshes)
+    }
+    @Test fun logoutTriesBothLocalFallbacksAndAvailableServerRevocation() = runTest {
+        fun newKey() = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        for (readFails in listOf(false, true)) for (fileFails in listOf(false, true)) {
+            for (keyFails in listOf(false, true)) for (serverFails in listOf(false, true)) {
+                var ciphertext: ByteArray? = null
+                var faulted = false
+                var fileAttempts = 0
+                var keyAttempts = 0
+                val blob = object : AtomicBlob {
+                    override fun read(): ByteArray? { check(!faulted || !readFails); return ciphertext }
+                    override fun replace(bytes: ByteArray) { check(!faulted); ciphertext = bytes }
+                    override fun delete() {
+                        if (faulted) { fileAttempts++; check(!fileFails) }
+                        ciphertext = null
+                    }
+                }
+                val keys = object : SecretKeyProvider {
+                    private var key = newKey()
+                    override fun get(): SecretKey = key
+                    override fun delete() {
+                        if (faulted) { keyAttempts++; check(!keyFails) }
+                        key = newKey()
+                    }
+                }
+                val api = Api()
+                val auth = AuthRepository(api, EncryptedSessionStore(blob, keys))
+                auth.login(identity.email, "test")
+                if (serverFails) api.logoutFailure = Failure.NETWORK
+                faulted = true
+                auth.logout()
+                assertNull(auth.state.value.identity)
+                assertEquals(1, api.logoutCalls)
+                assertEquals(tokens().refresh, api.logoutToken)
+                assertTrue(fileAttempts > 0)
+                assertTrue(keyAttempts > 0)
+                if (!fileFails && !keyFails && !serverFails) {
+                    assertEquals(LogoutResult.CONFIRMED, auth.state.value.logoutResult)
+                } else {
+                    assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+                    assertEquals(if (fileFails || keyFails) Failure.STORAGE else Failure.NETWORK, auth.state.value.failure)
+                }
+                faulted = false
+                if (!serverFails) api.refreshFailure = Failure.UNAUTHORIZED
+                val restarted = AuthRepository(api, EncryptedSessionStore(blob, keys))
+                restarted.bootstrap()
+                assertEquals(fileFails && keyFails && serverFails, restarted.state.value.identity != null)
+                assertEquals(if (fileFails && keyFails) 1 else 0, api.refreshes)
+            }
+        }
+    }
+
+    @Test fun unreadableLogoutWithoutACapturedTokenDoesNotClaimSuccess() = runTest {
+        val api = Api()
+        val backing = MemoryStore().apply {
+            save(StoredRefresh(tokens().refresh, tokens().refreshExpiresAt, Recovery.READY))
+        }
+        val store = object : SessionStore by backing {
+            override fun load(): StoredRefresh? = throw AuthException(Failure.STORAGE)
+        }
+        val auth = AuthRepository(api, store)
+        auth.logout()
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertEquals(Failure.STORAGE, auth.state.value.failure)
+        assertNull(backing.value)
+        assertEquals(0, api.logoutCalls)
     }
     @Test fun failedMeAfterSuccessfulRotationNeverExposesStoredIdentity() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "password")

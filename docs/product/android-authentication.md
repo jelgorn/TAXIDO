@@ -88,6 +88,27 @@ budú súčasťou [#54](https://github.com/jelgorn/TAXIDO/issues/54) a [#55](htt
 
 ## Keystore a crash consistency
 
+### Trvalé prechody relácie v oboch APK
+
+Zmena epochy ihneď odoberie oprávnenie v pamäti a zruší staré HTTP volania. **Trvalý bod
+invalidácie** je úspešný zápis `LOGOUT_PENDING` po fsync, výmene a čítaní záznamu, alebo
+úspešné vymazanie lokálneho záznamu a jeho refresh kľúča. Serverové potvrdenie logoutu
+je samostatný výsledok. Kým predchádzajúci vlastník drží mutex, nová operácia zobrazuje
+prebiehajúci prechod a čaká na disk. Ak zápis `READY` medzitým zistí zmenu epochy, pod tým
+istým mutexom sa pokúsi preklopiť záznam na `LOGOUT_PENDING`. Nový login stále vyžaduje
+úspešné vyčistenie pôvodnej lokálnej relácie pred odoslaním.
+
+| Prechod | Pamäť a potvrdenie | Disk a nasledujúci bootstrap |
+|---|---|---|
+| Bootstrap | Bez oprávnenia až do rotácie a úspešného `/me` pre príslušnú rolu. | Prázdne úložisko otvorí login. `READY` umožní rotáciu. `ROTATING` ani `LOGOUT_PENDING` sa nepoužijú na refresh. |
+| Login alebo výmena A → B | Okamžitá nová epocha a stav prebiehajúceho loginu. B sa zobrazí po zápise jeho credentialu a serverovom overení. | Najprv invalidácia A. Pred uložením B je úložisko prázdne. `READY(B)` bootstrap vždy znovu overí na serveri. |
+| Refresh | Chránené akcie sa pozastavia. Po novom `/me` vznikne aktuálna revízia. | `ROTATING` je trvalý pred POST. Po úspešnej rotácii môže bootstrap použiť výlučne novo uložený `READY`. |
+| Logout alebo lokálne zabudnutie | Nová epocha ihneď. Potvrdený serverový logout, odmietnutý credential, výslovné lokálne vymazanie a nepotvrdený výsledok majú samostatné stavy. | `LOGOUT_PENDING` pred sieťou alebo lokálne vymazanie ako fallback. Po potvrdenom dokončení je úložisko prázdne. |
+| Expirácia alebo revokácia | Zistené definitívne zlyhanie odoberie oprávnenie. | Bootstrap vyradí lokálne expirovaný záznam. Server odmietne revokovanú rodinu aj v prípade, že na disku zostal `READY`. |
+| Chyba úložiska | Neistá invalidácia blokuje login do výslovného vyriešenia. Pri logoute sa použije dostupný refresh credential na pokus o revokáciu. | Neznámy stav čítania je chyba. Vymazanie súboru a invalidácia príslušného kľúča sa skúšajú nezávisle. |
+| Zrušenie coroutine | Začatá invalidácia a vlastnená rotácia môžu dokončiť zápis. Zrušený caller neposiela ďalší login alebo GET replay. | Platí posledný dokončený trvalý zápis. |
+| Ukončenie procesu | Rozpracovaný prechod v pamäti zanikne. | Pred prvým trvalým dôkazom invalidácie môže bootstrap obnoviť posledný platný `READY`. Od trvalého bodu môže obnoviť iba novú overenú reláciu. |
+
 `SessionStore`, `AtomicBlob` a `SecretKeyProvider` tvoria samostatnú test boundary.
 Produkčne: neexportovateľný AndroidKeyStore AES-256 kľúč, platformové `AES/GCM/NoPadding`,
 providerom náhodne generovaný 96-bit IV a 128-bit authentication tag. AAD viaže ciphertext na

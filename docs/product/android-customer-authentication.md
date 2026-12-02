@@ -57,8 +57,10 @@ Account/role/email zmena posunie epoch a zruší staré HTTP calls; neskoré odp
 loginu, rotácie a logoutu. Keystore, šifrovanie a zápis vrátane fsync bežia na `Dispatchers.IO`.
 Repozitár kontroluje epochu pred a po I/O pod krátkym monitorom. Aktuálnu epochu možno zmeniť
 počas rozbehnutého zápisu. Nový vlastník začne pracovať s diskom až po jeho ukončení a zastaraný
-výsledok sa nepublikuje. Prijatá zmena účtu dokončí zmazanie starého lokálneho credentialu aj po
-zrušení formulára. Zrušený formulár ďalej neodosiela login.
+výsledok sa nepublikuje. Rozbehnutý zápis `READY`, ktorý zistí zmenu epochy, sa pred uvoľnením
+mutexu pokúsi uložiť ako `LOGOUT_PENDING`. Začatý prechod dokončí lokálnu invalidáciu aj pri
+zrušení formulára. Chyba invalidácie blokuje ďalší login do výslovného vyriešenia.
+[Trvalé body prechodu a bootstrap](android-authentication.md#trvalé-prechody-relácie-v-oboch-apk).
 
 ### Obnova relácie pri výpadku
 
@@ -84,9 +86,11 @@ kontext notifikácie a vyžiada vlastný Booking. [Rozsah overenia](../STATUS.md
 
 401 môže viesť k refreshu a jednému replay iba bezpečného GET pri rovnakej serverovej identite.
 POST/PATCH, register, verify, reset, refresh a logout sa nikdy automaticky neopakujú.
-Logout najprv zapíše LOGOUT_PENDING. Stratená odpoveď nesmie pri reštarte zobraziť profil;
-UI ponúka explicitný refresh-only logout retry alebo pravdivo označené lokálne vymazanie.
-Odmietnutý credential, serverom potvrdený logout a local-only sú odlíšené stavy.
+Logout najprv zapíše `LOGOUT_PENDING`. Ak je súbor nečitateľný alebo zápis zlyhá, aplikácia
+skúsi nezávisle zmazať súbor a refresh kľúč. S dostupným tokenom stále skúsi refresh-only
+revokáciu. Pri jej výpadku môže v pôvodnom procese použiť zachytený token na výslovný retry
+aj po náhradnom zmazaní súboru. Po reštarte s `LOGOUT_PENDING` profil ostáva skrytý.
+UI rozlišuje odmietnutý credential, serverom potvrdený logout, lokálne vymazanie a neistý výsledok.
 
 Transport: systémový TLS trust, release HTTPS, debug loopback-only HTTP, no cookies,
 no redirects/authenticator/logging interceptor, retryOnConnectionFailure=false a one-shot mutation

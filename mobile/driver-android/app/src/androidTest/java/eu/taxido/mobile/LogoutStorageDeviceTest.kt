@@ -2,7 +2,6 @@ package eu.taxido.mobile
 
 import android.os.Bundle
 import android.system.Os
-import android.util.AtomicFile
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.core.auth.*
 import eu.taxido.mobile.core.model.*
@@ -45,7 +44,10 @@ class LogoutStorageDeviceTest {
         val file = File(directory, "refresh")
         val alias = "taxido.test.logout.$id"
         val rawKeys = AndroidSecretKeyProvider(alias)
-        val rawBlob = AndroidAtomicBlob(file)
+        var failPostOpenRead = false
+        val rawBlob = AndroidAtomicBlob(file) { atomic ->
+            atomic.openRead().apply { if (failPostOpenRead) close() }
+        }
         var fileDeletes = 0; var keyDeletes = 0; var markerWrites = 0
         var failDelete = false; var failKeyDelete = false
         val blob = object : AtomicBlob by rawBlob {
@@ -130,10 +132,7 @@ class LogoutStorageDeviceTest {
     @Test fun postOpenReadFailurePreservesCauseAndInvalidatesOnlyItsRefreshAlias() = runBlocking {
         Fixture().use { f -> Fixture().use { unrelated ->
             f.login(); unrelated.login(); val untouched = unrelated.file.readBytes()
-            val closed = object : AtomicFile(f.file) {
-                override fun openRead(): FileInputStream = super.openRead().apply { close() }
-            }
-            AndroidAtomicBlob::class.java.getDeclaredField("atomic").apply { isAccessible = true }.set(f.rawBlob, closed)
+            f.failPostOpenRead = true
             try { f.store().load(); fail("Expected read failure after a successful open") }
             catch (error: AuthException) { assertEquals(Failure.STORAGE, error.failure); assertTrue(error.cause is IOException) }
             assertTrue(f.fileDeletes > 0); assertTrue(f.keyDeletes > 0)
