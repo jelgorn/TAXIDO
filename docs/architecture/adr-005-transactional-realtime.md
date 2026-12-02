@@ -108,7 +108,7 @@ prefix seek a včasné ukončenie po limite. Expiry index slúži budúcemu clea
 | `aggregateId`, `aggregateRevision` | UUID a celé 1 až 2^53−1 pre bezpečný JavaScript reader. Revízia invalidácie. |
 | Interný `recipientScope` | Povinný účet UUID a rola CUSTOMER alebo DRIVER. `RealtimeReplay` berie aktuálny overený access session UUID z Identity. Scope sa neposiela v JSON. |
 | `occurredAt`, `expiresAt` | Povinné UTC Instant ISO-8601, `expiresAt > occurredAt`. Expirácia pri `now >= expiresAt`. |
-| `cursor` | Nepriehľadný base64url token s verziou, pozíciou, 10-minútovou platnosťou a HMAC. MAC viaže účet, rolu, access session a outbox epochu. Kľúč je samostatný, spoločný pre repliky a mimo úložiska. Rotácia kľúča alebo session vyžaduje snapshot. |
+| `cursor` | Nepriehľadný base64url token s verziou, pozíciou, 10-minútovou platnosťou a HMAC. MAC viaže účet, rolu, access session a outbox epochu. `taxido.realtime.cursor-key` je samostatný tajný base64url kľúč s aspoň 32 dekódovanými bajtmi, spoločný pre repliky a mimo úložiska. Rotácia kľúča alebo session vyžaduje snapshot. |
 | `payload` | Povinný objekt `{snapshotId: UUID}` rovný `aggregateId`. Žiadne PII v obsahu, stavy ani providerové identifikátory. UUID ostávajú linkovateľné. |
 
 `RealtimeReplay.snapshot` číta Identity, head a autorizovanú projekciu v jednej read-only
@@ -135,7 +135,7 @@ Ak sa obnova opakovane nedarí, klient ponechá REST a čaká na zmenu session a
 | Historický H REST ↔ N aktuálne REST | Bez zmeny wire shape a bez SSE. Reprezentatívne regresie Web, Customer a Driver popisuje API-02. |
 | Budúci v1 reader ↔ v1 baseline alebo pridané voliteľné polia | Projekcia známych polí s kontrolou povinných typov, identity, korelácií, času a revízie. Aditívne pole nemá autoritu nad stavom. |
 | Budúci v1 reader ↔ neznámy typ/verzia alebo neplatné povinné hodnoty | Resync a pri opakovaní REST fallback. Žiadne kritické typy sa potichu nepreskakujú. |
-| Rollback N → H | Najprv vypnúť doručenie, vrátiť klienta na REST. Aditívna schéma zostáva. Runtime H štandardne nemigruje DB. Starý migračný balík sa na schéme V53 nespúšťa. |
+| Rollback N → predošlý backend | Najprv vypnúť doručenie, vrátiť klienta na REST. Archivovaný baseline V52 runtime lokálne prešiel health a cookie/CSRF nad V53 s vypnutým zberom. Staging rollback je samostatný manuálny krok. Automatický staging rollback vyžaduje zhodný migračný manifest oboch JAR. |
 
 Historický fixture API-02 je testovací návrh, bez klientského SSE releasu.
 Platný wire fixture V53 je `contracts/fixtures/realtime/v1-booking-changed.json`.
