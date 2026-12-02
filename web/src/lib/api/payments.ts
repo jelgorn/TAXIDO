@@ -17,6 +17,7 @@ export function paymentFrom(value:unknown,booking:{bookingId:string;paymentMetho
   || ['CAPTURED','REFUNDED'].includes(p.status) && !p.settledAt
   || ['AUTHORIZED','VOIDED','UNSETTLED','UNRECORDED'].includes(p.status) && p.settledAt!==null
   || p.method==='CARD' && p.settledAt && (!p.authorizedAt || Date.parse(p.authorizedAt)>Date.parse(p.settledAt)))throw new ApiError(502,'INVALID_PAYMENT');
- return {...p,environment:p.environment??null};
+ return {paymentId:p.paymentId,bookingId:p.bookingId,method:p.method,mode:p.mode,environment:p.environment??null,
+  status:p.status,amount:p.amount,currency:p.currency,createdAt:p.createdAt,authorizedAt:p.authorizedAt,settledAt:p.settledAt};
 }
 export const paymentLabels:Record<Payment['status'],string>={UNRECORDED:'Úhrada nie je evidovaná',UNSETTLED:'Čakáme na potvrdenie platby.',DEMO_AUTHORIZED:'Ukážková autorizácia · bez úhrady',DEMO_SUCCEEDED:'Ukážková platba · bez úhrady',DEMO_REJECTED:'Ukážková platba bola zamietnutá.',UNKNOWN:'Čakáme na potvrdenie platby.',AUTHORIZED:'Suma je rezervovaná na karte.',CAPTURED:'Platba bola úspešná.',VOIDED:'Rezervácia sumy bola zrušená.',REFUNDED:'Platba bola vrátená.',RECONCILIATION_REQUIRED:'Čakáme na potvrdenie platby.'};

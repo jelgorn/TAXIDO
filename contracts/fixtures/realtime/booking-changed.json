@@ -1,0 +1,11 @@
+{
+  "eventId": "30000000-0000-4000-8000-000000000001",
+  "eventType": "booking.changed",
+  "schemaVersion": 1,
+  "aggregateId": "30000000-0000-4000-8000-000000000002",
+  "aggregateRevision": 4,
+  "recipient": {"accountId": "10000000-0000-4000-8000-000000000001"},
+  "cursor": "opaque-fixture-cursor",
+  "expiresAt": "2026-11-26T12:01:00Z",
+  "payload": {"bookingId": "30000000-0000-4000-8000-000000000002"}
+}

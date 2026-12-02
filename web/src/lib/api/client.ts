@@ -17,6 +17,25 @@ export class ApiError extends Error {
     this.code = code;
   }
 }
+export async function readContractJson(response: Response): Promise<unknown> {
+  const body = await response.text();
+  const value: unknown = JSON.parse(body);
+  const pending = [value];
+  let decodedMembers = 0;
+  while (pending.length) {
+    const member = pending.pop();
+    if (!member || typeof member !== "object") continue;
+    const children = Object.values(member);
+    if (!Array.isArray(member)) decodedMembers += children.length;
+    for (const child of children) pending.push(child);
+  }
+  let wireMembers = 0;
+  // Match complete strings so that escaped quotes inside values cannot look like keys.
+  for (const match of body.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g))
+    if (match[1]) wireMembers++;
+  if (wireMembers !== decodedMembers) throw new ApiError(502, "INVALID_RESPONSE");
+  return value;
+}
 export class ReadOwnerError extends ApiError {
   constructor(error: unknown) {
     super(error instanceof ApiError ? error.status : 502, error instanceof ApiError ? error.code : "INVALID_IDENTITY");
@@ -52,10 +71,12 @@ export function identityFrom(value: unknown): Identity {
     typeof data.email !== "string" ||
     !data.email.includes("@") ||
     !Array.isArray(data.roles) ||
-    !data.roles.every((role) => ["CUSTOMER", "DRIVER", "ADMIN"].includes(role))
+    data.roles.length === 0 ||
+    new Set(data.roles).size !== data.roles.length ||
+    !data.roles.every((role) => role === "CUSTOMER" || role === "DRIVER" || role === "ADMIN")
   )
     throw new ApiError(502, "INVALID_IDENTITY");
-  return data as Identity;
+  return { accountId: data.accountId, email: data.email, roles: [...data.roles] };
 }
 type Transport = { fetch: typeof fetch; cookie: () => string };
 export class SpringClient {
@@ -205,7 +226,7 @@ export class SpringClient {
   }
   async me(signal?: AbortSignal) {
     return identityFrom(
-      await (await this.response("/api/v1/web/auth/me", { signal })).json(),
+      await readContractJson(await this.response("/api/v1/web/auth/me", { signal })),
     );
   }
   login(email: string, password: string, current: () => boolean = () => true) {
@@ -346,7 +367,7 @@ export class SpringClient {
     if(noContent && !/^\/api\/v1\/bookings\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/driver-location$/.test(path)) throw new ApiError(0,"INVALID_API_PATH");
     const response=await this.response(path, { signal },noContent?[200,204]:200);
     if(response.status===204)return null;
-    const value:unknown=await response.json();
+    const value=await readContractJson(response);
     if(noContent && value===null)throw new ApiError(502,"INVALID_RESPONSE");
     return value;
   }

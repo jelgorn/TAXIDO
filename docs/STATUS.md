@@ -3,6 +3,8 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
+| checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
 | checked_ref_client_fix_08 | 2026-12-02 · základ `d6e54332997470bab932cefd9bfec22e55688879`. [Zdrojová identita a overenie](#client-fix-08). |
 | checked_ref_client_fix_05_ordering | 2026-12-02 · zdroj `0fbf86918c94393a55579f7f635a51ad69d33fa7` a Driver strom `6cdfc266170676c079422d2bc7c2e25082eec267`. [Overenie](#client-fix-05-ordering). |
 | checked_ref_client_fix_05_remediation | 2026-12-02 · zdroj `4a3e35785b75f60c4091b088bbdd310b58f2a847` a Driver strom `256214cd3158683620c5b6b5254c4372fc89e698`. [Overenie](#opravený-kandidát). |
@@ -45,6 +47,135 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+<a id="api-02"></a>
+## API-02 — REST a realtime kompatibilita
+
+[Issue #31](https://github.com/jelgorn/TAXIDO/issues/31) a [normatívny kontrakt](architecture/backend.md#api-02--kompatibilita-rest-a-realtime).
+Základ a historická technická referencia H pre Web, Customer Android, Driver Android aj
+Backend je `efcf4eb45016f31f7bd5796c3ce76383256c3787`, aktuálny integrovaný `main` pred API-02.
+Obsahuje RT-00 (#75), izoláciu zobrazenia a kontaktu (#78) a session/transport hardening (#79).
+Pôvodné ARCH-DEEP-01 §8 a CLIENT-DEEP-01 s. 18 a 52 opisovali starší auditovaný strom
+`97423d246ea5cee2f4799a531e73af09588477a8`. Realtime rozsah vychádza z aktuálnych #31 a #52–#55.
+
+V pôvodnom overení chýbal doklad podpory N-1 pre ktorýkoľvek zo štyroch komponentov.
+Schválenie H ako technickej DEMO referencie a stav distribúcie sú v [API-02-R01](#api-02-r01).
+
+| Klient | H → existujúci výstup H | H → existujúci výstup N | N → existujúci výstup N | N → existujúci výstup H | H → hypotetické aditívne metadáta |
+| --- | --- | --- | --- | --- | --- |
+| Web | PASS, pôvodný Node parser | PASS, zhodný fixture | PASS, Node | PASS, zhodný fixture | Prijme, ale starý reader prenesie neznáme polia do stavu. |
+| Customer Android | PASS, pôvodný JVM parser | PASS, zhodný fixture | PASS, JVM | PASS, zhodný fixture | PASS pre testované identity a payment intent. |
+| Driver Android | PASS, pôvodný JVM parser | PASS, zhodný fixture | PASS, JVM | PASS, zhodný fixture | **FAIL**, pôvodný `EarningsJson.summary` odmietne metadata ako PROTOCOL. |
+
+Matica má rozsah reprezentatívnych fixtures pre identity, payment intent a zárobky. Výstup
+HTTP DTO overil Jackson na H aj N s rovnakými kanonickými JSON dátami. Historické probe
+spustili pôvodné produkčné parsery z H s testovacím harnessom a syntetickými fixtures.
+Rollback dôkaz platí pre tieto tvary. Distribuované verzie, úplná runtime matica a podporované
+N/N-1 sú **NOT_VERIFIED**. Rollout blocker: pred pridaním polí do historicky uzavretých Driver
+odpovedí určiť podporovaný release a jeho parser. Počas migrácie ponechať starú projekciu alebo
+počkať na potvrdený upgrade; súčasné wire odpovede API-02 nové polia nevydávajú.
+
+| Nález | Zmena a regresia |
+| --- | --- |
+| Web, P2. `identityFrom`, `intentFrom`, `paymentFrom` vydávali aj nespracované polia. | Premietajú iba známe údaje. `api-compatibility.test.ts` a `payments.test.ts` preverujú identitu, role, stavy, menu, presnosť, koreláciu, nullable polia a expiráciu. |
+| Customer/Driver Android, P2. Presný REST receipt registrácie zariadenia zlyhal pri pridaní metadát. | `validatePushRegistration` a `PushRegistration.synchronize` čítajú validovaný aktívny receipt. `ApiCompatibilityTest` a `PushTest` pokrývajú typy, rozšírenie a existujúci session scope. FCM správy a GPS projekcie si ponechávajú presný tvar. |
+| Driver Android, P2. `EarningsJson` a `DriverHistoryJson` odmietali nepovinné metadáta, niektoré známe payment stavy sa čítali ako ľubovoľný text. | Tolerantná projekcia so zachovanými finančnými, vlastníckymi, chronologickými a privacy kontrolami. `EarningsTest` a `DriverHistoryTest` porovnávajú výsledný stav a odmietajú neplatné údaje. |
+| Backend, P2. Konfigurácia MVC spoliehala pri skalároch na defaults Jacksonu. | Explicitné typy requestov, kontrola enum ordinalov a float-to-int. `RestCompatibilityTest` používa produkčné nastavenie Spring/Jackson. DATA-FIX-02 snapshot reader testy ostávajú strict. |
+
+Zdieľané fixtures pod `contracts/fixtures` vyberajú všetky štyri existujúce CI joby.
+`test_ci_scope.py` overuje aj samostatnú zmenu fixture. `test_realtime_compatibility.py`
+overuje referenčné rozhodnutia pred RT-01, vrátane scope, expirácií, držania cursoru pri chybe
+a REST fallbacku. OpenAPI diff gate čaká na autoritatívnu schému. SSE transport, live provideri,
+fyzické zariadenia a nasadenie nemajú v API-02 nový runtime dôkaz ani aktiváciu.
+
+### Overenie kandidáta
+
+Implementačný commit `8ed974a6a0e51eefd3f2ffe41610c844a1745f44`, strom
+`7ff9b8781c8a56cf1b0630ca872e02a03ba1efb7`. Lokálne JVM a Node testy začali na zhodných
+aplikačných zdrojoch a testoch pred commitom. GitHub [draft PR #80](https://github.com/jelgorn/TAXIDO/pull/80)
+spustil [CI na merge checkoute](https://github.com/jelgorn/TAXIDO/actions/runs/46802703767)
+`32a12e2815eea6eade3a9e05db70d560e0d49cde` so zhodným stromom. Scope, Backend, Web,
+Customer, Driver a aggregate CI gate prešli na tomto checkoute.
+
+| Kontrola | Výsledok |
+| --- | --- |
+| Backend Java 21, `RestCompatibilityTest` a oba DATA-FIX-02 snapshot testy | 24 PASS, 0 FAIL, 0 SKIP |
+| Backend Java 21, úplné Maven `verify` s Testcontainers PostgreSQL/PostGIS, lokálne aj hosted | 2 134 PASS, 0 FAIL, 1 SKIP. Preskočený existujúci opt-in geografický benchmark. Kontrola zabalených V1–V52 PASS. |
+| Web Node 24.15, typecheck, lint, production build a unit | PASS, 276 unit PASS, 0 FAIL, 0 SKIP |
+| Web Playwright | 9 preview PASS a 102 syntetických HTTP scenárov auth/profile/booking/detail pred poslednou korekciou identity. Po korekcii a novom production builde opakované auth/profile scenáre 10 PASS. |
+| Customer Android | 239 JVM PASS, 0 FAIL, 0 SKIP. Lint a debug aj instrumentačný APK build PASS. |
+| Driver Android | 373 JVM PASS, 0 FAIL, 0 SKIP. Lint a debug aj instrumentačný APK build PASS. |
+| CI scope, sanitizácia a realtime reference, Python | 11 PASS, z toho 4 realtime testy. Staging preflight/rollback testy 39 PASS na syntetických dátach. |
+| Referenčný H | 5 Web assertions, 2 Customer JVM, 2 Driver JVM a 1 Spring/Jackson producer test úspešne charakterizovali pôvodné správanie. Jeden Driver probe očakáva PROTOCOL pri aditívnom tvare. |
+
+Fyzické zariadenia a Android instrumentačný beh sú **NOT_RUN**. Overenie Androidu má rozsah JVM,
+lintu a buildov. Testy realtime majú rozsah offline kontraktu s REST fallbackom.
+
+[Opakovaný hosted beh](https://github.com/jelgorn/TAXIDO/actions/runs/46806764916) po doplnení
+evidencie odhalil časový problém v nezmenenom `AccountHttpTest.confirmedLogoutStillAllowsRegistrationFromTheNewAnonymousSession`.
+Virtuálny čas v `runTest` vie vypršať timeout odhlásenia skôr, než reálny MockWebServer doručí 204.
+Oprava používa reálny čas v HTTP teste a explicitne overuje ANONYMOUS a CONFIRMED pred registráciou.
+Produkčný timeout, ochrana epochy a test pôvodnej registrácie zostávajú v platnosti.
+
+<a id="api-02-r01"></a>
+## API-02-R01 — Nezávislé overenie DEMO kompatibility
+
+Vlastník schválil `efcf4eb45016f31f7bd5796c3ce76383256c3787` ako technické DEMO N-1
+pre všetkých klientov aj backend. GitHub Releases, tags a deployments nevykázali záznamy.
+Podporovaná distribúcia mimo GitHubu zostáva nepotvrdená. [Issue #31](https://github.com/jelgorn/TAXIDO/issues/31)
+
+Review začalo na `d0ccac8d7a1d960d82bc8b0a42b47f03104202d0`. Base a merge base boli H.
+Úspešný [hosted beh #46807620960](https://github.com/jelgorn/TAXIDO/actions/runs/46807620960)
+testoval merge checkout `172d3b91f695c61ee5dcc05ebe8590c6896f91f3` so stromom
+`2cb2b429775a813940d8eff2d67d94166613a659` zhodným s pôvodným headom.
+N v nasledujúcej matici je opravený zdrojový commit
+`e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. Aktuálny hosted merge gate vyhodnocuj
+podľa presného checkoutu v [kontrolách PR #80](https://github.com/jelgorn/TAXIDO/pull/80/checks).
+
+| Klient | H → H | H → N | N → N | N → H | Request a response overené cez HTTP |
+| --- | --- | --- | --- | --- | --- |
+| Web | PASS | PASS | PASS | PASS | Node 24, produkčný `SpringClient`, cookie/CSRF login a logout, owner read, booking, payment intent a payment receipt. |
+| Customer Android | PASS | PASS | PASS | PASS | JVM, produkčný `MobileHttpApi` a `AuthRepository`, bearer login a logout, `PaymentIntentJson` s očakávaným quote, booking a stavom. |
+| Driver Android | PASS | PASS | PASS | PASS | JVM, produkčný `MobileHttpApi` a `DriverRepository`, bearer login a logout, DEMO earnings summary/page, história page/detail, vlastníctvo a finančný stav. |
+
+Samostatné backendy H/N použili reálny Spring HTTP, Flyway V1–V52 a disposable PostgreSQL/PostGIS
+so syntetickou historickou knižkou a kontrolovanými provider fixtures. Jadrom fixture je
+`DriverEarningsIntegrationTest` s `FullRideTestEnvironment`. Probe použili nezmenené produkčné
+serializéry a parsery z oboch zdrojových stromov. Driver H na živej odpovedi po doplnení
+syntetických metadát v testovacom vstupe vrátil `PROTOCOL`. Driver N premietol rovnaké dáta
+s metadátami aj bez nich na zhodný výsledok. Matica pokrýva uvedené reprezentatívne toky.
+
+| Kontrola | Výsledok a rozsah |
+| --- | --- |
+| Backend H | 243 HTTP/integračných testov PASS vrátane webových a bearer sessions, lifecycle, GPS, push, earnings, payment a booking receipts. |
+| Backend N | 49 cielených testov PASS. HTTP login odmietol nesprávny typ aj neznáme pole bez vzniku session. Zachoval sa natívny boolean Customer request aj pôvodný Driver request. Obe DATA-FIX-02 snapshot sady prešli. |
+| Historický wire shape | HTTP guardy presných kľúčov pre obe registrácie push, Driver GPS receipt, Driver históriu vrátane stop/vehicle/payment a DEMO/Sandbox earnings vrátane vnorených polí. Customer GPS a ride GPS receipt už pokrýval `RideLocationIntegrationTest`. |
+| Web N | Typecheck, lint, production build, unit/contract sada a 9 Playwright preview PASS. Cielená regresia neplatného CARD ACK drží recovery marker a pôvodný idempotency key bez druhého POST. |
+| Android N | Customer 239 a Driver 373 JVM testov PASS. Lint, debug APK a test APK oboch aplikácií PASS. Na izolovanom emulátore API 37 prešli Customer storage/payment recovery (4) a Driver storage/history/earnings (8). |
+| Customer logout | Tri vynútené samostatné JVM behy s reálnym MockWebServerom PASS. 204 vedie na `CONFIRMED` a `ANONYMOUS` pred registráciou. Produkčný 30 s timeout a epoch guard ostali zhodné s H. |
+| Realtime a CI scope | 12 Python testov PASS. Testovací cursor sa potvrdí až po autorizovanom snapshot čítaní s pokrytou revíziou a aktuálnou epochou. Testy pokrývajú aj duplicitný replay, expiráciu, scope, medzeru a REST fallback. |
+
+Jackson zmeny v N zasahujú globálny Spring mapper pri typed bindovaní. GoPay a routing
+adaptéry čítajú provider dáta ako strom alebo používajú vlastný mapper. V51 booking receipt
+a quote snapshot majú izolované striktné mapery. Overenie vlastností existujúcich snapshotov,
+finančných transakcií a čítania historickej knižky použilo existujúce integračné testy.
+Verzionované DB migrácie, tarify ani reálne provider nastavenie sa v tomto review nemenili.
+
+REST readery v kontrolovaných tokoch odmietajú duplicitné JSON členy pred projekciou.
+Historické polia citlivé na zmenu majú HTTP producer guardy. Aditívne rozšírenie uzavretých
+tvarov ostáva **BLOCKED** do preukázania kompatibility všetkých podporovaných klientov.
+Source merge závisí od reprezentatívnej DEMO matice, bezpečnostných invariantov a úspešného
+hosted CI na aktuálnom PR. Sandbox validácia ostáva **BLOCKED** podľa [#81](https://github.com/jelgorn/TAXIDO/issues/81)
+a [#83](https://github.com/jelgorn/TAXIDO/issues/83). Rozsah a príčiny nestability ešte podliehajú auditu.
+Požadovaný statický cenník vlastní [#82](https://github.com/jelgorn/TAXIDO/issues/82).
+V kontrolovanom kontraktovom rozsahu sa nepreukázala nová pricing regresia spôsobená API-02.
+Produkčný release a finálny [DEMO gate #41](https://github.com/jelgorn/TAXIDO/issues/41) vyžadujú
+samostatné overenie. Fyzické zariadenia, živý sandbox, provider aktivácia a deployment sú **NOT_RUN**.
+
+Realtime handoff pre [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52) odovzdáva pravidlá
+envelope, validácie, držania cursoru a autorizovaného REST zosúladenia. RT-01 vlastní
+event catalog, transakčný outbox, commit ordering a watermark. Delivery, replay a recovery
+patria do [RT-02 / #53](https://github.com/jelgorn/TAXIDO/issues/53). SSE je OFF.
 
 <a id="client-fix-08"></a>
 ## CLIENT-FIX-08 — Android session a transport

@@ -106,6 +106,7 @@ class DriverLocationIntegrationTest {
     @Test void ownsOneLocationFreshnessExpiryRetentionAndMandatoryPostgis() throws Exception {
         assertThat(nearby("ECONOMY",null)).isEmpty();
         var receipt=call(driver,"PUT","/drivers/me/location",sample(clock.now),200);
+        assertThat(receipt.propertyNames()).containsExactlyInAnyOrder("driverId","observedAt","receivedAt","expiresAt");
         assertThat(receipt.get("driverId").asString()).isEqualTo(driverId.toString());assertThat(receipt.toString()).doesNotContain("latitude","longitude","accuracyMeters");
         assertThat(nearby("ECONOMY",null)).extracting(eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.LocationSnapshot::driverId).containsExactly(driverId);
         assertThat(nearby("BUSINESS",null)).isEmpty();assertThat(nearby("ECONOMY",driverId)).isEmpty();

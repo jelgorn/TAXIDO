@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.earnings
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.parseContractObject
 import eu.taxido.mobile.feature.driver.DriverJson
 import java.math.BigDecimal
 import java.time.Instant
@@ -48,13 +49,8 @@ internal val earningsOrder = compareByDescending<DriverEarning> { it.completedAt
 object EarningsJson {
     private val decimal = Regex("(?:0|[1-9][0-9]{0,27})(?:\\.[0-9]{1,2})?")
     private val integer = Regex("0|[1-9][0-9]{0,18}")
-    private val summaryKeys = setOf("currency", "totalCompletedRides", "grossRideValue", "totalPlatformCommission",
-        "totalDriverEarnings", "pendingDemoConfirmation", "confirmedDemoEarnings")
-    private val itemKeys = setOf("earningId", "bookingId", "completedAt", "paymentMethod", "currency",
-        "grossAmount", "platformCommission", "driverEarning", "status")
 
     fun summary(body: String): EarningsSummary = parse(body) { value ->
-        require(value.keys == summaryKeys)
         EarningsSummary(value.currency(), value.count("totalCompletedRides"), value.money("grossRideValue"),
             value.money("totalPlatformCommission"), value.money("totalDriverEarnings"),
             value.money("pendingDemoConfirmation"), value.money("confirmedDemoEarnings")).also {
@@ -65,7 +61,6 @@ object EarningsJson {
     }
 
     fun sandboxSummary(body: String): EarningsSummary = parse(body) { value ->
-        require(value.keys == setOf("currency", "timeZone", "date", "allTime", "day"))
         require(value.text("timeZone") == "Europe/Bratislava")
         val date = LocalDate.parse(value.text("date"))
         val currency = value.currency()
@@ -76,8 +71,6 @@ object EarningsJson {
     }
 
     private fun sandboxTotals(value: JsonObject, currency: String): EarningsSummary {
-        require(value.keys == setOf("totalCompletedRides", "grossRideValue", "totalPlatformCommission",
-            "totalDriverEarnings", "pendingEarnings", "confirmedEarnings", "reconciliationRequired", "refundedRides"))
         return EarningsSummary(currency, value.count("totalCompletedRides"), value.money("grossRideValue"),
             value.money("totalPlatformCommission"), value.money("totalDriverEarnings"),
             value.money("pendingEarnings"), value.money("confirmedEarnings")).also {
@@ -88,7 +81,7 @@ object EarningsJson {
     }
 
     fun page(body: String, page: Int, size: Int, sandbox: Boolean = false): EarningsPage = parse(body) { value ->
-        require(page in 0..10000 && size in 1..100 && value.keys == setOf("items", "page", "size", "hasMore"))
+        require(page in 0..10000 && size in 1..100)
         require(value.count("page") == page.toLong() && value.count("size") == size.toLong())
         val more = value.getValue("hasMore").jsonPrimitive.also { require(!it.isString) }.boolean
         val rows = value.getValue("items").jsonArray
@@ -100,7 +93,7 @@ object EarningsJson {
     }
 
     private fun item(value: JsonObject): DriverEarning {
-        require(value.keys == itemKeys)
+        require("phoneNumber" !in value && "contact" !in value)
         return DriverEarning(DriverJson.uuid(value.text("earningId")), DriverJson.uuid(value.text("bookingId")),
             DriverJson.instant(value.text("completedAt")), EarningsPaymentMethod.valueOf(value.text("paymentMethod")),
             value.currency(), value.money("grossAmount", 18), value.money("platformCommission", 18),
@@ -115,9 +108,7 @@ object EarningsJson {
     }
 
     private fun sandboxItem(value: JsonObject): DriverEarning {
-        require(value.keys == setOf("bookingId", "completedAt", "grossAmount", "platformCommission", "driverEarning",
-            "adjustment", "netDriverEarning", "currency", "paymentMethod", "environment", "policyVersion",
-            "commissionRate", "commissionBasis", "rounding", "paymentStatus", "status"))
+        require("phoneNumber" !in value && "contact" !in value)
         require(value.text("environment") == "SANDBOX" && value.text("paymentMethod") == "CARD")
         require(value.text("commissionBasis") == "GROSS_TOTAL" && value.text("rounding") == "HALF_UP")
         val booking = DriverJson.uuid(value.text("bookingId"))
@@ -131,9 +122,12 @@ object EarningsJson {
         val status = EarningsStatus.valueOf(value.text("status")).also {
             require(it !in setOf(EarningsStatus.EARNING_RECORDED, EarningsStatus.PAYMENT_CONFIRMED_DEMO))
         }
+        val paymentStatus = value.text("paymentStatus").also {
+            require(it in setOf("UNSETTLED", "AUTHORIZED", "CAPTURED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED"))
+        }
         return DriverEarning(booking, booking, DriverJson.instant(value.text("completedAt")), EarningsPaymentMethod.CARD,
             value.currency(), value.money("grossAmount", 18), value.money("platformCommission", 18),
-            value.money("driverEarning", 18), status, SandboxEarningTerms(version, rate, value.text("paymentStatus"),
+            value.money("driverEarning", 18), status, SandboxEarningTerms(version, rate, paymentStatus,
                 adjustment, value.money("netDriverEarning", 18))).also {
             require(it.grossAmount.signum() > 0 && it.grossAmount == it.platformCommission + it.driverEarning)
             val corrected = status == EarningsStatus.REFUNDED || status == EarningsStatus.VOIDED
@@ -157,7 +151,7 @@ object EarningsJson {
     }
     private inline fun <T> parse(body: String, read: (JsonObject) -> T): T = try {
         require(body.length <= 64 * 1024)
-        read(Json.parseToJsonElement(body).jsonObject)
+        read(parseContractObject(body))
     } catch (_: Exception) {
         throw AuthException(Failure.PROTOCOL)
     }

@@ -5,11 +5,9 @@ import eu.taxido.customer.core.model.Role
 import eu.taxido.customer.core.model.Tokens
 import java.time.Instant
 import java.util.UUID
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 
 object AuthJson {
     private val opaque = Regex("[A-Za-z0-9_-]{43}")
@@ -20,7 +18,7 @@ object AuthJson {
         return value.content
     }
     private inline fun <T> parse(body: String, block: (JsonObject) -> T): T = try {
-        block(Json.parseToJsonElement(body).jsonObject)
+        block(parseContractObject(body))
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
     fun tokens(body: String, now: Instant = Instant.now()): Tokens = parse(body) { json ->

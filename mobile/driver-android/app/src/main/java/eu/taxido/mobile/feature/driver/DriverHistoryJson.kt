@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.driver
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.parseContractObject
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -27,9 +28,10 @@ data class DriverHistoryDetail(val ride: DriverHistoryRide, val vehicle: DriverH
 
 object DriverHistoryJson {
     private val order = compareByDescending<DriverHistoryRide> { it.endedAt }.thenByDescending { it.bookingId.toString() }
+    private val demoStatuses = setOf("UNSETTLED", "DEMO_AUTHORIZED", "DEMO_SUCCEEDED", "DEMO_REJECTED", "UNKNOWN")
+    private val goPayStatuses = setOf("UNSETTLED", "AUTHORIZED", "CAPTURED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED")
 
     fun page(body: String, page: Int, size: Int): DriverHistoryPage = parse(body) { value ->
-        require(value.keys == setOf("items", "page", "size", "hasMore"))
         require(value.number("page").int == page && value.number("size").int == size)
         val items = value.getValue("items").jsonArray.map { ride(it.jsonObject) }
         val more = value.number("hasMore").boolean
@@ -39,27 +41,32 @@ object DriverHistoryJson {
     }
 
     fun detail(body: String, bookingId: UUID): DriverHistoryDetail = parse(body) { value ->
-        require(value.keys == setOf("ride", "vehicle", "payment"))
         val ride = ride(value.getValue("ride").jsonObject)
         require(ride.bookingId == bookingId)
         val vehicle = value.getValue("vehicle").takeUnless { it == JsonNull }?.jsonObject?.let {
-            require(it.keys == setOf("vehicleId", "brand", "model", "color", "registrationNumber", "category"))
+            DriverJson.uuid(it.text("vehicleId"))
+            VehicleCategory.valueOf(it.text("category"))
             DriverHistoryVehicle(listOfNotNull(it.text("brand"), it.text("model"), it.optional("color")).joinToString(" "),
                 it.text("registrationNumber"))
         }
         val payment = value.getValue("payment").jsonObject
-        require(payment.keys == setOf("status", "mode", "environment", "reconciliation"))
-        DriverHistoryDetail(ride, vehicle, DriverHistoryPayment(payment.text("status"), payment.text("mode"),
-            payment.optional("environment"), payment.optional("reconciliation")))
+        val receipt = DriverHistoryPayment(payment.text("status"), payment.text("mode"),
+            payment.optional("environment"), payment.optional("reconciliation"))
+        require(when (receipt.mode) {
+            "NONE" -> receipt.status == "UNRECORDED" && receipt.environment == null && receipt.reconciliation == null
+            "DEMO" -> receipt.status in demoStatuses && receipt.environment == null && receipt.reconciliation == null
+            "GOPAY" -> receipt.status in goPayStatuses && receipt.environment in setOf("SANDBOX", "PRODUCTION") &&
+                receipt.reconciliation in setOf(null, "REVIEW", "UNKNOWN")
+            else -> false
+        })
+        DriverHistoryDetail(ride, vehicle, receipt)
     }
 
     private fun ride(value: JsonObject): DriverHistoryRide {
-        require(value.keys == setOf("bookingId", "status", "createdAt", "arrivedAt", "startedAt", "endedAt",
-            "vehicleCategory", "grossTotal", "currency", "paymentMethod", "stops"))
+        require("contact" !in value && "phoneNumber" !in value)
         val status = value.text("status").also { require(it in setOf("COMPLETED", "ABORTED")) }
         val stops = value.getValue("stops").jsonArray.map { row ->
             val stop = row.jsonObject
-            require(stop.keys == setOf("position", "kind", "name", "formattedAddress"))
             DriverHistoryStop(stop.number("position").int, stop.text("kind"), stop.optional("name"), stop.optional("formattedAddress"))
         }
         require(stops.size in 2..10 && stops.first().kind == "PICKUP" && stops.last().kind == "DROPOFF")
@@ -69,7 +76,8 @@ object DriverHistoryJson {
         }
         return DriverHistoryRide(DriverJson.uuid(value.text("bookingId")), status, DriverJson.instant(value.text("createdAt")),
             value.optional("arrivedAt")?.let(DriverJson::instant), value.optional("startedAt")?.let(DriverJson::instant),
-            DriverJson.instant(value.text("endedAt")), value.text("vehicleCategory"), amount,
+            DriverJson.instant(value.text("endedAt")),
+            VehicleCategory.valueOf(value.text("vehicleCategory")).name, amount,
             value.text("currency").also { require(it == "EUR") },
             value.text("paymentMethod").also { require(it in setOf("CASH", "CARD")) }, stops)
     }
@@ -81,12 +89,14 @@ object DriverHistoryJson {
         it.content
     }
     private inline fun <T> parse(body: String, read: (JsonObject) -> T): T = try {
-        read(Json.parseToJsonElement(body).jsonObject)
+        read(parseContractObject(body))
     } catch (_: IllegalArgumentException) {
         throw AuthException(Failure.PROTOCOL)
     } catch (_: IllegalStateException) {
         throw AuthException(Failure.PROTOCOL)
     } catch (_: NoSuchElementException) {
+        throw AuthException(Failure.PROTOCOL)
+    } catch (_: java.time.DateTimeException) {
         throw AuthException(Failure.PROTOCOL)
     }
 }

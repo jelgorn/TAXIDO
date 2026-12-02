@@ -65,6 +65,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions { unitTests.isReturnDefaultValues = false }
+    sourceSets.getByName("test").resources.directories += rootProject.file("../../contracts/fixtures/rest").path
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 buildscript { dependencies { classpath(libs.kotlin.gradle) } }
