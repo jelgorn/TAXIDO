@@ -87,12 +87,19 @@ rovnakým postupom s pridaným `RealtimeTransportTest.java`. Dokumentácia je mi
 | Lokálne 30 min SSE | **PASS** v oboch vhostoch počas 1 803 s, každý dostal 121 heartbeatov. Najdlhší odstup 15,063 s. Fixture mala testovacie sessions na 45 min a limit streamu 1 830 s. Následný druhý reconnect bez backoffu dostal očakávané 429. Samostatný beh s backoffom overil dva reštarty a obnovenie na rovnakom kurzore. |
 | Čistenie a Tomcat varovanie | V pôvodnom `RealtimeTransportTest` volal vnútorný `finally` `tomcat.stop()` pred `Fixture.close()`. Tomcat preto videl `realtime-write-0` čakať v `ArrayBlockingQueue.take()`. Po zastavení transportu pred Tomcatom varovanie zmizlo v troch porovnávacích behoch. V skutočnom Spring lifecycle potvrdili thread dumpy nula realtime vlákien po oboch ukončeniach aj so živými streamami. Dve lokálne Android odpojenia uvoľnili slot po 30,093 s a 30,328 s. |
 | Pôvodný hosted CI | [Beh 47154454408](https://github.com/jelgorn/TAXIDO/actions/runs/47154454408), checkout `c2d886e12bfea09930d3d6ba966f2f30f7b92ed7`. HTTPS ingress 12/12 PASS, Web a obidve APK PASS. Maven verify zlyhal na `Premature EOF` pri čítaní obnoveného spojenia v `RealtimeTransportTest`, 2 205 testov, 1 error a 2 opt-in skips. CI gate FAIL. |
+| Hosted CI po oprave | [Beh 47164296466](https://github.com/jelgorn/TAXIDO/actions/runs/47164296466) **PASS** pre scope, backend, web, obe APK a CI gate. PR head `e4ba70ce0397f61ca5b05237c78b2e6378fb83db`, base `392f991f17688768131cdd2baec8bb0984d912a6`, skutočný checkout `1e4cc74afbf568fbe13f246d935c7d7e15d9c0a3` so stromom zhodným s headom. HTTPS ingress 12/12, `RealtimeTransportTest` 16/16, Maven 2 205 testov, 0 failures, 0 errors, 2 opt-in skips. |
 
 **MERGE_BLOCKER prvého kandidáta**. EOF bol vykázaný v CI na pôvodnom teste.
 Tridsaťpäť lokálnych Linux opakovaní ho nereprodukovalo. Test po oprave vynúti nové HTTP/1.1 TCP
 spojenie, potvrdí dva rôzne identifikátory spojenia, pred reconnectom čaká na uvoľnenie pôvodného
 slotu a pred zastavením Tomcatu overí ukončenie writerov. Kontroly rámca a kurzora zostávajú v teste.
 Merge gate vyžaduje úspešný beh na aktuálnom head v [Checks PR #100](https://github.com/jelgorn/TAXIDO/pull/100/checks).
+
+Počas opravného behu sa do `main` dostal DEVOPS-01 na
+`07a41d81bdc992da3ad763ad0deb545bcb9ebf6c`. Spojený workflow zachováva jeho Surefire
+telemetriu aj HTTPS loopback krok. Lokálne prešlo 27 CI kontrol a 60 ops kontrol.
+Výsledok predchádzajúceho hosted behu patrí jeho pôvodnému checkoutu. Konečný
+merge gate sleduje [Checks PR #100](https://github.com/jelgorn/TAXIDO/pull/100/checks).
 
 Lokálna regresia tej istej triedy odhalila ďalšiu nestabilnú aserciu. Pri časovej pečiatke
 so sekundami `48.057` našiel pôvodný test text `48.0` aj v rámci so správnou zemepisnou
