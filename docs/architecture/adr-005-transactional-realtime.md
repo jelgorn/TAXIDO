@@ -447,3 +447,67 @@ V55 receipt ukladá iba kľúč `(session_id,event_id)` a čas prijatia. Schvál
 cleanup/erasure a retenčné lehoty pre outbox a receipts zostávajú v #33/#34.
 FCM používa svoj existujúci samostatný wake-up tok. Prijatie FCM providerom a úspešný
 socket flush sa merajú oddelene od klientského ACK.
+
+## RT-02A — aktívny snapshot pre #54 a #55
+
+Dve verzie bootstrapu používajú ten istý commit-ordered role stream. Pôvodný `/{role}/snapshot` zostáva úplným v1 bootstrapom vrátane histórie. Nový klient explicitne volí `/{role}/active-v2/snapshot` a párový `/{role}/active-v2/events/{id}`. Prefix je `/api/v1/realtime`. Verzia SSE envelope zostáva 1. Pri zmene verzie protokolu, účtu, roly alebo access session klient zahodí uloženú generáciu a začne príslušným bootstrapom.
+
+Príklad pre nový Customer účet, s nepriehľadným kurzorom skráteným pre čitateľnosť:
+
+```http
+GET /api/v1/realtime/customer/active-v2/snapshot
+```
+
+```json
+{"value":{"bookings":[],"paymentIntents":[],"paymentRecovery":[]},"watermark":"<cursor>","historyAction":"INVALIDATE_ALL"}
+```
+
+| Aktívna projekcia | Obsah |
+|---|---|
+| Customer `bookings` | Vlastné SEARCHING, ASSIGNED, ARRIVED a IN_PROGRESS s operačným pohľadom Bookingu, platbou a vlastneným assignmentom pre posledné tri stavy. Prezentačné detaily vrátane hodnotení poskytuje autorizované REST čítanie. |
+| Customer `paymentIntents`, `paymentRecovery` | GoPay checkout pred bindingom, intent k aktívnemu bookingu a neuzavretá finančná práca. Otvorená autorizácia, požadované vysporiadanie, REVIEW a nedokončené operácie sa posudzujú spolu s bindingom a checkout resolution. Druhé pole nesie booking a platbu po vyradení jazdy z `bookings`. Uzavretý refund, void alebo capture bez ďalšej práce umožní vyradiť položku. Historický režim DEMO poskytuje REST detail. |
+| Driver `readiness`, `profile` | Autoritatívna readiness, priradené vozidlo a aktívny booking. Doplnkový profil poskytuje zobrazované meno a referenciu na obrázok. Hodnotenie sa obnoví cez REST profil pri otvorení obrazovky. |
+| Driver `offers`, `activePayment`, `paymentRecovery` | Fyzicky OFFERED s kladným TTL vrátane dočasne neakčnej ponuky, ACCEPTED pre aktuálnu jazdu, platba k aktívnej rezervácii a vlastnené historické detaily s otvorenou finančnou prácou. Platia existujúce kontroly schváleného Drivera, rezervácie, receipt a jazdy. |
+| Lokálny command journal | Pending command alebo checkout ID sa uchová oddelene od cache. Po strate odpovede sa overí pôvodné ID, účet, operácia a autoritatívny stav cez existujúci REST detail. Samotné zmiznutie z aktívneho zoznamu nedokončuje príkaz. |
+
+Limit platí na každú kolekciu, východiskovo 100, a dva snapshot sloty na repliku sa delia medzi obe verzie a v2 reconciliation. Pri prebytku skutočnej aktivity je výsledkom `503 REALTIME_SNAPSHOT_LIMIT`, pri obsadených slotoch `429 REALTIME_SNAPSHOT_BUSY` s `Retry-After`. Obe chyby ponechajú pôvodný aplikovaný cursor. Klient používa existujúci REST fallback s backoffom.
+
+### Watermark a invalidácia histórie
+
+Watermark v2 pokrýva súvislý prefix po head z rovnakej read-only PostgreSQL REPEATABLE READ snímky ako identita a úplná aktívna projekcia. Pre históriu prefix znamená, že klient zahodil všetky stránky, detaily, pokračovacie kurzory, odvodené počty a rozbehnuté výsledky zo staršej generácie. Klient vykoná výmenu aktívnej projekcie, zvýšenie generácie histórie, vyprázdnenie mapy revízií a uloženie watermarku v jednom lokálnom commite. Pri páde obnoví buď celý tento commit, alebo predchádzajúci bod obnovy. Každý commit nad touto hranicou má vyššiu pozíciu.
+
+```http
+GET /api/v1/realtime/customer/active-v2/events/00000000-0000-4000-8000-000000000001
+X-Realtime-Cursor: <cursor-z-tejto-udalosti>
+```
+
+Príklad autorizovanej absencie v účte bez ďalšej aktivity:
+
+```json
+{"value":{"aggregateType":"BOOKING","aggregateId":"00000000-0000-4000-8000-000000000002","present":false,"active":{"bookings":[],"paymentIntents":[],"paymentRecovery":[]},"historyAction":"INVALIDATE_ALL"},"aggregateRevision":3}
+```
+
+Server v jednej proxy transakcii overí aktuálnu session, rolu, policy epochu, podpis a pozíciu kurzora, uložený event na tejto pozícii, UUID, typ, schému, expiráciu, aggregate ID a revíziu. Jeho projekčná funkcia v tej istej transakcii skontroluje vlastníctvo a načíta aktuálnu aktívnu projekciu. `present` označuje dnešnú dostupnosť vlastneného resource. Aj dostupná terminálna jazda môže byť už iba v histórii. Chýbajúci alebo neplatný event vyžaduje `409 RESYNC_REQUIRED`. PostgreSQL čítanie začaté pred cleanupom môže dokázať stav zo svojej snímky. Neskoršie čítanie už odstráneného eventu tento dôkaz nevydá.
+
+Klient spracúva durable rámce sériovo. Pri udalosti pre neznáme ID vrátane historického ID overí dôkaz a aplikuje celý vrátený aktívny stav, invaliduje históriu a uloží preukázanú revíziu pod kľúčom session, rola, typ eventu a aggregate ID. Tieto zmeny uloží spolu s kurzorom konkrétnej spracovanej pozície. Prvý dôkaz môže začínať ľubovoľnou platnou revíziou. Vyššia preukázaná revízia dovoľuje rozpoznať už aplikované zmeny rovnakého kľúča. Jednotlivé ďalšie pozície spracuje v poradí. Duplicita event ID je idempotentná. Medzera nad známou revíziou + 1, neznámy kritický typ, neplatný dôkaz alebo chýbajúci prefix zastavia potvrdenia a vyžiadajú nový bootstrap. GPS rámec a heartbeat nemenia durable kurzor.
+
+### Stránky histórie a obnovenie obrazovky
+
+| Autorizované čítanie s prefixom `/api/v1` | Stránka a detail |
+|---|---|
+| `GET /bookings?scope=HISTORY&limit=20` | Keyset `created_at DESC,id DESC`, limit 1–50, ďalšia stránka cez `cursor=nextCursor`. Detail `GET /bookings/{id}`, platba `GET /bookings/{id}/payment`. Intent vedený v lokálnom journale sa overí cez `GET /payment-intents/{id}`. |
+| `GET /drivers/me/bookings/history?page=0&size=10` | Offset podľa `released_at DESC,booking_id DESC`, veľkosť 1–10, `hasMore`. Detail `GET /drivers/me/bookings/history/{bookingId}` je dostupný aj pri strate odpovede na terminálny príkaz. |
+| `GET /drivers/me/offers?page=0&size=25` | Offset podľa `created_at DESC,id DESC`, veľkosť 1–100, `hasNext`. Detail `GET /drivers/me/offers/{id}` poskytuje fyzický aj odvodený stav. |
+
+Každá stránka je samostatné autorizované čítanie. Pri súbežnej zmene môže offset posunúť záznam na inú stránku a nový záznam môže pribudnúť pred už vydaný keyset. Klient deduplikuje podľa ID, označí požiadavku aktuálnou generáciou a neskorú odpoveď pre starú generáciu zahodí. Pri invalidácii otvorenej histórie obnoví prvú stránku a otvorený detail jedným súbežným čítaním na zdroj. Pri zatvorenej histórii až pri ďalšom otvorení. Nová invalidácia počas načítania zneplatní aj tento výsledok. Platný REST detail sa tým nestáva dôkazom revízie eventu.
+
+| Tok | Poradie operácií klienta |
+|---|---|
+| Cold start | Zvoliť verziu → GET snapshot → atómovo uložiť aktívny stav, novú generáciu histórie a watermark → otvoriť stream s `Last-Event-ID`. |
+| Healthy SSE | Prijať durable event → GET dôkaz podľa event ID a jeho cursoru → aplikovať zmenu a invalidáciu → potvrdiť súvislú pozíciu. Offer receipt poslať oddelene podľa existujúceho kontraktu. |
+| Otvorenie histórie | Označiť GET generáciou → zobraziť stránku len pri zhodnej generácii → pokračovať cez návratovú pagináciu. |
+| Aktívna jazda skončí | Commit pred hranicou už vidno v snapshote. Commit po hranici doručí replay → nahradiť aktívny stav → zachovať payment recovery → obnoviť otvorenú históriu → ukončiť tracking. |
+| Reconnect | Zachovať aplikačný checkpoint → poslať posledný **aplikovaný** cursor → spracovať duplicity v poradí. Pri zmene účtu alebo session začať novým bootstrapom. |
+| History gap | Zastaviť potvrdzovanie → zavrieť stream → GET nový aktívny snapshot → atómovo zahodiť staré stránky a revízie → obnoviť otvorenú obrazovku a stream. |
+
+Variant B zachováva obnovu detailu fyzicky OFFERED ponuky do expirácie aj pri `actionable=false`. Samostatný 15 s readiness lease obnoví úspešné overenie readiness. Pri výbere ďalšieho rámca pracovník dáva prednosť svojej neprázdnej fronte alebo už pozorovanému headu pred odoslaním GPS. Head sa kontroluje po predbežnom čítaní GPS aj po autoritatívnom čítaní za neutrálnym prefixom. Nový commit sa môže stať pozorovateľným neskôr. Rozpísaný rámec dokončí jeho vlastný writer.

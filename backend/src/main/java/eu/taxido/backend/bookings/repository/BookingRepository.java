@@ -76,6 +76,42 @@ public class BookingRepository {
                 rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("search_deadline")==null?null:rs.getTimestamp("search_deadline").toInstant(),
                 rs.getString("vehicle_category"),rs.getString("payment_method"),rs.getBoolean("active_customer"));
     }
+    /** The caller passes only bounded active and payment-recovery IDs from the same MVCC snapshot. */
+    public List<BookingView> realtimeBookings(UUID owner,List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        String marks=String.join(",",java.util.Collections.nCopies(ids.size(),"?"));
+        var args=new java.util.ArrayList<Object>();
+        args.add(owner);
+        args.addAll(ids);
+        return jdbc.query("""
+                SELECT b.id,b.customer_id,b.quote_id,b.status,b.payment_method,b.created_at,b.arrived_at,
+                       b.started_at,b.completed_at,b.aborted_at,b.contact_name,b.contact_phone,b.tariff_version_id,
+                       b.vehicle_category,b.currency,b.net_total,b.vat_total,b.gross_total,
+                       (SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,
+                           'latitude',s.latitude,'longitude',s.longitude,'name',s.name,'formattedAddress',s.formatted_address,
+                           'placeId',s.place_id,'source',s.source,'verification',s.verification) ORDER BY s.position),'[]')
+                        FROM taxido.booking_stop s WHERE s.booking_id=b.id) AS stops
+                FROM taxido.booking b WHERE b.owner_account_id=? AND b.id IN (
+                """+marks+") ORDER BY b.id",(rs,n)->new BookingView(rs.getObject("id",UUID.class),
+                rs.getObject("customer_id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
+                rs.getString("payment_method"),rs.getTimestamp("created_at").toInstant(),optionalTime(rs,"arrived_at"),
+                optionalTime(rs,"started_at"),optionalTime(rs,"completed_at"),optionalTime(rs,"aborted_at"),
+                new BookingView.Contact(rs.getString("contact_name"),rs.getString("contact_phone")),
+                new BookingView.Price(rs.getObject("tariff_version_id",UUID.class),rs.getString("vehicle_category"),
+                        rs.getString("currency"),rs.getBigDecimal("net_total"),rs.getBigDecimal("vat_total"),rs.getBigDecimal("gross_total")),
+                List.of(mapper.readValue(rs.getString("stops"),BookingView.Stop[].class))),args.toArray());
+    }
+    private static Instant optionalTime(ResultSet rs,String column) throws SQLException {
+        var time=rs.getTimestamp(column);
+        return time==null?null:time.toInstant();
+    }
+    public List<UUID> realtimeActiveIds(UUID owner,int limit) {
+        return jdbc.query("""
+                SELECT id FROM taxido.booking WHERE owner_account_id=?
+                  AND status IN ('SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS')
+                ORDER BY id LIMIT ?
+                """,(rs,n)->rs.getObject(1,UUID.class),owner,limit);
+    }
     public List<BookingListItem> listOwn(UUID owner,BookingListQuery query) {
         String states=switch(query.scope()) {
             case ACTIVE->"'SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS'";

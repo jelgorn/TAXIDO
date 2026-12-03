@@ -177,6 +177,13 @@ public class DispatchService {
         Instant manualNow=now();
         return new OfferPage(items.stream().map(o->view(o,o.automatic()?automaticNow:manualNow)).toList(),page,size,rows.size()>size);
     }
+    List<OfferView> activeOffers(DriverReadiness readiness,int limit) {
+        Instant manualNow=now();
+        Instant automaticNow=coordination.now();
+        var active=readiness.activeBooking();
+        return repository.activeOffers(readiness.profile().driverId(),active==null?null:active.bookingId(),
+                automaticNow,manualNow,limit).stream().map(o->view(o,o.automatic()?automaticNow:manualNow)).toList();
+    }
     public OfferView own(UUID id) {return view(repository.own(id,currentDriver()).orElseThrow(this::missing));}
     Optional<Instant> ownedOfferExpiry(UUID id) {
         return repository.own(id,currentDriver()).map(DispatchOffer::expiresAt);

@@ -69,6 +69,9 @@ public class BookingFulfillmentReads {
         return drivers.currentApprovedDriver().flatMap(driver->dispatch.history(driver,booking))
                 .flatMap(r->historicalRide(r,false)).isPresent();
     }
+    List<UUID> recoveryRides(int limit) {
+        return drivers.currentApprovedDriver().map(driver->dispatch.recoveryRides(driver,limit)).orElseGet(List::of);
+    }
     public boolean driverHistoryAvailable() {return drivers.currentApprovedDriver().isPresent();}
     private UUID historyDriver() {
         return drivers.currentApprovedDriver().orElseThrow(()->new DispatchException(HttpStatus.FORBIDDEN,

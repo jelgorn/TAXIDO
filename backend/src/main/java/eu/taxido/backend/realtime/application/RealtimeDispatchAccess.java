@@ -9,6 +9,7 @@ public interface RealtimeDispatchAccess {
     boolean ownsOffer(UUID id);
     boolean ownsRide(UUID id,boolean terminalOnly);
     boolean ownsReadiness(UUID id);
+    Object activeSnapshot(int limit);
     Object snapshot(int limit);
     Object assignment(UUID booking);
     Object offer(UUID id);

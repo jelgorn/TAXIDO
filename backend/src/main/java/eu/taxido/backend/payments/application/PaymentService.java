@@ -91,6 +91,10 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
                 .orElseGet(()->new HistoryReceipt("UNRECORDED","NONE",null,null));
     }
     private String reconciliation(UUID booking) {return repository.boundIntent(booking).map(operations::historyReconciliation).orElse(null);}
+    /** Trusted SQL projection for dispatch to intersect with its own reservation attribution. */
+    public static String recoveryBookingRelation() {
+        return eu.taxido.backend.payments.repository.PaymentIntentRepository.recoveryBookingRelation();
+    }
     public record HistoryReceipt(String status,String mode,String environment,String reconciliation) { }
     static PaymentException cardUnavailable() {return new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_CHECKOUT_DISABLED","Card checkout awaits confirmed GoPay v3 capabilities and verified durable payment lifecycle.");}
 }

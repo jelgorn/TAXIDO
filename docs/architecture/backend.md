@@ -18,6 +18,8 @@
 
 ## API-02 — Kompatibilita REST a realtime
 
+RT-02A pridáva explicitný bootstrap a reconciliation pod `active-v2`. Pôvodný bootstrap a SSE envelope v1 zachovávajú svoj kontrakt. Aktívny stav, historyAction, pravidlá pre uloženie kurzora a REST históriu určuje [ADR-005](adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55).
+
 ### REST a rollout N/N-1
 
 - **N** je kandidát na nasadenie. **N-1** je bezprostredne predchádzajúca verzia každého klienta
