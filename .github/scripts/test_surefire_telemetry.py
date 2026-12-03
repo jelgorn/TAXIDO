@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -190,3 +191,20 @@ class SurefireTelemetryTest(unittest.TestCase):
         with patch.object(telemetry, "command", return_value="e" * 40):
             with self.assertRaisesRegex(ValueError, "Unexpected checkout"):
                 telemetry.provenance(env)
+
+    def test_effective_pom_allows_junit_dependency_version_and_rejects_test_overrides(self):
+        pom = '''<project xmlns="http://maven.apache.org/POM/4.0.0">
+          <properties><junit.version>4.13.2</junit.version>{override}</properties>
+          <build><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.6</version>
+            <executions><execution><id>default-test</id><phase>test</phase>
+              <goals><goal>test</goal></goals></execution></executions>
+          </plugin></plugins></build>
+        </project>'''
+        for override in ("", "<surefire.rerunFailingTestsCount>1</surefire.rerunFailingTestsCount>"):
+            with self.subTest(override=override), patch.dict(os.environ, {}, clear=True):
+                def write_pom(*args):
+                    Path(args[-1].split("=", 1)[1]).write_text(pom.format(override=override), encoding="utf-8")
+                with patch.object(telemetry, "command", side_effect=write_pom):
+                    config = telemetry.configuration(self.work, "3.5.6")
+                self.assertEqual(config is None, bool(override))
+                self.assertFalse((self.work / "effective-pom.xml").exists())

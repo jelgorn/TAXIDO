@@ -191,9 +191,9 @@ def inventory(source, symbols, legacy=None):
         for status in STATUSES:
             observed[status] += counts[status]
         if legacy:
-            metrics = {key: str(value) for key, value in {**totals, "time": elapsed}.items()}
+            metrics = {**{key: str(value) for key, value in totals.items()}, "time": format(elapsed, "f")}
             write_report(legacy, len(suites), suite or "unknown", metrics,
-                         [(cls or "unknown", method or "case", str(duration), tags)
+                         [(cls or "unknown", method or "case", format(duration, "f"), tags)
                           for cls, method, duration, tags in cases])
     return suites, observed, dict(sorted(issues.items()))
 
@@ -253,7 +253,7 @@ def configuration(work, version):
             or any(Path(".mvn", name).exists() for name in ("maven.config", "jvm.config"))
             or any(Path("src/test").rglob("junit-platform.properties"))
             or any(os.environ.get(key) for key in ("MAVEN_ARGS", "MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
-            or any(p.tag.split("}")[-1].startswith(("surefire.", "junit.", "maven.test."))
+            or any(p.tag.split("}")[-1].startswith(("surefire.", "junit.jupiter.", "maven.test."))
                    or p.tag.split("}")[-1] in {"test", "skipTests", "forkCount", "reuseForks", "taxido.rt02.load"}
                    for p in pom.find("{*}properties"))
         ):
