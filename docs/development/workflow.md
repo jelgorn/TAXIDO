@@ -167,6 +167,9 @@ Na pracovnej vetve možno spustiť úplné CI s `backend_mode=benchmark-serial` 
 gh workflow run ci.yml --ref devops/devops-02-backend-sharding -f backend_mode=benchmark-sharded -f backend_cache=cold
 ```
 
+Sériový backend job aj sharded discovery povinne overujú RT-INGRESS cez Nginx a HTTPS
+na loopbacku. V sharded režime táto kontrola prebehne raz pred oboma shardmi.
+
 Discovery kompiluje testy a použije Surefire 3.5.6 scanner s overenou predvolenou effective
 konfiguráciou a JUnit Platform discovery. Manifest v1 viaže Git checkout/tree, run/attempt,
 konfiguráciu, toolchain, hash classpath, discovery a partition. Metódy vlastní vyberateľná
