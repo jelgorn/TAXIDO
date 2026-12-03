@@ -23,6 +23,7 @@ STATUSES = ("passed", "failed", "error", "skipped")
 XML_STATUSES = {"failure": "failed", "error": "error", "skipped": "skipped"}
 SUREFIRE_VERSION = "3.5.6"
 VERIFY_ARGS = ["--batch-mode", "--no-transfer-progress", "verify"]
+MAVEN_LOGGING_FLAGS = {"-B", "--batch-mode", "-ntp", "--no-transfer-progress"}
 
 
 def checked(value, pattern):
@@ -252,7 +253,8 @@ def configuration(work, version):
             or surefire.findall(".//{*}configuration")
             or any(Path(".mvn", name).exists() for name in ("maven.config", "jvm.config"))
             or any(Path("src/test").rglob("junit-platform.properties"))
-            or any(os.environ.get(key) for key in ("MAVEN_ARGS", "MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
+            or set(os.environ.get("MAVEN_ARGS", "").split()) - MAVEN_LOGGING_FLAGS
+            or any(os.environ.get(key) for key in ("MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
             or any(p.tag.split("}")[-1].startswith(("surefire.", "junit.jupiter.", "maven.test."))
                    or p.tag.split("}")[-1] in {"test", "skipTests", "forkCount", "reuseForks", "taxido.rt02.load"}
                    for p in pom.find("{*}properties"))

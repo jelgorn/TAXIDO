@@ -200,11 +200,13 @@ class SurefireTelemetryTest(unittest.TestCase):
               <goals><goal>test</goal></goals></execution></executions>
           </plugin></plugins></build>
         </project>'''
-        for override in ("", "<surefire.rerunFailingTestsCount>1</surefire.rerunFailingTestsCount>"):
-            with self.subTest(override=override), patch.dict(os.environ, {}, clear=True):
+        reruns = "<surefire.rerunFailingTestsCount>1</surefire.rerunFailingTestsCount>"
+        for override, args, expected in (("", "", True), ("", "-ntp", True),
+                                         (reruns, "-ntp", False), ("", "-ntp -DskipTests", False)):
+            with self.subTest(override=override, args=args), patch.dict(os.environ, {"MAVEN_ARGS": args}, clear=True):
                 def write_pom(*args):
                     Path(args[-1].split("=", 1)[1]).write_text(pom.format(override=override), encoding="utf-8")
                 with patch.object(telemetry, "command", side_effect=write_pom):
                     config = telemetry.configuration(self.work, "3.5.6")
-                self.assertEqual(config is None, bool(override))
+                self.assertEqual(config is not None, expected)
                 self.assertFalse((self.work / "effective-pom.xml").exists())

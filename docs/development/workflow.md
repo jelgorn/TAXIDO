@@ -101,8 +101,8 @@ a over provenienciu nasadzovaných artefaktov. Pre staging platia požiadavky
 na `main`, SHA checkoutu a SHA-256 artefaktu.
 
 - **Backend** · JDK 21, Maven wrapper, Docker/Testcontainers PostgreSQL/PostGIS a úplný
-  `verify`. JAR sa ukladá s presným checkoutom, SHA-256 a kontrolou balených V1–V55. Pri zmene
-  verzie schémy aktualizuj release kontrakt aj staging preflight. [Testovacia evidencia](#backendová-testovacia-evidencia)
+  `verify`. JAR sa ukladá s presným checkoutom, SHA-256 a kontrolou balených migrácií podľa staging preflight.
+  Pri zmene verzie schémy aktualizuj release kontrakt aj staging preflight. [Testovacia evidencia](#backendová-testovacia-evidencia)
   sa exportuje aj pri úspechu. Lokálne z `backend/` spusti `.\mvnw.cmd --batch-mode --no-transfer-progress verify`.
 - **Web** · Node 24.15.0, `npm ci`, typecheck, lint, unit testy, production build a Playwright
   preview s Google Chrome. Browser testy spúšťajú vlastný Next dev server s controlled režimom,
