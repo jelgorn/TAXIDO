@@ -72,20 +72,34 @@ s nginx a openssl v PATH alebo v `D2_TEST_NGINX` a `D2_TEST_OPENSSL`.
 ### RT-INGRESS-R01
 
 Review 2026-12-03. Vzdialený `main` bol na `392f991f17688768131cdd2baec8bb0984d912a6`.
-Diff štyroch konfiguračných a testovacích súborov má vyššie uvedený SHA-256. Backendové,
-Next.js a GoPay ingress zdroje sú zhodné s týmto základom.
+Diff štyroch konfiguračných a testovacích súborov má vyššie uvedený SHA-256. Produkčné
+zdroje Springu, Next.js a šablóna GoPay ingressu sú zhodné s týmto základom.
+Pôvodný kandidát [draft PR #100](https://github.com/jelgorn/TAXIDO/pull/100) bol
+`0af5c88e2a64f84ba877d57554a2603ed3f65ef9`. Lokálny diff s opravou Tomcat testu má
+SHA-256 `2f6e07b608881c21491b9203bc0c9fe2136ee6b17cda8cdfc1aa255191d3af47`
+rovnakým postupom s pridaným `RealtimeTransportTest.java`. Dokumentácia je mimo tohto odtlačku.
 
 | Kontrola | Výsledok |
 |---|---|
 | Cesty a autorizácia | Presný Android tracking a v1/v2 realtime allowlist voči Spring controllerom. Web vystavuje iba Customer realtime GET cez rovnaký HTTPS origin. Pri zhode normalizovanej location ešte rozhoduje pôvodná metóda a URI. Realtime query povoľuje iba UUID pre voliteľný Customer tracking. Nginx access log neobsahuje URI, query ani hlavičky. |
 | Lokálne regresie | 14/14 CI skripty, 60/60 ops vrátane oboch HTTPS vhostov a GoPay Scenario A, 17/17 JVM vrátane skutočnej PostgreSQL realtime integrácie. V izolovanej kópii so zapnutým bufferingom Android test čítania rámca časovo vypršal aj bez hlavičky `X-Accel-Buffering`. |
-| Reálny ingress | Lokálny Nginx 1.28.3, Spring/Tomcat a samostatný PostGIS V56. Syntetické účty, routovanie, GoPay, Google OIDC a push vypnuté. v1/v2 snapshot, chýbajúce a nesprávne credentials, iný účet a session, vlastníctvo tracking a prvý SSE heartbeat pre web cookie aj Android bearer overené. Po zatvorení klienta sa pri jednom Android streame gauge vrátil na východiskovú hodnotu o 30,093 s. |
-| Tomcat varovanie | Reprodukovateľné na nezmenených zdrojoch baseline. V `RealtimeTransportTest` volá vnútorný `finally` `tomcat.stop()` pred `Fixture.close()`. Tomcat preto vidí `realtime-write-0` čakať v `ArrayBlockingQueue.take()`. Vlastníkom je executor `RealtimeDelivery`. Produkčný Spring lifecycle zastavuje doručenie, uzatvára streamy, ruší executory a ukončuje PostgreSQL listener. |
-| Hosted CI | Backend CI vykonáva loopback sadu na Ubuntu 24.04, GitHub runner uvádza Nginx aj OpenSSL. Pred testami sa požaduje dostupnosť oboch binárnych súborov. Scope pre tento diff vyberá backend, Web a obe APK. Výsledok a checkout SHA patria ku konkrétnemu behu draft PR. |
+| Reálny ingress | Lokálny Nginx 1.28.3, Spring/Tomcat a samostatný PostGIS V56 so syntetickými účtami. Routovanie, GoPay, Google OIDC a push vypnuté. Overené v1/v2 snapshoty, izolácia účtu a session, tracking ownership a SSE pre web cookie aj Android bearer. Syntetický zápis do outboxu doručil ten istý event s odlišnými session kurzormi a úspešným v2 reconciliation. Reálny Next.js preniesol bezpečnú CSRF cookie a existujúci REST tracking fallback. Kontrolný marker sa neobjavil v lokálnych ingress a backend logoch. |
+| Lokálne 30 min SSE | **PASS** v oboch vhostoch počas 1 803 s, každý dostal 121 heartbeatov. Najdlhší odstup 15,063 s. Fixture mala testovacie sessions na 45 min a limit streamu 1 830 s. Následný druhý reconnect bez backoffu dostal očakávané 429. Samostatný beh s backoffom overil dva reštarty a obnovenie na rovnakom kurzore. |
+| Čistenie a Tomcat varovanie | V pôvodnom `RealtimeTransportTest` volal vnútorný `finally` `tomcat.stop()` pred `Fixture.close()`. Tomcat preto videl `realtime-write-0` čakať v `ArrayBlockingQueue.take()`. Po zastavení transportu pred Tomcatom varovanie zmizlo v troch porovnávacích behoch. V skutočnom Spring lifecycle potvrdili thread dumpy nula realtime vlákien po oboch ukončeniach aj so živými streamami. Dve lokálne Android odpojenia uvoľnili slot po 30,093 s a 30,328 s. |
+| Pôvodný hosted CI | [Beh 47154454408](https://github.com/jelgorn/TAXIDO/actions/runs/47154454408), checkout `c2d886e12bfea09930d3d6ba966f2f30f7b92ed7`. HTTPS ingress 12/12 PASS, Web a obidve APK PASS. Maven verify zlyhal na `Premature EOF` pri čítaní obnoveného spojenia v `RealtimeTransportTest`, 2 205 testov, 1 error a 2 opt-in skips. CI gate FAIL. |
 
-**FOLLOW_UP**. Odstrániť zavádzajúce varovanie presunutím ukončenia `RealtimeDelivery` a
-overením skončenia jeho vlákien pred zastavením standalone Tomcatu v `RealtimeTransportTest`.
-Na webovom realtime vhoste sa 45 s timeout a vypnutý buffering vzťahujú aj na snapshot a
+**MERGE_BLOCKER prvého kandidáta**. EOF bol vykázaný v CI na pôvodnom teste.
+Tridsaťpäť lokálnych Linux opakovaní ho nereprodukovalo. Test po oprave vynúti nové HTTP/1.1 TCP
+spojenie, potvrdí dva rôzne identifikátory spojenia, pred reconnectom čaká na uvoľnenie pôvodného
+slotu a pred zastavením Tomcatu overí ukončenie writerov. Kontroly rámca a kurzora zostávajú v teste.
+Merge gate vyžaduje úspešný beh na aktuálnom head v [Checks PR #100](https://github.com/jelgorn/TAXIDO/pull/100/checks).
+
+Lokálna regresia tej istej triedy odhalila ďalšiu nestabilnú aserciu. Pri časovej pečiatke
+so sekundami `48.057` našiel pôvodný test text `48.0` aj v rámci so správnou zemepisnou
+šírkou 49.0. Kontroly teraz používajú pole `latitude`. Pôvodná a opravená verzia boli
+porovnané pri rovnakých fixných hodinách a dali FAIL a PASS v tomto poradí.
+
+**FOLLOW_UP**. Na webovom realtime vhoste sa 45 s timeout a vypnutý buffering vzťahujú aj na snapshot a
 reconciliation. Pri úprave transportu možno tieto nastavenia zúžiť na stream pri zachovaní
 existujúcej politiky Next RSC.
 
