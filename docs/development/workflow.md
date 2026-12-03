@@ -102,8 +102,8 @@ na `main`, SHA checkoutu a SHA-256 artefaktu.
 
 - **Backend** · JDK 21, Maven wrapper, Docker/Testcontainers PostgreSQL/PostGIS a úplný
   `verify`. JAR sa ukladá s presným checkoutom, SHA-256 a kontrolou balených V1–V55. Pri zmene
-  verzie schémy aktualizuj release kontrakt aj staging preflight. Pri zlyhaní sa uložia len
-  úspešne sanitizované reports. Lokálne z `backend/` spusti `.\mvnw.cmd --batch-mode --no-transfer-progress verify`.
+  verzie schémy aktualizuj release kontrakt aj staging preflight. [Testovacia evidencia](#backendová-testovacia-evidencia)
+  sa exportuje aj pri úspechu. Lokálne z `backend/` spusti `.\mvnw.cmd --batch-mode --no-transfer-progress verify`.
 - **Web** · Node 24.15.0, `npm ci`, typecheck, lint, unit testy, production build a Playwright
   preview s Google Chrome. Browser testy spúšťajú vlastný Next dev server s controlled režimom,
   so screenshotmi vypnutými. Z `web/` zopakuj `npm run typecheck`, `npm run lint`, `npm run test`,
@@ -117,6 +117,45 @@ na `main`, SHA checkoutu a SHA-256 artefaktu.
   [Driver runner](../../mobile/driver-android/scripts/run_integration_gate.py).
   Fixture, emulátory a oddelené APK musia byť pripravené vopred. Hosted CI kompiluje test APK.
   Samostatný hosted emulátor potrebuje overenú reprodukovateľnosť a spoľahlivý lifecycle oboch AVD.
+
+## Backendová testovacia evidencia
+
+Workflow [Backend CI](../../.github/workflows/backend-ci.yml) publikuje `telemetry.json` ako
+`backend-test-telemetry-v1-<run_id>-<run_attempt>` na 7 dní. Pri zlyhaní Maven verify
+zachováva `backend-surefire-<run_id>-<run_attempt>` na 7 dní so sanitizovanými
+`surefire-NNN.xml` a vysvetlením v `README.txt`. Balíky obsahujú iba explicitne povolené polia.
+Pred verify sa overí čistý checkout a neprítomnosť starej reportovej zložky. Export kontroluje
+identitu pripnutú pred verify a vytvára novú výstupnú zložku pre daný pokus.
+
+| Pole schémy v1 | Obsah |
+| --- | --- |
+| `schema_version`, `source` | Verzia, repozitár, volajúci workflow, job, udalosť, run/attempt, PR head/base, skutočný checkout a jeho Git tree |
+| `toolchain`, `cache` | Verzie Java, Maven a Docker servera, image a distribúcia JDK, Maven dependency cache hit/miss/unknown |
+| `test_configuration` | Overený predvolený Surefire 3.5.6 lifecycle, selektory, forky, reruns, skip, paralelizmus a stav geo a realtime opt-in. Pri nepodporovanej konfigurácii je blok `null` a evidencia neúplná. |
+| `maven_verify`, `evidence` | Výsledok kroku, stav testov, počty zo súhrnu Surefire, úplnosť reportov a strojovo čitateľné dôvody |
+| `observed` | Počet suites a invokácií, časy v sekundách a počty passed/failed/error/skipped za beh, suite a metódu |
+
+`evidence.status=complete` znamená, že platné reporty súhlasia so súčtom Surefire z dokončeného
+Maven kroku a ich identity boli rozpoznané. `expected_discovery=not_measured` platí aj pri kompletnej
+evidencii. Na porovnanie behov použi množinu `(suite.class, method.class, method.method)`
+a multiplicitu podľa jednotlivých stavov. Triedy vrátane vnorených a metódy overuje export
+voči skompilovaným zdrojom testov. Číslovanie v kompatibilnom XML je pozičné. Parametrizované,
+opakované a preťažené metódy majú spoločnú identitu bez argumentov. Dynamické a vlastné mená
+sa nedajú vždy priradiť k deklarácii. Nerozpoznaná identita je `null` a rovnako ako duplicitný
+Surefire label znamená neúplnú evidenciu. Časy skupín sú súčty nameraných invokácií a súčet
+časov suites nemusí zodpovedať času celého jobu.
+
+Export rozlišuje zlyhanie pred Surefire, assertion failure, test error, skip, neúplné a poškodené
+reporty a zrušený krok, ak GitHub dovolí export. Tvrdý timeout alebo zrušenie môže zastaviť
+záverečné kroky. Chýbajúci artefakt znamená chýbajúcu evidenciu. Artefakt je doplnkový dôkaz
+pre review. Výsledok Maven verify, výber jobov a overenie a upload JAR sa vyhodnocujú pôvodným spôsobom.
+
+Na reprodukciu použi čistý checkout uvedený v `source.checkout_sha`, over `git rev-parse 'HEAD^{tree}'`
+a z `backend/` spusti `./mvnw --batch-mode --no-transfer-progress verify` s provider režimom OFF
+a bez geo a realtime opt-in. Pre hosted artefakt použi
+`gh run download <run_id> -n backend-test-telemetry-v1-<run_id>-<run_attempt>` a over zhodu identity
+s daným PR alebo dispatchom. Rollback je revert DEVOPS-01 cez PR. Obnoví sa pôvodný
+failure sanitizer a Maven verify a balenie JAR používajú rovnaké vstupy.
 
 ## GitHub nastavenia pre jedného vývojára
 
