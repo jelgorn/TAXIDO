@@ -97,6 +97,11 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/web/auth/google/link", "/api/v1/web/auth/google/unlink").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/web/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/customers/me").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/realtime/customer/stream",
+                                "/api/v1/realtime/customer/snapshot", "/api/v1/realtime/customer/events/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/realtime/driver/stream",
+                                "/api/v1/realtime/driver/snapshot", "/api/v1/realtime/driver/events/*").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/realtime/driver/offers/*/receipts/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me/devices/*").hasRole("CUSTOMER")

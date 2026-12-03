@@ -153,6 +153,7 @@ public class DriverService {
     }
 
     public DriverView me(UUID accountId) { return view(own(accountId)); }
+    public UUID currentDriverId() {return own(accounts.requireAuthenticatedAccount()).id();}
     public DriverView administration(UUID id) {
         accounts.requireAdministrator();
         return view(drivers.findById(id).orElseThrow(() -> missing("DRIVER_NOT_FOUND","Driver was not found.")));

@@ -50,6 +50,12 @@ public class PaymentIntentService {
     public PaymentIntentView own(UUID id) {
         return repository.own(id,customers.currentAccountId(),false).orElseThrow(()->new PaymentException(HttpStatus.NOT_FOUND,"INTENT_NOT_FOUND","Payment intent was not found.")).view();
     }
+    @Transactional(readOnly=true)
+    public boolean ownsIntent(UUID id) {return repository.own(id,customers.currentAccountId(),false).isPresent();}
+    @Transactional(readOnly=true)
+    public java.util.List<PaymentIntentView> realtimeIntents(int limit) {
+        return repository.realtimeIntents(customers.currentAccountId(),limit);
+    }
     @Transactional(propagation=Propagation.NEVER)
     public PaymentIntentView create(UUID id,UUID quote,String key) {
         customers.currentAccountId();if(!payments.cardEnabled() && !payments.stagingSandboxEnabled())throw PaymentService.cardUnavailable();

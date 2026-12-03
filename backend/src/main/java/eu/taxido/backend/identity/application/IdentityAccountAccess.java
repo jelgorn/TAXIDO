@@ -2,6 +2,7 @@ package eu.taxido.backend.identity.application;
 
 import java.util.UUID;
 import java.time.Clock;
+import java.time.Instant;
 
 import eu.taxido.backend.identity.domain.Account;
 import eu.taxido.backend.identity.domain.AccountRole;
@@ -66,6 +67,19 @@ public class IdentityAccountAccess {
     }
     public boolean activeDriverSession(UUID accountId,UUID sessionId) {
         return identities.isActiveDriver(accountId) && identities.hasActiveSession(accountId,sessionId,clock.instant());
+    }
+
+    public record SessionScope(UUID account, UUID session, AccountRole role) { }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Instant lockSessionExpiry(SessionScope scope) {
+        return identities.lockSessionExpiry(scope.account(),scope.session(),scope.role()).orElseThrow(()->
+                new IdentityException(HttpStatus.FORBIDDEN,"FORBIDDEN","An active account session is required."));
+    }
+
+    @Transactional(readOnly=true,timeout=3)
+    public java.util.Set<SessionScope> liveSessions(java.util.List<SessionScope> scopes) {
+        return identities.liveSessions(scopes,clock.instant());
     }
 
     public boolean isActiveDriver(UUID accountId) { return identities.isActiveDriver(accountId); }

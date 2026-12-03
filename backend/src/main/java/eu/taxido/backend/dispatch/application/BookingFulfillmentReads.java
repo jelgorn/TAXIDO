@@ -55,6 +55,21 @@ public class BookingFulfillmentReads {
         return new HistoryDetail(ride,dispatch.rideSnapshot(reservation).map(BookingRideData.Snapshot::vehicle).orElse(null),
                 payments.historyReceipt(booking));
     }
+    /** Driver payment projection follows the same accepted reservation as the active ride. */
+    public PaymentService.HistoryReceipt activeRidePayment(UUID booking) {
+        var reservation=dispatch.activeReservation(booking,drivers.currentDriverId()).orElseThrow(this::missing);
+        if(!dispatch.acceptedReceipt(reservation) || !bookings.confirmedAssignment(
+                booking,reservation.driverId(),reservation.id(),reservation.createdAt())) throw missing();
+        return payments.historyReceipt(booking);
+    }
+    public boolean ownsRide(UUID booking,boolean terminalOnly) {
+        if(!terminalOnly && dispatch.activeReservation(booking,drivers.currentDriverId())
+                .filter(dispatch::acceptedReceipt)
+                .filter(r->bookings.confirmedAssignment(booking,r.driverId(),r.id(),r.createdAt())).isPresent()) return true;
+        return drivers.currentApprovedDriver().flatMap(driver->dispatch.history(driver,booking))
+                .flatMap(r->historicalRide(r,false)).isPresent();
+    }
+    public boolean driverHistoryAvailable() {return drivers.currentApprovedDriver().isPresent();}
     private UUID historyDriver() {
         return drivers.currentApprovedDriver().orElseThrow(()->new DispatchException(HttpStatus.FORBIDDEN,
                 "DRIVER_NOT_ELIGIBLE","An approved driver is required."));

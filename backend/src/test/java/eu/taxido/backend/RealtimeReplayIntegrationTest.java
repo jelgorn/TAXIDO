@@ -78,7 +78,7 @@ class RealtimeReplayIntegrationTest {
     private record Actor(UUID account, UUID session) { }
 
     @BeforeAll
-    static void migrateV52ThroughV53ToV54() {
+    static void migrateV52ThroughV55() {
         var config = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false);
         assertThat(config.target("52").load().migrate().migrationsExecuted).isEqualTo(52);
@@ -99,6 +99,7 @@ class RealtimeReplayIntegrationTest {
         owner.update("UPDATE taxido.realtime_policy SET enabled=false");
         UUID previousEvent=owner.queryForObject("SELECT event_id FROM taxido.realtime_event WHERE account_id=?",
                 UUID.class,legacy);
+        assertThat(config.target("54").load().migrate().migrationsExecuted).isEqualTo(1);
         var latest = config.target("latest").load();
         assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
         latest.validate();
@@ -129,6 +130,80 @@ class RealtimeReplayIntegrationTest {
 
     @AfterAll
     static void close() { if (context != null) context.close(); }
+
+    @Test
+    void stagingRealtimeAclRejectsMissingSelectAndExcessEffectivePrivileges() throws Exception {
+        String check=java.nio.file.Files.readString(Path.of("../ops/staging/runtime-check.sql"));
+        String acl=check.substring(check.indexOf("WITH realtime_acl"),check.indexOf("SELECT 'D2_DB_PASS'"))
+                +"SELECT allowed FROM realtime_acl";
+        var runtime=new JdbcTemplate(runtimeDataSource);
+        assertThat(runtime.queryForObject(acl,Boolean.class)).isTrue();
+        var bootstrap=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),
+                POSTGRES.getUsername(),POSTGRES.getPassword()));
+        bootstrap.execute("CREATE ROLE realtime_acl_fixture");
+        bootstrap.execute("GRANT realtime_acl_fixture TO taxido_app WITH INHERIT TRUE");
+        try {
+            for (String table : List.of("realtime_head","realtime_offer_receipt")) {
+                String column=table.equals("realtime_head")?"position":"event_id";
+                for (String privilege : List.of("REFERENCES ("+column+")","MAINTAIN")) {
+                    owner.execute("GRANT "+privilege+" ON taxido."+table+" TO realtime_acl_fixture");
+                    try {
+                        assertThat(runtime.queryForObject(acl,Boolean.class)).as(table+" "+privilege).isFalse();
+                    } finally {
+                        owner.execute("REVOKE "+privilege+" ON taxido."+table+" FROM realtime_acl_fixture");
+                    }
+                }
+            }
+        } finally {
+            bootstrap.execute("DROP ROLE realtime_acl_fixture");
+        }
+        for (String[] fault : List.of(
+                new String[]{"REVOKE SELECT ON taxido.realtime_head FROM taxido_app",
+                             "GRANT SELECT ON taxido.realtime_head TO taxido_app"},
+                new String[]{"GRANT UPDATE (position) ON taxido.realtime_head TO taxido_app",
+                             "REVOKE UPDATE (position) ON taxido.realtime_head FROM taxido_app"},
+                new String[]{"GRANT TRUNCATE ON taxido.realtime_event TO taxido_app",
+                             "REVOKE TRUNCATE ON taxido.realtime_event FROM taxido_app"},
+                new String[]{"GRANT EXECUTE ON FUNCTION taxido.signal_realtime_event() TO PUBLIC",
+                             "REVOKE EXECUTE ON FUNCTION taxido.signal_realtime_event() FROM PUBLIC"})) {
+            owner.execute(fault[0]);
+            try {
+                assertThat(runtime.queryForObject(acl,Boolean.class)).isFalse();
+            } finally {
+                owner.execute(fault[1]);
+            }
+        }
+        assertThat(runtime.queryForObject(acl,Boolean.class)).isTrue();
+    }
+
+    @Test
+    void postgresSignalCoalescesOnCommitAndDoesNotEscapeRollback() throws Exception {
+        try (var listener=runtimeDataSource.getConnection();var statement=listener.createStatement();
+             var writer=runtimeDataSource.getConnection()) {
+            statement.execute("LISTEN taxido_realtime_event");
+            var notifications=listener.unwrap(org.postgresql.PGConnection.class);
+            policy(true);
+            writer.setAutoCommit(false);
+            try (var update=writer.prepareStatement("UPDATE taxido.driver_profile SET display_name=?,updated_at=? WHERE id=?")) {
+                update.setString(1,"Rolled back");
+                update.setTimestamp(2,stamp(NOW));
+                update.setObject(3,profile);
+                update.executeUpdate();
+                writer.rollback();
+                assertThat(notifications.getNotifications(100)).isNullOrEmpty();
+                update.setString(1,"First committed name");
+                update.executeUpdate();
+                update.setString(1,"Final committed name");
+                update.executeUpdate();
+                assertThat(notifications.getNotifications(100)).isNullOrEmpty();
+                writer.commit();
+                assertThat(notifications.getNotifications(2000)).singleElement().satisfies(signal->{
+                    assertThat(signal.getName()).isEqualTo("taxido_realtime_event");
+                    assertThat(signal.getParameter()).isEmpty();
+                });
+            }
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -376,6 +451,186 @@ class RealtimeReplayIntegrationTest {
                 status.setRollbackOnly();
             }
         });
+    }
+
+    private record ReceiptFixture(UUID offer,UUID event,String cursor,Instant now) { }
+
+    private ReceiptFixture receiptFixture() {
+        var now=owner.queryForObject("SELECT clock_timestamp()",(rs,n)->rs.getTimestamp(1).toInstant());
+        owner.update("UPDATE taxido.identity_session SET created_at=?,expires_at=? WHERE id=?",
+                stamp(now.minusSeconds(1)),stamp(now.plusSeconds(180)),driver.session());
+        TIME.set(now);
+        policy(true);
+        UUID offer=UUID.randomUUID();
+        owner.queryForObject("""
+                SELECT taxido.append_realtime_event(?,'DRIVER','offer.changed',?,?,?)
+                """,(rs,n)->true,driver.account(),offer,stamp(now.minusSeconds(1)),stamp(now.plusSeconds(120)));
+        UUID event=owner.queryForObject("SELECT event_id FROM taxido.realtime_event WHERE aggregate_id=?",UUID.class,offer);
+        return new ReceiptFixture(offer,event,replay.snapshot(DRIVER,()->true).watermark(),now);
+    }
+
+    private void ack(ReceiptFixture fixture,java.util.function.Supplier<Instant> expiry) {
+        replay.recordOfferReceipt(fixture.offer(),fixture.event(),fixture.cursor(),expiry);
+    }
+
+    private int receipts(ReceiptFixture fixture) {
+        return owner.queryForObject("SELECT count(*) FROM taxido.realtime_offer_receipt WHERE event_id=?",
+                Integer.class,fixture.event());
+    }
+
+    @Test
+    void receiptUsesDatabaseDeadlinesAndCurrentEpochEvenForDuplicate() {
+        var fixture=receiptFixture();
+        assertThatThrownBy(()->ack(fixture,()->fixture.now().minusSeconds(1))).isInstanceOf(IdentityException.class);
+        assertThat(receipts(fixture)).isZero();
+        ack(fixture,()->fixture.now().plusSeconds(120));
+        ack(fixture,()->fixture.now().plusSeconds(120));
+        owner.update("UPDATE taxido.realtime_event SET occurred_at=clock_timestamp()-interval '2 minutes',"
+                +"expires_at=clock_timestamp()-interval '1 minute' WHERE event_id=?",fixture.event());
+        assertThatThrownBy(()->ack(fixture,()->fixture.now().plusSeconds(120))).isInstanceOf(IdentityException.class);
+        owner.update("UPDATE taxido.realtime_event SET expires_at=clock_timestamp()+interval '2 minutes' WHERE event_id=?",fixture.event());
+        policy(false);
+        policy(true);
+        assertThatThrownBy(()->ack(fixture,()->fixture.now().plusSeconds(120))).isInstanceOf(IdentityException.class);
+        assertThat(receipts(fixture)).isOne();
+    }
+
+    @Test
+    void receiptRechecksRoleMembershipAtInsert() {
+        var fixture=receiptFixture();
+        assertThatThrownBy(()->ack(fixture,()->{
+            owner.update("DELETE FROM taxido.identity_account_role WHERE account_id=? AND role='DRIVER'",driver.account());
+            return fixture.now().plusSeconds(120);
+        })).isInstanceOf(IdentityException.class);
+        assertThat(receipts(fixture)).isZero();
+    }
+
+    @Test
+    void anExpiredSessionCannotInsertEvenWhenTheApplicationClockLags() {
+        var fixture=receiptFixture();
+        owner.update("UPDATE taxido.identity_session SET created_at=clock_timestamp()-interval '2 hours',"
+                +"expires_at=clock_timestamp()-interval '1 hour' WHERE id=?",driver.session());
+        TIME.set(fixture.now().minusSeconds(5400));
+        assertThatThrownBy(()->ack(fixture,()->fixture.now().plusSeconds(120))).isInstanceOf(IdentityException.class);
+        assertThat(receipts(fixture)).isZero();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"commit","rollback","session","event","offer","epoch"})
+    void receiptValidatesAfterUniqueKeyWait(String outcome) throws Exception {
+        var fixture=receiptFixture();
+        Instant deadline=fixture.now().plusSeconds(2);
+        if (outcome.equals("session")) owner.update("UPDATE taxido.identity_session SET expires_at=? WHERE id=?",
+                stamp(deadline),driver.session());
+        if (outcome.equals("event")) owner.update("UPDATE taxido.realtime_event SET expires_at=? WHERE event_id=?",
+                stamp(deadline),fixture.event());
+        var firstPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        var transaction=new TransactionTemplate(context.getBean(DataSourceTransactionManager.class));
+        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            var first=workers.submit(()->{
+                authenticate(driver);
+                try {
+                    transaction.executeWithoutResult(status->{
+                        ack(fixture,()->fixture.now().plusSeconds(120));
+                        firstPid.complete(new JdbcTemplate(runtimeDataSource).queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        await(release);
+                        if (!outcome.equals("commit")) status.setRollbackOnly();
+                    });
+                } finally {SecurityContextHolder.clearContext();}
+            });
+            int blocker=firstPid.get(5,TimeUnit.SECONDS);
+            var result=workers.submit(()->{
+                authenticate(driver);
+                try { ack(fixture,()->outcome.equals("offer")?deadline:fixture.now().plusSeconds(120)); }
+                finally { SecurityContextHolder.clearContext(); }
+                return true;
+            });
+            try {
+                awaitLockWait(blocker);
+                if (outcome.equals("epoch")) {policy(false);policy(true);}
+                else if (!outcome.equals("commit") && !outcome.equals("rollback")) {
+                    org.awaitility.Awaitility.await().atMost(3,TimeUnit.SECONDS).until(()->
+                            owner.queryForObject("SELECT clock_timestamp()>=?",Boolean.class,stamp(deadline)));
+                }
+            } finally {release.countDown();}
+            first.get(5,TimeUnit.SECONDS);
+            if (outcome.equals("commit") || outcome.equals("rollback")) {
+                assertThat(result.get(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(receipts(fixture)).isOne();
+            } else {
+                assertThatThrownBy(()->result.get(5,TimeUnit.SECONDS)).hasCauseInstanceOf(IdentityException.class);
+                assertThat(receipts(fixture)).isZero();
+            }
+        }
+    }
+
+    @Test
+    void lifecycleCommitAheadOfReceiptRejectsTheWaitingWriter() throws Exception {
+        var fixture=receiptFixture();
+        try (var lifecycle=owner.getDataSource().getConnection();var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            lifecycle.setAutoCommit(false);
+            int pid=pid(lifecycle);
+            execute(lifecycle,"UPDATE taxido.identity_session SET revoked_at=clock_timestamp() WHERE id=?",driver.session());
+            var result=workers.submit(()->{
+                authenticate(driver);
+                try {
+                    assertThatThrownBy(()->ack(fixture,()->fixture.now().plusSeconds(120))).isInstanceOf(IdentityException.class);
+                } finally {SecurityContextHolder.clearContext();}
+            });
+            try {
+                awaitLockWait(pid);
+            } finally {lifecycle.commit();}
+            result.get(5,TimeUnit.SECONDS);
+            assertThat(receipts(fixture)).isZero();
+        }
+    }
+
+    @Test
+    void receiptHoldingLifecycleLocksCommitsBeforeRevocation() throws Exception {
+        var fixture=receiptFixture();
+        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            var locked=new CountDownLatch(1);
+            var release=new CountDownLatch(1);
+            var writerPid=new java.util.concurrent.atomic.AtomicInteger();
+            var receipt=workers.submit(()->{
+                authenticate(driver);
+                try {
+                    ack(fixture,()->{
+                        writerPid.set(new JdbcTemplate(runtimeDataSource).queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        locked.countDown();
+                        await(release);
+                        return fixture.now().plusSeconds(120);
+                    });
+                } finally {SecurityContextHolder.clearContext();}
+            });
+            await(locked);
+            var lifecycle=new TransactionTemplate(new DataSourceTransactionManager(owner.getDataSource()));
+            var revoke=workers.submit(()->lifecycle.execute(status->{
+                owner.queryForObject("SELECT id FROM taxido.identity_account WHERE id=? FOR UPDATE",UUID.class,driver.account());
+                return owner.update("UPDATE taxido.identity_session SET revoked_at=clock_timestamp() WHERE id=?",driver.session());
+            }));
+            try {
+                awaitLockWait(writerPid.get());
+            } finally {release.countDown();}
+            receipt.get(5,TimeUnit.SECONDS);
+            assertThat(revoke.get(5,TimeUnit.SECONDS)).isOne();
+            assertThat(receipts(fixture)).isOne();
+            assertThatThrownBy(()->ack(fixture,()->fixture.now().plusSeconds(120))).isInstanceOf(IdentityException.class);
+        }
+    }
+
+    private static int pid(Connection connection) throws Exception {
+        try(var query=connection.createStatement();var row=query.executeQuery("SELECT pg_backend_pid()")) {
+            row.next();
+            return row.getInt(1);
+        }
+    }
+
+    private void awaitLockWait(int blocker) {
+        org.awaitility.Awaitility.await().atMost(3,TimeUnit.SECONDS).until(()->owner.queryForObject("""
+                SELECT EXISTS(SELECT FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))
+                """,Boolean.class,blocker));
     }
 
     private Actor actor() {

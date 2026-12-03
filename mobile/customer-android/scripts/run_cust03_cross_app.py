@@ -228,7 +228,7 @@ if __name__ == '__main__':
     scenario.add_argument('--earnings', action='store_true', help='Exercise Demo Sandbox earnings and pending process recovery')
     scenario.add_argument('--detail', action='store_true', help='Exercise Customer identity, payment, rating and history on V43')
     scenario.add_argument('--routes', action='store_true', help='Exercise route draft, quote and Driver projections on V43')
-    scenario.add_argument('--termination', action='store_true', help='Exercise DEC-04 cancellation, abort and process recovery on V54')
+    scenario.add_argument('--termination', action='store_true', help='Exercise DEC-04 cancellation, abort and process recovery on V55')
     scenario.add_argument('--push', action='store_true', help='Exercise DEMO-08 with the local HTTP v1 adapter and controlled Android delivery')
     scenario.add_argument('--recovery', action='store_true', help='Exercise DEMO-09 outages over the full paired tracking lifecycle')
     args = parser.parse_args(); assert args.disposable_emulators

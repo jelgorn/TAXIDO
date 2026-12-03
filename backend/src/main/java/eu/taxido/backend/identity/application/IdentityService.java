@@ -133,7 +133,7 @@ public class IdentityService {
                     account.map(Account::passwordHash).orElse(dummyPasswordHash));
             if (matches && account.isPresent() && account.get().hasPassword()
                     && account.get().state() == Account.State.PENDING_VERIFICATION && resumeVerification) {
-                return new LoginResult(null, null, null, null);
+                return new LoginResult(null, null, null, null, null);
             }
             if (!matches || account.isEmpty() || !account.get().hasPassword() || account.get().state() != Account.State.ACTIVE) {
                 return null;
@@ -195,7 +195,7 @@ public class IdentityService {
         var expiresAt = now.plus(TOKEN_TTL);
         var credential = refresh.start(account, transport, now);
         repository.insertSession(UUID.randomUUID(), account, credential.familyId(), tokens.hash(token), now, expiresAt);
-        return new LoginResult(token, expiresAt, credential.token(), credential.expiresAt());
+        return new LoginResult(token, expiresAt, credential.token(), credential.expiresAt(), account);
     }
 
     public void reauthenticate(AuthenticatedIdentity actor, String password, String address) {
@@ -214,7 +214,7 @@ public class IdentityService {
         refresh.logout(identity);
     }
 
-    public record LoginResult(String token, Instant expiresAt, String refreshToken, Instant refreshExpiresAt) {
+    public record LoginResult(String token, Instant expiresAt, String refreshToken, Instant refreshExpiresAt,UUID accountId) {
         @Override
         public String toString() {
             return "LoginResult[expiresAt=" + expiresAt + "]";

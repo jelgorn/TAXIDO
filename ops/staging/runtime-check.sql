@@ -1,7 +1,34 @@
 -- Run only as runtime, never as owner. No PII, mutations, functions with side effects or DDL.
 BEGIN READ ONLY;
+WITH realtime_acl AS (
+    SELECT NOT EXISTS (
+        SELECT FROM (VALUES ('realtime_policy'),('realtime_head'),('realtime_revision'),('realtime_event')) v(name)
+        WHERE NOT has_table_privilege('taxido.'||v.name,'SELECT')
+           OR has_any_column_privilege('taxido.'||v.name,'INSERT,UPDATE,REFERENCES')
+           OR has_table_privilege('taxido.'||v.name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+    )
+    AND NOT EXISTS (
+        SELECT FROM (VALUES
+            ('realtime_policy_epoch()'),
+            ('append_realtime_event(uuid,text,text,uuid,timestamptz,timestamptz)'),
+            ('capture_realtime_payment(uuid,uuid,timestamptz)'),
+            ('capture_realtime_change()'),
+            ('capture_realtime_rating()'),
+            ('capture_realtime_offer_dependency()'),
+            ('signal_realtime_event()')
+        ) v(signature)
+        WHERE has_function_privilege('taxido.'||v.signature,'EXECUTE')
+    )
+    AND has_column_privilege('taxido.realtime_offer_receipt','session_id','INSERT')
+    AND has_column_privilege('taxido.realtime_offer_receipt','event_id','INSERT')
+    AND NOT has_column_privilege('taxido.realtime_offer_receipt','received_at','INSERT')
+    AND NOT has_any_column_privilege('taxido.realtime_offer_receipt','SELECT,UPDATE,REFERENCES')
+    AND NOT has_table_privilege('taxido.realtime_offer_receipt','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+    AS allowed
+)
 SELECT 'D2_DB_PASS'
 WHERE current_user='taxido_app' AND session_user='taxido_app'
+AND (SELECT allowed FROM realtime_acl)
 AND EXISTS (SELECT 1 FROM pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl)
 AND EXISTS (SELECT 1 FROM pg_extension WHERE extname='postgis')
 AND NOT EXISTS (SELECT 1 FROM pg_roles r WHERE pg_has_role(current_user,r.oid,'MEMBER')

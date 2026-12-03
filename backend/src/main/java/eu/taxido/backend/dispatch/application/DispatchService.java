@@ -178,6 +178,11 @@ public class DispatchService {
         return new OfferPage(items.stream().map(o->view(o,o.automatic()?automaticNow:manualNow)).toList(),page,size,rows.size()>size);
     }
     public OfferView own(UUID id) {return view(repository.own(id,currentDriver()).orElseThrow(this::missing));}
+    Optional<Instant> ownedOfferExpiry(UUID id) {
+        return repository.own(id,currentDriver()).map(DispatchOffer::expiresAt);
+    }
+    public boolean ownsOffer(UUID id) {return repository.own(id,currentDriver()).isPresent();}
+    public boolean ownsReadiness(UUID id) {return currentDriver().equals(id);}
     /** Trusted send-time read. No locks, mutation, TTL extension or caller security impersonation. */
     public boolean pushActionable(UUID offerId,UUID driverId,UUID accountId) {
         if(!accounts.isActiveDriver(accountId)) return false;
