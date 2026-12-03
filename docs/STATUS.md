@@ -98,8 +98,18 @@ Merge gate vyžaduje úspešný beh na aktuálnom head v [Checks PR #100](https:
 Počas opravného behu sa do `main` dostal DEVOPS-01 na
 `07a41d81bdc992da3ad763ad0deb545bcb9ebf6c`. Spojený workflow zachováva jeho Surefire
 telemetriu aj HTTPS loopback krok. Lokálne prešlo 27 CI kontrol a 60 ops kontrol.
-Výsledok predchádzajúceho hosted behu patrí jeho pôvodnému checkoutu. Konečný
-merge gate sleduje [Checks PR #100](https://github.com/jelgorn/TAXIDO/pull/100/checks).
+[Beh 47185946278](https://github.com/jelgorn/TAXIDO/actions/runs/47185946278) nad headom
+`ae78f0e6dbcf9164d041b6e46986973dcdb8f956` a checkoutom
+`5f37adf8d5e8db7d230345b5dfbb9a5fbb2d72a9` potvrdil 12/12 ingress, web, obe APK a úplný
+export telemetrie. **MERGE_BLOCKER**. Reconnect v standalone Tomcat fixture znovu zlyhal,
+tentoraz s HTTP 500. Maven vykázal 2 205 testov, 1 error a 2 opt-in skips.
+
+Ďalší kandidát čaká na `AsyncListener.onComplete` pôvodnej požiadavky, uvoľnený slot a
+dobeh práce na jedinom writere fixture pred otvorením nového spojenia. Pri HTTP chybe
+zachytí výnimku zo servletu. Lokálne prešiel `RealtimeTransportTest` 16/16 a samostatný
+Linux reconnect 35/35. Odtlačok diffu testovacej triedy nad `ae78f0e` je
+`50a7e5120c1f793f962feb0bcf613561f0511b41f833a1385cc2bad654b6806e`.
+Konečný merge gate sleduje [Checks PR #100](https://github.com/jelgorn/TAXIDO/pull/100/checks).
 
 Lokálna regresia tej istej triedy odhalila ďalšiu nestabilnú aserciu. Pri časovej pečiatke
 so sekundami `48.057` našiel pôvodný test text `48.0` aj v rámci so správnou zemepisnou

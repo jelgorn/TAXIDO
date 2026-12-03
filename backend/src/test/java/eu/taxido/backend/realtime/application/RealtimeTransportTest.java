@@ -13,14 +13,18 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.AsyncContext;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -40,6 +44,8 @@ class RealtimeTransportTest {
         boolean tracking=Set.of("ride-ended","expired","latest").contains(change);
         boolean disconnect=change.equals("disconnect");
         var connections=new ConcurrentLinkedQueue<String>();
+        var firstRequestComplete=new CountDownLatch(1);
+        var servletFailure=new AtomicReference<Exception>();
         try(var fixture=new Fixture(10000)) {
             var scope=fixture.scope("wire",tracking?0:2,tracking?RealtimeReplay.Role.CUSTOMER:RealtimeReplay.Role.DRIVER);
             UUID booking=tracking?UUID.randomUUID():null;
@@ -73,8 +79,28 @@ class RealtimeTransportTest {
             var context=tomcat.addContext("",base.toString());
             var servlet=org.apache.catalina.startup.Tomcat.addServlet(context,"stream",new jakarta.servlet.http.HttpServlet() {
                 @Override protected void doGet(HttpServletRequest request,HttpServletResponse response) throws java.io.IOException {
-                    if (disconnect) connections.add(request.getServletConnection().getConnectionId());
-                    fixture.delivery.open(scope.role(),request.getHeader("Last-Event-ID"),booking,request,response);
+                    if (disconnect) {
+                        boolean first=connections.isEmpty();
+                        connections.add(request.getServletConnection().getConnectionId());
+                        if (first) request=new HttpServletRequestWrapper(request) {
+                            @Override public AsyncContext startAsync() {
+                                var async=super.startAsync();
+                                async.addListener(new AsyncListener() {
+                                    @Override public void onComplete(AsyncEvent event) {firstRequestComplete.countDown();}
+                                    @Override public void onTimeout(AsyncEvent event) { }
+                                    @Override public void onError(AsyncEvent event) { }
+                                    @Override public void onStartAsync(AsyncEvent event) { }
+                                });
+                                return async;
+                            }
+                        };
+                    }
+                    try {
+                        fixture.delivery.open(scope.role(),request.getHeader("Last-Event-ID"),booking,request,response);
+                    } catch (java.io.IOException | RuntimeException error) {
+                        servletFailure.set(error);
+                        throw error;
+                    }
                 }
             });
             servlet.setAsyncSupported(true);
@@ -115,21 +141,28 @@ class RealtimeTransportTest {
                             long retryAt=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(100);
                             connection.disconnect();
                             release.countDown();
+                            assertThat(firstRequestComplete.await(6,TimeUnit.SECONDS))
+                                    .as("Tomcat completed the original async request").isTrue();
                             org.awaitility.Awaitility.await().atMost(6,TimeUnit.SECONDS).until(()->
                                     System.nanoTime()>=retryAt && fixture.metrics.get("taxido.realtime.connections").gauge().value()==0);
+                            fixture.writers().submit(()->{}).get(5,TimeUnit.SECONDS);
                             var reconnect=(java.net.HttpURLConnection)url.toURL().openConnection();
                             reconnect.setRequestProperty("Last-Event-ID","wire");
                             reconnect.setRequestProperty("Connection","close");
                             reconnect.setReadTimeout(5000);
-                            try (var resumed=new java.io.BufferedReader(new java.io.InputStreamReader(
-                                    reconnect.getInputStream(),StandardCharsets.UTF_8))) {
-                                String line;
-                                do {line=resumed.readLine();} while (line!=null && (line.isEmpty() || line.startsWith(":")));
-                                assertThat(line).isEqualTo("event: readiness.changed");
-                                assertThat(resumed.readLine()).isEqualTo("id: stored-cursor");
-                                assertThat(resumed.readLine()).contains(event.eventId().toString());
-                                assertThat(resumed.readLine()).isEmpty();
-                                assertThat(connections).hasSize(2).doesNotHaveDuplicates();
+                            try {
+                                int status=reconnect.getResponseCode();
+                                if (status!=200) throw new AssertionError("Reconnect returned HTTP "+status,servletFailure.get());
+                                try (var resumed=new java.io.BufferedReader(new java.io.InputStreamReader(
+                                        reconnect.getInputStream(),StandardCharsets.UTF_8))) {
+                                    String line;
+                                    do {line=resumed.readLine();} while (line!=null && (line.isEmpty() || line.startsWith(":")));
+                                    assertThat(line).isEqualTo("event: readiness.changed");
+                                    assertThat(resumed.readLine()).isEqualTo("id: stored-cursor");
+                                    assertThat(resumed.readLine()).contains(event.eventId().toString());
+                                    assertThat(resumed.readLine()).isEmpty();
+                                    assertThat(connections).hasSize(2).doesNotHaveDuplicates();
+                                }
                             } finally {
                                 reconnect.disconnect();
                             }
@@ -168,9 +201,7 @@ class RealtimeTransportTest {
                 release.countDown();
                 try {
                     fixture.delivery.stop();
-                    var writers=(java.util.concurrent.ThreadPoolExecutor)
-                            org.springframework.test.util.ReflectionTestUtils.getField(fixture.delivery,"writers");
-                    assertThat(writers.awaitTermination(5,TimeUnit.SECONDS)).isTrue();
+                    assertThat(fixture.writers().awaitTermination(5,TimeUnit.SECONDS)).isTrue();
                 } finally {
                     tomcat.stop();
                     tomcat.destroy();
@@ -426,6 +457,11 @@ class RealtimeTransportTest {
         @Override public void close() {
             delivery.stop();
             metrics.close();
+        }
+
+        java.util.concurrent.ThreadPoolExecutor writers() {
+            return (java.util.concurrent.ThreadPoolExecutor)
+                    org.springframework.test.util.ReflectionTestUtils.getField(delivery,"writers");
         }
     }
 
