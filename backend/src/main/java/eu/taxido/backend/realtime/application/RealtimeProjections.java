@@ -48,12 +48,58 @@ public class RealtimeProjections {
     }
 
     public RealtimeReplay.Snapshot<?> snapshot(Role role) {
+        return bounded(()->replay.snapshot(role,()->role==Role.DRIVER?dispatch.snapshot(settings.snapshotLimit()):customer(),true));
+    }
+
+    private static final String INVALIDATE_HISTORY="INVALIDATE_ALL";
+
+    public record ActiveSnapshot(Object value,String watermark,String historyAction) { }
+
+    public ActiveSnapshot activeSnapshot(Role role) {
+        var snapshot=bounded(()->replay.snapshot(role,()->activeState(role),true));
+        return new ActiveSnapshot(snapshot.value(),snapshot.watermark(),INVALIDATE_HISTORY);
+    }
+
+    public RealtimeReplay.Reconciliation<ActiveChange> activeChange(Role role,UUID id,String cursor) {
+        return bounded(()->replay.reconcile(role,id,cursor,event->new ActiveChange(event.aggregateType(),
+                event.aggregateId(),owns(role,event),activeState(role),INVALIDATE_HISTORY)).orElseThrow(RealtimeProjections::resync));
+    }
+
+    public record ActiveChange(RealtimeEvent.Aggregate aggregateType,UUID aggregateId,boolean present,Object active,String historyAction) { }
+
+    private Object activeState(Role role) {
+        int limit=settings.snapshotLimit();
+        if (role==Role.DRIVER) return dispatch.activeSnapshot(limit);
+        var ids=bookings.realtimeActiveIds(limit+1);
+        if (ids.size()>limit) throw snapshotLimit();
+        var relevant=intents.activeIntents(ids,limit+1);
+        if (relevant.size()>limit) throw snapshotLimit();
+        var active=java.util.Set.copyOf(ids);
+        var all=new java.util.LinkedHashSet<>(ids);
+        for (var intent:relevant) if (intent.bookingId()!=null) all.add(intent.bookingId());
+        var current=new ArrayList<CustomerBooking>();
+        var recovery=new ArrayList<CustomerBooking>();
+        if (!all.isEmpty()) {
+            var rows=bookings.realtimeBookings(List.copyOf(all));
+            if (rows.size()!=all.size()) throw resync();
+            for (var booking:rows) {
+                var target=active.contains(booking.bookingId())?current:recovery;
+                target.add(compose(booking,payments.own(booking.bookingId())));
+            }
+        }
+        return new ActiveCustomer(List.copyOf(current),relevant,List.copyOf(recovery));
+    }
+
+    public record ActiveCustomer(List<CustomerBooking> bookings,List<PaymentIntentView> paymentIntents,
+                                 List<CustomerBooking> paymentRecovery) { }
+
+    private <T> T bounded(java.util.function.Supplier<T> operation) {
         requireEnabled();
         if (!snapshots.tryAcquire()) {
             throw new IdentityException(HttpStatus.TOO_MANY_REQUESTS,"REALTIME_SNAPSHOT_BUSY","Retry the snapshot after backoff.");
         }
         try {
-            return replay.snapshot(role,()->role==Role.DRIVER?dispatch.snapshot(settings.snapshotLimit()):customer(),true);
+            return operation.get();
         } finally {
             snapshots.release();
         }
@@ -61,8 +107,7 @@ public class RealtimeProjections {
 
     public RealtimeReplay.Reconciliation<Projection> reconcile(Role role,UUID id,String cursor) {
         requireEnabled();
-        var event=replay.scopedEvent(role,id,cursor).orElseThrow(RealtimeProjections::resync);
-        return replay.reconcile(role,event,()->new Projection(event.aggregateType(),event.aggregateId(),
+        return replay.reconcile(role,id,cursor,event->new Projection(event.aggregateType(),event.aggregateId(),
                 owns(role,event),() -> projection(role,event))).orElseThrow(RealtimeProjections::resync);
     }
 
@@ -120,11 +165,15 @@ public class RealtimeProjections {
 
     private CustomerBooking customerBooking(UUID id) {
         var booking=bookings.get(id);
+        return compose(booking,booking.payment());
+    }
+
+    private CustomerBooking compose(BookingView booking,PaymentView payment) {
         var assignment=switch (booking.status()) {
-            case "ASSIGNED","ARRIVED","IN_PROGRESS" -> dispatch.assignment(id);
+            case "ASSIGNED","ARRIVED","IN_PROGRESS" -> dispatch.assignment(booking.bookingId());
             default -> null;
         };
-        return new CustomerBooking(booking,assignment,payments.own(id));
+        return new CustomerBooking(booking,assignment,payment);
     }
 
     public void requireEnabled() {

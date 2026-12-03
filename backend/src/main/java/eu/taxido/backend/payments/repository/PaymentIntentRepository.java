@@ -31,6 +31,40 @@ public class PaymentIntentRepository {
         return jdbc.query(SELECT+"WHERE i.owner_account_id=? ORDER BY i.created_at DESC,i.id DESC LIMIT ?",
                 (r,n)->map(r,n).view(),owner,limit);
     }
+    private static final String PENDING_PROVIDER="""
+            SELECT intent_id FROM taxido.gopay_payment WHERE disposition<>'OPEN'
+               OR (authorized_at IS NOT NULL AND captured_at IS NULL AND voided_at IS NULL)
+            """;
+    private static final String PENDING_OPERATIONS="""
+            SELECT intent_id FROM taxido.gopay_operation WHERE state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW')
+            """;
+
+    /** Payment-owned read relation for dispatch to intersect with its own reservation attribution. */
+    public static String recoveryBookingRelation() {
+        return "SELECT i.booking_id FROM taxido.payment_intent i JOIN ("+PENDING_PROVIDER+" UNION "
+                +PENDING_OPERATIONS+" AND kind IN ('CAPTURE','VOID','REFUND')) pending ON pending.intent_id=i.id"
+                +" WHERE i.booking_id IS NOT NULL";
+    }
+
+    public java.util.List<PaymentIntentView> activeIntents(UUID owner,java.util.List<UUID> activeBookings,int limit) {
+        String candidates="""
+                SELECT id FROM taxido.payment_intent WHERE owner_account_id=? AND mode='GOPAY'
+                   AND status IN ('PENDING_AUTHORIZATION','UNKNOWN','AUTHORIZED')
+                UNION
+                """+PENDING_PROVIDER+" UNION "+PENDING_OPERATIONS+" AND kind<>'STATUS'";
+        var args=new java.util.ArrayList<Object>();
+        args.add(owner);
+        args.add(owner);
+        if (!activeBookings.isEmpty()) {
+            candidates+=" UNION SELECT id FROM taxido.payment_intent WHERE booking_id IN ("
+                    +String.join(",",java.util.Collections.nCopies(activeBookings.size(),"?"))+")";
+            args.addAll(activeBookings);
+        }
+        args.add(limit);
+        return jdbc.query(SELECT+"WHERE i.owner_account_id=? AND i.mode='GOPAY' AND i.id IN ("+candidates+")"
+                +" AND (i.booking_id IS NOT NULL OR ("+RESOLVED+") IS NOT TRUE)"
+                +" ORDER BY i.created_at DESC,i.id DESC LIMIT ?",(r,n)->map(r,n).view(),args.toArray());
+    }
     public Optional<Intent> byKey(UUID owner,byte[] key) {return jdbc.query(SELECT+"WHERE i.owner_account_id=? AND i.key_hash=?",this::map,owner,key).stream().findFirst();}
     public java.util.List<UUID> bindingCandidates() {return jdbc.query("SELECT id FROM taxido.payment_intent WHERE mode='GOPAY' AND status='AUTHORIZED' ORDER BY authorized_at,id LIMIT 16",(r,n)->r.getObject(1,UUID.class));}
     public Optional<Intent> byId(UUID id) {return jdbc.query(SELECT+"WHERE i.id=?",this::map,id).stream().findFirst();}

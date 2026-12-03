@@ -50,6 +50,18 @@
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
 <a id="rt-02"></a>
+## RT-02A
+
+Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.
+
+Na tomto základe Customer prechádzal ACTIVE aj HISTORY po 25 a samostatne čítal detail, assignment a platbu. Driver prechádzal ponuky po 25 a históriu po 10 vrátane detailu každej jazdy. Náklady rástli s počtom spracovaných položiek po limit. Pri 100 terminálnych jazdách bola odpoveď Customer 158 225 bajtov, pri 101 vrátila 503 bez watermarku. Pôvodný HTTP dôkaz rozdelil načítanie eventu a načítanie projekcie medzi dve REQUIRES_NEW transakcie.
+
+Lokálny PostGIS 17, syntetické vysporiadané jazdy, prázdna aktívna projekcia. V pracovnom strome s V56 vrátil nový endpoint pri 0, 100, 101 aj 1 000 jazdách pre Customer 180 bajtov, 12 SELECT a 10 vrátených riadkov. Driver mal 832 bajtov, 21 SELECT a 18 riadkov. Pri 1 000 jazdách trval HTTP snapshot 15 ms pre Customer a 31 ms pre Driver. Súčet použitia spojení Hikari za merané okno bol 7 a 19 ms. Driver reconciliation mala 25–26 SELECT vrátane ostatných runtime čítaní v okne. Test meria bajty tela, HTTP latenciu, agregované SELECT cez pg_stat_statements a čas zapožičania spojení vrátane možnej práce na pozadí. Časy sú jednotlivé lokálne pozorovania.
+
+V56 pridáva tri čiastočné indexy. Pri 1 000 terminálnych jazdách prešiel výber aktívnych ID z 52 buffer hits na dva, s nulou heap fetches. Izolovaná plánová sonda nad 10 000 uzavretými provider faktmi a 10 000 ukončenými operáciami prešla z dvoch sekvenčných skenov a 198 buffer hits na dva index-only scany a dva buffer hits. Zápis alebo zmena členstva v aktívnej množine aktualizuje príslušný index. Nový deferred trigger pokrýva vstup a výstup REFUND_REQUIRED vrátane Driver invalidácie.
+
+Samostatné gate zostávajú nezávislé review, klienti #54/#55, #27, #30, #33/#34, staging ACL a viacuzlový rollout. Reprezentatívny mix platieb, klientov, aktívneho backlogu a reconnectov vlastní #36.
+
 ## RT-02 — backend SSE doručenie, bezpečnosť a obnova
 
 [Issue #53](https://github.com/jelgorn/TAXIDO/issues/53) · [HTTP kontrakt a handover](architecture/adr-005-transactional-realtime.md#rt-02-http-kontrakt-a-handover).

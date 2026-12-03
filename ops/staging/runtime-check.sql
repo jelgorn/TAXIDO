@@ -13,6 +13,7 @@ WITH realtime_acl AS (
             ('append_realtime_event(uuid,text,text,uuid,timestamptz,timestamptz)'),
             ('capture_realtime_payment(uuid,uuid,timestamptz)'),
             ('capture_realtime_change()'),
+            ('capture_realtime_refund_recovery()'),
             ('capture_realtime_rating()'),
             ('capture_realtime_offer_dependency()'),
             ('signal_realtime_event()')

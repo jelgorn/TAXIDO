@@ -51,6 +51,17 @@ class RealtimeController {
         return ResponseEntity.ok().header("Cache-Control","private, no-store").body(projections.snapshot(role(role)));
     }
 
+    @GetMapping("/{role:driver|customer}/active-v2/snapshot")
+    ResponseEntity<?> activeSnapshot(@PathVariable String role) {
+        return ResponseEntity.ok().header("Cache-Control","private, no-store").body(projections.activeSnapshot(role(role)));
+    }
+
+    @GetMapping("/{role:driver|customer}/active-v2/events/{id}")
+    ResponseEntity<?> activeChange(@PathVariable String role,@PathVariable UUID id,
+            @RequestHeader(name=CURSOR,required=false) String cursor) {
+        return ResponseEntity.ok().header("Cache-Control","private, no-store").body(projections.activeChange(role(role),id,cursor));
+    }
+
     @GetMapping("/{role:driver|customer}/events/{id}")
     ResponseEntity<?> reconcile(@PathVariable String role,@PathVariable UUID id,
             @RequestHeader(name=CURSOR,required=false) String cursor) {

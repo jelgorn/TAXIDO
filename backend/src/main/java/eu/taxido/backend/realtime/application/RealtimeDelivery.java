@@ -424,7 +424,9 @@ public class RealtimeDelivery implements SmartLifecycle {
             if (now>=heartbeatAt) return new Frame(": heartbeat\n\n",null,false);
             if (now>=trackingAt) {
                 trackingAt=now+nanos(settings.trackingMillis());
-                if (asActor(()->newLocation()!=null)) return START_EVENT;
+                boolean changed=asActor(()->newLocation()!=null);
+                if (head.get()>position) return null; // pump resubmits before starting a GPS frame.
+                if (changed) return START_EVENT;
             }
             return null;
         }
@@ -459,9 +461,9 @@ public class RealtimeDelivery implements SmartLifecycle {
                 return new Frame(" "+event.eventType().wireName()+"\nid: "+event.cursor()
                         +"\ndata: "+json.writeValueAsString(event)+"\n\n",event,false);
             }
-            var location=newLocation();
+            var location=head.get()>position?null:newLocation();
             // An empty SSE field with no data or id dispatches nothing and leaves Last-Event-ID intact.
-            if (location==null) return new Frame("\n\n",null,false);
+            if (location==null || head.get()>position) return new Frame("\n\n",null,false);
             lastLocation=location.observedAt();
             return new Frame(" location.latest\ndata: "+json.writeValueAsString(location)+"\n\n",null,false);
         }

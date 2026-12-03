@@ -24,6 +24,23 @@ final class HistoricalEarningsFixture {
     private static Timestamp stamp(Instant at) {return Timestamp.from(at);}
     private static byte[] key() {byte[] result=new byte[32];new java.security.SecureRandom().nextBytes(result);return result;}
     void seed(JdbcTemplate db) {
+        seed(db,()->{
+            for(String status:List.of("UNSETTLED","DEMO_SUCCEEDED","DEMO_REJECTED","UNKNOWN"))ride(db,driver,"CASH",status);
+            ride(db,driver,"CARD","DEMO_AUTHORIZED");ride(db,foreign,"CASH","DEMO_SUCCEEDED");
+        });
+        beforeUpgrade=fingerprint(db);
+    }
+    void seedSettledRides(JdbcTemplate db,int count) {
+        seed(db,()->{});
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource()));
+        for (int offset=0;offset<count;offset+=50) {
+            int batch=Math.min(50,count-offset);
+            tx.executeWithoutResult(ignored->{
+                for (int i=0;i<batch;i++) ride(db,driver,"CASH","DEMO_SUCCEEDED",CREATED.plusSeconds(6L*(entries.size()+1)));
+            });
+        }
+    }
+    private void seed(JdbcTemplate db,Runnable rides) {
         new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource())).executeWithoutResult(tx->{
             account(db,admin,"historical-admin-"+admin+"@example.test","ADMIN");account(db,customer,"historical-customer-"+customer+"@example.test","CUSTOMER");
             db.update("INSERT INTO taxido.customer_profile(id,account_id,first_name,last_name,phone_number,created_at,updated_at) VALUES (?,?,'Historical','Fixture','+421900000000',?,?)",profile,customer,stamp(CREATED),stamp(CREATED));
@@ -36,18 +53,19 @@ final class HistoricalEarningsFixture {
             }
             db.update("INSERT INTO taxido.pricing_tariff_version(id,version_number,service_type,vehicle_category,currency,algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,valid_from,valid_until,status,created_by,created_at,activated_by,activated_at,retired_by,retired_at) VALUES (?,991,'TAXI','ECONOMY','EUR','LEGACY_KM_MIN_V1',0,0,0,1,1,0,23,?,?,'RETIRED',?,?,?,?,?,?)",tariff,stamp(CREATED),stamp(CREATED.plusSeconds(86400)),admin,stamp(CREATED),admin,stamp(CREATED),admin,stamp(CREATED.plusSeconds(86400)));
             db.update("INSERT INTO taxido.earning_commission_policy(version,rate,currency,rounding,created_at) VALUES ('SYNTHETIC_HISTORY_V1',.12345678,'EUR','HALF_UP',?)",stamp(CREATED));
-            for(String status:List.of("UNSETTLED","DEMO_SUCCEEDED","DEMO_REJECTED","UNKNOWN"))ride(db,driver,"CASH",status);
-            ride(db,driver,"CARD","DEMO_AUTHORIZED");ride(db,foreign,"CASH","DEMO_SUCCEEDED");
+            rides.run();
         });
-        beforeUpgrade=fingerprint(db);
     }
     private void account(JdbcTemplate db,UUID id,String email,String role) {
         db.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",id,email,stamp(CREATED),stamp(CREATED));
         db.update("INSERT INTO taxido.identity_credentials VALUES (?,'{pbkdf2@SpringSecurity_v5_8}SQL_FIXTURE_NOT_AUTHENTICATABLE')",id);db.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,role);
     }
     private void ride(JdbcTemplate db,Driver d,String method,String status) {
+        ride(db,d,method,status,CREATED.plusSeconds(60L*(entries.size()+1)));
+    }
+    private void ride(JdbcTemplate db,Driver d,String method,String status,Instant at) {
         UUID booking=UUID.randomUUID(),quote=UUID.randomUUID(),payment=UUID.randomUUID(),reference=UUID.randomUUID(),intent=method.equals("CARD")?UUID.randomUUID():null;
-        Instant at=CREATED.plusSeconds(60L*(entries.size()+1));Instant completed=at.plusSeconds(4);
+        Instant completed=at.plusSeconds(4);
         String snapshot="{\"quoteId\":\""+quote+"\",\"ownerAccountId\":\""+customer+"\",\"tariff\":{\"id\":\""+tariff+"\",\"vehicleCategory\":\"ECONOMY\",\"serviceType\":\"TAXI\"},\"currency\":\"EUR\",\"createdAt\":\""+at+"\",\"expiresAt\":\""+at.plusSeconds(300)+"\",\"breakdown\":{\"netTotal\":6,\"vatTotal\":1.38,\"grossTotal\":7.38}}";
         db.update("INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,'EUR',6,1.38,7.38,?::jsonb)",quote,customer,tariff,stamp(at),stamp(at.plusSeconds(300)),snapshot);
         if(intent!=null) {
@@ -66,7 +84,7 @@ final class HistoricalEarningsFixture {
             db.update("UPDATE taxido.payment_intent SET status='BOOKING_CREATED',booking_id=?,revision=3 WHERE id=?",booking,intent);intentEvent(db,intent,"BOOKING_CREATED",null,at);
         }
         UUID offer=UUID.randomUUID(),reservation=UUID.randomUUID();UUID assignment=db.queryForObject("SELECT id FROM taxido.driver_vehicle_assignment WHERE driver_id=?",UUID.class,d.id());
-        db.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,'[{},{}]','ECONOMY')",offer,booking,d.id(),d.vehicle(),assignment,stamp(at),stamp(at.plusSeconds(120)));
+        db.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,'[{\"position\":0,\"kind\":\"PICKUP\",\"latitude\":48.1,\"longitude\":17.1},{\"position\":1,\"kind\":\"DROPOFF\",\"latitude\":48.2,\"longitude\":17.2}]','ECONOMY')",offer,booking,d.id(),d.vehicle(),assignment,stamp(at),stamp(at.plusSeconds(120)));
         offerAudit(db,offer,d.id(),null,"OFFERED","SYSTEM",at);
         db.update("INSERT INTO taxido.dispatch_capacity_reservation(id,booking_id,driver_id,vehicle_id,accepted_offer_id,status,created_at) VALUES (?,?,?,?,?,'ACTIVE',?)",reservation,booking,d.id(),d.vehicle(),offer,stamp(at.plusSeconds(1)));
         db.update("UPDATE taxido.dispatch_offer SET status='ACCEPTED',responded_at=?,closed_at=?,reason_code='DRIVER_ACCEPTED' WHERE id=?",stamp(at.plusSeconds(1)),stamp(at.plusSeconds(1)),offer);offerAudit(db,offer,d.id(),"OFFERED","ACCEPTED","DRIVER",at.plusSeconds(1));

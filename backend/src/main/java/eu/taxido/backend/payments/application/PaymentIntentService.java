@@ -53,6 +53,10 @@ public class PaymentIntentService {
     @Transactional(readOnly=true)
     public boolean ownsIntent(UUID id) {return repository.own(id,customers.currentAccountId(),false).isPresent();}
     @Transactional(readOnly=true)
+    public java.util.List<PaymentIntentView> activeIntents(java.util.List<UUID> activeBookings,int limit) {
+        return repository.activeIntents(customers.currentAccountId(),activeBookings,limit);
+    }
+    @Transactional(readOnly=true)
     public java.util.List<PaymentIntentView> realtimeIntents(int limit) {
         return repository.realtimeIntents(customers.currentAccountId(),limit);
     }

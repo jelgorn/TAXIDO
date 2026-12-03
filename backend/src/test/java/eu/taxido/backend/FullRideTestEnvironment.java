@@ -68,6 +68,10 @@ final class FullRideTestEnvironment implements AutoCloseable {
         this(stage,testConfiguration,null,extra);
     }
     FullRideTestEnvironment(String stage,Class<?> testConfiguration,java.util.function.Consumer<JdbcTemplate> historicalSeed,String... extra) {
+        this(stage,testConfiguration,historicalSeed,postgres->{},extra);
+    }
+    FullRideTestEnvironment(String stage,Class<?> testConfiguration,java.util.function.Consumer<JdbcTemplate> historicalSeed,
+            java.util.function.Consumer<PostgreSQLContainer> configurePostgres,String... extra) {
         if(!java.util.Set.of("i19","ad01","ad02","ad03","d1","earn01").contains(stage)) throw new IllegalArgumentException("Unknown isolated fixture stage");
         this.stage=stage;
         adminEmail=stage+"-admin-"+suffix+"@example.test";
@@ -78,6 +82,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
                 .withEnv("TAXIDO_DB_APP_PASSWORD",appPassword).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",migrationPassword)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
+        configurePostgres.accept(postgres);
         coverage=Path.of("target/"+stage+"-coverage-"+suffix+".json");
         try {
             if(stage.equals("d1")) {

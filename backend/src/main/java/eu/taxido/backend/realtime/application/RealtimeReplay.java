@@ -74,21 +74,29 @@ public class RealtimeReplay {
         return new Snapshot<>(value, watermark);
     }
 
-    /** A targeted read proves a revision in the event cursor's scope and epoch without minting a watermark. */
-    public <T> Optional<Reconciliation<T>> reconcile(Role role, RealtimeEvent event, Supplier<T> readAuthorizedState) {
-        var scope = scope(role);
-        var head = head(scope);
-        if (!head.enabled() || cursors == null) return Optional.empty();
-        long position = cursors.validate(event.cursor(), scope, head.epoch(), clock.instant());
-        if (position <= 0 || position > head.position()) return Optional.empty();
-        T value = readAuthorizedState.get();
-        long revision = sql.query("""
-                SELECT revision FROM taxido.realtime_revision
-                WHERE account_id=? AND recipient_role=? AND event_type=? AND aggregate_id=?
-                """, (rs, n) -> rs.getLong(1), scope.account(), role.name(), event.eventType().wireName(), event.aggregateId())
-                .stream().findFirst().orElse(0L);
-        return revision >= event.aggregateRevision() ? Optional.of(new Reconciliation<>(value, revision)) : Optional.empty();
+    /** Prove the stored event, current revision and authorized projection on one MVCC snapshot. */
+    public <T> Optional<Reconciliation<T>> reconcile(Role role,UUID eventId,String token,
+            java.util.function.Function<RealtimeEvent,T> readAuthorizedState) {
+        var scope=scope(role);
+        var head=head(scope);
+        if (!head.enabled() || cursors==null) return Optional.empty();
+        Instant now=clock.instant();
+        long position=cursors.validate(token,scope,head.epoch(),now);
+        if (position<=0 || position>head.position()) return Optional.empty();
+        return sql.query("""
+                SELECT e.position,e.event_id,e.event_type,e.schema_version,e.aggregate_id,e.aggregate_revision,
+                       e.occurred_at,e.expires_at,r.revision
+                FROM taxido.realtime_event e JOIN taxido.realtime_revision r
+                  USING (account_id,recipient_role,event_type,aggregate_id)
+                WHERE e.account_id=? AND e.recipient_role=? AND e.epoch=? AND e.event_id=? AND e.position=?
+                  AND r.revision BETWEEN e.aggregate_revision AND 9007199254740991
+                """,(rs,n)->new Proof(row(rs,n),rs.getLong("revision")),scope.account(),role.name(),
+                head.epoch(),eventId,position).stream().findFirst().flatMap(proof->
+                event(proof.row(),scope,head.epoch(),now).map(event->
+                        new Reconciliation<>(readAuthorizedState.apply(event),proof.revision())));
     }
+
+    private record Proof(Row row,long revision) { }
 
     public Page replay(Role role, String token, int limit) {
         var start=start(role,token);
@@ -130,20 +138,6 @@ public class RealtimeReplay {
         boolean hasMore = after < head.position();
         if (hasMore && rows.size() < limit) return resync();
         return new Page(ReplayStatus.OK, List.copyOf(events), hasMore);
-    }
-
-    public Optional<RealtimeEvent> scopedEvent(Role role,UUID eventId,String token) {
-        var scope=scope(role);
-        var head=head(scope);
-        if (!head.enabled() || cursors==null) return Optional.empty();
-        Instant now=clock.instant();
-        long position=cursors.validate(token,scope,head.epoch(),now);
-        if (position<=0 || position>head.position()) return Optional.empty();
-        return sql.query("""
-                SELECT position,event_id,event_type,schema_version,aggregate_id,aggregate_revision,occurred_at,expires_at
-                FROM taxido.realtime_event WHERE account_id=? AND recipient_role=? AND epoch=? AND event_id=? AND position=?
-                """,this::row,scope.account(),role.name(),head.epoch(),eventId,position).stream().findFirst()
-                .flatMap(row->event(row,scope,head.epoch(),now));
     }
 
     public Heads heads(List<Audience> audiences) {
