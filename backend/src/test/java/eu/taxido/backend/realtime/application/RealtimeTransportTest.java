@@ -247,6 +247,40 @@ class RealtimeTransportTest {
     }
 
     @Test
+    void asyncCompletionWaitsForInProgressServletWrite() throws Exception {
+        try(var fixture=new Fixture(10000)) {
+            var scope=fixture.scope("complete",1);
+            fixture.event(scope);
+            var output=new Output(true,false);
+            output.pausePayload=true;
+            var stream=fixture.open(scope.role(),"complete",null,output);
+            var listener=org.mockito.ArgumentCaptor.forClass(AsyncListener.class);
+            verify(stream.context).addListener(listener.capture());
+            var completed=new CountDownLatch(1);
+            var callback=Thread.ofPlatform().daemon().unstarted(()->{
+                try {
+                    listener.getValue().onComplete(new AsyncEvent(stream.context));
+                    completed.countDown();
+                } catch (java.io.IOException error) {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            });
+            try {
+                assertThat(output.writing.await(5,TimeUnit.SECONDS)).isTrue();
+                callback.start();
+                org.awaitility.Awaitility.await().atMost(5,TimeUnit.SECONDS)
+                        .until(()->callback.getState()==Thread.State.BLOCKED || completed.getCount()==0);
+                assertThat(completed.getCount()).isEqualTo(1);
+            } finally {
+                output.finish.countDown();
+            }
+            assertThat(completed.await(5,TimeUnit.SECONDS)).isTrue();
+            assertThat(fixture.metrics.get("taxido.realtime.connections").gauge().value()).isZero();
+            verify(stream.context,never()).complete();
+        }
+    }
+
+    @Test
     void losingOwnershipWhileTheStreamIsNotWritableSendsOnlyResync() throws Exception {
         try(var fixture=new Fixture(5000)) {
             var scope=fixture.scope("owner",1);
@@ -451,7 +485,7 @@ class RealtimeTransportTest {
             doAnswer(invocation->{closed.countDown();return null;}).when(context).complete();
             delivery.open(role,token,booking,request,response);
             output.listener.onWritePossible();
-            return new Stream(output,closed);
+            return new Stream(output,closed,context);
         }
 
         @Override public void close() {
@@ -465,7 +499,7 @@ class RealtimeTransportTest {
         }
     }
 
-    private record Stream(Output output,CountDownLatch closed) { }
+    private record Stream(Output output,CountDownLatch closed,AsyncContext context) { }
     private static final class Output extends ServletOutputStream {
         private final ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         private final CountDownLatch heartbeats=new CountDownLatch(2);
