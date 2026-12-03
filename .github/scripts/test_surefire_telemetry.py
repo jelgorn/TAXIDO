@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -204,9 +205,43 @@ class SurefireTelemetryTest(unittest.TestCase):
         for override, args, expected in (("", "", True), ("", "-ntp", True),
                                          (reruns, "-ntp", False), ("", "-ntp -DskipTests", False)):
             with self.subTest(override=override, args=args), patch.dict(os.environ, {"MAVEN_ARGS": args}, clear=True):
-                def write_pom(*args):
+                def write_pom(*args, timeout):
+                    self.assertEqual(args[-2], telemetry.EFFECTIVE_POM_GOAL)
+                    self.assertEqual(timeout, telemetry.EFFECTIVE_POM_TIMEOUT)
                     Path(args[-1].split("=", 1)[1]).write_text(pom.format(override=override), encoding="utf-8")
                 with patch.object(telemetry, "command", side_effect=write_pom):
-                    config = telemetry.configuration(self.work, "3.5.6")
-                self.assertEqual(config is not None, expected)
+                    if expected:
+                        self.assertEqual(telemetry.configuration(self.work, "3.5.6"),
+                                         telemetry.default_configuration(False))
+                    else:
+                        with self.assertRaisesRegex(telemetry.ConfigurationError, "^configuration_unsupported$"):
+                            telemetry.configuration(self.work, "3.5.6")
                 self.assertFalse((self.work / "effective-pom.xml").exists())
+
+    def test_effective_pom_reports_only_safe_failure_codes(self):
+        private_output = b"private Maven diagnostics"
+        def malformed(*args, timeout):
+            Path(args[-1].split("=", 1)[1]).write_bytes(b"<project>" + private_output)
+
+        for failure, code in (
+            (subprocess.TimeoutExpired("maven", 180, output=private_output), "configuration_timeout"),
+            (subprocess.CalledProcessError(1, "maven", output=private_output), "configuration_maven_error"),
+            (malformed, "configuration_xml_error"),
+        ):
+            with self.subTest(code=code), patch.object(telemetry, "command", side_effect=failure):
+                with self.assertRaisesRegex(telemetry.ConfigurationError, f"^{code}$"):
+                    telemetry.configuration(self.work, "3.5.6")
+                self.assertFalse((self.work / "effective-pom.xml").exists())
+
+        self.report()
+        self.log()
+        with (
+            patch.object(telemetry, "test_symbols", return_value=SYMBOLS),
+            patch.object(telemetry, "toolchain", return_value={"java": "21.0.10"}),
+            patch.object(telemetry, "command", side_effect=malformed),
+        ):
+            result = telemetry.export(self.work, self.identity, "success", "hit", self.source)
+        self.assertEqual(result["evidence"]["status"], "incomplete")
+        self.assertEqual(result["evidence"]["issues"], {"configuration_xml_error": 1})
+        self.assertIsNone(result["test_configuration"])
+        self.assertNotIn(private_output.decode(), json.dumps(result))

@@ -22,6 +22,9 @@ SHA = r"[0-9a-f]{40}"
 STATUSES = ("passed", "failed", "error", "skipped")
 XML_STATUSES = {"failure": "failed", "error": "error", "skipped": "skipped"}
 SUREFIRE_VERSION = "3.5.6"
+EFFECTIVE_POM_GOAL = "org.apache.maven.plugins:maven-help-plugin:3.5.2:effective-pom"
+EFFECTIVE_POM_TIMEOUT = 180
+IMAGE_RELEASE = r"[0-9]{1,12}(?:\.[0-9]{1,8}){1,3}"
 VERIFY_ARGS = ["--batch-mode", "--no-transfer-progress", "verify"]
 MAVEN_LOGGING_FLAGS = {"-B", "--batch-mode", "-ntp", "--no-transfer-progress"}
 
@@ -246,6 +249,10 @@ def maven_command():
     return ("cmd", "/d", "/c", "mvnw.cmd") if os.name == "nt" else ("bash", "./mvnw")
 
 
+class ConfigurationError(ValueError):
+    """A fixed diagnostic code safe to log or export."""
+
+
 def default_configuration(geo_opt_in):
     return {
         "verify_arguments": VERIFY_ARGS, "plugin": "maven-surefire-plugin", "version": SUREFIRE_VERSION,
@@ -263,10 +270,22 @@ def configuration(work, version):
     # lifecycle adds selectors, Surefire overrides or another test plugin.
     path = work / "effective-pom.xml"
     try:
-        command(*maven_command(), *VERIFY_ARGS[:-1], "help:effective-pom", f"-Doutput={path}")
-        pom = ET.parse(path).getroot()
+        try:
+            command(*maven_command(), *VERIFY_ARGS[:-1], EFFECTIVE_POM_GOAL, f"-Doutput={path}",
+                    timeout=EFFECTIVE_POM_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise ConfigurationError("configuration_timeout") from None
+        except (OSError, subprocess.SubprocessError):
+            raise ConfigurationError("configuration_maven_error") from None
+        try:
+            pom = ET.parse(path).getroot()
+        except (OSError, ET.ParseError):
+            raise ConfigurationError("configuration_xml_error") from None
         plugins = {p.findtext("{*}artifactId"): p for p in pom.findall("{*}build/{*}plugins/{*}plugin")}
-        surefire = plugins["maven-surefire-plugin"]
+        surefire = plugins.get("maven-surefire-plugin")
+        properties = pom.find("{*}properties")
+        if pom.tag != "{http://maven.apache.org/POM/4.0.0}project" or surefire is None or properties is None:
+            raise ConfigurationError("configuration_unsupported")
         executions = surefire.findall("{*}executions/{*}execution")
         if (
             surefire.findtext("{*}version") != SUREFIRE_VERSION or version not in {None, SUREFIRE_VERSION}
@@ -282,12 +301,10 @@ def configuration(work, version):
             or any(os.environ.get(key) for key in ("MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"))
             or any(p.tag.split("}")[-1].startswith(("surefire.", "junit.jupiter.", "maven.test."))
                    or p.tag.split("}")[-1] in {"test", "skipTests", "forkCount", "reuseForks", "taxido.rt02.load"}
-                   for p in pom.find("{*}properties"))
+                   for p in properties)
         ):
-            return None
+            raise ConfigurationError("configuration_unsupported")
         return default_configuration(os.environ.get("TAXIDO_GEO_BENCHMARK") == "yes")
-    except (OSError, ET.ParseError, KeyError, TypeError, subprocess.SubprocessError):
-        return None
     finally:
         path.unlink(missing_ok=True)
 
@@ -306,6 +323,9 @@ def toolchain():
             observed[key] = match[1] if match else None
         except (OSError, subprocess.SubprocessError):
             observed[key] = None
+    image_release = os.environ.get("ImageVersion")
+    if image_release is not None:
+        observed["runner_image_release"] = image_release if re.fullmatch(IMAGE_RELEASE, image_release, re.ASCII) else None
     return {**observed, "runner_image": "ubuntu-24.04", "java_distribution": "temurin"}
 
 
@@ -332,13 +352,19 @@ def export(work, identity, outcome, cache, source=REPORTS, classes=TEST_CLASSES,
     except (OSError, subprocess.SubprocessError):
         symbols = {}
     suites, counts, issues = inventory(source, symbols, legacy, shard=bool(shard))
-    config = configuration(work, version) if outcome in {"success", "failure"} else None
-    if shard and config == shard["baseline_configuration"] and config is not None:
-        config = {**config, "selection": "shard_manifest", "verify_arguments": shard["arguments"]}
-    elif shard:
-        config = None
-    if config is None:
-        issues["configuration_unverified"] = 1
+    config = None
+    if outcome in {"success", "failure"}:
+        try:
+            config = configuration(work, version)
+            if shard:
+                if config != shard["baseline_configuration"]:
+                    raise ConfigurationError("configuration_unsupported")
+                config = {**config, "selection": "shard_manifest", "verify_arguments": shard["arguments"]}
+        except ConfigurationError as error:
+            config = None
+            issues[str(error)] = 1
+    else:
+        issues["configuration_not_checked"] = 1
     if suites and not junit_platform:
         issues["provider_unconfirmed"] = 1
     if not suites:

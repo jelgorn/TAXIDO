@@ -29,7 +29,7 @@ runs:
         path: |
           ~/.m2/repository
           ~/.m2/wrapper/dists
-        key: devops02-warm-${{ runner.os }}-${{ inputs.role }}-${{ hashFiles('backend/pom.xml', 'backend/.mvn/wrapper/maven-wrapper.properties', '.github/scripts/DiscoverBackendTests.java') }}
+        key: devops02-public-warm-${{ runner.os }}-${{ inputs.role }}-${{ hashFiles('backend/pom.xml', 'backend/.mvn/wrapper/maven-wrapper.properties', '.github/scripts/DiscoverBackendTests.java') }}
 
     - id: result
       shell: bash

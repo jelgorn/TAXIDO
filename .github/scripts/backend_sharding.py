@@ -25,7 +25,6 @@ OPTS = {
     + ("measuresTwoHundredAndFourHundredConcurrentDriverStreams",),
 }
 SHA256 = r"[0-9a-f]{64}"
-IMAGE_RELEASE = r"[0-9]{1,12}(?:\.[0-9]{1,8}){1,3}"
 MAVEN_LINE = re.compile(
     r"\[INFO\] (?:--- surefire:[0-9.]+:test \(default-test\) @ taxido-backend ---|Results:|"
     r"BUILD (?:SUCCESS|FAILURE)|Using auto detected provider "
@@ -126,7 +125,7 @@ def validate_manifest(value, source, timings):
             and tools["java_distribution"] == "temurin", "Unapproved discovery toolchain")
     for key in ("java", "maven", "docker_server"):
         sf.checked(tools[key], sf.VERSION)
-    sf.checked(tools["runner_image_release"], IMAGE_RELEASE)
+    sf.checked(tools["runner_image_release"], sf.IMAGE_RELEASE)
     require(tools["java"].startswith("21."), "Expected Java 21")
 
 
@@ -144,16 +143,19 @@ def selection(value, shard):
 
 
 def verified_configuration(work):
-    config = sf.configuration(work, None)
-    require(config and not config["geo_benchmark_opt_in"] and not config["realtime_load_opt_in"],
+    try:
+        config = sf.configuration(work, None)
+    except sf.ConfigurationError as error:
+        raise ContractError(str(error)) from None
+    require(not config["geo_benchmark_opt_in"] and not config["realtime_load_opt_in"],
             "Unapproved effective Surefire configuration")
     return config
 
 
 def toolchain():
     tools = sf.toolchain()
-    tools["runner_image_release"] = sf.checked(os.environ["ImageVersion"], IMAGE_RELEASE)
-    require(all(tools.values()) and tools["java"].startswith("21."), "Unverified toolchain")
+    require(tools.get("runner_image_release") and all(tools.values()) and tools["java"].startswith("21."),
+            "Unverified toolchain")
     require(sf.command("docker", "info", "--format", "{{.OSType}}") == "linux", "Expected Linux Docker")
     return tools
 

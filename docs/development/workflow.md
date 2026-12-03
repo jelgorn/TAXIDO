@@ -145,6 +145,11 @@ sa nedajú vždy priradiť k deklarácii. Nerozpoznaná identita je `null` a rov
 Surefire label znamená neúplnú evidenciu. Časy skupín sú súčty nameraných invokácií a súčet
 časov suites nemusí zodpovedať času celého jobu.
 
+Effective POM overuje pripnutý Maven Help Plugin s limitom 180 sekúnd.
+Export rozlišuje `configuration_timeout`, `configuration_maven_error`,
+`configuration_xml_error` a `configuration_unsupported`. Zapisuje iba kód chyby.
+Benchmark vyžaduje overenú konfiguráciu aj rovnakú verziu hosted runner image.
+
 Export rozlišuje zlyhanie pred Surefire, assertion failure, test error, skip, neúplné a poškodené
 reporty a zrušený krok, ak GitHub dovolí export. Tvrdý timeout alebo zrušenie môže zastaviť
 záverečné kroky. Chýbajúci artefakt znamená chýbajúcu evidenciu. Artefakt je doplnkový dôkaz
