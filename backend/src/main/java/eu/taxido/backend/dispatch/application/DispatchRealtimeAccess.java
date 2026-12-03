@@ -68,6 +68,18 @@ class DispatchRealtimeAccess implements RealtimeDispatchAccess {
         }
     }
 
+    @Override public Object activeSnapshot(int limit) {
+        var readiness=dispatch.readiness();
+        var offers=dispatch.activeOffers(readiness,limit+1);
+        var recovery=fulfillment.recoveryRides(limit+1);
+        if (offers.size()>limit || recovery.size()>limit) throw RealtimeProjections.snapshotLimit();
+        var active=readiness.activeBooking();
+        return new ActiveSnapshot(readiness,profiles.realtimeProfile(readiness.profile()),offers,recovery.stream().map(fulfillment::historyDetail).toList(),
+                active==null?null:fulfillment.activeRidePayment(active.bookingId()));
+    }
+    public record ActiveSnapshot(DispatchService.DriverReadiness readiness,DriverCustomerProfile.RealtimeProfile profile,List<OfferView> offers,
+            List<BookingFulfillmentReads.HistoryDetail> paymentRecovery,PaymentService.HistoryReceipt activePayment) { }
+
     @Override public Object snapshot(int limit) {
         var readiness=dispatch.readiness();
         var offers=new ArrayList<OfferView>();

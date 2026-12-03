@@ -37,6 +37,122 @@ class RealtimeDeliveryIntegrationTest {
     private static final String CUSTOMER="/realtime/customer";
     private static final String DRIVER="/realtime/driver";
 
+    static java.util.stream.IntStream historySizes() {
+        return Boolean.getBoolean("taxido.test.large-history")?java.util.stream.IntStream.of(0,100,101,1000,10000)
+                :java.util.stream.IntStream.of(0,100,101,1000);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("historySizes")
+    void settledHistoryDoesNotPreventSessionRecovery(int history) throws Exception {
+        var fixture=new HistoricalEarningsFixture();
+        String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        try(var env=new FullRideTestEnvironment("i19",GoPayTestConfiguration.class,
+                db->fixture.seedSettledRides(db,history),
+                db->db.withCommand("postgres","-c","shared_preload_libraries=pg_stat_statements"),
+                "--taxido.realtime.delivery.enabled=true","--taxido.realtime.cursor-key="+key,
+                "--spring.datasource.hikari.maximum-pool-size=10")) {
+            var stats=new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    env.postgres.getJdbcUrl(),env.postgres.getUsername(),env.postgres.getPassword()));
+            stats.execute("CREATE EXTENSION pg_stat_statements");
+            var encoder=env.app.getBean(org.springframework.security.crypto.password.PasswordEncoder.class);
+            env.sql.update("UPDATE taxido.identity_credentials SET password_hash=? WHERE account_id IN (?,?)",
+                    encoder.encode(env.password),fixture.customer,fixture.driver.account());
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+            env.sql.execute("ANALYZE taxido.booking");
+            if (history>=1000) {
+                var plan=env.sql.queryForList("""
+                        EXPLAIN (ANALYZE,BUFFERS) SELECT id FROM taxido.booking WHERE owner_account_id=?
+                          AND status IN ('SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS')
+                        ORDER BY id LIMIT 101
+                        """,String.class,fixture.customer);
+                System.out.println("RT02A active booking plan "+plan);
+            }
+            for (String role:List.of(DRIVER,CUSTOMER)) {
+                var client=env.client();
+                client.login(role.equals(DRIVER)?fixture.driver.email():"historical-customer-"+fixture.customer+"@example.test");
+                for(String path:List.of("/snapshot","/active-v2/snapshot")) {
+                    stats.execute("SELECT pg_stat_statements_reset()");
+                    var meter=env.app.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+                    var usage=meter.get("hikaricp.connections.usage").timer();
+                    double held=usage.totalTime(TimeUnit.MILLISECONDS);
+                    long start=System.nanoTime();
+                    var response=env.http.send(request(env,role+path,cookie(client)).GET().build(),HttpResponse.BodyHandlers.ofByteArray());
+                    long elapsed=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start);
+                    double holdMillis=usage.totalTime(TimeUnit.MILLISECONDS)-held;
+                    var metrics=stats.queryForMap("""
+                            SELECT coalesce(sum(calls),0) calls,coalesce(sum(rows),0) rows
+                            FROM pg_stat_statements WHERE userid='taxido_app'::regrole AND query ILIKE 'select%'
+                            """);
+                    System.out.printf("RT02A %s %s history=%d calls=%s rows=%s bytes=%d elapsedMs=%d holdMs=%.1f status=%d%n",
+                            role,path,history,metrics.get("calls"),metrics.get("rows"),response.body().length,elapsed,holdMillis,response.statusCode());
+                    var body=env.mapper.readTree(response.body());
+                    if (path.startsWith("/active")) {
+                        assertThat(response.statusCode()).isEqualTo(200);
+                        assertThat(body.get("historyAction").asString()).isEqualTo("INVALIDATE_ALL");
+                        assertThat(body.get("value").get(role.equals(DRIVER)?"offers":"bookings").isEmpty()).isTrue();
+                        assertThat(body.get("value").get(role.equals(DRIVER)?"paymentRecovery":"paymentIntents").isEmpty()).isTrue();
+                        try(var recovered=stream(env,role,cookie(client),body.get("watermark").asString())) {
+                            if (role.equals(CUSTOMER)) {
+                                var quoteId=quote(client).get("quoteId").asString();
+                                String command=UUID.randomUUID().toString();
+                                var intentId=UUID.nameUUIDFromBytes((fixture.customer+":"+command).getBytes(StandardCharsets.UTF_8));
+                                client.call("POST","/payment-intents",Map.of("intentId",intentId,"quoteId",quoteId),200,command);
+                                var checkout=client.call("GET",role+path,null,200).get("value");
+                                assertThat(checkout.get("bookings").isEmpty()).isTrue();
+                                assertThat(checkout.get("paymentIntents").get(0).get("intentId").asString()).isEqualTo(intentId.toString());
+                                var booking=client.cardBooking(quoteId,command);
+                                var id=booking.get("bookingId").asString();
+                                var change=recovered.event("booking.changed");
+                                var before=client.call("GET",role+path,null,200).get("value");
+                                assertThat(before.get("bookings").get(0).get("booking").get("bookingId").asString()).isEqualTo(id);
+                                assertThat(before.get("paymentIntents").get(0).get("bookingId").asString()).isEqualTo(id);
+                                var offer=AutomaticOfferFixture.offer(env.app,UUID.fromString(id),fixture.driver.id());
+                                var driver=env.client();
+                                driver.login(fixture.driver.email());
+                                var current=driver.call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value").get("offers");
+                                assertThat(current.size()).isOne();
+                                assertThat(current.get(0).get("offerId").asString()).isEqualTo(offer.offerId().toString());
+                                client.call("POST","/bookings/"+id+"/cancel",null,200);
+                                var retained=driver.call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value").get("offers").get(0);
+                                assertThat(retained.get("status").asString()).isEqualTo("OFFERED");
+                                assertThat(retained.get("actionable").asBoolean()).isFalse();
+                                var proof=env.http.send(request(env,role+"/active-v2/events/"+change.get("eventId").asString(),cookie(client))
+                                        .header("X-Realtime-Cursor",change.get("cursor").asString()).GET().build(),HttpResponse.BodyHandlers.ofString());
+                                assertThat(proof.statusCode()).isEqualTo(200);
+                                var replacement=env.mapper.readTree(proof.body()).get("value");
+                                assertThat(replacement.get("historyAction").asString()).isEqualTo("INVALIDATE_ALL");
+                                var active=replacement.get("active");
+                                assertThat(active.get("bookings").isEmpty()).isTrue();
+                                assertThat(active.get("paymentRecovery").get(0).get("booking").get("status").asString()).isEqualTo("CANCELLED");
+                                assertThat(client.call("GET","/bookings?scope=HISTORY&limit=1",null,200)
+                                        .get("items").get(0).get("bookingId").asString()).isEqualTo(id);
+                            } else {
+                                env.sql.update("UPDATE taxido.driver_profile SET display_name='Recovered',updated_at=clock_timestamp() WHERE id=?",fixture.driver.id());
+                                var event=recovered.event("readiness.changed");
+                                stats.execute("SELECT pg_stat_statements_reset()");
+                                var change=env.http.send(request(env,role+"/active-v2/events/"+event.get("eventId").asString(),cookie(client))
+                                        .header("X-Realtime-Cursor",event.get("cursor").asString()).GET().build(),HttpResponse.BodyHandlers.ofString());
+                                assertThat(change.statusCode()).isEqualTo(200);
+                                System.out.printf("RT02A driver reconciliation history=%d selectCalls=%d%n",history,
+                                        stats.queryForObject("SELECT sum(calls) FROM pg_stat_statements WHERE userid='taxido_app'::regrole AND query ILIKE 'select%'",Long.class));
+                                var proof=env.mapper.readTree(change.body());
+                                assertThat(proof.get("aggregateRevision").asLong()).isGreaterThanOrEqualTo(event.get("aggregateRevision").asLong());
+                                assertThat(proof.get("value").get("active").get("profile").get("displayName").asString()).isEqualTo("Recovered");
+                            }
+                        }
+                    } else if (history>100) {
+                        assertThat(body.get("code").asString()).isEqualTo("REALTIME_SNAPSHOT_LIMIT");
+                        assertThat(body.has("watermark")).isFalse();
+                    } else {
+                        assertThat(response.statusCode()).isEqualTo(200);
+                        assertThat(body.get("value").get(role.equals(DRIVER)?"rides":"bookings").size()).isEqualTo(history);
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void cookieAndBearerDeliverScopedEventsAndKeepOfferReceiptSeparateFromAccept() throws Exception {
         try (var env=environment()) {
@@ -114,8 +230,12 @@ class RealtimeDeliveryIntegrationTest {
                 var open=driver.client().call("GET",offerRest,null,200);
                 assertThat(open.get("status").asString()).isEqualTo("OFFERED");
                 assertThat(open.get("expiresAt").asString()).isEqualTo(offer.expiresAt().toString());
+                var offered=driver.client().call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value").get("offers").get(0);
+                assertThat(offered.get("offerId").asString()).isEqualTo(offer.offerId().toString());
+                assertThat(offered.get("status").asString()).isEqualTo("OFFERED");
                 assertThat(driver.client().call("POST",offerRest+"/accept",null,200).get("bookingId").asString()).isEqualTo(bookingId);
-                assertThat(driverStream.event("ride.changed").get("aggregateId").asString()).isEqualTo(bookingId);
+                var rideEvent=driverStream.event("ride.changed");
+                assertThat(rideEvent.get("aggregateId").asString()).isEqualTo(bookingId);
                 assertThat(snapshot(env,DRIVER,bearer(bearer)).get("value").get("activePayment").isObject()).isTrue();
 
                 String tracking="/stream?trackingBooking="+bookingId;
@@ -135,6 +255,26 @@ class RealtimeDeliveryIntegrationTest {
                 customerStream.untilClosed();
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/arrive",null,200);
                 assertThat(secondStream.event("booking.changed").get("aggregateId").asString()).isEqualTo(bookingId);
+                driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/start",null,200);
+                var driving=driver.client().call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value");
+                assertThat(driving.get("offers").get(0).get("status").asString()).isEqualTo("ACCEPTED");
+                assertThat(driving.get("readiness").get("activeBooking").get("status").asString()).isEqualTo("IN_PROGRESS");
+                assertThat(driving.get("activePayment").isObject()).isTrue();
+                driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/complete",null,200);
+                var ended=driver.client().call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value");
+                assertThat(ended.get("offers").isEmpty()).isTrue();
+                assertThat(ended.get("readiness").get("activeBooking").isNull()).isTrue();
+                assertThat(ended.get("paymentRecovery").get(0).get("ride").get("bookingId").asString()).isEqualTo(bookingId);
+                assertThat(driver.client().call("GET","/drivers/me/bookings/history/"+bookingId,null,200)
+                        .get("ride").get("bookingId").asString()).isEqualTo(bookingId);
+                admin.call("POST","/admin/drivers/"+driver.id()+"/suspend",Map.of("reason","Synthetic attribution check"),200);
+                var absent=env.http.send(request(env,DRIVER+"/active-v2/events/"+rideEvent.get("eventId").asString(),bearer(bearer))
+                        .header("X-Realtime-Cursor",rideEvent.get("cursor").asString()).GET().build(),HttpResponse.BodyHandlers.ofString());
+                assertThat(absent.statusCode()).isEqualTo(200);
+                var proof=env.mapper.readTree(absent.body());
+                assertThat(proof.get("value").get("present").asBoolean()).isFalse();
+                assertThat(proof.get("value").get("active").get("paymentRecovery").isEmpty()).isTrue();
+                assertThat(proof.get("aggregateRevision").asLong()).isGreaterThanOrEqualTo(rideEvent.get("aggregateRevision").asLong());
                 var rotated=AndroidAuthenticationHttpIntegrationTest.call(env,"POST","/refresh",
                         Map.of("refreshToken",tokens.get("refreshToken").asString()),null,200);
                 driverStream.untilClosed();
@@ -152,6 +292,70 @@ class RealtimeDeliveryIntegrationTest {
                 try(var switched=stream(env,CUSTOMER,cookie(device),newAccount)) {
                     env.sql.update("UPDATE taxido.realtime_policy SET enabled=false");
                     switched.untilClosed();
+                }
+            }
+        }
+    }
+
+    @Test
+    void overflowOfRealActiveWorkRequiresRestWithoutIssuingAWatermark() throws Exception {
+        String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        try(var env=new FullRideTestEnvironment("i19","--taxido.realtime.delivery.enabled=true",
+                "--taxido.realtime.cursor-key="+key,"--taxido.realtime.delivery.snapshot-limit=1",
+                "--spring.datasource.hikari.maximum-pool-size=10")) {
+            var customer=env.client();
+            customer.register("rt02a-limit-"+env.suffix+"@example.test");
+            customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Limit","phoneNumber","+421900000000"),201);
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+            var url=CUSTOMER+"/active-v2/snapshot";
+            var first=customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString());
+            var exact=customer.call("GET",url,null,200);
+            assertThat(exact.get("value").get("bookings").get(0).get("booking").get("bookingId")).isEqualTo(first.get("bookingId"));
+            assertThat(exact.get("watermark").asString()).isNotBlank();
+            customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString());
+            var overflow=customer.call("GET",url,null,503);
+            assertThat(overflow.get("code").asString()).isEqualTo("REALTIME_SNAPSHOT_LIMIT");
+            assertThat(overflow.has("watermark")).isFalse();
+            assertThat(customer.call("GET","/bookings?scope=ACTIVE",null,200).get("items").size()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void activeSnapshotSlotAndWatermarkCoverTheSameReadDuringCommit() throws Exception {
+        String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        try(var env=new FullRideTestEnvironment("i19","--taxido.realtime.delivery.enabled=true",
+                "--taxido.realtime.cursor-key="+key,"--taxido.realtime.delivery.snapshot-concurrency=1",
+                "--spring.datasource.hikari.maximum-pool-size=10")) {
+            var admin=env.client();
+            admin.login(env.adminEmail);
+            var driver=driver(env,admin,"slot");
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+            var url=DRIVER+"/active-v2/snapshot";
+            var credentials=cookie(driver.client());
+            var request=request(env,url,credentials).GET().build();
+            try(var lock=env.sql.getDataSource().getConnection();var statement=lock.createStatement()) {
+                lock.setAutoCommit(false);
+                statement.execute("LOCK TABLE taxido.driver_profile IN ACCESS EXCLUSIVE MODE");
+                var first=env.http.sendAsync(request,HttpResponse.BodyHandlers.ofString());
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+                while (!env.sql.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='taxido.driver_profile'::regclass AND NOT granted)",Boolean.class)) {
+                    if (System.nanoTime()>=deadline) throw new AssertionError("Reader did not reach the locked projection");
+                    Thread.sleep(10);
+                }
+                var busy=env.http.send(request,HttpResponse.BodyHandlers.ofString());
+                assertThat(busy.statusCode()).isEqualTo(429);
+                assertThat(env.mapper.readTree(busy.body()).get("code").asString()).isEqualTo("REALTIME_SNAPSHOT_BUSY");
+                try(var change=lock.prepareStatement("UPDATE taxido.driver_profile SET display_name='Concurrent',updated_at=clock_timestamp() WHERE id=?")) {
+                    change.setObject(1,UUID.fromString(driver.id()));
+                    change.executeUpdate();
+                }
+                lock.commit();
+                var response=first.get(5,TimeUnit.SECONDS);
+                assertThat(response.statusCode()).isEqualTo(200);
+                var snapshot=env.mapper.readTree(response.body());
+                assertThat(snapshot.get("value").get("profile").toString()).doesNotContain("Concurrent");
+                try(var stream=stream(env,DRIVER,credentials,snapshot.get("watermark").asString())) {
+                    assertThat(stream.event("readiness.changed").get("aggregateId").asString()).isEqualTo(driver.id());
                 }
             }
         }

@@ -36,6 +36,19 @@ public class DispatchRepository {
     public Optional<DispatchOffer> own(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=?",this::map,id,driver).stream().findFirst();}
     public Optional<DispatchOffer> lockOwn(UUID id,UUID driver) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE id=? AND driver_id=? FOR UPDATE",this::map,id,driver).stream().findFirst();}
     public List<DispatchOffer> ownPage(UUID driver,int offset,int limit) {return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE driver_id=? ORDER BY created_at DESC,id DESC OFFSET ? LIMIT ?",this::map,driver,offset,limit);}
+    public List<DispatchOffer> activeOffers(UUID driver,UUID activeBooking,Instant automaticNow,Instant manualNow,int limit) {
+        return jdbc.query("""
+                SELECT * FROM taxido.dispatch_offer WHERE driver_id=? AND
+                  ((status='OFFERED' AND expires_at>CASE WHEN automatic THEN ?::timestamptz ELSE ?::timestamptz END)
+                   OR (status='ACCEPTED' AND booking_id=?))
+                ORDER BY created_at DESC,id DESC LIMIT ?
+                """,this::map,driver,Timestamp.from(automaticNow),Timestamp.from(manualNow),activeBooking,limit);
+    }
+    public List<UUID> recoveryRides(UUID driver,int limit) {
+        String pending=eu.taxido.backend.payments.application.PaymentService.recoveryBookingRelation();
+        return jdbc.query("SELECT booking_id FROM ("+DRIVER_HISTORY+") history WHERE booking_id IN ("+pending
+                +") ORDER BY released_at DESC,booking_id DESC LIMIT ?",(r,n)->r.getObject(1,UUID.class),driver,limit);
+    }
     public void insert(DispatchOffer o) {
         jdbc.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category,automatic) VALUES (?,?,?,?,?,'OFFERED',?,?,CAST(? AS jsonb),?,?)",
                 o.id(),o.bookingId(),o.driverId(),o.vehicleId(),o.assignmentId(),Timestamp.from(o.createdAt()),Timestamp.from(o.expiresAt()),json.writeValueAsString(o.routePreview()),o.vehicleCategory(),o.automatic());

@@ -93,6 +93,13 @@ public class BookingService {
         UUID owner=customers.currentAccountId();
         return repository.own(id,owner).map(this::detail).orElseThrow(()->new BookingException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Booking was not found."));
     }
+    /** Realtime operational fields. The authorized REST detail supplies presentation and ratings on demand. */
+    public java.util.List<BookingView> realtimeBookings(java.util.List<UUID> ids) {
+        return repository.realtimeBookings(customers.currentAccountId(),ids);
+    }
+    public java.util.List<UUID> realtimeActiveIds(int limit) {
+        return repository.realtimeActiveIds(customers.currentAccountId(),limit);
+    }
     public BookingListPage list(BookingListQuery query) {
         UUID owner=customers.currentAccountId();
         var rows=repository.listOwn(owner,query);
@@ -282,7 +289,7 @@ public class BookingService {
     public Optional<String> lockRideTrackingStatus(UUID id) {return repository.lockRideTrackingStatus(id);}
     /** Live CUSTOMER ownership and active-state boundary; never loads the contact for a customer assignment read. */
     public Optional<String> ownFulfillmentStatus(UUID id) {return repository.ownActiveStatus(id,customers.currentAccountId());}
-    public boolean ownsBooking(UUID id) {return repository.own(id,customers.currentAccountId()).isPresent();}
+    public boolean ownsBooking(UUID id) {return repository.ownRideTrackingStatus(id,customers.currentAccountId()).isPresent();}
     /** Existing immutable ASSIGN receipt; caller must separately prove the ACTIVE accepted reservation in Dispatch. */
     public boolean confirmedAssignment(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
         return repository.assignmentTime(id,driver,reservation).filter(acceptedAt::equals).isPresent();

@@ -210,6 +210,43 @@ class RealtimeTransportTest {
     }
 
     @Test
+    void repeatedLatestValueDoesNotEmitOrAdvanceDurableCursor() throws Exception {
+        try(var fixture=new Fixture(5000)) {
+            var scope=fixture.scope("coalesce",0,RealtimeReplay.Role.CUSTOMER);
+            var booking=UUID.randomUUID();
+            var now=Instant.now();
+            var first=new RealtimeDispatchAccess.Location(48,17,5,now,now.plusSeconds(60));
+            var later=new RealtimeDispatchAccess.Location(49,17,5,now.plusSeconds(1),now.plusSeconds(60));
+            // First poll and admission see the first sample. The next poll sees it again.
+            when(fixture.dispatch.latestTracking(booking)).thenReturn(first,first,first,later);
+            var stream=fixture.open(scope.role(),"coalesce",booking,new Output(true,false));
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(8))
+                    .until(()->stream.output.body().contains("49.0"));
+            assertThat(stream.output.body().split("event: location.latest",-1)).hasSize(3);
+            assertThat(stream.output.body()).doesNotContain("id: ");
+            verify(fixture.replay,never()).read(any(),any(),anyLong(),anyInt());
+        }
+    }
+
+    @Test
+    void backlogObservedDuringGpsReadWinsTheNextFrame() throws Exception {
+        try(var fixture=new Fixture(5000)) {
+            var scope=fixture.scope("priority",0,RealtimeReplay.Role.CUSTOMER);
+            var booking=UUID.randomUUID();
+            var event=fixture.event(scope);
+            var now=Instant.now();
+            when(fixture.dispatch.latestTracking(booking)).thenAnswer(invocation->{
+                fixture.heads.put(scope.audience(),1L);
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",false);
+                return new RealtimeDispatchAccess.Location(48,17,5,now,now.plusSeconds(60));
+            });
+            var stream=fixture.open(scope.role(),"priority",booking,new Output(true,false));
+            assertThat(stream.output.payload.await(5,TimeUnit.SECONDS)).isTrue();
+            assertThat(stream.output.body()).contains("id: "+event.cursor()).doesNotContain("location.latest");
+        }
+    }
+
+    @Test
     void trackingRechecksTheAuthorizedLatestSampleAfterBackpressure() throws Exception {
         for (String change:List.of("ride-ended","sample-expired","session-ended","new-sample")) {
             try(var fixture=new Fixture(5000)) {
@@ -338,8 +375,9 @@ class RealtimeTransportTest {
 
         RealtimeEvent event(RealtimeReplay.RecipientScope scope) {
             UUID profile=UUID.randomUUID();
-            var event=new RealtimeEvent(UUID.randomUUID(),RealtimeEvent.EventType.READINESS_CHANGED,1,
-                    RealtimeEvent.Aggregate.DRIVER_READINESS,profile,1,Instant.now(),"stored-cursor",
+            var type=scope.role()==RealtimeReplay.Role.CUSTOMER?RealtimeEvent.EventType.BOOKING_CHANGED:RealtimeEvent.EventType.READINESS_CHANGED;
+            var event=new RealtimeEvent(UUID.randomUUID(),type,1,
+                    type.aggregate(),profile,1,Instant.now(),"stored-cursor",
                     Instant.now().plusSeconds(120),new RealtimeEvent.Invalidation(profile));
             when(replay.read(scope,epoch,0,2)).thenReturn(new RealtimeReplay.Page(
                     RealtimeReplay.ReplayStatus.OK,List.of(event),false));

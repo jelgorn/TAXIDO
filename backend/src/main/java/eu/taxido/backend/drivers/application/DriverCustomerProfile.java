@@ -33,6 +33,12 @@ public class DriverCustomerProfile {
         var rating=ratings.read(driver.driverId());
         return driver.withCustomerProfile(profile.displayName(),profile.imageId()!=null,rating);
     }
+    /** Display metadata for a DriverView returned by the authorized readiness read in the same transaction. */
+    public RealtimeProfile realtimeProfile(DriverView owner) {
+        var profile=repository.profile(owner.driverId());
+        return new RealtimeProfile(profile.displayName(),profile.imageId()==null?null:"/api/v1/drivers/me/profile-image");
+    }
+    public record RealtimeProfile(String displayName,String profileImageReference) { }
     public byte[] ownImage(UUID account) {
         var driver=drivers.me(account);
         return Optional.ofNullable(repository.profile(driver.driverId()).imageId()).flatMap(repository::image)

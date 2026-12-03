@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(44);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(45);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -279,7 +279,7 @@ class BookingFulfillmentIntegrationTest {
             assertThat(event.aggregateRevision()).isEqualTo(previousRevision+1);
         });
         var event=events.getFirst();
-        var reconciled=asActor(customer,()->replay.reconcile(RealtimeReplay.Role.CUSTOMER,event,()->bookings.get(ratedBooking))).orElseThrow();
+        var reconciled=asActor(customer,()->replay.reconcile(RealtimeReplay.Role.CUSTOMER,event.eventId(), event.cursor(), ignored ->bookings.get(ratedBooking))).orElseThrow();
         assertThat(reconciled.aggregateRevision()).isEqualTo(event.aggregateRevision());
         assertThat(reconciled.value().rating()).isEqualTo(4);
         error(post(path+"/rating",Map.of("stars",3),customer,null),409,"RATING_EXISTS");

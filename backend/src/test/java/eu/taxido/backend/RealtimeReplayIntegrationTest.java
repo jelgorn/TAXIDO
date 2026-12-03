@@ -78,7 +78,7 @@ class RealtimeReplayIntegrationTest {
     private record Actor(UUID account, UUID session) { }
 
     @BeforeAll
-    static void migrateV52ThroughV55() {
+    static void migrateV52ThroughV56() {
         var config = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false);
         assertThat(config.target("52").load().migrate().migrationsExecuted).isEqualTo(52);
@@ -100,6 +100,7 @@ class RealtimeReplayIntegrationTest {
         UUID previousEvent=owner.queryForObject("SELECT event_id FROM taxido.realtime_event WHERE account_id=?",
                 UUID.class,legacy);
         assertThat(config.target("54").load().migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(config.target("55").load().migrate().migrationsExecuted).isEqualTo(1);
         var latest = config.target("latest").load();
         assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
         latest.validate();
@@ -260,8 +261,29 @@ class RealtimeReplayIntegrationTest {
         var event = replay.replay(DRIVER, watermark, 1).events().getFirst();
         assertThat(event.aggregateRevision()).isEqualTo(1);
         assertThat(displayName()).isEqualTo("Successful");
-        assertThat(replay.reconcile(DRIVER, event, this::displayName))
+        assertThat(replay.reconcile(DRIVER, event.eventId(), event.cursor(), ignored -> displayName()))
                 .contains(new RealtimeReplay.Reconciliation<>("Successful", 1));
+    }
+
+    @Test
+    void reconciliationPinsStoredEventProjectionAndRevisionAcrossConcurrentCleanup() {
+        policy(true);
+        var app=new JdbcTemplate(runtimeDataSource);
+        var before=replay.snapshot(DRIVER,this::displayName);
+        app.update("UPDATE taxido.driver_profile SET display_name='Before cleanup' WHERE id=?",profile);
+        var event=replay.replay(DRIVER,before.watermark(),1).events().getFirst();
+        var result=replay.reconcile(DRIVER,event.eventId(),event.cursor(),stored->{
+            // The migration connection is independent of the runtime transaction.
+            owner.update("DELETE FROM taxido.realtime_event WHERE event_id=?",stored.eventId());
+            owner.update("UPDATE taxido.driver_profile SET display_name='After cleanup' WHERE id=?",profile);
+            assertThat(app.queryForObject("SELECT count(*) FROM taxido.realtime_event WHERE event_id=?",
+                    Integer.class,stored.eventId())).isOne();
+            return displayName();
+        });
+        assertThat(result).contains(new RealtimeReplay.Reconciliation<>("Before cleanup",1));
+        assertThat(replay.reconcile(DRIVER,event.eventId(),event.cursor(),stored->{
+            throw new AssertionError("Missing event must not authorize a read");
+        })).isEmpty();
     }
 
     @Test
@@ -278,7 +300,7 @@ class RealtimeReplayIntegrationTest {
         app.update("UPDATE taxido.driver_profile SET display_name='revision 42' WHERE id=?", profile);
         var first = replay.replay(DRIVER, before.watermark(), 1).events().getFirst();
         assertThat(first.aggregateRevision()).isEqualTo(42);
-        assertThat(replay.reconcile(DRIVER, first, this::displayName))
+        assertThat(replay.reconcile(DRIVER, first.eventId(), first.cursor(), ignored -> displayName()))
                 .contains(new RealtimeReplay.Reconciliation<>("revision 42", 42));
         assertThat(replay.replay(DRIVER, before.watermark(), 1).events().getFirst().eventId()).isEqualTo(first.eventId());
 
@@ -286,7 +308,7 @@ class RealtimeReplayIntegrationTest {
         var next = replay.replay(DRIVER, first.cursor(), 1).events().getFirst();
         assertThat(next.aggregateRevision()).isEqualTo(43);
         app.update("UPDATE taxido.driver_profile SET display_name='revision 44' WHERE id=?", profile);
-        assertThat(replay.reconcile(DRIVER, next, this::displayName))
+        assertThat(replay.reconcile(DRIVER, next.eventId(), next.cursor(), ignored -> displayName()))
                 .contains(new RealtimeReplay.Reconciliation<>("revision 44", 44));
         var covered = replay.replay(DRIVER, next.cursor(), 1).events().getFirst();
         assertThat(covered.aggregateRevision()).isEqualTo(44);
@@ -301,17 +323,17 @@ class RealtimeReplayIntegrationTest {
         app.update("UPDATE taxido.driver_profile SET display_name='revision 47' WHERE id=?", profile);
         var afterResync = replay.replay(DRIVER, recovered.watermark(), 1).events().getFirst();
         assertThat(afterResync.aggregateRevision()).isEqualTo(47);
-        assertThat(replay.reconcile(DRIVER, afterResync, this::displayName))
+        assertThat(replay.reconcile(DRIVER, afterResync.eventId(), afterResync.cursor(), ignored -> displayName()))
                 .contains(new RealtimeReplay.Reconciliation<>("revision 47", 47));
 
         policy(false);
         policy(true);
         assertThat(replay.replay(DRIVER, afterResync.cursor(), 1).status()).isEqualTo(RESYNC_REQUIRED);
-        assertThat(replay.reconcile(DRIVER, afterResync, () -> { throw new AssertionError("stale epoch"); })).isEmpty();
+        assertThat(replay.reconcile(DRIVER, afterResync.eventId(), afterResync.cursor(), ignored -> { throw new AssertionError("stale epoch"); })).isEmpty();
         var newEpoch = replay.snapshot(DRIVER, this::displayName);
         app.update("UPDATE taxido.driver_profile SET display_name='revision 48' WHERE id=?", profile);
         var afterEpochChange = replay.replay(DRIVER, newEpoch.watermark(), 1).events().getFirst();
-        assertThat(replay.reconcile(DRIVER, afterEpochChange, this::displayName))
+        assertThat(replay.reconcile(DRIVER, afterEpochChange.eventId(), afterEpochChange.cursor(), ignored -> displayName()))
                 .contains(new RealtimeReplay.Reconciliation<>("revision 48", 48));
 
         var newDriver = actor();
@@ -325,11 +347,11 @@ class RealtimeReplayIntegrationTest {
         var created = replay.replay(DRIVER, empty.watermark(), 1).events().getFirst();
         assertThat(created.aggregateId()).isEqualTo(newProfile);
         assertThat(created.aggregateRevision()).isEqualTo(1);
-        assertThat(replay.reconcile(DRIVER, created, () -> readDisplayName(newProfile)))
+        assertThat(replay.reconcile(DRIVER, created.eventId(), created.cursor(), ignored -> readDisplayName(newProfile)))
                 .contains(new RealtimeReplay.Reconciliation<>("New profile", 1));
-        assertThat(replay.reconcile(DRIVER, afterEpochChange, () -> { throw new AssertionError("foreign scope"); })).isEmpty();
+        assertThat(replay.reconcile(DRIVER, afterEpochChange.eventId(), afterEpochChange.cursor(), ignored -> { throw new AssertionError("foreign scope"); })).isEmpty();
         owner.update("DELETE FROM taxido.realtime_revision WHERE account_id=? AND aggregate_id=?",newDriver.account(),newProfile);
-        assertThat(replay.reconcile(DRIVER, created, () -> readDisplayName(newProfile))).isEmpty();
+        assertThat(replay.reconcile(DRIVER, created.eventId(), created.cursor(), ignored -> readDisplayName(newProfile))).isEmpty();
     }
 
     @Test

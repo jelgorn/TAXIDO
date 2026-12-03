@@ -789,11 +789,21 @@ class GoPayLifecycleIntegrationTest {
         assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.driver_earning WHERE booking_id=?",Integer.class,booking)).isZero();
         String key=UUID.randomUUID().toString();var body=Map.of("approvalReference","TEST_REFUND_APPROVAL");
+        env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+        String recovery="SELECT EXISTS(SELECT 1 FROM ("+eu.taxido.backend.payments.application.PaymentService.recoveryBookingRelation()
+                +") work WHERE booking_id=?)";
+        assertThat(env.sql.queryForObject(recovery,Boolean.class,booking)).isFalse();
         customer.call("POST","/admin/bookings/"+booking+"/refund",body,403,key);
         var first=admin.call("POST","/admin/bookings/"+booking+"/refund",body,202,key);
+        assertThat(env.sql.queryForObject(recovery,Boolean.class,booking)).isTrue();
+        assertThat(env.sql.queryForList("""
+                SELECT recipient_role FROM taxido.realtime_event
+                WHERE event_type='payment.changed' AND aggregate_id=? ORDER BY recipient_role
+                """,String.class,booking)).containsExactly("CUSTOMER","DRIVER");
         assertThat(admin.call("POST","/admin/bookings/"+booking+"/refund",body,202,key).get("operationId").asString()).isEqualTo(first.get("operationId").asString());
         worker.runBatch();worker.runBatch();
         assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("REFUNDED");
+        assertThat(env.sql.queryForObject(recovery,Boolean.class,booking)).isFalse();
         var earning=driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200);
         var earningFields=new String[]{"bookingId","completedAt","grossAmount","platformCommission","driverEarning","adjustment",
                 "netDriverEarning","currency","paymentMethod","environment","policyVersion","commissionRate","commissionBasis",
