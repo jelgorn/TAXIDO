@@ -281,6 +281,8 @@ public class RealtimeDelivery implements SmartLifecycle {
         private final Authentication actor;
         private final AtomicBoolean busy = new AtomicBoolean();
         private final AtomicBoolean closed = new AtomicBoolean();
+        // Keep the response valid through each non-blocking I/O call. Admission stays outside the lock.
+        private final Object transport = new Object();
         private final ArrayDeque<RealtimeEvent> queue = new ArrayDeque<>(settings.replayBatch());
         private volatile long position;
         private final AtomicLong head;
@@ -325,7 +327,7 @@ public class RealtimeDelivery implements SmartLifecycle {
 
         @Override public void onWritePossible() {ready=true;submit();}
         @Override public void onError(Throwable error) {close(End.DISCONNECT);}
-        @Override public void onComplete(AsyncEvent event) {close(End.DISCONNECT);}
+        @Override public void onComplete(AsyncEvent event) {detach(End.DISCONNECT);}
         @Override public void onTimeout(AsyncEvent event) {close(End.TIMEOUT);}
         @Override public void onError(AsyncEvent event) {close(End.DISCONNECT);}
         @Override public void onStartAsync(AsyncEvent event) {close(End.FAILURE);}
@@ -356,12 +358,12 @@ public class RealtimeDelivery implements SmartLifecycle {
                         write(frame);
                         return;
                     }
-                    output.write(START_EVENT.data().getBytes(StandardCharsets.US_ASCII));
+                    if (!writeBytes(START_EVENT.data().getBytes(StandardCharsets.US_ASCII))) return;
                     prefix=Prefix.BUFFERED;
                     if (!writable()) return;
                 }
                 if (prefix==Prefix.BUFFERED) {
-                    output.flush();
+                    if (!flushOutput()) return;
                     prefix=Prefix.FLUSHED;
                     if (!writable()) return;
                 }
@@ -385,24 +387,41 @@ public class RealtimeDelivery implements SmartLifecycle {
         }
 
         private boolean writable() {
-            ready=false;
-            if (!output.isReady()) {
-                if (blockedSince==0) blockedSince=System.nanoTime();
-                return false;
+            synchronized (transport) {
+                if (closed.get()) return false;
+                ready=false;
+                if (!output.isReady()) {
+                    if (blockedSince==0) blockedSince=System.nanoTime();
+                    return false;
+                }
+                ready=true;
+                return true;
             }
-            ready=true;
-            return true;
         }
 
         private void write(Frame frame) throws IOException {
             pending=frame;
-            output.write(frame.data().getBytes(StandardCharsets.UTF_8));
-            if (writable()) flush();
+            if (writeBytes(frame.data().getBytes(StandardCharsets.UTF_8)) && writable()) flush();
         }
 
         private void flush() throws IOException {
-            output.flush();
-            if (writable()) finished();
+            if (flushOutput() && writable()) finished();
+        }
+
+        private boolean writeBytes(byte[] bytes) throws IOException {
+            synchronized (transport) {
+                if (closed.get()) return false;
+                output.write(bytes);
+                return true;
+            }
+        }
+
+        private boolean flushOutput() throws IOException {
+            synchronized (transport) {
+                if (closed.get()) return false;
+                output.flush();
+                return true;
+            }
         }
 
         private Frame next() {
@@ -496,10 +515,17 @@ public class RealtimeDelivery implements SmartLifecycle {
         }
 
         private void close(End reason) {
-            if (!closed.compareAndSet(false,true)) return;
-            synchronized (RealtimeDelivery.this) {streams.remove(this);}
-            count("disconnect",reason.name());
-            complete();
+            if (detach(reason)) complete();
+        }
+
+        private boolean detach(End reason) {
+            // Tomcat can recycle its response as soon as the completion callback returns.
+            synchronized (transport) {
+                if (!closed.compareAndSet(false,true)) return false;
+                synchronized (RealtimeDelivery.this) {streams.remove(this);}
+                count("disconnect",reason.name());
+                return true;
+            }
         }
 
         private void complete() {

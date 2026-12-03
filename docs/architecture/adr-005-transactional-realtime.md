@@ -405,6 +405,12 @@ a flush. Zmena commitnutá pred snímkou platí už pre tento rámec. Pri zmene 
 snímke sa už začatý rámec môže dokončiť. Každý ďalší rámec vo fronte má vlastnú
 admission. Kurzor na serveri postupuje až po flushi. Pri odmietnutej GPS vzorke
 sa prázdne pole ukončí bez dát a bez ID. Heartbeat používa iba transport.
+Aplikačný writer a servletový callback ukončenia zdieľajú zámok pre konkrétne
+spojenie. Callback počká na návrat rozpracovaného neblokujúceho I/O a vyradí
+spojenie pred návratom do Tomcatu. Kontrola pripravenosti, zápis aj flush potom
+rešpektujú stav vyradenia. Čítanie z DB, admission a volanie `AsyncContext.complete()`
+prebiehajú mimo tohto zámku.
+
 Periodický recovery ukončuje aj nečinné spojenia. Jediný writer a stav čiastočného
 poľa sú lokálne pre spojenie v JVM. Poradie už commitnutých zmien voči snímke
 určuje spoločný PostgreSQL primary aj pre ďalšiu JVM. Viacuzlový rollout čaká na overenie.
