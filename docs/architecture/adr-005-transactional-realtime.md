@@ -433,16 +433,43 @@ z cookie. Google login s prihláseným účtom sa riadi existujúcim pravidlom o
 Natívny klient pri zmene účtu vlastní zrušenie lokálneho transportu a logout starej
 bearer session podľa #49.
 
-Ingress #30 má povoliť výhradne metódy a cesty z tabuľky, TLS a správnu cookie/bearer/CSRF
-hranicu. Pre stream nastaviť `proxy_buffering off`, vypnúť cache a transformácie a nastaviť
-proxy read timeout nad heartbeat interval s rezervou. Počítať s reconnectom pri rolloveri
-30-minútového streamu a deployi. Web proxy musí prenášať stream aj `Last-Event-ID`
-a zachovať hlavičky bez bufferovania. Vyskúšať samostatne #30 vrátane 30 min smoke a rolling restartu.
+### Staging ingress pre RT-INGRESS
+
+- [Android HTTPS šablóna](../../ops/staging/nginx-android.conf.example) používa bearer a odstraňuje
+  cookie/CSRF hlavičky. Povoľuje oba role streamy, v1/v2 snapshot a reconciliation a Driver
+  receipt. Tracking REST povoľuje presné `PUT /api/v1/drivers/me/location`,
+  `PUT /api/v1/drivers/me/bookings/{id}/location` a `GET /api/v1/bookings/{id}/driver-location`.
+- [Web HTTPS šablóna](../../ops/staging/nginx-next.conf.example) smeruje presné Customer
+  realtime čítania na tom istom origine priamo do Springu so session cookie a odstráni
+  `Authorization`. Webové API vrátane cookie/CSRF zápisov a REST fallbacku ide cez existujúce Next
+  rewrites. Spring naďalej vlastní role, session, CSRF a ownership.
+- Obidva vhosty overujú pôvodnú metódu a URI. Realtime query povoľujú len na Customer streame
+  ako jedno `trackingBooking=<uuid>`. `Last-Event-ID` a `X-Realtime-Cursor` sa prenášajú
+  hlavičkami. Prístupové tokeny sa posielajú cez cookie alebo bearer hlavičku.
+- Nginx používa HTTP/1.1 do privátneho Tomcatu. Pre SSE vypína buffering, cache, gzip a retry,
+  zachováva `X-Accel-Buffering: no` a doručuje `Cache-Control: private, no-store, no-transform`.
+  Čas medzi čítaniami z upstreamu je najviac 45 s pri predvolenom heartbeate 15 s. Pred zmenou
+  heartbeatu overiť rezervu na každom proxy/LB a obnovu po maximálnej dĺžke streamu 30 min.
+
+V schválenom staging okne overiť `nginx -t`, TLS, správny origin, bearer/cookie a vlastníctvo.
+Ak Nginx hlási malý bucket pre mapu webového originu, nastaviť `map_hash_bucket_size 64` v HTTP kontexte.
+Počas 30 min sledovať priebežný flush heartbeatov a udalostí a zaznamenať všetky prerušenia.
+Bežné access sessions platia 15 min. Smoke s bežnou session musí pokryť refresh a nový snapshot
+s novým kurzorom. Samostatný súvislý 30-minútový transportný test vyžaduje syntetickú session
+platnú cez celý interval a zachováva predvolenú životnosť bežnej session. Pri rolling restarte
+zopakovať reconnect z posledného aplikovaného kurzora tej istej session po backoffe a overiť
+súvislé doručenie udalostí. Pri požiadavke na resync načítať nový snapshot.
+
+Pre FIN, RST a timeout samostatne zmerať čas od ukončenia klienta alebo detekcie timeoutu
+po návrat `taxido.realtime.connections` na východiskovú hodnotu a potvrdiť prijatie nového streamu.
+Zaznamenať režim, časy, výsledok reconnectu a presný SHA bez kurzorov, tokenov a polohy.
+Kapacitná akceptácia a reconnect storm patria do #36.
 
 Predvolený stav je `TAXIDO_REALTIME_DELIVERY_ENABLED=false` a DB `realtime_policy.enabled=false`.
 Cursor kľúč sa nastavuje oddelene cez `TAXIDO_REALTIME_CURSOR_KEY`. Zapnutie patrí do
-samostatne schváleného okna. Pri rollbacku vypnúť routing/delivery, ukončiť pripojenia
-a obnoviť bežné REST čítania. Zmenu DB epochy vykonať podľa postupu vyššie.
+samostatne schváleného okna. Pri rollbacku vypnúť doručenie, uzavrieť existujúce streamy
+a odobrať realtime pravidlá z povolených ciest pri zachovaní tracking REST. Pred reloadom
+overiť `nginx -t` a po ňom bežné REST čítania. Zmenu DB epochy vykonať podľa postupu vyššie.
 V55 receipt ukladá iba kľúč `(session_id,event_id)` a čas prijatia. Schválený
 cleanup/erasure a retenčné lehoty pre outbox a receipts zostávajú v #33/#34.
 FCM používa svoj existujúci samostatný wake-up tok. Prijatie FCM providerom a úspešný

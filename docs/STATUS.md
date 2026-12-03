@@ -49,6 +49,50 @@
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
 
+## RT-INGRESS
+
+[TXD-008 / #30](https://github.com/jelgorn/TAXIDO/issues/30) · 2026-12-03 · lokálna vetva
+`fix/rt-ingress-txd-008` nad `392f991f17688768131cdd2baec8bb0984d912a6` z `origin/main`.
+Identita testovaných necommitnutých zmien je SHA-256
+`15506c6b591c6732ec2edb6c4e2b159e9f629962e2d41fd92db1e1e6cb3b81bd` výstupu
+`git diff --binary --full-index --no-ext-diff --no-color` pre obe Nginx šablóny,
+`ops/staging/test_android_ingress.py` a `.github/workflows/backend-ci.yml`. Java zdroje testované z uvedeného základu.
+
+| Kontrola | Výsledok a rozsah |
+|---|---|
+| HTTPS Nginx 1.28.3 na loopbacku | **12/12 PASS**, vrátane `nginx -t` oboch renderovaných šablón. Syntetický upstream potvrdil presné metódy, tracking GET/PUT, v1/v2 trasy, odmietnutie alternatívnych URI a query s tokenom, bearer/cookie hranice, HTTP/1.1, okamžité čítanie rámca, heartbeat a odovzdanie kurzora pri opätovnom pripojení. Obe vhosty preniesli zatvorenie klienta na upstream do 5 s. |
+| JVM Tomcat transport | **16/16 PASS**, `RealtimeTransportTest`. Odpojenie, obnovenie z kurzora, pomalý writer a session/owner kontroly s mockovanými autoritatívnymi čítaniami. Pri ukončovaní fixture Tomcat hlásil varovania o realtime vlákne. |
+| Ďalšie lokálne regresie | **14/14 PASS** CI skripty a **45/45 PASS** staging preflight, deploy a uzavretý GoPay ingress. |
+| Hosted CI a staging | **NOT_RUN**. Loopback sada je súčasťou Backend CI. Staging TLS, 30 min smoke, reálny čas uvoľnenia kapacity po FIN/RST/timeoute a rolling restart čakajú na schválené aktivačné okno. Kapacitný gate vlastní #36. |
+
+Šablóny sú neaktívne, SSE a zber sú predvolene OFF. [Transport, staging smoke a rollback](architecture/adr-005-transactional-realtime.md#staging-ingress-pre-rt-ingress).
+Loopback zopakovať z koreňa cez `python -B -m unittest discover -s ops/staging -p test_android_ingress.py`
+s nginx a openssl v PATH alebo v `D2_TEST_NGINX` a `D2_TEST_OPENSSL`.
+
+### RT-INGRESS-R01
+
+Review 2026-12-03. Vzdialený `main` bol na `392f991f17688768131cdd2baec8bb0984d912a6`.
+Diff štyroch konfiguračných a testovacích súborov má vyššie uvedený SHA-256. Backendové,
+Next.js a GoPay ingress zdroje sú zhodné s týmto základom.
+
+| Kontrola | Výsledok |
+|---|---|
+| Cesty a autorizácia | Presný Android tracking a v1/v2 realtime allowlist voči Spring controllerom. Web vystavuje iba Customer realtime GET cez rovnaký HTTPS origin. Pri zhode normalizovanej location ešte rozhoduje pôvodná metóda a URI. Realtime query povoľuje iba UUID pre voliteľný Customer tracking. Nginx access log neobsahuje URI, query ani hlavičky. |
+| Lokálne regresie | 14/14 CI skripty, 60/60 ops vrátane oboch HTTPS vhostov a GoPay Scenario A, 17/17 JVM vrátane skutočnej PostgreSQL realtime integrácie. V izolovanej kópii so zapnutým bufferingom Android test čítania rámca časovo vypršal aj bez hlavičky `X-Accel-Buffering`. |
+| Reálny ingress | Lokálny Nginx 1.28.3, Spring/Tomcat a samostatný PostGIS V56. Syntetické účty, routovanie, GoPay, Google OIDC a push vypnuté. v1/v2 snapshot, chýbajúce a nesprávne credentials, iný účet a session, vlastníctvo tracking a prvý SSE heartbeat pre web cookie aj Android bearer overené. Po zatvorení klienta sa pri jednom Android streame gauge vrátil na východiskovú hodnotu o 30,093 s. |
+| Tomcat varovanie | Reprodukovateľné na nezmenených zdrojoch baseline. V `RealtimeTransportTest` volá vnútorný `finally` `tomcat.stop()` pred `Fixture.close()`. Tomcat preto vidí `realtime-write-0` čakať v `ArrayBlockingQueue.take()`. Vlastníkom je executor `RealtimeDelivery`. Produkčný Spring lifecycle zastavuje doručenie, uzatvára streamy, ruší executory a ukončuje PostgreSQL listener. |
+| Hosted CI | Backend CI vykonáva loopback sadu na Ubuntu 24.04, GitHub runner uvádza Nginx aj OpenSSL. Pred testami sa požaduje dostupnosť oboch binárnych súborov. Scope pre tento diff vyberá backend, Web a obe APK. Výsledok a checkout SHA patria ku konkrétnemu behu draft PR. |
+
+**FOLLOW_UP**. Odstrániť zavádzajúce varovanie presunutím ukončenia `RealtimeDelivery` a
+overením skončenia jeho vlákien pred zastavením standalone Tomcatu v `RealtimeTransportTest`.
+Na webovom realtime vhoste sa 45 s timeout a vypnutý buffering vzťahujú aj na snapshot a
+reconciliation. Pri úprave transportu možno tieto nastavenia zúžiť na stream pri zachovaní
+existujúcej politiky Next RSC.
+
+**ACTIVATION_BLOCKER**. Staging TLS, 30 min smoke, rolling restart a meranie návratu
+kapacity po FIN/RST/timeoute zostávajú v schválenom aktivačnom okne. Zber a SSE OFF,
+ingress INACTIVE, provideri OFF. Kapacitná akceptácia patrí do #36.
+
 <a id="rt-02"></a>
 ## RT-02A
 
