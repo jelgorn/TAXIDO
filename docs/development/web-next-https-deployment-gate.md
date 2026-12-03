@@ -48,7 +48,7 @@ Stop development processes first: do not share web/.next between dev and product
 
 ## Staging changes and process model
 
-Historical `nginx.conf.example` stays available and is labelled Vite-only. Its root/try_files/index.html fallback, static-only deployment and generic API shortcut are invalid for the canonical App Router app. The new `nginx-next.conf.example` sends **all** paths to Next; Next alone owns its reviewed auth allowlist. No duplicate API routing, cookie rewriting or CORS changes.
+Historical `nginx.conf.example` stays available and is labelled Vite-only. Its root/try_files/index.html fallback, static-only deployment and generic API shortcut are invalid for the canonical App Router app. In `nginx-next.conf.example`, pages and the existing web APIs use Next's reviewed rewrites. RT-INGRESS adds a same-origin route to Spring for exact Customer realtime GETs. [Realtime ingress and staging checks](../architecture/adr-005-transactional-realtime.md#staging-ingress-pre-rt-ingress).
 
 The new `taxido-next.service.example` is a reviewed Linux process template, not an installed service. It runs Node 24 next start bound to 127.0.0.1:3001, with an already-built release, matching backend origin, SIGTERM shutdown and a 30-second stop window. Existing backend service remains on loopback 8081; existing application-staging.properties keeps development-http=false and framework forwarding. Trust forwarding only from the local Next process behind the sanitizing edge; an untrusted local user/process is outside that boundary. No external client can reach either origin directly; firewall/listener verification remains mandatory on the target host.
 

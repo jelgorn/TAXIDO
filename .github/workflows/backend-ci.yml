@@ -41,6 +41,16 @@ jobs:
           python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
           (cd ../ops/staging && python3 -B -m unittest test_preflight test_preflight_gopay04a test_preflight_gopay05b test_deploy_backend)
 
+      - name: Test HTTPS ingress on loopback
+        run: |
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends nginx
+          fi
+          command -v nginx
+          command -v openssl
+          python3 -B -m unittest discover -s ../ops/staging -p test_android_ingress.py -v
+
       - name: Set up Java 21 and Maven dependency cache
         id: java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
