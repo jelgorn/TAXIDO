@@ -2065,6 +2065,18 @@ aktivácia vyžaduje potvrdený merchant a jeho credentials, staging DB/TLS a ca
 rozpočet, jednotlivé quote súhlasy, účinnosť V43 a plán dobehu. AC-11 ostáva PARTIAL.
 
 <a id="github-flow-01"></a>
+## DEVOPS-02
+
+Experimentálny kandidát [#89](https://github.com/jelgorn/TAXIDO/issues/89) nad
+`07a41d81bdc992da3ad763ad0deb545bcb9ebf6c`. [Referenčný hosted beh DEVOPS-01](https://github.com/jelgorn/TAXIDO/actions/runs/47159647656)
+testoval identický základný tree `4cff26f2e823e430fe593062ed547b01b1a3cad9`. Backend job trval
+27:28 pri zásahu Maven cache a telemetria uvádza 108 suites, 2 205 invokácií a dva opt-in skipy.
+Výsledky patria referenčnému behu.
+
+Autoritatívny gate používa sériovú cestu. Aktivácia shardov vyžaduje úspešný shadow proof,
+porovnanie identít a multiplicity, splnený performance benchmark a schválené review.
+[Postup, schémy evidencie a rollback](development/workflow.md#experimentálne-backendové-shardy).
+
 ## GITHUB-FLOW-01 — Hosted CI a prechod na main (2026-11-28)
 
 [PR #18](https://github.com/jelgorn/TAXIDO/pull/18) bol integrovaný squash commitom

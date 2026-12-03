@@ -4,12 +4,23 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      backend_mode:
+        description: Backend CI mode. Benchmark modes are allowed only on non-main branches.
+        type: choice
+        default: serial
+        options: [serial, benchmark-serial, benchmark-sharded]
+      backend_cache:
+        description: Maven cache temperature for a benchmark dispatch.
+        type: choice
+        default: cold
+        options: [cold, warm]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ inputs.backend_mode && inputs.backend_mode != 'serial' && format('-benchmark-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -22,6 +33,20 @@ jobs:
       customer: ${{ steps.paths.outputs.customer }}
       driver: ${{ steps.paths.outputs.driver }}
     steps:
+      - name: Validate backend benchmark scope
+        if: inputs.backend_mode && inputs.backend_mode != 'serial'
+        env:
+          BACKEND_MODE: ${{ inputs.backend_mode }}
+          BACKEND_CACHE: ${{ inputs.backend_cache }}
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF_TYPE" = branch
+          test "$GITHUB_REF" != refs/heads/main
+          case "$BACKEND_MODE:$BACKEND_CACHE" in
+            benchmark-serial:cold|benchmark-serial:warm|benchmark-sharded:cold|benchmark-sharded:warm) ;;
+            *) exit 1 ;;
+          esac
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -37,6 +62,9 @@ jobs:
     needs: scope
     if: needs.scope.outputs.backend == 'true'
     uses: ./.github/workflows/backend-ci.yml
+    with:
+      mode: ${{ inputs.backend_mode || 'serial' }}
+      cache: ${{ inputs.backend_mode && inputs.backend_mode != 'serial' && inputs.backend_cache || 'regular' }}
 
   web:
     needs: scope
