@@ -1,3 +1,4 @@
+import { customerRealtime } from "./customer-realtime.ts";
 import { ApiError } from "../../lib/api/client.ts";
 import { session, type WebSession } from "../../lib/api/session.ts";
 import { bookingApi, type BookingItem } from "../../lib/api/bookings.ts";
@@ -32,7 +33,8 @@ export class CustomerBookingList {
       if(!this.eligible())this.publish({message:"Na zobrazenie jázd sa prihláste."});
     };
     const off=this.owner.subscribe(sync);sync();
-    return ()=>{this.mounted=false;this.controller?.abort();this.epoch++;this.pending=false;this.key="";off();this.state=emptyList;};
+    const offRealtime=customerRealtime?.subscribe(()=>{if(this.eligible() && customerRealtime?.snapshot().healthy)this.invalidate();});
+    return ()=>{this.mounted=false;this.controller?.abort();this.epoch++;this.pending=false;this.key="";offRealtime?.();off();this.state=emptyList;};
   }
   select(scope: BookingScope) {if(scope!==this.state.scope){this.state={...this.state,scope};this.invalidate();}}
   foreground(visible: boolean) {
@@ -53,8 +55,10 @@ export class CustomerBookingList {
     const current=()=>this.eligible() && this.epoch===epoch && this.owner.snapshot().generation===s.generation && this.owner.snapshot().identity?.accountId===s.identity!.accountId;
     this.publish({busy:true,...(reset?{stale:true}:{}),message:"Načítavame jazdy…"});
     try {
-      const page=await this.api.list(this.owner,scope,cursor,s.identity!.accountId,current,controller.signal,20);
+      const read=()=>this.api.list(this.owner,scope,cursor,s.identity!.accountId,current,controller.signal,20);
+      const page=await (customerRealtime ? customerRealtime.read(read) : read());
       if(!current())return;
+      customerRealtime?.observeRest();
       if(page.nextCursor && (page.nextCursor===cursor || !reset && this.seen.has(page.nextCursor)))throw new ApiError(502,"INVALID_BOOKING_LIST");
       const items=new Map((reset?[]:this.state.items).map(i=>[i.bookingId,i]));
       for(const item of page.items)items.set(item.bookingId,item);

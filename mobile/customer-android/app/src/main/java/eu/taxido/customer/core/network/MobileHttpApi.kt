@@ -37,6 +37,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             // OkHttp may otherwise replay GET on 503 Retry-After: 0 inside a single call.
             if (response.code == 503 && chain.request().url.encodedPath.endsWith("/driver-location"))
                 response.newBuilder().header("Retry-After", "60").build()
+            else if (response.code == 503 && chain.request().url.encodedPath.startsWith("/api/v1/realtime/customer/") &&
+                response.header("Retry-After")?.toLongOrNull() == 0L)
+                response.newBuilder().header("Retry-After", "1").build()
             else response
         }
         .followRedirects(false).followSslRedirects(false)
@@ -139,6 +142,38 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         return send(request.method, path, body, access, epoch, setOf(200), key)
     }
 
+    override suspend fun activeCustomerSnapshot(access: String, epoch: Long): String =
+        exchange("GET", "/api/v1/realtime/customer/active-v2/snapshot", null, access, epoch) {
+            read(it, setOf(200), 2L * 1024 * 1024)
+        }
+
+    override suspend fun activeCustomerChange(eventId: java.util.UUID, cursor: String, access: String, epoch: Long): String {
+        require(customerCursor.matches(cursor))
+        return exchange("GET", "/api/v1/realtime/customer/active-v2/events/$eventId", null, access, epoch,
+            eventCursor = cursor) { read(it, setOf(200), 2L * 1024 * 1024) }
+    }
+
+    // RT-02 defaults to a 15 s heartbeat and the web ingress has a 45 s idle timeout.
+    private val streamClient = client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS)
+        .readTimeout(45, TimeUnit.SECONDS).build()
+
+    override suspend fun customerStream(cursor: String, access: String, epoch: Long, opened: () -> Unit, acceptFrame: (CustomerFrame) -> Unit) {
+        require(customerCursor.matches(cursor))
+        val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
+        exchange<Unit>("GET", "/api/v1/realtime/customer/stream", null, access, epoch,
+            accept = "text/event-stream", eventCursor = cursor) { response ->
+            if (!response.isSuccessful) read(response, setOf(200))
+            val type = response.body.contentType()
+            if (response.code != 200 || type?.type != "text" || type.subtype != "event-stream")
+                throw AuthException(Failure.PROTOCOL)
+            opened()
+            readCustomerFrames(response.body.source()) { frame ->
+                if (!job.isActive || synchronized(epochGuard) { epoch < minimumEpoch }) throw AuthException(Failure.STALE)
+                acceptFrame(frame)
+            }
+        }
+    }
+
     private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
         bookingKey: String? = null, list: BookingRequest.List? = null): String =
         exchange(method, path, body, access, epoch, bookingKey, list) {
@@ -148,7 +183,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
         bookingKey: String? = null, list: BookingRequest.List? = null, accept: String = "application/json",
-        decode: (Response) -> T): T {
+        eventCursor: String? = null, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
         }.build()
@@ -156,6 +191,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             .tag(Long::class.javaObjectType, epoch).header("Accept", accept)
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
+        val streaming = accept == "text/event-stream"
+        if (eventCursor != null) request.header(if (streaming) "Last-Event-ID" else "X-Realtime-Cursor", eventCursor)
         if (bookingKey != null) request.header("Idempotency-Key", bookingKey)
         val requestBody = if (method == "GET") null else {
             val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
@@ -170,41 +207,40 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         request.method(method, requestBody)
         fun isStale() = synchronized(epochGuard) { epoch < minimumEpoch }
         // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
-        return withContext(Dispatchers.IO) {
-            withTimeoutOrNull(requestTimeoutMillis) {
-                suspendCancellableCoroutine<T> { continuation ->
-                    val call = client.newCall(request.build())
-                    continuation.invokeOnCancellation { call.cancel() }
-                    val callback = object : Callback {
-                        override fun onFailure(call: Call, e: IOException) {
-                            continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
-                        }
-
-                        override fun onResponse(call: Call, response: Response) {
-                            val result = try {
-                                response.use {
-                                    if (!continuation.isActive) return
-                                    if (isStale()) throw AuthException(Failure.STALE)
-                                    Result.success(decode(it))
-                                }
-                            } catch (error: Exception) {
-                                Result.failure(if (error is AuthException) error else AuthException(Failure.NETWORK))
-                            }
-                            if (isStale()) continuation.resumeWithException(AuthException(Failure.STALE))
-                            else continuation.resumeWith(result)
-                        }
-                    }
-                    // Refusal can resume an unconfined caller, so publish it outside the transport monitor.
-                    val stale = synchronized(epochGuard) {
-                        if (epoch < minimumEpoch) true
-                        else {
-                            if (continuation.isActive) call.enqueue(callback)
-                            false
-                        }
-                    }
-                    if (stale) continuation.resumeWithException(AuthException(Failure.STALE))
+        suspend fun execute(): T = suspendCancellableCoroutine { continuation ->
+            val call = (if (streaming) streamClient else client).newCall(request.build())
+            continuation.invokeOnCancellation { call.cancel() }
+            val callback = object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
                 }
-            } ?: throw AuthException(Failure.NETWORK)
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = try {
+                        response.use {
+                            if (!continuation.isActive) return
+                            if (isStale()) throw AuthException(Failure.STALE)
+                            Result.success(decode(it))
+                        }
+                    } catch (error: Exception) {
+                        Result.failure(if (error is AuthException) error else AuthException(Failure.NETWORK))
+                    }
+                    if (isStale()) continuation.resumeWithException(AuthException(Failure.STALE))
+                    else continuation.resumeWith(result)
+                }
+            }
+            // Refusal can resume an unconfined caller, so publish it outside the transport monitor.
+            val stale = synchronized(epochGuard) {
+                if (epoch < minimumEpoch) true
+                else {
+                    if (continuation.isActive) call.enqueue(callback)
+                    false
+                }
+            }
+            if (stale) continuation.resumeWithException(AuthException(Failure.STALE))
+        }
+        return withContext(Dispatchers.IO) {
+            if (streaming) execute() else withTimeoutOrNull(requestTimeoutMillis) { execute() } ?: throw AuthException(Failure.NETWORK)
         }
     }
 
@@ -228,7 +264,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
             429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
-        }, code)
+        }, code, retryAfterMillis = response.header("Retry-After")?.let { value ->
+            value.toLongOrNull()?.coerceIn(0, Long.MAX_VALUE / 1000)?.times(1000)
+                ?: response.headers.getDate("Retry-After")?.let { (it.time - System.currentTimeMillis()).coerceAtLeast(0) }
+        } ?: 0)
         } // Never expose untrusted server text or include auth response bodies in exceptions.
         if (response.code !in expected) throw AuthException(Failure.PROTOCOL)
         val source = response.body.source()

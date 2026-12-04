@@ -24,6 +24,7 @@ export class WebSession {
     this.announce = announce;
   }
   snapshot = () => this.state;
+  get accessRevision() { return this.credentialRevision; }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
@@ -75,7 +76,11 @@ export class WebSession {
     const current = () => generation === this.state.generation && availability === this.availabilityRevision && !this.blocked;
     const rotate = async (recheckOwner: boolean, failed?: string | null) => {
       const identity = await this.api.refresh(current, recheckOwner, failed);
-      if (current()) this.credentialRevision++;
+      if (current()) {
+        this.credentialRevision++;
+        // Realtime cursors belong to the access session even when the account stays the same.
+        this.listeners.forEach(listener => listener());
+      }
       return identity;
     };
     let requested = false;
@@ -136,7 +141,7 @@ export class WebSession {
       throw error;
     }
   }
-  async get(path: string, signal?: AbortSignal, noContent = false, accountId = this.state.identity?.accountId, guard?: ResourceReadGuard) {
+  async get(path: string, signal?: AbortSignal, noContent = false, accountId = this.state.identity?.accountId, guard?: ResourceReadGuard, eventCursor?: string) {
     const { generation, identity, status } = this.state;
     const availability = this.availabilityRevision;
     if (status !== "authenticated" || !identity?.roles.includes("CUSTOMER"))
@@ -153,7 +158,7 @@ export class WebSession {
       let revision = this.credentialRevision;
       const onRead = () => { revision = this.credentialRevision; };
       try {
-        const result = await this.api.get(path, signal, noContent, { accountId: identity.accountId, current, onRead, guard });
+        const result = await this.api.get(path, signal, noContent, { accountId: identity.accountId, current, onRead, guard, eventCursor });
         assertCurrent();
         return result;
       } catch (error) {

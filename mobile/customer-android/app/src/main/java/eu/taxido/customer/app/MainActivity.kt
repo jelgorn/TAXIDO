@@ -64,6 +64,14 @@ class MainActivity : ComponentActivity() {
         intent.data = null
         accountModel?.resetLink(PasswordResetLink.token(value, BuildConfig.AUTH_LINK_HOST))
     }
+    override fun onStart() {
+        super.onStart()
+        (application as CustomerApplication).realtime?.foreground(this, true)
+    }
+    override fun onStop() {
+        (application as CustomerApplication).realtime?.foreground(this, false)
+        super.onStop()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -84,7 +92,7 @@ class MainActivity : ComponentActivity() {
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
                 RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location)
                 RideViewModel::class.java -> RideViewModel(auth, requireNotNull(graph.bookings),
-                    trackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED)
+                    trackingEnabled = graph.realtime == null && BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime)
                 BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))
                 else -> error("Unknown ViewModel")
             } as T
