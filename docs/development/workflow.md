@@ -85,7 +85,7 @@ Pri premenovaní sa posudzujú obe cesty. Pri kombinácii zmien sa vybrané lane
 | Zmena | Vybrané joby popri scope a CI gate |
 | --- | --- |
 | Backend README, bežný Markdown v docs, koreňový README a AGENTS | Žiadny |
-| Backendový Java test | Backend (sériový verify) |
+| Backendový Java test a jeho nastavenia | Backend (sériový verify) |
 | Web, Customer Android alebo Driver Android | Dotknutý klient |
 | Vybrané staging ingress konfigurácie, staging testy, deployment workflow | Infra a policy |
 | Staging preflight importovaný pri balení JAR | Backend a infra |

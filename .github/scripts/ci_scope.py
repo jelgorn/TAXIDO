@@ -1,8 +1,6 @@
 """Select PR checks without suppressing the required workflow status."""
 import os
 import subprocess
-
-
 from fnmatch import fnmatchcase
 
 
@@ -11,9 +9,10 @@ CHECKS = ("backend", "web", "customer", "driver", "infra")
 # Versioned dependency manifest. First match wins. Unlisted paths require every lane.
 RULES = (
     (("README.md", "AGENTS.md", "backend/README.md"), ()),
-    (("docs/migration/*",), CHECKS),
+    (("docs/*.sql", "docs/*.py", "docs/*.sh", "docs/*.ps1"), CHECKS),
     (("docs/*.md",), ()),
-    (("backend/src/test/java/*.java",), ("backend",)),
+    (("backend/src/test/java/*.java", "backend/src/test/resources/application-test.yaml",
+      "backend/src/test/resources/META-INF/services/*"), ("backend",)),
     (("backend/src/main/resources/db/migration/*", "contracts/*", "backend/*"), CHECKS),
     (("web/*",), ("web",)),
     (("mobile/customer-android/*",), ("customer",)),

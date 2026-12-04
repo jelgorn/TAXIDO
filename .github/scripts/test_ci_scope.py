@@ -23,7 +23,7 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(select(["mobile/driver-android/app/src/main.kt"]), {"driver"})
 
     def test_shared_or_unknown_changes_run_all(self):
-        for path in ("backend/pom.xml", "docs/migration/rules.md", "docs/design/audit_ds01.py",
+        for path in ("backend/pom.xml", "docs/design/audit_ds01.py",
                      "mobile/shared/config", ".github/workflows/ci.yml", "contracts/fixtures/rest/identity.json",
                      "contracts/fixtures/realtime/booking-changed.json", "unexpected"):
             with self.subTest(path=path):
@@ -36,6 +36,10 @@ class ScopeTest(unittest.TestCase):
     def test_dependency_matrix(self):
         for path, lanes in {
             "backend/README.md": set(),
+            "docs/migration/stabilization-f02-fix.md": set(),
+            "docs/product/automatic-dispatch-ad02-evidence/fixture.sh": set(CHECKS),
+            "backend/src/test/resources/application-test.yaml": {"backend"},
+            "backend/src/test/resources/pricing/pilot-coverage-fixture.json": set(CHECKS),
             "backend/src/main/java/Api.java": set(CHECKS),
             "backend/src/main/resources/db/migration/V1.sql": set(CHECKS),
             "docs/migration/stabilization-f02-preflight.sql": set(CHECKS),
