@@ -6212,3 +6212,29 @@ Vo všetkých idle prípadoch boli profile GET, vehicle GET, history GET, reconc
 a GPS PUT osobitne 0. Fixture neprodukovala polohové vzorky, durable eventy, používateľské načítania
 ani business príkazy. Mimo idle môže známa fyzicky OFFERED ponuka do expirácie vyvolať detail GET
 podľa Variant B. Tridsaťminútový beh na fyzickom zariadení ani meranie spotreby neboli vykonané.
+
+### RT-03-FIX-01 · kandidát pre RT-03-R02
+
+Overenie 2026-12-04 na Windows s Java 21, API 37 a izolovaným Spring/PostGIS.
+Base PR #106 je `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. RED bežal na
+`4f1f1db032f0f6e3dddde5b430005e685b1df35e` s dvoma prenesenými testovacími súbormi
+a zreprodukoval osem zlyhaní. GREEN bežal na rovnakom HEAD s pripravenými opravami a testami.
+Testovaný Driver strom je `04474c087992141993de46975a57d6f64e3357af`,
+backendový strom je `0add90be4f5fb2710854b3c70d9c7dfee1e230d8`.
+
+- R01-01 až R01-07 pokrýva 15 prenesených testov a sedem pridaných regresií. Prešli všetky.
+  Nové prípady pokrývajú obe zmeny presence, súbeh s business príkazom a oneskoreným dôkazom,
+  zaplnenie, expiráciu a rotáciu fronty ACK, dlhý burst invalidácií histórie a wire-level Retry-After.
+- Driver `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest`
+  prešiel. JVM 413/413, lint 0 chýb a 9 upozornení. Obe APK boli zostavené aj s debug opt-in.
+- Všetkých osem virtuálnych idle scenárov reprodukovalo počty z tabuľky vyššie.
+  Predvolený debug zodpovedal na všetkých ôsmich scenároch pôvodnému REST klientovi na base.
+  Online idle foreground zachoval 0 list GET a 182 readiness GET pri zapnutom SSE.
+  List GET, detail GET, stream, snapshot, dôkaz a ACK sa vyhodnocujú samostatne.
+- `RealtimeDeliveryIntegrationTest` nad izolovaným Spring/PostGIS prešiel 9/9.
+  Voliteľný kapacitný scenár #36 bol preskočený. `DriverRealtimeDeviceTest` na API 37 prešiel
+  so 101 ukončenými jazdami, snapshotom, streamom, stránkovaním a dôkazom po zmene presence.
+  Windows runner prešiel s bežným kódovaním procesu po explicitnom UTF-8 čítaní classpath.
+- Čaká na cielené RT-03-R02 delta review. Driver SSE, zber a provideri sú predvolene OFF.
+  DEMO aj produkcia **NO-GO**. Fyzické zariadenie, OEM pozadie, skutočný 30-minútový runtime,
+  staging ingress a kapacitná akceptácia #36 zostávajú otvorené.

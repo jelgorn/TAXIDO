@@ -21,7 +21,7 @@ apk = driver / "app/build/outputs/apk"
 for path in [apk / "debug/app-debug.apk", apk / "androidTest/debug/app-debug-androidTest.apk"]:
     subprocess.run(adb + ["install", "-r", str(path)], check=True)
 classpath = os.pathsep.join([str(backend / "target/test-classes"), str(backend / "target/classes"),
-                             (backend / "target/rt03-cp.txt").read_text().strip()])
+                             (backend / "target/rt03-cp.txt").read_text(encoding="utf-8").strip()])
 with tempfile.TemporaryDirectory() as work:
     config = Path(work) / "fixture"
     subprocess.run(["javac", "-encoding", "UTF-8", "-cp", classpath, "-d", work,

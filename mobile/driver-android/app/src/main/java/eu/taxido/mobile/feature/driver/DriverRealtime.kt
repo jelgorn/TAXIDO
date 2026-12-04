@@ -15,7 +15,9 @@ class DriverCheckpoint internal constructor(
     internal val activePayment: DriverHistoryPayment?, internal val displayName: String?, internal val hasPhoto: Boolean,
 )
 
-class DriverReceipt internal constructor(internal val request: DriverRealtimeRequest.Receipt, internal val until: Instant)
+class DriverReceipt internal constructor(
+    internal val request: DriverRealtimeRequest.Receipt, internal val until: Instant, internal val deadlineNanos: Long,
+)
 
 class DriverRealtimeCounters {
     var activeStreams = 0; internal set
@@ -31,6 +33,7 @@ class DriverRealtimeCounters {
     var staleDrops = 0L; internal set
     var receiptsConfirmed = 0L; internal set
     var receiptFailures = 0L; internal set
+    var receiptsDropped = 0L; internal set
 }
 
 internal object DriverRealtime {
