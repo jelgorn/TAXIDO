@@ -14,7 +14,14 @@ data class OfferQuery(val page: Int, val size: Int = 20) {
     }
 }
 
-class AuthException(val failure: Failure, internal val activeBookingAbsent: Boolean = false) : Exception(failure.name)
+class AuthException(val failure: Failure, internal val activeBookingAbsent: Boolean = false, val retryAfterMillis: Long = 0) : Exception(failure.name)
+
+sealed class DriverRealtimeRequest(val path: String, val cursor: String?) {
+    object Snapshot : DriverRealtimeRequest("active-v2/snapshot", null)
+    class Proof(id: java.util.UUID, cursor: String) : DriverRealtimeRequest("active-v2/events/$id", cursor)
+    class Receipt(offer: java.util.UUID, event: java.util.UUID, cursor: String) :
+        DriverRealtimeRequest("offers/$offer/receipts/$event", cursor)
+}
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens
@@ -28,5 +35,9 @@ interface AuthApi {
         return request(method, path, body, access, epoch, query)
     }
     suspend fun profileImage(access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
+    suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String =
+        throw AuthException(Failure.PROTOCOL)
+    suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit): Unit =
+        throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }

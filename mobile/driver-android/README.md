@@ -390,3 +390,36 @@ AndroidX SplashScreen má čierne pozadie v Light/Dark mode a 200 ms fade-out pr
 nezadržiava štart na backend a nemení session, push ani navigáciu.
 [Technická konfigurácia](../../docs/architecture/customer-android.md#natívny-branding-a-štart-mobile-brand-01)
 a [overenia/gates](../../docs/STATUS.md#mobile-brand-01) rozlišujú implementáciu od vizuálneho súhlasu.
+
+
+## Driver realtime a lokálny kontrakt RT-03
+
+Driver SSE je predvolene vypnuté. Na izolovaný debug build slúži `-Ptaxido.uat.driverSse=true`.
+Debug build bez tejto vlastnosti aj release používajú agregované REST čítanie. Výmena APK ukončí
+proces aj jeho stream. Nasadenie backendu ani zapnutie zberu nepatria do tohto prepínača.
+
+UI a služba zdieľajú `DriverSessionCoordinator`. Pri aktívnom vlastníkovi a autorizovanej Driver
+session načíta active-v2 snapshot, potom otvorí stream od aplikovaného watermarku. Durable rámce
+čakajú vo fronte s kapacitou 16. Jeden konzument overuje active-v2 event proof. Publikácia do
+StateFlow súčasne mení aktívnu projekciu, generáciu histórie, revízie a podpísaný cursor.
+Po 409, neplatnom dôkaze alebo prekročení lokálneho limitu 4096 identít sa vykoná nový bootstrap.
+Sieťový výpadok zachová posledný dokončený prefix tej istej access session.
+
+Súčasťou publikácie živej ponuky je aj zámer potvrdiť prijatie. Po publikácii sa odošle receipt
+viazaný na event, ponuku a session. Pri strate odpovede je povolený jeden ďalší pokus pred expiráciou.
+Po páde procesu môže na serveri chýbať potvrdenie starej session. Nový proces rotuje prihlasovacie
+údaje a obnovuje živé ponuky zo snapshotu. Cursor aj rozpracovaný ACK patria iba pôvodnej access
+session. Pre rozhodnutie o jazde platia existujúce REST príkazy a ich journal.
+
+Reconnect začína na 1,5 s, pri opakovaných výpadkoch základ rastie dvojnásobne najviac na 48 s.
+Rovnomerný jitter pridá 0 až 25 %, najviac na 60 s. Dlhší serverový Retry-After má prednosť.
+Read timeout streamu je 35 s pri serverovom heartbeate 15 s. Zoznam ponúk v degradovanom režime
+má medzi začiatkami GET aspoň 5 s. Známa fyzicky OFFERED ponuka sa revaliduje podľa Variant B.
+Readiness má vlastný 15 s lease a počas realtime režimu typicky 10 s obnovu. GPS a predpríkazové
+overenia používajú pôvodných vlastníkov.
+
+Test `DriverRealtimeCoordinatorTest` používa virtuálny čas. Pre skutočný Android/Spring kontrakt
+priprav v backend projekte `test-compile dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/rt03-cp.txt`.
+V Driver projekte zostav `:app:assembleDebug :app:assembleDebugAndroidTest`. S lokálnym Dockerom
+a samostatným emulátorom spusti `python scripts/run_rt03_device.py emulator-5554` s jeho skutočným
+ADB identifikátorom. Runner nainštaluje obe APK a používa dočasné loopback spojenie so Spring/PostGIS.

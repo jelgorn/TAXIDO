@@ -47,7 +47,7 @@ object DriverFixtures {
         override fun save(value: StoredRefresh) { this.value = value }
         override fun clear() { value = null }
     }
-    class Api : AuthApi {
+    open class Api : AuthApi {
         data class Call(val method: String, val path: String, val body: String?, val query: OfferQuery?)
         val calls = java.util.concurrent.CopyOnWriteArrayList<Call>()
         var identity = DriverFixtures.identity

@@ -395,7 +395,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             EarningsRoute(repository, back)
         }, history = { back ->
             val repository = remember(auth, identity, epoch) { DriverRepository(auth, identity, epoch) }
-            DriverHistoryRoute(repository, back)
+            DriverHistoryRoute(repository, model.readState, back)
         }, completionEarning = {
             val repository = remember(auth, identity, epoch) { DriverRepository(auth, identity, epoch) }
             state.completion?.bookingId?.let { SandboxBookingEarning(repository, it, compact = true) }

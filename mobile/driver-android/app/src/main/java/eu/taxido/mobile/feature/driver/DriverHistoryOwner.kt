@@ -21,12 +21,24 @@ class DriverHistoryOwner(
     private val history: suspend (Int, Int) -> DriverHistoryPage,
     private val detail: suspend (UUID) -> DriverHistoryDetail,
     private val checkSession: () -> Unit,
+    private val generation: () -> Long = { 0 },
 ) {
     private val mutable = MutableStateFlow(DriverHistoryState())
     val state = mutable.asStateFlow()
     private var work: Job? = null
 
     fun refresh() = load(DriverHistoryState()) { DriverHistoryState(page = history(0, 10)) }
+
+    fun invalidate() {
+        val selected = mutable.value.selected
+        load(DriverHistoryState(selected = selected)) {
+            coroutineScope {
+                val page = async { history(0, 10) }
+                val item = selected?.let { detail(it) }
+                DriverHistoryState(page = page.await(), selected = selected, detail = item)
+            }
+        }
+    }
 
     fun more() {
         val previous = mutable.value
@@ -58,15 +70,17 @@ class DriverHistoryOwner(
     private fun load(pending: DriverHistoryState, read: suspend () -> DriverHistoryState) {
         work?.cancel()
         mutable.value = pending.copy(loading = true, failure = null)
+        val expected = generation()
         work = scope.launch {
             try {
                 checkSession()
                 val result = read()
                 currentCoroutineContext().ensureActive()
                 checkSession()
-                mutable.value = result
+                if (generation() == expected) mutable.value = result
             } catch (error: AuthException) {
                 currentCoroutineContext().ensureActive()
+                if (generation() != expected) return@launch
                 val visible = if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN))
                     DriverHistoryState() else pending
                 mutable.value = visible.copy(loading = false, failure = error.failure)

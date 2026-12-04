@@ -75,6 +75,34 @@ class DriverHistoryTest {
         assertEquals(listOf(second), owner.state.value.page!!.items.map { it.bookingId })
     }
 
+    @Test fun invalidationReloadsTheOpenPageAndDetailAndFencesTheOlderRead() = runTest {
+        var generation = 0L
+        val wait = CompletableDeferred<Unit>()
+        var details = 0
+        var pages = 0
+        val owner = DriverHistoryOwner(this, { _, _ ->
+            pages++
+            page(ride(first), 0, false)
+        }, {
+            if (++details == 1) withContext(NonCancellable) { wait.await() }
+            DriverHistoryJson.detail(detail(ride(it)), it)
+        }, {}, { generation })
+        owner.refresh()
+        runCurrent()
+        owner.open(first)
+        runCurrent()
+        generation++
+        owner.invalidate()
+        runCurrent()
+        val current = owner.state.value
+        assertEquals(2, pages)
+        assertEquals(2, details)
+        assertEquals(first, current.detail?.ride?.bookingId)
+        wait.complete(Unit)
+        runCurrent()
+        assertSame(current, owner.state.value)
+    }
+
     @Test fun cancelledOrOldSessionCanNeverPublishACompletedResponse() = runTest {
         val release = CompletableDeferred<Unit>()
         var current = true

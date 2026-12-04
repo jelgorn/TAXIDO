@@ -42,6 +42,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private val mutable = MutableStateFlow(DriverState())
     val state = mutable.asStateFlow()
     private val coordinator = shift?.coordinator ?: DriverSessionCoordinator(repository, clock, viewModelScope, polling)
+    internal val readState get() = coordinator.state
     val location = shift?.location ?: DriverLocationOwner(source, clock, repository, viewModelScope,
         { coordinator.gpsAuthority()?.snapshot?.dispatchReady == true })
     private var visible = false
@@ -203,7 +204,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                     if (page != null) previousOfferIds = ids
                     val detail = current.detail?.let { selected -> page?.items?.firstOrNull { it.offerId == selected.offerId } }
                     mutable.value = current.copy(offers = page, newOffer = current.active == null && (current.newOffer || newOffer),
-                        detail = detail ?: current.detail, decision = current.decision?.takeUnless { detail?.actionable == false },
+                        detail = detail ?: current.detail?.takeUnless { coordinator.state.value.transport == DriverTransport.HEALTHY },
+                        decision = current.decision?.takeUnless { detail?.actionable == false ||
+                            detail == null && coordinator.state.value.transport == DriverTransport.HEALTHY },
                         failure = failure ?: current.failure)
                 }
             }
@@ -275,8 +278,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val profile = display.profile
             var detail = mutable.value.detail
             val id = mutable.value.selectedId
-            if (id != null && detail == null) {
-                try { detail = repository.offer(id) }
+            if (id != null && detail == null && coordinator.state.value.transport != DriverTransport.HEALTHY) {
+                try { detail = coordinator.offerDetail(id) }
                 catch (error: AuthException) { if (error.failure != Failure.NOT_FOUND) throw error }
             }
             current(expected)
@@ -330,7 +333,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
 
     /** Read for a push tap without restarting offer polling, navigation or location. */
-    suspend fun verifyPushOffer(id: UUID): OfferView? = try { repository.offer(id) }
+    suspend fun verifyPushOffer(id: UUID): OfferView? = try { coordinator.offerDetail(id) }
         catch (_: AuthException) { null }
 
     fun showPushOffer(offer: OfferView) {

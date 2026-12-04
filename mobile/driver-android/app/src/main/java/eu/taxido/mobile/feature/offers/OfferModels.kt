@@ -11,13 +11,13 @@ data class OfferView(val offerId: UUID, val bookingId: UUID, val vehicleId: UUID
     val effectiveStatus: OfferStatus, val actionable: Boolean, val createdAt: Instant, val expiresAt: Instant,
     val respondedAt: Instant?, val reasonCode: String?, val unavailabilityReason: String?, val vehicleCategory: VehicleCategory,
     val routePrecision: String, val routePreview: List<AreaPoint>, val serverNow: Instant? = null,
-    val requestStartedNanos: Long = 0) {
+    val requestStartedNanos: Long = 0, val actionDeadlineNanos: Long = Long.MAX_VALUE) {
     fun remaining(now: Instant, elapsedNanos: Long): Duration =
         if (serverNow == null) Duration.between(now, expiresAt)
         else Duration.between(serverNow, expiresAt).minusNanos(elapsedNanos - requestStartedNanos)
 
     fun canRespond(now: Instant, elapsedNanos: Long): Boolean =
-        actionable && remaining(now, elapsedNanos) > Duration.ZERO
+        actionable && elapsedNanos < actionDeadlineNanos && remaining(now, elapsedNanos) > Duration.ZERO
 }
 data class OfferPage(val items: List<OfferView>, val page: Int, val size: Int, val hasNext: Boolean)
 data class AcceptanceView(val bookingId: UUID, val acceptedOfferId: UUID, val status: String, val driverId: UUID,

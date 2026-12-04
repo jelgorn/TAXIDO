@@ -143,6 +143,17 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         val started = elapsedNanos()
         return DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size, started)
     }
+    internal suspend fun fallbackOffers(page: Int): OfferPage {
+        val started = elapsedNanos()
+        checkSession()
+        val credentials = auth.state.value.revision
+        val body = auth.request("GET", "$root/offers", query = OfferQuery(page, 20), expectedEpoch = epoch) {
+            if (auth.state.value.revision != credentials) throw AuthException(Failure.STALE)
+        }
+        checkSession()
+        return DriverJson.page(body, page, 20, started)
+    }
+
     suspend fun offer(id: UUID): OfferView {
         // Count the full request time so transport or an auth refresh cannot extend the offer.
         val started = elapsedNanos()
