@@ -337,7 +337,7 @@ public class RealtimeDelivery implements SmartLifecycle {
             try {
                 writers.execute(this::pump);
             } catch (RejectedExecutionException overloaded) {
-                busy.set(false);
+                // A rejected stream stays busy until it is detached, so no callback can submit it again.
                 count("queue.overflow","executor");
                 close(End.OVERLOAD);
             }

@@ -2166,6 +2166,33 @@ hosted log zachoval zámky a OID, bez SQL textu druhej session.
 Fixture získava zámok na `push_event` ako prvý. Regresia čaká na potvrdený blokujúci PID
 a vykoná skutočnú retenčnú funkciu. DEVOPS-02 potrebuje túto opravu aj v sériovom režime.
 
+## BACKEND-TEST-STABILITY-02 (2026-12-04)
+
+Základ `5f179e0846c91557f5d10f03335302264a6a6e37`. Riadený Linux súbeh vo fixture
+`PasswordResetIntegrationTest` reprodukoval deadlock pred prvým SMTP pokusom. `TRUNCATE`
+držal `mobile_device_registration` a čakal na `push_event`; push retencia držala `push_event`
+a čakala na `mobile_device_registration`. Fixture teraz získava `push_event` ako prvý
+a explicitne používa manuálne doručovanie. [Pôvodný hosted shard](https://github.com/jelgorn/TAXIDO/actions/runs/47273754310)
+zachoval výnimku v prvom teste triedy ako počet v telemetrii, bez jej typu a stack trace.
+
+V `RealtimeTransportTest` druhý submit pred zatvorením toho istého streamu reprodukoval
+hodnotu overflow `2.0` z [pôvodného sériového CI](https://github.com/jelgorn/TAXIDO/actions/runs/47277172487).
+Odmietnutý writer si ponechá `busy` až po vyradenie streamu. Regresia drží prvé odmietnutie,
+vyvolá ďalší callback a overí jeden overflow, jediné zatvorenie každého streamu a prázdnu
+frontu po ukončení writera. Ochrana servletového I/O z PR #102 zostáva súčasťou transportu.
+
+Oba riadené scenáre po oprave prešli. Linux, Temurin 21.0.7 a Maven wrapper v spoločnom
+Surefire JVM overili **181/181** testov v šiestich triedach vrátane Identity, driver/vehicle,
+push, realtime replay a oboch cieľových tried. Stres v druhom spoločnom JVM prešiel **10/10**
+password reset a **100/100** realtime overflow. Po každej iterácii sa skončili sledované
+realtime a Spring vlákna. Po ukončení nezostal žiadny zo 40 kontajnerov vytvorených pri
+lokálnom overení. SHA-256 testovaného backend diffu je
+`7107d15d4ba134b36ab6a13bc8aa7a7492676d2f4641adf04c12e782b2e13941` (`git diff --binary
+--full-index --no-ext-diff --no-color -- backend` nad uvedeným základom).
+
+Hosted gate pre kandidáta patrí do sériového PR CI. DEVOPS-02 zostáva HOLD, sharding a
+produkčné SSE zostávajú OFF.
+
 <a id="github-flow-01"></a>
 ## GITHUB-FLOW-01 — Hosted CI a prechod na main (2026-11-28)
 
