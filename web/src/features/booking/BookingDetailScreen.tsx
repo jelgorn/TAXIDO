@@ -3,6 +3,7 @@ import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import { customerRealtime } from "./customer-realtime";
 import { BookingDetail, emptyDetail, statusLabels, terminal } from "./booking-detail";
 import { publicVehicles } from "@/components/design/RidePicker";
 import { assigned } from "../../lib/api/assignment";
@@ -60,7 +61,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       {!state.stale && !b.vehicle && state.assignment && <RideParticipants vehicle={state.assignment.vehicle} />}
       {profile && b.driver && b.vehicle && <RideParticipants key={authSession.generation+":"+b.bookingId} driver={b.driver} vehicle={b.vehicle} />}
       {b.status === "COMPLETED" && b.driver && b.vehicle && <RideRating key={authSession.generation+":"+b.bookingId} rating={b.rating} status={state.ratingState} busy={state.busy} stale={state.stale} onSubmit={stars=>flow.rate(stars)} />}
-      {(state.assignment && !state.stale || state.tracking) && <button className="btn outline" aria-pressed={state.tracking} disabled={state.busy && !state.tracking} onClick={()=>flow.setTracking(!state.tracking)}>{state.tracking?"Vypnúť sledovanie":"Sledovať vodiča"}</button>}
+      {!customerRealtime && (state.assignment && !state.stale || state.tracking) && <button className="btn outline" aria-pressed={state.tracking} disabled={state.busy && !state.tracking} onClick={()=>flow.setTracking(!state.tracking)}>{state.tracking?"Vypnúť sledovanie":"Sledovať vodiča"}</button>}
       {state.tracking && <section className="note" aria-label="Sledovanie vodiča"><p role="status">{state.locationMessage}</p>{state.location && state.assignment && !state.busy && !state.stale && <><h3>Poloha vodiča</h3><details><summary>Podrobnosti polohy</summary><p>Čas vzorky: <time dateTime={state.location.observedAt}>{new Date(state.location.observedAt).toLocaleString("sk-SK")}</time></p><p>Presnosť: {state.location.accuracyMeters} m</p></details></>}
         {assigned(b.status) && <DriverTrackingMap key={authSession.generation+":"+b.bookingId} stops={state.assignment && !state.stale ? b.stops : []} location={state.assignment && !state.stale && !state.busy ? state.location : null} />}
       </section>}

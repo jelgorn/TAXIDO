@@ -1,12 +1,17 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useSyncExternalStore} from 'react';
 import {useExperience} from '../experience/ExperienceProvider';
 import {session} from '../../lib/api/session';
 import {CardPaymentMethod} from "@/components/design/CardPaymentMethod";
 import {paymentFrom,paymentLabels,type Payment,type PaymentMethod} from '../../lib/api/payments';
+import {customerRealtime} from "./customer-realtime";
+const noSubscription = () => () => {};
+const revision = () => customerRealtime?.snapshot().revision ?? 0;
+const serverRevision = () => 0;
 export function PaymentSummary(props:{bookingId:string;paymentMethod:PaymentMethod;grossTotal:number;currency:string;compact?:boolean}) {
  // shortcut: one read per displayed booking; batch summaries if list traffic becomes material.
  const {authSession}=useExperience();const [result,setResult]=useState<{binding:string;payment:Payment|null}|null>(null);const [attempt,setAttempt]=useState(0);
- const binding=authSession.generation+':'+authSession.identity?.accountId+':'+props.bookingId;
+ const realtimeRevision=useSyncExternalStore(customerRealtime?.subscribe ?? noSubscription,revision,serverRevision);
+ const binding=authSession.generation+':'+authSession.identity?.accountId+':'+props.bookingId+':'+realtimeRevision;
  const {bookingId,paymentMethod,grossTotal,currency}=props;
  const {generation,identity,status:sessionStatus}=authSession;
  useEffect(()=>{
@@ -17,7 +22,7 @@ export function PaymentSummary(props:{bookingId:string;paymentMethod:PaymentMeth
    if(!abort.signal.aborted && session.snapshot().generation===generation)setResult({binding,payment});
   }).catch(()=>{if(!abort.signal.aborted && session.snapshot().generation===generation)setResult({binding,payment:null});});
   return()=>abort.abort();
- },[binding,bookingId,paymentMethod,grossTotal,currency,attempt,generation,identity,sessionStatus]);
+ },[binding,bookingId,paymentMethod,grossTotal,currency,attempt,generation,identity,sessionStatus,realtimeRevision]);
  const payment=result?.binding===binding?result.payment:null;
  const status=payment?paymentLabels[payment.status]:result?.binding===binding?'Platbu sa nepodarilo načítať.':'Načítavame platbu…';
  if(props.compact)return <div className="payment-compact" role="group" aria-label="Stav platby">

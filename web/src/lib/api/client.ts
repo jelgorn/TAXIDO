@@ -43,7 +43,7 @@ export class ReadOwnerError extends ApiError {
   }
 }
 export type ResourceReadGuard = <T>(read: () => Promise<T>) => Promise<T>;
-type ReadOwner = { accountId: string; current: () => boolean; onRead: () => void; guard?: ResourceReadGuard };
+type ReadOwner = { accountId: string; current: () => boolean; onRead: () => void; guard?: ResourceReadGuard; eventCursor?: string };
 const refreshRevisionKey = "taxido.web-refresh-revision.v1";
 function sharedRefreshRevision(): string | null | undefined {
   if (typeof window === "undefined" || !navigator.locks) return undefined;
@@ -355,7 +355,7 @@ export class SpringClient {
       if (identity.accountId !== owner.accountId || !identity.roles.includes("CUSTOMER"))
         throw new ReadOwnerError(new ApiError(0, "SESSION_CHANGED"));
       try {
-        const read = () => this.readResource(path, signal, noContent);
+        const read = () => this.readResource(path, signal, noContent, owner.eventCursor);
         return await (owner.guard ? owner.guard(read) : read());
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) error.refreshRevision = revision;
@@ -363,9 +363,12 @@ export class SpringClient {
       }
     }, signal);
   }
-  private async readResource(path: string, signal?: AbortSignal, noContent = false) {
+  private async readResource(path: string, signal?: AbortSignal, noContent = false, eventCursor?: string) {
+    if (eventCursor !== undefined && (!/^[A-Za-z0-9_-]{66}$/.test(eventCursor) ||
+        !/^\/api\/v1\/realtime\/customer\/active-v2\/events\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(path)))
+      throw new ApiError(400, "INVALID_REQUEST");
     if(noContent && !/^\/api\/v1\/bookings\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/driver-location$/.test(path)) throw new ApiError(0,"INVALID_API_PATH");
-    const response=await this.response(path, { signal },noContent?[200,204]:200);
+    const response=await this.response(path, { signal, headers:eventCursor ? {"X-Realtime-Cursor":eventCursor} : undefined },noContent?[200,204]:200);
     if(response.status===204)return null;
     const value=await readContractJson(response);
     if(noContent && value===null)throw new ApiError(502,"INVALID_RESPONSE");

@@ -7,12 +7,21 @@ const cursorPattern = /^[A-Za-z0-9_-]{66}$/;
 // One HTTP attempt. The caller owns the applied cursor and decides when to reconnect.
 // Awaiting each consumer prevents proof reads from racing the next durable event.
 export async function* customerFrames(appliedCursor: string, signal: AbortSignal, trackingBooking?: string,
-  request: typeof fetch = fetch): AsyncGenerator<CustomerFrame> {
+  request: typeof fetch = fetch, opened?: () => void): AsyncGenerator<CustomerFrame> {
   if (!cursorPattern.test(appliedCursor) || (trackingBooking !== undefined && !uuid(trackingBooking)))
     throw new ApiError(400, "INVALID_REQUEST");
   const path = "/api/v1/realtime/customer/stream" + (trackingBooking ? "?trackingBooking=" + trackingBooking : "");
-  const response = await request(path, { method: "GET", signal, cache: "no-store", credentials: "same-origin",
-    mode: "same-origin", redirect: "error", headers: { Accept: "text/event-stream", "Last-Event-ID": appliedCursor } });
+  // The ingress waits 45 s against Spring's 15 s heartbeat. Apply the same idle bound
+  // to the handshake and each pending read, without imposing a total stream lifetime.
+  const idle = new AbortController();
+  const streamSignal = AbortSignal.any([signal, idle.signal]);
+  const timeout = () => setTimeout(() => idle.abort(), 45000);
+  const handshake = timeout();
+  let response: Response;
+  try {
+    response = await request(path, { method: "GET", signal:streamSignal, cache: "no-store", credentials: "same-origin",
+      mode: "same-origin", redirect: "error", headers: { Accept: "text/event-stream", "Last-Event-ID": appliedCursor } });
+  } finally { clearTimeout(handshake); }
   if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "text/event-stream" || !response.body) {
     await response.body?.cancel();
     const error = new ApiError(response.status === 200 ? 502 : response.status, "REALTIME_UNAVAILABLE");
@@ -30,8 +39,11 @@ export async function* customerFrames(appliedCursor: string, signal: AbortSignal
   let length = 0, bytes = 0;
   let event = "", cursor: string | null = null, data: string | null = null;
   try {
+    opened?.();
     for (;;) {
-      const chunk = await reader.read();
+      const deadline = timeout();
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try { chunk = await reader.read(); } finally { clearTimeout(deadline); }
       if (chunk.done) throw new ApiError(0, "REALTIME_DISCONNECTED");
       for (const byte of chunk.value) {
         signal.throwIfAborted();

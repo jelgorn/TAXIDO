@@ -18,6 +18,8 @@ interface AuthApi {
     suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
     suspend fun activeCustomerSnapshot(access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
     suspend fun activeCustomerChange(eventId: java.util.UUID, cursor: String, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
+    suspend fun customerStream(cursor: String, access: String, epoch: Long, opened: () -> Unit = {}, acceptFrame: (CustomerFrame) -> Unit): Unit =
+        throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }
 
