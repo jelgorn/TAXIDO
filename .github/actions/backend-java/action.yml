@@ -1,0 +1,49 @@
+name: Backend Java and Maven cache
+description: Set up Java 21 with the regular Maven cache or a controlled benchmark cache.
+inputs:
+  cache:
+    description: Cache policy (regular, cold, or warm).
+    required: true
+  role:
+    description: Benchmark runner role.
+    required: true
+outputs:
+  cache-hit:
+    description: Maven dependency cache hit.
+    value: ${{ steps.result.outputs.hit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      id: java
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: ${{ inputs.cache == 'regular' && 'maven' || '' }}
+        cache-dependency-path: backend/pom.xml
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: warm
+      if: inputs.cache == 'warm'
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper/dists
+        key: devops02-public-warm-${{ runner.os }}-${{ inputs.role }}-${{ hashFiles('backend/pom.xml', 'backend/.mvn/wrapper/maven-wrapper.properties', '.github/scripts/DiscoverBackendTests.java') }}
+
+    - id: result
+      shell: bash
+      env:
+        POLICY: ${{ inputs.cache }}
+        REGULAR_HIT: ${{ steps.java.outputs.cache-hit }}
+        WARM_HIT: ${{ steps.warm.outputs.cache-hit }}
+      run: |
+        case "$POLICY" in
+          regular) hit="$REGULAR_HIT" ;;
+          warm) hit="${WARM_HIT:-false}" ;;
+          cold)
+            test ! -d ~/.m2/repository || test -z "$(ls -A ~/.m2/repository)"
+            hit=false ;;
+          *) exit 1 ;;
+        esac
+        printf 'hit=%s\n' "$hit" >> "$GITHUB_OUTPUT"

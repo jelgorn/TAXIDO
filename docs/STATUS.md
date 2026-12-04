@@ -2167,6 +2167,47 @@ Fixture získava zámok na `push_event` ako prvý. Regresia čaká na potvrdený
 a vykoná skutočnú retenčnú funkciu. DEVOPS-02 potrebuje túto opravu aj v sériovom režime.
 
 <a id="github-flow-01"></a>
+## DEVOPS-02
+
+Experimentálny kandidát [#89](https://github.com/jelgorn/TAXIDO/issues/89) nad
+`07a41d81bdc992da3ad763ad0deb545bcb9ebf6c`. [Referenčný hosted beh DEVOPS-01](https://github.com/jelgorn/TAXIDO/actions/runs/47159647656)
+testoval identický základný tree `4cff26f2e823e430fe593062ed547b01b1a3cad9`. Backend job trval
+27:28 pri zásahu Maven cache a telemetria uvádza 108 suites, 2 205 invokácií a dva opt-in skipy.
+Výsledky patria referenčnému behu.
+
+Autoritatívny gate používa sériovú cestu. Aktivácia shardov vyžaduje úspešný shadow proof,
+porovnanie identít a multiplicity, splnený performance benchmark a schválené review.
+[Postup, schémy evidencie a rollback](development/workflow.md#experimentálne-backendové-shardy).
+
+Po integrácii #102 je základ `6df7d54821110d31926ce985996691a00ac16751` so stromom
+`6fa1dcf210d26b8ac07bbdaef27e61ef1fd261aa`. [Referenčné CI #102](https://github.com/jelgorn/TAXIDO/actions/runs/47220288700)
+vykonalo 2 206 invokácií s 2 204 PASS a dvoma existujúcimi opt-in skipmi.
+`RealtimeTransportTest` prešiel 17/17. Historický export #102 uvádza
+`configuration_unverified`. Čas exportu 62 sekúnd zodpovedá možnému 60-sekundovému
+timeoutu, konkrétnu príčinu staršia schéma neukladala.
+
+Prvá platná vzorka na verejných runneroch nad `0c27091b372d8171fe684eef9a2b42a0ae547f9c`
+obsahuje tri cold a päť warm párov. Warm medián backendu klesol z 1 482 s na 1 095 s (−26,1 %).
+Obsadenosť runnerov stúpla z 1 482 s na 1 883 s (+27,1 %). Vtedajšie limity 30 % a +15 % vzorka
+nesplnila. Sériový gate a shadow proof prešli. Zhodovali sa všetky testovacie identity, stavy,
+multiplicity a dva schválené skipy. Podrobné merania eviduje [PR #101](https://github.com/jelgorn/TAXIDO/pull/101).
+
+Vlastník 4. 12. 2026 schválil warm occupancy do +25 %. Na `2dfd29c` boli namerané
+−32,38 % warm backend wall a +20,23 % occupancy pri 1/3 cold a 4/5 warm pároch.
+Performance GO čaká na úplnú vzorku. [Rozhodnutie v #89](https://github.com/jelgorn/TAXIDO/issues/89#issuecomment-7400237420).
+
+[Stability PR #103](https://github.com/jelgorn/TAXIDO/pull/103) je závislosťou #101.
+Lokálne celá driver/vehicle fixture prešla 3 × 49/49 po oprave.
+[Sériový CI #103](https://github.com/jelgorn/TAXIDO/actions/runs/47260706645) overil
+checkout `aa3560f77fc3353081e70bf24dfb89ec246591dc`, 2 207 invokácií vrátane dvoch opt-in skipov.
+Pribudla jedna identita a jedna invokácia riadenej regresie.
+
+Pre historické effective-POM sondy platí `ROOT_CAUSE_NOT_VERIFIED`.
+Pri [cold serial](https://github.com/jelgorn/TAXIDO/actions/runs/47241579542) log kroku verify
+zachoval zlyhanie sťahovania Maven distribúcie. Výstup samostatnej exportnej sondy chýba.
+Pri zlyhaniach discovery [c3](https://github.com/jelgorn/TAXIDO/actions/runs/47250527745)
+a [c2](https://github.com/jelgorn/TAXIDO/actions/runs/47231904655) sa zachoval iba všeobecný kód.
+
 ## GITHUB-FLOW-01 — Hosted CI a prechod na main (2026-11-28)
 
 [PR #18](https://github.com/jelgorn/TAXIDO/pull/18) bol integrovaný squash commitom

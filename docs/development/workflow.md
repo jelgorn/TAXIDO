@@ -145,10 +145,19 @@ sa nedajú vždy priradiť k deklarácii. Nerozpoznaná identita je `null` a rov
 Surefire label znamená neúplnú evidenciu. Časy skupín sú súčty nameraných invokácií a súčet
 časov suites nemusí zodpovedať času celého jobu.
 
+Effective POM overuje pripnutý Maven Help Plugin s limitom 180 sekúnd.
+Export rozlišuje `configuration_timeout`, `configuration_maven_error`,
+`configuration_xml_error` a `configuration_unsupported`. Pri zlyhaní Maven sondy log
+obsahuje fázu, trvanie a návratový kód s povolenými signatúrami, prípadne časový limit
+alebo číslo chyby spustenia. `unclassified` znamená, že výstup nemal rozpoznanú signatúru.
+Maven výstup, URL, lokálne cesty a hodnoty prostredia sa zo sondy nepublikujú.
+Benchmark vyžaduje overenú konfiguráciu aj rovnakú verziu hosted runner image.
+
 Export rozlišuje zlyhanie pred Surefire, assertion failure, test error, skip, neúplné a poškodené
 reporty a zrušený krok, ak GitHub dovolí export. Tvrdý timeout alebo zrušenie môže zastaviť
 záverečné kroky. Chýbajúci artefakt znamená chýbajúcu evidenciu. Artefakt je doplnkový dôkaz
-pre review. Výsledok Maven verify, výber jobov a overenie a upload JAR sa vyhodnocujú pôvodným spôsobom.
+pre review. Publikovanie sériového JAR vyžaduje úspešný verify, kompletnú exportovanú
+a nahranú evidenciu a úspešné kontroly balíka.
 
 Na reprodukciu použi čistý checkout uvedený v `source.checkout_sha`, over `git rev-parse 'HEAD^{tree}'`
 a z `backend/` spusti `./mvnw --batch-mode --no-transfer-progress verify` s provider režimom OFF
@@ -156,6 +165,67 @@ a bez geo a realtime opt-in. Pre hosted artefakt použi
 `gh run download <run_id> -n backend-test-telemetry-v1-<run_id>-<run_attempt>` a over zhodu identity
 s daným PR alebo dispatchom. Rollback je revert DEVOPS-01 cez PR. Obnoví sa pôvodný
 failure sanitizer a Maven verify a balenie JAR používajú rovnaké vstupy.
+
+### Experimentálne backendové shardy
+
+PR a manuálny dispatch na `main` používajú autoritatívny sériový `verify` aj pôvodný formát artefaktu.
+Na pracovnej vetve možno spustiť úplné CI s `backend_mode=benchmark-serial` alebo
+`backend_mode=benchmark-sharded` a s `backend_cache=cold` alebo `warm`.
+
+```powershell
+gh workflow run ci.yml --ref devops/devops-02-backend-sharding -f backend_mode=benchmark-sharded -f backend_cache=cold
+```
+
+Sériový backend job aj sharded discovery povinne overujú RT-INGRESS cez Nginx a HTTPS
+na loopbacku. V sharded režime táto kontrola prebehne raz pred oboma shardmi.
+
+Discovery kompiluje testy a použije Surefire 3.5.6 scanner s overenou predvolenou effective
+konfiguráciou a JUnit Platform discovery. Manifest v1 viaže Git checkout/tree, run/attempt,
+konfiguráciu, toolchain, hash classpath, discovery a partition. Metódy vlastní vyberateľná
+vonkajšia trieda vrátane vnorených a zdedených metód. Pri dynamických a parametrizovaných
+metódach discovery zistí deklaráciu. Ich konkrétne invokácie vznikajú pri teste a evidencia
+overuje nepretržité poradové indexy. Nepodporovaný descriptor, nerozpoznateľný report alebo
+zmenená konfigurácia blokujú proof.
+
+Partition používa medián per-suite časov v milisekundách z piatich warm shadow behov na verejných
+runneroch zo vzorky v [PR #101](https://github.com/jelgorn/TAXIDO/pull/101). Obe skupiny musia
+obsahovať triedu. Ďalšiu najdlhšiu triedu dostane shard s menším odhadovaným súčtom vrátane
+prirážky štyroch sekúnd pre shard A za upload JAR-u. Pri zhode rozhoduje názov triedy a potom ID
+shardu. Nová trieda dostane medián uložených časov. Každý shard beží
+sériovo vo vlastnom Ubuntu runneri s lokálnym Linux Dockerom a existujúcimi Testcontainers fixturemi.
+A vykoná `verify` a uloží interný JAR. B vykoná `test`.
+
+Telemetria v2 je určená pre shardy. Zachováva sanitizované `observed.suites` a počty v1,
+pridáva poradové indexy, `shard` s presným selektorom a väzbou na manifest a `maven_execution`
+s lifecycle. Export vychádza z effective POM overeného pred spustením shardu a vyžaduje zhodu
+Surefire verzie z reálneho behu. Diagnostické časovanie vypisuje súčty rozpoznaných časov štartu
+Testcontainers a Springu a vykonania migrácií Flyway. Tieto časy sa môžu prekrývať.
+Porovnanie multiplicity s v1 používa kľúč (suite, trieda, metóda) a počty po
+stavoch. V1 ostáva formátom sériového behu. Export vynecháva hodnoty argumentov, raw reporty,
+výstup testov a názvy podmienených skip dôvodov.
+
+Proof vyžaduje úspech discovery a oboch shardov, oba reporty a candidate z rovnakého run/attempt.
+Preverí disjunktnosť, očakávané triedy a metódy, multiplicitu, jedinú schválenú dvojicu opt-in
+skipov, package guard, SHA-256 a provenance. Potom povýši rovnaké bytes pod existujúci názov
+`backend-jar-<checkout>-<run>-<attempt>` s retenciou 14 dní. V tomto režime staging artefakt
+neprevezme, pretože staging vyžaduje úspešný presný dispatch z vetvy `main`. Pri opakovaní
+použi **Re-run all jobs**. Pokus s chýbajúcim manifestom, telemetriou alebo JAR-om z aktuálneho
+attemptu zlyhá.
+
+Benchmark porovnáva dispatch páry z rovnakého SHA bez súbežného prepisovania vetvy.
+Cold backend použije nový runner bez obnovenia Maven cache. Warm backend používa izolované
+kľúče podľa roly a build vstupov. Prvý miss pre danú rolu slúži na prehriatie a do warm vzorky
+nepatrí. Striedaj serial a sharded. Z GitHub attempt metadát zaznamenaj čas od prvého backend
+jobu po koniec jeho posledného povinného jobu, súčet wall časov backend jobov pre obsadenosť,
+čas discovery/proof, čakanie jobov a dĺžku úplného CI. Porovnaj nájdené metódy, multiplicitu,
+skips, nástroje a cache stav. Pred rozšírením vzorky skontroluj spotrebu a rozpočet. Na aktiváciu
+treba aspoň 3 platné cold a 5 platných warm párov, najmenej 30 % úspory warm backend
+mediánu a najviac +25 % warm runner occupancy. Vlastník schválil nový limit 4. 12. 2026.
+Vyžaduje sa vyriešenie flaky testov, zachovanie coverage, assertions, proveniencie artefaktov
+a CI trust a úspešné quality/release kontroly.
+
+Rollback experimentu je dispatch v režime `serial`. Odstránenie experimentu sprav revertom
+DEVOPS-02 cez PR. Sériový workflow ponecháva DEVOPS-01 telemetriu, testy, fixture aj staging trust.
 
 ## GitHub nastavenia pre jedného vývojára
 

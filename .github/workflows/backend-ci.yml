@@ -2,12 +2,20 @@ name: Backend CI
 
 on:
   workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: serial
+      cache:
+        type: string
+        default: regular
 
 permissions:
   contents: read
 
 jobs:
   backend-verify:
+    if: inputs.mode != 'benchmark-sharded'
     name: Backend verify (Java 21)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -36,12 +44,14 @@ jobs:
         continue-on-error: true
         run: python3 -B ../.github/scripts/surefire_telemetry.py prepare
 
-      - name: Test CI and staging operations
+      - &test-operations
+        name: Test CI and staging operations
         run: |
           python3 -B -m unittest discover -s ../.github/scripts -p 'test_*.py'
           (cd ../ops/staging && python3 -B -m unittest test_preflight test_preflight_gopay04a test_preflight_gopay05b test_deploy_backend)
 
-      - name: Test HTTPS ingress on loopback
+      - &test-ingress
+        name: Test HTTPS ingress on loopback
         run: |
           if ! command -v nginx >/dev/null; then
             sudo apt-get update
@@ -53,12 +63,10 @@ jobs:
 
       - name: Set up Java 21 and Maven dependency cache
         id: java
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: ./.github/actions/backend-java
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache: ${{ inputs.cache }}
+          role: serial
 
       - name: Check Linux Docker engine
         run: |
@@ -87,20 +95,6 @@ jobs:
           wait "$filter_pid" || true
           exit "$verify_status"
 
-      - name: Verify packaged Flyway migrations and CI evidence
-        run: |
-          python3 -B ../.github/scripts/package_backend.py target/taxido-backend-0.1.0-SNAPSHOT.jar target/ci-jar
-          (cd target/ci-jar && sha256sum backend.jar > SHA256SUMS)
-          printf 'tested_checkout=%s\n' "$(git rev-parse HEAD)" > target/ci-jar/provenance.txt
-
-      - name: Upload verified backend JAR
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: backend/target/ci-jar/
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Export sanitized Surefire evidence
         id: telemetry
         if: ${{ always() && steps.prepare.outcome == 'success' }}
@@ -112,6 +106,7 @@ jobs:
         run: python3 -B ../.github/scripts/surefire_telemetry.py export
 
       - name: Upload backend test telemetry
+        id: upload_telemetry
         if: ${{ always() && steps.telemetry.outcome == 'success' }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -131,3 +126,174 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           include-hidden-files: false
+
+      - name: Require complete serial evidence before packaging
+        env:
+          EXPORT_OUTCOME: ${{ steps.telemetry.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload_telemetry.outcome }}
+        run: |
+          test "$EXPORT_OUTCOME" = success
+          test "$UPLOAD_OUTCOME" = success
+          jq -e '.evidence.status == "complete" and .maven_verify.outcome == "success"' \
+            "$RUNNER_TEMP/backend-surefire-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/export/telemetry.json" > /dev/null
+
+      - name: Verify packaged Flyway migrations and CI evidence
+        run: |
+          python3 -B ../.github/scripts/package_backend.py target/taxido-backend-0.1.0-SNAPSHOT.jar target/ci-jar
+          (cd target/ci-jar && sha256sum backend.jar > SHA256SUMS)
+          printf 'tested_checkout=%s\n' "$(git rev-parse HEAD)" > target/ci-jar/provenance.txt
+
+      - name: Upload verified backend JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backend/target/ci-jar/
+          if-no-files-found: error
+          retention-days: 14
+
+  backend-discovery:
+    name: Backend discovery
+    if: inputs.mode == 'benchmark-sharded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *test-operations
+      - *test-ingress
+
+      - uses: ./.github/actions/backend-java
+        id: java
+        with:
+          cache: ${{ inputs.cache }}
+          role: discovery
+
+      - name: Discover and partition backend tests
+        env:
+          DISCOVERY_CACHE_HIT: ${{ steps.java.outputs.cache-hit }}
+        run: |
+          printf 'Discovery Maven cache hit: %s\n' "$DISCOVERY_CACHE_HIT" >> "$GITHUB_STEP_SUMMARY"
+          python3 -B ../.github/scripts/backend_sharding.py discover "$RUNNER_TEMP/backend-discovery"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-discovery/manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  backend-shards:
+    name: Backend shard ${{ matrix.shard }}
+    needs: backend-discovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b]
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - *checkout
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-shard
+
+      - uses: ./.github/actions/backend-java
+        id: java
+        with:
+          cache: ${{ inputs.cache }}
+          role: shard-${{ matrix.shard }}
+
+      - name: Run selected backend tests in isolated Docker
+        id: execute
+        env:
+          SHARD: ${{ matrix.shard }}
+          MAVEN_DEPENDENCY_CACHE: ${{ steps.java.outputs.cache-hit == 'true' && 'hit' || 'miss' }}
+        run: python3 -B ../.github/scripts/backend_sharding.py execute "$RUNNER_TEMP/backend-shard" "$SHARD"
+
+      - name: Upload shard evidence
+        if: ${{ !cancelled() && (steps.execute.outcome == 'success' || steps.execute.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-telemetry-v2-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-shard/telemetry.json
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload guarded candidate JAR
+        if: matrix.shard == 'a'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-shard/candidate/
+          compression-level: 0 # The JAR entries are already compressed.
+          if-no-files-found: error
+          retention-days: 2
+
+  backend-proof:
+    name: Backend proof
+    if: ${{ always() && inputs.mode == 'benchmark-sharded' }}
+    needs: [backend-discovery, backend-shards]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DISCOVERY_RESULT: ${{ needs.backend-discovery.result }}
+      SHARDS_RESULT: ${{ needs.backend-shards.result }}
+    steps:
+      - name: Require successful discovery and both shards
+        run: test "$DISCOVERY_RESULT:$SHARDS_RESULT" = success:success
+
+      - *checkout
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-proof
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-test-telemetry-v2-a-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-proof/a
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-test-telemetry-v2-b-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-proof/b
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-proof/candidate
+
+      - name: Verify partition, execution and candidate provenance
+        working-directory: backend
+        run: python3 -B ../.github/scripts/backend_sharding.py prove "$RUNNER_TEMP/backend-proof"
+
+      - name: Upload backend proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-proof-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-proof/proof.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Promote verified backend JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-proof/candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

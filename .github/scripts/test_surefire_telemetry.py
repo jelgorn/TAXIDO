@@ -1,5 +1,7 @@
+import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +61,34 @@ class SurefireTelemetryTest(unittest.TestCase):
         self.assertEqual(result["maven_verify"]["state"], "success")
         self.assertEqual(result["evidence"], {"status": "complete", "issues": {}, "expected_discovery": "not_measured"})
         self.assertEqual(result["observed"]["counts"], {"passed": 1, "failed": 0, "error": 0, "skipped": 0})
+
+    def test_shard_export_requires_logged_surefire_version_and_uses_verified_configuration(self):
+        shard = {"expected": [(SUITE, SUITE, "passes")], "arguments": ["test"], "lifecycle": "test"}
+        configuration = telemetry.default_configuration(False)
+        tools = {"java": "21.0.13"}
+
+        for version in (telemetry.SUREFIRE_VERSION, "3.5.0"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                self.work = Path(directory) / "attempt"
+                self.source = Path(directory) / "reports"
+                telemetry.prepare(self.work, self.identity, self.source)
+                self.source.mkdir()
+                self.report()
+                self.log()
+                log = self.work / "maven.log"
+                log.write_text(log.read_text(encoding="utf-8").replace("surefire:3.5.6:", f"surefire:{version}:"),
+                               encoding="utf-8")
+                with patch.object(telemetry, "configuration") as probe:
+                    result = telemetry.export(self.work, self.identity, "success", "hit", self.source,
+                                              shard=shard, shard_configuration=configuration, shard_toolchain=tools)
+                probe.assert_not_called()
+                if version == telemetry.SUREFIRE_VERSION:
+                    self.assertEqual(result["evidence"]["status"], "complete")
+                    self.assertEqual(result["test_configuration"]["verify_arguments"], shard["arguments"])
+                    self.assertEqual(result["toolchain"], tools)
+                else:
+                    self.assertEqual(result["evidence"]["issues"], {"configuration_unsupported": 1})
+                    self.assertIsNone(result["test_configuration"])
 
     def test_failure_retains_counts_and_compatible_xml_without_diagnostics(self):
         canaries = ("someone@example.test", "0900555123", "Cookie", "XSESSION_SECRET", "syntheticPayload")
@@ -204,9 +234,57 @@ class SurefireTelemetryTest(unittest.TestCase):
         for override, args, expected in (("", "", True), ("", "-ntp", True),
                                          (reruns, "-ntp", False), ("", "-ntp -DskipTests", False)):
             with self.subTest(override=override, args=args), patch.dict(os.environ, {"MAVEN_ARGS": args}, clear=True):
-                def write_pom(*args):
+                def write_pom(*args, timeout):
+                    self.assertEqual(args[-2], telemetry.EFFECTIVE_POM_GOAL)
+                    self.assertEqual(timeout, telemetry.EFFECTIVE_POM_TIMEOUT)
                     Path(args[-1].split("=", 1)[1]).write_text(pom.format(override=override), encoding="utf-8")
                 with patch.object(telemetry, "command", side_effect=write_pom):
-                    config = telemetry.configuration(self.work, "3.5.6")
-                self.assertEqual(config is not None, expected)
+                    if expected:
+                        self.assertEqual(telemetry.configuration(self.work, "3.5.6"),
+                                         telemetry.default_configuration(False))
+                    else:
+                        with self.assertRaisesRegex(telemetry.ConfigurationError, "^configuration_unsupported$"):
+                            telemetry.configuration(self.work, "3.5.6")
                 self.assertFalse((self.work / "effective-pom.xml").exists())
+
+    def test_effective_pom_reports_only_safe_failure_codes(self):
+        private_output = b"private Maven diagnostics"
+        def malformed(*args, timeout):
+            Path(args[-1].split("=", 1)[1]).write_bytes(b"<project>" + private_output)
+
+        for failure, code in (
+            (subprocess.TimeoutExpired("maven", 180, output=private_output), "configuration_timeout"),
+            (subprocess.CalledProcessError(1, "maven", output=private_output), "configuration_maven_error"),
+            (malformed, "configuration_xml_error"),
+        ):
+            with self.subTest(code=code), patch.object(telemetry, "command", side_effect=failure):
+                with self.assertRaisesRegex(telemetry.ConfigurationError, f"^{code}$"):
+                    telemetry.configuration(self.work, "3.5.6")
+                self.assertFalse((self.work / "effective-pom.xml").exists())
+
+        for error, expected in (
+            (subprocess.CalledProcessError(7, "private command", output=private_output + b" Failed to fetch"),
+             "exit=7 signatures=wrapper_download"),
+            (subprocess.TimeoutExpired("private command", 180, output=private_output), "timeout_seconds=180"),
+            (FileNotFoundError(2, "private path"), "launch_errno=2"),
+        ):
+            with self.subTest(expected=expected), patch.object(telemetry, "command", side_effect=error), \
+                    patch("sys.stderr", new_callable=io.StringIO) as diagnostic:
+                with self.assertRaises(telemetry.ConfigurationError):
+                    telemetry.configuration(self.work, None)
+                self.assertIn("stage=effective_pom", diagnostic.getvalue())
+                self.assertIn(expected, diagnostic.getvalue())
+                self.assertNotIn("private", diagnostic.getvalue())
+
+        self.report()
+        self.log()
+        with (
+            patch.object(telemetry, "test_symbols", return_value=SYMBOLS),
+            patch.object(telemetry, "toolchain", return_value={"java": "21.0.10"}),
+            patch.object(telemetry, "command", side_effect=malformed),
+        ):
+            result = telemetry.export(self.work, self.identity, "success", "hit", self.source)
+        self.assertEqual(result["evidence"]["status"], "incomplete")
+        self.assertEqual(result["evidence"]["issues"], {"configuration_xml_error": 1})
+        self.assertIsNone(result["test_configuration"])
+        self.assertNotIn(private_output.decode(), json.dumps(result))

@@ -33,6 +33,10 @@ Aktivácia opisuje versionované defaults alebo explicitný klientský opt-in, n
 `PARTIAL` pomenúva chýbajúcu časť, `UNSUPPORTED` chýbajúcu podporu v uvedenom produkte/kontrakte,
 `UNKNOWN` nedostatok dôkazov. Samotná obrazovka, endpoint alebo prítomný test nestačí na vyhlásenie hotovosti.
 
+Backend CI sharding je `OPT_IN` pre experimentálny dispatch z pracovnej vetvy. Sériový
+backend `verify` ostáva aktívnou cestou pre PR a presný dispatch na `main`.
+[Rozsah a podmienky overenia](STATUS.md#devops-02).
+
 Odkazy **S, CI-BE, CI-WEB, H-05C, N** sú presne definované v [STATUS](STATUS.md#overenie),
 vrátane SHA a rozsahu. S je statická kontrola pri checked_ref. N znamená nevykonané v DOC-02;
 nemá testovanú revíziu. CI-BE označuje historický zlyhaný celkový beh s neskoršou opravou v STATUS, nie aktuálny stav CI ani per-feature PASS. Historický H-05C má
