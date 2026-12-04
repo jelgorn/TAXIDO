@@ -37,6 +37,40 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
 
+    private val streaming = client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS)
+        .readTimeout(35, TimeUnit.SECONDS).build()
+
+    private val fallback = client.newBuilder().addNetworkInterceptor { chain ->
+        val response = chain.proceed(chain.request())
+        // OkHttp otherwise follows a 503 with zero delay before the coordinator can schedule the next GET.
+        if (response.code == 503 && response.header("Retry-After")?.toLongOrNull() == 0L)
+            response.newBuilder().removeHeader("Retry-After").build()
+        else response
+    }.build()
+
+    override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit) {
+        exchange("GET", "/api/v1/realtime/driver/stream", null, access, epoch,
+            accept = "text/event-stream", cursor = cursor, stream = true) { response ->
+            if (!response.isSuccessful) read(response, 200)
+            val type = response.body.contentType()
+            if (response.code != 200 || type?.type != "text" || type.subtype != "event-stream")
+                throw AuthException(Failure.PROTOCOL)
+            opened()
+            readDriverFrames(response.body.source(), frame)
+        }
+    }
+
+    override suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String {
+        val receipt = request is DriverRealtimeRequest.Receipt
+        return exchange(if (receipt) "POST" else "GET", "/api/v1/realtime/driver/${request.path}", null, access, epoch, cursor = request.cursor) {
+            if (receipt || !it.isSuccessful) read(it, if (receipt) 204 else 200)
+            else {
+                if (it.code != 200) throw AuthException(Failure.PROTOCOL)
+                readJson(it, 2L * 1024 * 1024)
+            }
+        }
+    }
+
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
         send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, 200))
     override suspend fun refresh(token: String, epoch: Long) = AuthJson.tokens(
@@ -47,16 +81,20 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         send("POST", "/api/v1/auth/logout", AuthJson.body("refreshToken" to refresh), null, epoch, 204)
     }
     override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?) =
-        requestChecked(method, path, body, access, epoch, query) {}
+        apiRequest(method, path, body, access, epoch, query, null)
 
     override suspend fun requestChecked(method: String, path: String, body: String?, access: String, epoch: Long,
-        query: OfferQuery?, admit: () -> Unit): String {
+        query: OfferQuery?, admit: () -> Unit) = apiRequest(method, path, body, access, epoch, query, admit)
+
+    private suspend fun apiRequest(method: String, path: String, body: String?, access: String, epoch: Long,
+        query: OfferQuery?, admit: (() -> Unit)?): String {
         require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
         require(path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/") && !path.startsWith("/api/v1/web/"))
         require(!path.contains("..") && !path.contains('%') && !path.contains('\\') && !path.contains('#') && !path.contains('?'))
         require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
         query?.validate(method, path)
-        return send(method, path, body, access, epoch, 200, query, admit)
+        val transport = if (admit != null && method == "GET" && path == "/api/v1/drivers/me/offers") fallback else client
+        return exchange(method, path, body, access, epoch, query, admit = admit ?: {}, transport = transport) { read(it, 200) }
     }
     override fun cancelBefore(epoch: Long) {
         synchronized(epochGuard) {
@@ -77,12 +115,12 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             source.readByteArray().also { bytes -> if (bytes.isEmpty()) throw AuthException(Failure.PROTOCOL) }
         }
 
-    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?,
-        query: OfferQuery? = null, admit: () -> Unit = {}): String =
-        exchange(method, path, body, access, epoch, query, admit = admit) { read(it, expected) }
+    private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Int?): String =
+        exchange(method, path, body, access, epoch) { read(it, expected) }
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
-        query: OfferQuery? = null, accept: String = "application/json", admit: () -> Unit = {}, decode: (Response) -> T): T {
+        query: OfferQuery? = null, accept: String = "application/json", admit: () -> Unit = {}, cursor: String? = null,
+        stream: Boolean = false, transport: OkHttpClient = if (stream) streaming else client, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
         }.build()
@@ -90,6 +128,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             .tag(Long::class.javaObjectType, epoch).header("Accept", accept)
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
+        if (cursor != null) request.header(if (stream) "Last-Event-ID" else "X-Realtime-Cursor", cursor)
         val requestBody = if (method == "GET") null else {
             val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
             object : RequestBody() {
@@ -103,9 +142,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         request.method(method, requestBody)
         fun isStale() = synchronized(epochGuard) { epoch < minimumEpoch }
         // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
-        return withTimeoutOrNull(requestTimeoutMillis) {
+        suspend fun execute(): T =
             suspendCancellableCoroutine<T> { continuation ->
-                val call = client.newCall(request.build())
+                val call = transport.newCall(request.build())
                 continuation.invokeOnCancellation { call.cancel() }
                 val callback = object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
@@ -147,7 +186,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 }
                 if (refusal != null) continuation.resumeWithException(refusal)
             }
-        } ?: throw AuthException(Failure.NETWORK)
+        return if (stream) execute() else withTimeoutOrNull(requestTimeoutMillis) { execute() } ?: throw AuthException(Failure.NETWORK)
     }
 
     private fun read(response: Response, expected: Int?): String {
@@ -156,7 +195,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
             429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
-        }, activeBookingAbsent = isActiveBookingAbsent(response))
+        }, activeBookingAbsent = isActiveBookingAbsent(response), retryAfterMillis = response.header("Retry-After")
+            ?.toLongOrNull()?.coerceIn(0, Long.MAX_VALUE / 1000)?.times(1000) ?: 0)
         if (expected != null && response.code != expected) throw AuthException(Failure.PROTOCOL)
         if (response.code == 204) {
             if (readBody(response).isNotEmpty()) throw AuthException(Failure.PROTOCOL)
@@ -175,15 +215,14 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         }.getOrDefault(false)
     }
 
-    private fun readJson(response: Response): String {
+    private fun readJson(response: Response, limit: Long = 64L * 1024): String {
         if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true)
             throw AuthException(Failure.PROTOCOL)
-        return readBody(response).toString(Charsets.UTF_8)
+        return readBody(response, limit).toString(Charsets.UTF_8)
     }
 
-    private fun readBody(response: Response): ByteArray {
+    private fun readBody(response: Response, limit: Long = 64L * 1024): ByteArray {
         val source = response.body.source()
-        val limit = 64L * 1024
         if (response.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
         return source.readByteArray()
     }

@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_rt_03 | 2026-12-04 · `feature/Rt03DriverSSEIntegration&BoundedFallback` nad `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. [Driver realtime](#rt-03). |
 | checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
@@ -6163,3 +6164,132 @@ stav; DOC-02 neoveroval dnešné cloud účty, billing, súkromné credentials a
 STATUS aktualizovať pri novom relevantnom behu, zmene blokátora alebo schválení gate.
 Zachovať scope a testovaný SHA; historický výsledok nenahrádza novší zlyhaný beh.
 DOC-03 ani DOC-04 sa týmto dokumentom automaticky nespúšťajú.
+
+
+<a id="rt-03"></a>
+## RT-03 · Driver SSE a bounded REST fallback
+
+Kandidát pre nezávislé RT-03-R01 review. Základ `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`,
+implementácia `10da718380fdfd16966c042813fcc4916d37aa91`,
+testovaný Driver strom `5408d011e6e6db4b9ba35348031a94ab64737d4f`. Lokálny checkout pri overení
+obsahoval aj rozpracované úpravy STATUS a FEATURE_MATRIX. Integrácia závislostí je dohľadateľná
+cez #75, #78, #79, #85, #86, #99, #100 a #105 v histórii základu.
+
+- Driver JVM · 391 prešlo, 0 preskočených. Pokrytie zahŕňa rotáciu po 401, izoláciu session,
+  sériový reconciliation proof, replay po EOF, gap/resync, expiráciu lease pri živom streame,
+  obnovenie akčnosti otvorenej ponuky, ACK pri strate odpovede a invalidáciu otvorenej histórie.
+- Lint debug · 0 chýb, 9 upozornení. Debug APK aj instrumentation APK zostavené.
+- Lokálny Spring/PostGIS · RealtimeDeliveryIntegrationTest na integrovanom backendovom strome,
+  9 prešlo, 1 opt-in záťažový test #36 preskočený.
+- Android API 37 · izolovaný emulátor a reálny Spring/PostGIS so 101 ukončenými jazdami.
+  Driver klient načítal active-v2 snapshot, otvoril stream, čítal stránkovanú históriu a aplikoval
+  reconciliation po zmene presence. Reprodukcia a konzistenčná hranica ACK sú v [Driver README](../mobile/driver-android/README.md#driver-realtime-a-lokálny-kontrakt-rt-03).
+- DEMO a produkčná aktivácia NO-GO. Fyzické zariadenie, OEM background režim, produkčný ingress,
+  live provideri a kapacita #36 sú samostatné gates.
+
+### Počet požiadaviek za 30 minút virtuálneho času
+
+Každá dvojica znamená pôvodný Driver na základe → RT-03 zapnuté. Rovnaký testovací plán
+sa spustil nad exportom pôvodných produkčných zdrojov s pridaným meracím testom a nad
+kandidátom. Meranie vetvy s vypnutým flagom reprodukovalo všetkých osem pôvodných výsledkov.
+Rotácia je modelovaná odmietnutím prvého oprávneného GET po 15 minútach. Nedostupná sieť
+znamená neúspešné pokusy. V OFFLINE pozadí chýba UI aj FGS vlastník. Online pozadie má
+aktívneho FGS vlastníka. V poslednom scenári sa SSE sprístupní po 15 minútach.
+Jitter je deterministický na spodnej hranici.
+
+| Scenár | Stream | Readiness GET | Offers GET | Snapshot GET | Refresh |
+|---|---:|---:|---:|---:|---:|
+| offline-fg | 0 → 2 | 362 → 182 | 0 → 0 | 0 → 2 | 1 → 1 |
+| offline-bg | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| online-fg | 0 → 2 | 360 → 182 | 362 → 0 | 0 → 2 | 1 → 1 |
+| online-bg | 0 → 2 | 362 → 182 | 0 → 0 | 0 → 2 | 1 → 1 |
+| healthy | 0 → 2 | 360 → 182 | 362 → 0 | 0 → 2 | 1 → 1 |
+| sse-unavailable | 0 → 46 | 360 → 181 | 362 → 360 | 0 → 2 | 1 → 1 |
+| network-unavailable | 0 → 0 | 32 → 32 | 0 → 0 | 0 → 42 | 0 → 0 |
+| return-to-sse | 0 → 24 | 360 → 181 | 362 → 181 | 0 → 2 | 1 → 1 |
+
+Vo všetkých idle prípadoch boli profile GET, vehicle GET, history GET, reconciliation GET, receipt POST
+a GPS PUT osobitne 0. Fixture neprodukovala polohové vzorky, durable eventy, používateľské načítania
+ani business príkazy. Mimo idle môže známa fyzicky OFFERED ponuka do expirácie vyvolať detail GET
+podľa Variant B. Tridsaťminútový beh na fyzickom zariadení ani meranie spotreby neboli vykonané.
+
+### RT-03-FIX-01 · kandidát pre RT-03-R02
+
+Overenie 2026-12-04 na Windows s Java 21, API 37 a izolovaným Spring/PostGIS.
+Base PR #106 je `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. RED bežal na
+`4f1f1db032f0f6e3dddde5b430005e685b1df35e` s dvoma prenesenými testovacími súbormi
+a zreprodukoval osem zlyhaní. GREEN bežal na rovnakom HEAD s pripravenými opravami a testami.
+Testovaný Driver strom je `04474c087992141993de46975a57d6f64e3357af`,
+backendový strom je `0add90be4f5fb2710854b3c70d9c7dfee1e230d8`.
+
+- R01-01 až R01-07 pokrýva 15 prenesených testov a sedem pridaných regresií. Prešli všetky.
+  Nové prípady pokrývajú obe zmeny presence, súbeh s business príkazom a oneskoreným dôkazom,
+  zaplnenie, expiráciu a rotáciu fronty ACK, dlhý burst invalidácií histórie a wire-level Retry-After.
+- Driver `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest`
+  prešiel. JVM 413/413, lint 0 chýb a 9 upozornení. Obe APK boli zostavené aj s debug opt-in.
+- Všetkých osem virtuálnych idle scenárov reprodukovalo počty z tabuľky vyššie.
+  Predvolený debug zodpovedal na všetkých ôsmich scenároch pôvodnému REST klientovi na base.
+  Online idle foreground zachoval 0 list GET a 182 readiness GET pri zapnutom SSE.
+  List GET, detail GET, stream, snapshot, dôkaz a ACK sa vyhodnocujú samostatne.
+- `RealtimeDeliveryIntegrationTest` nad izolovaným Spring/PostGIS prešiel 9/9.
+  Voliteľný kapacitný scenár #36 bol preskočený. `DriverRealtimeDeviceTest` na API 37 prešiel
+  so 101 ukončenými jazdami, snapshotom, streamom, stránkovaním a dôkazom po zmene presence.
+  Windows runner prešiel s bežným kódovaním procesu po explicitnom UTF-8 čítaní classpath.
+- Čaká na cielené RT-03-R02 delta review. Driver SSE, zber a provideri sú predvolene OFF.
+  DEMO aj produkcia **NO-GO**. Fyzické zariadenie, OEM pozadie, skutočný 30-minútový runtime,
+  staging ingress a kapacitná akceptácia #36 zostávajú otvorené.
+
+### RT-03-FIX-02 · autoritatívne REST pozorovania
+
+Kandidát pre cielené RT-03-R03 review v draft [PR #106](https://github.com/jelgorn/TAXIDO/pull/106).
+Predchádzajúci head `9557795c6d3981fd1be678481d88d8c703289406`, base
+`ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. Lokálne testovaný Driver strom
+`d7f4a1a139394736af6edd77d7768659afaf6296`, backendový strom
+`0add90be4f5fb2710854b3c70d9c7dfee1e230d8` zhodný s base.
+
+- R01-02. Každé prijaté úspešné readiness čítanie eviduje pozorovanie aj pri zhodnej hodnote.
+  Rovnaké pravidlo platí pre úspešne publikovaný fallback zoznam a detail ponuky. Konflikt
+  s prekrývajúcim sa čítaním zachová posledný aplikovaný kurzor a použije existujúci backoff.
+  Zhodný dôkaz napreduje. Dočasné zablokovanie akcie počas detail GET a rozsah čiastočnej stránky
+  sa zohľadňujú oddelene od autoritatívnych údajov.
+- RED na predchádzajúcom heade zopakoval pôvodné zlyhanie z R02 aj konflikty snapshotu,
+  fallback zoznamu a detailu. GREEN na uvedenom Driver strome. Prešlo 22 regresií FIX-01,
+  všetkých šesť R02 scenárov a osem doplnených scenárov. Zhodný dôkaz prešiel cez tri plánované
+  readiness intervaly bez reconnectu. Testy preverili aj neúspešné čítanie, čiastočnú stránku
+  a zachovanie invalidácie po chýbajúcom detaile.
+- Windows, Java 21. Driver JVM 427/427, debug lint 0 chýb a 18 upozornení. Debug a instrumentation
+  APK boli zostavené v predvolenom aj opt-in režime. FLAG OFF zachoval počty REST požiadaviek
+  vo všetkých ôsmich virtuálnych idle scenároch. Maven verify sa neopakoval.
+- Driver SSE, zber a provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**. Nezávislé
+  RT-03-R03, fyzické zariadenie, OEM pozadie, skutočný 30-minútový runtime, staging ingress
+  a kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) zostávajú otvorené.
+
+### RT-03-FIX-03 · životný cyklus ponuky naprieč stránkami
+
+RT-03-R03 uzavrel R01-02 a našiel jednu regresiu offer fencing. Na predchádzajúcom heade
+`9947e38c0b1dcbe6a069e62fabb8ac851c431c1b` nezmenený reprodukčný test po sekvencii
+detail REVOKED → iná REST stránka preukázal návrat ponuky A aj aplikovanie oneskoreného
+snapshot kurzora. Base [PR #106](https://github.com/jelgorn/TAXIDO/pull/106) je
+`ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`.
+
+- Driver sleduje fyzický stav a pôvodný deadline podľa ID ponuky aj mimo aktuálnej stránky.
+  Potvrdené stavy ACCEPTED, DECLINED, EXPIRED a REVOKED blokujú opätovné zobrazenie OFFERED.
+  Čiastočný zoznam pokrýva len vrátené ID. Lokálny deadline, lokálna invalidácia a dočasné
+  zablokovanie akcie majú odlišnú sémantiku od potvrdeného fyzického stavu. Fyzicky OFFERED
+  ponuky s actionable=false zostávajú v ohraničenej revalidácii Variant B.
+- Evidencia má limit 1 024 ID. Uchováva stav cez najneskoršiu možnú expiráciu a cez
+  prekrývajúce sa čítania, ktoré ho ešte môžu použiť. Platí pre jednu account session
+  a prežije rotáciu jej credentials. Ukončenie session evidenciu vyčistí. Dosiahnutie
+  limitu zablokuje prekrývajúce sa publikácie, skryje ponuky a použije nový snapshot
+  s existujúcim backoffom a minimálnym 15 s odstupom. Posledný aplikovaný kurzor zostáva
+  dostupný do úspešnej obnovy.
+- Lokálny Driver strom `3535495f7aa7041f4dd0ae789203e2ea50951ba4`, Windows a Java 21.
+  Pôvodný R03 test je RED → GREEN so zhodnými aserciami. Prešlo 36/36 pôvodných regresií,
+  osem nových testov vrátane tabuľky terminálnych stavov a 435/435 celej Driver JVM sady.
+  Debug lint má 0 chýb a 18 upozornení. Zostavené boli debug aj instrumentation APK.
+  FLAG OFF zopakoval počty z base v ôsmich virtuálnych idle scenároch. Zdravý SSE idle
+  foreground má 182 readiness GET a 0 offer-list GET za 30 minút virtuálneho času.
+- Backendový strom ostáva `0add90be4f5fb2710854b3c70d9c7dfee1e230d8`. FIX-03 čaká na
+  nezávislé overenie. Driver SSE, zber a provideri sú predvolene OFF. DEMO aj produkcia
+  sú **NO-GO**. Samostatné brány sú fyzické zariadenie, OEM pozadie, skutočný 30-minútový
+  runtime, staging ingress a kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36).

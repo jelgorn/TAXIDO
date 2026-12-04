@@ -31,11 +31,18 @@ import java.util.Locale
 import java.util.UUID
 
 @Composable
-internal fun DriverHistoryRoute(repository: DriverRepository, back: () -> Unit) {
+internal fun DriverHistoryRoute(repository: DriverRepository, reads: kotlinx.coroutines.flow.StateFlow<DriverReadState>, back: () -> Unit) {
     val session by repository.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
     val owner = remember(repository, scope) {
-        DriverHistoryOwner(scope, repository::history, repository::historyDetail, repository::checkSession)
+        DriverHistoryOwner(scope, repository::history, repository::historyDetail, repository::checkSession) { reads.value.historyGeneration }
+    }
+    val read = reads.collectAsState()
+    val generation by remember(read) { derivedStateOf { read.value.historyGeneration } }
+    var observedGeneration by remember(owner) { mutableLongStateOf(generation) }
+    LaunchedEffect(owner, generation) {
+        if (generation != observedGeneration && owner.state.value != DriverHistoryState()) owner.invalidate()
+        observedGeneration = generation
     }
     val current = session.status == SessionStatus.AUTHENTICATED && session.epoch == repository.epoch &&
         session.identity == repository.identity
@@ -55,9 +62,9 @@ internal fun DriverHistoryRoute(repository: DriverRepository, back: () -> Unit) 
         }
     }
     val state by owner.state.collectAsState()
-    DriverHistoryScreen(if (current) state else DriverHistoryState(failure = Failure.STALE),
+    DriverHistoryScreen(if (current && observedGeneration != generation) DriverHistoryState(loading = true) else if (current) state else DriverHistoryState(failure = Failure.STALE),
         back, owner::refresh, owner::more, owner::open, owner::closeDetail) { booking ->
-        DriverPanel { SandboxBookingEarning(repository, booking) }
+        key(generation, booking) { DriverPanel { SandboxBookingEarning(repository, booking) } }
     }
 }
 

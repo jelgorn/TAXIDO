@@ -49,7 +49,10 @@ object DriverHistoryJson {
             DriverHistoryVehicle(listOfNotNull(it.text("brand"), it.text("model"), it.optional("color")).joinToString(" "),
                 it.text("registrationNumber"))
         }
-        val payment = value.getValue("payment").jsonObject
+        DriverHistoryDetail(ride, vehicle, payment(value.getValue("payment").jsonObject))
+    }
+
+    internal fun payment(payment: JsonObject): DriverHistoryPayment {
         val receipt = DriverHistoryPayment(payment.text("status"), payment.text("mode"),
             payment.optional("environment"), payment.optional("reconciliation"))
         require(when (receipt.mode) {
@@ -59,7 +62,7 @@ object DriverHistoryJson {
                 receipt.reconciliation in setOf(null, "REVIEW", "UNKNOWN")
             else -> false
         })
-        DriverHistoryDetail(ride, vehicle, receipt)
+        return receipt
     }
 
     private fun ride(value: JsonObject): DriverHistoryRide {

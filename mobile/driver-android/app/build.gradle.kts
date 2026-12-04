@@ -26,6 +26,7 @@ android {
     compileSdk = 37
     buildToolsVersion = "36.0.0"
     defaultConfig {
+        buildConfigField("boolean", "DRIVER_SSE_ENABLED", "false")
         applicationId = "eu.taxido.mobile"
         minSdk = 26
         targetSdk = 37
@@ -35,6 +36,7 @@ android {
     }
     buildTypes {
         debug {
+            buildConfigField("boolean", "DRIVER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.driverSse").orNull == "true").toString())
             applicationIdSuffix = ".debug"
             manifestPlaceholders["driverNetworkConfig"] = if (driverMapResources != null) "@xml/driver_demo_network_security_config" else "@xml/network_security_config"
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())

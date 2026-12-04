@@ -226,6 +226,19 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         else api.requestChecked(method, path, body, access, epoch, query, admit)
     }
 
+    internal suspend fun realtime(request: eu.taxido.mobile.core.network.DriverRealtimeRequest, epoch: Long, revision: Long) =
+        authorized(if (request is eu.taxido.mobile.core.network.DriverRealtimeRequest.Receipt) "POST" else "GET", epoch) { access, current ->
+            if (!state.value.authorizes(current, revision)) throw AuthException(Failure.STALE)
+            api.realtime(request, access, current)
+        }
+
+    internal suspend fun stream(cursor: String, epoch: Long, revision: Long, opened: () -> Unit,
+        frame: (eu.taxido.mobile.core.network.DriverFrame) -> Unit) =
+        authorized("GET", epoch) { access, current ->
+            if (!state.value.authorizes(current, revision)) throw AuthException(Failure.STALE)
+            api.stream(cursor, access, current, opened, frame)
+        }
+
     suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, send = api::profileImage)
 
     internal suspend fun requestOptionalGet(path: String, expectedEpoch: Long): String =
