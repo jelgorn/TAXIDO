@@ -63,6 +63,55 @@ class CustomerRealtimeTest {
         assertEquals(next, projection.snapshot()!!.appliedCursor)
     }
 
+    @Test fun thirtyMinuteIdlePendingOutageAndReconnectCounts() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            for (scenario in listOf("idle", "pending", "unavailable", "reconnect")) {
+                var snapshots = 0
+                var attempts = 0
+                var open = 0
+                var peak = 0
+                val bookings = BookingApi().apply { reply = { lifecycleBody("SEARCHING") } }
+                val api = object : AuthApi by bookings {
+                    override suspend fun activeCustomerSnapshot(access: String, epoch: Long): String {
+                        snapshots++
+                        return if (scenario == "pending") snapshot else snapshot.replace(cardIntentBody(bookingId, "UNKNOWN"), "")
+                    }
+                    override suspend fun customerStream(cursor: String, access: String, epoch: Long, opened: () -> Unit,
+                        acceptFrame: (CustomerFrame) -> Unit) {
+                        attempts++
+                        if (scenario == "unavailable") throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 120000)
+                        open++
+                        peak = maxOf(peak, open)
+                        try {
+                            opened()
+                            if (scenario == "reconnect" && attempts == 1) delay(600000) else awaitCancellation()
+                        } finally { open-- }
+                    }
+                }
+                val auth = AuthRepository(api, MemorySession(), dispatcher)
+                auth.login(customer.email, "synthetic-password")
+                val transport = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope) { testScheduler.currentTime }
+                val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, realtime = transport)
+                try {
+                    runCurrent()
+                    if (scenario in setOf("unavailable", "reconnect")) model.show(BookingScope.ACTIVE, bookingId, true)
+                    transport.foreground(this, true)
+                    advanceTimeBy(1800000); runCurrent()
+                    val details = bookings.calls.count { it is BookingRequest.Detail }
+                    println("RT04 $scenario streams=$attempts snapshots=$snapshots details=$details peak=$peak")
+                    assertEquals(when (scenario) { "unavailable" -> 16; "reconnect" -> 2; else -> 1 }, attempts)
+                    assertEquals(if (scenario == "unavailable") 0 else 1, peak)
+                    assertTrue(when (scenario) { "unavailable" -> details in 1..17; "reconnect" -> details in 1..8; else -> details == 0 })
+                    assertTrue(bookings.paymentCalls.isEmpty())
+                    auth.logout(); runCurrent()
+                    assertEquals(0, open)
+                } finally { model.viewModelScope.cancel() }
+            }
+        } finally { Dispatchers.resetMain() }
+    }
+
     @Test fun thirtyMinuteRideDetailsAndForegroundLogoutLifecycle() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
