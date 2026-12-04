@@ -2,6 +2,7 @@
 import http.client
 import http.server
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -29,9 +30,8 @@ class Upstream(http.server.BaseHTTPRequestHandler):
 class ScenarioAIngressTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = Path(tempfile.mkdtemp(prefix="taxido-gopay04a-ingress-", dir="C:/Temp"))
-        cls.addClassCleanup(cls.cleanup_folder)
-        cls.nginx = "C:/Temp/taxido-next-https/nginx-1.28.3/nginx.exe"
+        cls.folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory(dir=os.getenv("D2_TEST_TEMP"), prefix="taxido-gopay04a-ingress-")))
+        cls.nginx = os.getenv("D2_TEST_NGINX") or shutil.which("nginx") or "C:/Temp/taxido-next-https/nginx-1.28.3/nginx.exe"
         cls.marker = cls.folder / "checkout.closed"
         cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -48,7 +48,7 @@ class ScenarioAIngressTest(unittest.TestCase):
 
     @classmethod
     def start_proxy(cls):
-        cls.process = subprocess.Popen([cls.nginx, "-p", cls.folder.as_posix()+"/", "-c", "nginx.conf"], creationflags=subprocess.CREATE_NO_WINDOW)
+        cls.process = subprocess.Popen([cls.nginx, "-p", cls.folder.as_posix()+"/", "-c", "nginx.conf"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for _ in range(100):
             try:
                 with socket.create_connection(("127.0.0.1", cls.port), timeout=.1):
@@ -64,8 +64,12 @@ class ScenarioAIngressTest(unittest.TestCase):
         if restart:
             cls.stop_proxy()
         source = Path(__file__).resolve().with_name("Run-GoPaySandboxTunnel.ps1").as_posix()
-        command = f". '{source}'; New-GoPayTunnelConfig 'controlled-test.trycloudflare.com' -ScenarioA -AllowNewCheckout:${str(allow).lower()} -CheckoutMarkerPath '{cls.marker.as_posix()}'"
+        command = f". '{source}'; New-GoPayTunnelConfig 'controlled-test.trycloudflare.com' -ScenarioA -AllowNewCheckout:${str(allow).lower()} -CheckoutMarkerPath 'C:/Temp/controlled/checkout.closed'"
         config = subprocess.check_output(["pwsh", "-NoProfile", "-Command", command], encoding="utf-8")
+        config = config.replace("C:/Temp/controlled/checkout.closed", f'"{cls.marker.as_posix()}"')
+        if os.name != "nt":
+            config = "daemon off;\n" + config.replace("http {", "http {\n" + "\n".join(
+                f"{kind}_temp_path temp/{kind};" for kind in ("client_body", "proxy", "fastcgi", "uwsgi", "scgi")))
         config = config.replace("127.0.0.1:8180", f"127.0.0.1:{cls.port}")
         config = config.replace("127.0.0.1:8081", f"127.0.0.1:{cls.server.server_port}").replace("127.0.0.1:3001", f"127.0.0.1:{cls.server.server_port}")
         (cls.folder / "nginx.conf").write_text(config, encoding="utf-8")
@@ -83,12 +87,6 @@ class ScenarioAIngressTest(unittest.TestCase):
     def close_server(cls):
         cls.server.shutdown()
         cls.server.server_close()
-
-    @classmethod
-    def cleanup_folder(cls):
-        resolved = cls.folder.resolve()
-        assert resolved.parent == Path("C:/Temp").resolve() and resolved.name.startswith("taxido-gopay04a-ingress-")
-        shutil.rmtree(resolved)
 
     def request(self, path, method="GET", **headers):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
