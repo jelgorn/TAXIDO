@@ -183,16 +183,20 @@ metódach discovery zistí deklaráciu. Ich konkrétne invokácie vznikajú pri 
 overuje nepretržité poradové indexy. Nepodporovaný descriptor, nerozpoznateľný report alebo
 zmenená konfigurácia blokujú proof.
 
-Partition používa súčet per-suite časov v milisekundách z
-[DEVOPS-01 telemetrie](https://github.com/jelgorn/TAXIDO/actions/runs/47159647656/artifacts/15753309848).
-Priraďuje najdlhšiu zostávajúcu triedu do shardu s menším odhadovaným súčtom, pri zhode rozhoduje
-názov triedy a potom ID shardu. Nová trieda dostane medián historických časov. Každý shard beží
+Partition používa medián per-suite časov v milisekundách z piatich warm shadow behov na verejných
+runneroch zo vzorky v [PR #101](https://github.com/jelgorn/TAXIDO/pull/101). Obe skupiny musia
+obsahovať triedu. Ďalšiu najdlhšiu triedu dostane shard s menším odhadovaným súčtom vrátane
+prirážky štyroch sekúnd pre shard A za upload JAR-u. Pri zhode rozhoduje názov triedy a potom ID
+shardu. Nová trieda dostane medián uložených časov. Každý shard beží
 sériovo vo vlastnom Ubuntu runneri s lokálnym Linux Dockerom a existujúcimi Testcontainers fixturemi.
 A vykoná `verify` a uloží interný JAR. B vykoná `test`.
 
 Telemetria v2 je určená pre shardy. Zachováva sanitizované `observed.suites` a počty v1,
 pridáva poradové indexy, `shard` s presným selektorom a väzbou na manifest a `maven_execution`
-s lifecycle. Porovnanie multiplicity s v1 používa kľúč (suite, trieda, metóda) a počty po
+s lifecycle. Export vychádza z effective POM overeného pred spustením shardu a vyžaduje zhodu
+Surefire verzie z reálneho behu. Diagnostické časovanie vypisuje súčty rozpoznaných časov štartu
+Testcontainers a Springu a vykonania migrácií Flyway. Tieto časy sa môžu prekrývať.
+Porovnanie multiplicity s v1 používa kľúč (suite, trieda, metóda) a počty po
 stavoch. V1 ostáva formátom sériového behu. Export vynecháva hodnoty argumentov, raw reporty,
 výstup testov a názvy podmienených skip dôvodov.
 

@@ -2175,6 +2175,12 @@ vykonalo 2 206 invokácií s 2 204 PASS a dvoma existujúcimi opt-in skipmi.
 `configuration_unverified`. Čas exportu 62 sekúnd zodpovedá možnému 60-sekundovému
 timeoutu, konkrétnu príčinu staršia schéma neukladala.
 
+Prvá platná vzorka na verejných runneroch nad `0c27091b372d8171fe684eef9a2b42a0ae547f9c`
+obsahuje tri cold a päť warm párov. Warm medián backendu klesol z 1 482 s na 1 095 s (−26,1 %).
+Obsadenosť runnerov stúpla z 1 482 s na 1 883 s (+27,1 %). Limity 30 % a +15 % ostávajú
+nesplnené. Sériový gate a shadow proof prešli. Zhodovali sa všetky testovacie identity, stavy,
+multiplicity a dva schválené skipy. Podrobné merania eviduje [PR #101](https://github.com/jelgorn/TAXIDO/pull/101).
+
 ## GITHUB-FLOW-01 — Hosted CI a prechod na main (2026-11-28)
 
 [PR #18](https://github.com/jelgorn/TAXIDO/pull/18) bol integrovaný squash commitom

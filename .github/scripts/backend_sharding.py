@@ -9,6 +9,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 from pathlib import Path
 from shutil import copyfile
 
@@ -18,6 +19,8 @@ from package_backend import packaged_jar_valid
 
 SCRIPTS = Path(__file__).resolve().parent
 ROOTS = {"a": "verify", "b": "test"}
+# Only shard A packages and uploads the candidate JAR. Warm candidate uploads took about four seconds.
+PACKAGING_SHARD_OVERHEAD_MS = 4_000
 BASE_ARGS = sf.VERIFY_ARGS[:-1]
 OPTS = {
     ("eu.taxido.backend.GeographicDatabaseBenchmarkTest",) * 2 + ("compareDiscoveryAndAcceptedGpsWrites",),
@@ -31,6 +34,14 @@ MAVEN_LINE = re.compile(
     r"org\.apache\.maven\.surefire\.junitplatform\.JUnitPlatformProvider)"
     r"|\[(?:INFO|ERROR|WARNING)\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+"
 )
+COMPILER_LINE = re.compile(r"\[INFO\] --- compiler:[0-9.]+:(?:compile|testCompile) "
+                           r"\(default-(?:compile|testCompile)\) @ taxido-backend ---")
+STARTUP_TIMES = {
+    "Testcontainers image startup": re.compile(r"\bContainer .{1,140}? started in PT(?:(\d{1,3})M)?(\d{1,4}(?:\.\d{1,9})?)S"),
+    "Spring context startup": re.compile(r"\bStarted [\w.$]+ in (\d{1,4}(?:\.\d{1,9})?) seconds"),
+    "Flyway migration execution": re.compile(r"Successfully applied \d+ migrations? .{0,180}?"
+                                              r"\(execution time (\d{1,3}):(\d\d(?:\.\d{1,9})?)s\)"),
+}
 
 
 class ContractError(ValueError):
@@ -79,8 +90,10 @@ def partition(tests, timings):
     weight = {owner: max(1, timings.get(owner, fallback)) for owner in owners}
     shards = {key: [] for key in ROOTS}
     totals = dict.fromkeys(ROOTS, 0)
+    totals["a"] = PACKAGING_SHARD_OVERHEAD_MS
+    # Keep both shards nonempty even when every suite costs less than packaging.
     for owner in sorted(owners, key=lambda name: (-weight[name], name)):
-        shard = min(ROOTS, key=lambda key: (totals[key], key))
+        shard = min(ROOTS, key=lambda key: (bool(shards[key]), totals[key], key))
         shards[shard].append(owner)
         totals[shard] += weight[owner]
     return {key: sorted(owners) for key, owners in shards.items()}
@@ -143,12 +156,14 @@ def selection(value, shard):
 
 
 def verified_configuration(work):
+    started = time.monotonic()
     try:
         config = sf.configuration(work, None)
     except sf.ConfigurationError as error:
         raise ContractError(str(error)) from None
     require(not config["geo_benchmark_opt_in"] and not config["realtime_load_opt_in"],
             "Unapproved effective Surefire configuration")
+    print(f"Effective POM validation: {time.monotonic() - started:.2f} seconds.")
     return config
 
 
@@ -165,11 +180,15 @@ def mvn(*args):
 
 
 def dependencies(work, compile_tests=False):
+    started = time.monotonic()
     classpath = work / "test-classpath"
     goals = ["test-compile"] if compile_tests else []
     mvn(*goals, "dependency:build-classpath", f"-Dmdep.outputFile={classpath}")
     jars = [Path(path) for path in classpath.read_text(encoding="utf-8").strip().split(os.pathsep)]
-    return jars, digest([[path.name, file_digest(path)] for path in jars])
+    fingerprint = digest([[path.name, file_digest(path)] for path in jars])
+    phase = "Test compilation and classpath" if compile_tests else "Test classpath"
+    print(f"{phase}: {time.monotonic() - started:.2f} seconds.")
+    return jars, fingerprint
 
 
 def discover(work, source):
@@ -215,6 +234,7 @@ def execute(work, value, source, shard):
     identity = {**source, "job": f"backend-shard-{shard}"}
     evidence = work / "surefire"
     sf.prepare(evidence, identity, sf.REPORTS)
+    startup_seconds = dict.fromkeys(STARTUP_TIMES, 0.0)
     with (evidence / "maven.log").open("w", encoding="utf-8") as log:
         with subprocess.Popen([*sf.maven_command(), *selected["arguments"]], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as process:
@@ -223,7 +243,16 @@ def execute(work, value, source, shard):
                 if MAVEN_LINE.fullmatch(clean):
                     print(clean, flush=True)
                     print(clean, file=log)
+                elif COMPILER_LINE.fullmatch(clean):
+                    print(clean, flush=True)
+                for phase, pattern in STARTUP_TIMES.items():
+                    match = pattern.search(clean)
+                    if match:
+                        minutes, seconds = (None, match[1]) if pattern.groups == 1 else match.groups()
+                        startup_seconds[phase] += 60 * int(minutes or 0) + float(seconds)
             result = process.wait()
+    for phase, duration in startup_seconds.items():
+        print(f"{phase} (sum of logged durations): {duration:.2f} seconds.")
     if result == 0 and shard == "a":
         jar = Path("target/taxido-backend-0.1.0-SNAPSHOT.jar")
         require(packaged_jar_valid(jar), "Packaged migration or provider guard failed")
@@ -237,10 +266,10 @@ def execute(work, value, source, shard):
         sha = None
     selected["candidate_sha256"] = sha
     cache = sf.checked(os.environ["MAVEN_DEPENDENCY_CACHE"], r"hit|miss")
+    started = time.monotonic()
     telemetry = sf.export(evidence, identity, "failure" if result else "success", cache,
-                          shard={**selected, "baseline_configuration": config})
-    # Include the runner image release measured before Maven without exporting any runner paths.
-    telemetry["toolchain"] = tools
+                          shard=selected, shard_configuration=config, shard_toolchain=tools)
+    print(f"Surefire evidence export: {time.monotonic() - started:.2f} seconds.")
     if not result and telemetry["evidence"]["status"] == "complete":
         try:
             shard_inventory(telemetry["observed"], value, shard)

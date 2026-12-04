@@ -330,7 +330,7 @@ def toolchain():
 
 
 def export(work, identity, outcome, cache, source=REPORTS, classes=TEST_CLASSES, cancelled=False,
-           *, shard=None):
+           *, shard=None, shard_configuration=None, shard_toolchain=None):
     if json.loads((work / "provenance.json").read_text(encoding="utf-8")) != identity:
         raise ValueError("Source or attempt changed after preparing evidence")
     output = work / "export"
@@ -355,11 +355,13 @@ def export(work, identity, outcome, cache, source=REPORTS, classes=TEST_CLASSES,
     config = None
     if outcome in {"success", "failure"}:
         try:
-            config = configuration(work, version)
             if shard:
-                if config != shard["baseline_configuration"]:
+                # The shard verifies its effective POM against discovery before invoking Maven.
+                if version != SUREFIRE_VERSION or shard_configuration != default_configuration(False):
                     raise ConfigurationError("configuration_unsupported")
-                config = {**config, "selection": "shard_manifest", "verify_arguments": shard["arguments"]}
+                config = {**shard_configuration, "selection": "shard_manifest", "verify_arguments": shard["arguments"]}
+            else:
+                config = configuration(work, version)
         except ConfigurationError as error:
             config = None
             issues[str(error)] = 1
@@ -391,9 +393,11 @@ def export(work, identity, outcome, cache, source=REPORTS, classes=TEST_CLASSES,
             "See backend telemetry for evidence completeness. Diagnostic content omitted.\n",
             encoding="utf-8",
         )
-    tools = toolchain() if outcome in {"success", "failure"} else None
-    if tools and any(value is None for value in tools.values()):
-        issues["toolchain_unverified"] = 1
+    tools = None
+    if outcome in {"success", "failure"}:
+        tools = shard_toolchain if shard else toolchain()
+        if not tools or any(value is None for value in tools.values()):
+            issues["toolchain_unverified"] = 1
     document = {
         "schema_version": 2 if shard else 1, "source": identity,
         "toolchain": tools,
@@ -406,7 +410,7 @@ def export(work, identity, outcome, cache, source=REPORTS, classes=TEST_CLASSES,
                      "suites": suites},
     }
     if shard:
-        document["shard"] = {key: value for key, value in shard.items() if key != "baseline_configuration"}
+        document["shard"] = shard
         document["maven_execution"] = {**document.pop("maven_verify"), "lifecycle": shard["lifecycle"]}
     (output / "telemetry.json").write_text(json.dumps(document, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return document

@@ -61,6 +61,34 @@ class SurefireTelemetryTest(unittest.TestCase):
         self.assertEqual(result["evidence"], {"status": "complete", "issues": {}, "expected_discovery": "not_measured"})
         self.assertEqual(result["observed"]["counts"], {"passed": 1, "failed": 0, "error": 0, "skipped": 0})
 
+    def test_shard_export_requires_logged_surefire_version_and_uses_verified_configuration(self):
+        shard = {"expected": [(SUITE, SUITE, "passes")], "arguments": ["test"], "lifecycle": "test"}
+        configuration = telemetry.default_configuration(False)
+        tools = {"java": "21.0.13"}
+
+        for version in (telemetry.SUREFIRE_VERSION, "3.5.0"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                self.work = Path(directory) / "attempt"
+                self.source = Path(directory) / "reports"
+                telemetry.prepare(self.work, self.identity, self.source)
+                self.source.mkdir()
+                self.report()
+                self.log()
+                log = self.work / "maven.log"
+                log.write_text(log.read_text(encoding="utf-8").replace("surefire:3.5.6:", f"surefire:{version}:"),
+                               encoding="utf-8")
+                with patch.object(telemetry, "configuration") as probe:
+                    result = telemetry.export(self.work, self.identity, "success", "hit", self.source,
+                                              shard=shard, shard_configuration=configuration, shard_toolchain=tools)
+                probe.assert_not_called()
+                if version == telemetry.SUREFIRE_VERSION:
+                    self.assertEqual(result["evidence"]["status"], "complete")
+                    self.assertEqual(result["test_configuration"]["verify_arguments"], shard["arguments"])
+                    self.assertEqual(result["toolchain"], tools)
+                else:
+                    self.assertEqual(result["evidence"]["issues"], {"configuration_unsupported": 1})
+                    self.assertIsNone(result["test_configuration"])
+
     def test_failure_retains_counts_and_compatible_xml_without_diagnostics(self):
         canaries = ("someone@example.test", "0900555123", "Cookie", "XSESSION_SECRET", "syntheticPayload")
         failed = (f'<testcase classname="{SUITE}" name="fails({canaries[3]})[1]" time="0.2">'

@@ -227,6 +227,7 @@ jobs:
         with:
           name: backend-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/backend-shard/candidate/
+          compression-level: 0 # The JAR entries are already compressed.
           if-no-files-found: error
           retention-days: 2
 
@@ -282,5 +283,6 @@ jobs:
         with:
           name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/backend-proof/candidate/
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
