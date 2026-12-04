@@ -109,3 +109,18 @@ class ScopeTest(unittest.TestCase):
                 subprocess.run([sys.executable, "-B", selector], cwd=root, env=env, check=True)
                 self.assertEqual(output.read_text().splitlines(),
                                  [f"{lane}={str(lane in expected).lower()}" for lane in CHECKS])
+
+    def test_artifact_producer_and_release_trust_contract(self):
+        workflows = Path(__file__).resolve().parents[1] / "workflows"
+        producer = (workflows / "backend-ci.yml").read_text()
+        consumer = (workflows / "staging-deploy.yml").read_text()
+        self.assertIn("backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}", producer)
+        self.assertIn('$(git rev-parse HEAD)" > target/ci-jar/provenance.txt', producer)
+        for requirement in (
+            '.head_sha == $sha', '.head_branch == "main"', '.event == "workflow_dispatch"',
+            '.status == "completed"', '.conclusion == "success"', '.head_repository.full_name == $repo',
+            '(.workflow_id | tostring) == $workflow', 'name="backend-jar-$REVISION-$RUN_ID-$attempt"',
+            'grep -Fxq "tested_checkout=$REVISION"', 'sha256sum --check --status',
+        ):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, consumer.split("  deploy:")[0])
