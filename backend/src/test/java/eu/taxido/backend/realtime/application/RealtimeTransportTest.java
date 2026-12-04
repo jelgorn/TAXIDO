@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -385,7 +386,18 @@ class RealtimeTransportTest {
 
     @Test
     void executorOverflowClosesOnlyTheRejectedStreamAndShutdownClosesQueuedWork() throws Exception {
-        try(var fixture=new Fixture(1000,1)) {
+        var rejecting=new CountDownLatch(1);
+        var finishRejection=new CountDownLatch(1);
+        var firstRejection=new AtomicBoolean(true);
+        var metrics=spy(new SimpleMeterRegistry());
+        doAnswer(invocation->{
+            if (firstRejection.compareAndSet(true,false)) {
+                rejecting.countDown();
+                assertThat(finishRejection.await(5,TimeUnit.SECONDS)).isTrue();
+            }
+            return invocation.callRealMethod();
+        }).when(metrics).counter("taxido.realtime.queue.overflow","outcome","executor");
+        try(var callbacks=Executors.newSingleThreadExecutor();var fixture=new Fixture(10000,1,metrics)) {
             var scope=fixture.scope("in-flight",1);
             fixture.scope("queued",0);
             fixture.scope("overflow",0);
@@ -394,14 +406,28 @@ class RealtimeTransportTest {
             var release=new CountDownLatch(1);
             when(fixture.projections.owns(scope.role(),event)).thenAnswer(invocation->{
                 preparing.countDown();
-                if (!release.await(5,TimeUnit.SECONDS)) throw new AssertionError("Write preparation did not resume");
-                return true;
+                try {
+                    assertThat(release.await(5,TimeUnit.SECONDS)).isTrue();
+                    return true;
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
             });
             var first=fixture.open("in-flight",true);
             try {
                 assertThat(preparing.await(5,TimeUnit.SECONDS)).isTrue();
                 var queued=fixture.open("queued",true);
-                var overflow=fixture.open("overflow",true);
+                var overflow=fixture.attach(RealtimeReplay.Role.DRIVER,"overflow",null,new Output(true,false));
+                var rejected=callbacks.submit(()->{
+                    overflow.output.listener.onWritePossible();
+                    return null;
+                });
+                assertThat(rejecting.await(5,TimeUnit.SECONDS)).isTrue();
+                // A second callback arrives before the first rejection finishes closing the stream.
+                overflow.output.listener.onWritePossible();
+                finishRejection.countDown();
+                rejected.get(5,TimeUnit.SECONDS);
                 assertThat(overflow.closed.await(5,TimeUnit.SECONDS)).isTrue();
                 assertThat(first.closed.getCount()).isEqualTo(1);
                 assertThat(queued.closed.getCount()).isEqualTo(1);
@@ -409,8 +435,14 @@ class RealtimeTransportTest {
                 fixture.delivery.stop();
                 assertThat(first.closed.await(5,TimeUnit.SECONDS)).isTrue();
                 assertThat(queued.closed.await(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(fixture.writers().awaitTermination(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(fixture.writers().getQueue()).isEmpty();
                 assertThat(first.output.body()).doesNotContain("id: ");
+                verify(overflow.context).complete();
+                verify(first.context).complete();
+                verify(queued.context).complete();
             } finally {
+                finishRejection.countDown();
                 release.countDown();
             }
         }
@@ -419,16 +451,17 @@ class RealtimeTransportTest {
     private static final class Fixture implements AutoCloseable {
         private final RealtimeReplay replay=mock(RealtimeReplay.class);
         private final RealtimeProjections projections=mock(RealtimeProjections.class);
-        private final SimpleMeterRegistry metrics=new SimpleMeterRegistry();
+        private final SimpleMeterRegistry metrics;
         private final UUID epoch=UUID.randomUUID();
         private final Map<RealtimeReplay.Audience,Long> heads=new java.util.concurrent.ConcurrentHashMap<>();
         private final Set<IdentityAccountAccess.SessionScope> sessions=java.util.concurrent.ConcurrentHashMap.newKeySet();
         private final RealtimeDispatchAccess dispatch=mock(RealtimeDispatchAccess.class);
         private final RealtimeDelivery delivery;
 
-        Fixture(int writeTimeout) throws SQLException {this(writeTimeout,8);}
+        Fixture(int writeTimeout) throws SQLException {this(writeTimeout,8,new SimpleMeterRegistry());}
 
-        Fixture(int writeTimeout,int executorQueue) throws SQLException {
+        Fixture(int writeTimeout,int executorQueue,SimpleMeterRegistry metrics) throws SQLException {
+            this.metrics=metrics;
             var dataSource=mock(DataSource.class);
             when(dataSource.getConnection()).thenThrow(new SQLException("synthetic dropped signal"));
             var identity=mock(IdentityAccountAccess.class);
@@ -476,6 +509,12 @@ class RealtimeTransportTest {
         }
 
         Stream open(RealtimeReplay.Role role,String token,UUID booking,Output output) throws Exception {
+            var stream=attach(role,token,booking,output);
+            output.listener.onWritePossible();
+            return stream;
+        }
+
+        Stream attach(RealtimeReplay.Role role,String token,UUID booking,Output output) throws Exception {
             var request=mock(HttpServletRequest.class);
             var response=mock(HttpServletResponse.class);
             var context=mock(AsyncContext.class);
@@ -484,7 +523,6 @@ class RealtimeTransportTest {
             when(response.getOutputStream()).thenReturn(output);
             doAnswer(invocation->{closed.countDown();return null;}).when(context).complete();
             delivery.open(role,token,booking,request,response);
-            output.listener.onWritePossible();
             return new Stream(output,closed,context);
         }
 

@@ -104,6 +104,7 @@ class PasswordResetIntegrationTest {
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
         registry.add("spring.mail.host", MAILPIT::getHost);
         registry.add("spring.mail.port", () -> MAILPIT.getMappedPort(1025));
+        registry.add("taxido.identity.delivery-enabled", () -> false);
     }
 
     @Autowired private JdbcTemplate runtime;
@@ -124,7 +125,8 @@ class PasswordResetIntegrationTest {
     @BeforeEach
     void fixture() throws Exception {
         migration = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD));
-        migration.execute("TRUNCATE taxido.identity_account CASCADE");
+        // Match cleanup_mobile_push(): acquire push_event before device registrations.
+        migration.execute("TRUNCATE taxido.push_event, taxido.identity_account CASCADE");
         migration.execute("TRUNCATE taxido.identity_rate_limit");
         assertThat(mailRequest("DELETE", "/api/v1/messages").statusCode()).isEqualTo(200);
         account = seed(EMAIL, "ACTIVE");
