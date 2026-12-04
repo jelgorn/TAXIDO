@@ -1,8 +1,10 @@
 import copy
+import io
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -121,6 +123,17 @@ class ShardingTest(unittest.TestCase):
         del self.docs["b"]
         with self.assertRaises(KeyError):
             self.proof()
+
+    def test_failed_maven_process_cannot_publish_discovery(self):
+        stub = ("import sys; print('private-output'); "
+                "print('PluginResolutionException: private-path', file=sys.stderr); sys.exit(7)")
+        with patch.object(sf, "maven_command", return_value=(sys.executable, "-c", stub)), \
+                patch("sys.stderr", new_callable=io.StringIO) as diagnostic:
+            with self.assertRaisesRegex(sharding.ContractError, "^configuration_maven_error$"):
+                sharding.discover(self.candidate, self.source)
+        self.assertIn("exit=7 signatures=plugin_resolution", diagnostic.getvalue())
+        self.assertNotIn("private", diagnostic.getvalue())
+        self.assertFalse((self.candidate / "manifest.json").exists())
 
     def test_rejects_stale_discovery_or_shard_evidence(self):
         original = copy.deepcopy(self.docs["b"]["source"])

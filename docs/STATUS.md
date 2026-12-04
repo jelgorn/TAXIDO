@@ -2188,9 +2188,25 @@ timeoutu, konkrétnu príčinu staršia schéma neukladala.
 
 Prvá platná vzorka na verejných runneroch nad `0c27091b372d8171fe684eef9a2b42a0ae547f9c`
 obsahuje tri cold a päť warm párov. Warm medián backendu klesol z 1 482 s na 1 095 s (−26,1 %).
-Obsadenosť runnerov stúpla z 1 482 s na 1 883 s (+27,1 %). Limity 30 % a +15 % ostávajú
-nesplnené. Sériový gate a shadow proof prešli. Zhodovali sa všetky testovacie identity, stavy,
+Obsadenosť runnerov stúpla z 1 482 s na 1 883 s (+27,1 %). Vtedajšie limity 30 % a +15 % vzorka
+nesplnila. Sériový gate a shadow proof prešli. Zhodovali sa všetky testovacie identity, stavy,
 multiplicity a dva schválené skipy. Podrobné merania eviduje [PR #101](https://github.com/jelgorn/TAXIDO/pull/101).
+
+Vlastník 4. 12. 2026 schválil warm occupancy do +25 %. Na `2dfd29c` boli namerané
+−32,38 % warm backend wall a +20,23 % occupancy pri 1/3 cold a 4/5 warm pároch.
+Performance GO čaká na úplnú vzorku. [Rozhodnutie v #89](https://github.com/jelgorn/TAXIDO/issues/89#issuecomment-7400237420).
+
+[Stability PR #103](https://github.com/jelgorn/TAXIDO/pull/103) je závislosťou #101.
+Lokálne celá driver/vehicle fixture prešla 3 × 49/49 po oprave.
+[Sériový CI #103](https://github.com/jelgorn/TAXIDO/actions/runs/47260706645) overil
+checkout `aa3560f77fc3353081e70bf24dfb89ec246591dc`, 2 207 invokácií vrátane dvoch opt-in skipov.
+Pribudla jedna identita a jedna invokácia riadenej regresie.
+
+Pre historické effective-POM sondy platí `ROOT_CAUSE_NOT_VERIFIED`.
+Pri [cold serial](https://github.com/jelgorn/TAXIDO/actions/runs/47241579542) log kroku verify
+zachoval zlyhanie sťahovania Maven distribúcie. Výstup samostatnej exportnej sondy chýba.
+Pri zlyhaniach discovery [c3](https://github.com/jelgorn/TAXIDO/actions/runs/47250527745)
+a [c2](https://github.com/jelgorn/TAXIDO/actions/runs/47231904655) sa zachoval iba všeobecný kód.
 
 ## GITHUB-FLOW-01 — Hosted CI a prechod na main (2026-11-28)
 

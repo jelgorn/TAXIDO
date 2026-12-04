@@ -147,13 +147,17 @@ Surefire label znamená neúplnú evidenciu. Časy skupín sú súčty nameraný
 
 Effective POM overuje pripnutý Maven Help Plugin s limitom 180 sekúnd.
 Export rozlišuje `configuration_timeout`, `configuration_maven_error`,
-`configuration_xml_error` a `configuration_unsupported`. Zapisuje iba kód chyby.
+`configuration_xml_error` a `configuration_unsupported`. Pri zlyhaní Maven sondy log
+obsahuje fázu, trvanie a návratový kód s povolenými signatúrami, prípadne časový limit
+alebo číslo chyby spustenia. `unclassified` znamená, že výstup nemal rozpoznanú signatúru.
+Maven výstup, URL, lokálne cesty a hodnoty prostredia sa zo sondy nepublikujú.
 Benchmark vyžaduje overenú konfiguráciu aj rovnakú verziu hosted runner image.
 
 Export rozlišuje zlyhanie pred Surefire, assertion failure, test error, skip, neúplné a poškodené
 reporty a zrušený krok, ak GitHub dovolí export. Tvrdý timeout alebo zrušenie môže zastaviť
 záverečné kroky. Chýbajúci artefakt znamená chýbajúcu evidenciu. Artefakt je doplnkový dôkaz
-pre review. Výsledok Maven verify, výber jobov a overenie a upload JAR sa vyhodnocujú pôvodným spôsobom.
+pre review. Publikovanie sériového JAR vyžaduje úspešný verify, kompletnú exportovanú
+a nahranú evidenciu a úspešné kontroly balíka.
 
 Na reprodukciu použi čistý checkout uvedený v `source.checkout_sha`, over `git rev-parse 'HEAD^{tree}'`
 a z `backend/` spusti `./mvnw --batch-mode --no-transfer-progress verify` s provider režimom OFF
@@ -215,8 +219,10 @@ nepatrí. Striedaj serial a sharded. Z GitHub attempt metadát zaznamenaj čas o
 jobu po koniec jeho posledného povinného jobu, súčet wall časov backend jobov pre obsadenosť,
 čas discovery/proof, čakanie jobov a dĺžku úplného CI. Porovnaj nájdené metódy, multiplicitu,
 skips, nástroje a cache stav. Pred rozšírením vzorky skontroluj spotrebu a rozpočet. Na aktiváciu
-treba 3 cold a 5 warm behov pre každý režim, najmenej 30 % úspory warm mediánu, najviac 15 %
-nárast obsadenosti bez schválenia vlastníka a úspešné quality/release kontroly.
+treba aspoň 3 platné cold a 5 platných warm párov, najmenej 30 % úspory warm backend
+mediánu a najviac +25 % warm runner occupancy. Vlastník schválil nový limit 4. 12. 2026.
+Vyžaduje sa vyriešenie flaky testov, zachovanie coverage, assertions, proveniencie artefaktov
+a CI trust a úspešné quality/release kontroly.
 
 Rollback experimentu je dispatch v režime `serial`. Odstránenie experimentu sprav revertom
 DEVOPS-02 cez PR. Sériový workflow ponecháva DEVOPS-01 telemetriu, testy, fixture aj staging trust.

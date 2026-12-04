@@ -95,20 +95,6 @@ jobs:
           wait "$filter_pid" || true
           exit "$verify_status"
 
-      - name: Verify packaged Flyway migrations and CI evidence
-        run: |
-          python3 -B ../.github/scripts/package_backend.py target/taxido-backend-0.1.0-SNAPSHOT.jar target/ci-jar
-          (cd target/ci-jar && sha256sum backend.jar > SHA256SUMS)
-          printf 'tested_checkout=%s\n' "$(git rev-parse HEAD)" > target/ci-jar/provenance.txt
-
-      - name: Upload verified backend JAR
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: backend/target/ci-jar/
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Export sanitized Surefire evidence
         id: telemetry
         if: ${{ always() && steps.prepare.outcome == 'success' }}
@@ -120,6 +106,7 @@ jobs:
         run: python3 -B ../.github/scripts/surefire_telemetry.py export
 
       - name: Upload backend test telemetry
+        id: upload_telemetry
         if: ${{ always() && steps.telemetry.outcome == 'success' }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -139,6 +126,30 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           include-hidden-files: false
+
+      - name: Require complete serial evidence before packaging
+        env:
+          EXPORT_OUTCOME: ${{ steps.telemetry.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload_telemetry.outcome }}
+        run: |
+          test "$EXPORT_OUTCOME" = success
+          test "$UPLOAD_OUTCOME" = success
+          jq -e '.evidence.status == "complete" and .maven_verify.outcome == "success"' \
+            "$RUNNER_TEMP/backend-surefire-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/export/telemetry.json" > /dev/null
+
+      - name: Verify packaged Flyway migrations and CI evidence
+        run: |
+          python3 -B ../.github/scripts/package_backend.py target/taxido-backend-0.1.0-SNAPSHOT.jar target/ci-jar
+          (cd target/ci-jar && sha256sum backend.jar > SHA256SUMS)
+          printf 'tested_checkout=%s\n' "$(git rev-parse HEAD)" > target/ci-jar/provenance.txt
+
+      - name: Upload verified backend JAR
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backend/target/ci-jar/
+          if-no-files-found: error
+          retention-days: 14
 
   backend-discovery:
     name: Backend discovery

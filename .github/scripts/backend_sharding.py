@@ -175,15 +175,16 @@ def toolchain():
     return tools
 
 
-def mvn(*args):
-    return sf.command(*sf.maven_command(), *BASE_ARGS, *args, timeout=480)
+def mvn(stage, *args):
+    return sf.maven_probe(stage, *BASE_ARGS, *args, timeout=480)
 
 
 def dependencies(work, compile_tests=False):
     started = time.monotonic()
     classpath = work / "test-classpath"
     goals = ["test-compile"] if compile_tests else []
-    mvn(*goals, "dependency:build-classpath", f"-Dmdep.outputFile={classpath}")
+    mvn("compile_classpath" if compile_tests else "classpath", *goals,
+        "dependency:build-classpath", f"-Dmdep.outputFile={classpath}")
     jars = [Path(path) for path in classpath.read_text(encoding="utf-8").strip().split(os.pathsep)]
     fingerprint = digest([[path.name, file_digest(path)] for path in jars])
     phase = "Test compilation and classpath" if compile_tests else "Test classpath"
@@ -203,8 +204,8 @@ def discover(work, source):
             "Unverified JUnit platform dependency")
     common = "maven-surefire-common"
     launcher = "junit-platform-launcher"
-    mvn("dependency:get", f"-Dartifact=org.apache.maven.surefire:{common}:{sf.SUREFIRE_VERSION}")
-    mvn("dependency:get", f"-Dartifact=org.junit.platform:{launcher}:{version}")
+    mvn("surefire_dependency", "dependency:get", f"-Dartifact=org.apache.maven.surefire:{common}:{sf.SUREFIRE_VERSION}")
+    mvn("launcher_dependency", "dependency:get", f"-Dartifact=org.junit.platform:{launcher}:{version}")
     extras = [
         repository / group / artifact / revision / f"{artifact}-{revision}.jar"
         for group, artifact, revision in [

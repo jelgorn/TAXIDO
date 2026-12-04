@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -260,6 +261,20 @@ class SurefireTelemetryTest(unittest.TestCase):
                 with self.assertRaisesRegex(telemetry.ConfigurationError, f"^{code}$"):
                     telemetry.configuration(self.work, "3.5.6")
                 self.assertFalse((self.work / "effective-pom.xml").exists())
+
+        for error, expected in (
+            (subprocess.CalledProcessError(7, "private command", output=private_output + b" Failed to fetch"),
+             "exit=7 signatures=wrapper_download"),
+            (subprocess.TimeoutExpired("private command", 180, output=private_output), "timeout_seconds=180"),
+            (FileNotFoundError(2, "private path"), "launch_errno=2"),
+        ):
+            with self.subTest(expected=expected), patch.object(telemetry, "command", side_effect=error), \
+                    patch("sys.stderr", new_callable=io.StringIO) as diagnostic:
+                with self.assertRaises(telemetry.ConfigurationError):
+                    telemetry.configuration(self.work, None)
+                self.assertIn("stage=effective_pom", diagnostic.getvalue())
+                self.assertIn(expected, diagnostic.getvalue())
+                self.assertNotIn("private", diagnostic.getvalue())
 
         self.report()
         self.log()

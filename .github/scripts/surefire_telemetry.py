@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from decimal import Decimal
@@ -253,6 +254,39 @@ class ConfigurationError(ValueError):
     """A fixed diagnostic code safe to log or export."""
 
 
+def maven_probe(stage, *args, timeout):
+    started = time.monotonic()
+    try:
+        return command(*maven_command(), *args, timeout=timeout)
+    except subprocess.CalledProcessError as error:
+        output = error.output or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        # Report only known signatures, never Maven lines, coordinates, paths or environment values.
+        markers = {
+            "wrapper_download": "Failed to fetch",
+            "plugin_resolution": "PluginResolutionException",
+            "dependency_resolution": "DependencyResolutionException",
+            "model_resolution": "Non-resolvable parent POM",
+            "transfer": "Could not transfer artifact",
+            "cached_failure": "was cached in the local repository",
+            "compilation": "Compilation failure",
+            "rate_limit": "429 Too Many Requests",
+        }
+        matches = [label for label, marker in markers.items() if marker in output]
+        detail = f"exit={error.returncode} signatures={','.join(matches) or 'unclassified'}"
+        code = "configuration_maven_error"
+    except subprocess.TimeoutExpired:
+        detail = f"timeout_seconds={timeout}"
+        code = "configuration_timeout"
+    except OSError as error:
+        detail = f"launch_errno={error.errno}"
+        code = "configuration_maven_error"
+    print(f"Maven probe stage={stage} elapsed_seconds={time.monotonic() - started:.2f} {detail}",
+          file=sys.stderr, flush=True)
+    raise ConfigurationError(code)
+
+
 def default_configuration(geo_opt_in):
     return {
         "verify_arguments": VERIFY_ARGS, "plugin": "maven-surefire-plugin", "version": SUREFIRE_VERSION,
@@ -270,13 +304,9 @@ def configuration(work, version):
     # lifecycle adds selectors, Surefire overrides or another test plugin.
     path = work / "effective-pom.xml"
     try:
-        try:
-            command(*maven_command(), *VERIFY_ARGS[:-1], EFFECTIVE_POM_GOAL, f"-Doutput={path}",
+        path.unlink(missing_ok=True)
+        maven_probe("effective_pom", *VERIFY_ARGS[:-1], EFFECTIVE_POM_GOAL, f"-Doutput={path}",
                     timeout=EFFECTIVE_POM_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            raise ConfigurationError("configuration_timeout") from None
-        except (OSError, subprocess.SubprocessError):
-            raise ConfigurationError("configuration_maven_error") from None
         try:
             pom = ET.parse(path).getroot()
         except (OSError, ET.ParseError):
