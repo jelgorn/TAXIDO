@@ -2155,6 +2155,17 @@ testovacieho snapshotu `7248e307be8075f2a9d10895f29858c0179a94ecb47c2b7d0b43414b
 aktivácia vyžaduje potvrdený merchant a jeho credentials, staging DB/TLS a callbacky, finančný
 rozpočet, jednotlivé quote súhlasy, účinnosť V43 a plán dobehu. AC-11 ostáva PARTIAL.
 
+## DEVOPS-02-FIX-01 — Izolácia driver/vehicle fixture (2026-12-04)
+
+Na základe `6df7d54821110d31926ce985996691a00ac16751` reprodukoval riadený súbeh
+pôvodného `TRUNCATE identity_account CASCADE` s V26 `cleanup_mobile_push()` rovnaký cyklus ako
+[serial w2](https://github.com/jelgorn/TAXIDO/actions/runs/47246720974).
+Fixture čakala na AccessExclusiveLock na `push_event` (18726), retencia na RowExclusiveLock
+na `mobile_device_registration` (18684). OID pochádzajú z katalógu lokálnej fixture;
+hosted log zachoval zámky a OID, bez SQL textu druhej session.
+Fixture získava zámok na `push_event` ako prvý. Regresia čaká na potvrdený blokujúci PID
+a vykoná skutočnú retenčnú funkciu. DEVOPS-02 potrebuje túto opravu aj v sériovom režime.
+
 <a id="github-flow-01"></a>
 ## GITHUB-FLOW-01 — Hosted CI a prechod na main (2026-11-28)
 
