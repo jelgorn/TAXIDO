@@ -32,6 +32,7 @@ class DriverRt03IndependentTest {
 
     private inner class Api : DriverFixtures.Api() {
         var snapshotOffers = ""
+        var snapshotFailure: Failure? = null
         var restPage = page()
         var snapshotGate: CompletableDeferred<Unit>? = null
         var proofGate: CompletableDeferred<Unit>? = null
@@ -70,6 +71,7 @@ class DriverRt03IndependentTest {
             if (failure == Failure.NETWORK) throw AuthException(Failure.NETWORK)
             return when (request) {
                 DriverRealtimeRequest.Snapshot -> {
+                    snapshotFailure?.let { throw AuthException(it) }
                     val captured = projection(snapshotOffers)
                     snapshotGate?.let { withContext(NonCancellable) { it.await() } }
                     """{"value":$captured,"watermark":"snapshot","historyAction":"INVALIDATE_ALL"}"""
@@ -599,5 +601,383 @@ class DriverRt03IndependentTest {
             assertEquals(page(), api.request("GET", path, null, "access", 1, OfferQuery(0)))
             assertEquals(3, server.requestCount)
         }
+    }
+
+    @Test fun equivalentScheduledReadinessFencesOlderProofOfAnEndedAssignment() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply { proofGate = gate }
+        val (coordinator, _) = start(api)
+        val before = requireNotNull(coordinator.authority())
+        assertEquals(f.vehicle, before.snapshot.vehicle?.vehicleId)
+        advanceTimeBy(9_000)
+        api.readinessVehicle = "null"
+        api.frames.send(event(isOffer = false))
+        runCurrent()
+        assertEquals(1L, coordinator.realtimeCounters.proofs)
+        api.readinessVehicle = f.car
+        advanceTimeBy(1_000)
+        runCurrent()
+        val renewed = requireNotNull(coordinator.authority())
+        assertNotSame(before, renewed)
+        assertEquals(before.snapshot, renewed.snapshot)
+        val recheck = CompletableDeferred<Unit>()
+        api.onRequest = { call -> if (call.path.endsWith("/readiness")) recheck.await() }
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(f.vehicle, "snapshot"), listOf(coordinator.state.value.display?.vehicle?.vehicleId,
+            coordinator.state.value.checkpoint?.cursor))
+    }
+
+    @Test fun matchingScheduledReadinessDoesNotStarveSlowProofs() = runTest {
+        val api = Api()
+        val (coordinator, _) = start(api)
+        for (revision in 1L..8) {
+            val gate = CompletableDeferred<Unit>()
+            api.proofGate = gate
+            advanceTimeBy(if (revision == 1L) 9_000 else 8_000)
+            val frame = event(isOffer = false, revision).let {
+                DriverFrame(it.event, it.cursor, it.data.replace(f.time.plusSeconds(15).toString(),
+                    f.time.plusMillis(testScheduler.currentTime + 15_000).toString()))
+            }
+            api.frames.send(frame)
+            runCurrent()
+            val readsBefore = coordinator.realtimeCounters.readinessRequests
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(coordinator.realtimeCounters.readinessRequests > readsBefore)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(frame.cursor, coordinator.state.value.checkpoint?.cursor)
+        }
+        assertEquals(0L, coordinator.realtimeCounters.staleDrops)
+        assertEquals(1, api.opens)
+    }
+
+    @Test fun fallbackDiscoveryThenIdleReconnectKeepsVariantBRecovery() = runTest {
+        val a = offer().replace("\"actionable\":true", "\"actionable\":false")
+        val b = offer(second, createdAfterSeconds = 4)
+        val detailGate = CompletableDeferred<Unit>()
+        val listStarts = mutableListOf<Long>()
+        val api = Api().apply {
+            streamAvailable = false
+            snapshotOffers = a
+            restPage = page(a)
+            onRequest = { call ->
+                if (call.path.endsWith("/offers")) listStarts += testScheduler.currentTime
+                if (call.path.endsWith("/${f.offer}")) detailGate.await()
+            }
+            responseFor = { call -> when {
+                call.path.endsWith("/offers") -> restPage
+                call.path.endsWith("/$second") -> b
+                else -> null
+            } }
+            offerResponse = offer()
+        }
+        val (coordinator, _) = start(api)
+        assertFalse(coordinator.state.value.offers!!.items.single().actionable)
+        advanceTimeBy(4_000)
+        api.restPage = page(b, a)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf(second, f.offer), coordinator.state.value.offers!!.items.map { it.offerId })
+        detailGate.complete(Unit)
+        runCurrent()
+        assertTrue(coordinator.state.value.offers!!.items.first { it.offerId == f.offer }.canRespond(f.time.plusSeconds(5), 5_000_000_000L))
+        api.streamAvailable = true
+        advanceTimeBy(5_500)
+        runCurrent()
+        assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(setOf(second, f.offer), coordinator.state.value.offers!!.items.map { it.offerId }.toSet())
+        advanceTimeBy(11_000)
+        runCurrent()
+        assertEquals(listOf(0L, 5_000L, 10_000L), listStarts)
+        assertTrue(coordinator.state.value.offers!!.items.isEmpty())
+    }
+
+    @Test fun receiptQueueOverflowFollowedByRotationCannotLeakOldReceipts() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply { receiptGate = gate }
+        val (coordinator, repository) = start(api)
+        for (revision in 1L..20) {
+            api.frames.send(event(isOffer = true, revision))
+            runCurrent()
+        }
+        assertEquals(3L, coordinator.realtimeCounters.receiptsDropped)
+        assertEquals("offer-position-20", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(0L, coordinator.realtimeCounters.receiptsConfirmed)
+        var expired = true
+        api.onRequest = {
+            if (expired) {
+                expired = false
+                throw AuthException(Failure.UNAUTHORIZED)
+            }
+        }
+        repository.readiness()
+        runCurrent()
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("offer-position"), api.requests.filterIsInstance<DriverRealtimeRequest.Receipt>().map { it.cursor })
+        assertEquals(0L, coordinator.realtimeCounters.receiptsConfirmed)
+        api.frames.send(event(isOffer = true, 21L))
+        runCurrent()
+        assertEquals(listOf("offer-position", "offer-position-21"),
+            api.requests.filterIsInstance<DriverRealtimeRequest.Receipt>().map { it.cursor })
+        assertEquals(1L, coordinator.realtimeCounters.receiptsConfirmed)
+    }
+
+    @Test fun closingHistoryMidRecoveryDiscardsItsLateResultAndPendingGeneration() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var generation = 0L
+        val starts = mutableListOf<Long>()
+        val history = DriverHistoryOwner(backgroundScope,
+            history = { page, size ->
+                starts += generation
+                if (generation > 0) withContext(NonCancellable) { gate.await() }
+                DriverHistoryPage(emptyList(), page, size, true)
+            },
+            detail = { error("No selected detail") }, checkSession = {}, generation = { generation })
+        history.refresh()
+        runCurrent()
+        assertNotNull(history.state.value.page)
+        generation++
+        history.invalidate()
+        runCurrent()
+        generation++
+        history.invalidate()
+        history.clear()
+        gate.complete(Unit)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf(0L, 1L), starts)
+        assertEquals(DriverHistoryState(), history.state.value)
+    }
+
+    @Test fun fallbackUnauthorizedRotatesWithoutRepeatingTheListWireRequest() = runBlocking {
+        MockWebServer().use { server ->
+            fun json(body: String) = MockResponse.Builder().addHeader("Content-Type", "application/json").body(body).build()
+            fun tokens(access: String, refresh: String) = AuthJson.body(
+                "accessToken" to access.repeat(43), "tokenType" to "Bearer",
+                "expiresAt" to java.time.Instant.now().plusSeconds(900).toString(),
+                "refreshToken" to refresh.repeat(43), "refreshExpiresAt" to java.time.Instant.now().plusSeconds(86400).toString())
+            val identity = """{"accountId":"${f.account}","email":"synthetic@example.test","roles":["DRIVER"]}"""
+            server.start()
+            server.enqueue(json(tokens("a", "r")))
+            server.enqueue(json(identity))
+            server.enqueue(MockResponse.Builder().code(401).build())
+            server.enqueue(json(tokens("b", "s")))
+            server.enqueue(json(identity))
+            server.enqueue(json(page()))
+            val auth = eu.taxido.mobile.core.auth.AuthRepository(MobileHttpApi(server.url("/").toString(), true), DriverFixtures.RefreshStore())
+            auth.login("synthetic@example.test", "synthetic")
+            val initialRevision = auth.state.value.revision
+            val repository = DriverRepository(auth, f.identity, auth.state.value.epoch)
+            repeat(2) { server.takeRequest() }
+            val error = runCatching { repository.fallbackOffers(0) }.exceptionOrNull() as AuthException
+            assertEquals(Failure.STALE, error.failure)
+            assertTrue(auth.state.value.revision > initialRevision)
+            assertEquals(5, server.requestCount)
+            val requests = List(3) { server.takeRequest() }
+            assertEquals(listOf("/api/v1/drivers/me/offers", "/api/v1/auth/refresh", "/api/v1/auth/me"),
+                requests.map { it.url.encodedPath })
+            assertEquals("Bearer " + "a".repeat(43), requests[0].headers["Authorization"])
+            assertEquals("Bearer " + "b".repeat(43), requests[2].headers["Authorization"])
+            assertTrue(repository.fallbackOffers(0).items.isEmpty())
+        }
+    }
+
+    @Test fun equivalentReadinessFencesConflictingRetrySnapshot() = runTest {
+        val api = Api()
+        val (coordinator, _) = start(api)
+        api.frames.send(DriverFrame("resync-required", null, "{}"))
+        runCurrent()
+        assertNull(coordinator.state.value.checkpoint)
+        val gate = CompletableDeferred<Unit>()
+        api.snapshotGate = gate
+        api.readinessVehicle = "null"
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        api.readinessVehicle = f.car
+        advanceTimeBy(8_500)
+        runCurrent()
+        assertEquals(f.vehicle, coordinator.authority()?.snapshot?.vehicle?.vehicleId)
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(coordinator.state.value.checkpoint)
+        assertEquals(f.vehicle, coordinator.state.value.display?.vehicle?.vehicleId)
+        advanceTimeBy(2_999)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(3L, coordinator.realtimeCounters.snapshots)
+        assertEquals(f.vehicle, coordinator.state.value.checkpoint?.readiness?.vehicle?.vehicleId)
+    }
+
+    @Test fun matchingProofSpansSeveralReadinessIntervalsWithoutRestarting() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply { proofGate = gate }
+        val (coordinator, _) = start(api)
+        val frame = event(isOffer = false)
+        api.frames.send(DriverFrame(frame.event, frame.cursor,
+            frame.data.replace(f.time.plusSeconds(15).toString(), f.time.plusSeconds(60).toString())))
+        runCurrent()
+        val readsBefore = coordinator.realtimeCounters.readinessRequests
+        advanceTimeBy(31_000)
+        runCurrent()
+        assertEquals(3L, coordinator.realtimeCounters.readinessRequests - readsBefore)
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(frame.cursor, coordinator.state.value.checkpoint?.cursor)
+        assertEquals(1L, coordinator.realtimeCounters.proofs)
+        assertEquals(0L, coordinator.realtimeCounters.staleDrops)
+        assertEquals(0L, coordinator.realtimeCounters.reconnects)
+        assertEquals(1, api.opens)
+    }
+
+    @Test fun equivalentFallbackListFencesConflictingSnapshot() = runTest {
+        val api = Api().apply { snapshotFailure = Failure.UNAVAILABLE }
+        val (coordinator, _) = start(api)
+        assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+        val gate = CompletableDeferred<Unit>()
+        api.snapshotFailure = null
+        api.snapshotGate = gate
+        api.snapshotOffers = offer(second)
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        api.snapshotOffers = ""
+        api.restPage = page(offer(second, status = "REVOKED"))
+        advanceTimeBy(3_500)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.fallbackPages)
+        assertTrue(coordinator.state.value.offers!!.items.none { it.status == OfferStatus.OFFERED })
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(coordinator.state.value.checkpoint)
+        assertTrue(coordinator.state.value.offers!!.items.none { it.status == OfferStatus.OFFERED })
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(1, api.opens)
+    }
+
+    @Test fun equivalentOfferDetailFencesConflictingProof() = runTest {
+        val unavailable = offer().replace("\"actionable\":true", "\"actionable\":false")
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            snapshotOffers = unavailable
+            offerResponse = unavailable
+            restPage = page(unavailable)
+            proofGate = gate
+        }
+        val (coordinator, _) = start(api)
+        advanceTimeBy(4_000)
+        api.frames.send(event(isOffer = true))
+        runCurrent()
+        assertEquals(1L, coordinator.realtimeCounters.proofs)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1L, coordinator.realtimeCounters.offerDetails)
+        assertFalse(coordinator.state.value.offers!!.items.single().actionable)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertFalse(coordinator.state.value.offers!!.items.single().actionable)
+        assertFalse(api.startedReceipt.isCompleted)
+    }
+
+    @Test fun matchingOfferProofSurvivesADetailTemporarilyDisablingActions() = runTest {
+        val proof = CompletableDeferred<Unit>()
+        val secondDetail = CompletableDeferred<Unit>()
+        var details = 0
+        val api = Api().apply {
+            snapshotOffers = offer()
+            offerResponse = offer()
+            proofGate = proof
+            onRequest = { call ->
+                if (call.path.endsWith("/${f.offer}") && ++details == 2) secondDetail.await()
+            }
+        }
+        val (coordinator, _) = start(api)
+        advanceTimeBy(4_000)
+        api.frames.send(event(isOffer = true))
+        runCurrent()
+        advanceTimeBy(6_000)
+        runCurrent()
+        assertEquals(2, details)
+        assertFalse(coordinator.state.value.offers!!.items.single().actionable)
+        proof.complete(Unit)
+        runCurrent()
+        assertEquals("offer-position", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(0L, coordinator.realtimeCounters.staleDrops)
+        assertEquals(1, api.opens)
+        secondDetail.complete(Unit)
+    }
+
+    @Test fun partialFallbackPageDoesNotFenceAnOfferOnAnotherPage() = runTest {
+        val historyPage = page(offer(status = "REVOKED")).replace("\"hasNext\":false", "\"hasNext\":true")
+        val api = Api().apply { snapshotFailure = Failure.UNAVAILABLE; restPage = historyPage }
+        val (coordinator, _) = start(api)
+        val gate = CompletableDeferred<Unit>()
+        api.snapshotFailure = null
+        api.snapshotGate = gate
+        api.snapshotOffers = offer(second)
+        advanceTimeBy(1_500)
+        runCurrent()
+        advanceTimeBy(3_500)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.fallbackPages)
+        assertTrue(coordinator.state.value.offers!!.hasNext)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(second, coordinator.state.value.offers?.items?.single()?.offerId)
+        assertEquals(1, api.opens)
+        assertEquals(0L, coordinator.realtimeCounters.staleDrops)
+    }
+
+    @Test fun failedReadinessDoesNotFenceAnOtherwiseValidProof() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply { proofGate = gate }
+        val (coordinator, _) = start(api)
+        advanceTimeBy(9_000)
+        api.readinessVehicle = "null"
+        api.frames.send(event(isOffer = false))
+        runCurrent()
+        api.readinessProfileFailure = Failure.UNAVAILABLE
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(Failure.UNAVAILABLE, coordinator.state.value.failure)
+        assertEquals(f.vehicle, coordinator.state.value.display?.vehicle?.vehicleId)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("readiness-position", coordinator.state.value.checkpoint?.cursor)
+        assertNull(coordinator.state.value.checkpoint?.readiness?.vehicle)
+        assertEquals(0L, coordinator.realtimeCounters.staleDrops)
+    }
+
+    @Test fun missingOfferDetailInvalidatesAnOlderProof() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            snapshotOffers = offer()
+            proofGate = gate
+            onRequest = { call -> if (call.path.endsWith("/${f.offer}")) throw AuthException(Failure.NOT_FOUND) }
+        }
+        val (coordinator, _) = start(api)
+        advanceTimeBy(4_000)
+        api.frames.send(event(isOffer = true))
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(coordinator.state.value.tracked.isEmpty())
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertTrue(coordinator.state.value.offers!!.items.isEmpty())
+        assertFalse(api.startedReceipt.isCompleted)
     }
 }

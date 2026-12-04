@@ -6238,3 +6238,28 @@ backendový strom je `0add90be4f5fb2710854b3c70d9c7dfee1e230d8`.
 - Čaká na cielené RT-03-R02 delta review. Driver SSE, zber a provideri sú predvolene OFF.
   DEMO aj produkcia **NO-GO**. Fyzické zariadenie, OEM pozadie, skutočný 30-minútový runtime,
   staging ingress a kapacitná akceptácia #36 zostávajú otvorené.
+
+### RT-03-FIX-02 · autoritatívne REST pozorovania
+
+Kandidát pre cielené RT-03-R03 review v draft [PR #106](https://github.com/jelgorn/TAXIDO/pull/106).
+Predchádzajúci head `9557795c6d3981fd1be678481d88d8c703289406`, base
+`ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. Lokálne testovaný Driver strom
+`d7f4a1a139394736af6edd77d7768659afaf6296`, backendový strom
+`0add90be4f5fb2710854b3c70d9c7dfee1e230d8` zhodný s base.
+
+- R01-02. Každé prijaté úspešné readiness čítanie eviduje pozorovanie aj pri zhodnej hodnote.
+  Rovnaké pravidlo platí pre úspešne publikovaný fallback zoznam a detail ponuky. Konflikt
+  s prekrývajúcim sa čítaním zachová posledný aplikovaný kurzor a použije existujúci backoff.
+  Zhodný dôkaz napreduje. Dočasné zablokovanie akcie počas detail GET a rozsah čiastočnej stránky
+  sa zohľadňujú oddelene od autoritatívnych údajov.
+- RED na predchádzajúcom heade zopakoval pôvodné zlyhanie z R02 aj konflikty snapshotu,
+  fallback zoznamu a detailu. GREEN na uvedenom Driver strome. Prešlo 22 regresií FIX-01,
+  všetkých šesť R02 scenárov a osem doplnených scenárov. Zhodný dôkaz prešiel cez tri plánované
+  readiness intervaly bez reconnectu. Testy preverili aj neúspešné čítanie, čiastočnú stránku
+  a zachovanie invalidácie po chýbajúcom detaile.
+- Windows, Java 21. Driver JVM 427/427, debug lint 0 chýb a 18 upozornení. Debug a instrumentation
+  APK boli zostavené v predvolenom aj opt-in režime. FLAG OFF zachoval počty REST požiadaviek
+  vo všetkých ôsmich virtuálnych idle scenároch. Maven verify sa neopakoval.
+- Driver SSE, zber a provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**. Nezávislé
+  RT-03-R03, fyzické zariadenie, OEM pozadie, skutočný 30-minútový runtime, staging ingress
+  a kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) zostávajú otvorené.

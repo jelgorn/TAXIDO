@@ -59,15 +59,16 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     private var generation = 0L
     private var expiry: Job? = null
     private var inFlight: Deferred<Result<VerifiedReadiness>>? = null
-    private class OfferTiming(var deadline: Long, var due: Long)
+    private class OfferTiming(var deadline: Long, var due: Long, var observedActionable: Boolean)
     private data class DetailKey(val id: UUID, val credential: Long, val projection: Long)
     private class DetailRead(val work: Deferred<OfferView>, var waiters: Int = 0)
     private val details = mutableMapOf<DetailKey, DetailRead>()
     private val offerTiming = mutableMapOf<UUID, OfferTiming>()
-    private data class PublicationFence(val readiness: Long, val offers: Long, val command: Long)
+    private data class PublicationFence(val readiness: Long, val offers: Long, val offerInvalidation: Long, val command: Long)
     private class ProjectionChanged : Exception()
     private var readinessObservation = 0L
     private var offerObservation = 0L
+    private var offerInvalidation = 0L
     private var commandRevision = 0L
     private var receiptRevision: Long? = null
     private val receiptEvents = mutableMapOf<UUID, Long>()
@@ -198,21 +199,24 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             else if (offer.offerId in removed) null
             else visible[offer.offerId]?.takeIf { it.requestStartedNanos > offer.requestStartedNanos } ?: offer
         }
-        val tracked = track(items).map { known[it.offerId] ?: it }
+        val tracked = track(items, retained = visible).map { known[it.offerId] ?: it }
         val offers = result.copy(items = visibleOffers(items, tracked))
-        if (offerFacts(previous.offers?.items.orEmpty()) != offerFacts(offers.items)) offerObservation++
+        offerObservation++
         mutable.value = previous.copy(offers = offers, offerFailure = null, tracked = tracked)
     }
 
-    private fun track(offers: List<OfferView>): List<OfferView> {
+    private fun track(offers: List<OfferView>, retained: Map<UUID, OfferView> = emptyMap()): List<OfferView> {
         val now = clock.elapsedNanos()
         val open = offers.filter { it.status == OfferStatus.OFFERED }
         offerTiming.keys.retainAll(open.map { it.offerId }.toSet())
         return open.filter { offer ->
             val left = offer.remaining(clock.now(), now).toMillis().coerceIn(0, 15_000)
             val deadline = now + left * 1_000_000L
-            val timing = offerTiming.getOrPut(offer.offerId) { OfferTiming(deadline, minOf(now, offer.requestStartedNanos) + 5_000_000_000L) }
+            val timing = offerTiming.getOrPut(offer.offerId) {
+                OfferTiming(deadline, minOf(now, offer.requestStartedNanos) + 5_000_000_000L, offer.actionable)
+            }
             timing.deadline = minOf(timing.deadline, deadline)
+            if (offer !== retained[offer.offerId]) timing.observedActionable = offer.actionable
             timing.deadline > now
         }
     }
@@ -251,26 +255,31 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         val id = initial.offerId
         val timing = offerTiming[id] ?: return
         var failures = 0
-        fun updateOffer(observed: Boolean, replace: (OfferView) -> OfferView?) {
+        fun updateOffer(observedAt: Long? = null, replace: (OfferView) -> OfferView?): Boolean {
             val read = state.value
-            if (!repository.auth.state.value.authorizes(repository.epoch, revision) || initial !in read.tracked) return
+            if (!repository.auth.state.value.authorizes(repository.epoch, revision) || initial !in read.tracked) return false
             val page = read.offers
             val previous = page?.items?.firstOrNull { it.offerId == id } ?: initial
+            if (observedAt != null && previous.requestStartedNanos > observedAt) return false
             val offer = replace(previous)
-            if (observed && offerFacts(listOf(previous)) != offerFacts(listOfNotNull(offer))) offerObservation++
+            if (observedAt != null) {
+                offerObservation++
+                if (offer != null) timing.observedActionable = offer.actionable
+            } else if (offer == null) offerInvalidation++
             mutable.value = read.copy(
                 tracked = if (offer == null) read.tracked.filterNot { it.offerId == id } else read.tracked,
                 offers = page?.copy(items = page.items.mapNotNull { if (it.offerId == id) offer else it }),
             )
+            return true
         }
         while (true) {
             delay(((minOf(timing.due, timing.deadline) - clock.elapsedNanos()).coerceAtLeast(0) + 999_999) / 1_000_000)
             val started = clock.elapsedNanos()
-            if (started >= timing.deadline) { updateOffer(observed = true) { null }; return }
+            if (started >= timing.deadline) { updateOffer { null }; return }
             if (initial !in state.value.tracked || authority()?.snapshot?.offerEligible != true ||
                 !repository.auth.state.value.authorizes(repository.epoch, revision)) return
             timing.due = started + 5_000_000_000L
-            updateOffer(observed = false) { it.copy(actionable = false) }
+            updateOffer { it.copy(actionable = false) }
             try {
                 realtimeCounters.offerDetails++
                 val detail = withTimeoutOrNull(minOf(5000, (timing.deadline - started + 999_999) / 1_000_000)) {
@@ -278,19 +287,22 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                 } ?: throw AuthException(Failure.NETWORK)
                 currentCoroutineContext().ensureActive()
                 if (!repository.auth.state.value.authorizes(repository.epoch, revision)) return
-                if (detail.status != OfferStatus.OFFERED) { updateOffer(observed = true) { null }; return }
                 val now = clock.elapsedNanos()
-                timing.deadline = minOf(timing.deadline, now + detail.remaining(clock.now(), now).toMillis().coerceIn(0, 15_000) * 1_000_000L)
-                if (now >= timing.deadline) { updateOffer(observed = true) { null }; return }
-                updateOffer(observed = true) {
-                    if (it.requestStartedNanos > detail.requestStartedNanos) it
-                    else detail.copy(actionDeadlineNanos = minOf(timing.deadline, detail.actionDeadlineNanos))
+                val applied = updateOffer(observedAt = detail.requestStartedNanos) {
+                    if (detail.status != OfferStatus.OFFERED) null
+                    else {
+                        val deadline = now + detail.remaining(clock.now(), now).toMillis().coerceIn(0, 15_000) * 1_000_000L
+                        timing.deadline = minOf(timing.deadline, deadline)
+                        detail.takeIf { now < timing.deadline }
+                            ?.copy(actionDeadlineNanos = minOf(timing.deadline, detail.actionDeadlineNanos))
+                    }
                 }
+                if (applied && (detail.status != OfferStatus.OFFERED || now >= timing.deadline)) return
                 failures = 0
                 timing.due = started + 5_000_000_000L
             } catch (error: AuthException) {
                 if (error.failure == Failure.NOT_FOUND || error.failure.deniedRead) {
-                    updateOffer(observed = true) { null }
+                    updateOffer { null }
                     return
                 }
                 if (!error.failure.retryableRead) return
@@ -309,17 +321,30 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             throw AuthException(Failure.STALE)
     }
 
-    private fun publicationFence() = PublicationFence(readinessObservation, offerObservation, commandRevision)
+    private fun publicationFence() = PublicationFence(readinessObservation, offerObservation, offerInvalidation, commandRevision)
 
     private fun offerFacts(offers: List<OfferView>) = offers.filter { it.status == OfferStatus.OFFERED }
         .associate { it.offerId to it.copy(serverNow = null, requestStartedNanos = 0, actionDeadlineNanos = Long.MAX_VALUE) }
+
+    private fun conflictsWithOffers(page: OfferPage?, offers: List<OfferView>): Boolean {
+        val observed = page?.items.orEmpty()
+        // Local action suppression during detail revalidation does not change server facts.
+        val current = observed.map { it.copy(actionable = offerTiming[it.offerId]?.observedActionable ?: it.actionable) }
+        val comparable = if (page != null && (page.page != 0 || page.hasNext)) {
+            val known = observed.mapTo(mutableSetOf()) { it.offerId }
+            known += offerTiming.keys
+            offers.filter { it.offerId in known }
+        } else offers
+        return offerFacts(current) != offerFacts(comparable)
+    }
 
     private suspend fun publish(point: DriverCheckpoint, revision: Long, fence: PublicationFence, receipt: DriverReceipt? = null) {
         currentCoroutineContext().ensureActive()
         current(revision)
         val old = state.value
+        val offersChanged = fence.offers != offerObservation || fence.offerInvalidation != offerInvalidation
         if (fence.command != commandRevision || fence.readiness != readinessObservation && old.display != point.readiness ||
-            fence.offers != offerObservation && offerFacts(old.offers?.items.orEmpty()) != offerFacts(point.offers))
+            offersChanged && conflictsWithOffers(old.offers, point.offers))
             throw ProjectionChanged()
         val read = old.verified
         val ready = point.readiness
@@ -670,7 +695,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                 return Result.failure(AuthException(Failure.STALE))
             }
             val previous = state.value.display
-            if (previous != snapshot) readinessObservation++
+            readinessObservation++
             if (previous?.ride?.scope != snapshot.ride?.scope || previous?.profile?.driverId != snapshot.profile.driverId ||
                 previous.profile.approvalStatus != snapshot.profile.approvalStatus) generation++
             val verified = VerifiedReadiness(snapshot, started, credentials, generation)
