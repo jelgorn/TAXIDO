@@ -31,6 +31,41 @@ class MobileHttpApiTest {
         try { block(); fail("Expected failure") } catch (error: AuthException) { assertEquals(reason, error.failure) }
     }
 
+    @Test fun activeSnapshotAndEventProofUseEpochBearerAndAnExplicitProofCursor() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val id = java.util.UUID.randomUUID()
+            val cursor = "A".repeat(66)
+            server.enqueue(json("{}"))
+            assertEquals("{}", api.activeCustomerSnapshot(access, 10))
+            val snapshot = server.takeRequest()
+            assertEquals("/api/v1/realtime/customer/active-v2/snapshot", snapshot.url.encodedPath)
+            assertEquals("Bearer $access", snapshot.headers["Authorization"])
+            assertNull(snapshot.headers["X-Realtime-Cursor"])
+            server.enqueue(json("{}"))
+            assertEquals("{}", api.activeCustomerChange(id, cursor, access, 10))
+            val proof = server.takeRequest()
+            assertEquals("/api/v1/realtime/customer/active-v2/events/$id", proof.url.encodedPath)
+            assertNull(proof.url.query)
+            assertEquals("GET", proof.method)
+            assertEquals(cursor, proof.headers["X-Realtime-Cursor"])
+            server.enqueue(MockResponse.Builder().code(503).addHeader("Retry-After", "0").build())
+            expect(Failure.UNAVAILABLE) { api.activeCustomerSnapshot(access, 10) }
+            server.enqueue(MockResponse.Builder().code(429).addHeader("Retry-After", "120").build())
+            try {
+                api.activeCustomerSnapshot(access, 10)
+                fail("Expected rate limiting")
+            } catch (error: AuthException) {
+                assertEquals(Failure.RATE_LIMITED, error.failure)
+                assertEquals(120000L, error.retryAfterMillis)
+            }
+            api.cancelBefore(11)
+            expect(Failure.STALE) { api.activeCustomerChange(id, cursor, access, 10) }
+            assertEquals(4, server.requestCount)
+        }
+    }
+
     private fun configure(api: MobileHttpApi, change: (OkHttpClient) -> OkHttpClient): OkHttpClient {
         val field = MobileHttpApi::class.java.getDeclaredField("client").apply { isAccessible = true }
         return change(field.get(api) as OkHttpClient).also { field.set(api, it) }

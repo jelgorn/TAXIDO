@@ -5,7 +5,7 @@ import eu.taxido.customer.core.model.Tokens
 
 enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE, RATE_LIMITED, UNAVAILABLE, NETWORK, PROTOCOL, STORAGE, STALE }
 
-class AuthException(val failure: Failure, val code: String? = null) : Exception(failure.name)
+class AuthException(val failure: Failure, val code: String? = null, val retryAfterMillis: Long = 0) : Exception(failure.name)
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens
@@ -16,6 +16,8 @@ interface AuthApi {
     suspend fun booking(request: BookingRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
     suspend fun bookingDriverImage(id: java.util.UUID, access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
     suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
+    suspend fun activeCustomerSnapshot(access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
+    suspend fun activeCustomerChange(eventId: java.util.UUID, cursor: String, access: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }
 

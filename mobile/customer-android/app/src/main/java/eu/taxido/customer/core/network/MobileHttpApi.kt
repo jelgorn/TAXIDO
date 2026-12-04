@@ -37,6 +37,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             // OkHttp may otherwise replay GET on 503 Retry-After: 0 inside a single call.
             if (response.code == 503 && chain.request().url.encodedPath.endsWith("/driver-location"))
                 response.newBuilder().header("Retry-After", "60").build()
+            else if (response.code == 503 && chain.request().url.encodedPath.startsWith("/api/v1/realtime/customer/") &&
+                response.header("Retry-After")?.toLongOrNull() == 0L)
+                response.newBuilder().header("Retry-After", "1").build()
             else response
         }
         .followRedirects(false).followSslRedirects(false)
@@ -139,6 +142,17 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         return send(request.method, path, body, access, epoch, setOf(200), key)
     }
 
+    override suspend fun activeCustomerSnapshot(access: String, epoch: Long): String =
+        exchange("GET", "/api/v1/realtime/customer/active-v2/snapshot", null, access, epoch) {
+            read(it, setOf(200), 2L * 1024 * 1024)
+        }
+
+    override suspend fun activeCustomerChange(eventId: java.util.UUID, cursor: String, access: String, epoch: Long): String {
+        require(Regex("[A-Za-z0-9_-]{66}").matches(cursor))
+        return exchange("GET", "/api/v1/realtime/customer/active-v2/events/$eventId", null, access, epoch,
+            eventCursor = cursor) { read(it, setOf(200), 2L * 1024 * 1024) }
+    }
+
     private suspend fun send(method: String, path: String, body: String?, access: String?, epoch: Long, expected: Set<Int>,
         bookingKey: String? = null, list: BookingRequest.List? = null): String =
         exchange(method, path, body, access, epoch, bookingKey, list) {
@@ -148,7 +162,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
         bookingKey: String? = null, list: BookingRequest.List? = null, accept: String = "application/json",
-        decode: (Response) -> T): T {
+        eventCursor: String? = null, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
         }.build()
@@ -156,6 +170,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             .tag(Long::class.javaObjectType, epoch).header("Accept", accept)
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
+        if (eventCursor != null) request.header("X-Realtime-Cursor", eventCursor)
         if (bookingKey != null) request.header("Idempotency-Key", bookingKey)
         val requestBody = if (method == "GET") null else {
             val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
@@ -228,7 +243,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
             429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
-        }, code)
+        }, code, retryAfterMillis = response.header("Retry-After")?.let { value ->
+            value.toLongOrNull()?.coerceIn(0, Long.MAX_VALUE / 1000)?.times(1000)
+                ?: response.headers.getDate("Retry-After")?.let { (it.time - System.currentTimeMillis()).coerceAtLeast(0) }
+        } ?: 0)
         } // Never expose untrusted server text or include auth response bodies in exceptions.
         if (response.code !in expected) throw AuthException(Failure.PROTOCOL)
         val source = response.body.source()
