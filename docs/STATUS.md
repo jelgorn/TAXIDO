@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_rt_03 | 2026-12-04 · `feature/Rt03DriverSSEIntegration&BoundedFallback` nad `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. [Driver realtime](#rt-03). |
 | checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
 | checked_ref_api_02_r01 | 2026-12-02 · nezávislé review PR #80, zdrojový kandidát `e7ebb3d674f890bdd0b8bfa2eaa541bb7e6f6143`. [DEMO gate](#api-02-r01). |
@@ -6163,3 +6164,51 @@ stav; DOC-02 neoveroval dnešné cloud účty, billing, súkromné credentials a
 STATUS aktualizovať pri novom relevantnom behu, zmene blokátora alebo schválení gate.
 Zachovať scope a testovaný SHA; historický výsledok nenahrádza novší zlyhaný beh.
 DOC-03 ani DOC-04 sa týmto dokumentom automaticky nespúšťajú.
+
+
+<a id="rt-03"></a>
+## RT-03 · Driver SSE a bounded REST fallback
+
+Kandidát pre nezávislé RT-03-R01 review. Základ `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`,
+implementácia `10da718380fdfd16966c042813fcc4916d37aa91`,
+testovaný Driver strom `5408d011e6e6db4b9ba35348031a94ab64737d4f`. Lokálny checkout pri overení
+obsahoval aj rozpracované úpravy STATUS a FEATURE_MATRIX. Integrácia závislostí je dohľadateľná
+cez #75, #78, #79, #85, #86, #99, #100 a #105 v histórii základu.
+
+- Driver JVM · 391 prešlo, 0 preskočených. Pokrytie zahŕňa rotáciu po 401, izoláciu session,
+  sériový reconciliation proof, replay po EOF, gap/resync, expiráciu lease pri živom streame,
+  obnovenie akčnosti otvorenej ponuky, ACK pri strate odpovede a invalidáciu otvorenej histórie.
+- Lint debug · 0 chýb, 9 upozornení. Debug APK aj instrumentation APK zostavené.
+- Lokálny Spring/PostGIS · RealtimeDeliveryIntegrationTest na integrovanom backendovom strome,
+  9 prešlo, 1 opt-in záťažový test #36 preskočený.
+- Android API 37 · izolovaný emulátor a reálny Spring/PostGIS so 101 ukončenými jazdami.
+  Driver klient načítal active-v2 snapshot, otvoril stream, čítal stránkovanú históriu a aplikoval
+  reconciliation po zmene presence. Reprodukcia a konzistenčná hranica ACK sú v [Driver README](../mobile/driver-android/README.md#driver-realtime-a-lokálny-kontrakt-rt-03).
+- DEMO a produkčná aktivácia NO-GO. Fyzické zariadenie, OEM background režim, produkčný ingress,
+  live provideri a kapacita #36 sú samostatné gates.
+
+### Počet požiadaviek za 30 minút virtuálneho času
+
+Každá dvojica znamená pôvodný Driver na základe → RT-03 zapnuté. Rovnaký testovací plán
+sa spustil nad exportom pôvodných produkčných zdrojov s pridaným meracím testom a nad
+kandidátom. Meranie vetvy s vypnutým flagom reprodukovalo všetkých osem pôvodných výsledkov.
+Rotácia je modelovaná odmietnutím prvého oprávneného GET po 15 minútach. Nedostupná sieť
+znamená neúspešné pokusy. V OFFLINE pozadí chýba UI aj FGS vlastník. Online pozadie má
+aktívneho FGS vlastníka. V poslednom scenári sa SSE sprístupní po 15 minútach.
+Jitter je deterministický na spodnej hranici.
+
+| Scenár | Stream | Readiness GET | Offers GET | Snapshot GET | Refresh |
+|---|---:|---:|---:|---:|---:|
+| offline-fg | 0 → 2 | 362 → 182 | 0 → 0 | 0 → 2 | 1 → 1 |
+| offline-bg | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| online-fg | 0 → 2 | 360 → 182 | 362 → 0 | 0 → 2 | 1 → 1 |
+| online-bg | 0 → 2 | 362 → 182 | 0 → 0 | 0 → 2 | 1 → 1 |
+| healthy | 0 → 2 | 360 → 182 | 362 → 0 | 0 → 2 | 1 → 1 |
+| sse-unavailable | 0 → 46 | 360 → 181 | 362 → 360 | 0 → 2 | 1 → 1 |
+| network-unavailable | 0 → 0 | 32 → 32 | 0 → 0 | 0 → 42 | 0 → 0 |
+| return-to-sse | 0 → 24 | 360 → 181 | 362 → 181 | 0 → 2 | 1 → 1 |
+
+Vo všetkých idle prípadoch boli profile GET, vehicle GET, history GET, reconciliation GET, receipt POST
+a GPS PUT osobitne 0. Fixture neprodukovala polohové vzorky, durable eventy, používateľské načítania
+ani business príkazy. Mimo idle môže známa fyzicky OFFERED ponuka do expirácie vyvolať detail GET
+podľa Variant B. Tridsaťminútový beh na fyzickom zariadení ani meranie spotreby neboli vykonané.
