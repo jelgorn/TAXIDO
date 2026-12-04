@@ -52,19 +52,44 @@
 
 ## RT-04 — Customer Android a Web
 
-2026-12-04 · čiastočná implementácia [#55](https://github.com/jelgorn/TAXIDO/issues/55) nad `2ba25837b226b034e93a351165410b74370e6c5a`. Web má samostatný fetch reader pre presnú same-origin customer stream trasu, obmedzené rámce a explicitný vstupný cursor. Android má autorizované active-v2 snapshot/proof čítanie cez existujúci bearer transport a session owner. Obe časti sú mimo periodického UI toku. Aktivácia Customer Android, Web, backendového doručovania a zberu zostáva OFF.
+2026-12-05 · PARTIAL · [draft PR #109](https://github.com/jelgorn/TAXIDO/pull/109) pre [#55](https://github.com/jelgorn/TAXIDO/issues/55). Základ `2ba25837b226b034e93a351165410b74370e6c5a`. Runtime revízia `49c52c2dbb314c5d0b670550e26f0a4060b21ac6`. Revízia `36f7ebf32900318b2b5a1b02d673ffac52324298` dopĺňa iba Android test pre štyri ďalšie 30-minútové scenáre.
 
-| Tok | Na main | Tento kandidát |
+**Hosted CI k runtime revízii.** [Run 47445016325](https://github.com/jelgorn/TAXIDO/actions/runs/47445016325) prešiel pre scope, Customer Android, Web a aggregate gate. Backend, Driver a infra/policy boli preskočené. Hosted checkout `a75697f6b317b4342ef78e23e2117c787cfc208d` má rovnaký strom `15b16fca386ba20aa745533bdde9ad48d27faef6` ako runtime revízia. Novšie testy a dokumentácia majú samostatný CI beh na PR.
+
+**Transport a čítania.** Jeden vlastník v CustomerApplication a jeden na webovú session v aplikácii. Android používa bearer a foreground lifecycle, Web same-origin cookie fetch s ručným reconnectom z aplikovaného kurzora. Active-v2 bootstrap a dôkaz pre durable event overujú identitu, watermark a revíziu pred publikovaním checkpointu. Detail, zoznam a platobná prezentácia si po invalidácii čítajú autoritatívne REST dáta. História má vlastné stránkovanie. Existujúci checkout a payment recovery si ponechávajú vlastné limity, journal a idempotenciu. Heartbeat obnovuje len transportný časovač. Web má idle limit 45 s pri 15 s heartbeate. Reconnect začína na 10 s na Webe a 5 s na Androide, exponenciálne rastie do 120 s a 30 s, s jitterom do 1,5 s a spodnou hranicou Retry-After.
+
+| Detail po úvodnom načítaní, 30 virtuálnych minút | Android OFF → ON, periodické detail GET | Web OFF → ON, periodické detail GET |
+|---|---:|---:|
+| SEARCHING | 360 → 0 | 180 → 0 |
+| ASSIGNED | 360 → 0 | 180 → 0 |
+| IN_PROGRESS | 360 → 0 | 180 → 0 |
+| COMPLETED | 0 → 0 | 0 → 0 |
+
+OFF má 0 SSE a 0 aktívnych snapshotov. ON má v každom z týchto behov 1 spojenie, 1 snapshot a 0 reconnectov. Ide o simulovaný čas s rovnakou identitou. Overenie OFF zahŕňa normálny REST interval, zastavenie na terminal a existujúce regresné testy. Úplná porovnávacia runtime skúška so staršou distribuovanou aplikáciou zostáva otvorená.
+
+| Ďalšie 30-minútové scenáre ON | Android pokusy SSE / snapshot GET / všetky detail GET / peak otvorených SSE | Web v rovnakom poradí |
 |---|---|---|
-| Android aktívny detail | RideViewModel číta detail po 5 s od dokončenia. Podľa assignmentu číta aj vehicle a pri zapnutom trackingu polohu s minimálnym odstupom 15 s. Zoznam má samostatné stránkovanie. | REST plánovanie pokračuje. Active-v2 snapshot a event proof sú dostupné ako samostatné GET. |
-| Web aktívny detail | BookingDetail má jeden detail flight, interval najmenej 10 s a pri trackingu location GET najskôr po 20 s. Terminal ukončí plánovanie. | REST plánovanie pokračuje. Nový stream reader sám neplánuje retry a nepriraďuje aplikovaný cursor. |
-| Checkout a história | Android pollCheckout má najviac 300 čítaní s 3 s odstupom. Web viaže recovery journal a cooldown na účet. História má vlastné stránkované REST čítania. | Existujúci vlastníci recovery a histórie. Realtime transport nespúšťa finančný POST. |
+| Bez jazdy | 1 / 1 / 0 / 1 | 1 / 1 / 0 / 1 |
+| Otvorený payment intent v projekcii | 1 / 1 / 0 / 1 | 1 / 1 / 0 / 1 |
+| 503, Retry-After 120 s | 16 / 1 / 1 / 0 | 16 / 15 / 16 / 0 |
+| Prerušenie po 10 minútach | 2 / 2 / 5 / 1 | 2 / 1 / 4 / 1 |
 
-**Závislosti.** RT-01, RT-02 (#53), RT-02A (#98), web session/payment (#43/#44), ingress (#30) a API-02 (#31) majú kód v main. #30 a #31 sú otvorené. PR #106 sa integroval ako tento základ, otvorený #107 patrí aktivácii Drivera. #42 je otvorená Android kódová závislosť: MobileHttpApi filtruje INTENT_NOT_FOUND, GOPAY_ADMISSION_DENIED a PAYMENT_RECOVERY_REQUIRED, ktoré BookingCommands potrebuje. #45 / draft PR #87 mení cancel a navigáciu v RideViewModel a BookingCommands. Finálna integrácia musí pokryť jeho in-flight selection a account fencing.
+Počet opakovaní SSE je počet pokusov mínus jeden. Posledné dva riadky zahŕňajú aj inicializačný a fallback detail. Webový regresný test pri 503 pred opravou zaznamenal 170 detail GET, po oprave 16 pri nezmenenom limite 17. Fallback pri plánovaní aj čítaní kontroluje termín servera. Tracking je v týchto scenároch vypnutý (0 location GET). Scenár pending overuje account transport bez spusteného checkout journalu. Počty samostatných payment reconciliation GET pod záťažou, peak všetkých paralelných HTTP požiadaviek, profil pamäte a fyzický 30-minútový soak zostávajú nezmerané. Testy pokrývajú limit 512 položiek, zlyhaný aj oneskorený bootstrap a cleanup streamu. Reprezentatívna kapacita patrí #36.
 
-**Tracking.** Aktuálny server pri zániku oprávnenia potlačí novú vzorku. Zobrazenú starú vzorku klient nemôže okamžite odvolať len z ticha streamu. [Návrh RT-02B, #108](https://github.com/jelgorn/TAXIDO/issues/108) je P0 závislosť pre tracking. Navrhuje existujúci control frame, novú lokálnu generáciu po revokácii, bezpečnú TTL a čistý bootstrap. Implementácia backendu čaká na schválenie návrhu.
+**Lokálne overenie.** Web 293/293 Node testov. Customer Android 244 JVM testov, lint a zostavenie debug a test APK na revízii `36f7ebf`. Android emulátor prešiel oboma inštrumentačnými testmi. Prvý pokrýva bearer, samostatnú históriu so 101 jazdami, pending intent, storno a logout. Druhý overuje skutočný socket s fragmentovaným rámcom a zrušením. Chrome cez lokálny TLS Nginx a produkčný build Next overil cookie login s CSRF, zhodu Last-Event-ID s watermarkom snapshotu, event proof a zobrazenie storna bez booking/payment POST z prehliadača. Obe platformy použili lokálny Spring/PostGIS a syntetických providerov. Prvý súbežný pokus pri opakovaní webového behu skončil pri štarte fixture. Samostatný beh na tej istej revízii prešiel. Na pracovnej verzii pred zmrazením kódu prešlo 5/5 ingress testov a 46 backendových realtime testov, 1 opt-in test bol preskočený.
 
-**Overenie na lokálnom pracovnom strome.** Web HTTP loopback so syntetickým upstreamom: fragmentácia, explicitný reconnect, bez ID na GPS rámci, odmietnutie chybných rámcov a Retry-After 0/120. Existujúca samostatná sada WebIngressTest prešla 5/5 nad lokálnym Nginx/TLS vrátane cookie, allowlistu a propagácie odpojenia. Android MockWebServer pokrýva bearer, URL, event header, epoch a serverové obmedzenie pokusov. Integrované lifecycle scenáre, aktuálny end-to-end Spring/PostGIS klientsky beh, N/N-1, staging, kapacita #36 a 30-minútové počty ostávajú otvorené. Bez preukázaného poklesu healthy GET. DEMO a produkcia NO-GO.
+| Akceptácia #55 | Stav a hranica dôkazu |
+|---|---|
+| Booking, cancel, payment, poloha, terminal a logout | PARTIAL. Reálny tok SEARCHING → storno a zachovanie samostatného intentu. Úplná matica prechodov a Android recovery pri #42 ostávajú otvorené. |
+| GPS coalescing, TTL, revokácia a zmena vodiča | BLOCKED na P0 #108. SSE tracking sa neprihlasuje a nezobrazuje polohu. |
+| Cookie/bearer, snapshot, cursor, viditeľnosť a reconnect | Implementované. Virtuálne lifecycle scenáre a krátke runtime behy. Úplný device process-death a kombinovaný account-switch/refresh runtime gate je otvorený. |
+| Healthy periodic GET, fallback a ochrana mutácií | Periodický detail 0 pre štyri zmerané stavy na oboch platformách. REST recovery a výslovné čítania ostávajú. Aktívny tracking čaká na #108. |
+| Cross-account, disconnect, refresh, pending, strata eventu, storno a consent | PARTIAL. Samostatné transportné, session a projekčné testy, fault recovery a runtime storno. Chýba spoločný end-to-end dôkaz celej matice a revokácia. |
+| Active-v2, >100 histórie, pending intent, applied cursor, proxy | Snapshot a dôkaz cez reálny backend. Android overil stránkované ID, browser otvorený intent a cursor. N/N-1 historický klient a kompletná kapacitná akceptácia sú otvorené. |
+
+**Závislosti a rozhodnutie.** RT-01, RT-02 (#53), RT-02A (#98), web session/payment (#43/#44), ingress (#30) a API-02 (#31) majú kód v main. #30 a #31 zostávajú otvorené. #106 je integrovaný, #107 je samostatný aktivačný blocker Drivera. #42 blokuje úplný Android recovery kontrakt pre INTENT_NOT_FOUND, GOPAY_ADMISSION_DENIED a PAYMENT_RECOVERY_REQUIRED. #45 / draft PR #87 zasahuje do rovnakého Android cancellation lifecycle a vyžaduje spoločné integračné overenie po zosúladení revízií. [RT-02B #108](https://github.com/jelgorn/TAXIDO/issues/108) je P0 závislosť #55. Navrhuje existujúci invalidation control, revokačnú generáciu, autoritatívny snapshot, offline TTL a downgrade pravidlá. Backend čaká na schválenie návrhu.
+
+Pre úplný rozsah #55 evidujeme dva chýbajúce kódové kontrakty (#42 a #108). Pre aktiváciu zostávajú štyri skupiny podmienok: (1) dokončenie funkčného rozsahu, (2) integrácia #45 a RT-04-R01, (3) historická kompatibilita a runtime fault/lifecycle matica, (4) staging, kapacita #36 a prevádzkové overenie. Android aj Web SSE predvolene OFF. DEMO aj produkcia NO-GO.
 
 ## RT-TRANSPORT-STABILITY-01
 
