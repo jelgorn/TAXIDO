@@ -121,7 +121,7 @@ class DriversVehiclesIntegrationTest {
     @BeforeEach
     void fixture() {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD));
-        migration.execute("TRUNCATE taxido.identity_account CASCADE");
+        truncateAccounts();
         migration.execute("TRUNCATE taxido.vehicle CASCADE");
         migration.execute("TRUNCATE taxido.identity_rate_limit");
         admin=seed("admin@example.test", "ADMIN");
@@ -130,6 +130,34 @@ class DriversVehiclesIntegrationTest {
         install(admin);
     }
     @AfterEach void clearActor() { SecurityContextHolder.clearContext(); }
+
+    private void truncateAccounts() {
+        // Match cleanup_mobile_push(): lock push_event before the cascade reaches device registrations.
+        migration.execute("TRUNCATE taxido.push_event, taxido.identity_account CASCADE");
+    }
+
+    @Test
+    void fixtureCanOverlapPushRetention() throws Exception {
+        var owner=migration.getDataSource();
+        try (var executor=Executors.newSingleThreadExecutor();
+             var retention=owner.getConnection(); var sql=retention.createStatement()) {
+            retention.setAutoCommit(false);
+            // Pause at the first DELETE in cleanup_mobile_push(), even on an empty outbox.
+            sql.execute("DELETE FROM taxido.push_event WHERE false");
+            try (var row=sql.executeQuery("SELECT pg_backend_pid()")) {
+                row.next();
+                int pid=row.getInt(1);
+                var cleanup=executor.submit(this::truncateAccounts);
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() ->
+                        migration.queryForObject("SELECT EXISTS (SELECT FROM pg_locks WHERE relation="
+                                + "'taxido.push_event'::regclass AND mode='AccessExclusiveLock' AND NOT granted "
+                                + "AND ?=ANY(pg_blocking_pids(pid)))", Boolean.class, pid));
+                sql.execute("SELECT taxido.cleanup_mobile_push()");
+                retention.commit();
+                cleanup.get(10, TimeUnit.SECONDS);
+            }
+        }
+    }
 
     @Test
     void createsPendingOfflineDriverUsingExistingDriverAccount() {
