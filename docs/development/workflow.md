@@ -79,16 +79,24 @@ Nikdy automaticky nemaž neintegrované zmeny, záložné vetvy ani stash.
 **CI** sa spustí na PR do `main` a na explicitný dispatch. Push ani merge do `main`
 nespúšťajú CI ani deployment. PR joby testujú checkout od GitHubu,
 spravidla merge commit. PR head, base a testovaný checkout rozlišuj v logoch. Manuálny dispatch
-testuje checkout zvolenej vetvy a spúšťa všetky štyri domény.
+testuje checkout zvolenej vetvy a spúšťa všetkých päť lanes. Poradie pravidiel vlastní [dependency scope manifest](../../.github/scripts/ci_scope.py).
+Pri premenovaní sa posudzujú obe cesty. Pri kombinácii zmien sa vybrané lanes zjednotia.
 
-| Zmena | Vybrané joby |
+| Zmena | Vybrané joby popri scope a CI gate |
 | --- | --- |
-| Web, Customer Android alebo Driver Android | Dotknuté klienty |
-| Backend, DB migračná evidencia, infra, CI a ostatné spoločné cesty | Backend, Web a obidva Android joby |
-| Bežná dokumentácia | Scope a **CI gate** |
-| Manuálny dispatch | Všetky joby |
+| Backend README, bežný Markdown v docs, koreňový README a AGENTS | Žiadny |
+| Backendový Java test | Backend (sériový verify) |
+| Web, Customer Android alebo Driver Android | Dotknutý klient |
+| Vybrané staging ingress konfigurácie, staging testy, deployment workflow | Infra a policy |
+| Staging preflight importovaný pri balení JAR | Backend a infra |
+| Produkčný backend, migrácie, contracts a shared fixtures, executable docs, CI a neznáma cesta | Všetkých päť |
+| Manuálny dispatch | Všetkých päť |
 
-**CI gate** má stabilný názov. Kontroluje úspech scope a každého vybraného jobu, aj keď iný job zlyhá.
+Infra job spúšťa actionlint, CI policy a staging testy vrátane kontrolovaného HTTPS a GoPay ingressu.
+**CI gate** vyžaduje úspešný scope a pre každú lane presnú dvojicu výber/výsledok
+`true:success` alebo `false:skipped`. Pre konzervatívny rollback cez PR nahraď telo
+`select(paths)` príkazom `return set(CHECKS)` a prispôsob očakávania výberu v golden testoch.
+Infra job a prísna gate zostávajú súčasťou plnej validácie.
 CI ruší zastarané behy toho istého PR, používa cache závislostí a token s `contents: read`.
 Verifikácia PR nepoužíva staging credentials ani živých providerov.
 
@@ -159,7 +167,7 @@ failure sanitizer a Maven verify a balenie JAR používajú rovnaké vstupy.
 
 ## GitHub nastavenia pre jedného vývojára
 
-Repo je private s default vetvou `main`. V GITHUB-FLOW-01 boli v **Settings → General → Pull Requests**
+Repo je public s default vetvou `main`. Historicky v GITHUB-FLOW-01 boli v **Settings → General → Pull Requests**
 overené squash merge ako jediná povolená metóda a automatické odstránenie pracovných vetiev po merge.
 API pre ochranu `main` a rulesets odpovedalo 403 s požiadavkou na vyšší plán alebo public repo.
 Zoznam Environments je prázdny. Aktuálny plán ponechávame.

@@ -21,6 +21,7 @@ jobs:
       web: ${{ steps.paths.outputs.web }}
       customer: ${{ steps.paths.outputs.customer }}
       driver: ${{ steps.paths.outputs.driver }}
+      infra: ${{ steps.paths.outputs.infra }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,10 +58,39 @@ jobs:
     with:
       app: driver
 
+  infra:
+    name: Infra and policy
+    needs: scope
+    if: needs.scope.outputs.infra == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check workflow syntax and expressions
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo actionlint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tgz' | sha256sum -c -
+          tar -xzf actionlint.tgz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -shellcheck="" -pyflakes=""
+      - name: Test CI policy and staging operations on loopback
+        run: |
+          if ! command -v nginx || ! command -v openssl; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends nginx openssl
+          fi
+          command -v nginx
+          command -v openssl
+          command -v pwsh
+          python3 -B -m unittest discover -s .github/scripts
+          python3 -B -m unittest discover -s ops/staging -v
+
   gate:
     name: CI gate
     if: ${{ always() }}
-    needs: [scope, backend, web, customer, driver]
+    needs: [scope, backend, web, customer, driver, infra]
     runs-on: ubuntu-24.04
     steps:
       - name: Verify all selected checks
@@ -69,10 +99,11 @@ jobs:
           BACKEND: ${{ needs.scope.outputs.backend }}:${{ needs.backend.result }}
           WEB: ${{ needs.scope.outputs.web }}:${{ needs.web.result }}
           CUSTOMER: ${{ needs.scope.outputs.customer }}:${{ needs.customer.result }}
+          INFRA: ${{ needs.scope.outputs.infra }}:${{ needs.infra.result }}
           DRIVER: ${{ needs.scope.outputs.driver }}:${{ needs.driver.result }}
         run: |
           test "$SCOPE" = success
-          for result in "$BACKEND" "$WEB" "$CUSTOMER" "$DRIVER"; do
+          for result in "$BACKEND" "$WEB" "$CUSTOMER" "$DRIVER" "$INFRA"; do
             case "$result" in
               true:success|false:skipped) ;;
               *) printf 'Unexpected scope/result: %s\n' "$result" >&2; exit 1 ;;
