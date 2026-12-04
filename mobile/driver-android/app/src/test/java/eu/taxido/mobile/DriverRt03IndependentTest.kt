@@ -19,16 +19,17 @@ class DriverRt03IndependentTest {
     private val owner = Any()
     private val second = UUID.fromString("23e4567e-e89b-12d3-a456-426614174005")
 
-    private fun offer(id: UUID = f.offer, status: String = "OFFERED", createdAfterSeconds: Long = 0): String {
+    private fun offer(id: UUID = f.offer, status: String = "OFFERED", createdAfterSeconds: Long = 0,
+        serverAfterSeconds: Long = createdAfterSeconds): String {
         val created = f.time.plusSeconds(createdAfterSeconds)
         val booking = if (id == f.offer) f.booking else f.account
         return f.offer(status = status, expires = created.plusSeconds(15)).dropLast(1)
             .replace(f.offer.toString(), id.toString()).replace(f.booking.toString(), booking.toString())
-            .replace("\"createdAt\":\"${f.time}\"", "\"createdAt\":\"$created\"") + ""","serverNow":"$created"}"""
+            .replace("\"createdAt\":\"${f.time}\"", "\"createdAt\":\"$created\"") + ""","serverNow":"${f.time.plusSeconds(serverAfterSeconds)}"}"""
     }
 
-    private fun page(vararg items: String) =
-        """{"items":[${items.joinToString(",")}],"page":0,"size":20,"hasNext":false}"""
+    private fun page(vararg items: String, number: Int = 0, hasNext: Boolean = false) =
+        """{"items":[${items.joinToString(",")}],"page":$number,"size":20,"hasNext":$hasNext}"""
 
     private inner class Api : DriverFixtures.Api() {
         var snapshotOffers = ""
@@ -979,5 +980,299 @@ class DriverRt03IndependentTest {
         assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
         assertTrue(coordinator.state.value.offers!!.items.isEmpty())
         assertFalse(api.startedReceipt.isCompleted)
+    }
+
+    @Test fun changingFallbackPagesAfterRevokedDetailDoesNotReviveOfferFromOlderSnapshot() = runTest {
+        val history = (10L..29L).map { offer(UUID(0, it), status = "REVOKED", createdAfterSeconds = -it) }
+        val firstPage = page(offer(), *history.take(19).toTypedArray())
+            .replace("\"hasNext\":false", "\"hasNext\":true")
+        val secondPage = page(history.last()).replace("\"page\":0", "\"page\":1")
+        val snapshot = CompletableDeferred<Unit>()
+        val list = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            snapshotFailure = Failure.UNAVAILABLE
+            restPage = firstPage
+            offerResponse = offer(status = "REVOKED")
+        }
+        val (coordinator, _) = start(api)
+        try {
+            assertEquals(listOf(f.offer), coordinator.state.value.tracked.map { it.offerId })
+            api.snapshotFailure = null
+            api.snapshotGate = snapshot
+            api.snapshotOffers = offer()
+            advanceTimeBy(1_500)
+            runCurrent()
+            assertEquals(2L, coordinator.realtimeCounters.snapshots)
+            api.restPage = secondPage
+            api.onRequest = { call -> if (call.path.endsWith("/offers")) list.await() }
+            coordinator.foreground(owner, true, 1)
+            advanceTimeBy(3_500)
+            runCurrent()
+            assertEquals(1L, coordinator.realtimeCounters.offerDetails)
+            assertTrue(coordinator.state.value.tracked.isEmpty())
+            list.complete(Unit)
+            runCurrent()
+            assertEquals(1, coordinator.state.value.offers?.page)
+            assertTrue(coordinator.state.value.offers!!.items.none { it.offerId == f.offer })
+            snapshot.complete(Unit)
+            runCurrent()
+            assertEquals("Revoked offer and unapplied cursor must survive the delayed snapshot",
+                Pair(null, emptyList<UUID>()),
+                Pair(coordinator.state.value.checkpoint?.cursor, coordinator.state.value.tracked.map { it.offerId }))
+        } finally {
+            list.complete(Unit)
+            snapshot.complete(Unit)
+        }
+    }
+
+    @Test fun terminalDetailsSurviveRepeatedPageChangesAndRejectAnOlderSnapshot() {
+        for (status in listOf("ACCEPTED", "DECLINED", "EXPIRED", "REVOKED")) runTest {
+            val snapshot = CompletableDeferred<Unit>()
+            val detail = CompletableDeferred<Unit>()
+            val terminal = offer(status = status, serverAfterSeconds = if (status == "EXPIRED") 15 else 5)
+            val api = Api().apply {
+                snapshotFailure = Failure.UNAVAILABLE
+                restPage = page(offer(), hasNext = true)
+                offerResponse = terminal
+                onRequest = { call -> if (call.path.endsWith("/${f.offer}")) detail.await() }
+            }
+            val (coordinator, _) = start(api)
+            try {
+                api.snapshotFailure = null
+                api.snapshotGate = snapshot
+                api.snapshotOffers = offer()
+                advanceTimeBy(1_500)
+                runCurrent()
+                assertEquals(status, 2L, coordinator.realtimeCounters.snapshots)
+                advanceTimeBy(2_500)
+                coordinator.foreground(owner, true, 1)
+                api.restPage = page(offer(UUID(0, 30), status = "REVOKED"), number = 1)
+                advanceTimeBy(1_000)
+                runCurrent()
+                assertEquals(status, 1, coordinator.state.value.offers?.page)
+                assertEquals(status, listOf(f.offer), coordinator.state.value.tracked.map { it.offerId })
+                assertEquals(status, 1L, coordinator.realtimeCounters.offerDetails)
+
+                detail.complete(Unit)
+                runCurrent()
+                assertTrue(status, coordinator.state.value.tracked.isEmpty())
+                coordinator.foreground(owner, true, 2)
+                api.restPage = page(offer(second, createdAfterSeconds = 10), number = 2)
+                advanceTimeBy(5_000)
+                runCurrent()
+                assertEquals(status, 2, coordinator.state.value.offers?.page)
+                assertEquals(status, listOf(second), coordinator.state.value.tracked.map { it.offerId })
+                snapshot.complete(Unit)
+                runCurrent()
+                assertNull(status, coordinator.state.value.checkpoint)
+                assertEquals(status, listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })
+                assertEquals(status, 1L, coordinator.realtimeCounters.staleDrops)
+
+                api.snapshotOffers = offer(second, createdAfterSeconds = 10)
+                advanceTimeBy(3_000)
+                runCurrent()
+                assertEquals(status, "snapshot", coordinator.state.value.checkpoint?.cursor)
+                assertEquals(status, listOf(second), coordinator.state.value.tracked.map { it.offerId })
+            } finally {
+                detail.complete(Unit)
+                snapshot.complete(Unit)
+            }
+        }
+    }
+
+    @Test fun terminalDetailRejectsAnOlderOfferProofWithoutSendingReceipt() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            snapshotOffers = offer()
+            offerResponse = offer(status = "DECLINED")
+            proofGate = gate
+        }
+        val (coordinator, _) = start(api)
+        advanceTimeBy(4_000)
+        api.frames.send(event(isOffer = true))
+        runCurrent()
+        assertEquals(1L, coordinator.realtimeCounters.proofs)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(coordinator.state.value.tracked.isEmpty())
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertTrue(coordinator.state.value.offers!!.items.isEmpty())
+        assertFalse(api.startedReceipt.isCompleted)
+        assertEquals(1L, coordinator.realtimeCounters.staleDrops)
+    }
+
+    @Test fun terminalDetailWinsOverFallbackListCapturedBeforeItCompleted() = runTest {
+        val list = CompletableDeferred<Unit>()
+        val detail = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            streamAvailable = false
+            snapshotOffers = offer()
+            restPage = page(offer())
+            offerResponse = offer(status = "ACCEPTED")
+        }
+        val (coordinator, _) = start(api)
+        api.responseFor = { call -> when {
+            call.path.endsWith("/offers") -> page(offer()).also { list.await() }
+            call.path.endsWith("/${f.offer}") -> api.offerResponse.also { detail.await() }
+            else -> null
+        } }
+        try {
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(2L, coordinator.realtimeCounters.fallbackPages)
+            assertEquals(1L, coordinator.realtimeCounters.offerDetails)
+            detail.complete(Unit)
+            runCurrent()
+            assertTrue(coordinator.state.value.tracked.isEmpty())
+            list.complete(Unit)
+            runCurrent()
+            assertTrue(coordinator.state.value.offers!!.items.isEmpty())
+            assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        } finally {
+            detail.complete(Unit)
+            list.complete(Unit)
+        }
+    }
+
+    @Test fun localExpiryStaysPinnedUntilAnOlderSnapshotFinishes() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            snapshotFailure = Failure.UNAVAILABLE
+            restPage = page(offer(), hasNext = true)
+            onRequest = { call -> if (call.path.endsWith("/${f.offer}")) throw AuthException(Failure.NETWORK) }
+        }
+        val (coordinator, _) = start(api)
+        try {
+            api.snapshotFailure = null
+            api.snapshotOffers = offer()
+            api.snapshotGate = gate
+            advanceTimeBy(1_500)
+            runCurrent()
+            coordinator.foreground(owner, true, 1)
+            api.restPage = page(number = 1)
+            advanceTimeBy(13_500)
+            runCurrent()
+            assertEquals(1, coordinator.state.value.offers?.page)
+            assertTrue(coordinator.state.value.tracked.isEmpty())
+            gate.complete(Unit)
+            runCurrent()
+            assertNull(coordinator.state.value.checkpoint)
+            assertTrue(coordinator.state.value.offers!!.items.isEmpty())
+            assertEquals(1L, coordinator.realtimeCounters.staleDrops)
+
+            api.snapshotOffers = ""
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+            assertTrue(coordinator.state.value.tracked.isEmpty())
+        } finally { gate.complete(Unit) }
+    }
+
+    @Test fun failedDetailLeavesMatchingProofFreeToAdvanceWithoutReconnect() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = Api().apply {
+            snapshotOffers = offer()
+            proofGate = gate
+            onRequest = { call -> if (call.path.endsWith("/${f.offer}")) throw AuthException(Failure.UNAVAILABLE) }
+        }
+        val (coordinator, _) = start(api)
+        advanceTimeBy(4_000)
+        api.frames.send(event(isOffer = true))
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertFalse(coordinator.state.value.offers!!.items.single().actionable)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("offer-position", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(listOf(f.offer), coordinator.state.value.tracked.map { it.offerId })
+        assertEquals(0L, coordinator.realtimeCounters.staleDrops)
+        assertEquals(0L, coordinator.realtimeCounters.reconnects)
+        assertEquals(0L, coordinator.realtimeCounters.resyncs)
+    }
+
+    @Test fun terminalEvidenceSurvivesCredentialRotationButDoesNotCrossAccounts() = runTest {
+        val api = Api().apply {
+            snapshotOffers = offer()
+            offerResponse = offer(status = "REVOKED")
+        }
+        val (coordinator, repository) = start(api)
+        assertEquals(OfferStatus.REVOKED, coordinator.offerDetail(f.offer).status)
+        runCurrent()
+        assertTrue(coordinator.state.value.tracked.isEmpty())
+        val oldRevision = repository.auth.state.value.revision
+        var expired = true
+        api.onRequest = {
+            if (expired) {
+                expired = false
+                throw AuthException(Failure.UNAUTHORIZED)
+            }
+        }
+        repository.readiness()
+        runCurrent()
+        assertTrue(repository.auth.state.value.revision > oldRevision)
+        assertNull(coordinator.state.value.checkpoint)
+        assertTrue(coordinator.state.value.tracked.isEmpty())
+
+        val newAccount = UUID(1, 1)
+        api.identity = api.identity.copy(accountId = newAccount)
+        api.profile = api.profile.replace(f.account.toString(), newAccount.toString())
+        repository.auth.login("different@example.test", "synthetic")
+        runCurrent()
+        assertEquals(DriverReadState(), coordinator.state.value.copy(observationRevision = 0))
+        val session = repository.auth.state.value
+        val newRepository = DriverRepository(repository.auth, api.identity, session.epoch)
+        val clock = object : LocationClock {
+            override fun elapsedNanos() = testScheduler.currentTime * 1_000_000L
+            override fun now() = f.time.plusMillis(testScheduler.currentTime)
+        }
+        val replacement = DriverSessionCoordinator(newRepository, clock, backgroundScope, realtimeEnabled = true, jitter = { 0 })
+        replacement.foreground(owner, true, 0)
+        runCurrent()
+        assertEquals(newAccount, replacement.state.value.checkpoint?.readiness?.profile?.accountId)
+        assertEquals("snapshot", replacement.state.value.checkpoint?.cursor)
+        assertEquals(listOf(f.offer), replacement.state.value.tracked.map { it.offerId })
+    }
+
+    @Test fun capacityFencesOutstandingProofAndRetriesFreshSnapshotAfterExpiry() = runTest {
+        val api = Api()
+        val (coordinator, _) = start(api)
+        api.responseFor = { call ->
+            when {
+                call.path.endsWith("/offers") -> page()
+                call.path.contains("/offers/") -> offer(UUID.fromString(call.path.substringAfterLast('/')), status = "REVOKED")
+                else -> null
+            }
+        }
+        repeat(1024) { index ->
+            assertEquals(OfferStatus.REVOKED, coordinator.offerDetail(UUID(2, index.toLong())).status)
+        }
+        val proof = CompletableDeferred<Unit>()
+        api.proofGate = proof
+        api.frames.send(event(isOffer = true))
+        runCurrent()
+        assertEquals(1L, coordinator.realtimeCounters.proofs)
+        val overflow = runCatching { coordinator.offerDetail(UUID(2, 1024)) }.exceptionOrNull() as AuthException
+        assertEquals(Failure.UNAVAILABLE, overflow.failure)
+        runCurrent()
+        assertNull(coordinator.state.value.offers)
+        assertTrue(coordinator.state.value.tracked.isEmpty())
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        proof.complete(Unit)
+        runCurrent()
+        assertFalse(api.startedReceipt.isCompleted)
+        advanceTimeBy(14_999)
+        runCurrent()
+        assertEquals(1L, coordinator.realtimeCounters.snapshots)
+        api.snapshotOffers = offer(second, createdAfterSeconds = 15)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(listOf(second), coordinator.state.value.tracked.map { it.offerId })
+        assertEquals(2, api.opens)
+        assertEquals(OfferStatus.REVOKED, coordinator.offerDetail(UUID(2, 1024)).status)
     }
 }

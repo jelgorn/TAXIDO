@@ -6263,3 +6263,33 @@ Predchádzajúci head `9557795c6d3981fd1be678481d88d8c703289406`, base
 - Driver SSE, zber a provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**. Nezávislé
   RT-03-R03, fyzické zariadenie, OEM pozadie, skutočný 30-minútový runtime, staging ingress
   a kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) zostávajú otvorené.
+
+### RT-03-FIX-03 · životný cyklus ponuky naprieč stránkami
+
+RT-03-R03 uzavrel R01-02 a našiel jednu regresiu offer fencing. Na predchádzajúcom heade
+`9947e38c0b1dcbe6a069e62fabb8ac851c431c1b` nezmenený reprodukčný test po sekvencii
+detail REVOKED → iná REST stránka preukázal návrat ponuky A aj aplikovanie oneskoreného
+snapshot kurzora. Base [PR #106](https://github.com/jelgorn/TAXIDO/pull/106) je
+`ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`.
+
+- Driver sleduje fyzický stav a pôvodný deadline podľa ID ponuky aj mimo aktuálnej stránky.
+  Potvrdené stavy ACCEPTED, DECLINED, EXPIRED a REVOKED blokujú opätovné zobrazenie OFFERED.
+  Čiastočný zoznam pokrýva len vrátené ID. Lokálny deadline, lokálna invalidácia a dočasné
+  zablokovanie akcie majú odlišnú sémantiku od potvrdeného fyzického stavu. Fyzicky OFFERED
+  ponuky s actionable=false zostávajú v ohraničenej revalidácii Variant B.
+- Evidencia má limit 1 024 ID. Uchováva stav cez najneskoršiu možnú expiráciu a cez
+  prekrývajúce sa čítania, ktoré ho ešte môžu použiť. Platí pre jednu account session
+  a prežije rotáciu jej credentials. Ukončenie session evidenciu vyčistí. Dosiahnutie
+  limitu zablokuje prekrývajúce sa publikácie, skryje ponuky a použije nový snapshot
+  s existujúcim backoffom a minimálnym 15 s odstupom. Posledný aplikovaný kurzor zostáva
+  dostupný do úspešnej obnovy.
+- Lokálny Driver strom `3535495f7aa7041f4dd0ae789203e2ea50951ba4`, Windows a Java 21.
+  Pôvodný R03 test je RED → GREEN so zhodnými aserciami. Prešlo 36/36 pôvodných regresií,
+  osem nových testov vrátane tabuľky terminálnych stavov a 435/435 celej Driver JVM sady.
+  Debug lint má 0 chýb a 18 upozornení. Zostavené boli debug aj instrumentation APK.
+  FLAG OFF zopakoval počty z base v ôsmich virtuálnych idle scenároch. Zdravý SSE idle
+  foreground má 182 readiness GET a 0 offer-list GET za 30 minút virtuálneho času.
+- Backendový strom ostáva `0add90be4f5fb2710854b3c70d9c7dfee1e230d8`. FIX-03 čaká na
+  nezávislé overenie. Driver SSE, zber a provideri sú predvolene OFF. DEMO aj produkcia
+  sú **NO-GO**. Samostatné brány sú fyzické zariadenie, OEM pozadie, skutočný 30-minútový
+  runtime, staging ingress a kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36).
