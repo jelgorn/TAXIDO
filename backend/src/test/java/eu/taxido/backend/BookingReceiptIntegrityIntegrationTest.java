@@ -235,7 +235,7 @@ class BookingReceiptIntegrityIntegrationTest {
     void v28CardHistorySurvivesIntentMigrationAndSupportedCancellation(String status)throws Exception {
         withCopy("28",status,(url,old)->{
             String before=old.queryForObject("SELECT jsonb_build_array((SELECT to_jsonb(b) FROM taxido.booking b),(SELECT to_jsonb(p) FROM taxido.payment_record p),(SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM taxido.payment_event e))::text",String.class);
-            assertThat(migration(url,null).migrate().migrationsExecuted).isEqualTo(28);
+            assertThat(migration(url,null).migrate().migrationsExecuted).isEqualTo(29);
             assertThat(old.queryForObject("SELECT jsonb_build_array((SELECT to_jsonb(b)-'payment_intent_id'-'quote_snapshot_schema_version' FROM taxido.booking b),(SELECT to_jsonb(p)-'intent_id' FROM taxido.payment_record p),(SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM taxido.payment_event e))::text",String.class)).isEqualTo(before);
             assertThat(old.queryForObject("SELECT booking_id FROM taxido.legacy_card_booking",UUID.class)).isEqualTo(ride.id());
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)) {c.setAutoCommit(false);advance(c,ride,"CANCELLED");c.commit();}

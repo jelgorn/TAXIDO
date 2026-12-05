@@ -114,7 +114,7 @@ class PricingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("8").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(48);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(49);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
     }
     @Autowired private JdbcTemplate runtime;

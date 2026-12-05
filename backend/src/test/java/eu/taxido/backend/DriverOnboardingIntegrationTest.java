@@ -90,7 +90,7 @@ class DriverOnboardingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("6").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(50);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
         bootstrapDatabase=new LoopbackTestDatabase(POSTGRES.getHost(),POSTGRES.getMappedPort(5432));
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password",()->APP_PASSWORD);

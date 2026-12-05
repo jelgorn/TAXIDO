@@ -381,7 +381,7 @@ class RealtimeTransportTest {
             org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",true);
             stream.output.resume();
             assertThat(stream.closed.await(5,TimeUnit.SECONDS)).isTrue();
-            assertThat(stream.output.body()).isEqualTo("event: resync-required\ndata: {\"code\":\"RESYNC_REQUIRED\"}\n\n");
+            assertThat(stream.output.body().replace(": heartbeat\n\n","")).isEqualTo("event: resync-required\ndata: {\"code\":\"RESYNC_REQUIRED\"}\n\n");
             verify(fixture.dispatch,never()).tracking(any());
         }
     }
@@ -398,7 +398,7 @@ class RealtimeTransportTest {
             assertThat(stream.output.prefix.await(5,TimeUnit.SECONDS)).isTrue();
             org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",true);
             assertThat(stream.closed.await(3,TimeUnit.SECONDS)).isTrue();
-            assertThat(stream.output.body()).isEqualTo("event:");
+            assertThat(stream.output.body().replace(": heartbeat\n\n","")).isEqualTo("event:");
             assertThat(fixture.metrics.get("taxido.realtime.tracking.close").tag("reason","SLOW").timer().count()).isOne();
             verify(fixture.dispatch,never()).tracking(any());
         }

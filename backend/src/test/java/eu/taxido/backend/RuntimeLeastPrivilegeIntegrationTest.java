@@ -71,7 +71,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         assertThat(POSTGRES.execInContainer("psql","-X","-v","ON_ERROR_STOP=1","-U",POSTGRES.getUsername(),"-d",POSTGRES.getDatabaseName(),"--set=db_name="+POSTGRES.getDatabaseName(),"-f","/tmp/prepare-v20.sql").getExitCode()).isZero();
         // The V19->V20 preservation assertion predates V22's intentional invalidation of legacy email proofs.
         flyway=migration("20");assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);legacyAfter=legacy.data();
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(36);codeSchema=true;
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(37);codeSchema=true;
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())) {
             sql(c,"CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
         }

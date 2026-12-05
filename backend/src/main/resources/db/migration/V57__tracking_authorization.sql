@@ -123,5 +123,9 @@ CREATE TRIGGER tracking_reservation_loss AFTER UPDATE ON taxido.dispatch_capacit
     EXECUTE FUNCTION taxido.invalidate_tracking_source();
 
 REVOKE ALL ON FUNCTION taxido.guard_legacy_tracking_write(),taxido.clear_tracking_point(),taxido.invalidate_tracking_source() FROM PUBLIC;
-GRANT SELECT,INSERT,UPDATE ON taxido.tracking_authority TO taxido_app;
-GRANT SELECT,INSERT,UPDATE,DELETE ON taxido.tracking_current_location TO taxido_app;
+GRANT SELECT,INSERT ON taxido.tracking_authority TO taxido_app;
+GRANT UPDATE(generation,ticket,attempt_id,reservation_id,driver_id,account_id,session_id,expires_at,started_at)
+    ON taxido.tracking_authority TO taxido_app;
+GRANT SELECT,INSERT,DELETE ON taxido.tracking_current_location TO taxido_app;
+GRANT UPDATE(source_session_id,latitude,longitude,accuracy_meters,observed_at,received_at)
+    ON taxido.tracking_current_location TO taxido_app;

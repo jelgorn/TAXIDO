@@ -775,6 +775,97 @@ class RealtimeDeliveryIntegrationTest {
         }
     }
 
+    @Test
+    @EnabledIfSystemProperty(named="taxido.rt02b.load",matches="true")
+    void measuresIdleTrackingOverheadAgainstAccountOnly() throws Exception {
+        String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        try (var env=new FullRideTestEnvironment("i19",GoPayTestConfiguration.class,null,
+                db->db.withCommand("postgres","-c","shared_preload_libraries=pg_stat_statements"),
+                "--taxido.realtime.delivery.enabled=true","--taxido.realtime.cursor-key="+key,
+                "--taxido.realtime.delivery.reconnect-millis=100","--spring.datasource.hikari.maximum-pool-size=10",
+                "--taxido.tracking.grant.enabled=true","--taxido.tracking.grant.lease=PT120S")) {
+            int limit=env.app.getBean(eu.taxido.backend.realtime.application.RealtimeSettings.class).connections();
+            int requested=Integer.getInteger("taxido.rt02b.load.connections",20);
+            assertThat(requested).isBetween(2,limit);
+            var stats=new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    env.postgres.getJdbcUrl(),env.postgres.getUsername(),env.postgres.getPassword()));
+            stats.execute("CREATE EXTENSION pg_stat_statements");
+            var rides=new ArrayList<ProtectedRide>();
+            for (int i=0;i<requested;i++) {
+                env.sql.update("DELETE FROM taxido.identity_rate_limit");
+                rides.add(protectedRide(env,"load"+i));
+            }
+            for (var ride:rides) {
+                String ticket=prepare(env,ride);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            }
+            for (int count:List.of(1,requested)) {
+                measureIdle(env,stats,rides.subList(0,count),false);
+                measureIdle(env,stats,rides.subList(0,count),true);
+            }
+        }
+    }
+
+    private static void measureIdle(FullRideTestEnvironment env,org.springframework.jdbc.core.JdbcTemplate stats,
+                                    List<ProtectedRide> rides,boolean tracking) throws Exception {
+        var metrics=env.app.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+        var acquire=metrics.get("hikaricp.connections.acquire").timer();
+        var queue=metrics.get("taxido.realtime.executor.queue").gauge();
+        var pool=env.app.getBean(com.zaxxer.hikari.HikariDataSource.class).getHikariPoolMXBean();
+        var process=(com.sun.management.OperatingSystemMXBean)java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+        var memory=java.lang.management.ManagementFactory.getMemoryMXBean();
+        try (var streams=new LoadStreams()) {
+            for (var ride:rides) {
+                String cursor=snapshot(env,CUSTOMER,ride.customer()).get("watermark").asString();
+                String path=CUSTOMER+"/stream"+(tracking?"?trackingBooking="+ride.booking():"");
+                streams.open.add(streamAt(env,path,ride.customer(),cursor));
+            }
+            assertThat(metrics.get("taxido.realtime.connections").gauge().value()).isEqualTo(rides.size());
+            stats.execute("SELECT pg_stat_statements_reset()");
+            var acquireStart=acquire.totalTime(TimeUnit.MILLISECONDS);
+            var acquires=acquire.count();
+            var lag=metrics.get("taxido.realtime.outbox.lag").summary().max();
+            long cpu=process.getProcessCpuTime();
+            long heap=memory.getHeapMemoryUsage().getUsed();
+            long began=System.nanoTime();
+            double queuePeak=0;
+            int pendingPeak=0;
+            while (System.nanoTime()-began<TimeUnit.SECONDS.toNanos(6)) {
+                queuePeak=Math.max(queuePeak,queue.value());
+                pendingPeak=Math.max(pendingPeak,pool.getThreadsAwaitingConnection());
+                Thread.sleep(50);
+            }
+            long elapsed=System.nanoTime()-began;
+            double processTimeMs=(process.getProcessCpuTime()-cpu)/1_000_000.0;
+            long heapDelta=memory.getHeapMemoryUsage().getUsed()-heap;
+            var reads=stats.queryForMap("""
+                    SELECT coalesce(sum(calls),0)::bigint AS reads,
+                        coalesce(sum(calls) FILTER (WHERE query ILIKE '%tracking_authority g%'),0)::bigint AS batches,
+                        coalesce(sum(rows) FILTER (WHERE query ILIKE '%tracking_authority g%'),0)::bigint AS bindings,
+                        coalesce(sum(calls) FILTER (WHERE query ILIKE '%tracking_current_location%'
+                            AND query NOT ILIKE '%tracking_authority g%'),0)::bigint AS full_reads
+                    FROM pg_stat_statements WHERE userid='taxido_app'::regrole AND query ILIKE 'select%'
+                    """);
+            long batches=(long)reads.get("batches");
+            long bindings=(long)reads.get("bindings");
+            assertThat(reads.get("full_reads")).isEqualTo(0L);
+            if (tracking) {
+                assertThat(batches).isPositive();
+                assertThat(bindings).isPositive();
+            } else assertThat(batches).isZero();
+            System.out.printf(java.util.Locale.ROOT,
+                    "RT02B_IDLE connections=%d tracking=%s selectsPerSecond=%.1f batches=%d bindings=%d "
+                            +"acquireMeanMs=%.3f pendingPeak=%d queuePeak=%.0f durableLagBefore/After=%.0f/%.0f "
+                            +"processCpuMs=%.1f usedHeapDeltaMiB=%.2f%n",
+                    rides.size(),tracking,(long)reads.get("reads")/(elapsed/1e9),batches,bindings,
+                    (acquire.totalTime(TimeUnit.MILLISECONDS)-acquireStart)/Math.max(1,acquire.count()-acquires),
+                    pendingPeak,queuePeak,lag,metrics.get("taxido.realtime.outbox.lag").summary().max(),
+                    processTimeMs,heapDelta/1048576.0);
+        }
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(4))
+                .until(()->metrics.get("taxido.realtime.connections").gauge().value()==0);
+    }
+
     private record ProtectedRide(UUID booking,String driver,String customer) { }
 
     private static FullRideTestEnvironment trackingEnvironment(String lease,String interval) {
@@ -786,13 +877,17 @@ class RealtimeDeliveryIntegrationTest {
     }
 
     private static ProtectedRide protectedRide(FullRideTestEnvironment env) throws Exception {
+        return protectedRide(env,"grant");
+    }
+
+    private static ProtectedRide protectedRide(FullRideTestEnvironment env,String name) throws Exception {
         var admin=env.client();
         admin.login(env.adminEmail);
         var customer=env.client();
-        customer.register("tracking-owner-"+env.suffix+"@example.test");
+        customer.register("tracking-owner-"+name+"-"+env.suffix+"@example.test");
         customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Tracking","phoneNumber","+421900000000"),201);
-        var driver=driver(env,admin,"grant");
-        var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-grant-"+env.suffix+"@example.test");
+        var driver=driver(env,admin,name);
+        var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-"+name+"-"+env.suffix+"@example.test");
         env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
         UUID booking=UUID.fromString(customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString())
                 .get("bookingId").asString());
