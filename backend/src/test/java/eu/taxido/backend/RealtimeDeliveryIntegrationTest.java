@@ -623,7 +623,8 @@ class RealtimeDeliveryIntegrationTest {
                 status(env,tracking,ride.customer(),"Last-Event-ID",cursor,409);
                 String pending=prepare(env,ride);
                 grantCommand(env,ride,"/revoke",Map.of("ticket",pending),204);
-                grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409);
+                assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409).get("code").asString())
+                        .isEqualTo("RIDE_TRACKING_INACTIVE");
                 String ticket=prepare(env,ride);
                 var lease=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
                 assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200).get("expiresAt"))
@@ -681,10 +682,18 @@ class RealtimeDeliveryIntegrationTest {
     void pendingAndActiveLeasesExpireWithoutCleanupAndDuplicateRenewalCannotExtendThem() throws Exception {
         try (var env=trackingEnvironment("PT8S","PT2S")) {
             var ride=protectedRide(env);
-            var pending=prepare(env,ride);
+            var attempt=Map.of("attemptId",UUID.randomUUID());
+            var pending=grantCommand(env,ride,"",attempt,200).get("ticket").asString();
+            assertThat(grantCommand(env,ride,"",attempt,200).get("ticket").asString()).isEqualTo(pending);
             Thread.sleep(2100);
-            grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409);
-            var ticket=prepare(env,ride);
+            assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409).get("code").asString())
+                    .isEqualTo("RIDE_TRACKING_GRANT_EXPIRED");
+            assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",UUID.randomUUID()),409).get("code").asString())
+                    .isEqualTo("RIDE_TRACKING_INACTIVE");
+            var ticket=grantCommand(env,ride,"",attempt,200).get("ticket").asString();
+            assertThat(ticket).isNotEqualTo(pending);
+            assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409).get("code").asString())
+                    .isEqualTo("RIDE_TRACKING_INACTIVE");
             var initial=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
             var renewal=Map.of("ticket",ticket,"expiresAt",initial.get("expiresAt").asString());
             Thread.sleep(2100);
@@ -698,8 +707,13 @@ class RealtimeDeliveryIntegrationTest {
                 Thread.sleep(Math.max(0,Duration.between(Instant.now(),expires).toMillis()+100));
                 stream.resync();
                 stream.untilClosed();
-                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),409);
-                grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",expires.toString()),409);
+                assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),409).get("code").asString())
+                        .isEqualTo("RIDE_TRACKING_GRANT_EXPIRED");
+                assertThat(grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",expires.toString()),409).get("code").asString())
+                        .isEqualTo("RIDE_TRACKING_GRANT_EXPIRED");
+                assertThat(locationPut(env,ride,Map.of("latitude",48.15,"longitude",17.1,"accuracyMeters",5,
+                        "observedAt",Instant.now(),"trackingGrant",ticket),409).get("code").asString())
+                        .isEqualTo("RIDE_TRACKING_GRANT_EXPIRED");
                 status(env,path,ride.customer(),"Last-Event-ID",cursor,409);
             }
         }
@@ -1359,11 +1373,12 @@ class RealtimeDeliveryIntegrationTest {
         return expected==204?null:env.mapper.readTree(response.body());
     }
 
-    private static void locationPut(FullRideTestEnvironment env,ProtectedRide ride,Map<String,?> body,int expected) throws Exception {
+    private static JsonNode locationPut(FullRideTestEnvironment env,ProtectedRide ride,Map<String,?> body,int expected) throws Exception {
         var response=env.http.send(request(env,"/drivers/me/bookings/"+ride.booking()+"/location",ride.driver())
                 .header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(body)))
-                .build(),HttpResponse.BodyHandlers.discarding());
+                .build(),HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(expected);
+        return env.mapper.readTree(response.body());
     }
 
     private static FullRideTestEnvironment environment() {

@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.TrackingConflict
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.DriverCommands
 import java.time.Instant
@@ -243,9 +244,12 @@ class DriverShiftTest {
                 val publishedBeforeReplacement = h.shift.location.counters.acceptedUploads
                 h.confirmBooking(next)
                 assertNull(operation, h.shift.location.rideState.value.receipt)
-                assertEquals(operation, 1, h.revokes(first))
+                assertEquals(operation, 0, h.revokes(first))
                 assertEquals("Pending $operation still holds the shared pipeline", 0, h.grants(next))
                 response.complete(Unit); runCurrent()
+                assertEquals(operation, 1, h.revokes(first))
+                assertTrue(h.api.calls.indexOfFirst { it.path.endsWith("/$first/tracking-grant/revoke") } <
+                    h.api.calls.indexOfFirst { it.path.endsWith("/$next/tracking-grant") })
                 assertEquals(operation, 1, h.grants(next))
                 assertTrue(h.shift.location.rideState.value.active)
                 assertNull(h.shift.location.rideState.value.receipt)
@@ -326,17 +330,26 @@ class DriverShiftTest {
         } finally { h.shift.stop(); runCurrent() }
     }
 
-    @Test fun sourceWithoutAUsableFixCannotExtendTheLease() = runTest {
+    @Test fun sourceWithoutAUsableFixCannotRenewOrLoopThroughReplacementLeases() = runTest {
         val h = sharingShift()
         val booking = UUID.randomUUID()
         try {
             h.confirmBooking(booking)
-            advanceTimeBy(46_000); runCurrent()
+            advanceTimeBy(180_000); runCurrent()
             assertTrue(h.api.calls.none { it.path.endsWith("/tracking-grant/renew") })
-            assertFalse(h.shift.location.rideState.value.active)
-            assertEquals(1, h.revokes(booking))
-            assertEquals(ShiftStatus.SERVICE_INTERRUPTED, h.shift.state.value.status)
-            assertEquals(0, h.source.listeners)
+            assertTrue(h.shift.location.rideState.value.active)
+            assertEquals(2, h.grants(booking))
+            assertEquals(2, h.revokes(booking))
+            assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+            assertEquals(1, h.source.listeners)
+            h.source.events.emit(LocationEvent.Sample(LocationSample(48.0, 17.0, 101.0, h.clock.now(), h.clock.elapsedNanos())))
+            runCurrent()
+            assertEquals(2, h.grants(booking))
+            h.sample()
+            assertEquals(3, h.grants(booking))
+            assertEquals(0, h.uploads())
+            advanceTimeBy(1); h.sample()
+            assertEquals(1, h.uploads())
             assertTrue(h.api.calls.none { it.path.endsWith("/abort") || it.method == "PATCH" })
         } finally { h.shift.stop(); runCurrent() }
     }
@@ -407,6 +420,179 @@ class DriverShiftTest {
         }
     }
 
+    @Test fun leaseExpiresAfterNetworkRecoveryBeforeTheFirstFreshFix() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        val server = GrantServer(h, "renew", committed = true)
+        var stops = 0
+        h.shift.onStop = { stops++ }
+        try {
+            h.confirmBooking(booking)
+            advanceTimeBy(1); runCurrent(); h.sample()
+            val oldTicket = server.ticket
+            advanceTimeBy(44_999); runCurrent()
+            assertEquals(1, server.requests("renew").size)
+            assertEquals("Lease expiry must preserve the running service", 0, stops)
+            assertTrue(h.shift.state.value.active)
+            assertNull(h.shift.location.rideState.value.receipt)
+            advanceTimeBy(2_000); runCurrent()
+            assertEquals(1, server.requests("revoke").size)
+            assertNotEquals(oldTicket, server.ticket)
+            assertEquals(1, h.uploads())
+            h.sample()
+            assertEquals(2, h.uploads())
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun pendingTicketExpiresWhileConfirmIsOnTheWire() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        val server = GrantServer(h, "none", committed = false)
+        try {
+            h.api.onRequest = {
+                if (it.path.endsWith("/tracking-grant/confirm") && server.requests("confirm").size == 1) delay(15_000)
+            }
+            h.confirmBooking(booking)
+            advanceTimeBy(15_000); runCurrent()
+            assertTrue("A naturally expired pending ticket must preserve the running service", h.shift.state.value.active)
+            assertNull(h.shift.location.rideState.value.receipt)
+            advanceTimeBy(2_000); runCurrent()
+            assertEquals(2, server.requests("prepare").size)
+            assertEquals(2, server.requests("confirm").size)
+            assertNotEquals(server.requests("prepare")[0].body, server.requests("prepare")[1].body)
+            assertNotEquals(server.requests("confirm")[0].body, server.requests("confirm")[1].body)
+            assertEquals(1, server.requests("revoke").size)
+            assertEquals(0, h.uploads())
+            h.sample()
+            assertEquals(1, h.uploads())
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun confirmRetryAfterReusesKnownTicketAcrossPendingDeadlineBoundaries() = runTest {
+        for (latency in listOf(999L, 1_000L, 1_001L)) {
+            val h = sharingShift()
+            val booking = UUID.randomUUID()
+            val server = GrantServer(h, "prepare", committed = true)
+            try {
+                h.api.onRequest = {
+                    if (it.path.endsWith("/tracking-grant/confirm")) when (server.requests("confirm").size) {
+                        1 -> throw AuthException(Failure.RATE_LIMITED, retryAfterMillis = 13_000)
+                        2 -> delay(latency)
+                    }
+                }
+                h.confirmBooking(booking)
+                advanceTimeBy(13_999); runCurrent()
+                assertEquals(1, server.requests("confirm").size)
+                assertEquals(2, server.requests("prepare").size)
+                assertEquals(1, server.requests("prepare").map { it.body }.distinct().size)
+                advanceTimeBy(1 + latency); runCurrent()
+                assertEquals(server.requests("confirm")[0].body, server.requests("confirm")[1].body)
+                assertTrue(h.shift.state.value.active)
+                assertEquals(0, h.uploads())
+                if (latency < 1_000) {
+                    assertEquals(0, h.revokes(booking))
+                    assertEquals(2, server.requests("confirm").size)
+                } else {
+                    assertEquals(1, h.revokes(booking))
+                    assertEquals(3, server.requests("confirm").size)
+                    assertNotEquals(server.requests("confirm")[0].body, server.requests("confirm")[2].body)
+                }
+                advanceTimeBy(1); h.sample()
+                assertEquals(1, h.uploads())
+            } finally { h.shift.stop(); runCurrent() }
+        }
+    }
+
+    @Test fun expiredOrLateLeaseCannotPublishAnInFlightLocationReceipt() = runTest {
+        for (offset in listOf(-1L, 0L, 1L)) {
+            val h = sharingShift()
+            val booking = UUID.randomUUID()
+            try {
+                h.confirmBooking(booking)
+                advanceTimeBy(40_000); runCurrent()
+                h.api.onRequest = {
+                    if (it.method == "PUT") withContext(NonCancellable) { delay(5_000 + offset) }
+                }
+                h.sample()
+                advanceTimeBy(4_999); runCurrent()
+                assertEquals(if (offset < 0) 1L else 0L, h.shift.location.counters.acceptedUploads)
+                advanceTimeBy(1); runCurrent()
+                assertNull(h.shift.location.rideState.value.receipt)
+                assertTrue(h.shift.state.value.active)
+                if (offset > 0) assertEquals(0, h.revokes(booking))
+                advanceTimeBy(1); runCurrent()
+                assertEquals(if (offset < 0) 1L else 0L, h.shift.location.counters.acceptedUploads)
+                assertEquals(1, h.revokes(booking))
+                assertEquals(2, h.grants(booking))
+                assertEquals(1, h.uploads())
+            } finally { h.shift.stop(); runCurrent() }
+        }
+    }
+
+    @Test fun renewAndPutRecoverOnlyFromTypedTrackingExpiry() = runTest {
+        for (operation in listOf("/tracking-grant/renew", "/location")) {
+            for (expired in listOf(false, true)) {
+                val h = sharingShift()
+                val booking = UUID.randomUUID()
+                try {
+                    h.confirmBooking(booking)
+                    h.api.onRequest = {
+                        if (it.path.endsWith("/$booking$operation")) {
+                            h.api.onRequest = null
+                            throw AuthException(Failure.CONFLICT, trackingConflict = TrackingConflict.EXPIRED.takeIf { expired })
+                        }
+                    }
+                    advanceTimeBy(1); h.sample()
+                    advanceTimeBy(17_000); runCurrent()
+                    assertEquals(expired, h.shift.state.value.active)
+                    assertEquals(if (expired) 2 else 1, h.grants(booking))
+                    assertEquals(1, h.revokes(booking))
+                    assertNull(h.shift.location.rideState.value.receipt)
+                    val writesBefore = h.uploads()
+                    advanceTimeBy(1); h.sample()
+                    assertEquals(writesBefore + if (expired) 1 else 0, h.uploads())
+                } finally { h.shift.stop(); runCurrent() }
+            }
+        }
+    }
+
+    @Test fun prepareRetirementAndWaitingCannotOutliveTheirBookingPermissionOrSession() = runTest {
+        for (phase in listOf("prepare", "revoke", "waiting")) {
+            for (loss in listOf("booking", "permission", "session")) {
+                val h = sharingShift()
+                val booking = UUID.randomUUID()
+                val blocked = CompletableDeferred<Unit>()
+                try {
+                    h.api.onRequest = {
+                        val target = when (phase) {
+                            "prepare" -> it.path.endsWith("/$booking/tracking-grant")
+                            "revoke" -> it.path.endsWith("/$booking/tracking-grant/revoke")
+                            else -> false
+                        }
+                        if (target && blocked.complete(Unit)) awaitCancellation()
+                    }
+                    h.confirmBooking(booking)
+                    advanceTimeBy(if (phase == "waiting") 100_000 else 46_000); runCurrent()
+                    if (phase == "waiting") {
+                        assertEquals(2, h.grants(booking))
+                        assertEquals(2, h.revokes(booking))
+                    } else assertTrue(phase, blocked.isCompleted)
+                    val prepares = h.grants(booking)
+                    when (loss) {
+                        "booking" -> { h.shift.bookingEnded(booking); h.confirmBooking(null) }
+                        "permission" -> h.ui(permission = false)
+                        "session" -> h.repo.auth.logout()
+                    }
+                    runCurrent()
+                    advanceTimeBy(60_000); runCurrent(); h.sample()
+                    assertEquals("$phase $loss", prepares, h.grants(booking))
+                    assertFalse(h.shift.location.rideState.value.active)
+                    assertTrue(h.api.calls.none { it.method == "PUT" && it.path.endsWith("/$booking/location") })
+                } finally { h.shift.stop(); runCurrent() }
+            }
+        }
+    }
+
     @Test fun ambiguousRenewalPastLocalDeadlineRetiresTicketBeforeRequestingNewGrant() = runTest {
         val h = sharingShift()
         val booking = UUID.randomUUID()
@@ -434,6 +620,29 @@ class DriverShiftTest {
             assertEquals(2, h.uploads())
             assertEquals(1, server.requests("renew").size)
         } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun replacementWaitsForRevokeAcknowledgementEvenIfServerAlreadyRevoked() = runTest {
+        for (committed in listOf(false, true)) {
+            val h = sharingShift()
+            val booking = UUID.randomUUID()
+            val server = GrantServer(h, "revoke", committed)
+            try {
+                h.confirmBooking(booking)
+                advanceTimeBy(45_999); runCurrent()
+                assertEquals(1, h.revokes(booking))
+                assertEquals(1, h.grants(booking))
+                assertTrue(h.shift.state.value.active)
+                assertNull(h.shift.location.rideState.value.receipt)
+                advanceTimeBy(1); runCurrent()
+                assertEquals(2, h.revokes(booking))
+                assertEquals(2, h.grants(booking))
+                assertEquals(1, server.requests("revoke").map { it.body }.distinct().size)
+                assertTrue(h.api.calls.lastIndexOf(server.requests("revoke").last()) <
+                    h.api.calls.lastIndexOf(server.requests("prepare").last()))
+                assertEquals(0, h.uploads())
+            } finally { h.shift.stop(); runCurrent() }
+        }
     }
 
     @Test fun repeatedGrantFailuresBackOffAndHonorRetryAfterWithoutParallelRequests() = runTest {
@@ -628,7 +837,9 @@ class DriverShiftTest {
                 if (matches) expiresAt = null
                 return ""
             }
-            if (!matches || expiresAt?.isAfter(now) != true) throw AuthException(Failure.CONFLICT)
+            if (!matches || expiresAt == null) throw AuthException(Failure.CONFLICT)
+            if (expiresAt?.isAfter(now) != true)
+                throw AuthException(Failure.CONFLICT, trackingConflict = TrackingConflict.EXPIRED)
             if (operation == "confirm" && !confirmed) {
                 confirmed = true
                 expiresAt = issuedAt!!.plusSeconds(45)

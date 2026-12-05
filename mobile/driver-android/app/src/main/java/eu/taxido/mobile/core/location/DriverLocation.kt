@@ -72,9 +72,11 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                 LocationValidation().validate(sample, clock.now(), clock.elapsedNanos()) == null)) mapFix.value = sample
     }
     private val ride = RideTrackingCore(repository, clock, counters, ::close, ::pauseRide, ::showFix, trackingGrantEnabled) { booking, ticket, revision ->
-        scope.launch {
-            try { repository.revokeTracking(booking, ticket, revision) } catch (_: AuthException) {
-                // A failed revoke leaves only the bounded server lease.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            pipeline.withLock {
+                try { repository.revokeTracking(booking, ticket, revision) } catch (_: AuthException) {
+                    // A failed revoke leaves only the bounded server lease.
+                }
             }
         }
     }

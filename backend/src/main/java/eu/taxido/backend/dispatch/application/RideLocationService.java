@@ -84,11 +84,14 @@ public class RideLocationService {
         Source source=lockSource(booking);
         var grant=authority.find(booking,true).filter(g->ticket.equals(g.ticket()) && sourceOwns(source,g)).orElseThrow(this::inactive);
         Instant now=locations.now();
-        if (!grant.live(now)) throw inactive();
+        requireUnexpired(source,grant,now);
         if (grant.startedAt()!=null) return lease(now,grant.expiresAt());
         // Ticket issuance precedes the confirm request. Delay never buys more lease time.
         Instant expires=earliest(grant.expiresAt().minus(grants.renewal()).plus(grants.lease()),source.sessionExpiry());
-        if (!expires.isAfter(now) || !authority.confirm(booking,now,expires)) throw inactive();
+        if (!expires.isAfter(now) || !authority.confirm(booking,now,expires)) {
+            requireUnexpired(source,grant,locations.now());
+            throw inactive();
+        }
         return lease(now,expires);
     }
 
@@ -99,15 +102,19 @@ public class RideLocationService {
         Source source=lockSource(booking);
         var grant=authority.find(booking,true).filter(g->ticket.equals(g.ticket()) && sourceOwns(source,g)).orElseThrow(this::inactive);
         Instant now=locations.now();
-        if (!grant.active(now) || expectedExpiry.isAfter(grant.expiresAt())
+        if (grant.startedAt()==null || expectedExpiry.isAfter(grant.expiresAt())
                 || expectedExpiry.isBefore(grant.expiresAt().minus(grants.renewal()))) throw inactive();
+        requireUnexpired(source,grant,now);
         Instant next=earliest(expectedExpiry.plus(grants.renewal()),source.sessionExpiry());
         if (!grant.expiresAt().equals(expectedExpiry)) {
             if (next.equals(grant.expiresAt()) && expectedExpiry.isBefore(next)) return lease(now,grant.expiresAt());
             throw inactive();
         }
-        if (now.isBefore(renewAfter(expectedExpiry)) || !next.isAfter(expectedExpiry)
-                || !authority.renew(booking,expectedExpiry,next)) throw inactive();
+        if (now.isBefore(renewAfter(expectedExpiry)) || !next.isAfter(expectedExpiry)) throw inactive();
+        if (!authority.renew(booking,expectedExpiry,next)) {
+            requireUnexpired(source,grant,locations.now());
+            throw inactive();
+        }
         return lease(now,next);
     }
 
@@ -128,6 +135,13 @@ public class RideLocationService {
                 && source.reservation().id().equals(grant.reservation()) && source.reservation().driverId().equals(grant.driver());
     }
 
+    // Call only with a ticket bound to the currently authorized and locked source.
+    private void requireUnexpired(Source source,TrackingAuthorityRepository.Authority grant,Instant now) {
+        if (!source.sessionExpiry().isAfter(now)) throw inactive();
+        if (!grant.live(now)) throw new DispatchException(HttpStatus.CONFLICT,"RIDE_TRACKING_GRANT_EXPIRED",
+                "The ride tracking grant has expired.");
+    }
+
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Receipt update(UUID booking,double latitude,double longitude,double accuracy,Instant observedAt,UUID ticket) {
         Source source=lockSource(booking);
@@ -138,7 +152,8 @@ public class RideLocationService {
         if (grants.enabled()) {
             accounts.requireMobileFamily();
             if (grant==null || ticket==null || !ticket.equals(grant.ticket()) || !sourceOwns(source,grant)
-                    || !grant.active(now) || observed==null || observed.isBefore(grant.startedAt())) throw inactive();
+                    || grant.startedAt()==null || observed==null || observed.isBefore(grant.startedAt())) throw inactive();
+            requireUnexpired(source,grant,now);
             generation=grant.generation();
         } else if (ticket!=null || grant!=null && grant.generation()>0) throw inactive();
         var rules=policy.values();rules.validate(latitude,longitude,accuracy,observed,now);

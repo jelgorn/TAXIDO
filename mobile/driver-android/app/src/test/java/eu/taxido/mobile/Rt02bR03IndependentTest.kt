@@ -41,10 +41,12 @@ class Rt02bR03IndependentTest {
                 h.read(b)
                 assertFalse(h.shift.location.rideState.value.active)
                 assertNull(h.shift.location.rideState.value.receipt)
-                assertEquals(1, h.calls(a, "tracking-grant/revoke").size)
+                assertTrue(h.calls(a, "tracking-grant/revoke").isEmpty())
                 assertTrue(h.calls(b, "tracking-grant").isEmpty())
 
                 release.complete(Unit); runCurrent()
+                assertEquals(h.calls(a, "tracking-grant/confirm").single().body,
+                    h.calls(a, "tracking-grant/revoke").single().body)
                 h.api.readinessProfileFailure = Failure.NETWORK
                 try {
                     h.read(b)
