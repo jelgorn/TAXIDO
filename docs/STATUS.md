@@ -205,6 +205,18 @@ staging ingress a drain/rollback, fyzické zariadenia, historický chránený GP
 **Merge čaká na RT-02B-R02. DEMO aj produkcia sú NO-GO.**
 
 
+### RT-02B-FIX-02
+
+Produktové rozhodnutie z 5. 12. 2026 povoľuje automatický booking-specific tracking počas oprávnenej prepravnej služby. Výslovný štart služby a aktuálna session môžu pokryť po sebe nasledujúce jazdy. Každý potvrdený assignment má vlastný grant a vlastnú tracking generáciu. Toto rozhodnutie nahrádza per-booking potvrdenie z FIX-01. Pôvodný R01-02 test má nové očakávanie pre grant B a naďalej overuje izoláciu a revokáciu grantu A.
+
+Východiskový head draftu [#110](https://github.com/jelgorn/TAXIDO/pull/110) je `8a316e858e960b9550fe7683e9d7ccf5aeaf8dd6`, base `2ba25837b226b034e93a351165410b74370e6c5a`. V57–V58 a nastavenia predvolených flags zostávajú v platnosti. [Aktuálny kontrakt a handover](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease).
+
+Cielený backend Maven `verify` vykázal 115 PASS bez preskočení na produkčnom a testovacom backende FIX-02. PostgreSQL overil oprávnenia, offline hranicu, odvolanie pri terminále, miesto pre aktívnu jazdu po vypnutí dostupnosti a izoláciu REST/SSE pre dvoch zákazníkov toho istého vodiča.
+
+Izolovaná instrumentácia API 37 s opt-in debug flagmi prešla cez skutočný MainActivity, DriverWorkspace a foreground service so syntetickým transportom. Prešla GO ONLINE → ACCEPT → ARRIVE → START → COMPLETE → ACCEPT bez potvrdenia GPS pre jazdu, s dvoma rôznymi ticketmi, odvolaním prvého a zastavením zákazníckeho trackingu z notifikácie pri zachovanom DriverShifte.
+
+Nezávislé RT-02B-R02 na predošlom heade uzavrelo R01-01. Pri R01-02 zistilo, že notifikácia ukončila celý DriverShift. FIX-02 oddeľuje zastavenie zdieľania so zákazníkom od ukončenia GPS služby. Nové cielené RT-02B-R02 posúdi FIX-01 aj FIX-02. R01-03 pre [#109](https://github.com/jelgorn/TAXIDO/pull/109), [#107](https://github.com/jelgorn/TAXIDO/issues/107), [kapacita #36](https://github.com/jelgorn/TAXIDO/issues/36), staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok, GPS compliance a schválené aktivačné okno ostávajú otvorené. **Merge čaká na RT-02B-R02. DEMO aj produkcia sú NO-GO.**
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.

@@ -438,7 +438,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun presence(online: Boolean) {
         val s = mutable.value; val profile = s.profile ?: return
         if (!s.canChangePresence() || profile.online == online) return
-        if (!online) { shift?.stop(); location.stopConsent() } // Local stop is independent of the server command receipt.
+        if (!online && shift?.continuesActiveService() != true) {
+            shift?.stop(); location.stopConsent()
+        }
         val intent = PendingCommand(repository.identity.accountId, profile.driverId, DriverOperation.PRESENCE, Instant.now(), online = online)
         command(mutates = true) {
             val read = coordinator.revalidate()
@@ -571,8 +573,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             result.pending == null && result.failure in setOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.UNAUTHORIZED)
         }
         val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: deniedId
-        if (terminalId != null) coordinator.invalidateBooking(terminalId)
-        else {
+        if (terminalId != null) {
+            coordinator.invalidateBooking(terminalId)
+            shift?.bookingEnded(terminalId)
+        } else {
             when (val observation = result.activeRideObservation) {
                 is ActiveRideObservation.Confirmed -> observation.fence?.let {
                     coordinator.projectRideObservation(this, observation.driverId, observation.ride, it)

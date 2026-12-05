@@ -94,72 +94,53 @@ class DriverShiftTest {
         assertTrue(api.calls.none { it.method == "POST" || it.method == "PATCH" })
         h.shift.stop(); runCurrent(); assertEquals(1, stops); assertEquals(0, h.source.listeners)
     }
-    @Test fun explicitShiftWaitsForAssignmentAndStopPreventsAnotherGrant() = runTest {
-        val (repo, api) = f.repository()
-        val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true)
-        val ticket = java.util.UUID.randomUUID()
-        api.responseFor = { call ->
-            when {
-                call.path.endsWith("/tracking-grant") -> """{"ticket":"$ticket"}"""
-                call.path.endsWith("/tracking-grant/confirm") -> {
-                    val now = h.clock.now()
-                    """{"serverNow":"$now","expiresAt":"${now.plusSeconds(45)}","renewAfter":"${now.plusSeconds(15)}"}"""
-                }
-                call.path.endsWith("/tracking-grant/revoke") -> ""
-                else -> null
-            }
-        }
-        runCurrent(); h.ui()
-        assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
-        assertTrue(api.calls.none { it.path.contains("/tracking-grant") })
-        api.hasActive = true
-        h.shift.observeActive(h.ready.profile, DriverJson.active(f.active, f.driver))
-        advanceTimeBy(10_002); runCurrent()
-        assertEquals(TrackingPurpose.ACTIVE_RIDE, h.shift.purpose)
-        assertEquals(1, api.calls.count { it.path.endsWith("/tracking-grant/confirm") })
-        h.shift.stop(); runCurrent()
-        assertEquals(1, api.calls.count { it.path.endsWith("/tracking-grant/revoke") })
-        api.activeBody = RideFixtures.ride(booking = java.util.UUID.randomUUID())
-        h.shift.observeActive(h.ready.profile, DriverJson.active(api.activeBody, f.driver))
-        advanceTimeBy(20_001); runCurrent()
-        assertEquals(1, api.calls.count { it.path.endsWith("/tracking-grant") })
-        assertEquals(0, h.source.listeners)
-    }
-
-
-    @Test fun replacementBookingDoesNotInheritTheFirstGrantConsent() = runTest {
-        val (repo, api) = f.repository()
-        val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true)
-        val firstTicket = java.util.UUID.randomUUID()
-        api.responseFor = { call ->
-            when {
-                call.path.endsWith("/tracking-grant") -> """{"ticket":"$firstTicket"}"""
-                call.path.endsWith("/tracking-grant/confirm") -> {
-                    val now = h.clock.now()
-                    """{"serverNow":"%s","expiresAt":"%s","renewAfter":"%s"}""".format(now, now.plusSeconds(45), now.plusSeconds(15))
-                }
-                call.path.endsWith("/tracking-grant/revoke") -> ""
-                else -> null
-            }
-        }
+    @Test fun automaticShiftNeedsServerAssignmentAndStopPreventsAnotherGrant() = runTest {
+        val h = sharingShift()
         try {
-            runCurrent(); h.ui()
-            assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
-            api.hasActive = true
-            val original = DriverJson.active(f.active, f.driver)
-            h.shift.observeActive(h.ready.profile, original)
-            advanceTimeBy(10_002); runCurrent()
-            assertTrue(api.calls.any { it.path.contains("/" + original.bookingId + "/tracking-grant/confirm") })
+            assertTrue(h.api.calls.none { it.path.contains("/tracking-grant") })
+            h.api.onRequest = { if (it.path.endsWith("/accept")) throw AuthException(Failure.CONFLICT) }
+            try {
+                h.repo.accept(f.intent())
+                fail("Rejected acceptance must leave no assignment")
+            } catch (error: AuthException) { assertEquals(Failure.CONFLICT, error.failure) }
+            h.shift.coordinator.refresh(); runCurrent()
+            assertTrue(h.api.calls.none { it.path.contains("/tracking-grant") })
 
-            val replacement = java.util.UUID.randomUUID()
-            api.activeBody = RideFixtures.ride(booking = replacement)
-            h.shift.observeActive(h.ready.profile, DriverJson.active(api.activeBody, f.driver))
-            advanceTimeBy(10_002); runCurrent()
-            assertFalse("Replacement ride requires a fresh explicit sharing action",
-                api.calls.any { it.path.contains("/$replacement/tracking-grant") })
+            h.api.onRequest = null
+            val accepted = h.repo.accept(f.intent())
+            assertTrue(h.api.calls.none { it.path.contains("/tracking-grant") })
+            h.confirmBooking(accepted.bookingId)
+            assertEquals(1, h.grants(accepted.bookingId))
+            assertEquals(TrackingPurpose.ACTIVE_RIDE, h.shift.purpose)
+            h.shift.stop(); runCurrent()
+            assertEquals(1, h.revokes(accepted.bookingId))
+            val replacement = UUID.randomUUID()
+            h.confirmBooking(replacement)
+            assertEquals(0, h.grants(replacement))
+            assertEquals(0, h.source.listeners)
         } finally { h.shift.stop(); runCurrent() }
     }
 
+    // R01-02's original test forbade any grant for B. FIX-02 permits a fresh grant
+    // under the running shift and still requires revocation and ticket isolation.
+    @Test fun replacementBookingAutomaticallyGetsASeparateGrantAfterRevocation() = runTest {
+        val h = sharingShift()
+        val first = UUID.randomUUID()
+        val replacement = UUID.randomUUID()
+        try {
+            h.confirmBooking(first)
+            assertEquals(1, h.grants(first))
+            h.confirmBooking(replacement)
+            val firstConfirm = h.api.calls.single { it.path.endsWith("/$first/tracking-grant/confirm") }
+            val replacementConfirm = h.api.calls.single { it.path.endsWith("/$replacement/tracking-grant/confirm") }
+            assertNotEquals(firstConfirm.body, replacementConfirm.body)
+            val revoke = h.api.calls.single { it.path.endsWith("/$first/tracking-grant/revoke") }
+            assertEquals(firstConfirm.body, revoke.body)
+            assertTrue(h.api.calls.indexOf(revoke) < h.api.calls.indexOf(replacementConfirm))
+            assertTrue(h.shift.state.value.active)
+            assertEquals(1, h.source.maximum)
+        } finally { h.shift.stop(); runCurrent() }
+    }
 
     private suspend fun TestScope.sharingShift(): Harness {
         val (repo, api) = f.repository()
@@ -176,7 +157,7 @@ class DriverShiftTest {
             }
         }
         runCurrent(); h.ui()
-        assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+        assertTrue(h.shift.requestStart(true)); assertTrue(h.shift.activate()); runCurrent()
         return h
     }
 
@@ -190,7 +171,7 @@ class DriverShiftTest {
     private fun Harness.grants(booking: UUID) = api.calls.count { it.path.endsWith("/$booking/tracking-grant") }
     private fun Harness.revokes(booking: UUID) = api.calls.count { it.path.endsWith("/$booking/tracking-grant/revoke") }
 
-    @Test fun repeatedReadKeepsConsentButTerminalAndReturningToTheFirstBookingDoNot() = runTest {
+    @Test fun sameBookingReadKeepsGrantAndTerminalAllowsTheNextAutomaticGrant() = runTest {
         val h = sharingShift()
         val first = UUID.randomUUID()
         val next = UUID.randomUUID()
@@ -202,40 +183,36 @@ class DriverShiftTest {
             assertEquals(1, h.grants(first))
             assertEquals(0, h.revokes(first))
             assertTrue(h.shift.location.rideState.value.active)
-            h.confirmBooking(null)
+            h.shift.bookingEnded(first); runCurrent()
+            assertFalse(h.shift.location.rideState.value.active)
             assertEquals(1, h.revokes(first))
+            h.confirmBooking(null)
             assertEquals(TrackingPurpose.DISPATCH, h.shift.purpose)
             h.confirmBooking(next)
-            assertEquals(0, h.grants(next))
-            h.confirmBooking(first)
+            assertEquals(1, h.grants(next))
             assertEquals(1, h.grants(first))
-            assertFalse(h.shift.location.rideState.value.active)
-            assertTrue(h.shift.state.value.active)
+            assertTrue(h.shift.location.rideState.value.active)
             assertEquals(0, stops)
         } finally { h.shift.stop(); runCurrent() }
     }
 
-    @Test fun freshConsentForReplacementStartsOnlyThatRideAndKeepsTheShift() = runTest {
+    @Test fun returnToAnEarlierAssignmentCannotRestoreItsRevokedTicket() = runTest {
         val h = sharingShift()
         val first = UUID.randomUUID()
         val next = UUID.randomUUID()
-        var stops = 0
-        h.shift.onStop = { stops++ }
         try {
             h.confirmBooking(first)
             h.confirmBooking(next)
-            assertEquals(1, h.revokes(first))
             h.confirmBooking(first)
-            assertEquals(1, h.grants(first))
-            h.confirmBooking(next)
-            assertEquals(0, h.grants(next))
-            assertTrue(h.shift.requestRideStart(true, true, next))
-            runCurrent()
+            assertEquals(1, h.revokes(first))
+            assertEquals(1, h.revokes(next))
             assertEquals(1, h.grants(next))
-            assertTrue(h.shift.location.rideState.value.active)
+            assertEquals(2, h.grants(first))
+            val confirmations = h.api.calls.filter { it.path.endsWith("/$first/tracking-grant/confirm") }
+            assertEquals(2, confirmations.size)
+            assertNotEquals(confirmations.first().body, confirmations.last().body)
             assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
             assertEquals(1, h.source.maximum)
-            assertEquals(0, stops)
         } finally { h.shift.stop(); runCurrent() }
     }
 
@@ -260,11 +237,8 @@ class DriverShiftTest {
                 }
                 assertTrue(operation, sent.isCompleted)
                 h.confirmBooking(next)
-                assertFalse(operation, h.shift.location.rideState.value.active)
+                assertNull(operation, h.shift.location.rideState.value.receipt)
                 assertEquals(operation, 1, h.revokes(first))
-                assertEquals(operation, 0, h.grants(next))
-                assertTrue(h.shift.requestRideStart(true, true, next))
-                runCurrent()
                 assertEquals("Pending $operation still holds the shared pipeline", 0, h.grants(next))
                 response.complete(Unit); runCurrent()
                 assertEquals(operation, 1, h.grants(next))
@@ -276,7 +250,7 @@ class DriverShiftTest {
         }
     }
 
-    @Test fun sessionRotationDisarmsUnboundAndBookingConsentAndLogoutCannotRestoreEither() = runTest {
+    @Test fun sessionRotationAndLogoutCannotRestoreOldOperationalAuthority() = runTest {
         for (assigned in listOf(false, true)) {
             val h = sharingShift()
             val booking = UUID.randomUUID()
@@ -309,7 +283,7 @@ class DriverShiftTest {
         }
     }
 
-    @Test fun freshShiftOwnerCannotRestoreBookingConsentFromTheSession() = runTest {
+    @Test fun freshShiftOwnerCannotRestoreOperationalAuthorityFromTheSession() = runTest {
         val h = sharingShift()
         val booking = UUID.randomUUID()
         h.confirmBooking(booking)
@@ -323,6 +297,64 @@ class DriverShiftTest {
             assertFalse(restarted.shift.location.rideState.value.active)
             assertEquals(1, restarted.grants(booking))
         } finally { restarted.shift.close(); runCurrent() }
+    }
+
+    @Test fun stoppingRequestsKeepsActiveGrantAndFinishingTheRideStopsOfflineShift() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        try {
+            h.confirmBooking(booking)
+            assertTrue(h.shift.continuesActiveService())
+            h.api.profile = f.profile.replace("\"online\":true", "\"online\":false")
+            h.ui(h.ready.copy(profile = h.ready.profile!!.copy(online = false),
+                active = DriverJson.active(h.api.activeBody, f.driver)))
+            h.confirmBooking(booking)
+            advanceTimeBy(16_001); runCurrent()
+            assertTrue(h.api.calls.any { it.path.endsWith("/$booking/tracking-grant/renew") })
+            assertEquals(0, h.revokes(booking))
+            assertTrue(h.shift.state.value.active)
+            h.confirmBooking(null)
+            assertFalse(h.shift.state.value.active)
+            assertEquals(1, h.revokes(booking))
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun customerStopRevokesWithoutEndingShiftOrSharingWithAnotherBooking() = runTest {
+        val h = sharingShift()
+        val first = UUID.randomUUID()
+        val next = UUID.randomUUID()
+        try {
+            h.confirmBooking(first)
+            h.shift.stopCustomerSharing(); runCurrent()
+            assertFalse(h.shift.location.rideState.value.active)
+            assertEquals(1, h.revokes(first))
+            assertTrue(h.shift.state.value.active)
+            h.confirmBooking(first)
+            h.confirmBooking(null)
+            assertEquals(1, h.source.listeners)
+            h.confirmBooking(next)
+            assertEquals(1, h.grants(first))
+            assertEquals(0, h.grants(next))
+            assertTrue(h.shift.state.value.active)
+            assertFalse(h.shift.location.rideState.value.active)
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun permissionLossRevokesAndLaterReadinessCannotStartAnotherGrant() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        val next = UUID.randomUUID()
+        try {
+            h.confirmBooking(booking)
+            h.ui(permission = false); runCurrent()
+            assertEquals(1, h.revokes(booking))
+            assertFalse(h.shift.location.rideState.value.active)
+            h.ui()
+            h.confirmBooking(next)
+            assertEquals(0, h.grants(next))
+            assertFalse(h.shift.state.value.active)
+            assertEquals(0, h.source.listeners)
+        } finally { h.shift.stop(); runCurrent() }
     }
 
     @Test fun approximateCannotStartAndPrecisionDowngradeRequiresNewExplicitActivation() = runTest {

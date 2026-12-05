@@ -18,7 +18,8 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
     permission: Boolean, approximate: Boolean, serviceAvailable: Boolean,
     onStart: () -> Unit, onStop: () -> Unit, onBack: () -> Unit, onRevalidate: () -> Unit,
     onDisclosure: (() -> Unit)? = null, onOffline: (() -> Unit)? = null, tracking: RideTrackingState = RideTrackingState(),
-    notifications: @Composable () -> Unit = {}) {
+    onStopCustomerSharing: (() -> Unit)? = null, notifications: @Composable () -> Unit = {}) {
+    val automaticRideTracking = onStopCustomerSharing != null
     Column(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
@@ -33,11 +34,16 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
                 DriverText("Server prijal polohu: ${format.format(it.receivedAt)} · platnosť do ${format.format(it.expiresAt)}",14,color=DriverStyle.muted)
             }
             if(approximate) DriverText("Povolená je iba približná poloha. Pre jazdy povoľte presnú polohu.",14,color=DriverStyle.muted)
-            DriverText("Vedome aktivovaná ONLINE služba používa presnú polohu. Povolenie Androidu a vaše nastavenie zdieľania platia aj pre ďalšie jazdy; prihlásenie službu nespustí.",14,color=DriverStyle.muted)
-            if(service.active) DriverButton("Zastaviť zdieľanie",onStop,secondary=true)
-            else DriverButton(if(permission && !approximate) "Začať ONLINE službu" else "Nastaviť presnú polohu",onStart,
-                enabled=serviceAvailable && !state.busy && (!permission || approximate || state.canChangePresence() || state.canStartShift()))
-            DriverText("Stop zastaví lokálny zber aj rozpracované uploady. Posledná poloha môže platiť do expirácie. OFFLINE zastaví aj dostupnosť pre nové ponuky.",14,color=DriverStyle.muted)
+            if (automaticRideTracking) {
+                DriverText("Počas potvrdenej jazdy sa poloha sprístupní pridelenému zákazníkovi. Zastavenie nových ponúk ukončí zber po skončení aktívnej jazdy.",14,color=DriverStyle.muted)
+            } else DriverText("Vedome aktivovaná ONLINE služba používa presnú polohu. Povolenie Androidu a vaše nastavenie zdieľania platia aj pre ďalšie jazdy; prihlásenie službu nespustí.",14,color=DriverStyle.muted)
+            if (service.active) {
+                onStopCustomerSharing?.let { DriverTextButton("Zastaviť zdieľanie so zákazníkom", it) }
+                DriverButton(if (automaticRideTracking) "Zastaviť GPS službu" else "Zastaviť zdieľanie",onStop,secondary=true)
+            } else DriverButton(if(permission && !approximate) "Začať ONLINE službu" else "Nastaviť presnú polohu",onStart,
+                enabled=serviceAvailable && !state.busy && (!permission || approximate || state.canChangePresence() || state.canStartShift(automaticRideTracking)))
+            DriverText(if (automaticRideTracking) "Zastavenie GPS služby ukončí zber aj rozpracované uploady. Odvolaný grant zanikne najneskôr po expirácii."
+                else "Stop zastaví lokálny zber aj rozpracované uploady. Posledná poloha môže platiť do expirácie. OFFLINE zastaví aj dostupnosť pre nové ponuky.",14,color=DriverStyle.muted)
             onDisclosure?.let { DriverTextButton("Upraviť nastavenie zdieľania", it) }
             if (state.profile?.online == true && state.canChangePresence()) onOffline?.let { DriverTextButton("Prejsť OFFLINE", it) }
         }

@@ -976,6 +976,65 @@ class RealtimeDeliveryIntegrationTest {
                 .until(()->metrics.get("taxido.realtime.connections").gauge().value()==0);
     }
 
+    @Test
+    void consecutiveAssignmentsIsolateTrackingAcrossCompletionAndOfflinePresence() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var admin=env.client();
+            admin.login(env.adminEmail);
+            var driver=driver(env,admin,"seq");
+            var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-seq-"+env.suffix+"@example.test");
+            var bearer=bearer(tokens.get("accessToken").asString());
+            var customerA=env.client();
+            customerA.register("first-"+env.suffix+"@example.test");
+            customerA.call("POST","/customers/me",Map.of("firstName","First","lastName","Rider","phoneNumber","+421900000000"),201);
+            var customerB=env.client();
+            customerB.register("second-"+env.suffix+"@example.test");
+            customerB.call("POST","/customers/me",Map.of("firstName","Second","lastName","Rider","phoneNumber","+421900000001"),201);
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+
+            var bookingA=UUID.fromString(customerA.cardBooking(quote(customerA).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
+            var rideA=new ProtectedRide(bookingA,bearer,cookie(customerA));
+            grantCommand(env,rideA,"",Map.of("attemptId",UUID.randomUUID()),404);
+            var offerA=AutomaticOfferFixture.offer(env.app,bookingA,UUID.fromString(driver.id()));
+            driver.client().call("POST","/drivers/me/offers/"+offerA.offerId()+"/accept",null,200);
+            var ticketA=prepare(env,rideA);
+            grantCommand(env,rideA,"/confirm",Map.of("ticket",ticketA),200);
+
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
+            locationPut(env,rideA,Map.of("latitude",48.1,"longitude",17.1,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticketA),200);
+            String readA="/bookings/"+bookingA+"/driver-location";
+            status(env,readA,rideA.customer(),"Accept","application/json",200);
+            for (String action : List.of("arrive","start","complete")) {
+                driver.client().call("POST","/drivers/me/bookings/"+bookingA+"/"+action,null,200);
+            }
+            assertThat(env.sql.queryForObject("SELECT ticket IS NULL FROM taxido.tracking_authority WHERE booking_id=?",
+                    Boolean.class,bookingA)).isTrue();
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",
+                    Integer.class,bookingA)).isZero();
+
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
+            var bookingB=UUID.fromString(customerB.cardBooking(quote(customerB).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
+            var offerB=AutomaticOfferFixture.offer(env.app,bookingB,UUID.fromString(driver.id()));
+            driver.client().call("POST","/drivers/me/offers/"+offerB.offerId()+"/accept",null,200);
+            var rideB=new ProtectedRide(bookingB,bearer,cookie(customerB));
+            var ticketB=prepare(env,rideB);
+            assertThat(ticketB).isNotEqualTo(ticketA);
+            grantCommand(env,rideB,"/confirm",Map.of("ticket",ticketB),200);
+            String readB="/bookings/"+bookingB+"/driver-location";
+            status(env,readB,rideB.customer(),"Accept","application/json",204);
+            locationPut(env,rideB,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticketA),409);
+            locationPut(env,rideB,Map.of("latitude",48.3,"longitude",17.3,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticketB),200);
+            status(env,readB,rideB.customer(),"Accept","application/json",200);
+            status(env,readA,rideA.customer(),"Accept","application/json",409);
+            status(env,readB,rideA.customer(),"Accept","application/json",404);
+            String cursorA=snapshot(env,CUSTOMER,rideA.customer()).get("watermark").asString();
+            status(env,CUSTOMER+"/stream?trackingBooking="+bookingB,rideA.customer(),"Last-Event-ID",cursorA,404);
+        }
+    }
+
     private record ProtectedRide(UUID booking,String driver,String customer) { }
 
 
