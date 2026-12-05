@@ -39,10 +39,11 @@ class RealtimeTransportTest {
     private static final String UPDATED_LATITUDE = "\"latitude\":49.0,";
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings={"logout","epoch","owner","in-flight","ride-ended","expired","latest","disconnect"})
+    @org.junit.jupiter.params.provider.ValueSource(strings={"logout","epoch","owner","in-flight","ride-ended","expired","latest","disconnect","protected-before-admission","protected-after-admission"})
     void connectorHandsOffPrefixBeforeEachAdmission(String change,@org.junit.jupiter.api.io.TempDir java.nio.file.Path base)
             throws Exception {
-        boolean tracking=Set.of("ride-ended","expired","latest").contains(change);
+        boolean protectedTracking=change.startsWith("protected-");
+        boolean tracking=protectedTracking || Set.of("ride-ended","expired","latest").contains(change);
         boolean disconnect=change.equals("disconnect");
         var connections=new ConcurrentLinkedQueue<String>();
         var firstRequestComplete=new CountDownLatch(1);
@@ -56,9 +57,18 @@ class RealtimeTransportTest {
             var now=Instant.now();
             var sample=new RealtimeDispatchAccess.Location(48,17,5,now,now.plusSeconds(60));
             if (tracking) when(fixture.dispatch.latestTracking(booking)).thenReturn(sample);
+            var trackingGeneration=new java.util.concurrent.atomic.AtomicLong(1);
+            if (protectedTracking) {
+                when(fixture.dispatch.requireTracking(booking)).thenReturn(
+                        new RealtimeDispatchAccess.Tracking(1,sample.expiresAt(),null));
+                when(fixture.dispatch.trackingStates(List.of(booking))).thenAnswer(call->
+                        Map.of(booking,new RealtimeDispatchAccess.TrackingState(trackingGeneration.get(),now,sample.expiresAt())));
+                when(fixture.dispatch.tracking(booking)).thenAnswer(call->
+                        new RealtimeDispatchAccess.Tracking(trackingGeneration.get(),sample.expiresAt(),sample));
+            }
             var release=new CountDownLatch(1);
             var currentEpoch=new AtomicBoolean(true);
-            var captureBeforePause=new AtomicBoolean(change.equals("in-flight"));
+            var captureBeforePause=new AtomicBoolean(Set.of("in-flight","protected-after-admission").contains(change));
             var admittedFrame=new CountDownLatch(1);
             doAnswer(call->{
                 java.util.function.Supplier<?> payload=call.getArgument(2);
@@ -117,6 +127,7 @@ class RealtimeTransportTest {
                 try(var body=connection.getInputStream()) {
                     // Heartbeats can precede discovery of the durable head.
                     var reader=new java.io.BufferedReader(new java.io.InputStreamReader(body,StandardCharsets.UTF_8));
+                    if (protectedTracking) org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",true);
                     int initial=reader.read();
                     while (initial==':') {
                         assertThat(reader.readLine()).isEqualTo(" heartbeat");
@@ -133,6 +144,16 @@ class RealtimeTransportTest {
                         }
                         case "epoch" -> currentEpoch.set(false);
                         case "owner" -> when(fixture.projections.owns(scope.role(),event)).thenReturn(false);
+                        case "protected-before-admission","protected-after-admission" -> {
+                            if (change.equals("protected-after-admission")) assertThat(admittedFrame.await(2,TimeUnit.SECONDS)).isTrue();
+                            trackingGeneration.incrementAndGet();
+                            if (change.equals("protected-after-admission")) {
+                                org.awaitility.Awaitility.await().atMost(4,TimeUnit.SECONDS).until(()->{
+                                    org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",true);
+                                    return fixture.metrics.counter("taxido.realtime.tracking","outcome","invalidated").count()==1;
+                                });
+                            }
+                        }
                         case "ride-ended" -> when(fixture.dispatch.latestTracking(booking)).thenReturn(null);
                         case "expired" -> when(fixture.dispatch.latestTracking(booking)).thenReturn(
                                 new RealtimeDispatchAccess.Location(48,17,5,now.minusSeconds(90),now.minusSeconds(1)));
@@ -173,6 +194,17 @@ class RealtimeTransportTest {
                     release.countDown();
                     switch (change) {
                         case "logout","epoch" -> assertThat(reader.read()).isEqualTo(-1);
+                        case "protected-before-admission","protected-after-admission" -> {
+                            if (change.equals("protected-after-admission")) {
+                                assertThat(reader.readLine()).isEqualTo(" location.latest");
+                                assertThat(reader.readLine()).startsWith("data: ").contains(ORIGINAL_LATITUDE);
+                                assertThat(reader.readLine()).isEmpty();
+                                assertThat(reader.readLine()).isEqualTo("event: resync-required");
+                            } else assertThat(reader.readLine()).isEqualTo(" resync-required");
+                            assertThat(reader.readLine()).isEqualTo("data: {\"code\":\"RESYNC_REQUIRED\"}");
+                            assertThat(reader.readLine()).isEmpty();
+                            assertThat(reader.read()).isEqualTo(-1);
+                        }
                         case "ride-ended","expired" -> {
                             assertThat(reader.readLine()).isEmpty();
                             assertThat(reader.readLine()).isEmpty();

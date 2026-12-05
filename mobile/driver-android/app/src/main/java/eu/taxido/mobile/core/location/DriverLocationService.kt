@@ -50,7 +50,7 @@ class DriverLocationService : Service() {
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 shift.stop(ShiftStatus.SERVICE_INTERRUPTED); return false
             }
-            return promote(activity, shift)
+            return shift.state.value.status != ShiftStatus.STARTING || promote(activity, shift)
         }
         private fun promote(activity: MainActivity, shift: DriverShift): Boolean {
             try {

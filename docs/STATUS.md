@@ -190,6 +190,21 @@ Fronta a čakanie na pool sú vzorkované po 50 ms. Počas idle okien bolo nula 
 
 Review RT-02B-R01, integrácia #109, kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) a schválené aktivačné okno sú samostatné brány. Zber, SSE, grant enforcement a živí provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**.
 
+### RT-02B-FIX-01
+
+Draft [PR #110](https://github.com/jelgorn/TAXIDO/pull/110) vychádza z reviewovaného headu
+`6483438f9e0f25998d0612e932b9401d0e6b4ebd` a base `2ba25837b226b034e93a351165410b74370e6c5a`.
+Pôvodný nezávislý testovací patch má SHA-256 `24663fb6e8e0edac99ba589ff831ce1726dbf573fb68387b2071e111bbe204d7`.
+
+- **R01-01.** Pôvodný test pred opravou dostal PostgreSQL `42501` na `tracking_authority` pri vypnutom tracking grante a SSE. V58 zachováva checksum V57 a poradie zámkov. Invalidáciu vykoná existujúci trigger s právami `taxido_migration` a s pevným `search_path`. Pôvodný test a dva prípady aktívneho grantu prešli. Testy pokryli rollback, commit, odstránenie chráneného bodu, reaktiváciu bez oživenia grantu, zamietnutie priameho prístupu a vykonania funkcie. Prešli aj 86 prípadov runtime ACL a 10 prípadov Flyway fixture provenance vrátane čerstvej schémy a overenia V57 → V58.
+- **R01-02.** Pôvodný test pred opravou zachytil žiadosť o grant pre druhú jazdu bez explicitného súhlasu. Driver teraz spotrebuje súhlas z priebežného zdieľania pri prvom potvrdenom bookingu. Pri ukončení alebo výmene zruší lokálnu tracking generáciu a odvolá známy ticket. Nový súhlas udeľuje vodič pri zobrazenej jazde. Readiness a ponuky používajú existujúceho vlastníka. Pokrytie zahŕňa opakovanú readiness, výmenu cez terminál, návrat k prvej jazde, oneskorený confirm, renew a PUT, rotáciu, logout a zánik vlastníka procesu.
+
+Na cielené nezávislé review RT-02B-R02 ostáva draft. R01-03 vlastní [PR #109](https://github.com/jelgorn/TAXIDO/pull/109) a R01-04
+[issue #107](https://github.com/jelgorn/TAXIDO/issues/107). Aktivačné brány zahŕňajú [kapacitu #36](https://github.com/jelgorn/TAXIDO/issues/36),
+staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok a schválené aktivačné okno.
+**Merge čaká na RT-02B-R02. DEMO aj produkcia sú NO-GO.**
+
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.

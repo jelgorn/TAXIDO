@@ -244,7 +244,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                                 writing = true
                                 val receipt = repository.rideLocation(bookingId, sample, sampledGrant) {
                                     if (!allowed() || !canUpload() || grantEnabled &&
-                                        (ticket != sampledGrant || clock.elapsedNanos() >= leaseUntil))
+                                        (generation != expected || ticket != sampledGrant || clock.elapsedNanos() >= leaseUntil))
                                         throw CancellationException("Readiness or tracking lease unavailable")
                                 }
                                 ensureActive(); current(expected)

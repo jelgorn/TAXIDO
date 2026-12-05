@@ -111,4 +111,60 @@ class TrackingGrantTest {
         assertEquals(1,attempts)
         assertNull(owner.rideState.value.receipt)
     }
+
+    @Test fun independentStopRestartSharesOneSlotAndDiscardsAnOldRenewalResponse() = runTest {
+        val h = TrackingHarness(StandardTestDispatcher(testScheduler))
+        val nextTicket = UUID.randomUUID()
+        val tickets = ArrayDeque(listOf(ticket, nextTicket))
+        val revoked = mutableListOf<String>()
+        val pendingRenewal = CompletableDeferred<Unit>()
+        var renewals = 0
+        h.onGrant = { operation, body ->
+            when (operation) {
+                "" -> """{"ticket":"%s"}""".format(tickets.removeFirst())
+                "/confirm" -> h.lease()
+                "/renew" -> {
+                    renewals++
+                    withContext(NonCancellable) { pendingRenewal.await() }
+                    h.lease()
+                }
+                "/revoke" -> {
+                    revoked += body.getValue("ticket").jsonPrimitive.content
+                    ""
+                }
+                else -> error("Unexpected grant operation")
+            }
+        }
+        val owner = DriverLocationOwner(h.source,h.clock,h.repository(),backgroundScope,trackingGrantEnabled=true)
+        try {
+            owner.activateRide(h.driver,h.booking) { true }
+            runCurrent()
+            assertEquals(1,h.starts)
+            h.advance(16); advanceTimeBy(16_000); runCurrent()
+            assertEquals(1,renewals)
+            h.emit(); runCurrent()
+            assertEquals("GPS must share the in-flight renewal slot",0,h.puts)
+
+            owner.close(); runCurrent()
+            assertEquals(listOf(ticket.toString()),revoked)
+            assertFalse(owner.rideState.value.active)
+            owner.activateRide(h.driver,h.booking) { true }
+            runCurrent()
+            assertEquals("The previous coroutine still owns the transport pipeline",1,tickets.size)
+
+            pendingRenewal.complete(Unit); runCurrent()
+            assertEquals(0,tickets.size)
+            assertEquals(2,h.starts)
+            assertEquals(1,h.listeners)
+            assertNull(owner.rideState.value.receipt)
+            owner.close(); runCurrent()
+            assertEquals(listOf(ticket.toString(),nextTicket.toString()),revoked)
+            assertEquals(0,h.listeners)
+            assertEquals(0,h.puts)
+        } finally {
+            pendingRenewal.complete(Unit)
+            owner.close(); runCurrent()
+        }
+    }
+
 }

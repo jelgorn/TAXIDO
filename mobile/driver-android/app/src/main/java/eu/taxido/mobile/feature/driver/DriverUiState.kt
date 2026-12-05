@@ -23,4 +23,5 @@ data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -
     val start: () -> Unit = {}, val complete: () -> Unit = {}, val confirm: () -> Unit = {}, val cancel: () -> Unit = {},
     val call: () -> Unit = {}, val gps: () -> Unit = {}, val navigation: () -> Unit = {}, val recenter: (() -> Unit)? = null,
     val retry: () -> Unit = {}, val settings: (() -> Unit)? = null,
-    val offers: (() -> Unit)? = null, val abort: () -> Unit = {}, val confirmAbort: (AbortReason) -> Unit = {})
+    val offers: (() -> Unit)? = null, val abort: () -> Unit = {}, val confirmAbort: (AbortReason) -> Unit = {},
+    val shareRideLocation: (() -> Unit)? = null)

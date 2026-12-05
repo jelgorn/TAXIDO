@@ -196,6 +196,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                 if (ui.locationWarning.isNotEmpty()) DriverText(ui.locationWarning, 13, color = DriverStyle.muted,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (ui.locationRecovery) DriverTextButton("Obnoviť polohu", a.gps, enabled = ui.enabled)
+                a.shareRideLocation?.let { DriverTextButton("Zdieľať polohu so zákazníkom", it, enabled = ui.enabled) }
                 DriverButton(ui.busy.ifEmpty { when (ui.page) { DriverPage.OFFLINE -> "Prejsť online"; DriverPage.ONLINE -> "Prejsť offline"; DriverPage.PICKUP -> "Som na mieste"; DriverPage.ARRIVED -> "Začať jazdu"; DriverPage.ACTIVE -> "Dokončiť jazdu"; else -> "Späť na mapu" } },
                     { when (ui.page) { DriverPage.OFFLINE, DriverPage.ONLINE -> a.presence(); DriverPage.PICKUP -> a.arrive(); DriverPage.ARRIVED -> a.start(); DriverPage.ACTIVE -> a.complete(); else -> a.back() } },
                     enabled = ui.enabled, loading = ui.busy.isNotEmpty(), secondary = ui.page == DriverPage.ONLINE)

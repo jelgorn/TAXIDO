@@ -98,6 +98,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }
     var permissionState by remember { mutableStateOf(permissions()) }
     val rideAvailable = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED
+    val protectedSharing = rideAvailable && BuildConfig.TRACKING_GRANT_ENABLED
     val disclosure = remember(identity.accountId, rideAvailable) { LocationDisclosure(
         eu.taxido.mobile.core.security.AndroidAtomicBlob(java.io.File(context.noBackupFilesDir, "location-disclosure-${identity.accountId}.json")),
         identity.accountId, rideAvailable) }
@@ -271,7 +272,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
       }
     }
     fun beginSetup() {
-        if (disclosure.choice() == null) consentOpen = true else continueSetup()
+        if (protectedSharing || disclosure.choice() == null) consentOpen = true else continueSetup()
     }
     LaunchedEffect(pendingStart, state.fresh, state.busy, state.pending, state.profile?.online, permissionState, lifecycleState) {
         if (pendingStart && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && state.fresh && !state.busy && state.pending == null) {
@@ -355,6 +356,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 else -> locationLabel(location.status)
             })
         } else presentation
+        val shareBooking = state.active?.bookingId?.takeIf {
+            protectedSharing && !rideTracking.active && permissionState.first && !permissionState.second &&
+                state.fresh && state.pending == null && !state.busy &&
+                presentation.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE) && it == rideBookingId
+        }
         val hasMap = demoMap || navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
         DriverScreen(visiblePresentation.copy(routePreview = demoMap, profilePhoto = profilePhoto), DriverActions(
             navigate = { page -> navigate(when(page) {
@@ -377,6 +383,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }, gps = { beginSetup() }, navigation = { if(!demoMap && model.state.value.canPrepareRide()) navigationOpen = true },
             recenter = if (hasMap) ({ recenterToken++ }) else null,
             retry = { if(model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
+            shareRideLocation = if (shareBooking != null && activity != null && model.shift != null) ({
+                navigationScope.launch {
+                    if (!DriverLocationService.startRide(activity, model.shift, shareBooking)) {
+                        setupError = "Zdieľanie polohy sa nepodarilo spustiť. Overte jazdu, povolenia a GPS."
+                    }
+                }
+            }) else null,
             settings = { navigate(DriverDestination.SETTINGS) },
             offers = { navigate(DriverDestination.OFFER_LIST) }
         ), Modifier.fillMaxSize().safeDrawingPadding(), map = { modifier, bottom, right ->
