@@ -155,10 +155,32 @@ Pracovný kandidát z `origin/main` `2ba25837b226b034e93a351165410b74370e6c5a`, 
 | 3 · Spoločná admission | `RideLocationService.admit` a SSE frame admission | Grant bez bodu, REST a SSE tvar, freshness a generácia. |
 | 4 · Backlog a transport | `RealtimeDelivery` | Loopback SSE nad dvoma Spring inštanciami, blokovaný prefix a backlog cez deterministický writer test. |
 | 5 · Customer lifecycle | Handover v ADR-005 | Produkčné správanie a testy Customer Android/Web zostávajú v #109. |
-| 6 · Kompatibilita a rollback | V57, oddelený priestor vzorky, explicitná capability | FLAG OFF a legacy cesty, chránená väzba pri súbehu zapnutého a vypnutého uzla. Certifikácia samostatného N−1 artefaktu otvorená. |
-| 7 · SQL rozpočet | Dávka najviac 128 v SSE recovery | Loopback detekcia a dávkové počítadlo. Meranie kapacity, hĺbky fronty, pool wait a režijných nákladov na limite zostáva otvorené. |
+| 6 · Kompatibilita a rollback | V57, oddelený priestor vzorky, explicitná capability | FLAG OFF, chránená väzba pri súbehu zapnutého a vypnutého uzla, čítanie a zápis z historického backend artefaktu počas rollbacku. Historická Driver APK zostáva otvorená. |
+| 7 · SQL rozpočet | Dávka najviac 128 v SSE recovery | Lokálny PostgreSQL a 1/20 nečinných slučkových SSE spojení. Kapacita na limite 640 a staging scenáre zostávajú otvorené. |
 
-Presné revízie a výsledky sa dopĺňajú po dokončení behov kandidáta. Review RT-02B-R01, integrácia #109, kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) a schválené aktivačné okno sú samostatné brány. Zber, SSE, grant enforcement a živí provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**.
+### Evidencia 2026-12-05
+
+- **RED.** Základ `2ba25837b226b034e93a351165410b74370e6c5a` s pridaným testovacím blobom `7363ef42e0fd3e516a6664c389524ef82f267fd3`. Existujúci backend pre prvý prepare v teste expirácie vrátil 403 pri očakávanom 200. Jedna asercia zlyhala, bez testovacích errors a skips. GREEN na kandidátovi používa rovnakú aserciu.
+- **Súbeh s RT-02 ACK.** Na kandidátovi `c2e4207347dc6408318c9ab0ae1f07ee1873f261` sa existujúci test `receiptRechecksRoleMembershipAtInsert` zastavil na čakaní na zámok účtu pri odobratí roly. Zdieľaný zámok triggera povoľuje súbeh s ACK a serializuje sa so zápisovým zámkom vydania grantu. Ten istý test prešiel na `98de5e61c6726a2af1c2d36bcbea11313128997a`. Jeden PASS, 0 failures/errors/skips na izolovanom PostgreSQL.
+- **Legacy artefakt.** JAR z čistých produkčných zdrojov základu, Flyway V1–V56, SHA-256 `af4ed61e440fa2b07d4a255a8db8339c8c5c7af4dc6757ae2ad394db8d50a6ef`. Izolovaný N−1 proces nad V57 vrátil 204 bez capability pri aktívnom chránenom grante, jeho pôvodný PUT bol odmietnutý. Po revoke na N ostalo čítanie na N−1 prázdne. Test používa lokálny PostgreSQL/PostGIS a syntetické fixtures. Rollout celého produkčného fleet-u a historická Driver APK majú samostatný gate.
+- **Backend.** Cielený `mvnw verify` na čistom checkoute `98de5e61c6726a2af1c2d36bcbea11313128997a`, strom `deb97aa2d12b24f4169fca609907ee9f3ba3821e`, 197 PASS, 0 failures/errors/skips. Scope `RealtimeDeliveryIntegrationTest` (RT-02B scenáre vrátane opt-in load a N−1), `RealtimeReplayIntegrationTest`, `RealtimeTransportTest`, `RideLocationIntegrationTest`, `RideTrackingLiveIntegrationTest`, `RuntimeLeastPrivilegeIntegrationTest` a `FullAppE2eFixtureProvenanceTest`. Lokálny package checker potvrdil V1–V57, SHA-256 JAR `0289fa6a96ae4def407f4bb133fd6ba25a78008032a2286f1a40a511ea923f69`. Legacy FLAG OFF v 20 súbežných jazdách: GET max. 13 SQL príkazov, PUT max. 22, 40 HTTP odpovedí 200, bez provider volaní v meranej prevádzke. Nefiltrovaný lokálny `verify` nepatrí k tomuto výsledku.
+- **Ostatné lokálne lanes.** Driver Android 439 jednotkových testov, lint a dve APK. Strom Drivera je `2a74eaa7725e9e55c0bb15dd46df2d613002df76` na overenom commite `0075f60ef7c6fc6afcaba5872f0164293fdece23` aj na kandidátovi. Customer Android 239 jednotkových testov, lint a dve APK. Web Node 24.15.0, typecheck, lint, 278 jednotkových testov, produkčný build s lokálnym originom a 9 Chrome preview testov. Infra 48 vykonaných testov PASS, 12 podmienených skipov na Windows. CI policy skripty 31 PASS. Frontend kontroly neobsahujú integráciu z #109.
+- **Hosted CI.** [Prvý pokus PR #110](https://github.com/jelgorn/TAXIDO/actions/runs/47453780669) na heade `132b435c218ce195c36b18b3ae396b5df292dcfc` aj [opakovaný pokus](https://github.com/jelgorn/TAXIDO/actions/runs/47454245623) na `17d74b8d7009bb06c23f9fe079a793e5cb7b78f9` skončili pred checkoutom pre rozpočet GitHub Actions. [Pokus na lock-fix kandidátovi](https://github.com/jelgorn/TAXIDO/actions/runs/47456320190) skončil s rovnakým blokátorom pred checkoutom. Scope a aggregate gate sú failure, päť vykonávacích lanes je skipped. Lokálne vyhodnotenie manifestu vybralo všetkých päť.
+
+#### Lokálne meranie SSE
+
+Kandidát `98de5e61c6726a2af1c2d36bcbea11313128997a`, strom `deb97aa2d12b24f4169fca609907ee9f3ba3821e`. Windows, Java 21, PostgreSQL 17/PostGIS, loopback HTTP. Šesťsekundové okná, 1 s heartbeat v meracom fixture a predvolený 2 s tracking interval. Štatistika sleduje SELECTy runtime roly vrátane account recovery. CPU a zmena využitej heap sú pozorované hodnoty JVM v krátkom okne.
+
+| Spojenia | Režim | SELECT/s | Dávky / väzby | Hikari acquire priemer | Peak worker queue | CPU ms | Heap delta MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Account | 7,5 | 0 / 0 | 0,132 ms | 0 | 171,9 | 0 |
+| 1 | Tracking | 8,0 | 3 / 3 | 0,065 ms | 0 | 46,9 | 4 |
+| 20 | Account | 7,9 | 0 / 0 | 0,092 ms | 1 | 203,1 | 0 |
+| 20 | Tracking | 8,8 | 10 / 45 | 0,051 ms | 0 | 93,8 | 4 |
+
+Fronta a čakanie na pool sú vzorkované po 50 ms. Počas idle okien bolo nula plných GPS čítaní, nula vzoriek s čakajúcim pool vláknom a durable lag 0. Merania backlogu a write timeoutu používajú riadený writer. V samostatnom loopback teste na dvoch uzloch trval revoke request 7 ms, od jeho odpovede po pozorované EOF 2 021 ms a od detekcie po odpojenie writerom 4,602 ms. Commit nastal počas revoke requestu, takže kombinovaná meraná horná hranica commit→EOF je približne 2 028 ms. Samostatný percentil commit→detekcia ani 640 spojení sa v tomto behu nemerali.
+
+Review RT-02B-R01, integrácia #109, kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) a schválené aktivačné okno sú samostatné brány. Zber, SSE, grant enforcement a živí provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**.
 
 ## RT-02A
 
