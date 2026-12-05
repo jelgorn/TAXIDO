@@ -582,4 +582,20 @@ GPS PUT pridáva `trackingGrant` s ticketom z generácie platnej pri odbere. V57
 
 Poradie je V57 → celý kompatibilný backend fleet → Driver APK → Customer Android/Web → výslovne schválená aktivácia. `TAXIDO_TRACKING_GRANT_ENABLED` a Driver debug property `taxido.uat.trackingGrant` sú samostatne OFF. Legacy PUT v zapnutom režime potrebuje grant. Pri vypnutí režimu má legacy vetva pôvodné správanie iba na dosiaľ nechránených bookingoch. V57 odmietne legacy INSERT/UPDATE pre chránený booking aj na N−1 writeri. Chránené body ostávajú mimo tabuľky, ktorú číta N−1.
 
-Pri rollbacku vypnúť chránené čítania, zavrieť a odvodniť streamy aj rozpracované requesty pred návratom starých uzlov. V jednej schválenej databázovej transakcii ponechať čítače na bookingoch, vyradiť čakajúce ticket-y a granty a vymazať chránené body. Zachovať V57 aj guard. Pred povolením N−1 prevádzky overiť prázdnu legacy tabuľku pre chránené bookingy. Aktivácia čaká na regresie #109, nezávislé RT-02B-R01 a prevádzkové brány.
+Pri rollbacku vypnúť chránené čítania, zavrieť a odvodniť streamy aj rozpracované requesty pred návratom starých uzlov. V jednej schválenej databázovej transakcii ponechať čítače na bookingoch, vyradiť čakajúce ticket-y a granty a vymazať chránené body. Zachovať V57 aj guard. Pred povolením N−1 prevádzky overiť nulový počet legacy bodov pre chránené bookingy. Aktivácia čaká na regresie #109, nezávislé RT-02B-R01 a prevádzkové brány.
+
+Pri odvodnenom fleete vykoná vlastník schémy revokáciu a purge.
+
+```sql
+BEGIN;
+UPDATE taxido.tracking_authority
+SET generation = generation + (started_at IS NOT NULL)::int,
+    ticket = NULL, attempt_id = NULL, reservation_id = NULL, driver_id = NULL,
+    account_id = NULL, session_id = NULL, expires_at = NULL, started_at = NULL
+WHERE ticket IS NOT NULL;
+DELETE FROM taxido.tracking_current_location;
+SELECT count(*) FROM taxido.ride_current_location l
+JOIN taxido.tracking_authority a USING (booking_id)
+WHERE a.generation > 0;
+COMMIT;
+```

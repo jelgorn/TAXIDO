@@ -178,7 +178,7 @@ public class RealtimeDelivery implements SmartLifecycle {
                 }
                 nextSessionCheck=now+nanos(settings.sessionCheckMillis());
             }
-            recoverTracking(active,now);
+            if (periodic) recoverTracking(active,now);
             var heads=replay.heads(active.stream().map(connection->connection.scope.audience()).distinct().toList());
             long lag=0;
             for (var connection:active) {
