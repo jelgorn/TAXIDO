@@ -115,6 +115,7 @@ export class CustomerRealtime {
         this.switchAfter = 0;
         this.switchDelay = 2000;
         this.denied = false;
+        this.suppressed = "";
       }
       const key = this.connected && identity && document.visibilityState === "visible" ? identity + "/" + this.owner.accessRevision : "";
       if (key === this.key) return;
@@ -187,6 +188,7 @@ export class CustomerRealtime {
         check();
         if (this.needsSnapshot) throw new ApiError(409, "RESYNC_REQUIRED");
         opened = true;
+        this.switchAfter = Date.now() + this.switchDelay;
         if (!this.healthy || bootstrapping) {
           this.healthy = true;
           this.revision++;
@@ -198,7 +200,7 @@ export class CustomerRealtime {
         check();
         if (frame.event === "location.latest") {
           if (!binding || this.binding() !== binding || frame.cursor !== null)
-            throw new ApiError(409, "RESYNC_REQUIRED");
+            throw new ApiError(502, "INVALID_REALTIME_FRAME");
           const value = await readContractJson(new Response(frame.data));
           check();
           const now = Math.max(Date.now(), wall + performance.now() - elapsed);
@@ -213,7 +215,15 @@ export class CustomerRealtime {
           this.locationListeners.forEach(fn => fn());
           continue;
         }
-        if (frame.event === "resync-required") throw new ApiError(409, "RESYNC_REQUIRED");
+        if (frame.event === "resync-required") {
+          this.clearPoint();
+          this.accountFirst = true;
+          this.needsSnapshot = true;
+          this.failures = Math.min(5, this.failures + 1);
+          const wait = this.failures === 1 ? 0 : Math.min(120000, 10000 * 2 ** (this.failures - 1));
+          this.notBefore = Math.max(this.notBefore, this.switchAfter, Date.now() + wait);
+          return;
+        }
         const previous = projection.snapshot();
         await this.read(() => projection.apply(frame, (id, token) => this.owner.get("/api/v1/realtime/customer/active-v2/events/" + id,
           signal, false, account, undefined, token)));
@@ -228,11 +238,12 @@ export class CustomerRealtime {
     } catch (error) {
       if (!signal.aborted) {
         this.clearPoint();
-        this.accountFirst = true;
-        if (binding && error instanceof ApiError && ([404,409].includes(error.status) || error.code === "INVALID_DRIVER_LOCATION")) {
+        // Backpressure before admission cannot invalidate the account checkpoint.
+        this.accountFirst = !binding || opened || !(error instanceof ApiError && [429,503].includes(error.status));
+        if (binding && !opened && error instanceof ApiError && (error.status === 404 ||
+            error.status === 409 && ["RIDE_TRACKING_INACTIVE", "TRACKING_CAPABILITY_REQUIRED"].includes(error.code))) {
           this.suppressed = binding;
-          if (opened) this.needsSnapshot = true;
-          this.notBefore = Math.max(this.notBefore, this.switchAfter);
+          this.notBefore = Math.max(this.notBefore, this.switchAfter, Date.now() + (error.retryAfterMs ?? 0));
           return;
         }
         this.healthy = false;
@@ -245,7 +256,8 @@ export class CustomerRealtime {
         this.notBefore = Math.max(this.serverRetryAt, Date.now() + backoff + Math.floor(Math.random() * 1500));
         this.notify();
         if (error instanceof ApiError && error.status === 401) await this.owner.refresh();
-        if (!signal.aborted && error instanceof ApiError && [403,404].includes(error.status)) this.denied = true;
+        if (!signal.aborted && error instanceof ApiError && (error.status === 403 || !opened && error.status === 404))
+          this.denied = true;
       }
     } finally {
       controller.abort();

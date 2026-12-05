@@ -7,9 +7,14 @@ import { bookingApi, bookingFrom } from "../src/lib/api/bookings.ts";
 import { bookingCustomer, bookingFixture } from "./fixtures/booking.ts";
 import { quoteOwner } from "./fixtures/quote.ts";
 
-test("protected GPS requires capability, expires locally and suppresses a denied binding", async t => {
+for (const scenario of ["denial and expiry", "grant renewal after control", "queued GPS during credential rotation",
+  "ride change while hidden after a disconnect", "404", "409", "429", "503", "cursor rejection",
+  "new booking during recovery", "terminal during recovery", "rotation during recovery",
+  "logout during recovery", "repeated controls and EOF"] as const)
+test("protected GPS lifecycle: " + scenario, async t => {
   const now = Date.parse("2026-12-05T12:00:00Z");
   t.mock.timers.enable({apis:["setTimeout","Date"], now});
+  t.mock.method(Math,"random",()=>0);
   const dom = Object.assign(new EventTarget(), {visibilityState:"visible"});
   Object.defineProperty(globalThis, "document", {value:dom, configurable:true});
   t.after(() => Reflect.deleteProperty(globalThis, "document"));
@@ -19,26 +24,45 @@ test("protected GPS requires capability, expires locally and suppresses a denied
     vehicleId:bookingCustomer, registrationNumber:"TEST123", brand:"Test", model:"Taxi", category:booking.price.vehicleCategory}};
   const payment = { bookingId:booking.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
     amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:null, settledAt:null };
+  const pending = {intentId:bookingCustomer, quoteId:booking.quoteId, method:"CARD", mode:"GOPAY", amount:15, currency:"EUR",
+    status:"UNKNOWN", createdAt:stamp, expiresAt:new Date(now+900_000).toISOString(), authorizedAt:null, bookingId:null,
+    revision:1, gwUrl:null, environment:"SANDBOX", checkoutResolved:false};
+  let watermark = "A".repeat(66);
+  let activeBooking = booking.bookingId;
+  let terminal = false, snapshots = 0, admissionStatus = 0;
+  let conflict = "RIDE_TRACKING_INACTIVE";
+  let snapshotGate: Promise<void> | undefined;
   const me = {accountId:quoteOwner, email:"fixture@example.test", roles:["CUSTOMER" as const]};
   const owner = new WebSession({restore:async()=>me, login:async()=>me, refresh:async()=>me, logout:async()=>{}, get:async path=>{
     if (path === "/api/v1/customers/me") return {accountId:quoteOwner, customerId:bookingCustomer, firstName:"Test", lastName:"User",
       preferredLanguage:"sk", phoneNumber:"+421900000000", createdAt:stamp, updatedAt:stamp};
     assert.equal(path, "/api/v1/realtime/customer/active-v2/snapshot");
-    return {value:{bookings:[{booking,assignment,payment}], paymentIntents:[], paymentRecovery:[]},
-      watermark:"A".repeat(66), historyAction:"INVALIDATE_ALL"};
+    snapshots++;
+    await snapshotGate;
+    return {value:{bookings:terminal ? [] : [{booking:{...booking,bookingId:activeBooking}, assignment:{...assignment,bookingId:activeBooking},
+      payment:{...payment,bookingId:activeBooking}}], paymentIntents:[pending], paymentRecovery:[]},
+      watermark, historyAction:"INVALIDATE_ALL"};
   }});
   const paths: string[] = [];
   let live = 0, peak = 0, capability = false;
   let send: (event: string, value: unknown) => void = () => assert.fail("stream closed");
+  let drop: () => void = () => assert.fail("stream closed");
   t.mock.method(globalThis, "fetch", async (path:string, init:RequestInit) => {
     paths.push(path);
-    assert.equal(new Headers(init.headers).get("Last-Event-ID"), "A".repeat(66));
+    assert.equal(new Headers(init.headers).get("Last-Event-ID"), watermark);
+    if (path.includes("?") && admissionStatus) {
+      const status = admissionStatus;
+      admissionStatus = 0;
+      if (status === 409) return Response.json({code:conflict}, {status});
+      return new Response(null, {status, headers: status === 429 || status === 503 ? {"Retry-After":"12"} : {}});
+    }
     let active = true;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         live++;
         peak = Math.max(peak, live);
         send = (event, value) => controller.enqueue(new TextEncoder().encode("event: " + event + "\ndata: " + JSON.stringify(value) + "\n\n"));
+        drop = () => { if (active) { active=false; live--; controller.close(); } };
         init.signal!.addEventListener("abort", () => {
           if (active) { active=false; live--; controller.close(); }
         }, {once:true});
@@ -80,12 +104,170 @@ test("protected GPS requires capability, expires locally and suppresses a denied
     send("location.latest", {...position, latitude:49, observedAt:new Date(observed-1_000).toISOString()});
     await flush();
     assert.equal(realtime.location(viewer)?.latitude, 48);
-    t.mock.timers.tick(5000);
-    assert.equal(realtime.location(viewer), null);
+    if (scenario === "queued GPS during credential rotation") {
+      watermark = "B".repeat(66);
+      send("location.latest", {...position, latitude:49, observedAt:new Date(observed+1_000).toISOString()});
+      await owner.refresh();
+      await flush();
+      assert.equal(realtime.location(viewer), null);
+      assert.equal(realtime.snapshot().active?.paymentIntents[0]?.intentId, pending.intentId);
+      assert.ok(!paths.at(-1)?.includes("?"));
+      t.mock.timers.tick(2000); await flush();
+      assert.equal(realtime.location(viewer), null);
+      assert.ok(paths.at(-1)?.endsWith(booking.bookingId));
+      assert.equal(peak, 1);
+      return;
+    }
+    if (scenario === "ride change while hidden after a disconnect") {
+      drop(); await flush();
+      assert.equal(realtime.location(viewer), null);
+      dom.visibilityState = "hidden";
+      dom.dispatchEvent(new Event("visibilitychange"));
+      activeBooking = crypto.randomUUID();
+      watermark = "B".repeat(66);
+      const nextViewer = {};
+      realtime.track(nextViewer, activeBooking);
+      dom.visibilityState = "visible";
+      dom.dispatchEvent(new Event("visibilitychange"));
+      t.mock.timers.tick(9999); await flush();
+      assert.equal(paths.length, 4);
+      t.mock.timers.tick(1); await flush();
+      assert.ok(!paths.at(-1)?.includes("?"));
+      assert.equal(realtime.snapshot().active?.paymentIntents[0]?.intentId, pending.intentId);
+      t.mock.timers.tick(2000); await flush();
+      assert.ok(paths.at(-1)?.endsWith(activeBooking));
+      send("location.latest", {...position, latitude:49, observedAt:new Date(Date.now()).toISOString(),
+        expiresAt:new Date(Date.now()+5000).toISOString()});
+      await flush();
+      assert.equal(realtime.location(nextViewer)?.latitude, 49);
+      assert.equal(realtime.location(viewer), null);
+      assert.equal(peak, 1);
+      return;
+    }
+    if (scenario !== "denial and expiry") {
+      watermark = "B".repeat(66);
+      t.mock.timers.tick(2000);
+      assert.equal(realtime.location(viewer)?.latitude, 48);
+    } else {
+      t.mock.timers.tick(5000);
+      assert.equal(realtime.location(viewer), null);
+    }
+    let releaseSnapshot: (() => void) | undefined;
+    if (scenario.endsWith("during recovery")) snapshotGate = new Promise(resolve => { releaseSnapshot = resolve; });
     send("resync-required", {code:"RESYNC_REQUIRED"});
+    // Bytes already buffered on the revoked stream belong to the old generation.
+    send("location.latest", {...position, latitude:50, observedAt:new Date(Date.now()).toISOString()});
     await flush();
+    assert.equal(realtime.location(viewer), null);
+    if (releaseSnapshot) {
+      assert.equal(snapshots, 2);
+      assert.equal(live, 0);
+      const switchTo = {};
+      if (scenario === "new booking during recovery") {
+        activeBooking = crypto.randomUUID();
+        realtime.track(switchTo, activeBooking);
+      }
+      if (scenario === "terminal during recovery") terminal = true;
+      if (scenario === "rotation during recovery") {
+        watermark = "C".repeat(66);
+        await owner.refresh();
+      }
+      if (scenario === "logout during recovery") await owner.logout();
+      releaseSnapshot();
+      await flush();
+      if (scenario === "logout during recovery") {
+        assert.equal(paths.length, 4);
+        assert.equal(realtime.snapshot().active, null);
+        assert.equal(live, 0);
+        return;
+      }
+      assert.equal(paths.length, 5);
+      assert.ok(!paths.at(-1)?.includes("?"));
+      t.mock.timers.tick(2000); await flush();
+      assert.equal(realtime.location(viewer), null);
+      if (terminal) {
+        assert.equal(paths.length, 5);
+      } else {
+        assert.equal(paths.length, 6);
+        assert.ok(paths.at(-1)?.endsWith(activeBooking));
+        send("location.latest", {...position, latitude:49, observedAt:new Date(Date.now()).toISOString(),
+          expiresAt:new Date(Date.now()+5000).toISOString()});
+        await flush();
+        assert.equal(realtime.location(scenario === "new booking during recovery" ? switchTo : viewer)?.latitude, 49);
+      }
+      assert.equal(peak, 1);
+      return;
+    }
     assert.ok(!paths.at(-1)?.includes("?"));
     assert.equal(paths.length, 5);
+    if (scenario === "cursor rejection") {
+      conflict = "RESYNC_REQUIRED";
+      admissionStatus = 409;
+      t.mock.timers.tick(2000); await flush();
+      assert.equal(paths.length, 6);
+      watermark = "C".repeat(66);
+      t.mock.timers.tick(20000); await flush();
+      assert.equal(snapshots, 3);
+      assert.equal(paths.length, 7);
+      assert.ok(!paths.at(-1)?.includes("?"));
+      t.mock.timers.tick(2000); await flush();
+      assert.equal(paths.length, 8);
+      assert.ok(paths.at(-1)?.endsWith(booking.bookingId));
+      assert.equal(peak, 1);
+      return;
+    }
+    if (scenario === "404" || scenario === "409" || scenario === "429" || scenario === "503") {
+      admissionStatus = Number(scenario);
+      t.mock.timers.tick(2000); await flush();
+      assert.equal(paths.length, 6);
+      assert.equal(realtime.location(viewer), null);
+      if (scenario === "404" || scenario === "409") {
+        t.mock.timers.tick(2000); await flush();
+        assert.equal(paths.length, 7);
+        await owner.refresh(); await flush();
+        assert.equal(snapshots, 3);
+        t.mock.timers.tick(10000); await flush();
+        assert.equal(paths.length, 8);
+        assert.ok(!paths.at(-1)?.includes("?"));
+      } else {
+        t.mock.timers.tick(11999); await flush();
+        assert.equal(paths.length, 6);
+        t.mock.timers.tick(8001); await flush();
+        assert.equal(paths.length, 7);
+        assert.ok(paths.at(-1)?.endsWith(booking.bookingId));
+      }
+      assert.equal(peak, 1);
+      return;
+    }
+    if (scenario === "repeated controls and EOF") {
+      t.mock.timers.tick(2000); await flush();
+      send("resync-required", {code:"RESYNC_REQUIRED"});
+      await flush();
+      t.mock.timers.tick(19999); await flush();
+      assert.equal(paths.length, 6);
+      t.mock.timers.tick(1); await flush();
+      assert.equal(paths.length, 7);
+      assert.ok(!paths.at(-1)?.includes("?"));
+      t.mock.timers.tick(2000); await flush();
+      assert.equal(paths.length, 8);
+      drop(); await flush();
+      t.mock.timers.tick(39999); await flush();
+      assert.equal(paths.length, 8);
+      t.mock.timers.tick(1); await flush();
+      assert.equal(paths.length, 9);
+      assert.ok(!paths.at(-1)?.includes("?"));
+      assert.equal(peak, 1);
+      return;
+    }
+    if (scenario === "grant renewal after control") {
+      assert.equal(realtime.snapshot().active?.paymentIntents[0]?.intentId, pending.intentId);
+      t.mock.timers.tick(2000); await flush();
+      assert.ok(paths.at(-1)?.endsWith(booking.bookingId), "the renewed grant needs a new protected admission");
+      send("location.latest", {...position, latitude:49, observedAt:new Date(Date.now()).toISOString(),
+        expiresAt:new Date(Date.now()+5000).toISOString()});
+      await flush();
+      assert.equal(realtime.location(viewer)?.latitude, 49);
+    }
     dom.visibilityState = "hidden";
     dom.dispatchEvent(new Event("visibilitychange"));
     await flush();

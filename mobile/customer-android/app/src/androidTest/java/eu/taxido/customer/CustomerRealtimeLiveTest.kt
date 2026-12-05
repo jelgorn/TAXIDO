@@ -33,6 +33,8 @@ class CustomerRealtimeLiveTest {
         val admitted = Channel<Pair<UUID?, String>>(Channel.UNLIMITED)
         val snapshots = AtomicInteger()
         val activeStreams = AtomicInteger()
+        val attempts = AtomicInteger()
+        val opens = AtomicInteger()
         val bookingReads = AtomicInteger()
         val api = object : AuthApi by transport {
             override suspend fun activeCustomerSnapshot(access: String, epoch: Long): String {
@@ -47,7 +49,9 @@ class CustomerRealtimeLiveTest {
                 opened: () -> Unit, acceptFrame: (CustomerFrame) -> Unit) {
                 try {
                     assertEquals(1, activeStreams.incrementAndGet())
+                    attempts.incrementAndGet()
                     transport.customerStream(cursor, access, epoch, trackingBooking, {
+                        opens.incrementAndGet()
                         admitted.trySend(trackingBooking to cursor).getOrThrow()
                         opened()
                     }, acceptFrame)
@@ -94,11 +98,38 @@ class CustomerRealtimeLiveTest {
             assertEquals(1, snapshots.get())
             assertTrue(admitted.tryReceive().isFailure)
             driver("/tracking-grant/revoke", grant, status = 204)
+            val replacement = JSONObject(driver("/tracking-grant", JSONObject().put("attemptId", UUID.randomUUID())))
+                .getString("ticket")
+            assertNotEquals(ticket, replacement)
+            driver("/tracking-grant/confirm", JSONObject().put("ticket", replacement))
             withTimeout(15_000) { realtime.location.first { it.point == null } }
-            assertNull(withTimeout(15_000) { admitted.receive() }.first)
+            val (accountRecovery, recoveredCursor) = withTimeout(15_000) { admitted.receive() }
+            assertNull(accountRecovery)
             assertEquals(2, snapshots.get())
+            var recoveryCursor = recoveredCursor
+            withTimeout(45_000) {
+                do {
+                    val (scope, resumedCursor) = admitted.receive()
+                    if (scope == null) recoveryCursor = resumedCursor
+                    else {
+                        assertEquals(id, scope)
+                        assertEquals(recoveryCursor, resumedCursor)
+                    }
+                } while (scope == null)
+            }
+            assertNull(realtime.location.value.point)
+            driver("/location", JSONObject().put("latitude", 48.22).put("longitude", 17.12).put("accuracyMeters", 5)
+                .put("observedAt", Instant.now()).put("trackingGrant", replacement), method = "PUT")
+            val renewed = withTimeout(15_000) { realtime.location.first { it.point != null } }
+            assertEquals(48.22, requireNotNull(renewed.point).latitude, 0.00001)
+            delay(5500)
+            assertTrue(snapshots.get() in 2..3)
+            assertTrue(attempts.get() in 4..6)
             assertEquals(0, bookingReads.get())
             assertTrue(admitted.tryReceive().isFailure)
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("rt04-metrics", "attempts=${attempts.get()} opens=${opens.get()} snapshots=${snapshots.get()} booking=0 peak=1")
+            })
         } finally { parent.cancel() }
         Unit
     }

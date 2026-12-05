@@ -34,7 +34,7 @@ def android(config, serial, tracking):
         subprocess.run(adb + ["shell", "run-as", package, "mkdir", "-p", "files"], check=True)
         subprocess.run(adb + ["shell", "run-as", package, "sh", "-c", "'cat > files/rt04-fixture'"],
                        input=config.read_bytes(), check=True)
-        result = subprocess.run(adb + ["shell", "am", "instrument", "-w", "-e", "rt04", "true", "-e", "class",
+        result = subprocess.run(adb + ["shell", "am", "instrument", "-w", "-r", "-e", "rt04", "true", "-e", "class",
             ("eu.taxido.customer.CustomerRealtimeLiveTest#protectedDriverPutAndRevokeReachTheCustomer"
              if tracking else "eu.taxido.customer.CustomerRealtimeLiveTest#activeSnapshotStreamAndCancelWithPaginatedHistoryAndOpenCheckout,"
              "eu.taxido.customer.CustomerStreamDeviceTest"),
@@ -45,6 +45,13 @@ def android(config, serial, tracking):
             locations = [line.strip() for line in lines if line.lstrip().startswith("at eu.taxido.customer.")][:4]
             kinds = [line.split(":")[0] for line in lines if line.startswith(("java.", "kotlinx.", "eu.taxido.", "org.junit."))]
             raise RuntimeError(f"Instrumentation failed: {kinds[:3]}, {locations}")
+        if tracking:
+            import re
+            metrics = re.search(rb"^INSTRUMENTATION_STATUS: rt04-metrics=(attempts=\d+ opens=\d+ snapshots=\d+ booking=0 peak=1)\r?$",
+                                result.stdout, re.MULTILINE)
+            if not metrics:
+                raise RuntimeError("Missing protected Android HTTP measurements")
+            print("RT-04 android HTTP:", metrics[1].decode("ascii"))
     finally:
         subprocess.run(adb + ["shell", "run-as", package, "rm", "-f", "files/rt04-fixture"], check=False)
         subprocess.run(adb + ["reverse", "--remove", target], check=True)
@@ -102,7 +109,7 @@ def browser(config, work, fixture, log, tracking):
                 if not tracking:
                     fixture.stdin.write(b"cancel\n")
                     fixture.stdin.flush()
-                result = probe.wait(timeout=45)
+                result = probe.wait(timeout=65 if tracking else 45)
                 lines = probe.stdout.read().decode().splitlines()
                 if result:
                     import re

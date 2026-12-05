@@ -52,6 +52,29 @@
 
 ## RT-04 — Customer Android a Web
 
+### RT-04-FIX-01
+
+Draft [#109](https://github.com/jelgorn/TAXIDO/pull/109) pre [#55](https://github.com/jelgorn/TAXIDO/issues/55) čaká na nezávislé RT-04-R02. Base `927781c0f3b1137e466ffef991dacf1cafdf11e8` obsahuje squash merge [RT-02B #110](https://github.com/jelgorn/TAXIDO/pull/110). Issue [#108](https://github.com/jelgorn/TAXIDO/issues/108) zostáva otvorené.
+
+- **R01-01.** Oba klienty po control rámci vyradia starý bod, obnovia active-v2 a account-only stream a umožnia novú `lease-v1` admission aj pre tú istú potvrdenú jazdu. HTTP 409 pre neplatný kurzor vyžiada snapshot. Skutočné odmietnutie trackingu potlačí rovnakú väzbu aj pri identickej obnove. Ak server počas novej admission odpovie 429/503, klient rešpektuje `Retry-After` a pri zachovanej session a potvrdenej projekcii pokračuje v admission bez ďalšieho prepínania na account stream. [ADR-005](architecture/adr-005-transactional-realtime.md#rest-a-sse-pre-pr-109)
+- **R01-02.** Android drží invalidáciu detailu aj po 503 alebo timeoute pri zdravom SSE. Čítania sú serializované a novšia invalidácia zostáva pending. Autoritatívny výsledok ukončí dočasný retry. Zmena výberu, viditeľnosti alebo session vyradí rozpracovanú obnovu.
+
+**RED → GREEN.** Na review heade `469a61afd6521117e6d352f2f6d431d77fc716b9` s pridanými review sondami zlyhala obnova grantu na oboch platformách a Android po 503 ponechal `SEARCHING`. Opravené sondy vyžadujú chránený open z obnoveného watermarku a stav `CANCELLED` až po retry rešpektujúcom 12 s. Rozšírené testy pokrývajú 404/409, 429/503, chýbajúcu capability, rotáciu, logout, terminál, zmenu jazdy, neskorý bod, opakovaný control/EOF a časové preteky detailu.
+
+Lokálne prešlo 255 Android JVM a 307 Web unit testov. Prešli Android lint, debug APK a test APK, Web typecheck, lint a produkčný build Next. Hosted checkout a výsledky na finálnom heade sú v [PR #109](https://github.com/jelgorn/TAXIDO/pull/109).
+
+**Virtuálnych 30 minút.** Stĺpce uvádzajú pokusy o SSE, snapshot GET, detail GET, GPS GET a maximum súbežných streamov. Detail pri výpadku zahŕňa úvodné načítanie. Zdravý detail Android aj Web mali po úvodnom načítaní nula periodických detail GET. Android po úspešnej obnove z 503 a timeoutu zopakoval 30 minút bez ďalšieho detail GET.
+
+| Scenár | Android | Web |
+|---|---|---|
+| Idle alebo samostatný pending intent | 1 / 1 / 0 / 0 / 1 | 1 / 1 / 0 / 0 / 1 |
+| Trvalé 503, `Retry-After: 120` | 16 / 15 / 16 / 0 / 0 | 16 / 15 / 16 / 0 / 0 |
+| Jedno prerušenie po 10 minútach | 2 / 2 / 5 / 0 / 1 | 2 / 1 / 4 / 0 / 1 |
+
+**Android loopback API 37.** Chránený scenár na syntetickom Spring/PostGIS fixture prešiel revokáciou, account recovery a zobrazením čerstvého bodu z ďalšieho grantu v stave transportu. Nameral 6 SSE pokusov, 4 úspešné otvorenia, 2 snapshot GET, 0 booking/GPS GET a maximum 1 súbežné spojenie na strane klienta. Chrome používa ten istý backendový kontrakt cez lokálny TLS Nginx a produkčný Next. Jeho výsledky a limity sú v [PR #109](https://github.com/jelgorn/TAXIDO/pull/109).
+
+Predvolené SSE, tracking a provider flags zostávajú OFF. Otvorené sú účtovné recovery [#42](https://github.com/jelgorn/TAXIDO/issues/42), navigácia pri storne [#45](https://github.com/jelgorn/TAXIDO/issues/45), distribuované N/N−1 [#31](https://github.com/jelgorn/TAXIDO/issues/31), staging ingress [#30](https://github.com/jelgorn/TAXIDO/issues/30), kapacita [#36](https://github.com/jelgorn/TAXIDO/issues/36), fyzické zariadenia, právny základ GPS a aktivačné okno. **DEMO a produkcia NO-GO.**
+
 ### Integrácia chráneného trackingu
 
 Draft [#109](https://github.com/jelgorn/TAXIDO/pull/109) pre [#55](https://github.com/jelgorn/TAXIDO/issues/55) nad `main` `927781c0f3b1137e466ffef991dacf1cafdf11e8` po squash merge RT-02B. Customer Android aj Web používajú jeden stream. Pre viditeľný detail potvrdenej jazdy môžu prejsť na chránený booking stream až po overení `lease-v1`; Web použije existujúce ovládanie sledovania. Bod má platnosť od servera a lokálnu monotónnu hranicu. GPS rámec neposúva durable kurzor a nespúšťa proof, detail ani payment GET. Revokácia obnoví account-only stream a active-v2 snapshot; odmietnutie rovnakého bindingu drží do novej väzby alebo výslovného pokusu. Chránený režim používa bounded fallback pre stav jazdy; GPS ostáva skryté do obnovenej SSE admission.

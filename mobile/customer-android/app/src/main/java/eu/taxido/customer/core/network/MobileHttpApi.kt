@@ -260,7 +260,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
                         "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "BOOKING_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",
-                        "IDEMPOTENCY_CONFLICT", "QUOTE_ALREADY_USED", "BOOKING_STATE_CONFLICT", "CUSTOMER_PROFILE_REQUIRED") }?.content
+                        "IDEMPOTENCY_CONFLICT", "QUOTE_ALREADY_USED", "BOOKING_STATE_CONFLICT", "CUSTOMER_PROFILE_REQUIRED",
+                        "RESYNC_REQUIRED", "RIDE_TRACKING_INACTIVE") }?.content
             } catch (_: Exception) { null } else null
             throw AuthException(when (response.code) {
             400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN

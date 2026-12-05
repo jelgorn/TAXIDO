@@ -50,6 +50,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     val state = mutable.asStateFlow()
     private var visible = false
     private var read: Job? = null
+    private var pollingDelay: Job? = null
     private var mutation: Job? = null
     private var imageRead: Job? = null
     private var imageAttempt: UUID? = null
@@ -57,15 +58,19 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private var pushReading = false
     private val cursors = mutableSetOf<String>()
     private var restRetryAt = 0L
+    private var detailRevision = 0L
+    private var pendingDetail = false
 
     init { viewModelScope.launch { auth.state.collect { session ->
         tracking.sessionChanged(session)
         if (session.epoch != mutable.value.epoch || (session.status != SessionStatus.AUTHENTICATED && !session.status.keepsOwner)) {
             restRetryAt = 0
+            pendingDetail = false
             generation++; read?.cancel(); mutation?.cancel(); clearImage(); cursors.clear()
             mutable.value = RideState(epoch = session.epoch)
         }
         if (session.status.keepsOwner) {
+            pendingDetail = false
             generation++; read?.cancel(); clearImage()
             mutable.value = mutable.value.copy(fresh = false, loading = false, photo = null)
         }
@@ -76,6 +81,14 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         realtime?.let { transport -> viewModelScope.launch {
             transport.state.collectLatest { event ->
                 if (event.epoch == mutable.value.epoch && allowed()) {
+                    if (event.healthy && mutable.value.id != null) {
+                        detailRevision++
+                        pendingDetail = true
+                        mutable.value = mutable.value.copy(fresh = false)
+                        pollingDelay?.cancel()
+                        refresh()
+                        return@collectLatest
+                    }
                     val wait = transport.cooldown()
                     if (wait > 0) {
                         generation++
@@ -95,12 +108,14 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         tracking.show(id, scope == BookingScope.ACTIVE, foreground)
         // A disposed old screen must never restore its selection into a new account epoch.
         if (!foreground) {
+            pendingDetail = false
             visible = false; generation++; read?.cancel(); clearImage()
             mutable.value = mutable.value.copy(fresh = false, loading = false, photo = null)
             return
         }
         val changed = scope != mutable.value.scope || id != mutable.value.id || overview != mutable.value.overview
         if (changed) {
+            pendingDetail = false
             generation++; read?.cancel(); clearImage(); cursors.clear()
             mutable.value = RideState(epoch = auth.state.value.epoch, scope = scope, id = id, overview = overview)
         }
@@ -111,7 +126,11 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private fun allowed() = visible && auth.state.value.status == SessionStatus.AUTHENTICATED && auth.state.value.epoch == mutable.value.epoch
     fun refresh() {
         if (!allowed() || mutation?.isActive == true || pushReading) return
-        if ((realtime?.cooldown() ?: 0) > 0 || realtime != null && restRetryAt > realtime.now()) return
+        if (realtime != null) {
+            if (mutable.value.id != null) {
+                if (read?.isActive == true) return
+            } else if (realtime.cooldown() > 0 || restRetryAt > realtime.now()) return
+        }
         tracking.unavailable(TrackingStatus.WAITING)
         generation++; read?.cancel(); cursors.clear()
         if (mutable.value.photo == null) clearImage()
@@ -144,10 +163,18 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
 
     private fun load(append: Boolean) {
         val ticket = generation; val snapshot = mutable.value; val epoch = snapshot.epoch
+        val access = auth.state.value.revision
+        fun current() = ticket == generation && allowed() &&
+            (realtime == null || auth.state.value.authorizes(epoch, access))
         mutable.value = snapshot.copy(loading = true, fresh = false, failure = null)
         read = viewModelScope.launch {
             var backoff = 5_000L
-            do {
+            while (current()) {
+                if (realtime != null && snapshot.id != null) {
+                    delay(maxOf(realtime.cooldown(), restRetryAt - realtime.now(), 0))
+                    if (!current()) break
+                }
+                var failedRead = false
                 try {
                     readWithinDeadline {
                         if (snapshot.id == null) {
@@ -175,8 +202,9 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                                 activeItems = if (snapshot.overview) mutable.value.activeItems.filterNot { active -> items.any { it.id == active.id } } else mutable.value.activeItems,
                                 loading = false, fresh = true, failure = null)
                         } else {
+                            val target = detailRevision
                             val detail = withContext(io) { commands.detail(snapshot.id, epoch) }
-                            if (ticket != generation || !allowed()) return@readWithinDeadline
+                            if (!current() || target != detailRevision) return@readWithinDeadline
                             realtime?.observeRest()
                             val previous = mutable.value.detail
                             if (realtime != null && previous?.id == detail.id && !previous.status.active() &&
@@ -186,6 +214,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                             val keepPhoto = detail.driver?.hasPhoto == true && detail.driver.id == previousDriver?.id
                             if (!keepPhoto) clearImage()
                             if (!detail.status.active()) realtime?.track(this@RideViewModel, null)
+                            pendingDetail = false
                             mutable.value = mutable.value.copy(detail = detail, assignment = null, loaded = true,
                                 photo = mutable.value.photo.takeIf { keepPhoto },
                                 loading = false, fresh = true, cancelUnknown = false, failure = null)
@@ -195,28 +224,42 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                                 val assignment = try { withContext(io) { commands.assignment(detail, epoch) } }
                                 catch (cancelled: CancellationException) { throw cancelled }
                                 catch (_: AuthException) { null }
-                                if (ticket == generation && allowed()) mutable.value = mutable.value.copy(assignment = assignment)
+                                if (current() && target == detailRevision) mutable.value = mutable.value.copy(assignment = assignment)
                             }
-                            if (ticket == generation && allowed() && realtime?.trackingEnabled != true)
+                            if (current() && target == detailRevision && realtime?.trackingEnabled != true)
                                 tracking.read(detail.id, detail.status, epoch)
                         }
                     }
                     backoff = 5_000L
-                } catch (_: TimeoutCancellationException) { failed(ticket, Failure.NETWORK); backoff = (backoff * 2).coerceAtMost(30_000) }
+                } catch (_: TimeoutCancellationException) {
+                    if (!current()) break
+                    failedRead = true
+                    failed(ticket, Failure.NETWORK)
+                    backoff = (backoff * 2).coerceAtMost(30_000)
+                }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: AuthException) {
+                    if (!current()) break
+                    failedRead = true
                     failed(ticket, error.failure)
                     backoff = (backoff * 2).coerceAtMost(30_000)
                     if (realtime != null) {
-                        if (error.failure in setOf(Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.UNAUTHORIZED)) break
+                        if (error.failure in setOf(Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.UNAUTHORIZED)) {
+                            pendingDetail = false
+                            break
+                        }
                         val now = realtime.now()
                         restRetryAt = now + minOf(error.retryAfterMillis, Long.MAX_VALUE - now)
-                        backoff = maxOf(backoff + kotlin.random.Random.nextLong(1500), error.retryAfterMillis)
                     }
                 }
-                if (realtime?.state?.value?.healthy == true || snapshot.id == null || ticket != generation || !allowed() || mutable.value.detail?.status?.active() == false) break
-                delay(backoff)
-            } while (ticket == generation && allowed())
+                if (snapshot.id == null || !current()) break
+                if (pendingDetail && !failedRead) continue
+                if (!pendingDetail && (realtime?.state?.value?.healthy == true || mutable.value.detail?.status?.active() == false)) break
+                val wait = if (realtime != null && failedRead) backoff + kotlin.random.Random.nextLong(1500) else backoff
+                val job = currentCoroutineContext().job
+                if (!pendingDetail) pollingDelay = job
+                try { delay(wait) } finally { if (pollingDelay === job) pollingDelay = null }
+            }
         }
     }
     private fun clearImage() {
@@ -266,7 +309,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             } finally {
                 if (sameRide()) mutable.value = mutable.value.copy(ratingBusy = false)
                 mutation = null
-                if (!sameRide() && allowed()) refresh()
+                if ((!sameRide() || pendingDetail) && allowed()) refresh()
             }
         }
     }
@@ -294,7 +337,10 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             finally {
                 if (auth.state.value.epoch == snapshot.epoch && mutable.value.cancelling) mutable.value = mutable.value.copy(cancelling = false, fresh = false, cancelUnknown = true)
                 mutation = null
-                if (auth.state.value.epoch == snapshot.epoch && mutable.value.id == snapshot.id && allowed() && mutable.value.fresh && mutable.value.detail?.status?.active() == true) load(false)
+                if (auth.state.value.epoch == snapshot.epoch && mutable.value.id == snapshot.id && allowed()) {
+                    if (pendingDetail) refresh()
+                    else if (mutable.value.fresh && mutable.value.detail?.status?.active() == true) load(false)
+                }
             }
         }
     }

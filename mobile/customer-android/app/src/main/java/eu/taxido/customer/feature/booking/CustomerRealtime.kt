@@ -36,7 +36,8 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
     private val readLock = Mutex()
     internal suspend fun <T> read(block: suspend () -> T): T = readLock.withLock { block() }
 
-    private val foreground = MutableStateFlow(false)
+    private val foreground = MutableStateFlow<Long?>(null)
+    private var visibilityGeneration = 0L
     private val owners = mutableSetOf<Any>()
     private val mutable = MutableStateFlow(CustomerRealtimeState(-1, false, 0))
     val state = mutable.asStateFlow()
@@ -46,6 +47,7 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
     private var history = 0L
     private data class Binding(val booking: UUID, val driver: UUID, val vehicle: UUID)
     private data class Selection(val owner: Any, val booking: UUID, val epoch: Long)
+    private class ResyncRequired : CancellationException()
     private var selection: Selection? = null
     private var suppressed: Binding? = null
     private var streamBinding: Binding? = null
@@ -54,15 +56,16 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
     private val point = MutableStateFlow(TrackingReading())
     val location = point.asStateFlow()
     internal fun ownsLocation(owner: Any, reading: TrackingReading) =
-        selection?.owner === owner && point.value === reading && foreground.value
+        selection?.owner === owner && point.value === reading && foreground.value != null
 
     init {
         scope.launch {
-            combine(foreground, auth.state) { visible, session ->
-                if (visible && session.status == SessionStatus.AUTHENTICATED) session.epoch to session.revision else null
-            }.distinctUntilChanged().collectLatest { binding ->
+            combine(foreground, auth.state) { visibility, session ->
+                if (visibility != null && session.status == SessionStatus.AUTHENTICATED)
+                    Triple(session.epoch, session.revision, visibility) else null
+            }.distinctUntilChanged().collectLatest { session ->
                 mutable.value = CustomerRealtimeState(-1, false, ++history)
-                if (binding != null) consume(binding.first, binding.second)
+                if (session != null) consume(session.first, session.second, session.third)
             }
         }
     }
@@ -70,8 +73,10 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
     // Activity lifecycle callbacks run on main. Overlapping activities share this owner.
     fun foreground(owner: Any, visible: Boolean) {
         if (visible) owners.add(owner) else owners.remove(owner)
-        if (owners.isEmpty()) clearPoint()
-        foreground.value = owners.isNotEmpty()
+        if (owners.isEmpty()) {
+            foreground.value = null
+            clearPoint()
+        } else if (foreground.value == null) foreground.value = ++visibilityGeneration
     }
 
     fun track(owner: Any, booking: UUID?) {
@@ -103,8 +108,8 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
         projection?.observeRest()
     }
 
-    private suspend fun consume(epoch: Long, revision: Long) {
-        if (retryEpoch != epoch) { retryEpoch = epoch; retryAt = 0 }
+    private suspend fun consume(epoch: Long, revision: Long, visibility: Long) {
+        if (retryEpoch != epoch) { retryEpoch = epoch; retryAt = 0; suppressed = null }
         var switchDelay = 2000L
         var failures = 0
         var bootstrap = true
@@ -141,16 +146,18 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
                                         trySendBlocking(frame).getOrThrow()
                                     }
                                 }.buffer(0).collect { frame ->
-                                    if (!foreground.value || !auth.state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
+                                    if (foreground.value != visibility || !auth.state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
                                     if (frame == null) {
                                         if (!mutable.value.healthy && restRevision.get() != checkpointRest) throw AuthException(Failure.STALE)
                                         opened = true
+                                        val now = elapsed()
+                                        switchAfter = now + minOf(switchDelay, Long.MAX_VALUE - now)
                                         if (!mutable.value.healthy || bootstrapping) mutable.value = CustomerRealtimeState(epoch, true, ++history)
                                         accountFirst = false
                                     } else if (frame.event == "location.latest") {
                                         val admitted = binding
                                         if (admitted == null || admitted != desiredBinding() || frame.cursor != null)
-                                            throw AuthException(Failure.CONFLICT, "RESYNC_REQUIRED")
+                                            throw AuthException(Failure.PROTOCOL)
                                         val time = elapsed()
                                         val now = maxOf(wall(), startWall.plusMillis((time - startElapsed).coerceAtLeast(0)))
                                         val sample = DriverLocationJson.parse(frame.data, now, streaming = true)
@@ -172,10 +179,10 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
                                             }
                                         }
                                     } else {
-                                        if (frame.event == "resync-required") throw AuthException(Failure.CONFLICT, "RESYNC_REQUIRED")
+                                        if (frame.event == "resync-required") throw ResyncRequired()
                                         val before = current.snapshot()
                                         read { current.apply(frame) { id, cursor -> auth.activeCustomerChange(id, cursor, epoch) } }
-                                        if (!auth.state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
+                                        if (foreground.value != visibility || !auth.state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
                                         if (before?.historyGeneration != current.snapshot()?.historyGeneration)
                                             mutable.value = CustomerRealtimeState(epoch, true, ++history)
                                         failures = 0
@@ -191,21 +198,30 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
                         try { stream.await() } finally { streamJob = null; streamBinding = null }
                     }
                     throw AuthException(Failure.NETWORK)
+                } catch (_: ResyncRequired) {
+                    currentCoroutineContext().ensureActive()
+                    accountFirst = true
+                    bootstrap = true
+                    failures = (failures + 1).coerceAtMost(4)
+                    val wait = if (failures == 1) 0 else (5000L shl (failures - 1)).coerceAtMost(30000)
+                    retryAt = maxOf(retryAt, switchAfter, elapsed() + wait)
                 } catch (cancelled: CancellationException) {
                     currentCoroutineContext().ensureActive()
                     retryAt = maxOf(retryAt, switchAfter)
                 } catch (error: AuthException) {
-                    accountFirst = true
-                    if (binding != null && (error.failure in setOf(Failure.CONFLICT, Failure.PROTOCOL) ||
-                            !opened && error.failure == Failure.NOT_FOUND)) {
+                    // A rejected handshake never replaced the account stream already proven by recovery.
+                    accountFirst = binding == null || opened || error.failure !in setOf(Failure.RATE_LIMITED, Failure.UNAVAILABLE)
+                    if (binding != null && !opened && (error.failure == Failure.NOT_FOUND ||
+                            error.failure == Failure.CONFLICT && error.code in setOf("RIDE_TRACKING_INACTIVE", "TRACKING_CAPABILITY_REQUIRED"))) {
                         suppressed = binding
-                        bootstrap = bootstrap || opened
-                        retryAt = maxOf(retryAt, switchAfter)
+                        val now = elapsed()
+                        retryAt = maxOf(retryAt, switchAfter, now + minOf(error.retryAfterMillis, Long.MAX_VALUE - now))
                         continue
                     }
                     // An untouched checkpoint can replay from its applied cursor after disconnect.
                     bootstrap = bootstrap || error.failure !in setOf(Failure.NETWORK, Failure.RATE_LIMITED, Failure.UNAVAILABLE)
-                    if (error.failure in setOf(Failure.FORBIDDEN, Failure.UNAUTHORIZED, Failure.NOT_FOUND)) return
+                    if (error.failure in setOf(Failure.FORBIDDEN, Failure.UNAUTHORIZED) ||
+                        !opened && error.failure == Failure.NOT_FOUND) return
                     failures = (failures + 1).coerceAtMost(4)
                     if (error.failure == Failure.RATE_LIMITED) switchDelay = maxOf(switchDelay, error.retryAfterMillis)
                     val wait = maxOf((5000L shl (failures - 1)).coerceAtMost(30000) + Random.nextLong(1500), error.retryAfterMillis)

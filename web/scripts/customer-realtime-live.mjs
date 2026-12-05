@@ -5,6 +5,7 @@ import { chromium } from "@playwright/test";
 const [, , config, origin] = process.argv;
 const [backend, email, password, booking, intent, driverAccess] = (await readFile(config, "utf8")).split(/\r?\n/);
 const browser = await chromium.launch({channel:"chrome"});
+const streamStatuses = [];
 try {
   const context = await browser.newContext({baseURL:origin, ignoreHTTPSErrors:true});
   const csrf = await context.request.get("/api/v1/web/auth/csrf");
@@ -20,6 +21,9 @@ try {
   const snapshot = page.waitForResponse(r => r.url().endsWith("/active-v2/snapshot"));
   const writes = [];
   const reads = {stream:0, snapshot:0, proof:0, detail:0, assignment:0, gps:0};
+  page.on("response", r => {
+    if (new URL(r.url()).pathname.endsWith("/customer/stream")) streamStatuses.push(r.status());
+  });
   page.on("request", r => {
     if (r.method() !== "GET") return;
     const path = new URL(r.url()).pathname;
@@ -70,18 +74,51 @@ try {
     process.stdout.write("STAGE healthy-checked\n");
     const recovered = page.waitForResponse(r => r.url() === origin + "/api/v1/realtime/customer/stream");
     const recoverySnapshot = page.waitForResponse(r => r.url().endsWith("/active-v2/snapshot"));
+    const readmitted = page.waitForResponse(r => r.url() === origin + "/api/v1/realtime/customer/stream?trackingBooking=" + booking
+      && r.status() === 200, {timeout:45_000});
+    const retrySeconds = [];
+    const recoverySnapshots = [];
+    page.on("response", r => {
+      if (r.url().endsWith("/active-v2/snapshot") && r.status() === 200) recoverySnapshots.push(r.json());
+      if (![429,503].includes(r.status()) || !new URL(r.url()).pathname.endsWith("/customer/stream")) return;
+      retrySeconds.push(Number(r.headers()["retry-after"]));
+    });
     await driver("/tracking-grant/revoke", {ticket}, "POST", 204);
+    const {ticket:replacement} = await driver("/tracking-grant", {attemptId:crypto.randomUUID()});
+    assert.notEqual(replacement, ticket);
+    await driver("/tracking-grant/confirm", {ticket:replacement});
     await point.waitFor({state:"hidden"});
-    assert.equal((await recovered).status(), 200);
-    assert.ok((await (await recoverySnapshot).json()).value.paymentIntents.some(i => i.intentId === intent));
+    const accountOnly = await recovered;
+    const restored = await (await recoverySnapshot).json();
+    assert.equal(accountOnly.status(), 200);
+    assert.equal(await accountOnly.request().headerValue("last-event-id"), restored.watermark);
+    assert.ok(restored.value.paymentIntents.some(i => i.intentId === intent));
     process.stdout.write("STAGE snapshot-recovered\n");
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    const resumed = await readmitted;
+    assert.equal(resumed.status(), 200);
+    assert.equal(resumed.headers()["x-tracking-authorization"], "lease-v1");
+    const checkpoint = await recoverySnapshots.at(-1);
+    assert.ok(checkpoint.value.paymentIntents.some(i => i.intentId === intent));
+    assert.equal(await resumed.request().headerValue("last-event-id"), checkpoint.watermark);
+    assert.equal(await point.count(), 0);
+    const stamp = new Date().toISOString();
+    await driver("/location", {latitude:48.22, longitude:17.12, accuracyMeters:5, observedAt:stamp, trackingGrant:replacement}, "PUT");
+    await point.waitFor();
+    const observed = await page.locator("section[aria-label='Sledovanie vodiča'] time").getAttribute("datetime");
+    assert.equal(Date.parse(observed), Date.parse(stamp));
+    process.stdout.write("STAGE renewed-point-rendered\n");
     const recovery = Object.fromEntries(Object.keys(reads).map(key => [key, reads[key] - healthy[key]]));
-    assert.equal(recovery.stream, 1);
-    assert.equal(recovery.snapshot, 1);
+    assert.ok(retrySeconds.length <= 1 && retrySeconds.every(seconds => seconds > 0));
+    assert.ok(recovery.stream >= 2 && recovery.stream <= 4);
+    assert.ok(recovery.snapshot >= 1 && recovery.snapshot <= 2);
     assert.equal(recovery.gps, 0);
-    assert.ok(recovery.detail <= 1 && recovery.assignment <= 1);
-    process.stdout.write("METRICS " + JSON.stringify({healthyRequests:0, recovery}) + "\n");
+    // Account recovery and readmission each reconcile once, with up to two 10 s reads during one throttled retry.
+    const rideReadBudget = retrySeconds.length ? 4 : 1;
+    assert.ok(recovery.detail <= rideReadBudget && recovery.assignment <= rideReadBudget);
+    const settled = {...reads};
+    await new Promise(resolve => setTimeout(resolve, 11000));
+    assert.deepEqual(reads, settled);
+    process.stdout.write("METRICS " + JSON.stringify({healthyRequests:0, recovery, retrySeconds}) + "\n");
   } else {
     await page.getByText("Objednávka prijatá; vodič zatiaľ nepriradený", {exact:true}).first().waitFor();
     const proof = page.waitForResponse(r => r.url().includes("/active-v2/events/") && r.status() === 200);
@@ -93,7 +130,7 @@ try {
   await context.close();
 } catch (error) {
   const frame = String(error.stack).match(/customer-realtime-live\.mjs:(\d+):\d+/);
-  const statuses = [error.actual, error.expected].filter(Number.isInteger);
+  const statuses = [...[error.actual, error.expected].filter(Number.isInteger), ...streamStatuses];
   process.stdout.write("FAIL " + (frame?.[1] ?? "0") + (statuses.length ? " " + statuses.join(" ") : "") + "\n");
   process.exitCode = 1;
 } finally { await browser.close(); }

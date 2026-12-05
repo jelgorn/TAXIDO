@@ -4,6 +4,26 @@ import { uuid } from "./bookings.ts";
 export type CustomerFrame = { event: string; cursor: string | null; data: string };
 const cursorPattern = /^[A-Za-z0-9_-]{66}$/;
 
+async function conflictCode(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "REALTIME_UNAVAILABLE";
+  try {
+    const bytes = new Uint8Array(1024);
+    let length = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (length + value.length > bytes.length) return "REALTIME_UNAVAILABLE";
+      bytes.set(value, length);
+      length += value.length;
+    }
+    const code = JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)))?.code;
+    if (code === "RESYNC_REQUIRED" || code === "RIDE_TRACKING_INACTIVE") return code;
+  } catch { /* An incomplete error body cannot establish an admission decision. */ }
+  finally { await reader.cancel().catch(() => {}); }
+  return "REALTIME_UNAVAILABLE";
+}
+
 // One HTTP attempt. The caller owns the applied cursor and decides when to reconnect.
 // Awaiting each consumer prevents proof reads from racing the next durable event.
 export async function* customerFrames(appliedCursor: string, signal: AbortSignal, trackingBooking?: string,
@@ -18,13 +38,15 @@ export async function* customerFrames(appliedCursor: string, signal: AbortSignal
   const timeout = () => setTimeout(() => idle.abort(), 45000);
   const handshake = timeout();
   let response: Response;
+  let code = "REALTIME_UNAVAILABLE";
   try {
     response = await request(path, { method: "GET", signal:streamSignal, cache: "no-store", credentials: "same-origin",
       mode: "same-origin", redirect: "error", headers: { Accept: "text/event-stream", "Last-Event-ID": appliedCursor } });
+    if (response.status === 409) code = await conflictCode(response);
   } finally { clearTimeout(handshake); }
   if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "text/event-stream" || !response.body) {
-    await response.body?.cancel();
-    const error = new ApiError(response.status === 200 ? 502 : response.status, "REALTIME_UNAVAILABLE");
+    if (response.status !== 409) await response.body?.cancel();
+    const error = new ApiError(response.status === 200 ? 502 : response.status, code);
     const retry = response.headers.get("Retry-After");
     if (retry !== null) {
       const ms = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
