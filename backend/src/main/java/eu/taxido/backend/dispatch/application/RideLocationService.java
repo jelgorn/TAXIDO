@@ -85,8 +85,7 @@ public class RideLocationService {
         if (grant.startedAt()!=null) return lease(now,grant.expiresAt());
         // Ticket issuance precedes the confirm request. Delay never buys more lease time.
         Instant expires=earliest(grant.expiresAt().minus(grants.renewal()).plus(grants.lease()),source.sessionExpiry());
-        if (!expires.isAfter(now)) throw inactive();
-        authority.confirm(booking,now,expires);
+        if (!expires.isAfter(now) || !authority.confirm(booking,now,expires)) throw inactive();
         return lease(now,expires);
     }
 
@@ -104,8 +103,8 @@ public class RideLocationService {
             if (next.equals(grant.expiresAt()) && expectedExpiry.isBefore(next)) return lease(now,grant.expiresAt());
             throw inactive();
         }
-        if (now.isBefore(renewAfter(expectedExpiry)) || !next.isAfter(expectedExpiry)) throw inactive();
-        authority.renew(booking,next);
+        if (now.isBefore(renewAfter(expectedExpiry)) || !next.isAfter(expectedExpiry)
+                || !authority.renew(booking,expectedExpiry,next)) throw inactive();
         return lease(now,next);
     }
 

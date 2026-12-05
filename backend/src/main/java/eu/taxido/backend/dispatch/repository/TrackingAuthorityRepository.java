@@ -48,14 +48,18 @@ public class TrackingAuthorityRepository {
                 """,booking,ticket,attempt,reservation,driver,account,session,Timestamp.from(expires));
     }
 
-    public void confirm(UUID booking,Instant started,Instant expires) {
-        jdbc.update("""
-                UPDATE taxido.tracking_authority SET generation=generation+1,started_at=?,expires_at=? WHERE booking_id=?
-                """,Timestamp.from(started),Timestamp.from(expires),booking);
+    public boolean confirm(UUID booking,Instant started,Instant expires) {
+        return jdbc.update("""
+                UPDATE taxido.tracking_authority SET generation=generation+1,started_at=?,expires_at=?
+                WHERE booking_id=? AND started_at IS NULL AND expires_at>clock_timestamp() AND ?>clock_timestamp()
+                """,Timestamp.from(started),Timestamp.from(expires),booking,Timestamp.from(expires))==1;
     }
 
-    public void renew(UUID booking,Instant expires) {
-        jdbc.update("UPDATE taxido.tracking_authority SET expires_at=? WHERE booking_id=?",Timestamp.from(expires),booking);
+    public boolean renew(UUID booking,Instant expected,Instant expires) {
+        return jdbc.update("""
+                UPDATE taxido.tracking_authority SET expires_at=?
+                WHERE booking_id=? AND started_at IS NOT NULL AND expires_at=? AND expires_at>clock_timestamp()
+                """,Timestamp.from(expires),booking,Timestamp.from(expected))==1;
     }
 
     public void revoke(UUID booking,UUID ticket,UUID account,UUID session) {
