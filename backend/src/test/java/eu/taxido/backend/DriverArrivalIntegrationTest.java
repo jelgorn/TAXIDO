@@ -109,7 +109,6 @@ class DriverArrivalIntegrationTest {
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.vehicles.repository.VehicleAuditRepository vehicleAudits;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
-    @MockitoSpyBean private eu.taxido.backend.drivers.repository.DriverAuditRepository driverAudits;
     @Autowired private org.springframework.context.ApplicationContext app;
     @Autowired private eu.taxido.backend.dispatch.application.DispatchService dispatch;
     @Autowired private eu.taxido.backend.drivers.application.DriverService drivers;
@@ -140,23 +139,38 @@ class DriverArrivalIntegrationTest {
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
 
-    @Test void selfServiceOfflineDuringRideRetainsCapacityThroughArrivalStartAndOnlyCompletionReleasesIt() throws Exception {
+    @Test void availabilityIsBlockedThroughArrivalStartAndAllowedAfterCapacityRelease() throws Exception {
         String reserved=capacity();
         for(String action:List.of("arrive","start","complete")) {
-            assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),driver.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);
+            var offline=presence(false);
+            assertThat(offline.statusCode()).isEqualTo(409);
+            assertThat(tree(offline).get("code").asString()).isEqualTo("DRIVER_ACTIVE_RESERVATION");
             assertThat(capacity()).isEqualTo(reserved);
             assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/"+action,Map.of(),driver,null).statusCode()).isEqualTo(200);
-            if(!action.equals("complete")) {
-                assertThat(capacity()).isEqualTo(reserved);
-                assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",true),driver.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);
-            }
+            if(!action.equals("complete")) assertThat(capacity()).isEqualTo(reserved);
         }
+        assertThat(presence(false).statusCode()).isEqualTo(200);
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+        assertThat(presence(true).statusCode()).isEqualTo(200);
         assertThat(bookingState()).isEqualTo("COMPLETED");
         assertThat(runtime.queryForObject("SELECT status FROM taxido.dispatch_capacity_reservation",String.class)).isEqualTo("RELEASED");
         assertThat(runtime.queryForObject("SELECT release_reason FROM taxido.dispatch_capacity_reservation",String.class)).isEqualTo("RIDE_COMPLETED");
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_release_audit",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE new_state='ACCEPTED'",Integer.class)).isEqualTo(1);
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isTrue();
+    }
+
+    @Test void unexpectedOfflineDriverCannotGoOnlineDuringAnActiveReservation() throws Exception {
+        migration.update("UPDATE taxido.driver_profile SET online=false WHERE id=?",driverId);
+        var online=presence(true);
+        assertThat(online.statusCode()).isEqualTo(409);
+        assertThat(tree(online).get("code").asString()).isEqualTo("DRIVER_ACTIVE_RESERVATION");
         assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+        assertThat(arrive(driver).statusCode()).isEqualTo(200);
+    }
+
+    private HttpResponse<String> presence(boolean online) throws Exception {
+        return request("PATCH","/api/v1/drivers/me/presence",Map.of("online",online),driver.token(),null,null,new LinkedHashMap<>());
     }
 
     @ParameterizedTest @ValueSource(strings={"offline","complete"})
@@ -169,7 +183,7 @@ class DriverArrivalIntegrationTest {
             try {assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();}catch(InterruptedException failure){Thread.currentThread().interrupt();throw new IllegalStateException(failure);}
         };
         if(first.equals("offline")) {
-            doAnswer(i->{i.callRealMethod();hold.run();return null;}).when(driverAudits).append(any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyBoolean(),any(),any(),any(),any(),any());
+            doAnswer(i->{var result=i.callRealMethod();hold.run();return result;}).when(offers).hasActiveReservation(driverId);
         } else {
             doAnswer(i->{var result=i.callRealMethod();hold.run();return result;}).when(offers).release(any(),any());
         }
@@ -179,12 +193,13 @@ class DriverArrivalIntegrationTest {
             var one=pool.submit(first.equals("offline")?offline:complete); assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
             var two=pool.submit(first.equals("offline")?complete:offline);
             try {awaitBlockedBy(pid.get());}finally {release.countDown();}
-            assertThat(one.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200); assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+            assertThat(one.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(first.equals("offline")?409:200);
+            assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
         }finally {release.countDown();}
         assertThat(bookingState()).isEqualTo("COMPLETED");
         assertThat(runtime.queryForObject("SELECT release_reason FROM taxido.dispatch_capacity_reservation",String.class)).isEqualTo("RIDE_COMPLETED");
         assertThat(count("dispatch_capacity_release_audit")).isEqualTo(1);
-        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isEqualTo(first.equals("offline"));
     }
 
     @Test void arrivalStoresOneServerTimeAndAuditWithoutChangingCapacityAssignmentOrSnapshots() throws Exception {

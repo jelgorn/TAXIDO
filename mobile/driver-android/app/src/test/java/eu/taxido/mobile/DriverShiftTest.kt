@@ -299,23 +299,21 @@ class DriverShiftTest {
         } finally { restarted.shift.close(); runCurrent() }
     }
 
-    @Test fun stoppingRequestsKeepsActiveGrantAndFinishingTheRideStopsOfflineShift() = runTest {
+    @Test fun unexpectedOfflineProfileImmediatelyStopsTheContinuousShift() = runTest {
         val h = sharingShift()
         val booking = UUID.randomUUID()
+        val next = UUID.randomUUID()
         try {
             h.confirmBooking(booking)
-            assertTrue(h.shift.continuesActiveService())
             h.api.profile = f.profile.replace("\"online\":true", "\"online\":false")
             h.ui(h.ready.copy(profile = h.ready.profile!!.copy(online = false),
                 active = DriverJson.active(h.api.activeBody, f.driver)))
-            h.confirmBooking(booking)
-            advanceTimeBy(16_001); runCurrent()
-            assertTrue(h.api.calls.any { it.path.endsWith("/$booking/tracking-grant/renew") })
-            assertEquals(0, h.revokes(booking))
-            assertTrue(h.shift.state.value.active)
-            h.confirmBooking(null)
             assertFalse(h.shift.state.value.active)
+            runCurrent()
             assertEquals(1, h.revokes(booking))
+            h.confirmBooking(next)
+            assertFalse(h.shift.location.rideState.value.active)
+            assertEquals(0, h.grants(next))
         } finally { h.shift.stop(); runCurrent() }
     }
 

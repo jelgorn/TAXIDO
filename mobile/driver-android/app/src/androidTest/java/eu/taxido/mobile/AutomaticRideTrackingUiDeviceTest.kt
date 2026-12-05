@@ -66,8 +66,11 @@ class AutomaticRideTrackingUiDeviceTest {
             accept()
             compose.waitUntil(20_000) { api.confirmed.any { it.first == first } }
             noRideSharingPrompt()
+            assertAvailabilityHidden()
             confirm("Som na mieste", "Som na mieste?")
+            assertAvailabilityHidden()
             confirm("Začať jazdu", "Začať jazdu?")
+            assertAvailabilityHidden()
             confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
             compose.waitUntil(20_000) { first in api.revoked }
             press("Späť na mapu")
@@ -85,14 +88,7 @@ class AutomaticRideTrackingUiDeviceTest {
             assertEquals(2, api.confirmed.map { it.second }.distinct().size)
             assertEquals(2, api.calls.count { it == "POST accept" })
 
-            // Stop requests while B is active and verify the same grant can still renew.
-            api.online = false
-            compose.waitUntil(25_000) {
-                val read = app.currentShift?.coordinator?.state?.value?.verified?.snapshot
-                read?.profile?.online == false && read.ride?.bookingId == second &&
-                    second in api.renewedWhileOffline
-            }
-            assertFalse(second in api.revoked)
+            assertAvailabilityHidden()
 
             // Adapted from the independent R02 notification regression.
             val notification = app.getSystemService(NotificationManager::class.java).activeNotifications
@@ -106,7 +102,6 @@ class AutomaticRideTrackingUiDeviceTest {
             }
 
             val third = UUID.randomUUID()
-            api.online = true
             api.booking = third
             api.phase = "ARRIVED"
             compose.waitUntil(20_000) {
@@ -118,9 +113,24 @@ class AutomaticRideTrackingUiDeviceTest {
 
             notification.actions.single { it.title.toString() == "Zastaviť GPS službu" }.actionIntent.send()
             compose.waitUntil(20_000) { app.currentShift?.state?.value?.active == false }
+            assertEquals("ARRIVED", api.phase)
+            confirm("Začať jazdu", "Začať jazdu?")
+            confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+            press("Späť na mapu")
+            api.offerVisible = false
+            press("Prejsť offline")
+            compose.waitUntil(20_000) { !api.online }
+            press("Prejsť online")
+            compose.waitUntil(20_000) { api.online }
+            assertEquals(listOf(first, second), api.prepared.toList())
         } finally {
             runBlocking { auth.logout() }
         }
+    }
+
+    private fun assertAvailabilityHidden() {
+        compose.onNodeWithText("Prejsť offline", ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("Prejsť online", ignoreCase = true).assertDoesNotExist()
     }
 
     private fun noRideSharingPrompt() {
@@ -145,7 +155,6 @@ class AutomaticRideTrackingUiDeviceTest {
     private class TrackingApi : DriverWorkspaceDeviceTest.ScriptedApi() {
         val prepared = CopyOnWriteArrayList<UUID>()
         val confirmed = CopyOnWriteArrayList<Pair<UUID, String>>()
-        val renewedWhileOffline = CopyOnWriteArrayList<UUID>()
         val revoked = CopyOnWriteArrayList<UUID>()
 
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
@@ -165,7 +174,7 @@ class AutomaticRideTrackingUiDeviceTest {
                             val ticket = kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(body))
                                 .jsonObject.getValue("ticket").jsonPrimitive.content
                             confirmed += bookingId to ticket
-                        } else if (!online) renewedWhileOffline += bookingId
+                        }
                         """{"serverNow":"$now","expiresAt":"${now.plusSeconds(45)}","renewAfter":"${now.plusSeconds(15)}"}"""
                     }
                     else -> error("Unexpected tracking operation")

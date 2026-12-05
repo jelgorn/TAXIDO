@@ -246,7 +246,7 @@ sú vypnuté. Fyzické zariadenie, reálny Sandbox, produkcia a vizuálny súhla
 → [server integration test](../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java), [web test](../web/tests/driver-location.test.ts), [Customer test](../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerTrackingTest.kt), [Driver tracking test](../mobile/driver-android/app/src/test/java/eu/taxido/mobile/RideTrackingTest.kt).
 [API/privacy](product/i26-backend-contract.md) určuje význam read/write hraníc; klientsky opt-in nesmie obísť serverovú autorizáciu a expiry.
 
-**RT-02B** pridáva V57–V58, serverový lease a generáciu tracking oprávnenia, spoločnú REST/SSE admission a Driver lifecycle s automatickým booking-specific grantom počas informovane spustenej a oprávnenej služby. Každý potvrdený booking má samostatný grant. Ďalšia jazda počas platnej služby pokračuje bez ďalšieho potvrdenia GPS.
+**RT-02B** pridáva V57–V58, serverový lease a generáciu tracking oprávnenia, spoločnú REST/SSE admission a Driver lifecycle s automatickým booking-specific grantom počas informovane spustenej a oprávnenej ONLINE služby. Každý potvrdený booking má samostatný grant. Ďalšia jazda počas platnej služby pokračuje bez ďalšieho potvrdenia GPS. RT-02B-FIX-03 povoľuje zmenu dostupnosti až bez aktívnej rezervácie. Obsadený vodič nedostáva nové ponuky. Samostatné zastavenie zákazníckeho trackingu a úplné zastavenie GPS zostávajú dostupné.
 Tracking grant, SSE a zber sú predvolene OFF. Customer Android a Web integráciu vlastní #109. Právne posúdenie spracovania GPS je samostatná produkčná brána.
 [Kontrakt a rollout](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease) · [Overenie](STATUS.md#rt-02b).
 

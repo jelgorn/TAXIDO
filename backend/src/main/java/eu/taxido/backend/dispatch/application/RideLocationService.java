@@ -44,10 +44,13 @@ public class RideLocationService {
         dispatch.commandLockTimeout();
         accounts.lockExistingAccountForDispatch(actor);
         String status=bookings.lockRideTrackingStatus(booking).orElseThrow(this::missing);
-        drivers.lockForBookingAction(driver);
+        boolean online=drivers.lockForBookingAction(driver);
         UUID session=accounts.currentSessionId();
         Instant sessionExpiry=null;
-        if (grants.enabled()) sessionExpiry=accounts.lockDriverSessionExpiry(actor,session);
+        if (grants.enabled()) {
+            sessionExpiry=accounts.lockDriverSessionExpiry(actor,session);
+            if (!online) throw inactive();
+        }
         else accounts.requireActiveDriver(actor);
         if (!active(status)) throw inactive();
         var reservation=dispatch.activeReservation(booking,driver).orElseThrow(this::inactive);

@@ -438,18 +438,19 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun presence(online: Boolean) {
         val s = mutable.value; val profile = s.profile ?: return
         if (!s.canChangePresence() || profile.online == online) return
-        if (!online && shift?.continuesActiveService() != true) {
-            shift?.stop(); location.stopConsent()
-        }
         val intent = PendingCommand(repository.identity.accountId, profile.driverId, DriverOperation.PRESENCE, Instant.now(), online = online)
         command(mutates = true) {
             val read = coordinator.revalidate()
             val profile = read.snapshot.profile
             val vehicle = read.snapshot.vehicle
-            if (profile.driverId != intent.driverId || profile.online == online ||
+            if (read.snapshot.ride != null || profile.driverId != intent.driverId || profile.online == online ||
                 online && (profile.approvalStatus != Approval.APPROVED || vehicle?.active != true || vehicle.approvalStatus != Approval.APPROVED))
                 throw AuthException(Failure.CONFLICT)
-            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) })
+            val result = commands.execute(repository, intent) { requireCommandAuthority(read) }
+            if (!online && result.profile?.online == false) {
+                shift?.stop(); location.stopConsent()
+            }
+            applyResult(result)
         }
     }
     fun prepare(operation: DriverOperation) {

@@ -78,7 +78,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         ui = value; visible = resumed; granted = permission; approximate = approximateOnly
         if (state.value.active && (!permission || approximateOnly)) {
             stop(ShiftStatus.SERVICE_INTERRUPTED, "Prístup k presnej polohe bol odobratý.")
-        } else if (continuousShift && value.fresh && value.profile?.online == false && !continuesActiveService()) {
+        } else if (continuousShift && value.fresh && value.profile?.online == false) {
             stop()
         } else if (!state.value.active && value.active != null && location.state.value.consent) {
             stop(ShiftStatus.ACTIVE_RIDE, "Zber pre nové jazdy sa skončil.")
@@ -88,8 +88,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private fun uiDriver(allowActive: Boolean = false): UUID? {
         val p = ui.profile
         return p?.driverId?.takeIf { ui.fresh && !ui.busy && ui.pending == null && (allowActive || ui.active == null) &&
-            p.approvalStatus == Approval.APPROVED && (p.online ||
-                automaticTracking && allowActive && ui.active?.driverId == p.driverId) && ui.vehicleReady() }
+            p.approvalStatus == Approval.APPROVED && p.online && ui.vehicleReady() }
     }
 
     private fun configure() {
@@ -99,9 +98,6 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             location.configure(serviceStarted && driver != null, driver, granted, approximate)
         } else location.configure(visible, uiDriver(), granted, approximate)
     }
-
-    internal fun continuesActiveService() = operationalRevision != null &&
-        (checked?.snapshot?.ride != null || boundBooking != null || ui.active != null)
 
     internal fun stopCustomerSharing() {
         if (!automaticTracking || !customerSharing) return
@@ -271,6 +267,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         val snapshot = read.snapshot
         val profile = snapshot.profile
         val active = snapshot.ride
+        if (continuousShift && !profile.online) {
+            stop()
+            return
+        }
         if (automaticTracking) {
             if (operationalRevision != read.credentialRevision) operationalRevision = null
             if (boundBooking != active?.bookingId || operationalRevision == null) endRideSharing()
@@ -282,7 +282,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         val activeService = active != null && active.driverId == profile.driverId &&
             operationalRevision == read.credentialRevision
         if (profile.approvalStatus != Approval.APPROVED || pending ||
-            continuousShift && !activeService && (!profile.online || active == null && !snapshot.dispatchReady) ||
+            continuousShift && active == null && !snapshot.dispatchReady ||
             !continuousShift && (active == null || active.bookingId != boundBooking || active.driverId != boundDriver)) {
             stop(ShiftStatus.SERVICE_INTERRUPTED, "Server nepotvrdil podmienky služby alebo čaká pôvodný príkaz.")
             return

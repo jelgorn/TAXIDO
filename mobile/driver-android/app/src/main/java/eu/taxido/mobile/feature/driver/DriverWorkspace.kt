@@ -279,7 +279,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             val permission = permissions()
             if (!permission.first || permission.second || DriverLocationService.problem(context) != null) {
                 pendingStart = false; setupError = "Presná poloha nie je dostupná. Overte povolenie a zapnuté GPS."
-            } else if (state.canStartShift(automaticRideTracking) && activity != null && model.shift != null) {
+            } else if (state.canStartShift() && activity != null && model.shift != null) {
                 pendingStart = false
                 DriverLocationService.start(activity, model.shift, disclosure.choice() == true)
             } else if (state.profile?.online == false && state.canChangePresence()) model.presence(true)

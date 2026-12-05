@@ -23,13 +23,13 @@ enum class DriverDestination(val title: String, val section: DriverSection) {
 }
 
 
-fun DriverState.canChangePresence(): Boolean = fresh && !busy && pending == null && profile != null &&
+fun DriverState.canChangePresence(): Boolean = fresh && !busy && pending == null && active == null && profile != null &&
     (profile.online || profile.approvalStatus == Approval.APPROVED && vehicleReady())
 
 fun DriverState.vehicleReady(): Boolean = vehicle?.let { it.active && it.approvalStatus == Approval.APPROVED } == true
 
-fun DriverState.canStartShift(allowOfflineRide: Boolean = false): Boolean = fresh && !busy && pending == null &&
-    profile?.approvalStatus == Approval.APPROVED && (profile.online || allowOfflineRide && active != null) && vehicleReady()
+fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null &&
+    profile?.online == true && profile.approvalStatus == Approval.APPROVED && vehicleReady()
 
 fun DriverState.canOpenOfferFromPush(session: SessionState, identity: Identity, epoch: Long): Boolean =
     fresh && !refreshing && !busy && pending == null && active == null && session.status == SessionStatus.AUTHENTICATED &&

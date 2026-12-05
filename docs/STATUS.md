@@ -217,6 +217,16 @@ Izolovaná instrumentácia API 37 s opt-in debug flagmi prešla cez skutočný M
 
 Nezávislé RT-02B-R02 na predošlom heade uzavrelo R01-01. Pri R01-02 zistilo, že notifikácia ukončila celý DriverShift. FIX-02 oddeľuje zastavenie zdieľania so zákazníkom od ukončenia GPS služby. Nové cielené RT-02B-R02 posúdi FIX-01 aj FIX-02. R01-03 pre [#109](https://github.com/jelgorn/TAXIDO/pull/109), [#107](https://github.com/jelgorn/TAXIDO/issues/107), [kapacita #36](https://github.com/jelgorn/TAXIDO/issues/36), staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok, GPS compliance a schválené aktivačné okno ostávajú otvorené. **Merge čaká na RT-02B-R02. DEMO aj produkcia sú NO-GO.**
 
+### RT-02B-FIX-03
+
+Kandidát pokračuje v draft [PR #110](https://github.com/jelgorn/TAXIDO/pull/110) pre [issue #108](https://github.com/jelgorn/TAXIDO/issues/108) z headu `1187b527632ba3420966769ab90771f251eb7f74` a base `2ba25837b226b034e93a351165410b74370e6c5a`. Východiskové R03 reprodukovalo vytvorenie ticketu pre B po OFFLINE počas A. Pri OFFLINE sa teraz vyradí lokálna autorita a backend zamietne operácie chráneného zdroja, ktoré by vytvorili alebo predĺžili grant. Regresia pre OFFLINE A → B zachováva pôvodné asercie R03.
+
+**R03-02 = SUPERSEDED_BY_PRODUCT_DECISION.** Pravidlo FIX-03 zakazuje manuálnu zmenu dostupnosti počas aktívnej rezervácie. Odstraňuje aj predchádzajúce pokračovanie trackingu pri OFFLINE. `ASSIGNED`, `ARRIVED` a `IN_PROGRESS` blokujú skutočnú zmenu aj priamo cez API. Po terminálnom stave a uvoľnení kapacity je opäť možná. Zmena presence je zámerná aj pri vypnutom tracking grante. GPS stop a odvolanie zákazníckeho grantu zostávajú samostatné operácie. [Aktuálny kontrakt](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease).
+
+Regresie pokrývajú obe poradia súbehu ACCEPT a OFFLINE, zákaz ponúk obsadenému vodičovi, uvoľnenie kapacity, nové granty po sebe nasledujúcich jázd pri platnej ONLINE službe, izoláciu REST/SSE, oneskorené operácie a skutočný Driver UI a notifikačné akcie. Hosted výsledok patrí ku konkrétnemu headu [PR #110](https://github.com/jelgorn/TAXIDO/pull/110/checks).
+
+V57–V58 a predvolené OFF flags zostávajú v platnosti. Nezávislé cielené R04, [integrácia #109](https://github.com/jelgorn/TAXIDO/pull/109), [#107](https://github.com/jelgorn/TAXIDO/issues/107), [kapacita #36](https://github.com/jelgorn/TAXIDO/issues/36), staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok, GPS compliance a schválené aktivačné okno ostávajú otvorené. **Merge čaká na cielené RT-02B-R04. DEMO aj produkcia sú NO-GO.**
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.

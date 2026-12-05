@@ -977,7 +977,7 @@ class RealtimeDeliveryIntegrationTest {
     }
 
     @Test
-    void consecutiveAssignmentsIsolateTrackingAcrossCompletionAndOfflinePresence() throws Exception {
+    void consecutiveAssignmentsIsolateTrackingAndPresenceRequiresReleasedCapacity() throws Exception {
         try (var env=trackingEnvironment("PT45S","PT15S")) {
             var admin=env.client();
             admin.login(env.adminEmail);
@@ -998,9 +998,17 @@ class RealtimeDeliveryIntegrationTest {
             var offerA=AutomaticOfferFixture.offer(env.app,bookingA,UUID.fromString(driver.id()));
             driver.client().call("POST","/drivers/me/offers/"+offerA.offerId()+"/accept",null,200);
             var ticketA=prepare(env,rideA);
+            var driverId=UUID.fromString(driver.id());
+            env.sql.update("UPDATE taxido.driver_profile SET online=false WHERE id=?",driverId);
+            grantCommand(env,rideA,"",Map.of("attemptId",UUID.randomUUID()),409);
+            grantCommand(env,rideA,"/confirm",Map.of("ticket",ticketA),409);
+            assertThat(env.sql.queryForObject("SELECT started_at IS NULL FROM taxido.tracking_authority WHERE booking_id=?",
+                    Boolean.class,bookingA)).isTrue();
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),409);
+            env.sql.update("UPDATE taxido.driver_profile SET online=true WHERE id=?",driverId);
             grantCommand(env,rideA,"/confirm",Map.of("ticket",ticketA),200);
 
-            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),409);
             locationPut(env,rideA,Map.of("latitude",48.1,"longitude",17.1,"accuracyMeters",5,
                     "observedAt",Instant.now(),"trackingGrant",ticketA),200);
             String readA="/bookings/"+bookingA+"/driver-location";
@@ -1013,6 +1021,7 @@ class RealtimeDeliveryIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",
                     Integer.class,bookingA)).isZero();
 
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
             driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
             var bookingB=UUID.fromString(customerB.cardBooking(quote(customerB).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
             var offerB=AutomaticOfferFixture.offer(env.app,bookingB,UUID.fromString(driver.id()));

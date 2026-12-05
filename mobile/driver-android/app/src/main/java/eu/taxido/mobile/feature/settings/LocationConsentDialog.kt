@@ -32,7 +32,7 @@ fun LocationConsentDialog(onConfirm: (Boolean) -> Unit, onDismiss: () -> Unit, r
                     }
                 }
                 if (automaticRideTracking) {
-                    DriverText("Zdieľanie so zákazníkom môžete zastaviť samostatne v nastaveniach alebo v notifikácii. Zastaviť GPS službu ukončí celý zber. Prechod OFFLINE zastaví nové ponuky. Zdieľanie počas aktívnej jazdy môže pokračovať až do jej konca.")
+                    DriverText("Zdieľanie so zákazníkom môžete zastaviť samostatne v nastaveniach alebo v notifikácii. Zastaviť GPS službu ukončí celý zber. Dostupnosť môžete zmeniť po ukončení aktívnej jazdy.")
                 } else DriverText("Zber ihneď zastavíte voľbou Zastaviť zdieľanie, notifikáciou, prechodom OFFLINE alebo odhlásením. Nastavenie si zapamätáme pre tento účet; samo nikdy nespustí GPS ani nenahrádza povolenie Androidu.")
                 DriverButton("Rozumiem, pokračovať ONLINE", { onConfirm(customer) })
                 DriverTextButton("Teraz nie", onDismiss)

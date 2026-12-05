@@ -146,7 +146,7 @@ class DispatchAcceptanceIntegrationTest {
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
 
-    @Test void readinessUsesOneSnapshotAcrossConcurrentAcceptanceAndOfflineTransition() throws Exception {
+    @Test void readinessUsesOneSnapshotAcrossAcceptanceAndRejectsLateOffline() throws Exception {
         String path="/api/v1/drivers/me/readiness";
         assertThat(getPath(path,null).statusCode()).isEqualTo(401);
         assertThat(getPath(path,customer).statusCode()).isEqualTo(403);
@@ -173,7 +173,7 @@ class DispatchAcceptanceIntegrationTest {
                 assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
                 assertThat(accept(offer.offerId(),driver).statusCode()).isEqualTo(200);
                 assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",false),driver.token(),null,null,
-                        new LinkedHashMap<>()).statusCode()).isEqualTo(200);
+                        new LinkedHashMap<>()).statusCode()).isEqualTo(409);
             } finally {committed.countDown();}
             var response=pending.get(10,TimeUnit.SECONDS);
             assertThat(response.statusCode()).isEqualTo(200);
@@ -185,7 +185,7 @@ class DispatchAcceptanceIntegrationTest {
         }
 
         var after=tree(getPath(path,driver));
-        assertThat(after.get("profile").get("online").asBoolean()).isFalse();
+        assertThat(after.get("profile").get("online").asBoolean()).isTrue();
         assertThat(after.get("activeBooking").get("bookingId").asString()).isEqualTo(bookingId);
         assertThat(after.get("activeBooking").get("driverId").asString()).isEqualTo(driverId.toString());
         assertThat(after.get("activeBooking").get("vehicleId").asString()).isEqualTo(vehicleId.toString());
@@ -288,16 +288,19 @@ class DispatchAcceptanceIntegrationTest {
             var two=pool.submit(first.equals("offline")?acceptance:offline);
             try {awaitBlockedBy(pid.get());}finally {release.countDown();}
             assertThat(one.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-            assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(first.equals("offline")?409:200);
+            assertThat(two.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(409);
         }finally {release.countDown();}
-        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isFalse();
+        assertThat(tree(getPath("/api/v1/drivers/me",driver)).get("online").asBoolean()).isEqualTo(first.equals("accept"));
         if(first.equals("offline")) assertUnassigned(); else {assertAssigned(o.offerId());assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);}
         assertThat(count("dispatch_capacity_release_audit")).isZero();
     }
-    @Test void offlineAfterConfirmedAcceptanceRetainsReservationAndCannotFreeBusyDriver() throws Exception {
+    @Test void offlineAfterConfirmedAcceptanceIsRejectedAndCannotFreeBusyDriver() throws Exception {
         var o=offer(); assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);
         var reservation=runtime.queryForObject("SELECT to_jsonb(r)::text FROM taxido.dispatch_capacity_reservation r",String.class);
-        assertThat(presence(false).statusCode()).isEqualTo(200); assertAssigned(o.offerId());
+        var offline=presence(false);
+        assertThat(offline.statusCode()).isEqualTo(409);
+        assertThat(tree(offline).get("code").asString()).isEqualTo("DRIVER_ACTIVE_RESERVATION");
+        assertAssigned(o.offerId());
         assertThat(runtime.queryForObject("SELECT to_jsonb(r)::text FROM taxido.dispatch_capacity_reservation r",String.class)).isEqualTo(reservation);
         assertThat(presence(true).statusCode()).isEqualTo(200);
         assertThatThrownBy(()->eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(anotherBooking()),driverId)).isInstanceOf(eu.taxido.backend.dispatch.application.DispatchException.class).hasMessageContaining("reserved");
