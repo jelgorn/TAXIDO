@@ -257,7 +257,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         for(String table:INTERVALS)end(table,interval(table));
         withV18Copy(state,(url,old)->{
             migration(url,"19").migrate();String before=history(old);
-            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(37);
+            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(38);
             assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("57");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
             for(String table:List.of("dispatch_ride_snapshot","driver_profile_image","booking_driver_rating"))assertThat(old.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class)).isZero();
             assertThat(history(old)).isEqualTo(before);assertThat(old.queryForObject("SELECT count(*) FROM taxido.booking WHERE payment_intent_id IS NOT NULL",Integer.class)).isZero();assertThat(upgrade.migrate().migrationsExecuted).isZero();

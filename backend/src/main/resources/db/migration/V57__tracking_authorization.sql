@@ -58,9 +58,9 @@ END $$;
 CREATE TRIGGER clear_tracking_point AFTER UPDATE OF generation ON taxido.tracking_authority
     FOR EACH ROW EXECUTE FUNCTION taxido.clear_tracking_point();
 
--- Domain mutations hold their existing locks. Only authority rows are acquired here,
--- in booking order. Direct session and role mutations share the Account lock with SSE receipts
--- and serialize with grant issuance, which uses FOR NO KEY UPDATE.
+-- Domain mutations invalidate authority rows in booking order. The grant writer holds
+-- a shared lock on its source session, so session mutations need no Account lock here.
+-- Direct DRIVER role mutations share the Account lock with SSE receipts and serialize with grant issuance.
 CREATE FUNCTION taxido.invalidate_tracking_source() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,taxido AS $$
 DECLARE
@@ -68,11 +68,7 @@ DECLARE
     source_id uuid;
     reservation_booking uuid;
 BEGIN
-    IF TG_TABLE_NAME='identity_session' THEN
-        IF OLD.revoked_at IS NULL AND OLD.expires_at>clock_timestamp() THEN
-            PERFORM 1 FROM taxido.identity_account WHERE id=OLD.account_id FOR SHARE;
-        END IF;
-    ELSIF TG_TABLE_NAME='identity_account_role' THEN
+    IF TG_TABLE_NAME='identity_account_role' THEN
         PERFORM 1 FROM taxido.identity_account WHERE id=OLD.account_id FOR SHARE;
     END IF;
     IF TG_TABLE_NAME='identity_account_role' THEN

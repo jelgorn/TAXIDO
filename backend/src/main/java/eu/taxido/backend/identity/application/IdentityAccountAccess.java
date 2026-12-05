@@ -69,12 +69,6 @@ public class IdentityAccountAccess {
         return identities.isActiveDriver(accountId) && identities.hasActiveSession(accountId,sessionId,clock.instant());
     }
 
-    /** Tracking holds the Account lock before reading this source deadline. */
-    @Transactional(propagation=Propagation.MANDATORY)
-    public java.util.Optional<Instant> activeDriverSessionExpiry(UUID account,UUID session) {
-        return identities.activeDriverSessionExpiry(account,session);
-    }
-
     public record SessionScope(UUID account, UUID session, AccountRole role) { }
 
     @Transactional(propagation=Propagation.MANDATORY)

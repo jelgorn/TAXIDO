@@ -12,6 +12,7 @@ import eu.taxido.backend.dispatch.repository.RideLocationRepository;
 import eu.taxido.backend.dispatch.repository.TrackingAuthorityRepository;
 import eu.taxido.backend.drivers.application.DriverService;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.identity.domain.AccountRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -47,7 +48,7 @@ public class RideLocationService {
         drivers.lockForBookingAction(driver);
         UUID session=accounts.currentSessionId();
         Instant sessionExpiry=null;
-        if (grants.enabled()) sessionExpiry=accounts.activeDriverSessionExpiry(actor,session).orElseThrow(this::inactive);
+        if (grants.enabled()) sessionExpiry=accounts.lockSessionExpiry(new IdentityAccountAccess.SessionScope(actor,session,AccountRole.DRIVER));
         else accounts.requireActiveDriver(actor);
         if (!active(status)) throw inactive();
         var reservation=dispatch.activeReservation(booking,driver).orElseThrow(this::inactive);
