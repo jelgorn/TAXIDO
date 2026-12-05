@@ -161,12 +161,18 @@ public class RideLocationService {
         if (previous.isPresent()) {
             var old=previous.get();
             if (!old.reservationId().equals(reservation.id()) || !old.driverId().equals(reservation.driverId())) throw inactive();
-            if (observed.equals(old.observedAt()) && latitude==old.latitude() && longitude==old.longitude() && accuracy==old.accuracyMeters()) return receipt(old);
+            if (observed.equals(old.observedAt()) && latitude==old.latitude() && longitude==old.longitude() && accuracy==old.accuracyMeters()) {
+                if (generation!=0) requireUnexpired(source,grant,locations.now());
+                return receipt(old);
+            }
             if (!observed.isAfter(old.observedAt())) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","A newer location has already been received.");
             if (now.isBefore(old.receivedAt().plus(rules.minInterval()))) throw new DispatchException(HttpStatus.TOO_MANY_REQUESTS,"LOCATION_RATE_LIMITED","Location updates are too frequent.");
         }
         var sample=new RideLocationRepository.Sample(booking,reservation.id(),reservation.driverId(),source.session(),latitude,longitude,accuracy,observed,now);
-        if (!locations.upsert(sample,rules.minInterval(),generation)) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","Location ordering conflict.");
+        boolean written=locations.upsert(sample,rules.minInterval(),generation);
+        // Check the database clock after the statement's locks and writes, while rollback can still discard the point.
+        if (generation!=0) requireUnexpired(source,grant,locations.now());
+        if (!written) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","Location ordering conflict.");
         return receipt(sample);
     }
 

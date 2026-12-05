@@ -223,7 +223,6 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                     ensureActive(); current(expected)
                     grant = if (held.waitForFix) Grant.WaitingForFix else Grant.Empty
                     policy = RideUploadPolicy()
-                    failures = 0
                 }
                 if (grant == Grant.Empty) grant = Grant.Preparing(UUID.randomUUID())
                 val pending = grant

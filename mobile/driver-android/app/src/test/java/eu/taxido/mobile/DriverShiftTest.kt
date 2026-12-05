@@ -585,6 +585,53 @@ class DriverShiftTest {
         }
     }
 
+    @Test fun fifthConsecutivePutFailureStopsTrackingAcrossGrantReplacements() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        try {
+            h.api.onRequest = {
+                if (it.method == "PUT") throw AuthException(Failure.RATE_LIMITED, retryAfterMillis = 60_000)
+            }
+            h.confirmBooking(booking)
+            var activeAfterFourth = false
+            repeat(400) {
+                advanceTimeBy(1_000); h.sample()
+                if (h.uploads() == 4) activeAfterFourth = h.shift.state.value.active
+            }
+            assertTrue(activeAfterFourth)
+            assertTrue(h.grants(booking) > 1)
+            assertEquals(5, h.uploads())
+            assertEquals(0L, h.shift.location.counters.acceptedUploads)
+            assertFalse(h.shift.state.value.active)
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun putRetryAfterDeadlineSurvivesReplacementOfTheFailedGrant() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        try {
+            h.api.onRequest = {
+                if (it.method == "PUT") throw AuthException(Failure.RATE_LIMITED, retryAfterMillis = 60_000)
+            }
+            h.confirmBooking(booking)
+            advanceTimeBy(1); h.sample()
+            assertEquals(1, h.uploads())
+            advanceTimeBy(46_000); h.sample()
+            assertEquals(2, h.grants(booking))
+            assertEquals(1, h.revokes(booking))
+            assertEquals(1, h.uploads())
+            advanceTimeBy(13_999); h.sample()
+            assertEquals(1, h.uploads())
+            advanceTimeBy(1); h.sample()
+            val puts = h.api.calls.filter { it.method == "PUT" }
+            assertEquals(2, puts.size)
+            assertNotEquals(
+                Json.parseToJsonElement(puts[0].body!!).jsonObject["trackingGrant"],
+                Json.parseToJsonElement(puts[1].body!!).jsonObject["trackingGrant"]
+            )
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
     @Test fun prepareRetirementAndWaitingCannotOutliveTheirBookingPermissionOrSession() = runTest {
         for (phase in listOf("prepare", "revoke", "waiting")) {
             for (loss in listOf("booking", "permission", "session")) {

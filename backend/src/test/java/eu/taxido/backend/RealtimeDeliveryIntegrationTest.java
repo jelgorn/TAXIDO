@@ -719,6 +719,70 @@ class RealtimeDeliveryIntegrationTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void protectedPutWaitingForWriteLockRollsBackAtGrantExpiry(boolean update) throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S");
+             var connection=env.sql.getDataSource().getConnection()) {
+            var ride=protectedRide(env);
+            var ticket=prepare(env,ride);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            if (update) {
+                // Seed a point outside the minimum upload interval so the next PUT reaches the UPDATE branch.
+                assertThat(env.sql.update("""
+                        INSERT INTO taxido.tracking_current_location(booking_id,reservation_id,driver_id,
+                            source_session_id,generation,latitude,longitude,accuracy_meters,observed_at,received_at)
+                        SELECT booking_id,reservation_id,driver_id,session_id,generation,48.15,17.1,5,
+                            clock_timestamp()-interval '11 seconds',clock_timestamp()-interval '11 seconds'
+                        FROM taxido.tracking_authority WHERE booking_id=?
+                        """,ride.booking())).isOne();
+            }
+            String point="SELECT * FROM taxido.tracking_current_location WHERE booking_id=?";
+            var original=env.sql.queryForList(point,ride.booking());
+            connection.setAutoCommit(false);
+            try (var statement=connection.createStatement()) {
+                int pid;
+                try (var rows=statement.executeQuery("SELECT pg_backend_pid()")) {rows.next();pid=rows.getInt(1);}
+                if (update) {
+                    try (var lock=connection.prepareStatement(
+                            "SELECT booking_id FROM taxido.tracking_current_location WHERE booking_id=? FOR NO KEY UPDATE")) {
+                        lock.setObject(1,ride.booking());
+                        try (var rows=lock.executeQuery()) {assertThat(rows.next()).isTrue();}
+                    }
+                } else {
+                    // This permits the service's initial SELECT and blocks the INSERT's RowExclusiveLock.
+                    statement.execute("LOCK TABLE taxido.tracking_current_location IN SHARE MODE");
+                }
+                var expires=env.sql.queryForObject("""
+                        UPDATE taxido.tracking_authority SET expires_at=clock_timestamp()+interval '3 seconds'
+                        WHERE booking_id=? RETURNING expires_at
+                        """,java.sql.Timestamp.class,ride.booking());
+                var body=Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                        "observedAt",Instant.now(),"trackingGrant",ticket);
+                var put=env.http.sendAsync(request(env,"/drivers/me/bookings/"+ride.booking()+"/location",ride.driver())
+                        .header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers
+                                .ofString(env.mapper.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(2)).until(()->env.sql.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                            WHERE datname=current_database() AND ?=ANY(pg_blocking_pids(pid)))
+                        """,Boolean.class,pid));
+                assertThat(env.sql.queryForObject("SELECT clock_timestamp()<?",Boolean.class,expires)).isTrue();
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(4)).until(()->env.sql.queryForObject(
+                        "SELECT clock_timestamp()>=?",Boolean.class,expires));
+                connection.commit();
+                var response=put.get(8,TimeUnit.SECONDS);
+                var result=env.mapper.readTree(response.body());
+                var stored=env.sql.queryForList(point,ride.booking());
+                org.assertj.core.api.SoftAssertions.assertSoftly(check->{
+                    check.assertThat(response.statusCode()).isEqualTo(409);
+                    check.assertThat(result.path("code").asString()).isEqualTo("RIDE_TRACKING_GRANT_EXPIRED");
+                    check.assertThat(result.has("receivedAt")).isFalse();
+                    check.assertThat(stored).isEqualTo(original);
+                });
+            } finally {connection.rollback();}
+        }
+    }
+
     @Test
     void sourceLossAndRestorationNeverRepublishOrReopenThePreviousGeneration() throws Exception {
         try (var env=trackingEnvironment("PT45S","PT15S")) {
