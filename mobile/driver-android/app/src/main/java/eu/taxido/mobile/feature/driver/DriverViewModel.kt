@@ -438,21 +438,25 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     fun presence(online: Boolean) {
         val s = mutable.value; val profile = s.profile ?: return
         if (!s.canChangePresence() || profile.online == online) return
-        if (!online) { shift?.stop(); location.stopConsent() } // Local stop is independent of the server command receipt.
         val intent = PendingCommand(repository.identity.accountId, profile.driverId, DriverOperation.PRESENCE, Instant.now(), online = online)
         command(mutates = true) {
             val read = coordinator.revalidate()
             val profile = read.snapshot.profile
             val vehicle = read.snapshot.vehicle
-            if (profile.driverId != intent.driverId || profile.online == online ||
+            if (read.snapshot.ride != null || profile.driverId != intent.driverId || profile.online == online ||
                 online && (profile.approvalStatus != Approval.APPROVED || vehicle?.active != true || vehicle.approvalStatus != Approval.APPROVED))
                 throw AuthException(Failure.CONFLICT)
-            applyResult(commands.execute(repository, intent) { requireCommandAuthority(read) })
+            val result = commands.execute(repository, intent) { requireCommandAuthority(read) }
+            if (!online && result.profile?.online == false) {
+                shift?.stop(); location.stopConsent()
+            }
+            applyResult(result)
         }
     }
     fun prepare(operation: DriverOperation) {
         val s = mutable.value; val detail = s.detail ?: return
         if (operation !in setOf(DriverOperation.ACCEPT, DriverOperation.DECLINE) || !s.fresh || !detail.canRespond(clock.now(), clock.elapsedNanos()) || s.pending != null) return
+        if (!hasOfferLocation(operation)) return
         command {
             val fresh = repository.offer(detail.offerId)
             currentCoroutineContext().ensureActive()
@@ -534,30 +538,37 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     fun confirm() {
         val s = mutable.value; val decision = s.decision ?: return; val driver = s.profile ?: return
-        if (s.pending != null || s.selectedId != decision.offer.offerId || !decision.offer.canRespond(clock.now(), clock.elapsedNanos())) return
+        if (s.pending != null || s.selectedId != decision.offer.offerId || !decision.offer.canRespond(clock.now(), clock.elapsedNanos()) ||
+            !hasOfferLocation(decision.operation)) return
         command(mutates = true) {
             val readiness = coordinator.revalidate()
             if (!readiness.snapshot.dispatchReady || readiness.snapshot.profile.driverId != driver.driverId ||
                 readiness.snapshot.vehicle?.vehicleId != decision.offer.vehicleId) throw AuthException(Failure.CONFLICT)
             val fresh = repository.offer(decision.offer.offerId)
             requireCommandAuthority(readiness)
+            if (!hasOfferLocation(decision.operation)) throw AuthException(Failure.CONFLICT)
             if (!fresh.canRespond(clock.now(), clock.elapsedNanos()) || fresh.bookingId != decision.offer.bookingId || fresh.vehicleId != decision.offer.vehicleId)
                 throw AuthException(Failure.CONFLICT)
             val intent = PendingCommand(repository.identity.accountId, driver.driverId, decision.operation, Instant.now(),
                 fresh.offerId, fresh.bookingId, fresh.vehicleId)
             applyResult(commands.execute(repository, intent) {
                 requireCommandAuthority(readiness)
-                if (!fresh.canRespond(clock.now(), clock.elapsedNanos())) throw AuthException(Failure.CONFLICT)
+                if (!fresh.canRespond(clock.now(), clock.elapsedNanos()) || !hasOfferLocation(intent.operation))
+                    throw AuthException(Failure.CONFLICT)
             })
         }
     }
+    private fun hasOfferLocation(operation: DriverOperation) = operation != DriverOperation.ACCEPT || shift?.canAcceptOffer() != false
+
     fun retryPending() {
         val intent = mutable.value.pending ?: return
         command(mutates = true) {
             val read = coordinator.revalidate()
             if (read.snapshot.profile.driverId != intent.driverId) throw AuthException(Failure.STALE)
+            if (!hasOfferLocation(intent.operation)) throw AuthException(Failure.CONFLICT)
             applyResult(commands.execute(repository, intent, retryOriginal = true, beginRideObservation = ::beginRideObservation) {
                 requireCommandAuthority(read)
+                if (!hasOfferLocation(intent.operation)) throw AuthException(Failure.CONFLICT)
             },
                 rideIntent = intent.takeIf { it.operation.isLifecycle })
         }
@@ -571,8 +582,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             result.pending == null && result.failure in setOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.UNAUTHORIZED)
         }
         val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: deniedId
-        if (terminalId != null) coordinator.invalidateBooking(terminalId)
-        else {
+        if (terminalId != null) {
+            coordinator.invalidateBooking(terminalId)
+            shift?.bookingEnded(terminalId)
+        } else {
             when (val observation = result.activeRideObservation) {
                 is ActiveRideObservation.Confirmed -> observation.fence?.let {
                     coordinator.projectRideObservation(this, observation.driverId, observation.ride, it)

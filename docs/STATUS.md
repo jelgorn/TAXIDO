@@ -142,6 +142,134 @@ kapacity po FIN/RST/timeoute zostávajú v schválenom aktivačnom okne. Zber a 
 ingress INACTIVE, provideri OFF. Kapacitná akceptácia patrí do #36.
 
 <a id="rt-02"></a>
+## RT-02B
+
+[Issue #108](https://github.com/jelgorn/TAXIDO/issues/108) · [Implementačný a klientsky kontrakt](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease) · [RT-04 draft #109](https://github.com/jelgorn/TAXIDO/pull/109).
+
+Pracovný kandidát z `origin/main` `2ba25837b226b034e93a351165410b74370e6c5a`, strom základu `1d4f1512c6e8cb2f72fd69bbe7fc18f5154ac608`. Implementačný scope je V57, backend a Driver Android. RT-03A [#107](https://github.com/jelgorn/TAXIDO/issues/107) vlastní odlišné fencing pravidlo pre Driver ponuky počas recovery. Draft #109 vlastní aplikáciu kontraktu a jeho E2E regresie v Customer Android a Web.
+
+| RT-02B-DESIGN-REVIEW | Implementačný vlastník | Cielený dôkaz |
+| --- | --- | --- |
+| 1 · Serverový súhlas | `RideLocationService`, `DriverShift`, `RideTrackingCore` | Dvojfázový ticket, Stop/revoke, oneskorený confirm, expirácia a fencing odpovede. |
+| 2 · Generácia a pôvod | V57, `TrackingAuthorityRepository`, GPS PUT | Transakčný rollback, revoke/regrant medzi tickmi, deduplikácia, zmazanie bodu a zánik oprávnenia zdroja. |
+| 3 · Spoločná admission | `RideLocationService.admit` a SSE frame admission | Grant bez bodu, REST a SSE tvar, freshness a generácia. |
+| 4 · Backlog a transport | `RealtimeDelivery` | Loopback SSE nad dvoma Spring inštanciami, blokovaný prefix a backlog cez deterministický writer test. |
+| 5 · Customer lifecycle | Handover v ADR-005 | Produkčné správanie a testy Customer Android/Web zostávajú v #109. |
+| 6 · Kompatibilita a rollback | V57, oddelený priestor vzorky, explicitná capability | FLAG OFF, chránená väzba pri súbehu zapnutého a vypnutého uzla, čítanie a zápis z historického backend artefaktu počas rollbacku. Historická Driver APK zostáva otvorená. |
+| 7 · SQL rozpočet | Dávka najviac 128 v SSE recovery | Lokálny PostgreSQL a 1/20 nečinných slučkových SSE spojení. Kapacita na limite 640 a staging scenáre zostávajú otvorené. |
+
+### Evidencia 2026-12-05
+
+- **RED.** Základ `2ba25837b226b034e93a351165410b74370e6c5a` s pridaným testovacím blobom `7363ef42e0fd3e516a6664c389524ef82f267fd3`. Existujúci backend pre prvý prepare v teste expirácie vrátil 403 pri očakávanom 200. Jedna asercia zlyhala, bez testovacích errors a skips. GREEN na kandidátovi používa rovnakú aserciu.
+- **Súbeh s RT-02 ACK.** Na kandidátovi `c2e4207347dc6408318c9ab0ae1f07ee1873f261` sa existujúci test `receiptRechecksRoleMembershipAtInsert` zastavil na čakaní na zámok účtu pri odobratí roly. Zdieľaný zámok triggera povoľuje súbeh s ACK a serializuje sa so zápisovým zámkom vydania grantu. Ten istý test prešiel na `98de5e61c6726a2af1c2d36bcbea11313128997a`. Jeden PASS, 0 failures/errors/skips na izolovanom PostgreSQL.
+- **Legacy artefakt.** JAR z čistých produkčných zdrojov základu, Flyway V1–V56, SHA-256 `af4ed61e440fa2b07d4a255a8db8339c8c5c7af4dc6757ae2ad394db8d50a6ef`. Izolovaný N−1 proces nad V57 vrátil 204 bez capability pri aktívnom chránenom grante, jeho pôvodný PUT bol odmietnutý. Po revoke na N ostalo čítanie na N−1 prázdne. Test používa lokálny PostgreSQL/PostGIS a syntetické fixtures. Rollout celého produkčného fleet-u a historická Driver APK majú samostatný gate.
+- **Backend.** Cielený `mvnw verify` na čistom checkoute `08fca421ef3e3a34f41d13542ae358f59f1cc63f`, strom `47edfc96289ddac06fb1818a55368b61b4c663e5`, 197 PASS, 0 failures/errors/skips. Scope `RealtimeDeliveryIntegrationTest` (RT-02B scenáre vrátane opt-in load a N−1), `RealtimeReplayIntegrationTest`, `RealtimeTransportTest`, `RideLocationIntegrationTest`, `RideTrackingLiveIntegrationTest`, `RuntimeLeastPrivilegeIntegrationTest` a `FullAppE2eFixtureProvenanceTest`. Lokálny package checker potvrdil V1–V57, SHA-256 JAR `255305a428e0b9c78da6b5b71c7acb40c5ec6e02043b2eab0391ea3dfb409e4c`. Legacy FLAG OFF v 20 súbežných jazdách: GET max. 13 SQL príkazov, PUT max. 22, 40 HTTP odpovedí 200, bez provider volaní v meranej prevádzke. Nefiltrovaný lokálny `verify` nepatrí k tomuto výsledku.
+- **Ostatné lokálne lanes.** Driver Android 439 jednotkových testov, lint a dve APK. Strom Drivera je `2a74eaa7725e9e55c0bb15dd46df2d613002df76` na overenom commite `0075f60ef7c6fc6afcaba5872f0164293fdece23` aj na kandidátovi. Customer Android 239 jednotkových testov, lint a dve APK. Web Node 24.15.0, typecheck, lint, 278 jednotkových testov, produkčný build s lokálnym originom a 9 Chrome preview testov. Infra 48 vykonaných testov PASS, 12 podmienených skipov na Windows. CI policy skripty 31 PASS. Frontend kontroly neobsahujú integráciu z #109.
+- **Hosted CI.** [Prvý pokus PR #110](https://github.com/jelgorn/TAXIDO/actions/runs/47453780669) na heade `132b435c218ce195c36b18b3ae396b5df292dcfc` aj [opakovaný pokus](https://github.com/jelgorn/TAXIDO/actions/runs/47454245623) na `17d74b8d7009bb06c23f9fe079a793e5cb7b78f9` skončili pred checkoutom pre rozpočet GitHub Actions. [Pokus na lock-fix kandidátovi](https://github.com/jelgorn/TAXIDO/actions/runs/47456320190) skončil s rovnakým blokátorom pred checkoutom. Scope a aggregate gate sú failure, päť vykonávacích lanes je skipped. Lokálne vyhodnotenie manifestu vybralo všetkých päť.
+
+- **Hosted pokus na `cb5927b1a6119f9b67b2a573536fdf2b7016e707`. [CI attempt 2](https://github.com/jelgorn/TAXIDO/actions/runs/47457078616) použil merge checkout `7f9fe7c371126a4ce85a39bdf4d2977b93cb14f0` so stromom `39b8e785af6b47ae37789ea653fd09c2afb1cfa7`. Scope, infra, Web, Customer Android a Driver Android prešli. Backend prekročil 45-minútový limit, aggregate gate zlyhal. Hosted aj lokálny nefiltrovaný beh našli štyri neúspešné asercie migračného počtu V19 → V57. Lokálny thread dump potvrdil čakanie v `quoteRechecksAuthorityAndTariffValidityAfterTariffLockWait` počas priamej revokácie session. Oprava zachováva 38 aplikovaných migrácií od V19 a presúva serializáciu tracking zápisu na zdieľaný zámok zdrojovej session. Trigger zmeny session získava už iba zámok tracking autority.
+
+- **Regresie po hosted behu.** Na `08fca421ef3e3a34f41d13542ae358f59f1cc63f`, strom `47edfc96289ddac06fb1818a55368b61b4c663e5`, prešli celé `HistoricalClosureIntegrityIntegrationTest` a `PricingIntegrationTest` (101 + 90 PASS, bez failures/errors/skips). Cielený samostatný beh nad rovnakou revíziou zahŕňal oba pôvodné scenáre a ACK (9 PASS). Scope týchto behov sa prekrýva.
+
+- **Hosted pokus na `4d9a135413fdf3cc1c30c4f715343b3d9b463ac3`. [CI beh](https://github.com/jelgorn/TAXIDO/actions/runs/47463503725) použil merge checkout `9295e9d56ae5c7fc52149ecce15beb55cb546cae` so stromom `aaeb77a646eadb9ef80884ce48ecc23c37305692`. Scope, infra, Web, Customer Android a Driver Android prešli. Backend dokončil 2 215 testov, 2 failures, 0 errors, 4 skips. Obe failures v `ModuleBoundaryTest` mali spoločný import `AccountRole` v Dispatchi. Session zámok ostáva v Identity a Dispatch volá úzko typovaný aplikačný port.
+
+- **Kontrola hraníc po oprave.** Čistý checkout `770805b47b991e4c175734dfb244eec1198a4f04`, strom `946cb6ba69bd9e258659c0536a33825a8f5bbbe4`. Cielený `mvnw verify` prešiel všetkými 22 testami bez failures/errors/skips. Scope zahŕňa celý `ModuleBoundaryTest` (15), cenové prípady súbežnej revokácie (4), loopback tracking na dvoch uzloch a stratu zdrojovej autority (2) a regresiu ACK (1). Package checker potvrdil V1–V57, SHA-256 JAR `e73f537b91f9b025e42082a7070ba4096e7b1328bb02f105414b2a6fc8df7547`.
+
+#### Lokálne meranie SSE
+
+Kandidát `08fca421ef3e3a34f41d13542ae358f59f1cc63f`, strom `47edfc96289ddac06fb1818a55368b61b4c663e5`. Windows, Java 21, PostgreSQL 17/PostGIS, loopback HTTP. Šesťsekundové okná, 1 s heartbeat v meracom fixture a predvolený 2 s tracking interval. Štatistika sleduje SELECTy runtime roly vrátane account recovery. CPU a zmena využitej heap sú pozorované hodnoty JVM v krátkom okne.
+
+| Spojenia | Režim | SELECT/s | Dávky / väzby | Hikari acquire priemer | Peak worker queue | CPU ms | Heap delta MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Account | 7,4 | 0 / 0 | 0,096 ms | 0 | 46,9 | 0 |
+| 1 | Tracking | 8,0 | 3 / 3 | 0,119 ms | 0 | 234,4 | 0 |
+| 20 | Account | 7,8 | 0 / 0 | 0,026 ms | 0 | 171,9 | 0 |
+| 20 | Tracking | 9,1 | 11 / 53 | 0,002 ms | 0 | 78,1 | 0 |
+
+Fronta a čakanie na pool sú vzorkované po 50 ms. Počas idle okien bolo nula plných GPS čítaní, nula vzoriek s čakajúcim pool vláknom a durable lag 0. Merania backlogu a write timeoutu používajú riadený writer. V samostatnom loopback teste na dvoch uzloch trval revoke request 8 ms, od jeho odpovede po pozorované EOF 2 025 ms a od detekcie po odpojenie writerom 4,207 ms. Commit nastal počas revoke requestu, takže kombinovaná meraná horná hranica commit→EOF je približne 2 033 ms. Samostatný percentil commit→detekcia ani 640 spojení sa v tomto behu nemerali.
+
+Review RT-02B-R01, integrácia #109, kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) a schválené aktivačné okno sú samostatné brány. Zber, SSE, grant enforcement a živí provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**.
+
+### RT-02B-FIX-01
+
+Draft [PR #110](https://github.com/jelgorn/TAXIDO/pull/110) vychádza z reviewovaného headu
+`6483438f9e0f25998d0612e932b9401d0e6b4ebd` a base `2ba25837b226b034e93a351165410b74370e6c5a`.
+Pôvodný nezávislý testovací patch má SHA-256 `24663fb6e8e0edac99ba589ff831ce1726dbf573fb68387b2071e111bbe204d7`.
+
+- **R01-01.** Pôvodný test pred opravou dostal PostgreSQL `42501` na `tracking_authority` pri vypnutom tracking grante a SSE. V58 zachováva checksum V57 a poradie zámkov. Invalidáciu vykoná existujúci trigger s právami `taxido_migration` a s pevným `search_path`. Pôvodný test a dva prípady aktívneho grantu prešli. Testy pokryli rollback, commit, odstránenie chráneného bodu, reaktiváciu bez oživenia grantu, zamietnutie priameho prístupu a vykonania funkcie. Prešli aj 86 prípadov runtime ACL a 10 prípadov Flyway fixture provenance vrátane čerstvej schémy a overenia V57 → V58.
+- **R01-02.** Pôvodný test pred opravou zachytil žiadosť o grant pre druhú jazdu bez explicitného súhlasu. Driver teraz spotrebuje súhlas z priebežného zdieľania pri prvom potvrdenom bookingu. Pri ukončení alebo výmene zruší lokálnu tracking generáciu a odvolá známy ticket. Nový súhlas udeľuje vodič pri zobrazenej jazde. Readiness a ponuky používajú existujúceho vlastníka. Pokrytie zahŕňa opakovanú readiness, výmenu cez terminál, návrat k prvej jazde, oneskorený confirm, renew a PUT, rotáciu, logout a zánik vlastníka procesu.
+
+Na cielené nezávislé review RT-02B-R02 ostáva draft. R01-03 vlastní [PR #109](https://github.com/jelgorn/TAXIDO/pull/109) a R01-04
+[issue #107](https://github.com/jelgorn/TAXIDO/issues/107). Aktivačné brány zahŕňajú [kapacitu #36](https://github.com/jelgorn/TAXIDO/issues/36),
+staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok a schválené aktivačné okno.
+**Merge čaká na RT-02B-R02. DEMO aj produkcia sú NO-GO.**
+
+
+### RT-02B-FIX-02
+
+Produktové rozhodnutie z 5. 12. 2026 povoľuje automatický booking-specific tracking počas oprávnenej prepravnej služby. Výslovný štart služby a aktuálna session môžu pokryť po sebe nasledujúce jazdy. Každý potvrdený assignment má vlastný grant a vlastnú tracking generáciu. Toto rozhodnutie nahrádza per-booking potvrdenie z FIX-01. Pôvodný R01-02 test má nové očakávanie pre grant B a naďalej overuje izoláciu a revokáciu grantu A.
+
+Východiskový head draftu [#110](https://github.com/jelgorn/TAXIDO/pull/110) je `8a316e858e960b9550fe7683e9d7ccf5aeaf8dd6`, base `2ba25837b226b034e93a351165410b74370e6c5a`. V57–V58 a nastavenia predvolených flags zostávajú v platnosti. [Aktuálny kontrakt a handover](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease).
+
+Cielený backend Maven `verify` vykázal 115 PASS bez preskočení na produkčnom a testovacom backende FIX-02. PostgreSQL overil oprávnenia, offline hranicu, odvolanie pri terminále, miesto pre aktívnu jazdu po vypnutí dostupnosti a izoláciu REST/SSE pre dvoch zákazníkov toho istého vodiča.
+
+Izolovaná instrumentácia API 37 s opt-in debug flagmi prešla cez skutočný MainActivity, DriverWorkspace a foreground service so syntetickým transportom. Prešla GO ONLINE → ACCEPT → ARRIVE → START → COMPLETE → ACCEPT bez potvrdenia GPS pre jazdu, s dvoma rôznymi ticketmi, odvolaním prvého, obnovením grantu aktívnej jazdy pri OFFLINE, zastavením zákazníckeho trackingu z notifikácie pri zachovanom DriverShifte a ďalším serverom potvrdeným assignmentom bez grantu. Samostatná notifikačná akcia ukončila celú GPS službu. Adaptovaná regresia zachováva aserciu `notificationStopDuringCustomerSharingKeepsTheContinuousShift` z nezávislého testu R02 (SHA-256 `e7ed27768ac76e33c02ffab2c53f9fa4505b30d2454f062c2f5352303ede999c`).
+
+Nezávislé RT-02B-R02 na predošlom heade uzavrelo R01-01. Pri R01-02 zistilo, že notifikácia ukončila celý DriverShift. FIX-02 oddeľuje zastavenie zdieľania so zákazníkom od ukončenia GPS služby. Nové cielené RT-02B-R02 posúdi FIX-01 aj FIX-02. R01-03 pre [#109](https://github.com/jelgorn/TAXIDO/pull/109), [#107](https://github.com/jelgorn/TAXIDO/issues/107), [kapacita #36](https://github.com/jelgorn/TAXIDO/issues/36), staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok, GPS compliance a schválené aktivačné okno ostávajú otvorené. **Merge čaká na RT-02B-R02. DEMO aj produkcia sú NO-GO.**
+
+### RT-02B-FIX-03
+
+Kandidát pokračuje v draft [PR #110](https://github.com/jelgorn/TAXIDO/pull/110) pre [issue #108](https://github.com/jelgorn/TAXIDO/issues/108) z headu `1187b527632ba3420966769ab90771f251eb7f74` a base `2ba25837b226b034e93a351165410b74370e6c5a`. Východiskové R03 reprodukovalo vytvorenie ticketu pre B po OFFLINE počas A. Pri OFFLINE sa teraz vyradí lokálna autorita a backend zamietne operácie chráneného zdroja, ktoré by vytvorili alebo predĺžili grant. Regresia pre OFFLINE A → B zachováva pôvodné asercie R03.
+
+**R03-02 = SUPERSEDED_BY_PRODUCT_DECISION.** Pravidlo FIX-03 zakazuje manuálnu zmenu dostupnosti počas aktívnej rezervácie. Odstraňuje aj predchádzajúce pokračovanie trackingu pri OFFLINE. `ASSIGNED`, `ARRIVED` a `IN_PROGRESS` blokujú skutočnú zmenu aj priamo cez API. Po terminálnom stave a uvoľnení kapacity je opäť možná. Zmena presence je zámerná aj pri vypnutom tracking grante. GPS stop a odvolanie zákazníckeho grantu zostávajú samostatné operácie. [Aktuálny kontrakt](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease).
+
+Regresie pokrývajú obe poradia súbehu ACCEPT a OFFLINE, zákaz ponúk obsadenému vodičovi, uvoľnenie kapacity, nové granty po sebe nasledujúcich jázd pri platnej ONLINE službe, izoláciu REST/SSE, oneskorené operácie a skutočný Driver UI a notifikačné akcie. Lokálne prešlo 354 cielených backend testov a 455 Driver JVM testov s predvolenými flagmi. Emulátor API 37 so syntetickým transportom prešiel 10 UI testami s vypnutými flagmi a scenárom automatického trackingu s oboma notifikačnými akciami s opt-in debug flagmi.
+
+[Prvý hosted beh](https://github.com/jelgorn/TAXIDO/actions/runs/47534526068) na heade `fa0dacf79797b830476e16cea8ab7998dd6cb7b8` mal tri neúspešné očakávania zo starého kontraktu. Dva HTTP scenáre teraz asertujú zákaz zmeny počas jazdy. Test obnovenia zdroja po administratívnej deaktivácii overuje aj odmietnutie nového grantu pri OFFLINE a následne neplatnosť pôvodného ticketu po syntetickom obnovení ONLINE zdroja. Výsledok aktuálneho headu patrí ku [kontrolám PR #110](https://github.com/jelgorn/TAXIDO/pull/110/checks).
+
+V57–V58 a predvolené OFF flags zostávajú v platnosti. Nezávislé cielené R04, [integrácia #109](https://github.com/jelgorn/TAXIDO/pull/109), [#107](https://github.com/jelgorn/TAXIDO/issues/107), [kapacita #36](https://github.com/jelgorn/TAXIDO/issues/36), staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok, GPS compliance a schválené aktivačné okno ostávajú otvorené. **Merge čaká na cielené RT-02B-R04. DEMO aj produkcia sú NO-GO.**
+
+### RT-02B-FIX-04
+
+Východiskový head draftu [#110](https://github.com/jelgorn/TAXIDO/pull/110) pre [issue #108](https://github.com/jelgorn/TAXIDO/issues/108) je `8801ab4f0aab8ca5d67c74d72304a7c8200217a2`, base `2ba25837b226b034e93a351165410b74370e6c5a`. FIX-04 odstraňuje bežné stop akcie z automatického trackingu aktívnej jazdy a zachováva Android povolenia, systémový stop a viditeľnú FGS notifikáciu. Lease pri nedostupnom zdroji vyprší aj bez doručeného revoke. Pri obnovení po výpadku klient vyradí expirovaný ticket a staré vzorky. Stav jazdy a pravidlo dostupnosti z FIX-03 sa nemenia.
+
+Regresie pokrývajú autoritatívny assignment, terminál a nasledujúcu jazdu, odobratie oprávnenia, zánik procesu, vypnutie lokalizácie, výpadok siete, expiráciu, obnovenie zdroja a oneskorené GPS operácie. Servis zachováva V57–V58, serverové REST/SSE admission a izoláciu bookingov. Ochranný kontrakt je kompatibilný s [handoverom #109](https://github.com/jelgorn/TAXIDO/pull/109). Chránený zákaznícky tok #109 zostáva samostatnou integračnou bránou. [Kontrakt a výsledky PR](https://github.com/jelgorn/TAXIDO/pull/110/checks).
+
+**Produkčný blokér · právny základ spracovania GPS.** Repozitár dokladá Android runtime permission, verziu informačného textu a internú tracking autorizáciu. Schválený právny základ a prípadné požiadavky na odvolanie súhlasu musí pred aktiváciou potvrdiť prevádzkovateľ. Predvolené flags sú OFF. Nezávislé review, overenie zákazníckeho toku #109 a prevádzkové a aktivačné brány zostávajú otvorené. **DEMO a produkcia sú NO-GO.** [ADR-005](architecture/adr-005-transactional-realtime.md#driver-a-čas-revokácie).
+
+### RT-02B-FIX-05
+
+R04-01 z nezávislého RT-02B-R04 sa reprodukoval na čistej revízii `1909b80efd2fb028c5cd01711f6c398faaa742c9` so stromom `c5d1406672499577ad84ed630fc6697291329a79`. Obe pôvodné JVM sondy zlyhali pri návrate siete po chybe confirm alebo renew. V rozšírenej sade zlyhalo päť testov obnovy a prešiel test definitívneho zamietnutia.
+
+FIX-05 opravuje Driver Android cez existujúci readiness koordinátor. Prepare, confirm a renew pri prechodnej chybe pozastavia zdieľanie, zachovajú bežiacu FGS a vyžadujú nové autoritatívne overenie. Pri strate odpovede zachová klient binding a identitu serverovej operácie. Obnova po expirácii vyradí starý ticket a vyžaduje novú vzorku. [Kontrakt a expiračné hranice](architecture/adr-005-transactional-realtime.md#driver-a-čas-revokácie).
+
+Lokálna predbežná kontrola kandidáta prešla 462 Driver JVM testami vrátane regresií FIX-05 a `lintDebug`. Syntetické scenáre kontrolujú identity opakovaných požiadaviek, pôvodný deadline, čerstvú vzorku po objavení novej autority, minimálne intervaly a ukončenie recovery pri zmene bookingu, povolenia alebo session.
+
+[Draft PR #110](https://github.com/jelgorn/TAXIDO/pull/110) · [Issue #108](https://github.com/jelgorn/TAXIDO/issues/108) · [Hosted CI kandidáta](https://github.com/jelgorn/TAXIDO/pull/110/checks). Merge čaká na cielené nezávislé R05. Predvolené aktivačné flags sú OFF. RT-04 Customer E2E, aktivačné brány a právny základ GPS ostávajú otvorené. DEMO aj produkcia sú NO-GO.
+
+### RT-02B-FIX-06
+
+**RED → GREEN.** Produkčný kód baseline `4636d84948a99325b275cdaac66833cb07bf790a`, tree `80b75f9b7be24753fb7b0c0ecd0797cdd5dfadba`, s pridanými dvoma JVM sondami (blob diffu `66cb661e36a0d2a49bb7cb396a233c671e53e0e9`), zastavil autorizovanú FGS v oboch scenároch. R05-01 zlyhal po návrate readiness, keď lokálny lease vypršal skôr než ďalší GPS fix. R05-02 zlyhal pri serverovej expirácii ticketu počas prvého confirm. Po oprave obe sondy prešli. Model a [prechodová matica](architecture/adr-005-transactional-realtime.md#obnova-grantu-rt-02b-fix-06) sú súčasťou ADR-005.
+
+Lokálne overenie Drivera na aplikačných zdrojoch `9e1196c0381a1f35b1d08e6c53b3202e209f8686` z 2026-12-05 prešlo cez Driver JVM (479 testov vrátane ôsmich kontrolovaných R04/R05 sond), `lintDebug` a zostavenie debug a test APK. Sondy JVM používajú virtuálne hodiny a kontrolovaný transport. Na API 37 s reálnou FGS a syntetickým transportom prvý kandidát ešte zlyhal pri okamžitej expirácii počas spracovania readiness. Po oprave súbehu zostala tá istá FGS aj notifikácia a nový grant začal publikovať až po novom fixe.
+
+Prešlo 82 cielených backend testov nad produkčným backendom z `8c90fca08bdfbae42dd69db455980893946d5043` (3 ďalšie opt-in scenáre preskočené). Deterministický mock overil časové hranice, lokálny provider-OFF PostgreSQL/PostGIS wire kontrakt aj zamykanie. R05 s Retry-After používa pri známom tickete opakovaný confirm a nový prepare až po preukázanej expirácii a revoke.
+
+DriverWorkspaceDeviceTest zostáva samostatný non-blocking follow-up. Historický beh na baseline a FIX-05 identifikoval chýbajúcu obsluhu readiness v testovacom `ScriptedApi`. Zákaznícky RT-04 E2E, prevádzkové brány, právny základ GPS a nezávislé R06 zostávajú otvorené. DEMO a produkcia sú NO-GO. [Draft PR, hosted checkout a emulátorové výsledky](https://github.com/jelgorn/TAXIDO/pull/110) · [Issue #108](https://github.com/jelgorn/TAXIDO/issues/108).
+
+### RT-02B-FIX-07
+
+R06 posudzovalo head `1a61497b34f07cd9ccb0752977966116462c30d6` (base `2ba25837b226b034e93a351165410b74370e6c5a`). Opravy a regresie sú v `5d5ea81445fd94808abbb4343ae33145332d2f28`.
+
+| Nález | Oprava a cielené overenie |
+|---|---|
+| R06-01 | Backend po chránenom zápise overí platnosť grantu podľa hodín PostgreSQL v rovnakej transakcii. Dva integračné scenáre počkajú na zámku cez hranicu expirácie. Na baseline INSERT aj UPDATE vrátili 200 a zmenili uložený stav. S opravou oba vrátia `409 RIDE_TRACKING_GRANT_EXPIRED` bez potvrdenky. Pri INSERT ostane tabuľka pre danú jazdu prázdna, pri UPDATE ostane pôvodný riadok. |
+| R06-02 | Driver zachová rozpočet chýb PUT a monotónny retry deadline pre aktuálnu jazdu pri výmene grantu. JVM regresia na baseline prekročila päť pokusov bez úspechu. S opravou služba skončí po piatom zlyhaní. Samostatný test overuje, že nový ticket čaká na uplynutie pôvodného `Retry-After`. |
+
+Lokálna Gradle kontrola na aplikačnom strome `5d5ea81445fd94808abbb4343ae33145332d2f28` vykázala 473 úspešných Driver JVM testov vrátane oboch regresií, úspešný `lintDebug` a dostupné buildy debug aj test APK.
+
+Predvolené tracking flags zostávajú OFF. PR je draft a čaká na nezávislé overenie opráv. Chránený Customer E2E v #109, fyzické zariadenie a právna brána GPS zostávajú otvorené. DEMO aj produkcia sú NO-GO. [ADR-005](architecture/adr-005-transactional-realtime.md#konzistencia-gps-put-rt-02b-fix-07) · [Issue #108](https://github.com/jelgorn/TAXIDO/issues/108) · [Draft PR #110 a CI](https://github.com/jelgorn/TAXIDO/pull/110/checks).
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.

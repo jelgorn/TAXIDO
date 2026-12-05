@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(45);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(47);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -477,7 +477,9 @@ class BookingFulfillmentIntegrationTest {
         assertContact(ok(CONTACT,driver),bookingId,"Test Customer","+421900123456");assertThat(getPath(API+"/"+bookingId,customer).body()).contains("+421900123456").doesNotContain("+421900999999");
     }
     @Test void offlineAndAdministrativeReassignmentKeepOriginalAcceptedVehicle()throws Exception {
-        accepted();UUID reservedVehicle=vehicleId;presence(driver,false);
+        accepted();UUID reservedVehicle=vehicleId;
+        // Recreate unexpected persisted availability while preserving the original reservation.
+        runtime.update("UPDATE taxido.driver_profile SET online=false WHERE id=?",driverId);
         assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);
         var response=post("/api/v1/admin/vehicles",Map.of("registrationNumber","BA555AB","brand","Other","model","Replacement","passengerCapacity",4,"category","ECONOMY"),admin,null);
         assertThat(response.statusCode()).isEqualTo(201);UUID replacement=UUID.fromString(tree(response).get("vehicleId").asString());
@@ -659,7 +661,6 @@ class BookingFulfillmentIntegrationTest {
     }
     private JsonNode ok(String path,Actor actor)throws Exception {var response=getPath(path,actor);assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200);assertThat(response.headers().firstValue("cache-control")).contains("no-store");return tree(response);}
     private void error(HttpResponse<String> r,int status,String code) {assertThat(r.statusCode()).describedAs(r.body()).isEqualTo(status);assertThat(r.headers().firstValue("cache-control")).contains("no-store");assertThat(tree(r).get("code").asString()).isEqualTo(code);assertThat(mapper.convertValue(tree(r),Map.class).keySet()).containsExactlyInAnyOrder("status","code","message");assertThat(r.body()).doesNotContain("SQL","@example.test","+421");}
-    private void presence(Actor actor,boolean online)throws Exception {assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",online),actor.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);}
     private String bookingState(){return runtime.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,UUID.fromString(bookingId));}
     private UUID readyDriver(Actor actor,String plate)throws Exception {
         var profile=post("/api/v1/admin/drivers",Map.of("accountId",actor.id()),admin,null);assertThat(profile.statusCode()).isEqualTo(201);UUID id=UUID.fromString(tree(profile).get("driverId").asString());assertThat(post("/api/v1/admin/drivers/"+id+"/approve",null,admin,null).statusCode()).isEqualTo(200);

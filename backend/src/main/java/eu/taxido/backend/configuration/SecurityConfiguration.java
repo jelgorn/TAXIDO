@@ -116,6 +116,10 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel", "/api/v1/bookings/*/rating").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/driver-location", "/api/v1/bookings/*/driver-image").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/drivers/me/bookings/*/tracking-grant",
+                                "/api/v1/drivers/me/bookings/*/tracking-grant/confirm",
+                                "/api/v1/drivers/me/bookings/*/tracking-grant/renew",
+                                "/api/v1/drivers/me/bookings/*/tracking-grant/revoke").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/bookings/*/location").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*/assignment").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/drivers/me/active-booking/customer-contact").hasRole("DRIVER")

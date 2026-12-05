@@ -246,6 +246,12 @@ sú vypnuté. Fyzické zariadenie, reálny Sandbox, produkcia a vizuálny súhla
 → [server integration test](../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java), [web test](../web/tests/driver-location.test.ts), [Customer test](../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerTrackingTest.kt), [Driver tracking test](../mobile/driver-android/app/src/test/java/eu/taxido/mobile/RideTrackingTest.kt).
 [API/privacy](product/i26-backend-contract.md) určuje význam read/write hraníc; klientsky opt-in nesmie obísť serverovú autorizáciu a expiry.
 
+**RT-02B** pridáva V57–V58, serverový lease a generáciu tracking oprávnenia, spoločnú REST/SSE admission a Driver lifecycle s automatickým booking-specific grantom počas informovane spustenej ONLINE služby. FIX-04 pokrýva `ASSIGNED`, `ARRIVED` a `IN_PROGRESS`, s viditeľnou FGS notifikáciou a systémovým ovládaním polohy. Bežné produktové akcie na zastavenie zákazníckeho trackingu a Stop GPS počas jazdy sú v automatickom režime odstránené. FIX-03 povoľuje zmenu dostupnosti až bez aktívnej rezervácie. Obsadený vodič nedostáva nové ponuky. Prijatie ponuky v automatickom režime vyžaduje čerstvú potvrdenú polohu.
+Tracking grant, SSE a zber sú predvolene OFF. Customer Android a Web integráciu vlastní #109. Schválený právny základ spracovania GPS pre dispatch a zákaznícke zdieľanie je otvorený produkčný aktivačný blokér.
+FIX-06 zachová existujúcu oprávnenú FGS pri expirácii grantu. Pred náhradným grantom znovu overí readiness a odvolá známy ticket. Po najviac jednom náhradnom grante bez použiteľnej vzorky čaká na GPS bez grantu. Backend typizuje preukázanú expiráciu v existujúcej HTTP 409 odpovedi. [Kontrakt a prechody](architecture/adr-005-transactional-realtime.md#obnova-grantu-rt-02b-fix-06) · [Overenie](STATUS.md#rt-02b-fix-06).
+
+FIX-07 vráti späť chránený GPS INSERT alebo UPDATE, ak grant vyprší počas zápisu. Driver zachová rozpočet piatich započítateľných zlyhaní PUT a deadline `Retry-After` pri výmene grantu pre tú istú jazdu. [Kontrakt](architecture/adr-005-transactional-realtime.md#konzistencia-gps-put-rt-02b-fix-07) · [Overenie](STATUS.md#rt-02b-fix-07).
+
 ## Údržba
 
 Vlastník mení riadok spolu so zmenou schopnosti, kontraktu, aktivačnej hranice alebo relevantného dôkazu.

@@ -220,7 +220,9 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
     }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
         RetryAction(ui.feedback,a.retry,a.gps)
-        DriverButton(ui.busy.ifEmpty { "Prijať jazdu" }, a.accept, enabled = ui.enabled, loading = ui.busy.isNotEmpty())
+        if (!ui.offerLocationReady)
+            DriverText("Na prijatie jazdy potrebujete aktuálnu presnú polohu.", 13, color = DriverStyle.muted)
+        DriverButton(ui.busy.ifEmpty { "Prijať jazdu" }, a.accept, enabled = ui.enabled && ui.offerLocationReady, loading = ui.busy.isNotEmpty())
         DriverTextButton("Odmietnuť", a.decline, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = ui.enabled && ui.busy.isEmpty())
         a.offers?.let { DriverTextButton("Späť na ponuky", it, Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(2.dp))

@@ -35,6 +35,19 @@ class LocationDisclosureTest {
         disclosure.acknowledge(true); assertEquals(true, disclosure.choice())
         assertFalse(blob.bytes!!.toString(Charsets.UTF_8).contains("active"))
     }
+    @Test fun automaticSharingRequiresItsOwnDisclosureAndDoesNotSaveAnOptIn() {
+        val blob = Blob()
+        val account = UUID.randomUUID()
+        val legacy = LocationDisclosure(blob, account, true)
+        legacy.acknowledge(true)
+        val automatic = LocationDisclosure(blob, account, true, automaticRideTracking = true)
+        assertNull(automatic.choice())
+        automatic.acknowledge(true)
+        assertEquals(false, automatic.choice())
+        assertNull(legacy.choice())
+        assertNull(LocationDisclosure(blob, UUID.randomUUID(), true, automaticRideTracking = true).choice())
+    }
+
     @Test fun unavailablePurposeCannotBeOptedInAndCorruptionRequiresNewDisclosure() {
         val blob = Blob(); val disclosure = LocationDisclosure(blob, UUID.randomUUID(), false)
         disclosure.acknowledge(true); assertEquals(false, disclosure.choice())

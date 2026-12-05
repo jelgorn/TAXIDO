@@ -94,7 +94,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
         query?.validate(method, path)
         val transport = if (admit != null && method == "GET" && path == "/api/v1/drivers/me/offers") fallback else client
-        return exchange(method, path, body, access, epoch, query, admit = admit ?: {}, transport = transport) { read(it, 200) }
+        val expected = if (method == "POST" && path.endsWith("/tracking-grant/revoke")) 204 else 200
+        return exchange(method, path, body, access, epoch, query, admit = admit ?: {}, transport = transport) { read(it, expected) }
     }
     override fun cancelBefore(epoch: Long) {
         synchronized(epochGuard) {
@@ -196,7 +197,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
         }, activeBookingAbsent = isActiveBookingAbsent(response), retryAfterMillis = response.header("Retry-After")
-            ?.toLongOrNull()?.coerceIn(0, Long.MAX_VALUE / 1000)?.times(1000) ?: 0)
+            ?.toLongOrNull()?.coerceIn(0, Long.MAX_VALUE / 1000)?.times(1000) ?: 0,
+            trackingConflict = readTrackingConflict(response))
         if (expected != null && response.code != expected) throw AuthException(Failure.PROTOCOL)
         if (response.code == 204) {
             if (readBody(response).isNotEmpty()) throw AuthException(Failure.PROTOCOL)
@@ -208,12 +210,30 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private fun isActiveBookingAbsent(response: Response): Boolean {
         if (response.code != 404 || response.request.method != "GET" ||
             response.request.url.encodedPath != "/api/v1/drivers/me/active-booking") return false
-        // Only recognize the backend's specific absence signal. Never retain error text.
-        return runCatching {
-            val error = Json.parseToJsonElement(readJson(response)).jsonObject
-            error["status"] == JsonPrimitive(404) && error["code"] == JsonPrimitive("ACTIVE_BOOKING_NOT_FOUND")
-        }.getOrDefault(false)
+        return readErrorCode(response) == "ACTIVE_BOOKING_NOT_FOUND"
     }
+
+    private fun readTrackingConflict(response: Response): TrackingConflict? {
+        if (response.code != 409) return null
+        val path = response.request.url.pathSegments
+        if (path.take(5) != listOf("api", "v1", "drivers", "me", "bookings")) return null
+        val operation = path.drop(6)
+        val upload = response.request.method == "PUT" && operation == listOf("location")
+        val lease = response.request.method == "POST" && operation.firstOrNull() == "tracking-grant" &&
+            operation.size == 2 && operation.last() in setOf("confirm", "renew")
+        if (!upload && !lease) return null
+        return when (readErrorCode(response)) {
+            "RIDE_TRACKING_GRANT_EXPIRED" -> TrackingConflict.EXPIRED
+            "LOCATION_OUT_OF_ORDER" -> TrackingConflict.OUT_OF_ORDER.takeIf { upload }
+            else -> null
+        }
+    }
+
+    private fun readErrorCode(response: Response): String? =
+        runCatching {
+            val error = Json.parseToJsonElement(readJson(response)).jsonObject
+            (error["code"] as? JsonPrimitive)?.takeIf { it.isString && error["status"] == JsonPrimitive(response.code) }?.content
+        }.getOrNull()
 
     private fun readJson(response: Response, limit: Long = 64L * 1024): String {
         if (response.body.contentType()?.let { it.type == "application" && it.subtype == "json" } != true)

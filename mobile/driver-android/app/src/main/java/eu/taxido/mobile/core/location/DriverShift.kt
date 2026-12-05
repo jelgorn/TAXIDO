@@ -20,13 +20,15 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private val commands: DriverCommands, private val scope: CoroutineScope,
     private val environment: () -> LocationStatus? = { null }, revalidationMillis: Long = 5_000,
     private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex(), mapPreviewEnabled: Boolean = false,
-    private val trace: ((String) -> Unit)? = null) {
+    private val trace: ((String) -> Unit)? = null, private val trackingGrantEnabled: Boolean = false) {
     init { require(revalidationMillis in 5_000..10_000) }
     val coordinator = DriverSessionCoordinator(repository, clock, scope, OfferPollingPolicy(revalidationMillis))
     val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline, mapPreviewEnabled,
-        trace, ::refreshRecoveryAllowed, coordinator::invalidate)
+        trace, ::refreshRecoveryAllowed, coordinator::invalidate, trackingGrantEnabled, ::recoverGrant)
+    internal val automaticTracking = rideTrackingEnabled && trackingGrantEnabled
     private var continuousShift = false
-    private var customerSharing = false
+    private var legacyCustomerSharing = false
+    private var operationalRevision: Long? = null
     private var boundDriver: UUID? = null
     private var boundBooking: UUID? = null
     private var pendingRideBooking: UUID? = null
@@ -57,8 +59,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             } else if (session.status == SessionStatus.REFRESHING ||
                 (serviceStarted && checked?.credentialRevision != session.revision)) {
                 if (state.value.active) {
-                    if (keepProviderWarm()) pauseDispatchConfirmation()
-                    else unavailable()
+                    if (operationalRevision != null &&
+                        (session.status == SessionStatus.REFRESHING || operationalRevision != session.revision)) {
+                        stopAfterSessionChange()
+                    } else if (keepProviderWarm()) pauseDispatchConfirmation() else unavailable()
                 } else configure()
             }
         }
@@ -93,7 +97,15 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         } else location.configure(visible, uiDriver(), granted, approximate)
     }
 
+    internal fun bookingEnded(bookingId: UUID) {
+        if (automaticTracking && boundBooking == bookingId) endRideSharing()
+    }
+
     private fun environmentAllows() = !closed && granted && !approximate && environment() == null
+    internal fun canAcceptOffer(): Boolean = !automaticTracking ||
+        serviceStarted && state.value.status == ShiftStatus.RUNNING && environmentAllows() &&
+            repository.auth.state.value.let { it.status == SessionStatus.AUTHENTICATED && it.revision == operationalRevision } &&
+            location.hasFreshDispatchFix()
     private fun keepProviderWarm() = continuousShift && serviceStarted && !rideRequested && environmentAllows() &&
         checked?.let { clock.elapsedNanos() - it.startedNanos in 0 until 15_000_000_000L } == true
 
@@ -135,14 +147,15 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         try { repository.checkSession() } catch (_: AuthException) { stop(ShiftStatus.SESSION_INVALID); return false }
         location.stopConsent()
         continuousShift = true
-        customerSharing = shareWithCustomer && rideTrackingEnabled
+        legacyCustomerSharing = !automaticTracking && shareWithCustomer && rideTrackingEnabled
+        if (automaticTracking) operationalRevision = repository.auth.state.value.revision
         startTicket()
         return true
     }
 
-    /** Separate explicit consent for the displayed booking, visible Activity, then the same FGS. */
+    /** Legacy ride-only path while the booking-specific grant feature is off. */
     suspend fun requestRideStart(resumed: Boolean, explicitRideConsent: Boolean, bookingId: UUID): Boolean {
-        if (!rideTrackingEnabled || !explicitRideConsent || !resumed || !visible || !environmentAllows() ||
+        if (trackingGrantEnabled || !rideTrackingEnabled || !explicitRideConsent || !resumed || !visible || !environmentAllows() ||
             pendingRideBooking != null || state.value.active && rideRequested) return false
         pendingRideBooking = bookingId
         val expected = ++activationGeneration
@@ -220,7 +233,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             }
             launch {
                 location.rideState.collect {
-                    if (!it.active && rideRequested && checked != null && !ridePaused) stop(ShiftStatus.SERVICE_INTERRUPTED)
+                    if (!it.active && rideRequested && checked != null && !ridePaused) {
+                        stop(ShiftStatus.SERVICE_INTERRUPTED, if (automaticTracking)
+                            "Polohu sa nepodarilo zdieľať. Overte GPS a pripojenie a obnovte službu." else null)
+                    }
                 }
             }
             launch {
@@ -243,21 +259,39 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         val snapshot = read.snapshot
         val profile = snapshot.profile
         val active = snapshot.ride
+        if (continuousShift && !profile.online) {
+            stop()
+            return
+        }
+        if (automaticTracking) {
+            if (operationalRevision != read.credentialRevision) {
+                stopAfterSessionChange()
+                return
+            }
+            if (boundBooking != active?.bookingId) endRideSharing()
+        }
         val pending = try { if (continuousShift) commands.pendingIfIdle(repository) else false }
             catch (error: AuthException) { if (!error.failure.deniedRead) stop(ShiftStatus.SERVICE_INTERRUPTED); return }
         if (coordinator.gpsAuthority() !== read || !serviceStarted) return
         if (pending == null) { unavailable(); return }
+        val activeService = active != null && active.driverId == profile.driverId &&
+            operationalRevision == read.credentialRevision
         if (profile.approvalStatus != Approval.APPROVED || pending ||
-            continuousShift && (!profile.online || active == null && !snapshot.dispatchReady) ||
+            continuousShift && active == null && !snapshot.dispatchReady ||
             !continuousShift && (active == null || active.bookingId != boundBooking || active.driverId != boundDriver)) {
             stop(ShiftStatus.SERVICE_INTERRUPTED, "Server nepotvrdil podmienky služby alebo čaká pôvodný príkaz.")
             return
         }
         checked = read
         boundDriver = profile.driverId
-        if (active == null || continuousShift && !customerSharing) {
+        val sharesRide = !continuousShift || if (automaticTracking) {
+            activeService
+        } else legacyCustomerSharing
+        if (active == null || !sharesRide) {
             if (rideRequested || active != null) location.close()
-            rideRequested = false; boundBooking = null
+            rideRequested = false
+            if (!automaticTracking) boundBooking = null
+            rideRevision = 0
             configure()
             if (active == null) location.consent(true)
         } else {
@@ -273,10 +307,26 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 location.resumeRide(profile.driverId, active.bookingId, ::environmentAllows)
             }
         }
+        // An immediate grant response can already have invalidated this read during resumeRide.
+        if (checked !== read) return
         ridePaused = false
-        mutable.value = ShiftState(ShiftStatus.RUNNING,
-            "Poloha počas jazdy sa nezdieľa podľa vášho nastavenia.".takeIf { active != null && !rideRequested })
+        running(active != null)
         trace?.invoke("event=PREFLIGHT_OK atNs=" + clock.elapsedNanos())
+    }
+
+    private fun running(hasActiveRide: Boolean) {
+        mutable.value = ShiftState(ShiftStatus.RUNNING,
+            if (!hasActiveRide || rideRequested) null
+            else if (automaticTracking) "Zdieľanie polohy počas jazdy je pozastavené."
+            else "Poloha počas jazdy sa nezdieľa podľa vášho nastavenia.")
+    }
+
+    private fun endRideSharing() {
+        boundBooking = null
+        if (rideRequested) {
+            rideRequested = false; ridePaused = false; rideRevision = 0
+            location.close()
+        }
     }
 
     private fun unavailable() {
@@ -285,15 +335,23 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         if (rideRequested) { ridePaused = true; location.pauseRide() } else configure()
     }
 
+    private fun recoverGrant() {
+        unavailable()
+        coordinator.invalidate()
+    }
+
+    private fun stopAfterSessionChange() =
+        stop(ShiftStatus.SERVICE_INTERRUPTED, "Prihlásenie bolo obnovené. GPS službu môžete zapnúť znova.")
+
     fun stop(status: ShiftStatus = ShiftStatus.STOPPED, reason: String? = null) {
         activationGeneration++
-        continuousShift = false; customerSharing = false
+        continuousShift = false; legacyCustomerSharing = false; operationalRevision = null
         startup?.cancel(); startup = null
         serviceJob?.cancel(); serviceJob = null; serviceStarted = false
         coordinator.service(false)
         checked = null
         location.close()
-        boundDriver = null; boundBooking = null; ridePaused = false; rideRequested = false
+        boundDriver = null; boundBooking = null; ridePaused = false; rideRequested = false; rideRevision = 0
         mutable.value = ShiftState(status, reason)
         onStop()
     }
