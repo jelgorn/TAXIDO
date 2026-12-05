@@ -32,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 import static eu.taxido.backend.CustomerDispatchDriverHttpLifecycleIntegrationTest.driver;
 import static eu.taxido.backend.CustomerDispatchDriverHttpLifecycleIntegrationTest.quote;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RealtimeDeliveryIntegrationTest {
     private static final String CUSTOMER="/realtime/customer";
@@ -605,6 +606,764 @@ class RealtimeDeliveryIntegrationTest {
         @Override public void close() {
             for (var stream:open) try {stream.close();} catch (java.io.IOException closed) { }
         }
+    }
+
+    @Test
+    void protectedTrackingFencesStopRetryRollbackAndRegrantAcrossBackendNodes() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var ride=protectedRide(env);
+            var app=env.app;
+            String primary=env.origin;
+            try (var replica=new SpringApplicationBuilder(TaxidoApplication.class).sources(GoPayTestConfiguration.class)
+                    .profiles("local","test").run(env.runtimeArguments)) {
+                String secondary="http://127.0.0.1:"+((WebServerApplicationContext)replica).getWebServer().getPort();
+                String tracking=CUSTOMER+"/stream?trackingBooking="+ride.booking();
+                String read="/bookings/"+ride.booking()+"/driver-location";
+                String cursor=snapshot(env,CUSTOMER,ride.customer()).get("watermark").asString();
+                status(env,tracking,ride.customer(),"Last-Event-ID",cursor,409);
+                String pending=prepare(env,ride);
+                grantCommand(env,ride,"/revoke",Map.of("ticket",pending),204);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409);
+                String ticket=prepare(env,ride);
+                var lease=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+                assertThat(grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200).get("expiresAt"))
+                        .isEqualTo(lease.get("expiresAt"));
+                long generation=generation(env,ride);
+
+                env.origin=secondary;
+                try (var stream=streamAt(env,tracking,ride.customer(),cursor)) {
+                    var empty=status(env,read,ride.customer(),"Accept","application/json",204);
+                    assertThat(empty.headers().firstValue("X-Tracking-Authorization")).contains("lease-v1");
+                    env.origin=primary;
+                    Map<String,Object> sample=Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                            "observedAt",Instant.now(),"trackingGrant",ticket);
+                    locationPut(env,ride,sample,200);
+                    locationPut(env,ride,sample,200);
+                    assertThat(stream.location().get("expiresAt").asString()).isEqualTo(lease.get("expiresAt").asString());
+                    var tx=new org.springframework.transaction.support.TransactionTemplate(
+                            new org.springframework.jdbc.datasource.DataSourceTransactionManager(env.sql.getDataSource()));
+                    tx.executeWithoutResult(status->{
+                        env.sql.update("UPDATE taxido.identity_session SET revoked_at=clock_timestamp() WHERE id=(SELECT session_id FROM taxido.tracking_authority WHERE booking_id=?)",ride.booking());
+                        assertThat(generation(env,ride)).isGreaterThan(generation);
+                        status.setRollbackOnly();
+                    });
+                    assertThat(generation(env,ride)).isEqualTo(generation);
+                    assertThat(env.sql.update("DELETE FROM taxido.tracking_current_location WHERE booking_id=?",ride.booking())).isOne();
+                    status(env,read,ride.customer(),"Accept","application/json",204);
+                    locationPut(env,ride,sample,200);
+                    long revokeAt=System.nanoTime();
+                    grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+                    long revoked=System.nanoTime();
+                    grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+                    String second=prepare(env,ride);
+                    grantCommand(env,ride,"/confirm",Map.of("ticket",second),200);
+                    grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+                    locationPut(env,ride,sample,409);
+                    grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",lease.get("expiresAt").asString()),409);
+                    status(env,read,ride.customer(),"Accept","application/json",204);
+                    assertThat(generation(env,ride)).isGreaterThan(generation);
+                    assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.ride_current_location WHERE booking_id=?",Integer.class,ride.booking())).isZero();
+                    stream.resync();
+                    stream.untilClosed();
+                    var meters=replica.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+                    System.out.printf(java.util.Locale.ROOT,
+                            "RT02B loopback revokeHttpMs=%d afterRevokeResponseUntilEofMs=%d detectionToCloseMs=%.3f trackingBatchCount=%d%n",
+                            TimeUnit.NANOSECONDS.toMillis(revoked-revokeAt),TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-revoked),
+                            meters.get("taxido.realtime.tracking.close").tag("reason","RESYNC").timer().max(TimeUnit.MILLISECONDS),
+                            meters.get("taxido.realtime.tracking.batch").summary().count());
+                    assertThat(env.app).isSameAs(app);
+                }
+            } finally {env.origin=primary;}
+        }
+    }
+
+    @Test
+    void pendingAndActiveLeasesExpireWithoutCleanupAndDuplicateRenewalCannotExtendThem() throws Exception {
+        try (var env=trackingEnvironment("PT8S","PT2S")) {
+            var ride=protectedRide(env);
+            var pending=prepare(env,ride);
+            Thread.sleep(2100);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409);
+            var ticket=prepare(env,ride);
+            var initial=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            var renewal=Map.of("ticket",ticket,"expiresAt",initial.get("expiresAt").asString());
+            Thread.sleep(2100);
+            var renewed=grantCommand(env,ride,"/renew",renewal,200);
+            Instant expires=Instant.parse(renewed.get("expiresAt").asString());
+            assertThat(expires).isEqualTo(Instant.parse(initial.get("expiresAt").asString()).plusSeconds(2));
+            assertThat(grantCommand(env,ride,"/renew",renewal,200).get("expiresAt")).isEqualTo(renewed.get("expiresAt"));
+            String cursor=snapshot(env,CUSTOMER,ride.customer()).get("watermark").asString();
+            String path=CUSTOMER+"/stream?trackingBooking="+ride.booking();
+            try (var stream=streamAt(env,path,ride.customer(),cursor)) {
+                Thread.sleep(Math.max(0,Duration.between(Instant.now(),expires).toMillis()+100));
+                stream.resync();
+                stream.untilClosed();
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),409);
+                grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",expires.toString()),409);
+                status(env,path,ride.customer(),"Last-Event-ID",cursor,409);
+            }
+        }
+    }
+
+    @Test
+    void sourceLossAndRestorationNeverRepublishOrReopenThePreviousGeneration() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var ride=protectedRide(env);
+            String read="/bookings/"+ride.booking()+"/driver-location";
+            for (String source:List.of("role","approval","session","abort")) {
+                String ticket=prepare(env,ride);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+                long generation=generation(env,ride);
+                locationPut(env,ride,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                        "observedAt",Instant.now(),"trackingGrant",ticket),200);
+                var binding=env.sql.queryForMap("SELECT account_id,driver_id,session_id FROM taxido.tracking_authority WHERE booking_id=?",ride.booking());
+                switch (source) {
+                    case "role" -> {
+                        env.sql.update("DELETE FROM taxido.identity_account_role WHERE account_id=? AND role='DRIVER'",binding.get("account_id"));
+                        env.sql.update("INSERT INTO taxido.identity_account_role(account_id,role) VALUES (?,'DRIVER')",binding.get("account_id"));
+                    }
+                    case "approval" -> {
+                        var admin=env.client();
+                        admin.login(env.adminEmail);
+                        admin.call("POST","/admin/drivers/"+binding.get("driver_id")+"/suspend",Map.of("reason","Synthetic tracking lifecycle"),200);
+                        admin.call("POST","/admin/drivers/"+binding.get("driver_id")+"/approve",null,200);
+                        grantCommand(env,ride,"",Map.of("attemptId",UUID.randomUUID()),409);
+                        // Restore the synthetic source so the old ticket is tested against a live ONLINE source.
+                        env.sql.update("UPDATE taxido.driver_profile SET online=true WHERE id=?",binding.get("driver_id"));
+                    }
+                    case "session" -> {
+                        var expiry=env.sql.queryForObject("SELECT expires_at FROM taxido.identity_session WHERE id=?",java.sql.Timestamp.class,binding.get("session_id"));
+                        env.sql.update("UPDATE taxido.identity_session SET expires_at=clock_timestamp()-interval '1 millisecond' WHERE id=?",binding.get("session_id"));
+                        env.sql.update("UPDATE taxido.identity_session SET expires_at=? WHERE id=?",expiry,binding.get("session_id"));
+                    }
+                    case "abort" -> HistoricalRideFixture.abort(env.sql,ride.booking(),env.adminId);
+                    default -> throw new AssertionError(source);
+                }
+                assertThat(generation(env,ride)).as(source).isGreaterThan(generation);
+                assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",Integer.class,ride.booking())).isZero();
+                status(env,read,ride.customer(),"Accept","application/json",source.equals("abort")?409:204);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),409);
+            }
+
+            var finishing=protectedRide(env,"finish");
+            String ticket=prepare(env,finishing);
+            grantCommand(env,finishing,"/confirm",Map.of("ticket",ticket),200);
+            locationPut(env,finishing,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticket),200);
+            long previous=generation(env,finishing);
+            for (String operation:List.of("arrive","start","complete")) {
+                var response=env.http.send(request(env,"/drivers/me/bookings/"+finishing.booking()+"/"+operation,finishing.driver())
+                        .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.discarding());
+                assertThat(response.statusCode()).as(operation).isEqualTo(200);
+                if (!operation.equals("complete")) assertThat(generation(env,finishing)).isEqualTo(previous);
+            }
+            assertThat(generation(env,finishing)).isGreaterThan(previous);
+            status(env,"/bookings/"+finishing.booking()+"/driver-location",finishing.customer(),"Accept","application/json",409);
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",
+                    Integer.class,finishing.booking())).isZero();
+        }
+    }
+
+    @Test
+    void disabledBackendAndLegacySqlCannotPublishProtectedLocationDuringRollback() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var ride=protectedRide(env);
+            var ticket=prepare(env,ride);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            var sample=Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,"observedAt",Instant.now());
+            locationPut(env,ride,sample,409);
+            locationPut(env,ride,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticket),200);
+            String primary=env.origin;
+            String[] disabled=java.util.Arrays.stream(env.runtimeArguments)
+                    .map(arg->arg.equals("--taxido.tracking.grant.enabled=true")?"--taxido.tracking.grant.enabled=false":arg)
+                    .toArray(String[]::new);
+            try (var replica=new SpringApplicationBuilder(TaxidoApplication.class).sources(GoPayTestConfiguration.class)
+                    .profiles("local","test").run(disabled)) {
+                env.origin="http://127.0.0.1:"+((WebServerApplicationContext)replica).getWebServer().getPort();
+                var result=status(env,"/bookings/"+ride.booking()+"/driver-location",ride.customer(),"Accept","application/json",204);
+                assertThat(result.headers().firstValue("X-Tracking-Authorization")).isEmpty();
+                locationPut(env,ride,sample,409);
+                var oldRuntime=new org.springframework.jdbc.core.JdbcTemplate(replica.getBean(javax.sql.DataSource.class));
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->oldRuntime.update("""
+                        INSERT INTO taxido.ride_current_location(booking_id,reservation_id,driver_id,source_session_id,
+                            latitude,longitude,accuracy_meters,observed_at,received_at)
+                        SELECT booking_id,reservation_id,driver_id,source_session_id,latitude,longitude,accuracy_meters,
+                            observed_at,received_at FROM taxido.tracking_current_location WHERE booking_id=?
+                        """,ride.booking())).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+            } finally {env.origin=primary;}
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",Integer.class,ride.booking())).isZero();
+            status(env,"/bookings/"+ride.booking()+"/driver-location",ride.customer(),"Accept","application/json",204);
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named="taxido.rt02b.legacy.jar",matches=".+")
+    void historicalBackendCannotReadOrOverwriteProtectedLocation() throws Exception {
+        java.nio.file.Path artifact=java.nio.file.Path.of(System.getProperty("taxido.rt02b.legacy.jar")).toAbsolutePath();
+        try (var jar=new java.util.jar.JarFile(artifact.toFile())) {
+            assertThat(jar.getEntry("BOOT-INF/classes/db/migration/V56__active_realtime_reads.sql")).isNotNull();
+            assertThat(jar.getEntry("BOOT-INF/classes/db/migration/V57__tracking_authorization.sql")).isNull();
+        }
+        try (var env=trackingEnvironment("PT120S","PT15S")) {
+            var ride=protectedRide(env);
+            String ticket=prepare(env,ride);
+
+            String primary=env.origin;
+            String read="/bookings/"+ride.booking()+"/driver-location";
+
+
+            int port;
+            try (var socket=new java.net.ServerSocket(0,0,java.net.InetAddress.getByName("127.0.0.1"))) {
+                port=socket.getLocalPort();
+            }
+            String legacy="http://127.0.0.1:"+port;
+            var arguments=new ArrayList<>(List.of(java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                    "-jar",artifact.toString(),"--spring.profiles.active=local,test"));
+            java.util.Arrays.stream(env.runtimeArguments).filter(arg->!arg.startsWith("--server.port=")
+                    && !arg.startsWith("--taxido.tracking.grant.")).forEach(arguments::add);
+            arguments.add("--server.port="+port);
+            var process=new ProcessBuilder(arguments).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            try {
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(30)).until(()->{
+                    assertThat(process.isAlive()).as("historical runtime started").isTrue();
+                    try {
+                        return env.http.send(HttpRequest.newBuilder(URI.create(legacy+"/actuator/health")).GET().build(),
+                                HttpResponse.BodyHandlers.discarding()).statusCode()==200;
+                    } catch (java.io.IOException starting) {return false;}
+                });
+                env.origin=legacy;
+                locationPut(env,ride,Map.of("latitude",48.1,"longitude",17.1,"accuracyMeters",5,
+                        "observedAt",Instant.now()),200);
+                status(env,read,ride.customer(),"Accept","application/json",200);
+
+                env.origin=primary;
+                status(env,read,ride.customer(),"Accept","application/json",204);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+                locationPut(env,ride,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                        "observedAt",Instant.now(),"trackingGrant",ticket),200);
+                status(env,read,ride.customer(),"Accept","application/json",200);
+
+                env.origin=legacy;
+                var denied=status(env,read,ride.customer(),"Accept","application/json",204);
+                assertThat(denied.headers().firstValue("X-Tracking-Authorization")).isEmpty();
+                var legacyUpload=env.http.send(request(env,"/drivers/me/bookings/"+ride.booking()+"/location",ride.driver())
+                        .header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(
+                                Map.of("latitude",48.3,"longitude",17.3,"accuracyMeters",5,"observedAt",Instant.now()))))
+                        .build(),HttpResponse.BodyHandlers.discarding());
+                assertThat(legacyUpload.statusCode()).isIn(409,503);
+
+                env.origin=primary;
+                status(env,read,ride.customer(),"Accept","application/json",200);
+                grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+                String pending=prepare(env,ride);
+                long tombstone=generation(env,ride);
+                var tx=new org.springframework.transaction.support.TransactionTemplate(
+                        new org.springframework.jdbc.datasource.DataSourceTransactionManager(env.sql.getDataSource()));
+                tx.executeWithoutResult(status->{
+                    assertThat(env.sql.update("""
+                            UPDATE taxido.tracking_authority
+                            SET generation=generation+(started_at IS NOT NULL)::int,
+                                ticket=NULL,attempt_id=NULL,reservation_id=NULL,driver_id=NULL,account_id=NULL,session_id=NULL,
+                                expires_at=NULL,started_at=NULL WHERE booking_id=? AND ticket IS NOT NULL
+                            """,ride.booking())).isOne();
+                    env.sql.update("DELETE FROM taxido.tracking_current_location WHERE booking_id=?",ride.booking());
+                });
+                assertThat(generation(env,ride)).isEqualTo(tombstone);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",pending),409);
+
+                env.origin=legacy;
+                status(env,read,ride.customer(),"Accept","application/json",204);
+            } finally {
+                env.origin=primary;
+                process.destroy();
+                if (!process.waitFor(5,TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    process.waitFor(5,TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named="taxido.rt02b.load",matches="true")
+    void measuresIdleTrackingOverheadAgainstAccountOnly() throws Exception {
+        String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        try (var env=new FullRideTestEnvironment("i19",GoPayTestConfiguration.class,null,
+                db->db.withCommand("postgres","-c","shared_preload_libraries=pg_stat_statements"),
+                "--taxido.realtime.delivery.enabled=true","--taxido.realtime.cursor-key="+key,
+                "--taxido.realtime.delivery.reconnect-millis=100","--taxido.realtime.delivery.heartbeat-millis=1000",
+                "--spring.datasource.hikari.maximum-pool-size=10",
+                "--taxido.tracking.grant.enabled=true","--taxido.tracking.grant.lease=PT120S")) {
+            int limit=env.app.getBean(eu.taxido.backend.realtime.application.RealtimeSettings.class).connections();
+            int requested=Integer.getInteger("taxido.rt02b.load.connections",20);
+            assertThat(requested).isBetween(2,limit);
+            var stats=new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                    env.postgres.getJdbcUrl(),env.postgres.getUsername(),env.postgres.getPassword()));
+            stats.execute("CREATE EXTENSION pg_stat_statements");
+            var rides=new ArrayList<ProtectedRide>();
+            for (int i=0;i<requested;i++) {
+                env.sql.update("DELETE FROM taxido.identity_rate_limit");
+                rides.add(protectedRide(env,"load"+i));
+            }
+            for (var ride:rides) {
+                String ticket=prepare(env,ride);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            }
+            for (int count:List.of(1,requested)) {
+                measureIdle(env,stats,rides.subList(0,count),false);
+                measureIdle(env,stats,rides.subList(0,count),true);
+            }
+        }
+    }
+
+    private static void measureIdle(FullRideTestEnvironment env,org.springframework.jdbc.core.JdbcTemplate stats,
+                                    List<ProtectedRide> rides,boolean tracking) throws Exception {
+        var metrics=env.app.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+        var acquire=metrics.get("hikaricp.connections.acquire").timer();
+        var queue=metrics.get("taxido.realtime.executor.queue").gauge();
+        var pool=env.app.getBean(com.zaxxer.hikari.HikariDataSource.class).getHikariPoolMXBean();
+        var process=(com.sun.management.OperatingSystemMXBean)java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+        var memory=java.lang.management.ManagementFactory.getMemoryMXBean();
+        try (var streams=new LoadStreams()) {
+            for (var ride:rides) {
+                String cursor=snapshot(env,CUSTOMER,ride.customer()).get("watermark").asString();
+                String path=CUSTOMER+"/stream"+(tracking?"?trackingBooking="+ride.booking():"");
+                streams.open.add(streamAt(env,path,ride.customer(),cursor));
+            }
+            assertThat(metrics.get("taxido.realtime.connections").gauge().value()).isEqualTo(rides.size());
+            stats.execute("SELECT pg_stat_statements_reset()");
+            var acquireStart=acquire.totalTime(TimeUnit.MILLISECONDS);
+            var acquires=acquire.count();
+            var lag=metrics.find("taxido.realtime.outbox.lag").summary();
+            double lagBefore=lag==null?0:lag.max();
+            long cpu=process.getProcessCpuTime();
+            long heap=memory.getHeapMemoryUsage().getUsed();
+            long began=System.nanoTime();
+            double queuePeak=0;
+            int pendingPeak=0;
+            while (System.nanoTime()-began<TimeUnit.SECONDS.toNanos(6)) {
+                queuePeak=Math.max(queuePeak,queue.value());
+                pendingPeak=Math.max(pendingPeak,pool.getThreadsAwaitingConnection());
+                Thread.sleep(50);
+            }
+            long elapsed=System.nanoTime()-began;
+            double processTimeMs=(process.getProcessCpuTime()-cpu)/1_000_000.0;
+            long heapDelta=memory.getHeapMemoryUsage().getUsed()-heap;
+            var reads=stats.queryForMap("""
+                    SELECT coalesce(sum(calls),0)::bigint AS reads,
+                        coalesce(sum(calls) FILTER (WHERE query ILIKE '%tracking_authority g%'),0)::bigint AS batches,
+                        coalesce(sum(rows) FILTER (WHERE query ILIKE '%tracking_authority g%'),0)::bigint AS bindings,
+                        coalesce(sum(calls) FILTER (WHERE query ILIKE '%tracking_current_location%'
+                            AND query NOT ILIKE '%tracking_authority g%'),0)::bigint AS full_reads
+                    FROM pg_stat_statements WHERE userid='taxido_app'::regrole AND query ILIKE 'select%'
+                    """);
+            long batches=(long)reads.get("batches");
+            long bindings=(long)reads.get("bindings");
+            assertThat(reads.get("full_reads")).isEqualTo(0L);
+            if (tracking) {
+                assertThat(batches).isPositive();
+                assertThat(bindings).isPositive();
+            } else assertThat(batches).isZero();
+            System.out.printf(java.util.Locale.ROOT,
+                    "RT02B_IDLE connections=%d tracking=%s selectsPerSecond=%.1f batches=%d bindings=%d "
+                            +"acquireMeanMs=%.3f pendingPeak=%d queuePeak=%.0f durableLagBefore/After=%.0f/%.0f "
+                            +"processCpuMs=%.1f usedHeapDeltaMiB=%.2f%n",
+                    rides.size(),tracking,(long)reads.get("reads")/(elapsed/1e9),batches,bindings,
+                    (acquire.totalTime(TimeUnit.MILLISECONDS)-acquireStart)/Math.max(1,acquire.count()-acquires),
+                    pendingPeak,queuePeak,lagBefore,metrics.get("taxido.realtime.outbox.lag").summary().max(),
+                    processTimeMs,heapDelta/1048576.0);
+        }
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(4))
+                .until(()->metrics.get("taxido.realtime.connections").gauge().value()==0);
+    }
+
+    @Test
+    void consecutiveAssignmentsIsolateTrackingAndPresenceRequiresReleasedCapacity() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var admin=env.client();
+            admin.login(env.adminEmail);
+            var driver=driver(env,admin,"seq");
+            var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-seq-"+env.suffix+"@example.test");
+            var bearer=bearer(tokens.get("accessToken").asString());
+            var customerA=env.client();
+            customerA.register("first-"+env.suffix+"@example.test");
+            customerA.call("POST","/customers/me",Map.of("firstName","First","lastName","Rider","phoneNumber","+421900000000"),201);
+            var customerB=env.client();
+            customerB.register("second-"+env.suffix+"@example.test");
+            customerB.call("POST","/customers/me",Map.of("firstName","Second","lastName","Rider","phoneNumber","+421900000001"),201);
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+
+            var bookingA=UUID.fromString(customerA.cardBooking(quote(customerA).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
+            var rideA=new ProtectedRide(bookingA,bearer,cookie(customerA));
+            grantCommand(env,rideA,"",Map.of("attemptId",UUID.randomUUID()),404);
+            var offerA=AutomaticOfferFixture.offer(env.app,bookingA,UUID.fromString(driver.id()));
+            driver.client().call("POST","/drivers/me/offers/"+offerA.offerId()+"/accept",null,200);
+            var ticketA=prepare(env,rideA);
+            var driverId=UUID.fromString(driver.id());
+            env.sql.update("UPDATE taxido.driver_profile SET online=false WHERE id=?",driverId);
+            grantCommand(env,rideA,"",Map.of("attemptId",UUID.randomUUID()),409);
+            grantCommand(env,rideA,"/confirm",Map.of("ticket",ticketA),409);
+            assertThat(env.sql.queryForObject("SELECT started_at IS NULL FROM taxido.tracking_authority WHERE booking_id=?",
+                    Boolean.class,bookingA)).isTrue();
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),409);
+            env.sql.update("UPDATE taxido.driver_profile SET online=true WHERE id=?",driverId);
+            grantCommand(env,rideA,"/confirm",Map.of("ticket",ticketA),200);
+
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),409);
+            locationPut(env,rideA,Map.of("latitude",48.1,"longitude",17.1,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticketA),200);
+            String readA="/bookings/"+bookingA+"/driver-location";
+            status(env,readA,rideA.customer(),"Accept","application/json",200);
+            for (String action : List.of("arrive","start","complete")) {
+                driver.client().call("POST","/drivers/me/bookings/"+bookingA+"/"+action,null,200);
+            }
+            assertThat(env.sql.queryForObject("SELECT ticket IS NULL FROM taxido.tracking_authority WHERE booking_id=?",
+                    Boolean.class,bookingA)).isTrue();
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",
+                    Integer.class,bookingA)).isZero();
+
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
+            driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
+            var bookingB=UUID.fromString(customerB.cardBooking(quote(customerB).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
+            var offerB=AutomaticOfferFixture.offer(env.app,bookingB,UUID.fromString(driver.id()));
+            driver.client().call("POST","/drivers/me/offers/"+offerB.offerId()+"/accept",null,200);
+            var rideB=new ProtectedRide(bookingB,bearer,cookie(customerB));
+            var ticketB=prepare(env,rideB);
+            assertThat(ticketB).isNotEqualTo(ticketA);
+            grantCommand(env,rideB,"/confirm",Map.of("ticket",ticketB),200);
+            String readB="/bookings/"+bookingB+"/driver-location";
+            status(env,readB,rideB.customer(),"Accept","application/json",204);
+            locationPut(env,rideB,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticketA),409);
+            locationPut(env,rideB,Map.of("latitude",48.3,"longitude",17.3,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticketB),200);
+            status(env,readB,rideB.customer(),"Accept","application/json",200);
+            status(env,readA,rideA.customer(),"Accept","application/json",409);
+            status(env,readB,rideA.customer(),"Accept","application/json",404);
+            String cursorA=snapshot(env,CUSTOMER,rideA.customer()).get("watermark").asString();
+            status(env,CUSTOMER+"/stream?trackingBooking="+bookingB,rideA.customer(),"Last-Event-ID",cursorA,404);
+        }
+    }
+
+    private record ProtectedRide(UUID booking,String driver,String customer) { }
+
+
+    @Test
+    void independentOffStateChangeRetainsTheExistingDbRolePermission() throws Exception {
+        try (var env=new FullRideTestEnvironment("i19");
+             var connection=java.sql.DriverManager.getConnection(env.postgres.getJdbcUrl(),
+                     env.postgres.getUsername(),env.postgres.getPassword())) {
+            assertThat(env.app.getEnvironment().getProperty("taxido.tracking.grant.enabled",Boolean.class)).isFalse();
+            assertThat(env.app.getEnvironment().getProperty("taxido.realtime.delivery.enabled",Boolean.class)).isFalse();
+            connection.setAutoCommit(false);
+            try (var statement=connection.createStatement()) {
+                statement.execute("SET LOCAL ROLE taxido_role_writer");
+                try (var disable=connection.prepareStatement("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?")) {
+                    disable.setObject(1,env.adminId);
+                    assertThat(disable.executeUpdate()).isOne();
+                }
+            } finally {connection.rollback();}
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void roleWriterDisablesDriverAndInvalidatesTrackingInTheSameTransaction(boolean withPoint) throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var ride=protectedRide(env);
+            var ticket=prepare(env,ride);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            if (withPoint) {
+                locationPut(env,ride,Map.of("latitude",48.15,"longitude",17.1,"accuracyMeters",12,
+                        "observedAt",Instant.now(),"trackingGrant",ticket),200);
+            }
+            var account=env.sql.queryForObject("SELECT account_id FROM taxido.tracking_authority WHERE booking_id=?",
+                    UUID.class,ride.booking());
+            long issued=generation(env,ride);
+            String pointCount="SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?";
+            int points=withPoint?1:0;
+            assertThat(env.sql.queryForObject(pointCount,Integer.class,ride.booking())).isEqualTo(points);
+            try (var connection=env.sql.getDataSource().getConnection()) {
+                connection.setAutoCommit(false);
+                var sql=new org.springframework.jdbc.core.JdbcTemplate(
+                        new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
+                sql.execute("SET LOCAL ROLE taxido_role_writer");
+                assertThat(sql.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_role_writer");
+                for (String table : List.of("taxido.tracking_authority","taxido.tracking_current_location")) {
+                    for (String privilege : List.of("SELECT","INSERT","UPDATE")) {
+                        assertThat(sql.queryForObject("SELECT has_any_column_privilege(current_user,?,?)",
+                                Boolean.class,table,privilege)).isFalse();
+                    }
+                    assertThat(sql.queryForObject("SELECT has_table_privilege(current_user,?,'DELETE')",
+                            Boolean.class,table)).isFalse();
+                }
+                for (String forbidden : List.of("SELECT * FROM taxido.tracking_authority",
+                        "SELECT taxido.invalidate_tracking_source()")) {
+                    var savepoint=connection.setSavepoint();
+                    try (var statement=connection.createStatement()) {
+                        assertThatThrownBy(()->statement.execute(forbidden)).isInstanceOfSatisfying(
+                                java.sql.SQLException.class,error->assertThat(error.getSQLState()).isEqualTo("42501"));
+                    } finally { connection.rollback(savepoint); }
+                }
+                String disable="UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?";
+                assertThat(sql.update(disable,account)).isOne();
+                sql.execute("RESET ROLE");
+                assertThat(sql.queryForObject("SELECT ticket IS NULL AND generation=? FROM taxido.tracking_authority WHERE booking_id=?",
+                        Boolean.class,issued+1,ride.booking())).isTrue();
+                assertThat(sql.queryForObject(pointCount,Integer.class,ride.booking())).isZero();
+                assertThat(generation(env,ride)).isEqualTo(issued);
+                assertThat(env.sql.queryForObject(pointCount,Integer.class,ride.booking())).isEqualTo(points);
+                connection.rollback();
+                assertThat(env.sql.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?",String.class,account)).isEqualTo("ACTIVE");
+                assertThat(env.sql.queryForObject("SELECT ticket::text FROM taxido.tracking_authority WHERE booking_id=?",
+                        String.class,ride.booking())).isEqualTo(ticket);
+                assertThat(generation(env,ride)).isEqualTo(issued);
+                assertThat(env.sql.queryForObject(pointCount,Integer.class,ride.booking())).isEqualTo(points);
+
+                sql.execute("SET LOCAL ROLE taxido_role_writer");
+                assertThat(sql.update(disable,account)).isOne();
+                connection.commit();
+                assertThat(env.sql.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?",String.class,account)).isEqualTo("DISABLED");
+                assertThat(env.sql.queryForObject(pointCount,Integer.class,ride.booking())).isZero();
+                assertThat(generation(env,ride)).isEqualTo(issued+1);
+                sql.execute("SET LOCAL ROLE taxido_role_writer");
+                assertThat(sql.update("UPDATE taxido.identity_account SET state='ACTIVE' WHERE id=?",account)).isOne();
+                connection.commit();
+            }
+            assertThat(env.sql.queryForObject("SELECT ticket IS NULL FROM taxido.tracking_authority WHERE booking_id=?",
+                    Boolean.class,ride.booking())).isTrue();
+            assertThat(generation(env,ride)).isEqualTo(issued+1);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),409);
+        }
+    }
+
+    @Test
+    void independentReservationLossAndMvccSnapshotPreserveTheGenerationBoundary() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var ride=protectedRide(env);
+            var baseline=prepare(env,ride);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",baseline),200);
+            var sample=Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",baseline);
+            locationPut(env,ride,sample,200);
+            long previous=generation(env,ride);
+            var reservation=env.sql.queryForObject("SELECT reservation_id FROM taxido.tracking_authority WHERE booking_id=?",
+                    UUID.class,ride.booking());
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->env.sql.update(
+                    "UPDATE taxido.dispatch_capacity_reservation SET id=? WHERE id=?",UUID.randomUUID(),reservation))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(generation(env,ride)).isEqualTo(previous);
+
+            try (var connection=env.sql.getDataSource().getConnection()) {
+                connection.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+                connection.setAutoCommit(false);
+                try (var statement=connection.prepareStatement("SELECT generation FROM taxido.tracking_current_location WHERE booking_id=?")) {
+                    statement.setObject(1,ride.booking());
+                    try (var rows=statement.executeQuery()) {assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isEqualTo(previous);}
+                    assertThat(env.sql.update("DELETE FROM taxido.tracking_current_location WHERE booking_id=?",ride.booking())).isOne();
+                    assertThat(generation(env,ride)).isEqualTo(previous);
+                    grantCommand(env,ride,"/revoke",Map.of("ticket",baseline),204);
+                    var current=prepare(env,ride);
+                    grantCommand(env,ride,"/confirm",Map.of("ticket",current),200);
+                    try (var rows=statement.executeQuery()) {assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isEqualTo(previous);}
+                    status(env,"/bookings/"+ride.booking()+"/driver-location",ride.customer(),"Accept","application/json",204);
+                    locationPut(env,ride,sample,409);
+                    assertThat(generation(env,ride)).isGreaterThan(previous);
+                    HistoricalRideFixture.abort(env.sql,ride.booking(),env.adminId);
+                    assertThat(generation(env,ride)).isGreaterThan(previous+1);
+                    status(env,"/bookings/"+ride.booking()+"/driver-location",ride.customer(),"Accept","application/json",409);
+                } finally {connection.rollback();}
+            }
+        }
+    }
+
+    @Test
+    void independentTwoConcurrentNormalRenewalsAdvanceExactlyOnePeriod() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S");
+             var callers=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var ride=protectedRide(env);
+            var ticket=prepare(env,ride);
+            var lease=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            var expected=Instant.parse(lease.get("expiresAt").asString());
+            var readyAt=java.sql.Timestamp.from(Instant.parse(lease.get("renewAfter").asString()));
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(18)).until(()->
+                    env.sql.queryForObject("SELECT clock_timestamp()>=?",Boolean.class,readyAt));
+            var gate=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<Instant> renew=()->{
+                assertThat(gate.await(3,TimeUnit.SECONDS)).isTrue();
+                return Instant.parse(grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",expected.toString()),200)
+                        .get("expiresAt").asString());
+            };
+            var first=callers.submit(renew);
+            var second=callers.submit(renew);
+            gate.countDown();
+            assertThat(first.get(8,TimeUnit.SECONDS)).isEqualTo(expected.plusSeconds(15));
+            assertThat(second.get(8,TimeUnit.SECONDS)).isEqualTo(expected.plusSeconds(15));
+            grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+            grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",expected.plusSeconds(15).toString()),409);
+        }
+    }
+
+    @Test
+    void independentSourceSessionCommitOrdersBeforePendingConfirmation() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S");
+             var connection=env.sql.getDataSource().getConnection();
+             var worker=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var ride=protectedRide(env);
+            var ticket=prepare(env,ride);
+            connection.setAutoCommit(false);
+            int pid;
+            try (var statement=connection.createStatement();
+                 var rows=statement.executeQuery("SELECT pg_backend_pid()")) {rows.next();pid=rows.getInt(1);}
+            try (var revoke=connection.prepareStatement("""
+                    UPDATE taxido.identity_session SET revoked_at=clock_timestamp()
+                    WHERE id=(SELECT session_id FROM taxido.tracking_authority WHERE booking_id=?)
+                    """)) {
+                revoke.setObject(1,ride.booking());
+                assertThat(revoke.executeUpdate()).isOne();
+                var confirm=worker.submit(()->grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),403));
+                try {
+                    org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(3)).until(()->
+                            env.sql.queryForObject("""
+                                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                                        WHERE datname=current_database() AND ?=ANY(pg_blocking_pids(pid)))
+                                    """,Boolean.class,pid));
+                    connection.commit();
+                    confirm.get(8,TimeUnit.SECONDS);
+                    assertThat(generation(env,ride)).isZero();
+                } finally {connection.rollback();}
+            }
+        }
+    }
+
+
+
+    @Test
+    void independentRenewWaitingForAuthorityLockCannotExtendAnExpiredLease() throws Exception {
+        try (var env=trackingEnvironment("PT8S","PT2S");
+             var connection=env.sql.getDataSource().getConnection();
+             var worker=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var ride=protectedRide(env);
+            var ticket=prepare(env,ride);
+            var lease=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            var deadline=java.sql.Timestamp.from(Instant.parse(lease.get("expiresAt").asString()));
+            var renewWindow=java.sql.Timestamp.from(deadline.toInstant().minusSeconds(1));
+            connection.setAutoCommit(false);
+            int pid;
+            try (var who=connection.createStatement();var rows=who.executeQuery("SELECT pg_backend_pid()")) {rows.next();pid=rows.getInt(1);}
+            try (var hold=connection.prepareStatement("SELECT booking_id FROM taxido.tracking_authority WHERE booking_id=? FOR UPDATE")) {
+                hold.setObject(1,ride.booking());
+                try (var rows=hold.executeQuery()) {assertThat(rows.next()).isTrue();}
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(9)).until(()->
+                        env.sql.queryForObject("SELECT clock_timestamp()>=?",Boolean.class,renewWindow));
+                var renew=worker.submit(()->grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",deadline.toInstant().toString()),409));
+                try {
+                    org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(3)).until(()->
+                            env.sql.queryForObject("""
+                                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                                        WHERE datname=current_database() AND ?=ANY(pg_blocking_pids(pid)))
+                                    """,Boolean.class,pid));
+                    org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(3)).until(()->
+                            env.sql.queryForObject("SELECT clock_timestamp()>=?",Boolean.class,deadline));
+                    connection.commit();
+                    renew.get(8,TimeUnit.SECONDS);
+                    assertThat(env.sql.queryForObject("SELECT expires_at FROM taxido.tracking_authority WHERE booking_id=?",
+                            java.sql.Timestamp.class,ride.booking())).isEqualTo(deadline);
+                } finally {connection.rollback();}
+            }
+        }
+    }
+
+
+    @Test
+    void independentSessionExpiryCapsTheGrantAndTheObservationUsesIndexedKeys() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var ride=protectedRide(env);
+            var sessionExpiry=env.sql.queryForObject("SELECT clock_timestamp()+interval '20 seconds'",java.sql.Timestamp.class);
+            env.sql.update("""
+                    UPDATE taxido.identity_session SET expires_at=?
+                    WHERE account_id=(SELECT d.account_id FROM taxido.driver_profile d
+                      JOIN taxido.dispatch_capacity_reservation r ON r.driver_id=d.id WHERE r.booking_id=?)
+                    """,sessionExpiry,ride.booking());
+            var ticket=prepare(env,ride);
+            var lease=grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            assertThat(Instant.parse(lease.get("expiresAt").asString())).isEqualTo(sessionExpiry.toInstant());
+            grantCommand(env,ride,"/renew",Map.of("ticket",ticket,"expiresAt",sessionExpiry.toInstant().toString()),409);
+
+            String query="""
+                    EXPLAIN (COSTS OFF)
+                    SELECT g.booking_id,g.generation,g.expires_at,
+                        CASE WHEN LEAST(p.observed_at,p.received_at)+(45000000 * interval '1 microsecond')>statement_timestamp()
+                            THEN p.observed_at END AS sample_at
+                    FROM unnest(ARRAY[?]::uuid[]) AS due(booking_id)
+                    JOIN taxido.tracking_authority g USING (booking_id)
+                    LEFT JOIN taxido.tracking_current_location p ON p.booking_id=g.booking_id AND p.generation=g.generation
+                    WHERE g.started_at IS NOT NULL AND g.expires_at>statement_timestamp()
+                    """;
+            System.out.println("RT02B_OBSERVE_DEFAULT "+env.sql.queryForList(query,String.class,ride.booking()));
+            var tx=new org.springframework.transaction.support.TransactionTemplate(
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(env.sql.getDataSource()));
+            tx.executeWithoutResult(status->{
+                env.sql.execute("SET LOCAL enable_seqscan=off");
+                var plan=String.join(" ",env.sql.queryForList(query,String.class,ride.booking()));
+                assertThat(plan).contains("tracking_authority_pkey","tracking_current_location_pkey");
+                System.out.println("RT02B_OBSERVE_INDEX_ELIGIBILITY "+plan);
+                status.setRollbackOnly();
+            });
+        }
+    }
+
+    private static FullRideTestEnvironment trackingEnvironment(String lease,String interval) {
+        String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
+        return new FullRideTestEnvironment("i19","--taxido.realtime.delivery.enabled=true",
+                "--taxido.realtime.cursor-key="+key,"--spring.datasource.hikari.maximum-pool-size=10",
+                "--taxido.tracking.grant.enabled=true","--taxido.tracking.grant.lease="+lease,
+                "--taxido.tracking.grant.renewal="+interval,"--taxido.tracking.location.cleanup-enabled=false");
+    }
+
+    private static ProtectedRide protectedRide(FullRideTestEnvironment env) throws Exception {
+        return protectedRide(env,"grant");
+    }
+
+    private static ProtectedRide protectedRide(FullRideTestEnvironment env,String name) throws Exception {
+        var admin=env.client();
+        admin.login(env.adminEmail);
+        var customer=env.client();
+        customer.register("tracking-owner-"+name+"-"+env.suffix+"@example.test");
+        customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Tracking","phoneNumber","+421900000000"),201);
+        var driver=driver(env,admin,name);
+        var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-"+name+"-"+env.suffix+"@example.test");
+        env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+        UUID booking=UUID.fromString(customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString())
+                .get("bookingId").asString());
+        var offer=AutomaticOfferFixture.offer(env.app,booking,UUID.fromString(driver.id()));
+        driver.client().call("POST","/drivers/me/offers/"+offer.offerId()+"/accept",null,200);
+        return new ProtectedRide(booking,bearer(tokens.get("accessToken").asString()),cookie(customer));
+    }
+
+    private static long generation(FullRideTestEnvironment env,ProtectedRide ride) {
+        return env.sql.queryForObject("SELECT generation FROM taxido.tracking_authority WHERE booking_id=?",Long.class,ride.booking());
+    }
+
+    private static String prepare(FullRideTestEnvironment env,ProtectedRide ride) throws Exception {
+        return grantCommand(env,ride,"",Map.of("attemptId",UUID.randomUUID()),200).get("ticket").asString();
+    }
+
+    private static JsonNode grantCommand(FullRideTestEnvironment env,ProtectedRide ride,String operation,Map<String,?> body,int expected) throws Exception {
+        var response=env.http.send(request(env,"/drivers/me/bookings/"+ride.booking()+"/tracking-grant"+operation,ride.driver())
+                .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(body)))
+                .build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("tracking grant %s",operation).isEqualTo(expected);
+        return expected==204?null:env.mapper.readTree(response.body());
+    }
+
+    private static void locationPut(FullRideTestEnvironment env,ProtectedRide ride,Map<String,?> body,int expected) throws Exception {
+        var response=env.http.send(request(env,"/drivers/me/bookings/"+ride.booking()+"/location",ride.driver())
+                .header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(body)))
+                .build(),HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).isEqualTo(expected);
     }
 
     private static FullRideTestEnvironment environment() {

@@ -8,10 +8,13 @@ import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.core.location.LocationReceipt
 import eu.taxido.mobile.core.location.LocationSample
 import eu.taxido.mobile.core.location.RideLocationReceipt
+import eu.taxido.mobile.core.location.TrackingLease
+import eu.taxido.mobile.core.auth.authorizes
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.earnings.EarningsJson
 import eu.taxido.mobile.feature.ride.*
 import java.time.Duration
+import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.serialization.json.*
@@ -92,10 +95,44 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         checkSession()
         DriverJson.active(body, driverId)
     }
-    suspend fun rideLocation(bookingId: UUID, sample: LocationSample, admit: (() -> Unit)? = null): RideLocationReceipt {
+    private fun trackingGrant(bookingId: UUID) = "$root/bookings/$bookingId/tracking-grant"
+
+    internal suspend fun prepareTracking(bookingId: UUID, attemptId: UUID, admit: () -> Unit): UUID =
+        parseTracking(request("POST", trackingGrant(bookingId), AuthJson.body("attemptId" to attemptId.toString()),
+            admit = admit)) { UUID.fromString(it.getValue("ticket").jsonPrimitive.content) }
+
+    internal suspend fun confirmTracking(bookingId: UUID, ticket: UUID, admit: () -> Unit): TrackingLease =
+        readTrackingLease(request("POST", trackingGrant(bookingId) + "/confirm", AuthJson.body("ticket" to ticket.toString()),
+            admit = admit))
+
+    internal suspend fun renewTracking(bookingId: UUID, ticket: UUID, expiresAt: Instant, admit: () -> Unit): TrackingLease =
+        readTrackingLease(request("POST", trackingGrant(bookingId) + "/renew",
+            AuthJson.body("ticket" to ticket.toString(), "expiresAt" to expiresAt.toString()), admit = admit))
+
+    internal suspend fun revokeTracking(bookingId: UUID, ticket: UUID, revision: Long) {
+        request("POST", trackingGrant(bookingId) + "/revoke", AuthJson.body("ticket" to ticket.toString()), admit = {
+            if (!auth.state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
+        })
+    }
+
+    private fun readTrackingLease(body: String): TrackingLease = parseTracking(body) { value ->
+        fun instant(name: String) = DriverJson.instant(value.getValue(name).jsonPrimitive.content)
+        TrackingLease(instant("serverNow"), instant("expiresAt"), instant("renewAfter"))
+    }
+
+    private fun <T> parseTracking(body: String, parse: (JsonObject) -> T): T = try {
+        parse(Json.parseToJsonElement(body).jsonObject)
+    } catch (_: IllegalArgumentException) {
+        throw AuthException(Failure.PROTOCOL)
+    } catch (_: NoSuchElementException) {
+        throw AuthException(Failure.PROTOCOL)
+    }
+
+    suspend fun rideLocation(bookingId: UUID, sample: LocationSample, trackingGrant: UUID? = null, admit: (() -> Unit)? = null): RideLocationReceipt {
         val body = buildJsonObject {
             put("latitude", sample.latitude); put("longitude", sample.longitude)
             put("accuracyMeters", sample.accuracyMeters); put("observedAt", sample.observedAt.toString())
+            trackingGrant?.let { put("trackingGrant", it.toString()) }
         }.toString()
         val response = request("PUT", "$root/bookings/$bookingId/location", body, admit = admit)
         return try {
@@ -167,10 +204,11 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     suspend fun decline(intent: PendingCommand, admit: (() -> Unit)? = null): OfferView = DriverJson.offer(request("POST", "$root/offers/${requireNotNull(intent.offerId)}/decline", admit = admit), intent.offerId).also {
         if (it.bookingId != intent.bookingId || it.vehicleId != intent.vehicleId || it.status != OfferStatus.DECLINED) throw AuthException(Failure.PROTOCOL)
     }
-    suspend fun location(driverId: UUID, sample: LocationSample, admit: (() -> Unit)? = null): LocationReceipt {
+    suspend fun location(driverId: UUID, sample: LocationSample, trackingGrant: UUID? = null, admit: (() -> Unit)? = null): LocationReceipt {
         val body = buildJsonObject {
             put("latitude", sample.latitude); put("longitude", sample.longitude)
             put("accuracyMeters", sample.accuracyMeters); put("observedAt", sample.observedAt.toString())
+            trackingGrant?.let { put("trackingGrant", it.toString()) }
         }.toString()
         val response = request("PUT", "$root/location", body, admit = admit)
         return try {

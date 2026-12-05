@@ -3,6 +3,8 @@ package eu.taxido.backend.dispatch.application;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,9 +43,12 @@ class DispatchRealtimeAccess implements RealtimeDispatchAccess {
     @Override public Object readiness() {return new ReadinessProjection(dispatch.readiness(),profile());}
     @Override public Object assignment(UUID booking) {return fulfillment.assignment(booking);}
     @Override public Object historicalPayment(UUID booking) {return fulfillment.historyDetail(booking).payment();}
-    @Override public void requireTracking(UUID booking) {
+    @Override public Tracking requireTracking(UUID booking) {
         try {
-            tracking.read(booking);
+            var result=tracking.admit(booking,false);
+            if (!result.allowed()) throw new DispatchException(org.springframework.http.HttpStatus.CONFLICT,
+                    "RIDE_TRACKING_INACTIVE","Ride tracking is unavailable for this booking.");
+            return new Tracking(result.generation(),result.expiresAt(),null);
         } catch (DispatchException unavailable) {
             throw new IdentityException(unavailable.status(),unavailable.code(),unavailable.getMessage());
         }
@@ -58,14 +63,25 @@ class DispatchRealtimeAccess implements RealtimeDispatchAccess {
         return active!=null && active.bookingId().equals(booking)?active:fulfillment.historyDetail(booking);
     }
 
-    @Override public Location latestTracking(UUID booking) {
+    @Override public Tracking tracking(UUID booking) {
         try {
-            return tracking.read(booking).map(value->new Location(value.latitude(),value.longitude(),
+            var result=tracking.admit(booking,true);
+            var point=result.sample().map(value->new Location(value.latitude(),value.longitude(),
                     value.accuracyMeters(),value.observedAt(),value.expiresAt())).orElse(null);
+            return new Tracking(result.generation(),result.expiresAt(),point);
         } catch (DispatchException unavailable) {
-            if (unavailable.status().value()==404 || unavailable.status().value()==409) return null;
+            if (unavailable.status().value()==404 || unavailable.status().value()==409) return Tracking.DENIED;
             throw unavailable;
         }
+    }
+
+    @Override public Location latestTracking(UUID booking) {return tracking(booking).location();}
+
+    @Override public Map<UUID,TrackingState> trackingStates(List<UUID> bookings) {
+        return tracking.observe(bookings).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,entry->{
+            var value=entry.getValue();
+            return new TrackingState(value.generation(),value.sampleAt(),value.expiresAt());
+        }));
     }
 
     @Override public Object activeSnapshot(int limit) {

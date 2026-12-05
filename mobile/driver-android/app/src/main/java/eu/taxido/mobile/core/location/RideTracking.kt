@@ -12,6 +12,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 enum class TrackingPurpose { DISPATCH, ACTIVE_RIDE }
+internal data class TrackingLease(val serverNow: Instant, val expiresAt: Instant, val renewAfter: Instant)
 data class RideLocationReceipt(val observedAt: Instant, val receivedAt: Instant, val expiresAt: Instant)
 data class RideTrackingState(val active: Boolean = false, val status: LocationStatus = LocationStatus.OFF,
     val receipt: RideLocationReceipt? = null)
@@ -76,7 +77,8 @@ class RideUploadPolicy {
 /** Runs only inside DriverLocationOwner's exclusive pipeline. No service, queue or polling owner. */
 internal class RideTrackingCore(private val repository: DriverRepository, private val clock: LocationClock,
     val counters: TrackingCounters, private val stop: () -> Unit, private val pauseSource: () -> Unit,
-    private val mapFix: (LocationSample?) -> Unit = {}) {
+    private val mapFix: (LocationSample?) -> Unit = {}, private val grantEnabled: Boolean = false,
+    private val revoke: (UUID, UUID, Long) -> Unit = { _, _, _ -> }) {
     private val mutable = MutableStateFlow(RideTrackingState())
     val state = mutable.asStateFlow()
     private var driver: UUID? = null
@@ -88,8 +90,14 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
     private var policy = RideUploadPolicy()
     private var retryAfter = 0L
     private var failures = 0
+    private var ticket: UUID? = null
+    private var lease: TrackingLease? = null
+    private var leaseUntil = 0L
+    private var renewAt = 0L
 
     fun prepare(driverId: UUID, bookingId: UUID) {
+        // A paused source can recover after expiry only with a fresh ticket.
+        if (grantEnabled && lease != null && clock.elapsedNanos() >= leaseUntil) clear()
         generation++; receiptUntil = 0
         if (driver != driverId || booking != bookingId) {
             policy = RideUploadPolicy()
@@ -102,9 +110,14 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
         mutable.value = RideTrackingState(true, LocationStatus.SEARCHING)
     }
     fun clear() {
+        val oldBooking = booking
+        val oldTicket = ticket
+        val oldRevision = revision
         generation++; driver = null; booking = null; receiptUntil = 0
+        ticket = null; lease = null; leaseUntil = 0; renewAt = 0
         counters.endHttp()
         mutable.value = RideTrackingState()
+        if (oldBooking != null && oldTicket != null) revoke(oldBooking, oldTicket, oldRevision)
     }
     fun pause() {
         if (!state.value.active) return
@@ -116,22 +129,84 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
         val session = repository.auth.state.value
         if (session.epoch == repository.epoch && (session.status == SessionStatus.REFRESHING ||
             (session.status == SessionStatus.AUTHENTICATED && session.identity == repository.identity && session.revision != revision))) {
-            pauseSource(); throw CancellationException()
+            if (grantEnabled) stop() else pauseSource()
+            throw CancellationException()
         }
         try { repository.checkSession() } catch (_: AuthException) { stop(); throw CancellationException() }
         if (repository.auth.state.value.revision != revision) { stop(); throw CancellationException() }
     }
+    private fun applyLease(next: TrackingLease, sentAt: Long) {
+        val ttl = Duration.between(next.serverNow, next.expiresAt)
+        val renewal = Duration.between(next.serverNow, next.renewAfter)
+        if (ttl <= Duration.ZERO || ttl > Duration.ofMinutes(2) || next.renewAfter >= next.expiresAt)
+            throw AuthException(Failure.PROTOCOL)
+        leaseUntil = sentAt + ttl.toNanos()
+        renewAt = clock.elapsedNanos() + maxOf(0L, renewal.toNanos())
+        if (clock.elapsedNanos() >= leaseUntil) throw AuthException(Failure.STALE)
+        lease = next
+    }
+
     suspend fun run(source: ForegroundLocationSource, allowed: () -> Boolean,
         canUpload: () -> Boolean, invalidateReadiness: () -> Unit) = coroutineScope {
         val expected = generation
         val bookingId = requireNotNull(booking)
         var upload: Job? = null
+        var usableFixUntil = 0L
         val started = clock.elapsedNanos()
+        fun admit() {
+            if (generation != expected || !allowed() || !canUpload() ||
+                repository.auth.state.value.revision != revision) throw CancellationException("Tracking authority unavailable")
+        }
+        if (grantEnabled && lease == null) {
+            try {
+                current(expected); admit()
+                val prepared = ticket ?: repository.prepareTracking(bookingId, UUID.randomUUID(), ::admit)
+                currentCoroutineContext().ensureActive(); current(expected)
+                ticket = prepared
+                admit()
+                val sentAt = clock.elapsedNanos()
+                val confirmed = repository.confirmTracking(bookingId, prepared, ::admit)
+                currentCoroutineContext().ensureActive(); current(expected)
+                applyLease(confirmed, sentAt)
+                freshAfter = clock.elapsedNanos() + 1
+            } catch (_: AuthException) {
+                currentCoroutineContext().ensureActive()
+                if (generation == expected) stop()
+                return@coroutineScope
+            }
+        }
+        if (grantEnabled && clock.elapsedNanos() >= leaseUntil) {
+            stop()
+            return@coroutineScope
+        }
         launch {
             while (isActive) {
                 delay(1000)
                 current(expected)
                 if (!allowed()) { stop(); return@launch }
+                if (grantEnabled) {
+                    if (clock.elapsedNanos() >= leaseUntil) { stop(); return@launch }
+                    if (clock.elapsedNanos() in renewAt until usableFixUntil && upload?.isActive != true && canUpload()) {
+                        upload = launch {
+                            try {
+                                current(expected); admit()
+                                val sentAt = clock.elapsedNanos()
+                                val renewed = repository.renewTracking(bookingId, requireNotNull(ticket),
+                                    requireNotNull(lease).expiresAt) {
+                                    admit()
+                                    if (clock.elapsedNanos() >= minOf(leaseUntil, usableFixUntil))
+                                        throw CancellationException("Tracking lease or device fix expired")
+                                }
+                                ensureActive(); current(expected)
+                                if (clock.elapsedNanos() >= leaseUntil) { stop(); return@launch }
+                                applyLease(renewed, sentAt)
+                            } catch (_: AuthException) {
+                                ensureActive()
+                                if (generation == expected) stop()
+                            }
+                        }
+                    }
+                }
                 if (clock.elapsedNanos() >= receiptUntil && mutable.value.receipt != null)
                     mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
             }
@@ -142,6 +217,7 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                 if (!allowed()) { stop(); return@collect }
                 when (event) {
                     is LocationEvent.Status -> {
+                        usableFixUntil = 0L
                         mapFix(null)
                         upload?.cancelAndJoin()
                         mutable.value = mutable.value.copy(status = event.value, receipt = null)
@@ -150,10 +226,15 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                     is LocationEvent.Sample -> {
                         if (!canUpload()) { mapFix(null); return@collect }
                         val sample = event.value
+                        val sampledGrant = ticket
+                        if (grantEnabled && (sampledGrant == null || sample.elapsedRealtimeNanos >= leaseUntil ||
+                                clock.elapsedNanos() >= leaseUntil)) return@collect
                         if (sample.elapsedRealtimeNanos < freshAfter) { counters.invalid++; return@collect }
                         mapFix(sample)
                         if (upload?.isActive == true || clock.elapsedNanos() < retryAfter) { counters.throttled++; return@collect }
                         val skip = policy.select(sample, clock)
+                        if (skip == null || skip == LocationStatus.CONFIRMED || skip == LocationStatus.UPLOADING)
+                            usableFixUntil = sample.elapsedRealtimeNanos + 20_000_000_000L
                         if (skip != null) {
                             when (skip) {
                                 LocationStatus.CONFIRMED -> counters.stationary++
@@ -171,8 +252,10 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                                 policy.attempted(attempt)
                                 mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
                                 writing = true
-                                val receipt = repository.rideLocation(bookingId, sample) {
-                                    if (!allowed() || !canUpload()) throw CancellationException("Readiness lease unavailable")
+                                val receipt = repository.rideLocation(bookingId, sample, sampledGrant) {
+                                    if (!allowed() || !canUpload() || grantEnabled &&
+                                        (generation != expected || ticket != sampledGrant || clock.elapsedNanos() >= leaseUntil))
+                                        throw CancellationException("Readiness or tracking lease unavailable")
                                 }
                                 ensureActive(); current(expected)
                                 if (!allowed()) { stop(); return@launch }
@@ -181,7 +264,8 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                                 retryAfter = clock.elapsedNanos() + 10_000_000_000L
                                 policy.accepted(sample)
                                 if (!canUpload()) return@launch
-                                receiptUntil = attempt + minOf(45_000_000_000L, Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos())
+                                receiptUntil = minOf(if (grantEnabled) leaseUntil else Long.MAX_VALUE,
+                                    attempt + minOf(45_000_000_000L, Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos()))
                                 mutable.value = RideTrackingState(true, if (clock.elapsedNanos() < receiptUntil) LocationStatus.CONFIRMED else LocationStatus.STALE,
                                     receipt.takeIf { clock.elapsedNanos() < receiptUntil })
                             } catch (error: AuthException) {

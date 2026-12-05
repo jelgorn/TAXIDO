@@ -104,9 +104,9 @@ class GoPayFoundationIntegrationTest {
         var oldFunctionAcl=retentionFunctionAcl();
         var oldIntents=intentHistory();
         flyway=migration(null);
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(7);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("58");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(historyThroughV51()).isEqualTo(oldHistory);
         assertThat(retentionFunctionAcl()).isEqualTo(oldFunctionAcl);

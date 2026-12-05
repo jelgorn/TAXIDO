@@ -77,6 +77,11 @@ public class IdentityAccountAccess {
                 new IdentityException(HttpStatus.FORBIDDEN,"FORBIDDEN","An active account session is required."));
     }
 
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Instant lockDriverSessionExpiry(UUID account,UUID session) {
+        return lockSessionExpiry(new SessionScope(account,session,AccountRole.DRIVER));
+    }
+
     @Transactional(readOnly=true,timeout=3)
     public java.util.Set<SessionScope> liveSessions(java.util.List<SessionScope> scopes) {
         return identities.liveSessions(scopes,clock.instant());

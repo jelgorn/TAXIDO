@@ -185,7 +185,9 @@ class DriverLocationIntegrationTest {
         call(driver,"PUT","/drivers/me/location",sample(clock.now),200);
         String id=assignedRide();assertThat(nearby("ECONOMY",null)).isEmpty();
         call(admin,"GET","/admin/dispatch/queue",null,404);
-        call(driver,"PATCH","/drivers/me/presence",Map.of("online",false),200);clock.now=clock.now.plusSeconds(31);
+        assertThat(call(driver,"PATCH","/drivers/me/presence",Map.of("online",false),409).get("code").asString())
+                .isEqualTo("DRIVER_ACTIVE_RESERVATION");
+        clock.now=clock.now.plusSeconds(31);
         assertThat(call(driver,"GET","/drivers/me/active-booking",null,200).get("bookingId").asString()).isEqualTo(id);
         call(driver,"POST","/drivers/me/bookings/"+id+"/arrive",null,200);
     }

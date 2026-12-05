@@ -8,12 +8,13 @@ import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.dispatch.domain.DispatchOffer;
 import eu.taxido.backend.dispatch.application.AcceptanceView;
+import eu.taxido.backend.drivers.application.DriverRideCapacity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
-public class DispatchRepository {
+public class DispatchRepository implements DriverRideCapacity {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     public DispatchRepository(JdbcTemplate jdbc,ObjectMapper json) {this.jdbc=jdbc;this.json=json;}
@@ -61,6 +62,11 @@ public class DispatchRepository {
     public List<DispatchOffer> lockBookingOffers(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE booking_id=? ORDER BY id FOR UPDATE",this::map,booking);
     }
+    @Override
+    public boolean hasActiveReservation(UUID driverId) {
+        return occupied(driverId,null);
+    }
+
     public boolean occupied(UUID driver,UUID vehicle) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation WHERE status='ACTIVE' AND (driver_id=? OR vehicle_id=?))",Boolean.class,driver,vehicle));
     }

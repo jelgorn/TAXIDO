@@ -118,6 +118,10 @@ taxido:
       activation-at: ${TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT:}
       activation-reference: ${TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE:}
   tracking:
+    grant:
+      enabled: ${TAXIDO_TRACKING_GRANT_ENABLED:false}
+      lease: ${TAXIDO_TRACKING_GRANT_LEASE:PT45S}
+      renewal: ${TAXIDO_TRACKING_GRANT_RENEWAL:PT15S}
     location:
       freshness: ${TAXIDO_RIDE_LOCATION_FRESHNESS:PT45S}
       future-skew: ${TAXIDO_RIDE_LOCATION_FUTURE_SKEW:PT2S}

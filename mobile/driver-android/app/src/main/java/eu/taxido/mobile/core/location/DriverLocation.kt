@@ -60,7 +60,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private val repository: DriverRepository, private val scope: CoroutineScope, private val canUpload: () -> Boolean = { true },
     private val pipeline: Mutex = Mutex(), private val mapPreviewEnabled: Boolean = false,
     private val trace: ((String) -> Unit)? = null, private val refreshRecoveryAllowed: () -> Boolean = { false },
-    private val invalidateReadiness: () -> Unit = {}) {
+    private val invalidateReadiness: () -> Unit = {}, trackingGrantEnabled: Boolean = false) {
     var purpose: TrackingPurpose? = null
         private set
     val counters = TrackingCounters()
@@ -70,7 +70,13 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         if (mapPreviewEnabled && (sample == null ||
                 LocationValidation().validate(sample, clock.now(), clock.elapsedNanos()) == null)) mapFix.value = sample
     }
-    private val ride = RideTrackingCore(repository, clock, counters, ::close, ::pauseRide, ::showFix)
+    private val ride = RideTrackingCore(repository, clock, counters, ::close, ::pauseRide, ::showFix, trackingGrantEnabled) { booking, ticket, revision ->
+        scope.launch {
+            try { repository.revokeTracking(booking, ticket, revision) } catch (_: AuthException) {
+                // A failed revoke leaves only the bounded server lease.
+            }
+        }
+    }
     val rideState = ride.state
     internal fun activateRide(driver: UUID, booking: UUID, allowed: () -> Boolean) {
         close()
@@ -99,6 +105,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var readyDriver: UUID? = null
     private var permission = false
     private var confirmedUntil = 0L
+    internal fun hasFreshDispatchFix() = purpose == TrackingPurpose.DISPATCH &&
+        state.value.receipt != null && clock.elapsedNanos() < confirmedUntil
     private var failures = 0
     private var retryAfter = 0L
     fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {

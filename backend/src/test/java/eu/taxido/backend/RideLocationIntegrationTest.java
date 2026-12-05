@@ -207,8 +207,9 @@ class RideLocationIntegrationTest {
         assertThat(runtime.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,UUID.fromString(booking))).isEqualTo("ASSIGNED");
         assertThat(runtime.queryForObject("SELECT status FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",String.class,UUID.fromString(booking))).isEqualTo("ACTIVE");
     }
-    @Test void offlineUsesAcceptedReservationWhileAd01PolicyRemainsUnchanged() throws Exception {
-        call(driver,"PATCH","/drivers/me/presence",Map.of("online",false),200);
+    @Test void legacyRideLocationUsesAcceptedReservationForUnexpectedOfflineProfile() throws Exception {
+        call(driver,"PATCH","/drivers/me/presence",Map.of("online",false),409);
+        owner.update("UPDATE taxido.driver_profile SET online=false WHERE id=?",driverId);
         call(driver,"PUT","/drivers/me/location",sample(now()),409);
         call(driver,"PUT",writePath(),sample(now()),200);assertThat(get(customer).statusCode()).isEqualTo(200);
         call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,204);

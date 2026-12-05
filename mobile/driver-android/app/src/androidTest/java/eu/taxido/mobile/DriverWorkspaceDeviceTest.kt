@@ -537,8 +537,10 @@ class DriverWorkspaceDeviceTest {
         assertEquals(1,api.calls.count {it=="POST arrive"});assertEquals(1,api.calls.count {it=="POST start"})
         runBlocking {auth.logout()};assertEquals(SessionStatus.ANONYMOUS,auth.state.value.status)
     }
-    private class ScriptedApi:AuthApi {
-        val account=UUID.randomUUID();val driver=UUID.randomUUID();val vehicle=UUID.randomUUID();val offer=UUID.randomUUID();val booking=UUID.randomUUID()
+    internal open class ScriptedApi:AuthApi {
+        val account=UUID.randomUUID();val driver=UUID.randomUUID();val vehicle=UUID.randomUUID()
+        @Volatile var offer=UUID.randomUUID()
+        @Volatile var booking=UUID.randomUUID()
         @Volatile var identity=Identity(account,"workspace@example.test",setOf(Role.DRIVER))
         val time=Instant.now().truncatedTo(ChronoUnit.MICROS)
         val calls=CopyOnWriteArrayList<String>()

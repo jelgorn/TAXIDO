@@ -94,7 +94,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
         query?.validate(method, path)
         val transport = if (admit != null && method == "GET" && path == "/api/v1/drivers/me/offers") fallback else client
-        return exchange(method, path, body, access, epoch, query, admit = admit ?: {}, transport = transport) { read(it, 200) }
+        val expected = if (method == "POST" && path.endsWith("/tracking-grant/revoke")) 204 else 200
+        return exchange(method, path, body, access, epoch, query, admit = admit ?: {}, transport = transport) { read(it, expected) }
     }
     override fun cancelBefore(epoch: Long) {
         synchronized(epochGuard) {
