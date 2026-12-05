@@ -3,11 +3,13 @@ package eu.taxido.backend.dispatch.application;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingService;
 import eu.taxido.backend.dispatch.repository.DispatchRepository;
 import eu.taxido.backend.dispatch.repository.RideLocationRepository;
+import eu.taxido.backend.dispatch.repository.TrackingAuthorityRepository;
 import eu.taxido.backend.drivers.application.DriverService;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import org.springframework.http.HttpStatus;
@@ -23,12 +25,19 @@ public class RideLocationService {
     private final DispatchRepository dispatch;
     private final RideLocationRepository locations;
     private final RideLocationPolicy policy;
+    private final TrackingAuthorityRepository authority;
+    private final TrackingGrantPolicy grants;
+
     public RideLocationService(BookingService bookings,DriverService drivers,IdentityAccountAccess accounts,DispatchRepository dispatch,
-                               RideLocationRepository locations,RideLocationPolicy policy) {
-        this.bookings=bookings;this.drivers=drivers;this.accounts=accounts;this.dispatch=dispatch;this.locations=locations;this.policy=policy;
+                               RideLocationRepository locations,RideLocationPolicy policy,TrackingAuthorityRepository authority,
+                               TrackingGrantPolicy grants) {
+        this.bookings=bookings;this.drivers=drivers;this.accounts=accounts;this.dispatch=dispatch;this.locations=locations;
+        this.policy=policy;this.authority=authority;this.grants=grants;
     }
-    @Transactional(isolation=Isolation.READ_COMMITTED)
-    public Receipt update(UUID booking,double latitude,double longitude,double accuracy,Instant observedAt) {
+
+    private record Source(UUID account,UUID session,DispatchRepository.Reservation reservation,Instant sessionExpiry) { }
+
+    private Source lockSource(UUID booking) {
         UUID actor=accounts.requireAuthenticatedAccount();
         UUID driver=drivers.currentApprovedDriver().orElseThrow(this::missing);
         dispatch.ownReservation(booking,driver).orElseThrow(this::missing);
@@ -36,49 +45,172 @@ public class RideLocationService {
         accounts.lockExistingAccountForDispatch(actor);
         String status=bookings.lockRideTrackingStatus(booking).orElseThrow(this::missing);
         drivers.lockForBookingAction(driver);
-        accounts.requireAuthenticatedAccount();accounts.requireActiveDriver(actor);
-        if(!active(status)) throw inactive();
+        UUID session=accounts.currentSessionId();
+        Instant sessionExpiry=null;
+        if (grants.enabled()) sessionExpiry=accounts.activeDriverSessionExpiry(actor,session).orElseThrow(this::inactive);
+        else accounts.requireActiveDriver(actor);
+        if (!active(status)) throw inactive();
         var reservation=dispatch.activeReservation(booking,driver).orElseThrow(this::inactive);
         verify(reservation);
-        Instant now=locations.now(),observed=observedAt==null?null:observedAt.truncatedTo(ChronoUnit.MICROS);
-        var rules=policy.values();rules.validate(latitude,longitude,accuracy,observed,now);
-        var previous=locations.current(booking);
-        if(previous.isPresent()) {
-            var old=previous.get();
-            if(!old.reservationId().equals(reservation.id()) || !old.driverId().equals(driver)) throw inactive();
-            if(observed.equals(old.observedAt()) && latitude==old.latitude() && longitude==old.longitude() && accuracy==old.accuracyMeters()) return receipt(old);
-            if(!observed.isAfter(old.observedAt())) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","A newer location has already been received.");
-            if(now.isBefore(old.receivedAt().plus(rules.minInterval()))) throw new DispatchException(HttpStatus.TOO_MANY_REQUESTS,"LOCATION_RATE_LIMITED","Location updates are too frequent.");
+        return new Source(actor,session,reservation,sessionExpiry);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Ticket prepareGrant(UUID booking,UUID attempt) {
+        requireGate();
+        accounts.requireMobileFamily();
+        Source source=lockSource(booking);
+        var previous=authority.find(booking,true).orElse(null);
+        Instant now=locations.now();
+        if (previous!=null && previous.live(now)) {
+            if (sourceOwns(source,previous) && attempt.equals(previous.attempt())) return new Ticket(previous.ticket());
+            throw inactive();
         }
-        var sample=new RideLocationRepository.Sample(booking,reservation.id(),driver,accounts.currentSessionId(),latitude,longitude,accuracy,observed,now);
-        if(!locations.upsert(sample,rules.minInterval())) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","Location ordering conflict.");
+        Instant expires=earliest(now.plus(grants.renewal()),source.sessionExpiry());
+        if (!expires.isAfter(now)) throw inactive();
+        UUID ticket=UUID.randomUUID();
+        authority.prepare(booking,ticket,attempt,source.reservation().id(),source.reservation().driverId(),
+                source.account(),source.session(),expires);
+        return new Ticket(ticket);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Lease confirmGrant(UUID booking,UUID ticket) {
+        requireGate();
+        accounts.requireMobileFamily();
+        Source source=lockSource(booking);
+        var grant=authority.find(booking,true).filter(g->ticket.equals(g.ticket()) && sourceOwns(source,g)).orElseThrow(this::inactive);
+        Instant now=locations.now();
+        if (!grant.live(now)) throw inactive();
+        if (grant.startedAt()!=null) return lease(now,grant.expiresAt());
+        // Ticket issuance precedes the confirm request. Delay never buys more lease time.
+        Instant expires=earliest(grant.expiresAt().minus(grants.renewal()).plus(grants.lease()),source.sessionExpiry());
+        if (!expires.isAfter(now)) throw inactive();
+        authority.confirm(booking,now,expires);
+        return lease(now,expires);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Lease renewGrant(UUID booking,UUID ticket,Instant expectedExpiry) {
+        requireGate();
+        accounts.requireMobileFamily();
+        Source source=lockSource(booking);
+        var grant=authority.find(booking,true).filter(g->ticket.equals(g.ticket()) && sourceOwns(source,g)).orElseThrow(this::inactive);
+        Instant now=locations.now();
+        if (!grant.active(now) || expectedExpiry.isAfter(grant.expiresAt())
+                || expectedExpiry.isBefore(grant.expiresAt().minus(grants.renewal()))) throw inactive();
+        Instant next=earliest(expectedExpiry.plus(grants.renewal()),source.sessionExpiry());
+        if (!grant.expiresAt().equals(expectedExpiry)) {
+            if (next.equals(grant.expiresAt()) && expectedExpiry.isBefore(next)) return lease(now,grant.expiresAt());
+            throw inactive();
+        }
+        if (now.isBefore(renewAfter(expectedExpiry)) || !next.isAfter(expectedExpiry)) throw inactive();
+        authority.renew(booking,next);
+        return lease(now,next);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void revokeGrant(UUID booking,UUID ticket) {
+        // Revocation remains available during rollback, including for a pending confirmation.
+        UUID actor=accounts.requireAuthenticatedAccount();
+        dispatch.commandLockTimeout();
+        accounts.lockExistingAccountForDispatch(actor);
+        authority.revoke(booking,ticket,actor,accounts.currentSessionId());
+    }
+
+    private Lease lease(Instant now,Instant expiry) {return new Lease(now,expiry,renewAfter(expiry));}
+    private Instant renewAfter(Instant expiry) {return expiry.minus(grants.lease()).plus(grants.renewal());}
+    private void requireGate() {if (!grants.enabled()) throw inactive();}
+    private boolean sourceOwns(Source source,TrackingAuthorityRepository.Authority grant) {
+        return source.session().equals(grant.session()) && source.account().equals(grant.account())
+                && source.reservation().id().equals(grant.reservation()) && source.reservation().driverId().equals(grant.driver());
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Receipt update(UUID booking,double latitude,double longitude,double accuracy,Instant observedAt,UUID ticket) {
+        Source source=lockSource(booking);
+        var reservation=source.reservation();
+        var grant=authority.find(booking,true).orElse(null);
+        Instant now=locations.now(),observed=observedAt==null?null:observedAt.truncatedTo(ChronoUnit.MICROS);
+        long generation=0;
+        if (grants.enabled()) {
+            accounts.requireMobileFamily();
+            if (grant==null || ticket==null || !ticket.equals(grant.ticket()) || !sourceOwns(source,grant)
+                    || !grant.active(now) || observed==null || observed.isBefore(grant.startedAt())) throw inactive();
+            generation=grant.generation();
+        } else if (ticket!=null || grant!=null && grant.generation()>0) throw inactive();
+        var rules=policy.values();rules.validate(latitude,longitude,accuracy,observed,now);
+        var previous=generation==0?locations.current(booking):locations.current(booking,generation);
+        if (previous.isPresent()) {
+            var old=previous.get();
+            if (!old.reservationId().equals(reservation.id()) || !old.driverId().equals(reservation.driverId())) throw inactive();
+            if (observed.equals(old.observedAt()) && latitude==old.latitude() && longitude==old.longitude() && accuracy==old.accuracyMeters()) return receipt(old);
+            if (!observed.isAfter(old.observedAt())) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","A newer location has already been received.");
+            if (now.isBefore(old.receivedAt().plus(rules.minInterval()))) throw new DispatchException(HttpStatus.TOO_MANY_REQUESTS,"LOCATION_RATE_LIMITED","Location updates are too frequent.");
+        }
+        var sample=new RideLocationRepository.Sample(booking,reservation.id(),reservation.driverId(),source.session(),latitude,longitude,accuracy,observed,now);
+        if (!locations.upsert(sample,rules.minInterval(),generation)) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","Location ordering conflict.");
         return receipt(sample);
     }
+
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public Optional<Snapshot> read(UUID booking) {
+    public Admission admit(UUID booking,boolean includePoint) {
         String status=bookings.ownRideTrackingStatus(booking).orElseThrow(this::missing);
-        if(!active(status)) throw inactive();
+        if (!active(status)) throw inactive();
         var reservation=dispatch.activeBookingReservation(booking).orElseThrow(this::inactive);
         verify(reservation);
-        var found=locations.current(booking);
-        if(found.isEmpty()) return Optional.empty();
-        var sample=found.get();
-        if(!sample.reservationId().equals(reservation.id()) || !sample.driverId().equals(reservation.driverId())
-                || !drivers.authorizedRideLocationSource(sample.driverId(),sample.sourceSessionId())) return Optional.empty();
-        Instant now=locations.now(),expiry=policy.values().expiresAt(sample.observedAt(),sample.receivedAt());
-        if(!expiry.isAfter(now) || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(policy.values().futureSkew()))
-                || sample.accuracyMeters()>policy.values().maxAccuracyMeters()) return Optional.empty();
-        return Optional.of(new Snapshot(sample.latitude(),sample.longitude(),sample.accuracyMeters(),sample.observedAt(),expiry));
+        var grant=grants.enabled() || !includePoint?authority.find(booking,false).orElse(null):null;
+        Instant now=locations.now();
+        if (grants.enabled()) {
+            if (grant==null || !grant.active(now) || !reservation.id().equals(grant.reservation())
+                    || !reservation.driverId().equals(grant.driver())
+                    || !drivers.authorizedRideLocationSource(grant.driver(),grant.session())) return Admission.DENIED;
+            return new Admission(grant.generation(),grant.expiresAt(),
+                    includePoint?point(reservation,grant,now):Optional.empty());
+        }
+        if (grant!=null && grant.generation()>0) return Admission.DENIED;
+        return new Admission(0,null,includePoint?point(reservation,null,now):Optional.empty());
     }
+
+    private Optional<Snapshot> point(DispatchRepository.Reservation reservation,TrackingAuthorityRepository.Authority grant,Instant now) {
+        var found=grant==null?locations.current(reservation.bookingId()):locations.current(reservation.bookingId(),grant.generation());
+        if (found.isEmpty()) return Optional.empty();
+        var sample=found.get();
+        if (!sample.reservationId().equals(reservation.id()) || !sample.driverId().equals(reservation.driverId())
+                || (grant==null?!drivers.authorizedRideLocationSource(sample.driverId(),sample.sourceSessionId())
+                               :!grant.session().equals(sample.sourceSessionId()))) return Optional.empty();
+        Instant expires=policy.values().expiresAt(sample.observedAt(),sample.receivedAt());
+        if (grant!=null) expires=earliest(expires,grant.expiresAt());
+        if (!expires.isAfter(now) || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(policy.values().futureSkew()))
+                || sample.accuracyMeters()>policy.values().maxAccuracyMeters()) return Optional.empty();
+        return Optional.of(new Snapshot(sample.latitude(),sample.longitude(),sample.accuracyMeters(),sample.observedAt(),expires));
+    }
+
+    @Transactional(readOnly=true,timeout=3)
+    public Map<UUID,TrackingAuthorityRepository.Observation> observe(List<UUID> bookings) {
+        return grants.enabled()?authority.observe(bookings,policy.values().freshness()):Map.of();
+    }
+
+    private Instant earliest(Instant first,Instant second) {return first.isBefore(second)?first:second;}
     private void verify(DispatchRepository.Reservation r) {
-        if(!dispatch.acceptedReceipt(r) || !bookings.confirmedAssignment(r.bookingId(),r.driverId(),r.id(),r.createdAt())) throw inactive();
+        if (!dispatch.acceptedReceipt(r) || !bookings.confirmedAssignment(r.bookingId(),r.driverId(),r.id(),r.createdAt())) throw inactive();
     }
     private boolean active(String status) {return List.of("ASSIGNED","ARRIVED","IN_PROGRESS").contains(status);}
     private DispatchException missing() {return new DispatchException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Booking was not found.");}
     private DispatchException inactive() {return new DispatchException(HttpStatus.CONFLICT,"RIDE_TRACKING_INACTIVE","Ride tracking is unavailable for this booking.");}
     private Receipt receipt(RideLocationRepository.Sample s) {return new Receipt(s.observedAt(),s.receivedAt(),policy.values().expiresAt(s.observedAt(),s.receivedAt()));}
+
     @Transactional
-    public int removeExpiredBatch() {return locations.removeBefore(locations.now().minus(policy.values().retention()));}
+    public int removeExpiredBatch() {return authority.removeExpired()+locations.removeBefore(locations.now().minus(policy.values().retention()));}
+
+    public record Ticket(UUID ticket) {
+        @Override public String toString() {return "TrackingTicket[redacted]";}
+    }
+    public record Lease(Instant serverNow,Instant expiresAt,Instant renewAfter) { }
+    public record Admission(long generation,Instant expiresAt,Optional<Snapshot> sample) {
+        public static final Admission DENIED=new Admission(-1,null,Optional.empty());
+        public boolean allowed() {return generation>=0;}
+    }
     public record Receipt(Instant observedAt,Instant receivedAt,Instant expiresAt) { }
     public record Snapshot(double latitude,double longitude,double accuracyMeters,Instant observedAt,Instant expiresAt) {
         @Override public String toString() {return "RideLocationSnapshot[redacted]";}

@@ -20,11 +20,11 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private val commands: DriverCommands, private val scope: CoroutineScope,
     private val environment: () -> LocationStatus? = { null }, revalidationMillis: Long = 5_000,
     private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex(), mapPreviewEnabled: Boolean = false,
-    private val trace: ((String) -> Unit)? = null) {
+    private val trace: ((String) -> Unit)? = null, private val trackingGrantEnabled: Boolean = false) {
     init { require(revalidationMillis in 5_000..10_000) }
     val coordinator = DriverSessionCoordinator(repository, clock, scope, OfferPollingPolicy(revalidationMillis))
     val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline, mapPreviewEnabled,
-        trace, ::refreshRecoveryAllowed, coordinator::invalidate)
+        trace, ::refreshRecoveryAllowed, coordinator::invalidate, trackingGrantEnabled)
     private var continuousShift = false
     private var customerSharing = false
     private var boundDriver: UUID? = null
@@ -57,7 +57,8 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             } else if (session.status == SessionStatus.REFRESHING ||
                 (serviceStarted && checked?.credentialRevision != session.revision)) {
                 if (state.value.active) {
-                    if (keepProviderWarm()) pauseDispatchConfirmation()
+                    if (trackingGrantEnabled && rideRequested) stop(ShiftStatus.SERVICE_INTERRUPTED)
+                    else if (keepProviderWarm()) pauseDispatchConfirmation()
                     else unavailable()
                 } else configure()
             }
@@ -158,7 +159,9 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             }
             startup?.cancel(); serviceJob?.cancel(); serviceJob = null; serviceStarted = false
             location.close()
+            continuousShift = false; customerSharing = false
             boundDriver = active.driverId; boundBooking = bookingId
+            rideRevision = verified.credentialRevision
             rideRequested = true
             startTicket()
             return true
@@ -255,9 +258,16 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         checked = read
         boundDriver = profile.driverId
+        if (trackingGrantEnabled && rideRequested && (active?.bookingId != boundBooking || read.credentialRevision != rideRevision)) {
+            if (active!=null && active.bookingId==boundBooking && rideRevision!=0L) {
+                stop(ShiftStatus.SERVICE_INTERRUPTED)
+                return
+            }
+            if (continuousShift) customerSharing=false
+        }
         if (active == null || continuousShift && !customerSharing) {
             if (rideRequested || active != null) location.close()
-            rideRequested = false; boundBooking = null
+            rideRequested = false; boundBooking = null; rideRevision = 0
             configure()
             if (active == null) location.consent(true)
         } else {
@@ -293,7 +303,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         coordinator.service(false)
         checked = null
         location.close()
-        boundDriver = null; boundBooking = null; ridePaused = false; rideRequested = false
+        boundDriver = null; boundBooking = null; ridePaused = false; rideRequested = false; rideRevision = 0
         mutable.value = ShiftState(status, reason)
         onStop()
     }

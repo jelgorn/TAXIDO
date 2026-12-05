@@ -47,7 +47,7 @@ class BookingReceiptIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(56);
+        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(57);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -224,7 +224,7 @@ class BookingReceiptIntegrityIntegrationTest {
         });
     }
     @Test void cleanInstallAndRepeatValidationKeepRestrictedRuntimePrivileges()throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("57");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
         try(var c=runtime()){
             assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.booking DISABLE TRIGGER booking_lifecycle_receipts")).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql(c,"UPDATE taxido.booking SET aborted_at=aborted_at WHERE id=?",ride.id()))

@@ -39,6 +39,7 @@ android {
             buildConfigField("boolean", "DRIVER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.driverSse").orNull == "true").toString())
             applicationIdSuffix = ".debug"
             manifestPlaceholders["driverNetworkConfig"] = if (driverMapResources != null) "@xml/driver_demo_network_security_config" else "@xml/network_security_config"
+            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("String", "NAVIGATION_API_KEY", if (driverMapResources != null) "\"\"" else endpoint("taxido.debug.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = if (driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
@@ -48,6 +49,7 @@ android {
         }
         release {
             manifestPlaceholders["driverNetworkConfig"] = "@xml/network_security_config"
+            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "false")
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
             buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.release.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")

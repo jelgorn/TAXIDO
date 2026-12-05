@@ -9,6 +9,8 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
@@ -119,10 +121,11 @@ public class RealtimeDelivery implements SmartLifecycle {
             count("resync","cursor");
             throw RealtimeProjections.resync();
         }
-        if (trackingBooking!=null) dispatch.requireTracking(trackingBooking);
-        var connection=new Connection(start,trackingBooking,SecurityContextHolder.getContext().getAuthentication());
+        var tracking=trackingBooking==null?null:dispatch.requireTracking(trackingBooking);
+        var connection=new Connection(start,trackingBooking,tracking,SecurityContextHolder.getContext().getAuthentication());
         admit(connection);
         try {
+            if (connection.trackingGeneration>0) response.setHeader(RealtimeDispatchAccess.TRACKING_CAPABILITY_HEADER,RealtimeDispatchAccess.TRACKING_CAPABILITY);
             response.setContentType("text/event-stream");
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setHeader("Cache-Control","private, no-store, no-transform");
@@ -167,7 +170,6 @@ public class RealtimeDelivery implements SmartLifecycle {
         if (active.isEmpty()) return;
         long began=System.nanoTime();
         try {
-            var heads=replay.heads(active.stream().map(connection->connection.scope.audience()).distinct().toList());
             long now=System.nanoTime();
             if (now>=nextSessionCheck) {
                 var sessions=identity.liveSessions(active.stream().map(connection->connection.scope.identityScope()).distinct().toList());
@@ -176,6 +178,8 @@ public class RealtimeDelivery implements SmartLifecycle {
                 }
                 nextSessionCheck=now+nanos(settings.sessionCheckMillis());
             }
+            recoverTracking(active,now);
+            var heads=replay.heads(active.stream().map(connection->connection.scope.audience()).distinct().toList());
             long lag=0;
             for (var connection:active) {
                 if (!heads.enabled() || !connection.epoch.equals(heads.epoch())) {
@@ -192,6 +196,42 @@ public class RealtimeDelivery implements SmartLifecycle {
             count("recovery","failure");
         } finally {
             meters.timer("taxido.realtime.recovery.duration").record(System.nanoTime()-began,TimeUnit.NANOSECONDS);
+        }
+    }
+
+    private void recoverTracking(List<Connection> active,long now) {
+        var due=new LinkedHashMap<UUID,List<Connection>>();
+        for (var connection:active) {
+            if (connection.trackingGeneration>0 && !connection.closed.get() && connection.invalidatedAt.get()==0
+                    && now>=connection.trackingCheckAt) {
+                due.computeIfAbsent(connection.trackingBooking,key->new java.util.ArrayList<>()).add(connection);
+            }
+        }
+        var bookings=List.copyOf(due.keySet());
+        for (int first=0;first<bookings.size();first+=128) {
+            var batch=bookings.subList(first,Math.min(first+128,bookings.size()));
+            Map<UUID,RealtimeDispatchAccess.TrackingState> states;
+            try {
+                meters.summary("taxido.realtime.tracking.batch").record(batch.size());
+                states=dispatch.trackingStates(batch);
+            } catch (RuntimeException unavailable) {
+                count("tracking","check_failure");
+                batch.forEach(booking->due.get(booking).forEach(connection->connection.close(End.FAILURE)));
+                continue;
+            }
+            for (var booking:batch) {
+                var state=states.get(booking);
+                for (var connection:due.get(booking)) {
+                    connection.trackingCheckAt=now+nanos(settings.trackingMillis());
+                    if (state==null || state.generation()!=connection.trackingGeneration) {
+                        connection.invalidateTracking();
+                    } else {
+                        connection.trackingExpiresAt=state.expiresAt();
+                        connection.trackingSample=state.sampleAt();
+                        if (connection.trackingHasWork()) connection.submit();
+                    }
+                }
+            }
         }
     }
 
@@ -238,9 +278,14 @@ public class RealtimeDelivery implements SmartLifecycle {
         long now=System.nanoTime();
         for (var connection:connections()) {
             long blocked=connection.blockedSince;
-            if (blocked!=0 && now-blocked>=nanos(settings.writeTimeoutMillis())) {
+            long invalidated=connection.invalidatedAt.get();
+            if ((invalidated!=0 && now-invalidated>=nanos(settings.writeTimeoutMillis()))
+                    || (blocked!=0 && now-blocked>=nanos(settings.writeTimeoutMillis()))) {
                 connection.close(End.SLOW);
-            } else if (now>=connection.heartbeatAt || now>=connection.trackingAt) {
+            } else if (connection.trackingExpiresAt!=null && !connection.trackingExpiresAt.isAfter(clock.instant())) {
+                // Recovery may have missed a renewal. Failing closed only forces re-admission.
+                connection.invalidateTracking();
+            } else if (now>=connection.heartbeatAt || now>=connection.trackingAt || connection.trackingHasWork()) {
                 connection.submit();
             }
         }
@@ -278,6 +323,12 @@ public class RealtimeDelivery implements SmartLifecycle {
         private final RecipientScope scope;
         private final UUID epoch;
         private final UUID trackingBooking;
+        private final long trackingGeneration;
+        private volatile Instant trackingExpiresAt;
+        private volatile Instant trackingSample;
+        private volatile Instant trackingAttempted;
+        private volatile long trackingCheckAt;
+        private final AtomicLong invalidatedAt=new AtomicLong();
         private final Authentication actor;
         private final AtomicBoolean busy = new AtomicBoolean();
         private final AtomicBoolean closed = new AtomicBoolean();
@@ -299,17 +350,32 @@ public class RealtimeDelivery implements SmartLifecycle {
         private Instant lastLocation;
         private final boolean reconnect;
 
-        private Connection(RealtimeReplay.Start start,UUID trackingBooking,Authentication actor) {
+        private Connection(RealtimeReplay.Start start,UUID trackingBooking,RealtimeDispatchAccess.Tracking tracking,Authentication actor) {
             scope=start.scope();
             epoch=start.epoch();
             position=start.position();
             head=new AtomicLong(position);
             reconnect=position>0;
             this.trackingBooking=trackingBooking;
+            trackingGeneration=tracking==null?-1:tracking.generation();
+            trackingExpiresAt=tracking==null?null:tracking.expiresAt();
             this.actor=actor;
             blockedSince=System.nanoTime();
             heartbeatAt=blockedSince;
-            trackingAt=trackingBooking==null?Long.MAX_VALUE:blockedSince;
+            trackingAt=trackingGeneration==0?blockedSince:Long.MAX_VALUE;
+            trackingCheckAt=blockedSince;
+        }
+
+        private boolean trackingHasWork() {
+            Instant candidate=trackingSample;
+            return invalidatedAt.get()!=0 || (candidate!=null && !candidate.equals(trackingAttempted));
+        }
+
+        private void invalidateTracking() {
+            if (invalidatedAt.compareAndSet(0,System.nanoTime())) {
+                count("tracking","invalidated");
+                submit();
+            }
         }
 
         private void attach(AsyncContext context,ServletOutputStream output) {
@@ -382,7 +448,7 @@ public class RealtimeDelivery implements SmartLifecycle {
             } finally {
                 busy.set(false);
                 if (!closed.get() && (prefix!=Prefix.NONE || pending!=null || head.get()>position || depth>0
-                        || System.nanoTime()>=heartbeatAt || System.nanoTime()>=trackingAt)) submit();
+                        || System.nanoTime()>=heartbeatAt || System.nanoTime()>=trackingAt || trackingHasWork())) submit();
             }
         }
 
@@ -425,11 +491,16 @@ public class RealtimeDelivery implements SmartLifecycle {
         }
 
         private Frame next() {
+            if (invalidatedAt.get()!=0) return START_EVENT;
             if (queue.isEmpty() && head.get()>position) {
                 var page=replay.read(scope,epoch,position,settings.replayBatch());
                 if (page.status()==ReplayStatus.DISABLED) {close(End.POLICY);return null;}
                 if (page.status()!=ReplayStatus.OK || page.events().isEmpty()) {
                     if (page.failure()==RealtimeReplay.Failure.EXPIRED) count("expired","replay");
+                    if (trackingGeneration>0) {
+                        invalidateTracking();
+                        return START_EVENT;
+                    }
                     return resyncFrame(page.failure()==null?"history":page.failure().name());
                 }
                 meters.summary("taxido.realtime.replay.batch").record(page.events().size());
@@ -441,9 +512,15 @@ public class RealtimeDelivery implements SmartLifecycle {
             if (!queue.isEmpty()) return START_EVENT;
             long now=System.nanoTime();
             if (now>=heartbeatAt) return new Frame(": heartbeat\n\n",null,false);
+            Instant candidate=trackingSample;
+            if (candidate!=null && !candidate.equals(trackingAttempted)) {
+                if (head.get()>position) return null;
+                trackingAttempted=candidate;
+                if (!candidate.equals(lastLocation)) return START_EVENT;
+            }
             if (now>=trackingAt) {
                 trackingAt=now+nanos(settings.trackingMillis());
-                boolean changed=asActor(()->newLocation()!=null);
+                boolean changed=asActor(()->newLocation(dispatch.latestTracking(trackingBooking))!=null);
                 if (head.get()>position) return null; // pump resubmits before starting a GPS frame.
                 if (changed) return START_EVENT;
             }
@@ -459,32 +536,47 @@ public class RealtimeDelivery implements SmartLifecycle {
             }
         }
 
-        private RealtimeDispatchAccess.Location newLocation() {
-            var location=dispatch.latestTracking(trackingBooking);
+        private RealtimeDispatchAccess.Location newLocation(RealtimeDispatchAccess.Location location) {
             return location!=null && !location.observedAt().equals(lastLocation)
                     && location.expiresAt().isAfter(clock.instant())?location:null;
         }
 
         // Called inside one admission snapshot. The writer has already sent "event:" and is ready.
         private Frame authorizedPayload() {
+            if (invalidatedAt.get()!=0) return resyncSuffix("tracking");
             var event=queue.peekFirst();
             if (event!=null) {
                 boolean owned=projections.owns(scope.role(),event);
                 boolean expired=!event.expiresAt().isAfter(clock.instant());
                 if (!owned || expired) {
                     if (expired) count("expired","delivery");
-                    count("resync","authorization");
-                    return new Frame(" resync-required\ndata: {\"code\":\"RESYNC_REQUIRED\"}\n\n",null,true);
+                    return resyncSuffix("authorization");
                 }
                 count("delivery","attempted");
                 return new Frame(" "+event.eventType().wireName()+"\nid: "+event.cursor()
                         +"\ndata: "+json.writeValueAsString(event)+"\n\n",event,false);
             }
-            var location=head.get()>position?null:newLocation();
+            if (head.get()>position || trackingBooking==null) return new Frame("\n\n",null,false);
+            RealtimeDispatchAccess.Location location;
+            if (trackingGeneration>0) {
+                var tracking=dispatch.tracking(trackingBooking);
+                if (tracking.generation()!=trackingGeneration || invalidatedAt.get()!=0) {
+                    invalidateTracking();
+                    return resyncSuffix("tracking");
+                }
+                location=newLocation(tracking.location());
+            } else {
+                location=newLocation(dispatch.latestTracking(trackingBooking));
+            }
             // An empty SSE field with no data or id dispatches nothing and leaves Last-Event-ID intact.
             if (location==null || head.get()>position) return new Frame("\n\n",null,false);
             lastLocation=location.observedAt();
             return new Frame(" location.latest\ndata: "+json.writeValueAsString(location)+"\n\n",null,false);
+        }
+
+        private Frame resyncSuffix(String reason) {
+            count("resync",reason);
+            return new Frame(" resync-required\ndata: {\"code\":\"RESYNC_REQUIRED\"}\n\n",null,true);
         }
 
         private Frame resyncFrame(String reason) {
@@ -524,6 +616,9 @@ public class RealtimeDelivery implements SmartLifecycle {
                 if (!closed.compareAndSet(false,true)) return false;
                 synchronized (RealtimeDelivery.this) {streams.remove(this);}
                 count("disconnect",reason.name());
+                long invalidated=invalidatedAt.get();
+                if (invalidated!=0) meters.timer("taxido.realtime.tracking.close", "reason",reason.name())
+                        .record(System.nanoTime()-invalidated,TimeUnit.NANOSECONDS);
                 return true;
             }
         }

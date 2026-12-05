@@ -28,6 +28,7 @@ map "$request_method:$request_uri" $taxido_android_route {
     "~^GET:/api/v1/drivers/me/offers/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
     "~^POST:/api/v1/drivers/me/offers/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/(accept|decline)$" 1;
     "~^POST:/api/v1/drivers/me/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/(arrive|start|complete|abort)$" 1;
+    "~^POST:/api/v1/drivers/me/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/tracking-grant(/(confirm|renew|revoke))?$" 1;
     "~^GET:/api/v1/drivers/me/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/abort$" 1;
     "~^PATCH:/api/v1/drivers/me/presence$" 1;
     "~^PUT:/api/v1/drivers/me/location$" 1;

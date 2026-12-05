@@ -106,7 +106,7 @@ class GoPayFoundationIntegrationTest {
         flyway=migration(null);
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("57");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(historyThroughV51()).isEqualTo(oldHistory);
         assertThat(retentionFunctionAcl()).isEqualTo(oldFunctionAcl);

@@ -459,7 +459,7 @@ class RefreshSessionIntegrationTest {
         var first = mobileLogin(EMAIL);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("57");
         for (String sql : new String[] {
                 "CREATE TABLE taxido.bad_refresh(id integer)",
                 "ALTER TABLE taxido.identity_refresh_family ADD bad integer",

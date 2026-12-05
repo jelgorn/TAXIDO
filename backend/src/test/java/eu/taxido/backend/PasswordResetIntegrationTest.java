@@ -578,7 +578,7 @@ class PasswordResetIntegrationTest {
     void v4RepeatValidateAndLeastPrivilegeConstraints() throws Exception {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("57");
         deliveredToken();
         for (String sql : List.of("ALTER TABLE taxido.identity_password_reset ADD bad integer",
                 "DROP TABLE taxido.identity_password_reset", "TRUNCATE taxido.identity_password_reset",

@@ -630,7 +630,7 @@ class PricingIntegrationTest {
 
     @Test void v9IsRepeatableAndRuntimeCannotMutateSnapshotsTariffRulesOrDdl() throws Exception {
         created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("57");
         for(String table:List.of("pricing_quote","pricing_tariff_version")) {
             for(String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer","DROP TABLE taxido."+table,"DELETE FROM taxido."+table,"TRUNCATE taxido."+table)) {
                 assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);

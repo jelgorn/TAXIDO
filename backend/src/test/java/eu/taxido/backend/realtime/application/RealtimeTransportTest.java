@@ -369,6 +369,42 @@ class RealtimeTransportTest {
     }
 
     @Test
+    void protectedTrackingRevocationTakesTheNextFrameBoundaryDespiteBacklog() throws Exception {
+        try(var fixture=new Fixture(5000)) {
+            var scope=fixture.scope("backlogged",Long.MAX_VALUE,RealtimeReplay.Role.CUSTOMER);
+            fixture.event(scope);
+            UUID booking=UUID.randomUUID();
+            when(fixture.dispatch.requireTracking(booking)).thenReturn(new RealtimeDispatchAccess.Tracking(7,Instant.now().plusSeconds(45),null));
+            when(fixture.dispatch.trackingStates(List.of(booking))).thenReturn(Map.of());
+            var stream=fixture.open(scope.role(),"backlogged",booking,new Output(true,true));
+            assertThat(stream.output.prefix.await(5,TimeUnit.SECONDS)).isTrue();
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",true);
+            stream.output.resume();
+            assertThat(stream.closed.await(5,TimeUnit.SECONDS)).isTrue();
+            assertThat(stream.output.body()).isEqualTo("event: resync-required\ndata: {\"code\":\"RESYNC_REQUIRED\"}\n\n");
+            verify(fixture.dispatch,never()).tracking(any());
+        }
+    }
+
+    @Test
+    void protectedTrackingInvalidationClosesBlockedWriterWithoutASecondFrame() throws Exception {
+        try(var fixture=new Fixture(600)) {
+            var scope=fixture.scope("blocked-tracking",Long.MAX_VALUE,RealtimeReplay.Role.CUSTOMER);
+            fixture.event(scope);
+            UUID booking=UUID.randomUUID();
+            when(fixture.dispatch.requireTracking(booking)).thenReturn(new RealtimeDispatchAccess.Tracking(7,Instant.now().plusSeconds(45),null));
+            when(fixture.dispatch.trackingStates(List.of(booking))).thenReturn(Map.of());
+            var stream=fixture.open(scope.role(),"blocked-tracking",booking,new Output(true,true));
+            assertThat(stream.output.prefix.await(5,TimeUnit.SECONDS)).isTrue();
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(fixture.delivery,"recover",true);
+            assertThat(stream.closed.await(3,TimeUnit.SECONDS)).isTrue();
+            assertThat(stream.output.body()).isEqualTo("event:");
+            assertThat(fixture.metrics.get("taxido.realtime.tracking.close").tag("reason","SLOW").timer().count()).isOne();
+            verify(fixture.dispatch,never()).tracking(any());
+        }
+    }
+
+    @Test
     void stalledSocketTimesOutAndHeartbeatOnAnotherStreamUsesNoReplayOrSessionGrant() throws Exception {
         try(var fixture=new Fixture(200)) {
             fixture.scope("slow",0);
@@ -466,6 +502,7 @@ class RealtimeTransportTest {
             when(dataSource.getConnection()).thenThrow(new SQLException("synthetic dropped signal"));
             var identity=mock(IdentityAccountAccess.class);
             when(identity.liveSessions(anyList())).thenReturn(sessions);
+            when(dispatch.requireTracking(any())).thenReturn(new RealtimeDispatchAccess.Tracking(0,null,null));
             when(replay.admitFrame(any(),any(),any())).thenAnswer(invocation->{
                 RealtimeReplay.RecipientScope scope=invocation.getArgument(0);
                 if (!sessions.contains(scope.identityScope())) return new RealtimeReplay.Admission<>(RealtimeReplay.Grant.SESSION,null);

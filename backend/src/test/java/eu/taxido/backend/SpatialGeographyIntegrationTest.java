@@ -107,7 +107,7 @@ class SpatialGeographyIntegrationTest {
                 "CREATE SCHEMA taxido AUTHORIZATION taxido_migration; GRANT USAGE ON SCHEMA taxido TO taxido_app;");
         command("psql","-U","bootstrap","-d","geo_fresh_isolated","-v","ON_ERROR_STOP=1","-f","/opt/taxido/provision-postgis.sql");
         String url=POSTGRES.getJdbcUrl().replace(POSTGRES.getDatabaseName(),"geo_fresh_isolated");
-        assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(56);
+        assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(57);
         assertThat(core(url,null).validateWithResult().validationSuccessful).isTrue();
         assertThat(migrationJdbc(url).queryForObject("SELECT count(*) FROM taxido.dispatch_operating_zone",Integer.class)).isZero();
         var app=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",APP));

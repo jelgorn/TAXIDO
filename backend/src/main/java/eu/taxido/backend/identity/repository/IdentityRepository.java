@@ -86,6 +86,16 @@ public class IdentityRepository {
                 """, Boolean.class, sessionId, accountId, ts(now)));
     }
 
+    public Optional<Instant> activeDriverSessionExpiry(UUID account,UUID session) {
+        return jdbc.query("""
+                SELECT s.expires_at FROM taxido.identity_session s
+                JOIN taxido.identity_account a ON a.id=s.account_id
+                JOIN taxido.identity_account_role r ON r.account_id=a.id AND r.role='DRIVER'
+                WHERE s.id=? AND s.account_id=? AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
+                    AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL
+                """,(rs,row)->rs.getTimestamp(1).toInstant(),session,account).stream().findFirst();
+    }
+
     public Optional<Instant> lockSessionExpiry(UUID account, UUID session, AccountRole role) {
         // Identity writers lock account before family/session. Concurrent readers can share both locks.
         var locked = jdbc.query("SELECT id FROM taxido.identity_account WHERE id=? FOR SHARE",

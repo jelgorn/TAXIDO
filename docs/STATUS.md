@@ -142,6 +142,24 @@ kapacity po FIN/RST/timeoute zostávajú v schválenom aktivačnom okne. Zber a 
 ingress INACTIVE, provideri OFF. Kapacitná akceptácia patrí do #36.
 
 <a id="rt-02"></a>
+## RT-02B
+
+[Issue #108](https://github.com/jelgorn/TAXIDO/issues/108) · [Implementačný a klientsky kontrakt](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease) · [RT-04 draft #109](https://github.com/jelgorn/TAXIDO/pull/109).
+
+Pracovný kandidát z `origin/main` `2ba25837b226b034e93a351165410b74370e6c5a`, strom základu `1d4f1512c6e8cb2f72fd69bbe7fc18f5154ac608`. Implementačný scope je V57, backend a Driver Android. RT-03A [#107](https://github.com/jelgorn/TAXIDO/issues/107) vlastní odlišné fencing pravidlo pre Driver ponuky počas recovery. Draft #109 vlastní aplikáciu kontraktu a jeho E2E regresie v Customer Android a Web.
+
+| RT-02B-DESIGN-REVIEW | Implementačný vlastník | Cielený dôkaz |
+| --- | --- | --- |
+| 1 · Serverový súhlas | `RideLocationService`, `DriverShift`, `RideTrackingCore` | Dvojfázový ticket, Stop/revoke, oneskorený confirm, expirácia a fencing odpovede. |
+| 2 · Generácia a pôvod | V57, `TrackingAuthorityRepository`, GPS PUT | Transakčný rollback, revoke/regrant medzi tickmi, deduplikácia, zmazanie bodu a zánik oprávnenia zdroja. |
+| 3 · Spoločná admission | `RideLocationService.admit` a SSE frame admission | Grant bez bodu, REST a SSE tvar, freshness a generácia. |
+| 4 · Backlog a transport | `RealtimeDelivery` | Loopback SSE nad dvoma Spring inštanciami, blokovaný prefix a backlog cez deterministický writer test. |
+| 5 · Customer lifecycle | Handover v ADR-005 | Produkčné správanie a testy Customer Android/Web zostávajú v #109. |
+| 6 · Kompatibilita a rollback | V57, oddelený priestor vzorky, explicitná capability | FLAG OFF a legacy cesty, chránená väzba pri súbehu zapnutého a vypnutého uzla. Certifikácia samostatného N−1 artefaktu otvorená. |
+| 7 · SQL rozpočet | Dávka najviac 128 v SSE recovery | Loopback detekcia a dávkové počítadlo. Meranie kapacity, hĺbky fronty, pool wait a režijných nákladov na limite zostáva otvorené. |
+
+Presné revízie a výsledky sa dopĺňajú po dokončení behov kandidáta. Review RT-02B-R01, integrácia #109, kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36) a schválené aktivačné okno sú samostatné brány. Zber, SSE, grant enforcement a živí provideri sú predvolene OFF. DEMO aj produkcia **NO-GO**.
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.
