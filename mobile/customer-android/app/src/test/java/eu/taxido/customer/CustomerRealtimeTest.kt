@@ -8,6 +8,7 @@ import eu.taxido.customer.feature.profile.ProfileRepository
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,6 +21,60 @@ class CustomerRealtimeTest {
     private val clock = Instant.parse("2026-12-04T12:00:00Z")
     private val active = """{"bookings":[],"paymentRecovery":[],"paymentIntents":[${cardIntentBody(bookingId, "UNKNOWN")}]}"""
     private val snapshot = """{"value":$active,"watermark":"$cursor","historyAction":"INVALIDATE_ALL"}"""
+
+    @Test fun trackingDenialExpiresLocallyAndControlReturnsToTheAppliedAccountCursor() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val bookings = BookingApi()
+        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
+        val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
+        val attempts = mutableListOf<UUID?>()
+        val frames = Channel<CustomerFrame>(Channel.UNLIMITED)
+        var deny = true
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long) = assigned
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
+                acceptFrame: (CustomerFrame) -> Unit) {
+                assertEquals(this@CustomerRealtimeTest.cursor, cursor)
+                attempts += trackingBooking
+                if (trackingBooking != null && deny) throw AuthException(Failure.CONFLICT)
+                opened()
+                if (trackingBooking == null) awaitCancellation()
+                for (frame in frames) acceptFrame(frame)
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        auth.login(customer.email, "synthetic-password")
+        val realtime = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope,
+            elapsed = { testScheduler.currentTime }, trackingEnabled = true, wall = { clock.plusMillis(testScheduler.currentTime) })
+        realtime.foreground(this, true)
+        realtime.track(this, bookingId)
+        advanceTimeBy(4000); runCurrent()
+        assertEquals(listOf(null, bookingId, null), attempts)
+        assertNull(realtime.location.value.point)
+        realtime.track(this, bookingId)
+        runCurrent()
+        assertEquals(3, attempts.size)
+
+        deny = false
+        realtime.track(this, null)
+        realtime.track(this, bookingId)
+        advanceTimeBy(2000); runCurrent()
+        assertEquals(bookingId, attempts.last())
+        val observed = clock.plusMillis(testScheduler.currentTime)
+        val data = """{"latitude":48,"longitude":17,"accuracyMeters":5,"observedAt":"$observed","expiresAt":"${observed.plusSeconds(5)}","futureMetadata":true}"""
+        frames.send(CustomerFrame("location.latest", null, data))
+        runCurrent()
+        frames.send(CustomerFrame("location.latest", null, data.replace("48", "49").replace(observed.toString(), observed.minusSeconds(1).toString())))
+        runCurrent()
+        assertEquals(48.0, requireNotNull(realtime.location.value.point).latitude, 0.00001)
+        advanceTimeBy(5000); runCurrent()
+        assertNull(realtime.location.value.point)
+        frames.send(CustomerFrame("resync-required", null, """{"code":"RESYNC_REQUIRED"}"""))
+        runCurrent()
+        assertEquals(listOf(null, bookingId, null, bookingId, null), attempts)
+        assertTrue(realtime.state.value.healthy)
+    }
 
     @Test fun projectedRecoveryIsAtomicAndDuplicateGapAndOlderSnapshotCannotMoveTheCursor() = runTest {
         val projection = CustomerProjection(customerId) { clock }
@@ -78,7 +133,7 @@ class CustomerRealtimeTest {
                         snapshots++
                         return if (scenario == "pending") snapshot else snapshot.replace(cardIntentBody(bookingId, "UNKNOWN"), "")
                     }
-                    override suspend fun customerStream(cursor: String, access: String, epoch: Long, opened: () -> Unit,
+                    override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
                         acceptFrame: (CustomerFrame) -> Unit) {
                         attempts++
                         if (scenario == "unavailable") throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 120000)
@@ -92,7 +147,7 @@ class CustomerRealtimeTest {
                 }
                 val auth = AuthRepository(api, MemorySession(), dispatcher)
                 auth.login(customer.email, "synthetic-password")
-                val transport = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope) { testScheduler.currentTime }
+                val transport = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope, elapsed = { testScheduler.currentTime })
                 val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, realtime = transport)
                 try {
                     runCurrent()
@@ -134,7 +189,7 @@ class CustomerRealtimeTest {
                         if (status == "COMPLETED") return snapshot
                         return snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
                     }
-                    override suspend fun customerStream(cursor: String, access: String, epoch: Long, opened: () -> Unit,
+                    override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
                         acceptFrame: (CustomerFrame) -> Unit) {
                         connections++
                         opened()
@@ -143,7 +198,7 @@ class CustomerRealtimeTest {
                 }
                 val auth = AuthRepository(api, MemorySession(), dispatcher)
                 auth.login(customer.email, "synthetic-password")
-                val realtime = if (enabled) CustomerRealtime(auth, ProfileRepository(auth), backgroundScope) { testScheduler.currentTime } else null
+                val realtime = if (enabled) CustomerRealtime(auth, ProfileRepository(auth), backgroundScope, elapsed = { testScheduler.currentTime }) else null
                 val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, realtime = realtime)
                 try {
                     runCurrent()

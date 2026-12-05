@@ -249,10 +249,10 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     suspend fun activeCustomerChange(eventId: java.util.UUID, cursor: String, expectedEpoch: Long): String =
         authorized("GET", expectedEpoch, replay = false) { access, epoch -> api.activeCustomerChange(eventId, cursor, access, epoch) }
 
-    suspend fun customerStream(cursor: String, expectedEpoch: Long, opened: () -> Unit, acceptFrame: (eu.taxido.customer.core.network.CustomerFrame) -> Unit) {
+    suspend fun customerStream(cursor: String, expectedEpoch: Long, trackingBooking: java.util.UUID?, opened: () -> Unit, acceptFrame: (eu.taxido.customer.core.network.CustomerFrame) -> Unit) {
         val revision = state.value.revision
         authorized("GET", expectedEpoch, replay = false) { access, epoch ->
-            api.customerStream(cursor, access, epoch, opened) { frame ->
+            api.customerStream(cursor, access, epoch, trackingBooking, opened) { frame ->
                 if (!state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
                 acceptFrame(frame)
             }

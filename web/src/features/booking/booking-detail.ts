@@ -26,21 +26,26 @@ export class BookingDetail {
   private gpsNotBefore=0; private gpsFailures=0;
   private assignments: typeof assignmentApi; private id: string; private owner: WebSession; private api: typeof bookingApi; private now: () => number;
   private realtime: CustomerRealtime | null;
+  get canTrack() { return !this.realtime || this.realtime.trackingEnabled; }
+  location() { return this.realtime?.trackingEnabled ? this.realtime.location(this) : this.state.location; }
   constructor(id: string, owner = session, api = bookingApi, now = Date.now, assignments = assignmentApi, locations = driverLocationApi, realtime = customerRealtime) { this.realtime = realtime; this.locationApi=locations; this.assignments=assignments; this.id=id; this.owner=owner; this.api=api; this.now=now; }
   snapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(patch: Partial<typeof emptyDetail>) { this.state = { ...this.state, ...patch }; this.listeners.forEach(l=>l()); }
-  private stop() { this.clearLocation(); clearTimeout(this.timer); this.timer = undefined; this.controller?.abort(); this.epoch++; }
+  private stop() { this.realtime?.track?.(this, null); this.clearLocation(); clearTimeout(this.timer); this.timer = undefined; this.controller?.abort(); this.epoch++; }
   private clearLocation(message="Aktuálna poloha vodiča nie je dostupná.") {
     clearTimeout(this.expiryTimer);this.expiryTimer=undefined;this.locationController?.abort();this.locationController=null;this.locationRevision++;
     this.publish({location:null,locationMessage:message});
   }
   setTracking(enabled:boolean) {
-    if(!enabled){this.clearLocation();this.gpsFailures=0;this.publish({tracking:false});return;}
-    if(!this.eligible() || !this.state.assignment || this.state.stale)return;
+    if(!enabled){this.realtime?.track?.(this, null);this.clearLocation();this.gpsFailures=0;this.publish({tracking:false});return;}
+    if(!this.canTrack || !this.eligible() || !this.state.assignment || this.state.stale)return;
     if(this.state.tracking)return;
     this.gpsFailures=0;
-    this.publish({tracking:true});void this.refresh();
+    this.publish({tracking:true});
+    if (this.realtime?.trackingEnabled)
+      this.realtime.track(this, this.id, this.state.assignment.driverId + ":" + this.state.assignment.vehicle.vehicleId);
+    else void this.refresh();
   }
   private expireLocation = () => {
     clearTimeout(this.expiryTimer);this.expiryTimer=undefined;
@@ -63,23 +68,32 @@ export class BookingDetail {
       if (this.eligible()) void this.refresh();
     };
     const off = this.owner.subscribe(sync); sync();
+    const offLocation = this.realtime?.trackingEnabled ? this.realtime.subscribeLocation(() => {
+      if (!this.eligible() || !this.state.tracking) return;
+      this.publish({locationMessage: this.location() ? "Posledná overená poloha vodiča" : "Aktuálna poloha vodiča nie je dostupná."});
+    }) : undefined;
+    let revision = this.realtime?.snapshot().revision;
     const offRealtime = this.realtime?.subscribe(() => {
       if (!this.eligible()) return;
-      if (!this.realtime?.snapshot().healthy) {
+      const event = this.realtime?.snapshot();
+      if (!event?.healthy) {
         this.notBefore = Math.max(this.notBefore, this.realtime?.retryAt ?? 0);
         this.schedule();
         return;
       }
+      if (revision === event.revision) return;
+      revision = event.revision;
       clearTimeout(this.timer);
       this.needsDetail = true;
       this.publish({ stale:true, confirming:false });
       if (!this.flight) void this.refresh();
     });
-    return () => { this.mounted = false; this.needsDetail = false; this.stop(); offRealtime?.(); off(); this.ownerKey=""; this.state = emptyDetail; };
+    return () => { this.mounted = false; this.needsDetail = false; this.stop(); offLocation?.(); offRealtime?.(); off(); this.ownerKey=""; this.state = emptyDetail; };
   }
   foreground(visible: boolean) {
     if (visible === this.visible) return;
     this.visible = visible; this.stop(); this.publish({ assignment: null, stale: true, confirming: false });
+    if (!visible && this.realtime?.trackingEnabled) this.publish({tracking:false});
     if (visible && (!this.state.booking || !terminal(this.state.booking.status))) void this.refresh();
   }
   focus() {
@@ -99,9 +113,11 @@ export class BookingDetail {
     const sameAssignment = previous && assigned(previous.status) && assigned(booking.status)
       && previous.driver?.driverId === booking.driver?.driverId && previous.vehicle?.vehicleId === booking.vehicle?.vehicleId;
     if (!sameAssignment && this.locationBinding) {
+      this.realtime?.track?.(this, null);
       this.clearLocation();
       this.locationBinding = "";
     }
+    if (!assigned(booking.status)) this.realtime?.track?.(this, null);
     this.publish({
       booking, loadedAt: this.now(), stale: this.state.stale && !!this.state.assignment && !!sameAssignment,
       ...(!sameAssignment ? { assignment: null } : {}),
@@ -143,8 +159,9 @@ export class BookingDetail {
       else {
         const binding=assignment.driverId+":"+assignment.vehicle.vehicleId;
         if(this.locationBinding!==binding){this.clearLocation();this.locationBinding=binding;}
+        if (this.state.tracking && this.realtime?.trackingEnabled) this.realtime.track(this, this.id, binding);
         this.expireLocation();
-        if(this.state.tracking && this.gpsFailures<5 && this.now()>=this.gpsNotBefore && this.now()-this.lastLocationRead>=20_000) {
+        if(!this.realtime && this.state.tracking && this.gpsFailures<5 && this.now()>=this.gpsNotBefore && this.now()-this.lastLocationRead>=20_000) {
           this.lastLocationRead=this.now();const revision=this.locationRevision, gps=new AbortController();this.locationController=gps;
           const gpsCurrent=()=>current() && this.state.tracking && this.locationRevision===revision;
           try {

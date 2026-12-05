@@ -45,7 +45,8 @@ class CustomerApplication : Application() {
         auth = AuthRepository(api, androidSessionStore(this)).also {
             accounts = AccountRepository(api)
             profiles = ProfileRepository(it)
-            if (BuildConfig.CUSTOMER_SSE_ENABLED) realtime = eu.taxido.customer.feature.booking.CustomerRealtime(it, requireNotNull(profiles), scope)
+            if (BuildConfig.CUSTOMER_SSE_ENABLED) realtime = eu.taxido.customer.feature.booking.CustomerRealtime(it, requireNotNull(profiles),
+                CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate), trackingEnabled = BuildConfig.CUSTOMER_TRACKING_SSE_ENABLED)
             quotes = QuoteRepository(it)
             bookings = BookingCommands(it, androidBookingStore(this))
             push = AndroidPush(this, it, api)

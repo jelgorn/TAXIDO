@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionStatus
+import eu.taxido.customer.core.auth.authorizes
 import eu.taxido.customer.core.network.*
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -27,10 +28,24 @@ data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScop
 class RideViewModel(private val auth: AuthRepository, private val commands: BookingCommands,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     trackingEnabled: Boolean = false,
-    trackingElapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
-    trackingWall: () -> java.time.Instant = java.time.Instant::now, private val realtime: CustomerRealtime? = null) : ViewModel() {
+    private val trackingElapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
+    private val trackingWall: () -> java.time.Instant = java.time.Instant::now, private val realtime: CustomerRealtime? = null) : ViewModel() {
     private val tracking = CustomerTrackingCore(auth, viewModelScope, trackingEnabled, trackingElapsed, trackingWall)
-    val driverLocation = tracking.state
+    val driverLocation = realtime?.takeIf { it.trackingEnabled }?.location ?: tracking.state
+    internal fun currentLocation(reading: TrackingReading): Boolean {
+        val revision = reading.revision ?: return true
+        val screen = mutable.value
+        val driver = screen.assignment?.driverId ?: screen.detail?.driver?.id
+        val vehicle = screen.assignment?.vehicleId ?: screen.detail?.vehicle?.id
+        return realtime?.ownsLocation(this, reading) == true && auth.state.value.authorizes(reading.epoch, revision) &&
+            driver == reading.driverId && vehicle == reading.vehicleId &&
+            trackingElapsed() < reading.expiresElapsed && reading.point?.expiresAt?.isAfter(trackingWall()) == true
+    }
+
+    override fun onCleared() {
+        realtime?.track(this, null)
+        super.onCleared()
+    }
     private val mutable = MutableStateFlow(RideState())
     val state = mutable.asStateFlow()
     private var visible = false
@@ -76,6 +91,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
 
     fun show(scope: BookingScope, id: UUID?, foreground: Boolean, overview: Boolean = false) {
         if (!foreground && (scope != mutable.value.scope || id != mutable.value.id || overview != mutable.value.overview)) return
+        realtime?.track(this, id.takeIf { foreground && scope == BookingScope.ACTIVE })
         tracking.show(id, scope == BookingScope.ACTIVE, foreground)
         // A disposed old screen must never restore its selection into a new account epoch.
         if (!foreground) {
@@ -169,6 +185,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                             val previousDriver = previous?.driver
                             val keepPhoto = detail.driver?.hasPhoto == true && detail.driver.id == previousDriver?.id
                             if (!keepPhoto) clearImage()
+                            if (!detail.status.active()) realtime?.track(this@RideViewModel, null)
                             mutable.value = mutable.value.copy(detail = detail, assignment = null, loaded = true,
                                 photo = mutable.value.photo.takeIf { keepPhoto },
                                 loading = false, fresh = true, cancelUnknown = false, failure = null)
@@ -180,7 +197,8 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                                 catch (_: AuthException) { null }
                                 if (ticket == generation && allowed()) mutable.value = mutable.value.copy(assignment = assignment)
                             }
-                            if (ticket == generation && allowed()) tracking.read(detail.id, detail.status, epoch)
+                            if (ticket == generation && allowed() && realtime?.trackingEnabled != true)
+                                tracking.read(detail.id, detail.status, epoch)
                         }
                     }
                     backoff = 5_000L

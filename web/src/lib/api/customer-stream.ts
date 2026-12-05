@@ -33,6 +33,11 @@ export async function* customerFrames(appliedCursor: string, signal: AbortSignal
     throw error;
   }
 
+  if (trackingBooking && response.headers.get("X-Tracking-Authorization") !== "lease-v1") {
+    await response.body.cancel();
+    throw new ApiError(409, "TRACKING_CAPABILITY_REQUIRED");
+  }
+
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const line = new Uint8Array(16384);

@@ -65,7 +65,7 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
         if (cancel) CancelConfirmationDialog({ cancel = false }, { cancel = false; model.cancel() })
         ActiveBookingScreen(state.takeIf { it.id == id } ?: RideState(), map, { cancel = true }, model::refresh, { list(scope) }, home,
             driverLocation.takeIf { scope == BookingScope.ACTIVE && state.id == id && state.detail?.id == id &&
-                it.bookingId == id && it.epoch == state.epoch } ?: TrackingReading(), model::rate, help)
+                it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help)
     }
 }
 

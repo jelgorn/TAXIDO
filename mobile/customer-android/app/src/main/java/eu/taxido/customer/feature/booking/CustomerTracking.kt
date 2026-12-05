@@ -13,7 +13,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.double
 
 data class DriverLocationSnapshot(val latitude: Double, val longitude: Double, val accuracyMeters: Double,
     val observedAt: Instant, val expiresAt: Instant) {
@@ -23,18 +24,17 @@ data class DriverLocationSnapshot(val latitude: Double, val longitude: Double, v
 enum class TrackingStatus { WAITING, CONFIRMED, STALE, EXPIRED, UNAVAILABLE, NETWORK }
 
 data class TrackingReading(val status: TrackingStatus = TrackingStatus.UNAVAILABLE,
-    val point: DriverLocationSnapshot? = null, val bookingId: UUID? = null, val epoch: Long = -1) {
+    val point: DriverLocationSnapshot? = null, val bookingId: UUID? = null, val epoch: Long = -1,
+    val expiresElapsed: Long = Long.MAX_VALUE, val revision: Long? = null,
+    val driverId: UUID? = null, val vehicleId: UUID? = null) {
     override fun toString() = "TrackingReading[$status]"
 }
 
 /** Separate schema: Booking DTOs and their parser never carry GPS. */
 object DriverLocationJson {
-    fun parse(body: String, now: Instant, requestedAt: Instant = now): DriverLocationSnapshot = try {
-        val root = Json.parseToJsonElement(body).jsonObject
-        require(root.keys == setOf("latitude", "longitude", "accuracyMeters", "observedAt", "expiresAt"))
-        // JsonObject keeps the last duplicate key. Count JSON member names as well, so a
-        // duplicate cannot silently override an otherwise strict five-primitive schema.
-        require(Regex("\"(?:\\\\.|[^\"\\\\])*\"\\s*:").findAll(body).count() == 5)
+    fun parse(body: String, now: Instant, requestedAt: Instant = now, streaming: Boolean = false): DriverLocationSnapshot = try {
+        val root = parseContractObject(body)
+        if (!streaming) require(root.keys == setOf("latitude", "longitude", "accuracyMeters", "observedAt", "expiresAt"))
         fun number(key: String): Double {
             val value = root.getValue(key) as JsonPrimitive
             require(!value.isString && value.content.length <= 40)
@@ -43,8 +43,8 @@ object DriverLocationJson {
         val lat = number("latitude"); val lon = number("longitude"); val accuracy = number("accuracyMeters")
         require(lat in -90.0..90.0 && lon in -180.0..180.0 && accuracy > 0 && accuracy <= 100)
         val observed = Instant.parse(root.text("observedAt")); val expires = Instant.parse(root.text("expiresAt"))
-        require(!observed.isAfter(now.plusSeconds(2)) && observed.isAfter(requestedAt.minusSeconds(45)))
-        require(expires.isAfter(requestedAt) && expires.isAfter(observed) && !expires.isAfter(observed.plusSeconds(45)))
+        require(!observed.isAfter(now.plusSeconds(2)) && (streaming || observed.isAfter(requestedAt.minusSeconds(45))))
+        require((streaming || expires.isAfter(requestedAt)) && expires.isAfter(observed) && !expires.isAfter(observed.plusSeconds(45)))
         DriverLocationSnapshot(lat, lon, accuracy, observed, expires)
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 }

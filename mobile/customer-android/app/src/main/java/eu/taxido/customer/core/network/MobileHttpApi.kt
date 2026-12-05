@@ -157,15 +157,17 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private val streamClient = client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS)
         .readTimeout(45, TimeUnit.SECONDS).build()
 
-    override suspend fun customerStream(cursor: String, access: String, epoch: Long, opened: () -> Unit, acceptFrame: (CustomerFrame) -> Unit) {
+    override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: java.util.UUID?, opened: () -> Unit, acceptFrame: (CustomerFrame) -> Unit) {
         require(customerCursor.matches(cursor))
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
         exchange<Unit>("GET", "/api/v1/realtime/customer/stream", null, access, epoch,
-            accept = "text/event-stream", eventCursor = cursor) { response ->
+            accept = "text/event-stream", eventCursor = cursor, trackingBooking = trackingBooking) { response ->
             if (!response.isSuccessful) read(response, setOf(200))
             val type = response.body.contentType()
             if (response.code != 200 || type?.type != "text" || type.subtype != "event-stream")
                 throw AuthException(Failure.PROTOCOL)
+            if (trackingBooking != null && response.header("X-Tracking-Authorization") != "lease-v1")
+                throw AuthException(Failure.CONFLICT, "TRACKING_CAPABILITY_REQUIRED")
             opened()
             readCustomerFrames(response.body.source()) { frame ->
                 if (!job.isActive || synchronized(epochGuard) { epoch < minimumEpoch }) throw AuthException(Failure.STALE)
@@ -183,8 +185,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
         bookingKey: String? = null, list: BookingRequest.List? = null, accept: String = "application/json",
-        eventCursor: String? = null, decode: (Response) -> T): T {
+        eventCursor: String? = null, trackingBooking: java.util.UUID? = null, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
+            trackingBooking?.let { addQueryParameter("trackingBooking", it.toString()) }
             list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
         }.build()
         val request = Request.Builder().url(url)

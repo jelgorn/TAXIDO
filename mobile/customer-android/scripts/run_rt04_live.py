@@ -1,6 +1,6 @@
 """Run RT-04 on one disposable Spring/PostGIS fixture with built debug APKs or the Web app.
 Prepare backend test-compile and dependency:build-classpath -Dmdep.outputFile=target/rt04-cp.txt.
-Use 'android emulator-5554' or 'web'. Web requires nginx, openssl, Chrome and web/node_modules.
+Use 'android emulator-5554' or 'web', with optional '--tracking'. Web requires nginx, openssl, Chrome and web/node_modules.
 """
 import contextlib
 import os
@@ -20,7 +20,7 @@ def port():
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
 
-def android(config, serial):
+def android(config, serial, tracking):
     if not serial.startswith("emulator-") or not serial[9:].isdigit():
         raise ValueError("An isolated emulator is required")
     adb = ["adb", "-s", serial]
@@ -35,9 +35,11 @@ def android(config, serial):
         subprocess.run(adb + ["shell", "run-as", package, "sh", "-c", "'cat > files/rt04-fixture'"],
                        input=config.read_bytes(), check=True)
         result = subprocess.run(adb + ["shell", "am", "instrument", "-w", "-e", "rt04", "true", "-e", "class",
-            "eu.taxido.customer.CustomerRealtimeLiveTest,eu.taxido.customer.CustomerStreamDeviceTest",
+            ("eu.taxido.customer.CustomerRealtimeLiveTest#protectedDriverPutAndRevokeReachTheCustomer"
+             if tracking else "eu.taxido.customer.CustomerRealtimeLiveTest#activeSnapshotStreamAndCancelWithPaginatedHistoryAndOpenCheckout,"
+             "eu.taxido.customer.CustomerStreamDeviceTest"),
             package + ".test/androidx.test.runner.AndroidJUnitRunner"], capture_output=True, timeout=100, check=True)
-        if b"OK (2 tests)" not in result.stdout:
+        if (b"OK (1 test)" if tracking else b"OK (2 tests)") not in result.stdout:
             # Print assertion location only; fixture diagnostics can contain synthetic credentials.
             lines = result.stdout.decode(errors="replace").splitlines()
             locations = [line.strip() for line in lines if line.lstrip().startswith("at eu.taxido.customer.")][:4]
@@ -47,7 +49,7 @@ def android(config, serial):
         subprocess.run(adb + ["shell", "run-as", package, "rm", "-f", "files/rt04-fixture"], check=False)
         subprocess.run(adb + ["reverse", "--remove", target], check=True)
 
-def browser(config, work, fixture, log):
+def browser(config, work, fixture, log, tracking):
     app_port, tls_port = port(), port()
     origin = config.read_text().splitlines()[0]
     host = "https://127.0.0.1:" + str(tls_port)
@@ -64,6 +66,7 @@ def browser(config, work, fixture, log):
         .replace("/var/log/nginx/taxido-next-access.log","access.log").replace("/dev/null","errors.log"))
     (work / "nginx.conf").write_text("daemon off; master_process off; events {} http { map_hash_bucket_size 64;\n" + conf + "\n}")
     env = {**os.environ, "NEXT_PUBLIC_BACKEND_ENABLED":"true", "NEXT_PUBLIC_CUSTOMER_SSE_ENABLED":"true",
+           "NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED":str(tracking).lower(),
            "TAXIDO_WEB_PREVIEW":"false", "TAXIDO_BACKEND_ORIGIN":origin, "NEXT_TELEMETRY_DISABLED":"1"}
     with contextlib.ExitStack() as stack:
         def start(command, cwd):
@@ -96,14 +99,28 @@ def browser(config, work, fixture, log):
                 deadline = time.monotonic() + 45
                 while not ready.wait(.1):
                     if probe.poll() is not None or time.monotonic() >= deadline: raise RuntimeError("Browser subscription failed")
-                fixture.stdin.write(b"cancel\n")
-                fixture.stdin.flush()
-                if probe.wait(timeout=45): raise RuntimeError("Browser proof or terminal rendering failed")
+                if not tracking:
+                    fixture.stdin.write(b"cancel\n")
+                    fixture.stdin.flush()
+                result = probe.wait(timeout=45)
+                lines = probe.stdout.read().decode().splitlines()
+                if result:
+                    import re
+                    stages = [line for line in lines if re.fullmatch(r"STAGE [a-z-]+|FAIL \d+( \d+)*", line)]
+                    raise RuntimeError(f"Browser assertions failed: {stages}")
+                if tracking:
+                    import json
+                    metrics = next(line[8:] for line in lines if line.startswith("METRICS "))
+                    print("RT-04 web HTTP:", json.loads(metrics))
             finally:
                 if probe.poll() is None: probe.kill()
 
 def main():
-    mode, *args = sys.argv[1:]
+    args = sys.argv[1:]
+    tracking = "--tracking" in args
+    if tracking:
+        args.remove("--tracking")
+    mode, *args = args
     if (mode == "android" and len(args) != 1) or (mode == "web" and args) or mode not in {"android","web"}:
         raise ValueError("Use android SERIAL or web")
     cp = os.pathsep.join([str(backend / "target/test-classes"), str(backend / "target/classes"),
@@ -114,19 +131,19 @@ def main():
         subprocess.run(["javac", "-encoding", "UTF-8", "-cp", cp, "-d", directory,
             str(customer / "scripts/CustomerRealtimeFixture.java")], check=True)
         with subprocess.Popen(["java", "-Xmx512m", "-cp", directory + os.pathsep + cp,
-            "eu.taxido.backend.CustomerRealtimeFixture", str(config)], cwd=backend, stdin=subprocess.PIPE,
+            "eu.taxido.backend.CustomerRealtimeFixture", str(config)] + (["tracking"] if tracking else []), cwd=backend, stdin=subprocess.PIPE,
             stdout=log, stderr=log) as fixture:
             try:
                 deadline = time.monotonic() + 180
-                while not config.exists() or len(config.read_text().splitlines()) != 5:
+                while not config.exists() or len(config.read_text().splitlines()) != (6 if tracking else 5):
                     if fixture.poll() is not None or time.monotonic() >= deadline:
                         raise RuntimeError("Isolated fixture failed to initialize")
                     time.sleep(.25)
-                if mode == "web": browser(config, work, fixture, log)
-                else: android(config, args[0])
+                if mode == "web": browser(config, work, fixture, log, tracking)
+                else: android(config, args[0], tracking)
             finally:
                 fixture.communicate(input=b"\n", timeout=60)
-    print("PASS RT-04", mode, "loopback Spring/PostGIS")
+    print("PASS RT-04", mode, "protected tracking" if tracking else "account-only", "loopback Spring/PostGIS")
 
 if __name__ == "__main__":
     main()

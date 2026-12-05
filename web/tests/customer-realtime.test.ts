@@ -7,6 +7,93 @@ import { bookingApi, bookingFrom } from "../src/lib/api/bookings.ts";
 import { bookingCustomer, bookingFixture } from "./fixtures/booking.ts";
 import { quoteOwner } from "./fixtures/quote.ts";
 
+test("protected GPS requires capability, expires locally and suppresses a denied binding", async t => {
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  t.mock.timers.enable({apis:["setTimeout","Date"], now});
+  const dom = Object.assign(new EventTarget(), {visibilityState:"visible"});
+  Object.defineProperty(globalThis, "document", {value:dom, configurable:true});
+  t.after(() => Reflect.deleteProperty(globalThis, "document"));
+  const stamp = new Date(now).toISOString();
+  const booking = {...bookingFixture(), status:"ASSIGNED"};
+  const assignment = {bookingId:booking.bookingId, status:booking.status, driverId:quoteOwner, vehicle:{
+    vehicleId:bookingCustomer, registrationNumber:"TEST123", brand:"Test", model:"Taxi", category:booking.price.vehicleCategory}};
+  const payment = { bookingId:booking.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
+    amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:null, settledAt:null };
+  const me = {accountId:quoteOwner, email:"fixture@example.test", roles:["CUSTOMER" as const]};
+  const owner = new WebSession({restore:async()=>me, login:async()=>me, refresh:async()=>me, logout:async()=>{}, get:async path=>{
+    if (path === "/api/v1/customers/me") return {accountId:quoteOwner, customerId:bookingCustomer, firstName:"Test", lastName:"User",
+      preferredLanguage:"sk", phoneNumber:"+421900000000", createdAt:stamp, updatedAt:stamp};
+    assert.equal(path, "/api/v1/realtime/customer/active-v2/snapshot");
+    return {value:{bookings:[{booking,assignment,payment}], paymentIntents:[], paymentRecovery:[]},
+      watermark:"A".repeat(66), historyAction:"INVALIDATE_ALL"};
+  }});
+  const paths: string[] = [];
+  let live = 0, peak = 0, capability = false;
+  let send: (event: string, value: unknown) => void = () => assert.fail("stream closed");
+  t.mock.method(globalThis, "fetch", async (path:string, init:RequestInit) => {
+    paths.push(path);
+    assert.equal(new Headers(init.headers).get("Last-Event-ID"), "A".repeat(66));
+    let active = true;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        live++;
+        peak = Math.max(peak, live);
+        send = (event, value) => controller.enqueue(new TextEncoder().encode("event: " + event + "\ndata: " + JSON.stringify(value) + "\n\n"));
+        init.signal!.addEventListener("abort", () => {
+          if (active) { active=false; live--; controller.close(); }
+        }, {once:true});
+      },
+      cancel() { if (active) { active=false; live--; } }
+    });
+    const headers = {"Content-Type":"text/event-stream", ...(capability && {"X-Tracking-Authorization":"lease-v1"})};
+    return new Response(body, {headers});
+  });
+  const realtime = new CustomerRealtime(owner, true);
+  const viewer = {};
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+  await owner.restore();
+  const off = realtime.connect();
+  try {
+    await flush();
+    realtime.track(viewer, booking.bookingId);
+    await flush();
+    t.mock.timers.tick(2000); await flush();
+    t.mock.timers.tick(2000); await flush();
+    assert.equal(paths.length, 3);
+    assert.ok(!paths.at(-1)?.includes("?"));
+    assert.equal(realtime.location(viewer), null);
+    realtime.track(viewer, booking.bookingId);
+    await flush();
+    assert.equal(paths.length, 3);
+    capability = true;
+    realtime.track(viewer, null);
+    realtime.track(viewer, booking.bookingId);
+    await flush();
+    t.mock.timers.tick(2000); await flush();
+    const observed = Date.now();
+    const position = {latitude:48, longitude:17, accuracyMeters:5, observedAt:new Date(observed).toISOString(),
+      expiresAt:new Date(observed+5_000).toISOString()};
+    send("location.latest", position);
+    await flush();
+    assert.deepEqual(realtime.location(viewer), position);
+    assert.equal(realtime.location({}), null);
+    send("location.latest", {...position, latitude:49, observedAt:new Date(observed-1_000).toISOString()});
+    await flush();
+    assert.equal(realtime.location(viewer)?.latitude, 48);
+    t.mock.timers.tick(5000);
+    assert.equal(realtime.location(viewer), null);
+    send("resync-required", {code:"RESYNC_REQUIRED"});
+    await flush();
+    assert.ok(!paths.at(-1)?.includes("?"));
+    assert.equal(paths.length, 5);
+    dom.visibilityState = "hidden";
+    dom.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    assert.equal(live, 0);
+    assert.equal(peak, 1);
+  } finally { off(); }
+});
+
 for (const status of ["SEARCHING", "ASSIGNED", "IN_PROGRESS", "COMPLETED"] as const)
 test("30 virtual minutes of visible " + status + " detail, healthy SSE and logout cleanup", async t => {
   t.mock.timers.enable({apis:["setTimeout","Date"], now:Date.parse("2026-12-04T12:00:00Z")});
