@@ -52,6 +52,25 @@
 
 ## RT-04 — Customer Android a Web
 
+### Integrácia chráneného trackingu
+
+Draft [#109](https://github.com/jelgorn/TAXIDO/pull/109) pre [#55](https://github.com/jelgorn/TAXIDO/issues/55) nad `main` `927781c0f3b1137e466ffef991dacf1cafdf11e8` po squash merge RT-02B. Customer Android aj Web používajú jeden stream. Pre viditeľný detail potvrdenej jazdy môžu prejsť na chránený booking stream až po overení `lease-v1`; Web použije existujúce ovládanie sledovania. Bod má platnosť od servera a lokálnu monotónnu hranicu. GPS rámec neposúva durable kurzor a nespúšťa proof, detail ani payment GET. Revokácia obnoví account-only stream a active-v2 snapshot; odmietnutie rovnakého bindingu drží do novej väzby alebo výslovného pokusu. Chránený režim používa bounded fallback pre stav jazdy; GPS ostáva skryté do obnovenej SSE admission.
+
+Android opt-in `taxido.uat.customerTrackingSse` a Web `NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED` sú predvolene OFF, rovnako ako existujúce Customer SSE a backend tracking flags. V57–V58 a lifecycle grantu vlastní [RT-02B](https://github.com/jelgorn/TAXIDO/issues/108). [ADR-005](architecture/adr-005-transactional-realtime.md#rest-a-sse-pre-pr-109)
+
+**Lokálne overenie.** Aplikačné zdroje a fixtures `099570a597a6b29f9108dc89fff0a662a1d89eca` (tree `409d750ca5de47fef5f464f8d1df72ff5273b601`). Prešlo 7 cielených backend testov tracking admission, revokácie a expirácie zápisu, 245 Android JVM testov, Android lint a oba debug APK buildy, 294 Web testov, typecheck, lint a produkčné Next buildy. Lokálne account-only aj chránené režimy prešli na Android emulátore API 37 a v Chrome cez TLS Nginx. Izolovaný Driver bearer vykonal reálne prepare, confirm, GPS PUT a revoke cez Spring/PostGIS. Overenie pokrýva publikáciu a skrytie bodu, cursor pri prechode do trackingu, následný account snapshot s existujúcim pending intentom a storno v account-only režime. Fyzický Driver zdroj GPS a kombinovaná matica výpadku, rotácie session a zmeny účtu na zariadeniach ostávajú otvorené.
+
+| Chránený scenár po úvodnom načítaní | Zdravé spojenie | Po revokácii |
+|---|---|---|
+| Android transport, API 37, 5,5 s | 0 ďalších SSE, snapshot a booking GET | 1 account-only SSE, 1 snapshot, 0 booking GET v sonde transportu |
+| Web detail, Chrome cez TLS, 11 s | 0 ďalších SSE, snapshot, event proof, detail, assignment či GPS GET | 1 account-only SSE, 1 snapshot, 1 detail, 1 assignment, 0 proof a GPS GET |
+
+Virtuálna 30-minútová sada oboch klientov zachovala 0 periodických detail GET po úvodnom načítaní so zdravým SSE. Pri 503 s Retry-After 120 s zaznamenala pre Android aj Web 16 pokusov o SSE, 15 snapshotov a 16 detail GET vrátane úvodného čítania. Po jednom výpadku zaznamenal Android 2 pokusy o SSE, 2 snapshoty a 5 detail GET, Web 2 pokusy o SSE, 1 snapshot a 4 detail GET. Klienti pri plánovanej zmene rozsahu zohľadňujú serverový limit reconnectu. Chránený tok neodosiela GPS GET a znovu nevykonáva platobné mutácie.
+
+[#42](https://github.com/jelgorn/TAXIDO/issues/42) zostáva samostatnou bránou úplného Android payment recovery pre machine codes. [#45](https://github.com/jelgorn/TAXIDO/issues/45) vyžaduje spoločný test navigácie počas storna s draftom [#87](https://github.com/jelgorn/TAXIDO/pull/87). [#31](https://github.com/jelgorn/TAXIDO/issues/31) vlastní distribuované N/N−1 overenie. [#30](https://github.com/jelgorn/TAXIDO/issues/30) vlastní staging ingress, soak a rolling restart. Kapacita #36, fyzické zariadenia, právny základ GPS a schválené aktivačné okno ostávajú otvorené. **DEMO a produkcia NO-GO.**
+
+### Pôvodný account-only kandidát
+
 2026-12-05 · PARTIAL · [draft PR #109](https://github.com/jelgorn/TAXIDO/pull/109) pre [#55](https://github.com/jelgorn/TAXIDO/issues/55). Základ `2ba25837b226b034e93a351165410b74370e6c5a`. Runtime revízia `49c52c2dbb314c5d0b670550e26f0a4060b21ac6`. Revízia `36f7ebf32900318b2b5a1b02d673ffac52324298` dopĺňa iba Android test pre štyri ďalšie 30-minútové scenáre.
 
 **Hosted CI k runtime revízii.** [Run 47445016325](https://github.com/jelgorn/TAXIDO/actions/runs/47445016325) prešiel pre scope, Customer Android, Web a aggregate gate. Backend, Driver a infra/policy boli preskočené. Hosted checkout `a75697f6b317b4342ef78e23e2117c787cfc208d` má rovnaký strom `15b16fca386ba20aa745533bdde9ad48d27faef6` ako runtime revízia. Novšie testy a dokumentácia majú samostatný CI beh na PR.
