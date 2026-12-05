@@ -248,7 +248,7 @@ sú vypnuté. Fyzické zariadenie, reálny Sandbox, produkcia a vizuálny súhla
 
 **RT-02B** pridáva V57–V58, serverový lease a generáciu tracking oprávnenia, spoločnú REST/SSE admission a Driver lifecycle s automatickým booking-specific grantom počas informovane spustenej ONLINE služby. FIX-04 pokrýva `ASSIGNED`, `ARRIVED` a `IN_PROGRESS`, s viditeľnou FGS notifikáciou a systémovým ovládaním polohy. Bežné produktové akcie na zastavenie zákazníckeho trackingu a Stop GPS počas jazdy sú v automatickom režime odstránené. FIX-03 povoľuje zmenu dostupnosti až bez aktívnej rezervácie. Obsadený vodič nedostáva nové ponuky. Prijatie ponuky v automatickom režime vyžaduje čerstvú potvrdenú polohu.
 Tracking grant, SSE a zber sú predvolene OFF. Customer Android a Web integráciu vlastní #109. Schválený právny základ spracovania GPS pre dispatch a zákaznícke zdieľanie je otvorený produkčný aktivačný blokér.
-[Kontrakt a rollout](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease) · [Overenie](STATUS.md#rt-02b).
+FIX-05 pri prechodnej chybe operácie s grantom pozastaví tracking existujúcej FGS a pokračuje po novom readiness overení. Opakované požiadavky zachovávajú identitu pokusu a pôvodné expiračné hranice. [Kontrakt a rollout](architecture/adr-005-transactional-realtime.md#rt-02b--tracking-authorization-lease) · [Overenie](STATUS.md#rt-02b-fix-05).
 
 ## Údržba
 

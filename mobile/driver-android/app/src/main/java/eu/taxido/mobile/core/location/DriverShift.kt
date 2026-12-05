@@ -24,7 +24,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     init { require(revalidationMillis in 5_000..10_000) }
     val coordinator = DriverSessionCoordinator(repository, clock, scope, OfferPollingPolicy(revalidationMillis))
     val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline, mapPreviewEnabled,
-        trace, ::refreshRecoveryAllowed, coordinator::invalidate, trackingGrantEnabled)
+        trace, ::refreshRecoveryAllowed, coordinator::invalidate, trackingGrantEnabled, ::recoverGrant)
     internal val automaticTracking = rideTrackingEnabled && trackingGrantEnabled
     private var continuousShift = false
     private var legacyCustomerSharing = false
@@ -331,6 +331,11 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         checked = null
         mutable.value = ShiftState(ShiftStatus.NETWORK, "Čaká sa na nové serverové overenie.")
         if (rideRequested) { ridePaused = true; location.pauseRide() } else configure()
+    }
+
+    private fun recoverGrant() {
+        unavailable()
+        coordinator.invalidate()
     }
 
     private fun stopAfterSessionChange() =

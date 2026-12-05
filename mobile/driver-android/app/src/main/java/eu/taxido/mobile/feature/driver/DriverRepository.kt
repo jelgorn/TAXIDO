@@ -109,9 +109,10 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         readTrackingLease(request("POST", trackingGrant(bookingId) + "/renew",
             AuthJson.body("ticket" to ticket.toString(), "expiresAt" to expiresAt.toString()), admit = admit))
 
-    internal suspend fun revokeTracking(bookingId: UUID, ticket: UUID, revision: Long) {
+    internal suspend fun revokeTracking(bookingId: UUID, ticket: UUID, revision: Long, admit: (() -> Unit)? = null) {
         request("POST", trackingGrant(bookingId) + "/revoke", AuthJson.body("ticket" to ticket.toString()), admit = {
             if (!auth.state.value.authorizes(epoch, revision)) throw AuthException(Failure.STALE)
+            admit?.invoke()
         })
     }
 

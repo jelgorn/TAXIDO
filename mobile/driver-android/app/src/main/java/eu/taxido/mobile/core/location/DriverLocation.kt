@@ -60,7 +60,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private val repository: DriverRepository, private val scope: CoroutineScope, private val canUpload: () -> Boolean = { true },
     private val pipeline: Mutex = Mutex(), private val mapPreviewEnabled: Boolean = false,
     private val trace: ((String) -> Unit)? = null, private val refreshRecoveryAllowed: () -> Boolean = { false },
-    private val invalidateReadiness: () -> Unit = {}, trackingGrantEnabled: Boolean = false) {
+    private val invalidateReadiness: () -> Unit = {}, trackingGrantEnabled: Boolean = false,
+    private val recoverGrant: (() -> Unit)? = null) {
     var purpose: TrackingPurpose? = null
         private set
     val counters = TrackingCounters()
@@ -94,7 +95,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         ride.prepare(driver, booking)
         job = scope.launch { pipeline.withLock {
             counters.activations++
-            try { ride.run(source, allowed, canUpload, invalidateReadiness) } finally { counters.deactivations++ }
+            try { ride.run(source, allowed, canUpload, invalidateReadiness, recoverGrant ?: ::pauseRide) }
+            finally { counters.deactivations++ }
         } }
     }
     private val mutable = MutableStateFlow(LocationState())

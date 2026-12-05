@@ -237,6 +237,16 @@ Regresie pokrývajú autoritatívny assignment, terminál a nasledujúcu jazdu, 
 
 **Produkčný blokér · právny základ spracovania GPS.** Repozitár dokladá Android runtime permission, verziu informačného textu a internú tracking autorizáciu. Schválený právny základ a prípadné požiadavky na odvolanie súhlasu musí pred aktiváciou potvrdiť prevádzkovateľ. Predvolené flags sú OFF. Nezávislé review, overenie zákazníckeho toku #109 a prevádzkové a aktivačné brány zostávajú otvorené. **DEMO a produkcia sú NO-GO.** [ADR-005](architecture/adr-005-transactional-realtime.md#driver-a-čas-revokácie).
 
+### RT-02B-FIX-05
+
+R04-01 z nezávislého RT-02B-R04 sa reprodukoval na čistej revízii `1909b80efd2fb028c5cd01711f6c398faaa742c9` so stromom `c5d1406672499577ad84ed630fc6697291329a79`. Obe pôvodné JVM sondy zlyhali pri návrate siete po chybe confirm alebo renew. V rozšírenej sade zlyhalo päť testov obnovy a prešiel test definitívneho zamietnutia.
+
+FIX-05 opravuje Driver Android cez existujúci readiness koordinátor. Prepare, confirm a renew pri prechodnej chybe pozastavia zdieľanie, zachovajú bežiacu FGS a vyžadujú nové autoritatívne overenie. Pri strate odpovede zachová klient binding a identitu serverovej operácie. Obnova po expirácii vyradí starý ticket a vyžaduje novú vzorku. [Kontrakt a expiračné hranice](architecture/adr-005-transactional-realtime.md#driver-a-čas-revokácie).
+
+Lokálna predbežná kontrola kandidáta prešla 462 Driver JVM testami vrátane regresií FIX-05 a `lintDebug`. Syntetické scenáre kontrolujú identity opakovaných požiadaviek, pôvodný deadline, čerstvú vzorku po objavení novej autority, minimálne intervaly a ukončenie recovery pri zmene bookingu, povolenia alebo session.
+
+[Draft PR #110](https://github.com/jelgorn/TAXIDO/pull/110) · [Issue #108](https://github.com/jelgorn/TAXIDO/issues/108) · [Hosted CI kandidáta](https://github.com/jelgorn/TAXIDO/pull/110/checks). Merge čaká na cielené nezávislé R05. Predvolené aktivačné flags sú OFF. RT-04 Customer E2E, aktivačné brány a právny základ GPS ostávajú otvorené. DEMO aj produkcia sú NO-GO.
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.
