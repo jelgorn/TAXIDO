@@ -140,10 +140,11 @@ class TrackingGrantTest {
             owner.activateRide(h.driver,h.booking) { true }
             runCurrent()
             assertEquals(1,h.starts)
+            h.emit(); runCurrent()
             h.advance(16); advanceTimeBy(16_000); runCurrent()
             assertEquals(1,renewals)
             h.emit(); runCurrent()
-            assertEquals("GPS must share the in-flight renewal slot",0,h.puts)
+            assertEquals("GPS must share the in-flight renewal slot",1,h.puts)
 
             owner.close(); runCurrent()
             assertEquals(listOf(ticket.toString()),revoked)
@@ -160,7 +161,7 @@ class TrackingGrantTest {
             owner.close(); runCurrent()
             assertEquals(listOf(ticket.toString(),nextTicket.toString()),revoked)
             assertEquals(0,h.listeners)
-            assertEquals(0,h.puts)
+            assertEquals(1,h.puts)
         } finally {
             pendingRenewal.complete(Unit)
             owner.close(); runCurrent()

@@ -232,10 +232,11 @@ class DriverShiftTest {
             try {
                 h.confirmBooking(first)
                 when (operation) {
-                    "tracking-grant/renew" -> { advanceTimeBy(16_000); runCurrent() }
+                    "tracking-grant/renew" -> { advanceTimeBy(1); runCurrent(); h.sample(); advanceTimeBy(16_000); runCurrent() }
                     "location" -> { advanceTimeBy(1); runCurrent(); h.sample() }
                 }
                 assertTrue(operation, sent.isCompleted)
+                val publishedBeforeReplacement = h.shift.location.counters.acceptedUploads
                 h.confirmBooking(next)
                 assertNull(operation, h.shift.location.rideState.value.receipt)
                 assertEquals(operation, 1, h.revokes(first))
@@ -244,7 +245,7 @@ class DriverShiftTest {
                 assertEquals(operation, 1, h.grants(next))
                 assertTrue(h.shift.location.rideState.value.active)
                 assertNull(h.shift.location.rideState.value.receipt)
-                assertEquals(0, h.shift.location.counters.acceptedUploads)
+                assertEquals(publishedBeforeReplacement, h.shift.location.counters.acceptedUploads)
                 assertEquals(1, h.source.maximum)
             } finally { response.complete(Unit); h.shift.stop(); runCurrent() }
         }
@@ -317,24 +318,42 @@ class DriverShiftTest {
         } finally { h.shift.stop(); runCurrent() }
     }
 
-    @Test fun customerStopRevokesWithoutEndingShiftOrSharingWithAnotherBooking() = runTest {
+    @Test fun sourceWithoutAUsableFixCannotExtendTheLease() = runTest {
         val h = sharingShift()
-        val first = UUID.randomUUID()
-        val next = UUID.randomUUID()
+        val booking = UUID.randomUUID()
         try {
-            h.confirmBooking(first)
-            h.shift.stopCustomerSharing(); runCurrent()
+            h.confirmBooking(booking)
+            advanceTimeBy(46_000); runCurrent()
+            assertTrue(h.api.calls.none { it.path.endsWith("/tracking-grant/renew") })
             assertFalse(h.shift.location.rideState.value.active)
-            assertEquals(1, h.revokes(first))
-            assertTrue(h.shift.state.value.active)
-            h.confirmBooking(first)
-            h.confirmBooking(null)
-            assertEquals(1, h.source.listeners)
-            h.confirmBooking(next)
-            assertEquals(1, h.grants(first))
-            assertEquals(0, h.grants(next))
-            assertTrue(h.shift.state.value.active)
-            assertFalse(h.shift.location.rideState.value.active)
+            assertEquals(1, h.revokes(booking))
+            assertEquals(ShiftStatus.SERVICE_INTERRUPTED, h.shift.state.value.status)
+            assertEquals(0, h.source.listeners)
+            assertTrue(h.api.calls.none { it.path.endsWith("/abort") || it.method == "PATCH" })
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun reconnectAfterLeaseExpiryUsesNewTicketAndDropsAStoredFix() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        try {
+            h.confirmBooking(booking)
+            val oldFix = LocationSample(48.0, 17.0, 10.0, h.clock.now(), h.clock.elapsedNanos())
+            h.api.readinessProfileFailure = Failure.NETWORK
+            advanceTimeBy(46_000); runCurrent()
+            assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
+            assertNull(h.shift.location.rideState.value.receipt)
+            assertTrue(h.api.calls.none { it.path.endsWith("/tracking-grant/renew") })
+            h.api.readinessProfileFailure = null
+            h.confirmBooking(booking)
+            val confirms = h.api.calls.filter { it.path.endsWith("/$booking/tracking-grant/confirm") }
+            assertEquals(2, confirms.size)
+            assertNotEquals(confirms[0].body, confirms[1].body)
+            assertEquals(1, h.revokes(booking))
+            h.source.events.emit(LocationEvent.Sample(oldFix)); runCurrent()
+            assertTrue(h.api.calls.none { it.method == "PUT" })
+            advanceTimeBy(1); runCurrent(); h.sample()
+            assertTrue(h.api.calls.any { it.method == "PUT" && it.path.endsWith("/$booking/location") })
         } finally { h.shift.stop(); runCurrent() }
     }
 

@@ -324,7 +324,10 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             { navigate(DriverDestination.PROFILE) },onRevalidate,
             onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
             onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,
-            onStopCustomerSharing = if (automaticRideTracking) model.shift?.let { it::stopCustomerSharing } else null) {
+            onLocationSettings = if (automaticRideTracking) ({
+                settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + context.packageName)))
+            }) else null) {
             if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
         }
     } else if (destination == DriverDestination.RECOVERY) {
@@ -349,6 +352,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 !service.active -> service.reason ?: "GPS služba je zastavená. Jazdu môžete naďalej manuálne ovládať."
                 service.status == ShiftStatus.NETWORK -> "GPS upload čaká na serverové overenie. Manuálne ovládanie jazdy zostáva dostupné."
                 automaticRideTracking && rideTracking.receipt != null -> "Poloha sa zdieľa so zákazníkom."
+                automaticRideTracking && rideTracking.active -> locationLabel(rideTracking.status)
                 else -> service.reason.orEmpty()
             }, locationRecovery = !permissionState.first || permissionState.second || !service.active)
         } else if (presentation.page == DriverPage.ONLINE && service.active) {
@@ -357,6 +361,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 location.status == LocationStatus.CONFIRMED -> ""
                 else -> locationLabel(location.status)
             })
+        } else if (presentation.page == DriverPage.OFFER) {
+            presentation.copy(offerLocationReady = model.shift?.canAcceptOffer() != false)
         } else presentation
         val hasMap = demoMap || navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
         DriverScreen(visiblePresentation.copy(routePreview = demoMap, profilePhoto = profilePhoto), DriverActions(

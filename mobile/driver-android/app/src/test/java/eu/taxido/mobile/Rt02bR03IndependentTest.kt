@@ -30,12 +30,14 @@ class Rt02bR03IndependentTest {
             try {
                 h.read(a)
                 if (operation.endsWith("renew")) {
+                    h.sample()
                     advanceTimeBy(16_001); runCurrent()
                 } else if (operation == "location") h.sample()
                 assertTrue(operation, blocked.isCompleted)
+                val publishedBeforeStop = h.shift.location.counters.acceptedUploads
 
-                h.shift.stopCustomerSharing()
-                h.shift.stopCustomerSharing()
+                h.shift.stop()
+                h.shift.stop()
                 h.read(b)
                 assertFalse(h.shift.location.rideState.value.active)
                 assertNull(h.shift.location.rideState.value.receipt)
@@ -50,14 +52,14 @@ class Rt02bR03IndependentTest {
                 } catch (error: AuthException) { assertEquals(Failure.NETWORK, error.failure) }
                 h.api.readinessProfileFailure = null
                 h.read(b)
-                assertTrue(h.shift.state.value.active)
+                assertFalse(h.shift.state.value.active)
                 assertNull(h.shift.location.rideState.value.receipt)
-                assertEquals(0L, h.shift.location.counters.acceptedUploads)
+                assertEquals(publishedBeforeStop, h.shift.location.counters.acceptedUploads)
                 assertTrue(h.calls(b, "tracking-grant").isEmpty())
 
                 h.read(null)
                 h.sample()
-                assertTrue("Dispatch publication resumes online after the ride", h.api.calls.any {
+                assertFalse("The stopped service cannot resume from readiness alone", h.api.calls.any {
                     it.method == "PUT" && it.path.endsWith("/me/location")
                 })
             } finally { release.complete(Unit); h.shift.close(); runCurrent() }

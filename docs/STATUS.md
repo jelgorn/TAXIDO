@@ -229,6 +229,14 @@ Regresie pokrývajú obe poradia súbehu ACCEPT a OFFLINE, zákaz ponúk obsaden
 
 V57–V58 a predvolené OFF flags zostávajú v platnosti. Nezávislé cielené R04, [integrácia #109](https://github.com/jelgorn/TAXIDO/pull/109), [#107](https://github.com/jelgorn/TAXIDO/issues/107), [kapacita #36](https://github.com/jelgorn/TAXIDO/issues/36), staging ingress a drain/rollback, fyzické zariadenia, historický chránený GPS tok, GPS compliance a schválené aktivačné okno ostávajú otvorené. **Merge čaká na cielené RT-02B-R04. DEMO aj produkcia sú NO-GO.**
 
+### RT-02B-FIX-04
+
+Východiskový head draftu [#110](https://github.com/jelgorn/TAXIDO/pull/110) pre [issue #108](https://github.com/jelgorn/TAXIDO/issues/108) je `8801ab4f0aab8ca5d67c74d72304a7c8200217a2`, base `2ba25837b226b034e93a351165410b74370e6c5a`. FIX-04 odstraňuje bežné stop akcie z automatického trackingu aktívnej jazdy a zachováva Android povolenia, systémový stop a viditeľnú FGS notifikáciu. Lease pri nedostupnom zdroji vyprší aj bez doručeného revoke. Pri obnovení po výpadku klient vyradí expirovaný ticket a staré vzorky. Stav jazdy a pravidlo dostupnosti z FIX-03 sa nemenia.
+
+Regresie pokrývajú autoritatívny assignment, terminál a nasledujúcu jazdu, odobratie oprávnenia, zánik procesu, vypnutie lokalizácie, výpadok siete, expiráciu, obnovenie zdroja a oneskorené GPS operácie. Servis zachováva V57–V58, serverové REST/SSE admission a izoláciu bookingov. Ochranný kontrakt je kompatibilný s [handoverom #109](https://github.com/jelgorn/TAXIDO/pull/109). Chránený zákaznícky tok #109 zostáva samostatnou integračnou bránou. [Kontrakt a výsledky PR](https://github.com/jelgorn/TAXIDO/pull/110/checks).
+
+**Produkčný blokér · právny základ spracovania GPS.** Repozitár dokladá Android runtime permission, verziu informačného textu a internú tracking autorizáciu. Schválený právny základ a prípadné požiadavky na odvolanie súhlasu musí pred aktiváciou potvrdiť prevádzkovateľ. Predvolené flags sú OFF. Nezávislé review, overenie zákazníckeho toku #109 a prevádzkové a aktivačné brány zostávajú otvorené. **DEMO a produkcia sú NO-GO.** [ADR-005](architecture/adr-005-transactional-realtime.md#driver-a-čas-revokácie).
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.

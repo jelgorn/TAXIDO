@@ -27,7 +27,7 @@ class ShiftUiDeviceTest {
         compose.onNodeWithText("Stop zastaví lokálny zber",substring=true).performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun activeReservationHidesAvailabilityAndKeepsTechnicalStops() {
+    @Test fun automaticRideHidesAvailabilityAndStopButKeepsAndroidPermissionControl() {
         val driver = UUID.randomUUID()
         val now = Instant.parse("2026-12-05T05:00:00Z")
         var state by mutableStateOf(DriverState(fresh = true,
@@ -35,12 +35,12 @@ class ShiftUiDeviceTest {
         var automatic by mutableStateOf(false)
         var offline = 0
         var gpsStop = 0
-        var customerStop = 0
+        var permissionSettings = 0
         compose.setContent {
             TaxidoTheme {
                 DriverSettingsScreen(state, LocationState(), ShiftState(ShiftStatus.RUNNING), true, false, true,
                     {}, { gpsStop++ }, {}, {}, onOffline = { offline++ },
-                    onStopCustomerSharing = if (automatic) ({ customerStop++ }) else null)
+                    onLocationSettings = if (automatic) ({ permissionSettings++ }) else null)
             }
         }
         compose.onNodeWithText("Prejsť OFFLINE").performScrollTo().assertIsEnabled()
@@ -53,11 +53,14 @@ class ShiftUiDeviceTest {
         }
         compose.runOnIdle { automatic = true }
         compose.onNodeWithText("Prejsť OFFLINE").assertDoesNotExist()
-        compose.onNodeWithText("Zastaviť zdieľanie so zákazníkom").performScrollTo().performClick()
-        compose.onNodeWithText("Zastaviť GPS službu").performScrollTo().performClick()
-        assertEquals(1, customerStop)
-        assertEquals(1, gpsStop)
+        compose.onNodeWithText("Zastaviť zdieľanie so zákazníkom").assertDoesNotExist()
+        compose.onNodeWithText("Zastaviť GPS službu").assertDoesNotExist()
+        compose.onNodeWithText("Povolenia aplikácie v Androide").performScrollTo().performClick()
+        assertEquals(1, permissionSettings)
+        assertEquals(0, gpsStop)
         compose.runOnIdle { state = state.copy(active = null) }
+        compose.onNodeWithText("Zastaviť GPS službu").performScrollTo().performClick()
+        assertEquals(1, gpsStop)
         compose.onNodeWithText("Prejsť OFFLINE").performScrollTo().performClick()
         assertEquals(1, offline)
     }

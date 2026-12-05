@@ -16,7 +16,7 @@ fun permissionRecovery(precise: Boolean, requested: Boolean, rationale: Boolean)
 class LocationDisclosure(private val blob: AtomicBlob, private val account: UUID, private val rideAvailable: Boolean,
     private val automaticRideTracking: Boolean = false) {
     private val purpose = when {
-        automaticRideTracking -> "dispatch+automatic-ride-v1"
+        automaticRideTracking -> "dispatch+automatic-ride-v2"
         rideAvailable -> "dispatch+optional-ride-v1"
         else -> "dispatch-v1"
     }

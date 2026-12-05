@@ -66,15 +66,11 @@ class DriverLocationService : Service() {
     }
     private var shift: DriverShift? = null
     private var stopAction: String? = null
-    private var stopCustomerAction: String? = null
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action != null && intent.component?.className == javaClass.name) {
-            when (action) {
-                stopAction -> { shift?.stop(); stopSelf(); return START_NOT_STICKY }
-                stopCustomerAction -> { shift?.stopCustomerSharing(); return START_NOT_STICKY }
-            }
+            if (action == stopAction) { shift?.stop(); stopSelf(); return START_NOT_STICKY }
         }
         if (action != START) {
             if (shift == null) stopSelf()
@@ -97,23 +93,20 @@ class DriverLocationService : Service() {
             requireNotNull(manager.getNotificationChannel(CHANNEL))
             val open = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java)
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            stopAction = "$STOP:${java.util.UUID.randomUUID()}"
-            val stop = PendingIntent.getService(this, NOTIFICATION, Intent(this, DriverLocationService::class.java).setAction(stopAction),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val ride = current.purpose == TrackingPurpose.ACTIVE_RIDE
             val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
                 .setContentTitle(if (ride) getString(R.string.ride_tracking_notification_title) else "TAXIDO — služba vodiča je aktívna")
-                .setContentText("Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.")
+                .setContentText(if (current.automaticTracking) "Poloha pre ponuky a prideleného zákazníka počas potvrdenej jazdy."
+                    else "Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.")
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            if (current.automaticTracking) {
-                stopCustomerAction = "$STOP:${java.util.UUID.randomUUID()}"
-                val stopCustomer = PendingIntent.getService(this, NOTIFICATION,
-                    Intent(this, DriverLocationService::class.java).setAction(stopCustomerAction),
+            if (current.automaticTracking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                notification.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            if (!current.automaticTracking) {
+                stopAction = "$STOP:${java.util.UUID.randomUUID()}"
+                val stop = PendingIntent.getService(this, NOTIFICATION, Intent(this, DriverLocationService::class.java).setAction(stopAction),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                notification.addAction(Notification.Action.Builder(null, "Zastaviť zdieľanie", stopCustomer).build())
+                notification.addAction(Notification.Action.Builder(null, "Zastaviť zdieľanie", stop).build())
             }
-            val stopTitle = if (current.automaticTracking) "Zastaviť GPS službu" else "Zastaviť zdieľanie"
-            notification.addAction(Notification.Action.Builder(null, stopTitle, stop).build())
             ServiceCompat.startForeground(this, NOTIFICATION, notification.build(),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
             if (!current.activate()) current.stop(ShiftStatus.SERVICE_INTERRUPTED)
@@ -129,7 +122,6 @@ class DriverLocationService : Service() {
         }
         shift = null
         stopAction = null
-        stopCustomerAction = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

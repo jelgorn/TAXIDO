@@ -105,6 +105,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var readyDriver: UUID? = null
     private var permission = false
     private var confirmedUntil = 0L
+    internal fun hasFreshDispatchFix() = purpose == TrackingPurpose.DISPATCH &&
+        state.value.receipt != null && clock.elapsedNanos() < confirmedUntil
     private var failures = 0
     private var retryAfter = 0L
     fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {

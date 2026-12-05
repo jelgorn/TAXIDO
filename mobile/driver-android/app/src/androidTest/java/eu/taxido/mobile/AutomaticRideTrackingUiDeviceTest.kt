@@ -20,6 +20,8 @@ import eu.taxido.mobile.core.network.OfferQuery
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -53,7 +55,11 @@ class AutomaticRideTrackingUiDeviceTest {
         compose.activityRule.scenario.onActivity {
             it.setContent { TaxidoTheme { DriverWorkspace(auth, api.identity, epoch, app.driverCommands) } }
         }
+        val fixes = Executors.newSingleThreadScheduledExecutor()
         try {
+            deviceCommand("appops set com.android.shell android:mock_location allow")
+            deviceCommand("cmd location providers add-test-provider gps")
+            deviceCommand("cmd location providers set-test-provider-enabled gps true")
             press("Prejsť online")
             compose.onNodeWithText("Po potvrdení jazdy sa vaša poloha sprístupní", substring = true).assertExists()
             compose.onNodeWithText("Zdieľať polohu aj so zákazníkom", substring = true).assertDoesNotExist()
@@ -63,14 +69,30 @@ class AutomaticRideTrackingUiDeviceTest {
 
             val first = api.booking
             api.offerVisible = true
+            val locationRequired = hasText("Na prijatie jazdy potrebujete aktuálnu presnú polohu.")
+            compose.waitUntil(20_000) { compose.onAllNodes(locationRequired).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Prijať jazdu").assertIsNotEnabled()
+            assertFalse(api.calls.contains("POST accept"))
+            fixes.scheduleWithFixedDelay({
+                deviceCommand("cmd location providers set-test-provider-location gps --location 48.2,17.2 --accuracy 5")
+            }, 0, 3, TimeUnit.SECONDS)
             accept()
             compose.waitUntil(20_000) { api.confirmed.any { it.first == first } }
             noRideSharingPrompt()
             assertAvailabilityHidden()
+            assertForegroundNotification(app)
+            if (InstrumentationRegistry.getArguments().getString("systemStopFixture") == "true") {
+                app.cacheDir.resolve("fix04-system-stop-ready").writeText(android.os.Process.myPid().toString())
+                // The external runner uses Android Task Manager's command and kills this test process.
+                Thread.sleep(60_000)
+                error("Android did not stop the fixture process")
+            }
             confirm("Som na mieste", "Som na mieste?")
             assertAvailabilityHidden()
+            assertForegroundNotification(app)
             confirm("Začať jazdu", "Začať jazdu?")
             assertAvailabilityHidden()
+            assertForegroundNotification(app)
             confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
             compose.waitUntil(20_000) { first in api.revoked }
             press("Späť na mapu")
@@ -89,43 +111,54 @@ class AutomaticRideTrackingUiDeviceTest {
             assertEquals(2, api.calls.count { it == "POST accept" })
 
             assertAvailabilityHidden()
-
-            // Adapted from the independent R02 notification regression.
-            val notification = app.getSystemService(NotificationManager::class.java).activeNotifications
-                .single { it.id == DriverLocationService.NOTIFICATION }.notification
-            notification.actions.single { it.title.toString() == "Zastaviť zdieľanie" }.actionIntent.send()
+            assertForegroundNotification(app)
+            setDeviceLocation(false)
+            compose.waitUntil(20_000) { app.currentShift?.state?.value?.active == false }
             compose.waitUntil(20_000) { second in api.revoked }
-            compose.runOnIdle {
-                val shift = requireNotNull(app.currentShift)
-                assertFalse(shift.location.rideState.value.active)
-                assertTrue("Stopping customer tracking must preserve the already running DriverShift", shift.state.value.active)
-            }
-
-            val third = UUID.randomUUID()
-            api.booking = third
-            api.phase = "ARRIVED"
-            compose.waitUntil(20_000) {
-                app.currentShift?.coordinator?.state?.value?.verified?.snapshot?.ride?.bookingId == third &&
-                    compose.onAllNodesWithText("Ste na mieste").fetchSemanticsNodes().isNotEmpty()
-            }
+            assertEquals("ASSIGNED", api.phase)
             assertEquals(listOf(first, second), api.prepared.toList())
             assertFalse(requireNotNull(app.currentShift).location.rideState.value.active)
-
-            notification.actions.single { it.title.toString() == "Zastaviť GPS službu" }.actionIntent.send()
-            compose.waitUntil(20_000) { app.currentShift?.state?.value?.active == false }
-            assertEquals("ARRIVED", api.phase)
+            assertAvailabilityHidden()
+            compose.onNode(hasText("Poloha zariadenia nie je dostupná.", substring = true) or
+                hasText("Polohu sa nepodarilo zdieľať.", substring = true)).assertExists()
+            confirm("Som na mieste", "Som na mieste?")
             confirm("Začať jazdu", "Začať jazdu?")
             confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
             press("Späť na mapu")
             api.offerVisible = false
             press("Prejsť offline")
             compose.waitUntil(20_000) { !api.online }
+            setDeviceLocation(true)
             press("Prejsť online")
             compose.waitUntil(20_000) { api.online }
             assertEquals(listOf(first, second), api.prepared.toList())
         } finally {
+            fixes.shutdownNow()
+            fixes.awaitTermination(5, TimeUnit.SECONDS)
+            setDeviceLocation(true)
+            deviceCommand("cmd location providers remove-test-provider gps")
+            deviceCommand("appops set com.android.shell android:mock_location default")
             runBlocking { auth.logout() }
         }
+    }
+
+    private fun assertForegroundNotification(app: TaxidoApplication) {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        compose.waitUntil(12_000) { manager.activeNotifications.any { it.id == DriverLocationService.NOTIFICATION } }
+        val notification = manager.activeNotifications
+            .single { it.id == DriverLocationService.NOTIFICATION }.notification
+        assertTrue(notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(notification.actions.isNullOrEmpty())
+    }
+
+    private fun setDeviceLocation(enabled: Boolean) = deviceCommand("cmd location set-location-enabled $enabled")
+
+    private fun deviceCommand(command: String) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand(command).let { descriptor ->
+                val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText() }
+                check(output.isBlank()) { "Test device command failed: $output" }
+            }
     }
 
     private fun assertAvailabilityHidden() {
