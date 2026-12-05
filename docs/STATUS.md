@@ -171,6 +171,10 @@ Pracovný kandidát z `origin/main` `2ba25837b226b034e93a351165410b74370e6c5a`, 
 
 - **Regresie po hosted behu.** Na `08fca421ef3e3a34f41d13542ae358f59f1cc63f`, strom `47edfc96289ddac06fb1818a55368b61b4c663e5`, prešli celé `HistoricalClosureIntegrityIntegrationTest` a `PricingIntegrationTest` (101 + 90 PASS, bez failures/errors/skips). Cielený samostatný beh nad rovnakou revíziou zahŕňal oba pôvodné scenáre a ACK (9 PASS). Scope týchto behov sa prekrýva.
 
+- **Hosted pokus na `4d9a135413fdf3cc1c30c4f715343b3d9b463ac3`. [CI beh](https://github.com/jelgorn/TAXIDO/actions/runs/47463503725) použil merge checkout `9295e9d56ae5c7fc52149ecce15beb55cb546cae` so stromom `aaeb77a646eadb9ef80884ce48ecc23c37305692`. Scope, infra, Web, Customer Android a Driver Android prešli. Backend dokončil 2 215 testov, 2 failures, 0 errors, 4 skips. Obe failures v `ModuleBoundaryTest` mali spoločný import `AccountRole` v Dispatchi. Session zámok ostáva v Identity a Dispatch volá úzko typovaný aplikačný port.
+
+- **Kontrola hraníc po oprave.** Čistý checkout `770805b47b991e4c175734dfb244eec1198a4f04`, strom `946cb6ba69bd9e258659c0536a33825a8f5bbbe4`. Cielený `mvnw verify` prešiel všetkými 22 testami bez failures/errors/skips. Scope zahŕňa celý `ModuleBoundaryTest` (15), cenové prípady súbežnej revokácie (4), loopback tracking na dvoch uzloch a stratu zdrojovej autority (2) a regresiu ACK (1). Package checker potvrdil V1–V57, SHA-256 JAR `e73f537b91f9b025e42082a7070ba4096e7b1328bb02f105414b2a6fc8df7547`.
+
 #### Lokálne meranie SSE
 
 Kandidát `08fca421ef3e3a34f41d13542ae358f59f1cc63f`, strom `47edfc96289ddac06fb1818a55368b61b4c663e5`. Windows, Java 21, PostgreSQL 17/PostGIS, loopback HTTP. Šesťsekundové okná, 1 s heartbeat v meracom fixture a predvolený 2 s tracking interval. Štatistika sleduje SELECTy runtime roly vrátane account recovery. CPU a zmena využitej heap sú pozorované hodnoty JVM v krátkom okne.
