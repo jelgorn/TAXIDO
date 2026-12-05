@@ -95,11 +95,12 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         check(purpose == TrackingPurpose.ACTIVE_RIDE)
         job?.cancel()
         ride.prepare(driver, booking)
-        job = scope.launch { pipeline.withLock {
+        job = scope.launch(start = CoroutineStart.LAZY) { pipeline.withLock {
             counters.activations++
             try { ride.run(source, allowed, canUpload, invalidateReadiness, recoverGrant ?: ::pauseRide) }
             finally { counters.deactivations++ }
         } }
+        job?.start()
     }
     private val mutable = MutableStateFlow(LocationState())
     val state = mutable.asStateFlow()

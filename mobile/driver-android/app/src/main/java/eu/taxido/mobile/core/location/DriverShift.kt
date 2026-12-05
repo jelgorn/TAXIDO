@@ -307,6 +307,8 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 location.resumeRide(profile.driverId, active.bookingId, ::environmentAllows)
             }
         }
+        // An immediate grant response can already have invalidated this read during resumeRide.
+        if (checked !== read) return
         ridePaused = false
         running(active != null)
         trace?.invoke("event=PREFLIGHT_OK atNs=" + clock.elapsedNanos())

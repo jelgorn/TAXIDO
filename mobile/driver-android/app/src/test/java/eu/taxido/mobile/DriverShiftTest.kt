@@ -147,9 +147,9 @@ class DriverShiftTest {
         } finally { h.shift.stop(); runCurrent() }
     }
 
-    private suspend fun TestScope.sharingShift(): Harness {
+    private suspend fun TestScope.sharingShift(immediate: Boolean = false): Harness {
         val (repo, api) = f.repository()
-        val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true)
+        val h = Harness(this, repo, api, immediate = immediate, rideEnabled = true, grantEnabled = true)
         api.responseFor = { call ->
             when {
                 call.path.endsWith("/tracking-grant") -> """{"ticket":"${UUID.randomUUID()}"}"""
@@ -501,6 +501,35 @@ class DriverShiftTest {
                 assertEquals(1, h.uploads())
             } finally { h.shift.stop(); runCurrent() }
         }
+    }
+
+    @Test fun immediateExpiredConfirmDuringReadinessResumeStillRequestsReplacement() = runTest {
+        val h = sharingShift(immediate = true)
+        val booking = UUID.randomUUID()
+        var confirms = 0
+        try {
+            h.api.onRequest = {
+                if (it.path.endsWith("/$booking/tracking-grant/confirm")) when (++confirms) {
+                    1 -> {
+                        h.api.readinessProfileFailure = Failure.NETWORK
+                        throw AuthException(Failure.NETWORK)
+                    }
+                    2 -> throw AuthException(Failure.CONFLICT, trackingConflict = TrackingConflict.EXPIRED)
+                }
+            }
+            h.confirmBooking(booking)
+            advanceTimeBy(16_000); runCurrent()
+            assertEquals(1, confirms)
+            assertTrue(h.shift.state.value.active)
+            h.api.readinessProfileFailure = null
+            h.confirmBooking(booking)
+            advanceTimeBy(2_000); runCurrent()
+            assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+            assertEquals(3, confirms)
+            assertEquals(1, h.revokes(booking))
+            advanceTimeBy(1); h.sample()
+            assertEquals(1, h.uploads())
+        } finally { h.shift.stop(); runCurrent() }
     }
 
     @Test fun expiredOrLateLeaseCannotPublishAnInFlightLocationReceipt() = runTest {
