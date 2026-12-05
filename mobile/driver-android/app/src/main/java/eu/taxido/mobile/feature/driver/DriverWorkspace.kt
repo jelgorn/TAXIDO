@@ -98,9 +98,10 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }
     var permissionState by remember { mutableStateOf(permissions()) }
     val rideAvailable = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED
-    val disclosure = remember(identity.accountId, rideAvailable) { LocationDisclosure(
+    val automaticRideTracking = rideAvailable && BuildConfig.TRACKING_GRANT_ENABLED
+    val disclosure = remember(identity.accountId, rideAvailable, automaticRideTracking) { LocationDisclosure(
         eu.taxido.mobile.core.security.AndroidAtomicBlob(java.io.File(context.noBackupFilesDir, "location-disclosure-${identity.accountId}.json")),
-        identity.accountId, rideAvailable) }
+        identity.accountId, rideAvailable, automaticRideTracking) }
     var pendingStart by remember(epoch) { mutableStateOf(false) }
     var awaitingSetupResult by remember(epoch) { mutableStateOf(false) }
     var setupError by remember(epoch) { mutableStateOf("") }
@@ -278,11 +279,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             val permission = permissions()
             if (!permission.first || permission.second || DriverLocationService.problem(context) != null) {
                 pendingStart = false; setupError = "Presná poloha nie je dostupná. Overte povolenie a zapnuté GPS."
-            } else if (state.profile?.online == false && state.canChangePresence()) model.presence(true)
-            else if (state.canStartShift() && activity != null && model.shift != null) {
+            } else if (state.canStartShift() && activity != null && model.shift != null) {
                 pendingStart = false
                 DriverLocationService.start(activity, model.shift, disclosure.choice() == true)
-            } else if (state.profile?.approvalStatus != Approval.APPROVED || !state.vehicleReady()) {
+            } else if (state.profile?.online == false && state.canChangePresence()) model.presence(true)
+            else if (state.profile?.approvalStatus != Approval.APPROVED || !state.vehicleReady()) {
                 pendingStart = false; setupError = "Služba potrebuje schválený profil a aktívne priradené vozidlo."
             }
         }
@@ -321,8 +322,12 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
             model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stop() },
             { navigate(DriverDestination.PROFILE) },onRevalidate,
-            onDisclosure = { pendingStart = false; model.shift?.stop(); consentOpen = true },
-            onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking) {
+            onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
+            onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,
+            onLocationSettings = if (automaticRideTracking) ({
+                settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + context.packageName)))
+            }) else null) {
             if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
         }
     } else if (destination == DriverDestination.RECOVERY) {
@@ -346,6 +351,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 !permissionState.first || permissionState.second -> "Presná poloha nie je dostupná. Jazdu môžete naďalej manuálne ovládať."
                 !service.active -> service.reason ?: "GPS služba je zastavená. Jazdu môžete naďalej manuálne ovládať."
                 service.status == ShiftStatus.NETWORK -> "GPS upload čaká na serverové overenie. Manuálne ovládanie jazdy zostáva dostupné."
+                automaticRideTracking && rideTracking.receipt != null -> "Poloha sa zdieľa so zákazníkom."
+                automaticRideTracking && rideTracking.active -> locationLabel(rideTracking.status)
                 else -> service.reason.orEmpty()
             }, locationRecovery = !permissionState.first || permissionState.second || !service.active)
         } else if (presentation.page == DriverPage.ONLINE && service.active) {
@@ -354,6 +361,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 location.status == LocationStatus.CONFIRMED -> ""
                 else -> locationLabel(location.status)
             })
+        } else if (presentation.page == DriverPage.OFFER) {
+            presentation.copy(offerLocationReady = model.shift?.canAcceptOffer() != false)
         } else presentation
         val hasMap = demoMap || navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
         DriverScreen(visiblePresentation.copy(routePreview = demoMap, profilePhoto = profilePhoto), DriverActions(
@@ -405,7 +414,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         consentOpen = false
         try { disclosure.acknowledge(customer); continueSetup() }
         catch (_: Exception) { pendingStart = false; setupError = "Nastavenie sa nepodarilo bezpečne uložiť. Skúste znova." }
-    }, { consentOpen = false; pendingStart = false }, rideAvailable)
+    }, { consentOpen = false; pendingStart = false }, rideAvailable, automaticRideTracking)
     if (navigationOpen && navigation != null && activity != null) {
         val navState by navigation.state.collectAsStateWithLifecycle()
         fun closeNavigation() { navigation.stop(); navigationOpen = false }

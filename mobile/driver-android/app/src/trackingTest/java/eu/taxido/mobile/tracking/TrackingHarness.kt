@@ -40,6 +40,8 @@ class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     var active = true
     var readinessVehicle: String = "null"
     var status = "ASSIGNED"
+    var onGrant: (suspend (String, JsonObject) -> String)? = null
+    var lastUpload: JsonObject? = null
     var onPut: (suspend () -> Unit)? = null
     var onRefresh: (suspend () -> Unit)? = null
     var onGet: (suspend () -> Unit)? = null
@@ -83,11 +85,16 @@ class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
                     else -> profile
                 }
             }
+            if (method == "POST" && path.contains("/tracking-grant")) {
+                return requireNotNull(onGrant)(path.substringAfter("/tracking-grant"), Json.parseToJsonElement(body!!).jsonObject)
+            }
             check(method == "PUT") // Any auto-replayed business command fails this harness.
             puts++; flights++; maximumFlights = maxOf(maximumFlights, flights)
             try {
                 onPut?.invoke(); failure?.let { throw AuthException(it) }
-                val observed = Instant.parse(Json.parseToJsonElement(body!!).jsonObject.getValue("observedAt").jsonPrimitive.content)
+                val upload = Json.parseToJsonElement(body!!).jsonObject
+                lastUpload = upload
+                val observed = Instant.parse(upload.getValue("observedAt").jsonPrimitive.content)
                 val extra = if (path.contains("/bookings/")) "" else "\"driverId\":\"$driver\","
                 return """{${extra}"observedAt":"$observed","receivedAt":"${clock.now()}","expiresAt":"${minOf(observed, clock.now()).plusSeconds(if (extra.isEmpty()) 45 else 30)}"}"""
             } catch (e: CancellationException) { cancelled++; throw e }

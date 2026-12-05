@@ -50,7 +50,7 @@ class DriverLocationService : Service() {
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 shift.stop(ShiftStatus.SERVICE_INTERRUPTED); return false
             }
-            return promote(activity, shift)
+            return shift.state.value.status != ShiftStatus.STARTING || promote(activity, shift)
         }
         private fun promote(activity: MainActivity, shift: DriverShift): Boolean {
             try {
@@ -68,16 +68,17 @@ class DriverLocationService : Service() {
     private var stopAction: String? = null
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (stopAction != null && intent?.action == stopAction && intent?.component?.className == javaClass.name) {
-            shift?.stop(); stopSelf(); return START_NOT_STICKY
+        val action = intent?.action
+        if (action != null && intent.component?.className == javaClass.name) {
+            if (action == stopAction) { shift?.stop(); stopSelf(); return START_NOT_STICKY }
         }
-        if (intent?.action != START) {
+        if (action != START) {
             if (shift == null) stopSelf()
             return START_NOT_STICKY // A previous service/account's stop PendingIntent cannot stop this service.
         }
         val current = (application as TaxidoApplication).currentShift
-        if (intent?.action == START && current === shift && current?.state?.value?.status in setOf(ShiftStatus.RUNNING, ShiftStatus.NETWORK)) return START_NOT_STICKY
-        if (intent?.action != START || current?.state?.value?.status != ShiftStatus.STARTING || problem(this) != null) {
+        if (current === shift && current?.state?.value?.status in setOf(ShiftStatus.RUNNING, ShiftStatus.NETWORK)) return START_NOT_STICKY
+        if (current?.state?.value?.status != ShiftStatus.STARTING || problem(this) != null) {
             current?.takeIf { it.state.value.status == ShiftStatus.STARTING }?.stop(ShiftStatus.SERVICE_INTERRUPTED)
             stopSelf(); return START_NOT_STICKY
         }
@@ -92,16 +93,21 @@ class DriverLocationService : Service() {
             requireNotNull(manager.getNotificationChannel(CHANNEL))
             val open = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java)
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            stopAction = "$STOP:${java.util.UUID.randomUUID()}"
-            val stop = PendingIntent.getService(this, NOTIFICATION, Intent(this, DriverLocationService::class.java).setAction(stopAction),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val ride = current.purpose == TrackingPurpose.ACTIVE_RIDE
             val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
                 .setContentTitle(if (ride) getString(R.string.ride_tracking_notification_title) else "TAXIDO — služba vodiča je aktívna")
-                .setContentText("Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.")
+                .setContentText(if (current.automaticTracking) "Poloha pre ponuky a prideleného zákazníka počas potvrdenej jazdy."
+                    else "Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.")
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-                .addAction(Notification.Action.Builder(null, "Zastaviť zdieľanie", stop).build()).build()
-            ServiceCompat.startForeground(this, NOTIFICATION, notification,
+            if (current.automaticTracking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                notification.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            if (!current.automaticTracking) {
+                stopAction = "$STOP:${java.util.UUID.randomUUID()}"
+                val stop = PendingIntent.getService(this, NOTIFICATION, Intent(this, DriverLocationService::class.java).setAction(stopAction),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                notification.addAction(Notification.Action.Builder(null, "Zastaviť zdieľanie", stop).build())
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION, notification.build(),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
             if (!current.activate()) current.stop(ShiftStatus.SERVICE_INTERRUPTED)
         } catch (_: RuntimeException) {

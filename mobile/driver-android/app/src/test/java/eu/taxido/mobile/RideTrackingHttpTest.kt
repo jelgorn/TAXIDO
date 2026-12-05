@@ -5,6 +5,7 @@ import eu.taxido.mobile.core.location.LocationSample
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.*
 import org.junit.Assert.*
@@ -50,6 +51,31 @@ class RideTrackingHttpTest {
             try { repo.rideLocation(f.booking, sample()); fail() } catch (e: AuthException) { assertEquals(expected, e.failure) }
             val requests = (1..(server.requestCount - 2)).map { server.takeRequest() }
             assertEquals(1, requests.count { it.method == "PUT" })
+        }
+    }
+
+    @Test fun onlyTypedTrackingConflictsCarryRecoveryEvidence() = runBlocking {
+        MockWebServer().use { server ->
+            server.start(); val repo = repository(server)
+            val ticket = UUID.randomUUID()
+            val expired = """{"status":409,"code":"RIDE_TRACKING_GRANT_EXPIRED"}"""
+            suspend fun reject(body: String, expected: TrackingConflict?, request: suspend () -> Unit) {
+                server.enqueue(json(body, 409))
+                val error = runCatching { request() }.exceptionOrNull() as AuthException
+                assertEquals(Failure.CONFLICT, error.failure)
+                assertEquals(expected, error.trackingConflict)
+                server.takeRequest()
+            }
+            reject(expired, TrackingConflict.EXPIRED) { repo.confirmTracking(f.booking, ticket) {} }
+            reject(expired, TrackingConflict.EXPIRED) { repo.renewTracking(f.booking, ticket, f.time) {} }
+            reject(expired, TrackingConflict.EXPIRED) { repo.rideLocation(f.booking, sample(), ticket) }
+            reject(expired, null) { repo.prepareTracking(f.booking, UUID.randomUUID()) {} }
+            reject(expired, null) { repo.revokeTracking(f.booking, ticket, repo.auth.state.value.revision) }
+            reject(expired.replace("409", "403"), null) { repo.confirmTracking(f.booking, ticket) {} }
+            reject("""{"status":409,"code":"RIDE_TRACKING_INACTIVE"}""", null) { repo.confirmTracking(f.booking, ticket) {} }
+            reject("""{"status":409,"code":"LOCATION_OUT_OF_ORDER"}""", TrackingConflict.OUT_OF_ORDER) {
+                repo.rideLocation(f.booking, sample(), ticket)
+            }
         }
     }
 }

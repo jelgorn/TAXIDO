@@ -57,7 +57,9 @@ class AndroidDriverHttpIntegrationTest {
             assertThat(call(f, "GET", "/drivers/me/offers/" + second, null, access, 200).get("status").asString()).isEqualTo("ACCEPTED");
             assertThat(call(f, "GET", "/drivers/me/active-booking", null, access, 200).get("bookingId").asString()).isEqualTo(f.booking.toString());
             f.operation("/assert-accepted");
-            call(f, "PATCH", "/drivers/me/presence", Map.of("online", false), access, 200);
+            assertThat(call(f, "PATCH", "/drivers/me/presence", Map.of("online", false), access, 409)
+                .get("code").asString()).isEqualTo("DRIVER_ACTIVE_RESERVATION");
+            assertThat(call(f, "GET", "/drivers/me", null, access, 200).get("online").asBoolean()).isTrue();
             assertThat(call(f, "GET", "/drivers/me/active-booking", null, access, 200).get("status").asString()).isEqualTo("ASSIGNED");
             assertThat(f.droppedResponses).isEqualTo(2);
         }

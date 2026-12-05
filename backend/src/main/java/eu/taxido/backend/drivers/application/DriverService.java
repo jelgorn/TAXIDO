@@ -31,13 +31,15 @@ public class DriverService {
     private final EntityManager entityManager;
     private final DriverAuditRepository audit;
     private final FleetPolicy fleetPolicy;
+    private final DriverRideCapacity rideCapacity;
     public DriverService(DriverRepository drivers, DriverVehicleAssignmentRepository assignments,
                          VehicleService vehicles, IdentityAccountAccess accounts, Clock clock, EntityManager entityManager,
-                         DriverAuditRepository audit,FleetPolicy fleetPolicy) {
+                         DriverAuditRepository audit,FleetPolicy fleetPolicy,DriverRideCapacity rideCapacity) {
         this.drivers=drivers; this.assignments=assignments; this.vehicles=vehicles; this.accounts=accounts; this.clock=clock;
         this.entityManager=entityManager;
         this.audit=audit;
         this.fleetPolicy=fleetPolicy;
+        this.rideCapacity=rideCapacity;
     }
 
     @Transactional
@@ -84,7 +86,7 @@ public class DriverService {
         driver.reject(clock.instant()); drivers.flush();
         record(driver,"REJECT",before,online,actor,reason.strip(),null,null); return view(driver);
     }
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public DriverView setOnline(UUID id, boolean online) {
         UUID actor=accounts.requireAdministrator(); var driver=lock(id);
         return changeOnline(driver,online,actor);
@@ -103,6 +105,10 @@ public class DriverService {
         return changeOnline(driver,online,actor);
     }
     private DriverView changeOnline(Driver driver,boolean online,UUID actor) {
+        // ACCEPT and terminal writers hold the same driver lock until capacity commits.
+        if (driver.online()!=online && rideCapacity.hasActiveReservation(driver.id())) {
+            throw conflict("DRIVER_ACTIVE_RESERVATION","Availability cannot change during an active reservation.");
+        }
         if (online) {
             accounts.requireActiveDriver(driver.accountId());
             if (driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_APPROVED", "Driver is not approved.");
@@ -231,10 +237,11 @@ public class DriverService {
     /** Arrival and START use the accepted reservation, not today's administrative vehicle assignment or online flag.
      * Caller holds the driver's Account and Booking; never acquire an earlier lock here. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void lockForBookingAction(UUID id) {
+    public boolean lockForBookingAction(UUID id) {
         var driver=drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
         entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
         if(driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_ELIGIBLE","An approved driver is required for this booking action.");
+        return driver.online();
     }
     private Driver lock(UUID id) {
         UUID accountId=drivers.accountIdFor(id).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver was not found."));
