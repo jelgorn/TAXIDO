@@ -727,6 +727,9 @@ class RealtimeDeliveryIntegrationTest {
                         admin.login(env.adminEmail);
                         admin.call("POST","/admin/drivers/"+binding.get("driver_id")+"/suspend",Map.of("reason","Synthetic tracking lifecycle"),200);
                         admin.call("POST","/admin/drivers/"+binding.get("driver_id")+"/approve",null,200);
+                        grantCommand(env,ride,"",Map.of("attemptId",UUID.randomUUID()),409);
+                        // Restore the synthetic source so the old ticket is tested against a live ONLINE source.
+                        env.sql.update("UPDATE taxido.driver_profile SET online=true WHERE id=?",binding.get("driver_id"));
                     }
                     case "session" -> {
                         var expiry=env.sql.queryForObject("SELECT expires_at FROM taxido.identity_session WHERE id=?",java.sql.Timestamp.class,binding.get("session_id"));
