@@ -85,6 +85,15 @@ class AutomaticRideTrackingUiDeviceTest {
             assertEquals(2, api.confirmed.map { it.second }.distinct().size)
             assertEquals(2, api.calls.count { it == "POST accept" })
 
+            // Stop requests while B is active and verify the same grant can still renew.
+            api.online = false
+            compose.waitUntil(25_000) {
+                val read = app.currentShift?.coordinator?.state?.value?.verified?.snapshot
+                read?.profile?.online == false && read.ride?.bookingId == second &&
+                    second in api.renewedWhileOffline
+            }
+            assertFalse(second in api.revoked)
+
             // Adapted from the independent R02 notification regression.
             val notification = app.getSystemService(NotificationManager::class.java).activeNotifications
                 .single { it.id == DriverLocationService.NOTIFICATION }.notification
@@ -95,6 +104,20 @@ class AutomaticRideTrackingUiDeviceTest {
                 assertFalse(shift.location.rideState.value.active)
                 assertTrue("Stopping customer tracking must preserve the already running DriverShift", shift.state.value.active)
             }
+
+            val third = UUID.randomUUID()
+            api.online = true
+            api.booking = third
+            api.phase = "ARRIVED"
+            compose.waitUntil(20_000) {
+                app.currentShift?.coordinator?.state?.value?.verified?.snapshot?.ride?.bookingId == third &&
+                    compose.onAllNodesWithText("Ste na mieste").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(listOf(first, second), api.prepared.toList())
+            assertFalse(requireNotNull(app.currentShift).location.rideState.value.active)
+
+            notification.actions.single { it.title.toString() == "Zastaviť GPS službu" }.actionIntent.send()
+            compose.waitUntil(20_000) { app.currentShift?.state?.value?.active == false }
         } finally {
             runBlocking { auth.logout() }
         }
@@ -120,7 +143,9 @@ class AutomaticRideTrackingUiDeviceTest {
     }
 
     private class TrackingApi : DriverWorkspaceDeviceTest.ScriptedApi() {
+        val prepared = CopyOnWriteArrayList<UUID>()
         val confirmed = CopyOnWriteArrayList<Pair<UUID, String>>()
+        val renewedWhileOffline = CopyOnWriteArrayList<UUID>()
         val revoked = CopyOnWriteArrayList<UUID>()
 
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String {
@@ -133,14 +158,14 @@ class AutomaticRideTrackingUiDeviceTest {
                 val bookingId = UUID.fromString(path.substringBefore("/tracking-grant").substringAfterLast('/'))
                 val now = Instant.now()
                 return when (path.substringAfter("/tracking-grant")) {
-                    "" -> """{"ticket":"${UUID.randomUUID()}"}"""
+                    "" -> { prepared += bookingId; """{"ticket":"${UUID.randomUUID()}"}""" }
                     "/revoke" -> { revoked += bookingId; "" }
                     "/confirm", "/renew" -> {
                         if (path.endsWith("/confirm")) {
                             val ticket = kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(body))
                                 .jsonObject.getValue("ticket").jsonPrimitive.content
                             confirmed += bookingId to ticket
-                        }
+                        } else if (!online) renewedWhileOffline += bookingId
                         """{"serverNow":"$now","expiresAt":"${now.plusSeconds(45)}","renewAfter":"${now.plusSeconds(15)}"}"""
                     }
                     else -> error("Unexpected tracking operation")
