@@ -599,6 +599,11 @@ Booking určuje potvrdený assignment a povolené stavy jazdy. DriverShift vlast
 | Bez grantu → čakanie na použiteľný fix | Readiness naďalej vlastní existujúci koordinátor. | Stará, oneskorená za freshness hranicou či neplatná vzorka obnovu nespustí. Platná vzorka umožní nový prepare po readiness. |
 | Každý stav → koniec autority | Koniec alebo výmena bookingu vyradí starú generáciu; zmena session vyradí prevádzkovú autoritu. | Odobratie povolenia a systémový Stop ukončia službu. Neskoré odpovede starej generácie sa ignorujú. Po definitívnom zastavení je potrebný nový explicitný štart. |
 
+#### Konzistencia GPS PUT RT-02B-FIX-07
+
+- Chránený PUT po dokončení databázového INSERT alebo UPDATE znovu načíta `clock_timestamp()` v tej istej transakcii. Ak grant počas zápisu alebo čakania na zámok expiroval, `409 RIDE_TRACKING_GRANT_EXPIRED` vráti transakciu späť a potvrdenka nevznikne. Pri idempotentnom opakovaní sa platnosť overí po načítaní pôvodného bodu ešte pred vrátením jeho potvrdenky. Poradie, limity vzoriek a legacy PUT pri vypnutej autorizácii používajú pôvodné pravidlá.
+- Výmena grantu pre tú istú jazdu zachová rozpočet GPS PUT aj jeho monotónny retry deadline vrátane `Retry-After`. Piate započítateľné zlyhanie v rade ukončí zdieľanie. Úspešný upload obnoví rozpočet a uplatní bežný minimálny odstup. Nová jazda začína s čistým rozpočtom a vlastným časovaním.
+
 ### REST a SSE pre PR #109
 
 Po A môže automaticky vzniknúť grant B. FIX-04 zachováva wire kontrakt, capability aj podmienky admission. Zdroj môže prestať zdieľať pri systémovom zastavení, strate povolenia, výpadku alebo expirácii aj počas aktívnej jazdy. Customer klient viaže každý lokálny bod a generáciu publikácie na aktuálny booking. Pri konci alebo výmene A skryje bod a vyradí rozpracované REST/SSE operácie A. Tracking pre B začína potvrdením capability, aktuálneho assignmentu a samostatnou admission. Pri obnovení tej istej jazdy sa nový grant posudzuje samostatnou admission. Account-only a payment recovery pokračujú.

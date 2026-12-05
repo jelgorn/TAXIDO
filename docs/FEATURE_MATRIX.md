@@ -250,6 +250,8 @@ sú vypnuté. Fyzické zariadenie, reálny Sandbox, produkcia a vizuálny súhla
 Tracking grant, SSE a zber sú predvolene OFF. Customer Android a Web integráciu vlastní #109. Schválený právny základ spracovania GPS pre dispatch a zákaznícke zdieľanie je otvorený produkčný aktivačný blokér.
 FIX-06 zachová existujúcu oprávnenú FGS pri expirácii grantu. Pred náhradným grantom znovu overí readiness a odvolá známy ticket. Po najviac jednom náhradnom grante bez použiteľnej vzorky čaká na GPS bez grantu. Backend typizuje preukázanú expiráciu v existujúcej HTTP 409 odpovedi. [Kontrakt a prechody](architecture/adr-005-transactional-realtime.md#obnova-grantu-rt-02b-fix-06) · [Overenie](STATUS.md#rt-02b-fix-06).
 
+FIX-07 vráti späť chránený GPS INSERT alebo UPDATE, ak grant vyprší počas zápisu. Driver zachová rozpočet piatich započítateľných zlyhaní PUT a deadline `Retry-After` pri výmene grantu pre tú istú jazdu. [Kontrakt](architecture/adr-005-transactional-realtime.md#konzistencia-gps-put-rt-02b-fix-07) · [Overenie](STATUS.md#rt-02b-fix-07).
+
 ## Údržba
 
 Vlastník mení riadok spolu so zmenou schopnosti, kontraktu, aktivačnej hranice alebo relevantného dôkazu.

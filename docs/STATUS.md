@@ -257,6 +257,19 @@ Prešlo 82 cielených backend testov nad produkčným backendom z `8c90fca08bdfb
 
 DriverWorkspaceDeviceTest zostáva samostatný non-blocking follow-up. Historický beh na baseline a FIX-05 identifikoval chýbajúcu obsluhu readiness v testovacom `ScriptedApi`. Zákaznícky RT-04 E2E, prevádzkové brány, právny základ GPS a nezávislé R06 zostávajú otvorené. DEMO a produkcia sú NO-GO. [Draft PR, hosted checkout a emulátorové výsledky](https://github.com/jelgorn/TAXIDO/pull/110) · [Issue #108](https://github.com/jelgorn/TAXIDO/issues/108).
 
+### RT-02B-FIX-07
+
+R06 posudzovalo head `1a61497b34f07cd9ccb0752977966116462c30d6` (base `2ba25837b226b034e93a351165410b74370e6c5a`). Opravy a regresie sú v `5d5ea81445fd94808abbb4343ae33145332d2f28`.
+
+| Nález | Oprava a cielené overenie |
+|---|---|
+| R06-01 | Backend po chránenom zápise overí platnosť grantu podľa hodín PostgreSQL v rovnakej transakcii. Dva integračné scenáre počkajú na zámku cez hranicu expirácie. Na baseline INSERT aj UPDATE vrátili 200 a zmenili uložený stav. S opravou oba vrátia `409 RIDE_TRACKING_GRANT_EXPIRED` bez potvrdenky. Pri INSERT ostane tabuľka pre danú jazdu prázdna, pri UPDATE ostane pôvodný riadok. |
+| R06-02 | Driver zachová rozpočet chýb PUT a monotónny retry deadline pre aktuálnu jazdu pri výmene grantu. JVM regresia na baseline prekročila päť pokusov bez úspechu. S opravou služba skončí po piatom zlyhaní. Samostatný test overuje, že nový ticket čaká na uplynutie pôvodného `Retry-After`. |
+
+Lokálna Gradle kontrola na aplikačnom strome `5d5ea81445fd94808abbb4343ae33145332d2f28` vykázala 473 úspešných Driver JVM testov vrátane oboch regresií, úspešný `lintDebug` a dostupné buildy debug aj test APK.
+
+Predvolené tracking flags zostávajú OFF. PR je draft a čaká na nezávislé overenie opráv. Chránený Customer E2E v #109, fyzické zariadenie a právna brána GPS zostávajú otvorené. DEMO aj produkcia sú NO-GO. [ADR-005](architecture/adr-005-transactional-realtime.md#konzistencia-gps-put-rt-02b-fix-07) · [Issue #108](https://github.com/jelgorn/TAXIDO/issues/108) · [Draft PR #110 a CI](https://github.com/jelgorn/TAXIDO/pull/110/checks).
+
 ## RT-02A
 
 Kandidát pre [#98](https://github.com/jelgorn/TAXIDO/issues/98) nad `52f91e889a31153d68587e2e29b244a72973dc0e`. [Protokol a odovzdanie pre #54/#55](architecture/adr-005-transactional-realtime.md#rt-02a--aktívny-snapshot-pre-54-a-55). Zber, SSE a provideri zostávajú v predvolenom nastavení OFF.
