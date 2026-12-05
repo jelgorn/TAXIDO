@@ -776,6 +776,68 @@ class RealtimeDeliveryIntegrationTest {
     }
 
     @Test
+    @EnabledIfSystemProperty(named="taxido.rt02b.legacy.jar",matches=".+")
+    void historicalBackendCannotReadOrOverwriteProtectedLocation() throws Exception {
+        java.nio.file.Path artifact=java.nio.file.Path.of(System.getProperty("taxido.rt02b.legacy.jar")).toAbsolutePath();
+        try (var jar=new java.util.jar.JarFile(artifact.toFile())) {
+            assertThat(jar.getEntry("BOOT-INF/classes/db/migration/V56__active_realtime_reads.sql")).isNotNull();
+            assertThat(jar.getEntry("BOOT-INF/classes/db/migration/V57__tracking_authorization.sql")).isNull();
+        }
+        try (var env=trackingEnvironment("PT120S","PT15S")) {
+            var ride=protectedRide(env);
+            String ticket=prepare(env,ride);
+            grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            locationPut(env,ride,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticket),200);
+            String primary=env.origin;
+            String read="/bookings/"+ride.booking()+"/driver-location";
+            status(env,read,ride.customer(),"Accept","application/json",200);
+
+            int port;
+            try (var socket=new java.net.ServerSocket(0,0,java.net.InetAddress.getByName("127.0.0.1"))) {
+                port=socket.getLocalPort();
+            }
+            String legacy="http://127.0.0.1:"+port;
+            var arguments=new ArrayList<>(List.of(java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                    "-jar",artifact.toString(),"--spring.profiles.active=local,test"));
+            java.util.Arrays.stream(env.runtimeArguments).filter(arg->!arg.startsWith("--server.port=")
+                    && !arg.startsWith("--taxido.tracking.grant.")).forEach(arguments::add);
+            arguments.add("--server.port="+port);
+            var process=new ProcessBuilder(arguments).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            try {
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(30)).until(()->{
+                    assertThat(process.isAlive()).as("historical runtime started").isTrue();
+                    try {
+                        return env.http.send(HttpRequest.newBuilder(URI.create(legacy+"/actuator/health")).GET().build(),
+                                HttpResponse.BodyHandlers.discarding()).statusCode()==200;
+                    } catch (java.io.IOException starting) {return false;}
+                });
+                env.origin=legacy;
+                var denied=status(env,read,ride.customer(),"Accept","application/json",204);
+                assertThat(denied.headers().firstValue("X-Tracking-Authorization")).isEmpty();
+                var legacyUpload=env.http.send(request(env,"/drivers/me/bookings/"+ride.booking()+"/location",ride.driver())
+                        .header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(
+                                Map.of("latitude",48.3,"longitude",17.3,"accuracyMeters",5,"observedAt",Instant.now()))))
+                        .build(),HttpResponse.BodyHandlers.discarding());
+                assertThat(legacyUpload.statusCode()).isIn(409,503);
+
+                env.origin=primary;
+                status(env,read,ride.customer(),"Accept","application/json",200);
+                grantCommand(env,ride,"/revoke",Map.of("ticket",ticket),204);
+                env.origin=legacy;
+                status(env,read,ride.customer(),"Accept","application/json",204);
+            } finally {
+                env.origin=primary;
+                process.destroy();
+                if (!process.waitFor(5,TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    process.waitFor(5,TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
+    @Test
     @EnabledIfSystemProperty(named="taxido.rt02b.load",matches="true")
     void measuresIdleTrackingOverheadAgainstAccountOnly() throws Exception {
         String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
@@ -824,7 +886,8 @@ class RealtimeDeliveryIntegrationTest {
             stats.execute("SELECT pg_stat_statements_reset()");
             var acquireStart=acquire.totalTime(TimeUnit.MILLISECONDS);
             var acquires=acquire.count();
-            var lag=metrics.get("taxido.realtime.outbox.lag").summary().max();
+            var lag=metrics.find("taxido.realtime.outbox.lag").summary();
+            double lagBefore=lag==null?0:lag.max();
             long cpu=process.getProcessCpuTime();
             long heap=memory.getHeapMemoryUsage().getUsed();
             long began=System.nanoTime();
@@ -859,7 +922,7 @@ class RealtimeDeliveryIntegrationTest {
                             +"processCpuMs=%.1f usedHeapDeltaMiB=%.2f%n",
                     rides.size(),tracking,(long)reads.get("reads")/(elapsed/1e9),batches,bindings,
                     (acquire.totalTime(TimeUnit.MILLISECONDS)-acquireStart)/Math.max(1,acquire.count()-acquires),
-                    pendingPeak,queuePeak,lag,metrics.get("taxido.realtime.outbox.lag").summary().max(),
+                    pendingPeak,queuePeak,lagBefore,metrics.get("taxido.realtime.outbox.lag").summary().max(),
                     processTimeMs,heapDelta/1048576.0);
         }
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(4))
