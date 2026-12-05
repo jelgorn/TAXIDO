@@ -665,8 +665,10 @@ class RealtimeDeliveryIntegrationTest {
                     stream.resync();
                     stream.untilClosed();
                     var meters=replica.getBean(io.micrometer.core.instrument.MeterRegistry.class);
-                    System.out.printf("RT02B loopback revokeHttpMs=%d afterRevokeResponseUntilEofMs=%d trackingBatchCount=%d%n",
+                    System.out.printf(java.util.Locale.ROOT,
+                            "RT02B loopback revokeHttpMs=%d afterRevokeResponseUntilEofMs=%d detectionToCloseMs=%.3f trackingBatchCount=%d%n",
                             TimeUnit.NANOSECONDS.toMillis(revoked-revokeAt),TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-revoked),
+                            meters.get("taxido.realtime.tracking.close").tag("reason","RESYNC").timer().max(TimeUnit.MILLISECONDS),
                             meters.get("taxido.realtime.tracking.batch").summary().count());
                     assertThat(env.app).isSameAs(app);
                 }
@@ -738,6 +740,23 @@ class RealtimeDeliveryIntegrationTest {
                 status(env,read,ride.customer(),"Accept","application/json",source.equals("abort")?409:204);
                 grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),409);
             }
+
+            var finishing=protectedRide(env,"finish");
+            String ticket=prepare(env,finishing);
+            grantCommand(env,finishing,"/confirm",Map.of("ticket",ticket),200);
+            locationPut(env,finishing,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
+                    "observedAt",Instant.now(),"trackingGrant",ticket),200);
+            long previous=generation(env,finishing);
+            for (String operation:List.of("arrive","start","complete")) {
+                var response=env.http.send(request(env,"/drivers/me/bookings/"+finishing.booking()+"/"+operation,finishing.driver())
+                        .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.discarding());
+                assertThat(response.statusCode()).as(operation).isEqualTo(200);
+                if (!operation.equals("complete")) assertThat(generation(env,finishing)).isEqualTo(previous);
+            }
+            assertThat(generation(env,finishing)).isGreaterThan(previous);
+            status(env,"/bookings/"+finishing.booking()+"/driver-location",finishing.customer(),"Accept","application/json",409);
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_current_location WHERE booking_id=?",
+                    Integer.class,finishing.booking())).isZero();
         }
     }
 
@@ -844,7 +863,8 @@ class RealtimeDeliveryIntegrationTest {
         try (var env=new FullRideTestEnvironment("i19",GoPayTestConfiguration.class,null,
                 db->db.withCommand("postgres","-c","shared_preload_libraries=pg_stat_statements"),
                 "--taxido.realtime.delivery.enabled=true","--taxido.realtime.cursor-key="+key,
-                "--taxido.realtime.delivery.reconnect-millis=100","--spring.datasource.hikari.maximum-pool-size=10",
+                "--taxido.realtime.delivery.reconnect-millis=100","--taxido.realtime.delivery.heartbeat-millis=1000",
+                "--spring.datasource.hikari.maximum-pool-size=10",
                 "--taxido.tracking.grant.enabled=true","--taxido.tracking.grant.lease=PT120S")) {
             int limit=env.app.getBean(eu.taxido.backend.realtime.application.RealtimeSettings.class).connections();
             int requested=Integer.getInteger("taxido.rt02b.load.connections",20);

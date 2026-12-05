@@ -159,9 +159,11 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             }
             startup?.cancel(); serviceJob?.cancel(); serviceJob = null; serviceStarted = false
             location.close()
-            continuousShift = false; customerSharing = false
+            if (trackingGrantEnabled) {
+                continuousShift = false; customerSharing = false
+                rideRevision = verified.credentialRevision
+            }
             boundDriver = active.driverId; boundBooking = bookingId
-            rideRevision = verified.credentialRevision
             rideRequested = true
             startTicket()
             return true
@@ -258,12 +260,9 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         checked = read
         boundDriver = profile.driverId
-        if (trackingGrantEnabled && rideRequested && (active?.bookingId != boundBooking || read.credentialRevision != rideRevision)) {
-            if (active!=null && active.bookingId==boundBooking && rideRevision!=0L) {
-                stop(ShiftStatus.SERVICE_INTERRUPTED)
-                return
-            }
-            if (continuousShift) customerSharing=false
+        if (trackingGrantEnabled && rideRequested && rideRevision != 0L && read.credentialRevision != rideRevision) {
+            stop(ShiftStatus.SERVICE_INTERRUPTED)
+            return
         }
         if (active == null || continuousShift && !customerSharing) {
             if (rideRequested || active != null) location.close()

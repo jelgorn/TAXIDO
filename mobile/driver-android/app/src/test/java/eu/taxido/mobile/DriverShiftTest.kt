@@ -22,7 +22,8 @@ class DriverShiftTest {
             try { emitAll(events) } finally { listeners-- }
         }
     }
-    private class Harness(val test: TestScope, val repo: DriverRepository, val api: DriverFixtures.Api, immediate: Boolean = false, rideEnabled: Boolean = false) {
+    private class Harness(val test: TestScope, val repo: DriverRepository, val api: DriverFixtures.Api, immediate: Boolean = false, rideEnabled: Boolean = false,
+        grantEnabled: Boolean = false) {
         val source = Source()
         val store = DriverFixtures.Store()
         var problem: LocationStatus? = null
@@ -33,7 +34,7 @@ class DriverShiftTest {
         }
         val shift = DriverShift(repo, source, clock, DriverCommands(store, StandardTestDispatcher(test.testScheduler)),
             if (immediate) CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)) else test.backgroundScope,
-            { problem }, rideTrackingEnabled = rideEnabled)
+            { problem }, rideTrackingEnabled = rideEnabled, trackingGrantEnabled = grantEnabled)
         val ready = DriverState(profile = DriverJson.driver(DriverFixtures.profile, DriverFixtures.account),
             vehicle = DriverJson.vehicle(DriverFixtures.car), assignments = DriverJson.vehicles(DriverFixtures.assignments), fresh = true)
         fun ui(value: DriverState = ready, visible: Boolean = true, permission: Boolean = true, approximate: Boolean = false) =
@@ -91,6 +92,38 @@ class DriverShiftTest {
         assertTrue(api.calls.none { it.method == "POST" || it.method == "PATCH" })
         h.shift.stop(); runCurrent(); assertEquals(1, stops); assertEquals(0, h.source.listeners)
     }
+    @Test fun explicitShiftWaitsForAssignmentAndStopPreventsAnotherGrant() = runTest {
+        val (repo, api) = f.repository()
+        val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true)
+        val ticket = java.util.UUID.randomUUID()
+        api.responseFor = { call ->
+            when {
+                call.path.endsWith("/tracking-grant") -> """{"ticket":"$ticket"}"""
+                call.path.endsWith("/tracking-grant/confirm") -> {
+                    val now = h.clock.now()
+                    """{"serverNow":"$now","expiresAt":"${now.plusSeconds(45)}","renewAfter":"${now.plusSeconds(15)}"}"""
+                }
+                call.path.endsWith("/tracking-grant/revoke") -> ""
+                else -> null
+            }
+        }
+        runCurrent(); h.ui()
+        assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+        assertTrue(api.calls.none { it.path.contains("/tracking-grant") })
+        api.hasActive = true
+        h.shift.observeActive(h.ready.profile, DriverJson.active(f.active, f.driver))
+        advanceTimeBy(10_002); runCurrent()
+        assertEquals(TrackingPurpose.ACTIVE_RIDE, h.shift.purpose)
+        assertEquals(1, api.calls.count { it.path.endsWith("/tracking-grant/confirm") })
+        h.shift.stop(); runCurrent()
+        assertEquals(1, api.calls.count { it.path.endsWith("/tracking-grant/revoke") })
+        api.activeBody = RideFixtures.ride(booking = java.util.UUID.randomUUID())
+        h.shift.observeActive(h.ready.profile, DriverJson.active(api.activeBody, f.driver))
+        advanceTimeBy(20_001); runCurrent()
+        assertEquals(1, api.calls.count { it.path.endsWith("/tracking-grant") })
+        assertEquals(0, h.source.listeners)
+    }
+
     @Test fun approximateCannotStartAndPrecisionDowngradeRequiresNewExplicitActivation() = runTest {
         val h = harness(); runCurrent(); h.ui(approximate = true)
         assertFalse(h.shift.requestStart(true)); assertEquals(0, h.source.listeners)
