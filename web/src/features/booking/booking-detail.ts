@@ -1,3 +1,4 @@
+import { customerRealtime, type CustomerRealtime } from "./customer-realtime.ts";
 import { driverLocationApi, locationFrom, type DriverLocation } from "../../lib/api/driver-location.ts";
 import { assignmentApi, assignmentFrom, assigned, type Assignment } from "../../lib/api/assignment.ts";
 import { ApiError } from "../../lib/api/client.ts";
@@ -18,26 +19,33 @@ export class BookingDetail {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private controller: AbortController | null = null;
   private mounted = false; private visible = false; private flight = false; private epoch = 0;
+  private needsDetail = false;
   private failures = 0; private notBefore = 0; private ownerKey = "";
   private accountId: string | null = null;
   private locationApi: typeof driverLocationApi; private locationController: AbortController | null = null; private locationRevision=0; private lastLocationRead=-Infinity; private locationBinding=""; private expiryTimer: ReturnType<typeof setTimeout> | undefined;
   private gpsNotBefore=0; private gpsFailures=0;
   private assignments: typeof assignmentApi; private id: string; private owner: WebSession; private api: typeof bookingApi; private now: () => number;
-  constructor(id: string, owner = session, api = bookingApi, now = Date.now, assignments = assignmentApi, locations = driverLocationApi) { this.locationApi=locations; this.assignments=assignments; this.id=id; this.owner=owner; this.api=api; this.now=now; }
+  private realtime: CustomerRealtime | null;
+  get canTrack() { return !this.realtime || this.realtime.trackingEnabled; }
+  location() { return this.realtime?.trackingEnabled ? this.realtime.location(this) : this.state.location; }
+  constructor(id: string, owner = session, api = bookingApi, now = Date.now, assignments = assignmentApi, locations = driverLocationApi, realtime = customerRealtime) { this.realtime = realtime; this.locationApi=locations; this.assignments=assignments; this.id=id; this.owner=owner; this.api=api; this.now=now; }
   snapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(patch: Partial<typeof emptyDetail>) { this.state = { ...this.state, ...patch }; this.listeners.forEach(l=>l()); }
-  private stop() { this.clearLocation(); clearTimeout(this.timer); this.timer = undefined; this.controller?.abort(); this.epoch++; }
+  private stop() { this.realtime?.track?.(this, null); this.clearLocation(); clearTimeout(this.timer); this.timer = undefined; this.controller?.abort(); this.epoch++; }
   private clearLocation(message="Aktuálna poloha vodiča nie je dostupná.") {
     clearTimeout(this.expiryTimer);this.expiryTimer=undefined;this.locationController?.abort();this.locationController=null;this.locationRevision++;
     this.publish({location:null,locationMessage:message});
   }
   setTracking(enabled:boolean) {
-    if(!enabled){this.clearLocation();this.gpsFailures=0;this.publish({tracking:false});return;}
-    if(!this.eligible() || !this.state.assignment || this.state.stale)return;
+    if(!enabled){this.realtime?.track?.(this, null);this.clearLocation();this.gpsFailures=0;this.publish({tracking:false});return;}
+    if(!this.canTrack || !this.eligible() || !this.state.assignment || this.state.stale)return;
     if(this.state.tracking)return;
     this.gpsFailures=0;
-    this.publish({tracking:true});void this.refresh();
+    this.publish({tracking:true});
+    if (this.realtime?.trackingEnabled)
+      this.realtime.track(this, this.id, this.state.assignment.driverId + ":" + this.state.assignment.vehicle.vehicleId);
+    else void this.refresh();
   }
   private expireLocation = () => {
     clearTimeout(this.expiryTimer);this.expiryTimer=undefined;
@@ -60,21 +68,42 @@ export class BookingDetail {
       if (this.eligible()) void this.refresh();
     };
     const off = this.owner.subscribe(sync); sync();
-    return () => { this.mounted = false; this.stop(); off(); this.ownerKey=""; this.state = emptyDetail; };
+    const offLocation = this.realtime?.trackingEnabled ? this.realtime.subscribeLocation(() => {
+      if (!this.eligible() || !this.state.tracking) return;
+      this.publish({locationMessage: this.location() ? "Posledná overená poloha vodiča" : "Aktuálna poloha vodiča nie je dostupná."});
+    }) : undefined;
+    let revision = this.realtime?.snapshot().revision;
+    const offRealtime = this.realtime?.subscribe(() => {
+      if (!this.eligible()) return;
+      const event = this.realtime?.snapshot();
+      if (!event?.healthy) {
+        this.notBefore = Math.max(this.notBefore, this.realtime?.retryAt ?? 0);
+        this.schedule();
+        return;
+      }
+      if (revision === event.revision) return;
+      revision = event.revision;
+      clearTimeout(this.timer);
+      this.needsDetail = true;
+      this.publish({ stale:true, confirming:false });
+      if (!this.flight) void this.refresh();
+    });
+    return () => { this.mounted = false; this.needsDetail = false; this.stop(); offLocation?.(); offRealtime?.(); off(); this.ownerKey=""; this.state = emptyDetail; };
   }
   foreground(visible: boolean) {
     if (visible === this.visible) return;
     this.visible = visible; this.stop(); this.publish({ assignment: null, stale: true, confirming: false });
+    if (!visible && this.realtime?.trackingEnabled) this.publish({tracking:false});
     if (visible && (!this.state.booking || !terminal(this.state.booking.status))) void this.refresh();
   }
   focus() {
     if (this.state.booking && terminal(this.state.booking.status)) return;
-    if (this.state.loadedAt === null || this.now() - this.state.loadedAt >= 10_000) void this.refresh();
+    if (!this.realtime?.snapshot().healthy && (this.state.loadedAt === null || this.now() - this.state.loadedAt >= 10_000)) void this.refresh();
   }
   private schedule() {
     clearTimeout(this.timer); this.timer = undefined;
-    if (!this.eligible() || this.flight || this.failures >= 5 || this.state.booking && terminal(this.state.booking.status)) return;
-    const delay = Math.max(10_000, this.notBefore - this.now());
+    if (this.realtime?.snapshot().healthy && !this.needsDetail || !this.eligible() || this.flight || this.failures >= 5 || this.state.booking && terminal(this.state.booking.status)) return;
+    const delay = Math.max(10_000, Math.max(this.notBefore, this.realtime?.retryAt ?? 0) - this.now());
     if (delay > 2_147_483_647) return;
     this.timer = setTimeout(()=>{ this.timer = undefined; void this.refresh(); },delay);
   }
@@ -84,9 +113,11 @@ export class BookingDetail {
     const sameAssignment = previous && assigned(previous.status) && assigned(booking.status)
       && previous.driver?.driverId === booking.driver?.driverId && previous.vehicle?.vehicleId === booking.vehicle?.vehicleId;
     if (!sameAssignment && this.locationBinding) {
+      this.realtime?.track?.(this, null);
       this.clearLocation();
       this.locationBinding = "";
     }
+    if (!assigned(booking.status)) this.realtime?.track?.(this, null);
     this.publish({
       booking, loadedAt: this.now(), stale: this.state.stale && !!this.state.assignment && !!sameAssignment,
       ...(!sameAssignment ? { assignment: null } : {}),
@@ -97,17 +128,24 @@ export class BookingDetail {
   }
   async refresh() {
     if (!this.eligible() || this.flight) return;
-    if (this.now() < this.notBefore) { this.schedule(); return; }
+    if (this.now() < Math.max(this.notBefore, this.realtime?.retryAt ?? 0)) { this.schedule(); return; }
+    this.needsDetail = false;
     clearTimeout(this.timer); this.timer = undefined;
     const s = this.owner.snapshot(), epoch = this.epoch, controller = new AbortController(); this.controller = controller; this.flight = true;
     const current = () => this.eligible() && this.epoch === epoch && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity!.accountId;
     this.publish({ busy: true });
     try {
-      const booking = await this.api.detail(this.owner,this.id,s.identity!.accountId,current,controller.signal);
-      if (!current() || !this.acceptSnapshot(booking)) return;
+      const read = () => this.api.detail(this.owner,this.id,s.identity!.accountId,current,controller.signal);
+      const booking = await (this.realtime ? this.realtime.read(read) : read());
+      if (!current() || this.needsDetail) return;
+      this.realtime?.observeRest();
+      if (!this.acceptSnapshot(booking)) return;
       let assignment: Assignment | null = null;
       if(assigned(booking.status)) {
-        try { assignment = assignmentFrom(await this.assignments.get(this.owner,booking,s.identity!.accountId,current,controller.signal),booking); }
+        try {
+          const read = () => this.assignments.get(this.owner,booking,s.identity!.accountId,current,controller.signal);
+          assignment = assignmentFrom(await (this.realtime ? this.realtime.read(read) : read()),booking);
+        }
         catch(error) {
           if(error instanceof ApiError && (error.code==="SESSION_CHANGED" || [401,403].includes(error.status))) throw error;
           const failure=new ApiError(503,"ASSIGNMENT_UNAVAILABLE");
@@ -121,8 +159,9 @@ export class BookingDetail {
       else {
         const binding=assignment.driverId+":"+assignment.vehicle.vehicleId;
         if(this.locationBinding!==binding){this.clearLocation();this.locationBinding=binding;}
+        if (this.state.tracking && this.realtime?.trackingEnabled) this.realtime.track(this, this.id, binding);
         this.expireLocation();
-        if(this.state.tracking && this.gpsFailures<5 && this.now()>=this.gpsNotBefore && this.now()-this.lastLocationRead>=20_000) {
+        if(!this.realtime && this.state.tracking && this.gpsFailures<5 && this.now()>=this.gpsNotBefore && this.now()-this.lastLocationRead>=20_000) {
           this.lastLocationRead=this.now();const revision=this.locationRevision, gps=new AbortController();this.locationController=gps;
           const gpsCurrent=()=>current() && this.state.tracking && this.locationRevision===revision;
           try {
@@ -147,16 +186,18 @@ export class BookingDetail {
         }
       }
       this.failures = 0; this.notBefore = 0;
+      if (this.needsDetail) return;
       this.publish({ assignment, booking, loadedAt: this.now(), stale: false, cancelUncertain: false, ...(this.state.ratingState === "uncertain" ? {ratingState: booking.rating ? "saved" as const : "error" as const} : {}), message: booking.status === "WAITING_PAYMENT" ? "Platba zatiaľ nie je overená. Kontaktujte podporu, ak stav pretrváva." : "" });
     } catch (error) {
       if (!current()) return;
+      if (this.realtime?.snapshot().healthy) this.needsDetail = true;
       this.clearLocation();
       if (error instanceof ApiError && error.code === "SESSION_CHANGED") { this.owner.external("changed"); return; }
       const denied = error instanceof ApiError && [401,403,404].includes(error.status);
       this.failures = denied ? 5 : this.failures + 1;
       this.notBefore = this.now() + Math.max(Math.min(120_000,10_000 * 2 ** (this.failures - 1)),error instanceof ApiError ? error.retryAfterMs ?? 0 : 0);
       this.publish({ ...(denied ? { booking: null, loadedAt: null, assignment: null, tracking: false, confirming: false } : {}), stale: true, message: denied ? "Táto jazda nie je dostupná." : "Stav jazdy sa nepodarilo načítať. Skúste ho obnoviť." });
-    } finally { this.flight = false; if (current()) this.publish({ busy: false }); if (this.eligible()) { if (this.epoch !== epoch) void this.refresh(); else this.schedule(); } }
+    } finally { this.flight = false; if (current()) this.publish({ busy: false }); if (this.eligible()) { if (this.epoch !== epoch || this.needsDetail && this.failures < 5) void this.refresh(); else this.schedule(); } }
   }
   async rate(stars: number) {
     if (!this.eligible() || this.flight || this.state.stale || this.state.booking?.status !== "COMPLETED" || this.state.booking.rating || !this.state.booking.driver) return;

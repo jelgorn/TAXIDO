@@ -30,6 +30,8 @@ class CustomerApplication : Application() {
         private set
     var bookings: BookingCommands? = null
         private set
+    internal var realtime: eu.taxido.customer.feature.booking.CustomerRealtime? = null
+        private set
     internal var push: AndroidPush? = null
         private set
     val places by lazy { GooglePlacesProvider(this, BuildConfig.GOOGLE_KEY) }
@@ -43,6 +45,8 @@ class CustomerApplication : Application() {
         auth = AuthRepository(api, androidSessionStore(this)).also {
             accounts = AccountRepository(api)
             profiles = ProfileRepository(it)
+            if (BuildConfig.CUSTOMER_SSE_ENABLED) realtime = eu.taxido.customer.feature.booking.CustomerRealtime(it, requireNotNull(profiles),
+                CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate), trackingEnabled = BuildConfig.CUSTOMER_TRACKING_SSE_ENABLED)
             quotes = QuoteRepository(it)
             bookings = BookingCommands(it, androidBookingStore(this))
             push = AndroidPush(this, it, api)

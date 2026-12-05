@@ -40,6 +40,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+            buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerTrackingSse").orNull == "true").toString())
+            buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("debug")}\"")
@@ -49,6 +51,8 @@ android {
         }
         release {
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
+            buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", "false")
+            buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", "false")
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
             buildConfigField("boolean", "CONTROLLED_PUSH", "false")
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("release")}\"")

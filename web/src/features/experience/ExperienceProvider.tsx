@@ -6,6 +6,7 @@ import { BookingCreation, initialBooking } from "@/features/booking/create-booki
 import { RideEstimates, initialEstimate } from "@/features/route/ride-options";
 import type { RideCategory } from "@/lib/api/ride-options";
 import { usePathname, useRouter } from "next/navigation";
+import { customerRealtime } from "@/features/booking/customer-realtime";
 import { session, connectSession, initialSession } from "@/lib/api/session";
 import { vehicles } from "@/components/design/RidePicker";
 import {
@@ -137,7 +138,8 @@ function useExperienceState() {
       hadIdentity ||= !!identity;
     });
     const disconnect = connectSession();
-    return () => { unsubscribe(); disconnect(); };
+    const disconnectRealtime = customerRealtime?.connect();
+    return () => { disconnectRealtime?.(); unsubscribe(); disconnect(); };
   }, [backendEnabled, estimates, checkout]);
   const authIntent = useRef<string>("login"),
     legalIntent = useRef("Podmienky používania"),
