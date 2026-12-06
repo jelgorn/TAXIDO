@@ -10,18 +10,23 @@ Predvolene platí pôvodný sampling aj upload po 5 s. Izolovaný Driver debug b
 |---|---:|---:|
 | OFFLINE | vypnuté | vypnuté |
 | ONLINE, pohyb alebo neznáma rýchlosť | 5 s | 8 s |
-| ONLINE, potvrdené státie | 8 s | 15 s |
+| ONLINE, potvrdené státie | 8 s | 10 s |
 | Cesta k zákazníkovi a aktívna jazda | 5 s | pôvodných 15 s pri posune alebo 30 s pri státí, s 10 s odstupom od odpovede |
 
-Státie vyžaduje najmenej 15 s spoľahlivých fixov s rýchlosťou do 1 m/s. Fix s rýchlosťou od
-2 m/s alebo výpadok spoľahlivej rýchlosti nad 16 s vráti rýchlejšiu kadenciu. Pre klasifikáciu
-sa používa odhad presnosti polohy do 35 m a odhad presnosti rýchlosti do 1,5 m/s.
+Vstup do státia vyžaduje najmenej 15 s súvislých spoľahlivých fixov s rýchlosťou do 1 m/s.
+Neznáma alebo nespoľahlivá rýchlosť a medzera medzi fixmi nad 8 s začnú potvrdenie odznova.
+Pri potvrdenom státí vráti rýchlejšiu kadenciu fix s rýchlosťou od 2 m/s alebo výpadok
+spoľahlivej rýchlosti nad 16 s. Pre klasifikáciu sa používa odhad presnosti polohy do 35 m
+a odhad presnosti rýchlosti do 1,5 m/s.
 
 Existujúci `DriverLocationOwner` drží v dispatch režime najviac jednu čakajúcu platnú vzorku.
 Samostatný upload používa monotónne hodiny, pôvodný čas merania, kontrolu readiness pri
 odoslaní a najviac jeden PUT naraz. Pri opakovanej chybe je lokálny backoff 10, 20, 40 a potom
-60 s. Dlhší serverový `Retry-After` má prednosť. Strata oprávnenia, ukončenie služby alebo nový
-GPS binding zneplatnia vzorky z predošlého kontextu.
+60 s. Dlhší serverový `Retry-After` má prednosť. Presný `422 LOCATION_STALE` z dispatch PUT
+zahodí odoslanú vzorku a pri platnej autorite ďalší pokus použije čerstvý fix. Strata oprávnenia,
+ukončenie služby alebo nový GPS binding zneplatnia vzorky z predošlého kontextu. Po obnove
+readiness začne nová hranica podľa monotónneho času úspešnej kontroly vrátane kontroly
+čakajúceho príkazu. Staršie fixy sa vyradia aj pri oneskorenom callbacku.
 
 Dispatch GPS má na serveri 30 s freshness a 2 s minimálny odstup. Readiness lease a offer expiry
 majú každý vlastný limit 15 s. Ride PUT má serverový minimálny odstup 10 s a freshness 45 s.
@@ -34,7 +39,7 @@ nastaviť prioritu spotreby či dávkovanie. Zmena zdroja vyžaduje fyzické por
 batérie a obnovy po vypnutí polohy na cieľových zariadeniach. [LocationManager](https://developer.android.com/reference/android/location/LocationManager)
 · [Android location settings](https://developer.android.com/develop/sensors-and-location/location/change-location-settings)
 
-[Výsledky a aktivačné brány](../STATUS.md#rt-05).
+[Výsledky a aktivačné brány](../STATUS.md#rt-05-fix-01).
 
 ## DEMO-03 — controlled debug/UAT
 

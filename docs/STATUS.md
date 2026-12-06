@@ -102,6 +102,48 @@ burst požiadavky vrátane práce pred serverovým rate limitom. Produkčné pra
 sa riadia existujúcim backendom. Pred merge je potrebný review a zelený hosted CI gate.
 Pred aktiváciou treba fyzické a kapacitné overenie.
 
+### RT-05-FIX-01
+
+2026-12-06 · Draft [PR #113](https://github.com/jelgorn/TAXIDO/pull/113) pre #56. RT-05-R01
+posudzovalo head `2dc059919f07623addc02250a5180f74ff20f099`. Base
+`938c68cfdd07fb2cf4eda9ca916ab2ac51b4af33`. Identitu kandidáta a hosted checkout eviduje PR.
+
+| Nález | Regresia a oprava |
+|---|---|
+| R01-01 | Fix z buffera dosiahol na serveri vek 30 s. Pôvodný klient zmenil stav služby na `SERVICE_INTERRUPTED`. Klient teraz rozpozná presný `422 LOCATION_STALE` na dispatch PUT a ďalší pokus po backoffe použije čerstvý fix. Overené aj odmietnutie 403, konfliktu a inej 422. |
+| R01-02 | Sekvencia 0 → UNKNOWN → UNKNOWN → 0 m/s za 15 s predčasne zmenila sampling z 5 s na 8 s. Potvrdenie státia teraz vyžaduje súvislé pomalé fixy. Hysterézia po potvrdení státia ostáva 2 m/s a 16 s. |
+| R01-03 | Fix získaný počas rotácie a čakania na readiness sa predtým odoslal z oneskoreného callbacku. Obnova zavedie novú monotónnu hranicu a vyčistí buffer pred sprístupnením overeného readu. Test pred obnovou zablokuje súbežné čítanie a po obnove prijme iba nový fix. |
+| R01-04 | Kadencia 8/15 s vyčerpala 30 s freshness rezervu už pri 8 s latencii. Kadencia 8/10 s ponechala pri tej istej latencii 6 s a pri 12 s ponechala 2 s. |
+
+RED na pôvodnom heade so štyrmi regresnými aserciami. Asercie zlyhali na ukončení služby,
+sampling intervale, počte PUT po neskorom callbacku a veku posledného akceptovaného bodu.
+Obe verzie prehráva `AdaptiveGpsTest` nad rovnakými virtuálnymi hodinami a syntetickým zdrojom.
+
+#### Virtuálnych 30 minút pri státí
+
+Všetky riadky majú 227 GPS vzoriek. Latencia je celý čas od odoslania po simulované spracovanie.
+Vek posledného akceptovaného fixu a výpadky sa merajú po prvom zápise na jednosekundovej mriežke.
+Dispatch GPS je nečerstvá od veku 30 s. Rezerva je rozdiel medzi touto hranicou a maximálnym vekom.
+
+| Latencia a podmienky | PUT pred → po | Max. vek pri prijatí pred → po | Max. vek posledného fixu pred → po | Rezerva pred → po | Výpadky / sekundy pred → po |
+|---|---:|---:|---:|---:|---:|
+| 0 s | 121 → 181 | 8 → 7 s | 22 → 16 s | 8 → 14 s | 0 / 0 → 0 / 0 |
+| 4 s | 121 → 181 | 12 → 11 s | 26 → 20 s | 4 → 10 s | 0 / 0 → 0 / 0 |
+| 8 s | 121 → 181 | 16 → 15 s | 30 → 24 s | 0 → 6 s | 15 / 15 → 0 / 0 |
+| 12 s | 121 → 150 | 20 → 17 s | 34 → 28 s | −4 → 2 s | 72 / 216 → 0 / 0 |
+| 4 s a jeden 429, Retry-After 12 s | 121 → 180 | 12 → 11 s | 36 → 36 s | −6 → −6 s | 1 / 7 → 1 / 7 |
+| 4 s a 40 s bez siete | 120 → 179 | 12 → 11 s | 63 → 54 s | −33 → −24 s | 1 / 34 → 1 / 25 |
+
+Pri okamžitých odpovediach dáva flag OFF 360 PUT pri státí aj pohybe a max. 4 s vek. Flag ON
+dáva 181 PUT pri státí a 225 pri pohybe (max. 12 s). Aktívna jazda má pri oboch nastaveniach
+120 PUT a max. 14 s vek. Android regresie kontrolujú latest-only buffer, single-flight, nové
+readiness pred odoslaním po obnove a dodržanie serverového `Retry-After`. Test so Spring HTTP
+a PostGIS prehráva 30 minút bez latencie a kontroluje jeden najnovší bod a jeden upsert na PUT.
+
+Flag zostáva predvolene OFF. Aktivačné brány sú fyzické merania batérie, dát a FLP
+(**NOT_VERIFIED**) a kapacitný profil s reconnect špičkami ([#36](https://github.com/jelgorn/TAXIDO/issues/36)).
+Jednotlivý 429 a výpadok siete naďalej môžu vyčerpať GPS freshness. DEMO aj produkcia **NO-GO**.
+
 ## RT-04 — Customer Android a Web
 
 ### RT-04-FIX-02

@@ -8,6 +8,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,6 +19,36 @@ import org.junit.Test
 class AdaptiveGpsTest {
     private val f = DriverFixtures
 
+    @Test fun unknownOrUnreliableSpeedRestartsStationaryConfirmation() {
+        for ((unknownSpeed, accuracy) in listOf(null to 5.0, Double.NaN to 5.0, 0.0 to 36.0)) {
+            val motion = DispatchMotion()
+            fun observe(second: Long, speed: Double?, meters: Double = 5.0) = motion.observe(
+                LocationSample(48.0, 17.0, meters, f.time.plusSeconds(second), (100 + second) * 1_000_000_000,
+                    speedMetersPerSecond = speed)
+            )
+            observe(0, 0.0)
+            observe(5, unknownSpeed, accuracy)
+            observe(10, unknownSpeed, accuracy)
+            observe(15, 0.0)
+            assertEquals(5_000L, motion.samplingMillis)
+            observe(20, 0.0)
+            observe(25, 0.0)
+            assertEquals(5_000L, motion.samplingMillis)
+            observe(30, 0.0)
+            assertEquals(8_000L, motion.samplingMillis)
+            observe(38, 1.5)
+            observe(46, null)
+            assertEquals(8_000L, motion.samplingMillis)
+        }
+    }
+
+    @Test fun twoSlowFixesSeparatedByFifteenSecondsDoNotEstablishStationary() {
+        val motion = DispatchMotion()
+        motion.observe(LocationSample(48.0, 17.0, 5.0, f.time, 100_000_000_000, speedMetersPerSecond = 0.0))
+        motion.observe(LocationSample(48.0, 17.0, 5.0, f.time.plusSeconds(15), 115_000_000_000, speedMetersPerSecond = 0.0))
+        assertEquals(5_000L, motion.samplingMillis)
+    }
+
     @Test fun motionRequiresSustainedLowSpeedAndSpeedsUpOnMovementOrUnknownSpeed() {
         val motion = DispatchMotion()
         fun observe(seconds: Long, speed: Double?) = motion.observe(
@@ -27,7 +58,7 @@ class AdaptiveGpsTest {
         assertEquals(5_000L, motion.samplingMillis)
         observe(15, 0.0)
         assertEquals(8_000L, motion.samplingMillis)
-        assertEquals(15_000_000_000L, motion.uploadNanos)
+        assertEquals(10_000_000_000L, motion.uploadNanos)
         observe(23, 1.5)
         assertEquals(8_000L, motion.samplingMillis)
         observe(31, 2.0)
@@ -87,7 +118,7 @@ class AdaptiveGpsTest {
                 val expected = when {
                     scenario == "ride" -> 120
                     !adaptive -> 360
-                    scenario == "stationary" -> 121
+                    scenario == "stationary" -> 181
                     else -> 225
                 }
                 assertEquals("$scenario adaptive=$adaptive", expected, h.puts)
@@ -143,6 +174,92 @@ class AdaptiveGpsTest {
     @Test fun reconnectWaitsForBackoffAndFreshAuthorityWithoutReplayingFailedFix() = runTest {
         reconnect(Failure.NETWORK, retryAfterMillis = 0, backoffMillis = 10_000)
         reconnect(Failure.RATE_LIMITED, retryAfterMillis = 12_000, backoffMillis = 12_000)
+    }
+
+    @Test fun stationaryFreshnessUnderLatencyRateLimitAndReconnect() = runTest {
+        val ages = listOf(0L, 4_000L, 8_000L, 12_000L).associateWith { stationaryReplay(it) }
+        stationaryReplay(4_000, Failure.RATE_LIMITED)
+        stationaryReplay(4_000, Failure.NETWORK)
+        val age = ages.getValue(8_000)
+        assertTrue("Reserve at least 3 s at 8 s latency, max age was $age", age <= 27_000)
+    }
+
+    private suspend fun TestScope.stationaryReplay(latency: Long, fault: Failure? = null): Long {
+        val h = TrackingHarness(StandardTestDispatcher(testScheduler))
+        val origin = currentTime
+        val clock = clock(origin)
+        lateinit var interval: StateFlow<Long>
+        val source = object : ForegroundLocationSource by h.source {
+            override fun events(intervalMillis: StateFlow<Long>) =
+                h.source.events().also { interval = intervalMillis }
+        }
+        var limitedAt: Long? = null
+        var sentAfterLimit = false
+        var accepted = 0
+        h.onPut = {
+            val sent = currentTime - origin
+            limitedAt?.let {
+                if (!sentAfterLimit) {
+                    assertTrue(sent >= it + latency + 12_000)
+                    sentAfterLimit = true
+                }
+            }
+            delay(latency)
+            if (fault == Failure.RATE_LIMITED && sent >= 600_000 && limitedAt == null) {
+                limitedAt = sent
+                throw AuthException(Failure.RATE_LIMITED, retryAfterMillis = 12_000)
+            }
+            if (fault == Failure.NETWORK && sent in 900_000L until 940_000L) throw AuthException(Failure.NETWORK)
+            accepted++
+        }
+        val owner = DriverLocationOwner(source, clock, h.repository(), backgroundScope, adaptiveGpsEnabled = true)
+        owner.configure(true, h.driver, true, false)
+        owner.consent(true)
+        var nextSample = 0L
+        var samples = 0
+        var maxAge = 0L
+        var ineligibleSeconds = 0
+        var outageCount = 0
+        var wasEligible = false
+        var maxAgeAtAccept = 0L
+        var lastAccepted = 0
+        for (elapsed in 0L until 1_800_000L step 1_000L) {
+            advanceTimeBy(elapsed - (currentTime - origin))
+            h.clock.time = clock.now()
+            runCurrent()
+            if (elapsed == nextSample) {
+                h.events.emit(LocationEvent.Sample(fix(clock, speed = 0.0)))
+                runCurrent()
+                samples++
+                nextSample += interval.value
+            }
+            val observed = h.lastUpload?.get("observedAt")?.jsonPrimitive?.content?.let(Instant::parse) ?: continue
+            val age = Duration.between(observed, clock.now()).toMillis()
+            maxAge = maxOf(maxAge, age)
+            if (accepted > lastAccepted) {
+                maxAgeAtAccept = maxOf(maxAgeAtAccept, age)
+                lastAccepted = accepted
+            }
+            val eligible = age < 30_000
+            if (!eligible) {
+                ineligibleSeconds++
+                if (wasEligible) outageCount++
+            }
+            wasEligible = eligible
+        }
+        println("RT-05-FIX-01 latencyMs=$latency fault=$fault samples=$samples puts=${h.puts} " +
+            "accepted=$accepted maxAgeAtAcceptMs=$maxAgeAtAccept maxAgeMs=$maxAge marginMs=${30_000 - maxAge} " +
+            "outages=$outageCount ineligibleSeconds=$ineligibleSeconds")
+        owner.close()
+        runCurrent()
+        assertEquals(1, h.maximumFlights)
+        assertTrue("Every accepted PUT must arrive before the 30 s boundary", maxAgeAtAccept < 30_000)
+        if (fault == Failure.RATE_LIMITED) assertTrue(sentAfterLimit)
+        if (fault == Failure.NETWORK) {
+            assertTrue("An outage must make dispatch ineligible", ineligibleSeconds > 0)
+            assertTrue("Dispatch eligibility should recover with a fresh fix", wasEligible)
+        }
+        return maxAge
     }
 
     private suspend fun TestScope.reconnect(failure: Failure, retryAfterMillis: Long, backoffMillis: Long) {

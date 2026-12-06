@@ -136,11 +136,11 @@ class DriverLocationIntegrationTest {
                         expiry=Instant.parse(receipt.get("expiresAt").asString());
                         assertThat(expiry).isEqualTo(observed.plusSeconds(30));
                         uploads++;
-                        second+=!adaptive?5:stationary && second>=8?15:8;
+                        second+=!adaptive?5:stationary && second>=8?10:8;
                     }
                     var walBytes=owner.queryForObject("SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),CAST(? AS pg_lsn))",Long.class,walStart);
                     assertThat(start.plusSeconds(1800)).isBefore(expiry);
-                    assertThat(uploads).isEqualTo(!adaptive?360:stationary?121:225);
+                    assertThat(uploads).isEqualTo(!adaptive?360:stationary?181:225);
                     assertThat(count()).isEqualTo(1);
                     org.mockito.Mockito.verify(repository,org.mockito.Mockito.times(uploads)).upsert(any());
                     System.out.printf("RT-05 PostGIS stationary=%s adaptive=%s writes=%d clusterWalBytes=%d%n",
@@ -182,7 +182,8 @@ class DriverLocationIntegrationTest {
         assertThat(request("PUT","/drivers/me/location",json,driver,new LinkedHashMap<>(),null).statusCode()).isEqualTo(400);assertThat(count()).isZero();
     }
     @Test void staleFutureAccuracyOrderingAndRateLimitsCannotRewriteAcceptedSample() throws Exception {
-        call(driver,"PUT","/drivers/me/location",sample(clock.now.minusSeconds(30)),422);
+        assertThat(call(driver,"PUT","/drivers/me/location",sample(clock.now.minusSeconds(30)),422)
+                .get("code").asString()).isEqualTo("LOCATION_STALE");
         call(driver,"PUT","/drivers/me/location",sample(clock.now.plusMillis(2001)),422);
         var inaccurate=new HashMap<>(sample(clock.now));inaccurate.put("accuracyMeters",101);call(driver,"PUT","/drivers/me/location",inaccurate,422);
         call(driver,"PUT","/drivers/me/location",sample(clock.now),200);

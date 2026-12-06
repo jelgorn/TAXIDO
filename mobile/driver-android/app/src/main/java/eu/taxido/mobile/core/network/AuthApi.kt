@@ -17,7 +17,7 @@ data class OfferQuery(val page: Int, val size: Int = 20) {
 enum class TrackingConflict { EXPIRED, OUT_OF_ORDER }
 
 class AuthException(val failure: Failure, internal val activeBookingAbsent: Boolean = false, val retryAfterMillis: Long = 0,
-    internal val trackingConflict: TrackingConflict? = null) : Exception(failure.name)
+    internal val trackingConflict: TrackingConflict? = null, internal val dispatchLocationStale: Boolean = false) : Exception(failure.name)
 
 sealed class DriverRealtimeRequest(val path: String, val cursor: String?) {
     object Snapshot : DriverRealtimeRequest("active-v2/snapshot", null)

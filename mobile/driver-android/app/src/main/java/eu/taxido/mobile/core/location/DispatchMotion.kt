@@ -7,17 +7,23 @@ internal class DispatchMotion {
     private var stationary = false
 
     val samplingMillis get() = if (stationary) 8_000L else 5_000L
-    val uploadNanos get() = if (stationary) 15_000_000_000L else 8_000_000_000L
+    val uploadNanos get() = if (stationary) 10_000_000_000L else 8_000_000_000L
+
+    fun interruptConfirmation() { slowSince = null }
 
     fun observe(sample: LocationSample) {
         val now = sample.elapsedRealtimeNanos
         val speed = sample.speedMetersPerSecond?.takeIf { it.isFinite() && it >= 0.0 && sample.accuracyMeters <= 35.0 }
-        val recent = lastKnownSpeedAt?.let { now - it <= 16_000_000_000L } == true
+        val maxGap = if (stationary) 16_000_000_000L else 8_000_000_000L
+        val recent = lastKnownSpeedAt?.let { now - it <= maxGap } == true
         if (!recent) {
             stationary = false
             slowSince = null
         }
-        if (speed == null) return
+        if (speed == null) {
+            slowSince = null
+            return
+        }
         lastKnownSpeedAt = now
         if (speed >= 2.0) stationary = false
         if (speed <= 1.0) {

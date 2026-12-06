@@ -117,6 +117,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var permission = false
     private var confirmedUntil = 0L
     private var dispatchFreshAfter = 0L
+    private var pendingDispatchFix: LocationSample? = null
     internal fun hasFreshDispatchFix() = purpose == TrackingPurpose.DISPATCH &&
         state.value.receipt != null && clock.elapsedNanos() < confirmedUntil
     private var failures = 0
@@ -127,7 +128,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         foreground = visible; readyDriver = driver; permission = granted && !approximate
         mutable.value = mutable.value.copy(approximate = approximate)
         if ((!granted || approximate) && mutable.value.consent) {
-            job?.cancel(); job = null
+            job?.cancel(); job = null; pendingDispatchFix = null
             mutable.value = mutable.value.copy(status = LocationStatus.DENIED, receipt = null)
         } else if (changed) restart()
     }
@@ -139,13 +140,18 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         restart()
     }
     fun stopConsent() { consent(false) }
-    internal fun pauseConfirmation() {
+    private fun fenceDispatchFixes() {
         dispatchFreshAfter = clock.elapsedNanos()
+        pendingDispatchFix = null
+    }
+    internal fun pauseConfirmation() {
+        fenceDispatchFixes()
         confirmedUntil = 0; showFix(null)
         mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
     }
     private fun restart() {
         job?.cancel(); job = null; confirmedUntil = 0
+        fenceDispatchFixes()
         showFix(null)
         val driver = readyDriver
         val current = mutable.value
@@ -158,7 +164,6 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         mutable.value = current.copy(status = status, receipt = null)
         purpose = TrackingPurpose.DISPATCH.takeIf { current.consent }
         if (status != LocationStatus.SEARCHING || driver == null) return
-        dispatchFreshAfter = clock.elapsedNanos()
         job = scope.launch {
             pipeline.withLock {
                 counters.activations++
@@ -177,14 +182,13 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         val motion = if (adaptiveGpsEnabled) DispatchMotion() else null
         val sampling = motion?.let { MutableStateFlow(it.samplingMillis) }
         val received = motion?.let { LocationValidation() }
-        var pending: LocationSample? = null
         fun sendPending(fromSample: Boolean) {
-            val sample = pending ?: return
+            val sample = pendingDispatchFix ?: return
             val elapsed = clock.elapsedNanos()
             val due = validation.canAttempt(elapsed, motion?.uploadNanos ?: 5_000_000_000L) && elapsed >= retryAfter
             if (!fromSample && (!due || upload?.isActive == true)) return
             if (!canUpload()) {
-                pending = null
+                pendingDispatchFix = null
                 trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=NOT_READY")
                 showFix(null)
                 mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
@@ -193,7 +197,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             if (fromSample) showFix(sample)
             if (upload?.isActive == true) {
                 if (motion == null) {
-                    pending = null
+                    pendingDispatchFix = null
                     trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=IN_FLIGHT")
                 }
                 return
@@ -201,7 +205,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             val invalid = if (motion != null && sample.elapsedRealtimeNanos < dispatchFreshAfter) LocationStatus.STALE
                 else validation.validate(sample, clock.now(), elapsed)
             if (invalid != null) {
-                pending = null
+                pendingDispatchFix = null
                 trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=$invalid")
                 if (motion == null || mutable.value.receipt == null)
                     mutable.value = mutable.value.copy(status = invalid, receipt = null)
@@ -209,12 +213,12 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             }
             if (!due) {
                 if (motion == null) {
-                    pending = null
+                    pendingDispatchFix = null
                     trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=THROTTLED")
                 }
                 return
             }
-            pending = null
+            pendingDispatchFix = null
             validation.attempted(sample, elapsed)
             mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
             upload = launch {
@@ -258,6 +262,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                     val status = when {
                         error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE) -> LocationStatus.NETWORK
                         motion != null && error.failure == Failure.RATE_LIMITED -> LocationStatus.SEARCHING
+                        motion != null && error.failure == Failure.UNPROCESSABLE && error.dispatchLocationStale ->
+                            if (canUpload()) LocationStatus.STALE else LocationStatus.NOT_READY
                         else -> LocationStatus.REJECTED
                     }
                     mutable.value = mutable.value.copy(status = status, receipt = null)
@@ -281,7 +287,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             ensureActive()
             when (event) {
                 is LocationEvent.Status -> {
-                    pending = null
+                    pendingDispatchFix = null
+                    motion?.interruptConfirmation()
                     showFix(null)
                     upload?.cancelAndJoin()
                     mutable.value = mutable.value.copy(status = event.value, receipt = null)
@@ -294,6 +301,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                         val invalid = if (sample.elapsedRealtimeNanos < dispatchFreshAfter) LocationStatus.STALE
                             else received.validate(sample, clock.now(), clock.elapsedNanos())
                         if (invalid != null) {
+                            if (invalid == LocationStatus.INVALID || invalid == LocationStatus.INACCURATE)
+                                motion.interruptConfirmation()
                             trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=$invalid")
                             if (mutable.value.receipt == null && upload?.isActive != true)
                                 mutable.value = mutable.value.copy(status = invalid, receipt = null)
@@ -303,12 +312,15 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                         motion.observe(sample)
                         sampling.value = motion.samplingMillis
                     }
-                    pending = sample
+                    pendingDispatchFix = sample
                     sendPending(fromSample = true)
                 }
             }
         }
     }
 
-    fun close() { job?.cancel(); job = null; purpose = null; ride.clear(); showFix(null); mutable.value = LocationState() }
+    fun close() {
+        job?.cancel(); job = null; pendingDispatchFix = null
+        purpose = null; ride.clear(); showFix(null); mutable.value = LocationState()
+    }
 }
