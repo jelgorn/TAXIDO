@@ -1,5 +1,41 @@
 # MD02 — služba vodiča a vlastníctvo GPS
 
+## RT-05 — adaptívny dispatch GPS
+
+Predvolene platí pôvodný sampling aj upload po 5 s. Izolovaný Driver debug build môže použiť
+`-Ptaxido.uat.adaptiveGps=true`. Rollback je zostaviť a použiť APK bez parametra alebo s hodnotou
+`false`. Release build má adaptívnu policy vypnutú.
+
+| Účel | Požadovaný interval vzoriek | Najkratší interval medzi pokusmi o PUT |
+|---|---:|---:|
+| OFFLINE | vypnuté | vypnuté |
+| ONLINE, pohyb alebo neznáma rýchlosť | 5 s | 8 s |
+| ONLINE, potvrdené státie | 8 s | 15 s |
+| Cesta k zákazníkovi a aktívna jazda | 5 s | pôvodných 15 s pri posune alebo 30 s pri státí, s 10 s odstupom od odpovede |
+
+Státie vyžaduje najmenej 15 s spoľahlivých fixov s rýchlosťou do 1 m/s. Fix s rýchlosťou od
+2 m/s alebo výpadok spoľahlivej rýchlosti nad 16 s vráti rýchlejšiu kadenciu. Pre klasifikáciu
+sa používa odhad presnosti polohy do 35 m a odhad presnosti rýchlosti do 1,5 m/s.
+
+Existujúci `DriverLocationOwner` drží v dispatch režime najviac jednu čakajúcu platnú vzorku.
+Samostatný upload používa monotónne hodiny, pôvodný čas merania, kontrolu readiness pri
+odoslaní a najviac jeden PUT naraz. Pri opakovanej chybe je lokálny backoff 10, 20, 40 a potom
+60 s. Dlhší serverový `Retry-After` má prednosť. Strata oprávnenia, ukončenie služby alebo nový
+GPS binding zneplatnia vzorky z predošlého kontextu.
+
+Dispatch GPS má na serveri 30 s freshness a 2 s minimálny odstup. Readiness lease a offer expiry
+majú každý vlastný limit 15 s. Ride PUT má serverový minimálny odstup 10 s a freshness 45 s.
+Uber uvádza približne 4 s medzi prijatými bodmi počas jazdy. Pre TAXIDO by taká kadencia
+prekročila limit ride PUT. [Uber Engineering](https://www.uber.com/mx/en/blog/scaling-real-time-traffic/)
+
+`LocationManager` používa existujúci GPS a network provider a umožňuje upraviť interval
+registrácie. Fused Location Provider z Google Play services môže kombinovať senzory a
+nastaviť prioritu spotreby či dávkovanie. Zmena zdroja vyžaduje fyzické porovnanie čerstvosti,
+batérie a obnovy po vypnutí polohy na cieľových zariadeniach. [LocationManager](https://developer.android.com/reference/android/location/LocationManager)
+· [Android location settings](https://developer.android.com/develop/sensors-and-location/location/change-location-settings)
+
+[Výsledky a aktivačné brány](../STATUS.md#rt-05).
+
 ## DEMO-03 — controlled debug/UAT
 
 Obe APK podporujú explicitný build flag `-Ptaxido.uat.rideTracking=true`. Driver musí počas
