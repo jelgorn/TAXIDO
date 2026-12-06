@@ -184,7 +184,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                             }
                             if (error.failure == Failure.STALE && credential != repository.auth.state.value.revision) return@collectLatest
                             if (revision == generation && (foreground.value?.offerPage ?: 0.takeIf { realtimeEnabled && service.value }) == page &&
-                                credential == repository.auth.state.value.revision) {
+                                credential == repository.auth.state.value.revision && (offerRead == null || allowsOffers(offerRead))) {
                                 if (error.failure.deniedRead) {
                                     reject(error.failure)
                                     return@collectLatest
@@ -223,8 +223,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         }
     }
 
-    private fun allowsOffers(read: OfferRead) = read.epoch == offerEpoch && read.command == commandRevision &&
-        mutation.value == null && clock.elapsedNanos() >= offerPausedUntil
+    private fun allowsOffers(read: OfferRead, recoverySnapshot: Boolean = false) =
+        read.epoch == offerEpoch && read.command == commandRevision && mutation.value == null &&
+            clock.elapsedNanos() >= offerPausedUntil && (!needsOfferSnapshot || recoverySnapshot)
 
     private fun pruneOfferObservations() {
         val now = clock.elapsedNanos()
@@ -441,11 +442,11 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     }
 
     private suspend fun publish(point: DriverCheckpoint, revision: Long, read: OfferRead, fence: PublicationFence,
-        receipt: DriverReceipt? = null) {
+        receipt: DriverReceipt? = null, recoverySnapshot: Boolean = false) {
         currentCoroutineContext().ensureActive()
         current(revision)
         val old = state.value
-        if (!allowsOffers(read) || fence.command != commandRevision ||
+        if (!allowsOffers(read, recoverySnapshot) || fence.command != commandRevision ||
             fence.readiness != readinessObservation && old.display != point.readiness ||
             conflictsWithOffers(point.offers, fence.offers) || !reserveOffers(point.offers))
             throw ProjectionChanged()
@@ -455,10 +456,14 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         val matches = verified?.snapshot == ready
         generation++
         val tracked = track(point.offers)
+        if (recoverySnapshot) {
+            needsOfferSnapshot = false
+            offerRecovery.tryReceive()
+        }
         mutable.value = old.copy(checkpoint = point, receipt = receipt ?: old.receipt, tracked = tracked, historyGeneration = old.historyGeneration + 1,
             display = ready, verified = verified.takeIf { matches }, observationRevision = old.observationRevision + 1,
             offers = OfferPage(visibleOffers(point.offers, tracked), 0, maxOf(20, point.offers.size), false).takeIf { ready.offerEligible },
-            offerFailure = null, transport = if (needsOfferSnapshot) DriverTransport.CONNECTING else old.transport)
+            offerFailure = null, transport = if (recoverySnapshot) DriverTransport.CONNECTING else old.transport)
         if (!matches) requestRefresh()
     }
 
@@ -501,7 +506,8 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             var retryAfter = 0L
             try {
                 current(revision)
-                if (state.value.checkpoint == null || needsOfferSnapshot) {
+                val recoverySnapshot = needsOfferSnapshot
+                if (state.value.checkpoint == null || recoverySnapshot) {
                     if (failures == 0) mutable.update { it.copy(transport = DriverTransport.BOOTSTRAP) }
                     if (clock.elapsedNanos() < offerPausedUntil) throw ProjectionChanged()
                     withOfferRead { activeRead ->
@@ -509,10 +515,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                         val fence = publicationFence()
                         realtimeCounters.snapshots++
                         val body = repository.auth.realtime(DriverRealtimeRequest.Snapshot, repository.epoch, revision)
-                        publish(DriverRealtime.checkpoint(body, repository.identity.accountId, read.started), revision, read, fence)
+                        publish(DriverRealtime.checkpoint(body, repository.identity.accountId, read.started), revision, read, fence,
+                            recoverySnapshot = recoverySnapshot)
                     }
-                    needsOfferSnapshot = false
-                    offerRecovery.tryReceive()
                 }
                 current(revision)
                 if (failures == 0) mutable.update { it.copy(transport = DriverTransport.CONNECTING) }
