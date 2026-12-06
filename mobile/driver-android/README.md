@@ -428,6 +428,8 @@ ponechá ponuky skryté a použije existujúci backoff. Po úspešnej aplikácii
 stream od watermarku práve aplikovaného snapshotu.
 Počas obnovy koordinátor spracuje chybu REST zoznamu z aktuálneho čítania. `FORBIDDEN` odoberie
 lokálnu autoritu a zastaví realtime. `UNAVAILABLE` zobrazí chybu ponúk a rešpektuje `Retry-After`.
+Aktuálny úspech vynuluje počet po sebe idúcich zlyhaní. Neaktuálny výsledok ponechá počet
+zlyhaní aj platné retry termíny a ďalší GET sa riadi minimálnym odstupom a pauzou obnovy.
 Čerstvosť detailu vychádza zo začiatku zdieľaného GET a najneskôr končí pri pôvodnom TTL.
 Readiness má vlastný 15 s lease a počas realtime režimu typicky 10 s obnovu. GPS a predpríkazové
 overenia používajú pôvodných vlastníkov.

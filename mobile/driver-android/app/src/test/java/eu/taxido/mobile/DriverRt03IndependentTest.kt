@@ -1495,6 +1495,212 @@ class DriverRt03IndependentTest {
             } finally { snapshot.complete(Unit) }
         }
 
+    @Test fun reviewProbeOldEpochErrorLeavesNextFallbackAtCapacityDeadline() =
+        reviewProbeOldEpochFallbackDeadline(fail = true)
+
+    @Test fun reviewProbeOldEpochSuccessLeavesNextFallbackAtCapacityDeadline() =
+        reviewProbeOldEpochFallbackDeadline(fail = false)
+
+    private fun reviewProbeOldEpochFallbackDeadline(fail: Boolean) = runTest {
+        val list = CompletableDeferred<Unit>()
+        val snapshot = CompletableDeferred<Unit>()
+        val lists = mutableListOf<Long>()
+        val api = capacityApi().apply {
+            streamAvailable = false
+            onRequest = { call ->
+                if (call.path.endsWith("/offers")) {
+                    lists += testScheduler.currentTime
+                    if (lists.size == 1) {
+                        list.await()
+                        if (fail) throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 60_000)
+                    }
+                }
+            }
+        }
+        val (coordinator, _) = start(api)
+        try {
+            assertEquals(listOf(0L), lists)
+            repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+            api.snapshotGate = snapshot
+            advanceTimeBy(7_000)
+            runCurrent()
+            val beforeCompletion = coordinator.state.value
+            val authority = requireNotNull(coordinator.authority())
+            list.complete(Unit)
+            runCurrent()
+            assertNull(coordinator.state.value.offerFailure)
+            assertEquals(beforeCompletion, coordinator.state.value)
+            assertSame(authority, coordinator.authority())
+            advanceTimeBy(10_001)
+            runCurrent()
+            assertEquals("fallback request start times in virtual milliseconds", listOf(0L, 15_000L), lists)
+        } finally {
+            list.complete(Unit)
+            snapshot.complete(Unit)
+        }
+    }
+
+    @Test fun obsoleteFallbackErrorPreservesConsecutiveFailures() =
+        assertObsoleteFallbackPreservesConsecutiveFailures(fail = true)
+
+    @Test fun obsoleteFallbackSuccessPreservesConsecutiveFailures() =
+        assertObsoleteFallbackPreservesConsecutiveFailures(fail = false)
+
+    private fun assertObsoleteFallbackPreservesConsecutiveFailures(fail: Boolean) = runTest {
+        val list = CompletableDeferred<Unit>()
+        val snapshot = CompletableDeferred<Unit>()
+        val starts = mutableListOf<Long>()
+        val api = capacityApi().apply {
+            streamAvailable = false
+            onRequest = { call ->
+                if (call.path.endsWith("/offers")) {
+                    starts += testScheduler.currentTime
+                    when (starts.size) {
+                        1, 2, 4, 6 -> throw AuthException(Failure.UNAVAILABLE)
+                        3 -> {
+                            list.await()
+                            if (fail) throw AuthException(Failure.RATE_LIMITED, retryAfterMillis = 60_000)
+                        }
+                    }
+                }
+            }
+        }
+        val (coordinator, _) = start(api)
+        try {
+            advanceTimeBy(30_000)
+            runCurrent()
+            assertEquals(listOf(0L, 10_000L, 30_000L), starts)
+            assertEquals(Failure.UNAVAILABLE, coordinator.state.value.offerFailure)
+
+            repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+            api.snapshotGate = snapshot
+            advanceTimeBy(7_000)
+            runCurrent()
+            val beforeCompletion = coordinator.state.value
+            list.complete(Unit)
+            runCurrent()
+            assertEquals(beforeCompletion, coordinator.state.value)
+
+            // The fourth GET is the third current failure. The success at 85 s resets the count.
+            advanceTimeBy(48_000)
+            runCurrent()
+            assertEquals(listOf(0L, 10_000L, 30_000L, 45_000L, 85_000L), starts)
+            assertNull(coordinator.state.value.offers)
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals(listOf(0L, 10_000L, 30_000L, 45_000L, 85_000L, 90_000L, 100_000L), starts)
+        } finally {
+            list.complete(Unit)
+            snapshot.complete(Unit)
+        }
+    }
+
+    @Test fun lateAndRepeatedObsoleteFallbacksRespectCapacityAndMinimumSpacing() = runTest {
+        val firstList = CompletableDeferred<Unit>()
+        val secondList = CompletableDeferred<Unit>()
+        val firstSnapshot = CompletableDeferred<Unit>()
+        val secondSnapshot = CompletableDeferred<Unit>()
+        val starts = mutableListOf<Long>()
+        val api = capacityApi().apply {
+            streamAvailable = false
+            onRequest = { call ->
+                if (call.path.endsWith("/offers")) {
+                    starts += testScheduler.currentTime
+                    when (starts.size) {
+                        1 -> withContext(NonCancellable) {
+                            firstList.await()
+                            throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 60_000)
+                        }
+                        3 -> secondList.await()
+                    }
+                }
+            }
+        }
+        val (coordinator, _) = start(api)
+        try {
+            repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+            api.snapshotGate = firstSnapshot
+            advanceTimeBy(16_000)
+            runCurrent()
+            assertEquals(listOf(0L), starts)
+            assertNull(coordinator.state.value.offers)
+            firstList.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(0L, 16_000L), starts)
+            assertNull(coordinator.state.value.offerFailure)
+            assertNull(coordinator.state.value.offers)
+
+            firstSnapshot.complete(Unit)
+            runCurrent()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(listOf(0L, 16_000L, 21_000L), starts)
+            repeat(1024) { coordinator.offerDetail(UUID(3, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(3, 1024), Failure.UNAVAILABLE)
+            api.snapshotGate = secondSnapshot
+            advanceTimeBy(1_000)
+            runCurrent()
+            secondList.complete(Unit)
+            runCurrent()
+            advanceTimeBy(13_999)
+            runCurrent()
+            assertEquals(listOf(0L, 16_000L, 21_000L), starts)
+            advanceTimeBy(10_001)
+            runCurrent()
+            assertEquals(listOf(0L, 16_000L, 21_000L, 36_000L, 41_000L, 46_000L), starts)
+            assertNull(coordinator.state.value.offers)
+        } finally {
+            firstList.complete(Unit)
+            secondList.complete(Unit)
+            firstSnapshot.complete(Unit)
+            secondSnapshot.complete(Unit)
+        }
+    }
+
+    @Test fun fallbackKeepsCurrentRetryAfterAndDiscardsPreviousPagesRetryAfter() = runTest {
+        val list = CompletableDeferred<Unit>()
+        val starts = mutableListOf<Long>()
+        val api = Api().apply {
+            streamAvailable = false
+            responseFor = { call -> call.query?.let { page(number = it.page) } }
+            onRequest = { call ->
+                if (call.path.endsWith("/offers")) {
+                    starts += testScheduler.currentTime
+                    when (starts.size) {
+                        1 -> throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 18_000)
+                        2 -> withContext(NonCancellable) {
+                            list.await()
+                            throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 60_000)
+                        }
+                    }
+                }
+            }
+        }
+        val (coordinator, _) = start(api)
+        try {
+            assertEquals(Failure.UNAVAILABLE, coordinator.state.value.offerFailure)
+            coordinator.foreground(owner, true, 1)
+            runCurrent()
+            advanceTimeBy(17_999)
+            runCurrent()
+            assertEquals(listOf(0L), starts)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(listOf(0L, 18_000L), starts)
+            coordinator.foreground(owner, true, 0)
+            runCurrent()
+            list.complete(Unit)
+            runCurrent()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(listOf(0L, 18_000L, 23_000L), starts)
+            assertNull(coordinator.state.value.offerFailure)
+        } finally { list.complete(Unit) }
+    }
+
     @Test fun fallbackErrorForPreviousPageCannotRevokeAuthority() =
         withHeldFallbackError(Failure.FORBIDDEN) { api, coordinator, _, list ->
             api.restPage = page(number = 1)

@@ -61,6 +61,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     private var inFlight: Deferred<Result<VerifiedReadiness>>? = null
     private class OfferTiming(var deadline: Long, var due: Long)
     private class OfferRead(val started: Long, val epoch: Long, val command: Long)
+    private enum class FallbackOutcome { SUCCESS, FAILURE, DISCARDED }
     private data class OfferObservation(val fact: OfferView, val deadline: Long, val retainUntil: Long,
         val revision: Long, val unavailableAt: Long? = null)
     private class CompleteOfferRead(val revision: Long, val openIds: Set<UUID>)
@@ -172,7 +173,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                     }
                     val revision = generation
                     val credential = repository.auth.state.value.revision
-                    val result = withOfferRead { offerRead ->
+                    val outcome = withOfferRead { offerRead ->
                         if (realtimeEnabled) realtimeCounters.fallbackPages++
                         val result = try {
                             withTimeoutOrNull(8_000) { if (realtimeEnabled) repository.fallbackOffers(page) else repository.offers(page) } ?: throw AuthException(Failure.NETWORK)
@@ -194,20 +195,30 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                                     return@collectLatest
                                 }
                                 mutable.update { it.copy(offers = it.offers.takeIf { realtimeEnabled }, offerFailure = error.failure) }
+                            } else if (realtimeEnabled) {
+                                return@withOfferRead FallbackOutcome.DISCARDED
                             }
-                            null
+                            return@withOfferRead FallbackOutcome.FAILURE
                         }
                         currentCoroutineContext().ensureActive()
                         if (mutation.value == null && revision == generation && (foreground.value?.offerPage ?: 0.takeIf { realtimeEnabled && service.value }) == page &&
                             credential == repository.auth.state.value.revision &&
-                            (!realtimeEnabled || state.value.transport == DriverTransport.REST_FALLBACK) &&
-                            authority()?.snapshot?.offerEligible == true && result != null) {
+                            (!realtimeEnabled || offerRead != null && isCurrentOfferRead(offerRead) &&
+                                state.value.transport == DriverTransport.REST_FALLBACK) &&
+                            authority()?.snapshot?.offerEligible == true) {
                             if (!realtimeEnabled) mutable.update { it.copy(offers = result, offerFailure = null) }
                             else if (offerRead != null && allowsOffers(offerRead)) publishFallbackOffers(result)
+                        } else if (realtimeEnabled) {
+                            return@withOfferRead FallbackOutcome.DISCARDED
                         }
-                        result
+                        FallbackOutcome.SUCCESS
                     }
-                    failures = if (result == null) failures + 1 else 0
+                    failures = when (outcome) {
+                        FallbackOutcome.SUCCESS -> 0
+                        FallbackOutcome.FAILURE -> failures + 1
+                        // The next iteration uses the existing GET deadline and capacity pause.
+                        FallbackOutcome.DISCARDED -> continue
+                    }
                     delay(if (realtimeEnabled && failures == 0) 5_000 else polling.delayMillis(failures))
                 }
             }

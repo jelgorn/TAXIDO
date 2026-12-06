@@ -6707,3 +6707,35 @@ Neaktuálny výsledok nemôže zmeniť projekciu ani predĺžiť retry cez `Retr
 - **Aktivácia.** Kandidát čaká na nezávislé RT-03A-R02 a schválený merge. Driver SSE je predvolene
   OFF, prevádzkové brány RT-03A ostávajú otvorené. DEMO aj produkcia **NO-GO**.
   [PR #114](https://github.com/jelgorn/TAXIDO/pull/114) · [Issue #107](https://github.com/jelgorn/TAXIDO/issues/107)
+
+<a id="rt-03a-fix-02"></a>
+### RT-03A-FIX-02 · Účtovanie opakovaných REST čítaní
+
+RT-03A-R02 zistilo, že chyba starej offer epochy správne zachovala stav aj autoritu, ale
+zvýšila počet zlyhaní. Koordinátor po zahodenom výsledku ponechá počet zlyhaní, termín
+ďalšieho GET aj platnú pauzu obnovy. Aktuálne čítania si zachovávajú pôvodný reset po
+úspechu, backoff po chybe, `Retry-After` a lifecycle pri odmietnutí prístupu.
+
+- **RED → GREEN, 2026-12-06, Windows / JDK 21.** Na nezmenenom aplikačnom heade
+  `dbeaec32704ebc681091108a9f97b968f22f6aeb` s pôvodným testovacím patchom
+  `51f800be92de54613fbddb1ea1e90d668c47c77d` dali dve sondy jednu assertion failure a jeden
+  PASS. GET začal v 0 ms a výsledok sa uvoľnil v 7 000 ms počas čakania na obnovovací
+  snapshot. Ďalší GET po neaktuálnej chybe začal v 17 000 ms, po neaktuálnom úspechu v
+  15 000 ms. Po oprave obe pôvodné sondy prešli s termínom 15 000 ms.
+- **Cielené Driver regresie.** `DriverRt03IndependentTest`, `DriverRealtimeCoordinatorTest`
+  a `DriverRt03RestParityTest` 78/78. Obe neaktuálne odpovede po dvoch aktuálnych zlyhaniach
+  zachovali sled začiatkov `0 / 10 000 / 30 000 / 45 000 / 85 000 / 90 000 / 100 000 ms`.
+  Ďalšie scenáre overili odpoveď po pauze, opakovanú obnovu, najmenší odstup 5 s a
+  zachovanie aktuálneho `Retry-After` pri zmene stránky. Prešli aj scenáre FIX-01 a #107,
+  snapshot timeout, readiness konflikt, watermark, limit 1 024 ID, Variant B, single-flight
+  a FLAG OFF. Použité boli syntetické fixtures a virtuálny čas.
+- **Lokálne Android overenie.** Driver subtree `b8c2f64dd18f2678f3ac1a3406ee833740c221d5`.
+  Windows / JDK 21, dočasný ASCII alias rovnakého checkoutu a `-Pkotlin.incremental=false`
+  pre existujúcu cache s odlišným koreňom. `:app:testDebugUnitTest` 511/511 bez zlyhaní,
+  chýb a preskočení, `:app:lintDebug` 0 chýb a 18 upozornení, `:app:assembleDebug` aj
+  `:app:assembleDebugAndroidTest` PASS.
+- **Hosted CI a aktivácia.** Presný testovaný checkout, strom a výsledok Driver CI sú
+  evidované v popise [draft PR #114](https://github.com/jelgorn/TAXIDO/pull/114).
+  [#107](https://github.com/jelgorn/TAXIDO/issues/107) čaká na nezávislé RT-03A-R03 a
+  schválený merge. Driver SSE je predvolene OFF. Prevádzkové brány
+  [#54](https://github.com/jelgorn/TAXIDO/issues/54) zostávajú otvorené. DEMO aj produkcia **NO-GO**.
