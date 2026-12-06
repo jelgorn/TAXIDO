@@ -23,6 +23,7 @@ import eu.taxido.backend.notifications.application.PushEventType;
 /** Durable consent and provider evidence, without impersonating a customer's live browser session. */
 @Service
 public class GoPayLifecycle {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GoPayLifecycle.class);
     private final PaymentIntentRepository intents;private final GoPayOperationRepository operations;
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
     private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final eu.taxido.backend.payments.repository.PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
@@ -93,6 +94,8 @@ public class GoPayLifecycle {
                 if(!kind.equals("STATUS"))result=gateway.status(work.provider().paymentId(),work.provider().order(),work.provider().cents());
             }
         } catch(RuntimeException unavailable) {
+            if(unavailable instanceof GoPayPaymentGateway.BoundaryFailure failure)
+                logBoundary(work,failure.boundary().name(),failure.providerHttpStatus(),failure.code());
             transactions.executeWithoutResult(tx->{
                 accounts.lockExistingAccount(work.intent().owner());lockBooking(work.intent().id());
                 var i=intents.own(work.intent().id(),work.intent().owner(),true).orElseThrow();
@@ -150,7 +153,13 @@ public class GoPayLifecycle {
             var current=intents.own(i.id(),i.owner(),false).orElseThrow();
             if(current.status().equals("UNKNOWN"))operations.status(i.id(),at.plusSeconds(3));
         });
-        if(response.state()==GoPayPaymentGateway.State.AUTHORIZED)bind(work.intent().id(),work.intent().owner());
+        if(response.state()==GoPayPaymentGateway.State.AUTHORIZED)bind(work);
+    }
+    private void logBoundary(Work work,String boundary,Integer httpStatus,String code) {
+        LOG.warn(
+                "A1_PAYMENT_BOUNDARY phase={} operation={} operationId={} intentId={} http={} code={}",
+                boundary,work.operation().kind(),java.util.HexFormat.of().formatHex(hash(work.operation().id().toString())),
+                java.util.HexFormat.of().formatHex(hash(work.intent().id().toString())),httpStatus,code);
     }
     private void lockBooking(UUID intent) {var i=intents.byId(intent).orElseThrow();if(i.booking()!=null)bookingReads.read(i.booking(),null,true);}
     private boolean eligible(Intent i,Provider p,Operation op) {
@@ -180,7 +189,8 @@ public class GoPayLifecycle {
         if(record!=null)operations.resolved(i.id(),record.equals("CAPTURED")?"CAPTURE":record.equals("VOIDED")?"VOID":"REFUND","FINISHED");
         if(!finished || operations.unresolved(i.id(),"CAPTURE") || operations.unresolved(i.id(),"VOID") || operations.unresolved(i.id(),"REFUND"))operations.status(i.id(),at.plusSeconds(10));
     }
-    private void bind(UUID id,UUID owner) {
+    private void bind(Work work) {
+        UUID id=work.intent().id(),owner=work.intent().owner();
         try {
             transactions.executeWithoutResult(tx->{
                 accounts.lockExistingAccount(owner);var i=intents.own(id,owner,true).orElseThrow();
@@ -195,10 +205,14 @@ public class GoPayLifecycle {
                 intents.event(i,"BOOKING_CREATED",null,i.key(),now());
             });
         } catch(eu.taxido.backend.pricing.application.PricingException | eu.taxido.backend.customers.application.CustomerException invalidated) {
+            logBoundary(work,"BOOKING_BIND",null,"BOOKING_BIND_REJECTED");
             transactions.executeWithoutResult(tx->{
                 accounts.lockExistingAccount(owner);var i=intents.own(id,owner,true).orElseThrow();
                 var p=operations.provider(id,true);if(i.status().equals("AUTHORIZED")) {expire(i);voidRequired(i,p.cents());}
             });
+        } catch(RuntimeException failure) {
+            logBoundary(work,"BOOKING_BIND",null,"BOOKING_BIND_ERROR");
+            throw failure;
         }
     }
     private void expire(Intent i) {

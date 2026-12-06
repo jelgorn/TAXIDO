@@ -279,11 +279,17 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
 def packaged_jar_valid(jar):
     with zipfile.ZipFile(jar) as z:
         names = z.namelist()
-        return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
-            "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
-            and sorted(int(m[1]) for n in names if (m := re.fullmatch(r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n))) == list(range(1, SCHEMA_VERSION + 1))
-            and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
-                ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
+        return (runtime_jar_structure(names)
+                and sorted(int(m[1]) for n in names if (m := re.fullmatch(
+                    r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n)))
+                == list(range(1, SCHEMA_VERSION + 1)))
+
+
+def runtime_jar_structure(names):
+    return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
+        "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
+        and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
+            ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
 
 
 def firebase_debug(properties, project):

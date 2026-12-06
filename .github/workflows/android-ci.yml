@@ -40,8 +40,10 @@ jobs:
             sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0'
           fi
       - name: Verify and assemble provider-OFF debug APKs
+        env:
+          APP: ${{ inputs.app }}
         run: |
-          test ! -e local.properties
+          python3 -B ../../.github/scripts/candidate_receipt.py prepare "$APP"
           bash ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Record APK and signer identities
         env:
@@ -64,6 +66,7 @@ jobs:
               "$GITHUB_EVENT_NAME" "${PR_HEAD_SHA:-not-applicable}" "${PR_BASE_SHA:-not-applicable}" \
               "$(git rev-parse HEAD)" | tee provenance.txt >> "$GITHUB_STEP_SUMMARY"
           )
+          python3 -B ../../.github/scripts/candidate_receipt.py record "$APP" "$package_dir"
       - name: Record JVM unit test totals
         run: |
           python3 - <<'PY' | tee app/build/ci-apks/unit-test-summary.txt >> "$GITHUB_STEP_SUMMARY"

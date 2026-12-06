@@ -87,7 +87,8 @@ jobs:
           python3 -B -m unittest discover -s .github/scripts
           cd ops/staging
           python3 -B -m unittest -v test_preflight test_preflight_gopay04a test_preflight_gopay05b \
-            test_deploy_backend test_android_ingress test_gopay05b_closed_ingress test_gopay_scenario_a_ingress
+            test_deploy_backend test_android_ingress test_gopay05b_closed_ingress test_gopay_scenario_a_ingress \
+            test_candidate test_candidate_diagnostics
 
   gate:
     name: CI gate

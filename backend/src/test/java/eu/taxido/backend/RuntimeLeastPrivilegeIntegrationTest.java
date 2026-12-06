@@ -87,6 +87,18 @@ class RuntimeLeastPrivilegeIntegrationTest {
         }
     }
     @AfterAll static void close(){if(ownerSource!=null)ownerSource.destroy();}
+    @Test void validatesCandidateMigrationsOnDisposableDatabaseReadOnly() {
+        String url=POSTGRES.getJdbcUrl();
+        String readOnly=url+(url.contains("?")?"&":"?")+"options=-c%20default_transaction_read_only%3Don";
+        var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(readOnly,"taxido_migration",MIGRATION);
+        var jdbc=new JdbcTemplate(source);
+        assertThat(jdbc.queryForObject("SHOW transaction_read_only",String.class)).isEqualTo("on");
+        var validator=Flyway.configure().dataSource(source).defaultSchema("taxido").createSchemas(false).load();
+        assertThat(validator.validateWithResult().validationSuccessful).isTrue();
+        assertThat(validator.info().pending()).isEmpty();
+        assertThat(validator.info().current().getVersion()).isEqualTo(flyway.info().current().getVersion());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE NOT success",Long.class)).isZero();
+    }
     @BeforeEach void fixture()throws Exception {
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.identity_rate_limit");
         admin=account("ADMIN","ACTIVE");target=account("CUSTOMER","ACTIVE");family=UUID.randomUUID();session=UUID.randomUUID();credential=UUID.randomUUID();

@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,18 @@ import tools.jackson.databind.ObjectMapper;
 public class GoPayPaymentGateway {
     public enum State { CREATED, PAYMENT_METHOD_CHOSEN, AUTHORIZED, PAID, CANCELED, TIMEOUTED, REFUNDED, PARTIALLY_REFUNDED }
     public enum Result { ACCEPTED, FINISHED, FAILED }
+    public enum Boundary { PROVIDER_TOKEN, PROVIDER_CREATE, PROVIDER_STATUS, CAPTURE, VOID, REFUND }
+    public static final class BoundaryFailure extends PaymentException {
+        private final Boundary boundary;
+        private final Integer providerHttpStatus;
+
+        private BoundaryFailure(Boundary boundary,Integer providerHttpStatus,PaymentException failure) {
+            super(failure.status(),failure.code(),failure.getMessage());
+            this.boundary=boundary;this.providerHttpStatus=providerHttpStatus;
+        }
+        public Boundary boundary() {return boundary;}
+        public Integer providerHttpStatus() {return providerHttpStatus;}
+    }
     public record Payment(String id,UUID order,long amountCents,String currency,State state,URI checkoutUrl) {
         @Override public String toString() {return "GoPayPayment[redacted]";}
     }
@@ -72,27 +85,30 @@ public class GoPayPaymentGateway {
                 "target",Map.of("type","ACCOUNT","goid",Long.parseLong(config.goid)),"amount",amountCents,"currency","EUR",
                 "order_number",order.toString(),"order_description","TAXIDO ride","preauthorization",true,
                 "callback",Map.of("return_url",config.returnUrl.toString(),"notification_url",config.notificationUrl.toString()));
-        JsonNode response=call("POST","/payments/payment",json.writeValueAsString(body),"application/json");
-        return payment(response,null,order,amountCents,true);
+        return call(Boundary.PROVIDER_CREATE,"POST","/payments/payment",json.writeValueAsString(body),"application/json",
+                response->payment(response,null,order,amountCents,true));
     }
     public Payment status(String id,UUID order,long amountCents) {
         requireAvailable();id=paymentId(id);
         if(order==null || amountCents<=0)throw new IllegalArgumentException("Invalid GoPay order");
-        return payment(call("GET","/payments/payment/"+id,"","application/x-www-form-urlencoded"),id,order,amountCents,false);
+        String paymentId=id;
+        return call(Boundary.PROVIDER_STATUS,"GET","/payments/payment/"+id,"","application/x-www-form-urlencoded",
+                response->payment(response,paymentId,order,amountCents,false));
     }
     /** Full capture uses the provider's original amount; the caller must validate a fresh status first. */
-    public Receipt capture(String id) {return operation(id,"capture","");}
-    public Receipt voidAuthorization(String id) {return operation(id,"void-authorization","");}
+    public Receipt capture(String id) {return operation(id,Boundary.CAPTURE,"capture","");}
+    public Receipt voidAuthorization(String id) {return operation(id,Boundary.VOID,"void-authorization","");}
     public Receipt refund(String id,long amountCents) {
         if(amountCents<=0)throw new IllegalArgumentException("Invalid GoPay refund amount");
-        return operation(id,"refund","amount="+amountCents);
+        return operation(id,Boundary.REFUND,"refund","amount="+amountCents);
     }
-    private Receipt operation(String id,String operation,String body) {
-        requireAvailable();id=paymentId(id);
-        JsonNode response=call("POST","/payments/payment/"+id+"/"+operation,body,"application/x-www-form-urlencoded");
-        if(!id.equals(identifier(response.get("id"))))throw unavailable("GOPAY_RESPONSE_MISMATCH");
-        try {return new Receipt(id,Result.valueOf(text(response,"result")));}
-        catch(IllegalArgumentException invalid) {throw unavailable("GOPAY_INVALID_RESPONSE");}
+    private Receipt operation(String id,Boundary boundary,String operation,String body) {
+        requireAvailable();String paymentId=paymentId(id);
+        return call(boundary,"POST","/payments/payment/"+paymentId+"/"+operation,body,"application/x-www-form-urlencoded",response->{
+            if(!paymentId.equals(identifier(response.get("id"))))throw unavailable("GOPAY_RESPONSE_MISMATCH");
+            try {return new Receipt(paymentId,Result.valueOf(text(response,"result")));}
+            catch(IllegalArgumentException invalid) {throw unavailable("GOPAY_INVALID_RESPONSE");}
+        });
     }
     private Payment payment(JsonNode node,String expectedId,UUID order,long cents,boolean requireCheckout) {
         String id=identifier(node.get("id"));
@@ -109,14 +125,28 @@ public class GoPayPaymentGateway {
             return new Payment(id,order,cents,"EUR",state,checkout);
         } catch(IllegalArgumentException invalid) {throw unavailable("GOPAY_INVALID_RESPONSE");}
     }
-    private JsonNode call(String method,String path,String body,String contentType) {
+    private <T> T call(Boundary boundary,String method,String path,String body,String contentType,Function<JsonNode,T> decode) {
         requireAvailable();
         String basic=Base64.getEncoder().encodeToString((config.clientId+":"+config.clientSecret).getBytes(StandardCharsets.UTF_8));
-        JsonNode token=read(send(request("POST","/oauth2/token","grant_type=client_credentials&scope=payment-all","application/x-www-form-urlencoded","Basic "+basic),false));
-        String access=text(token,"access_token");
-        if(!"bearer".equalsIgnoreCase(text(token,"token_type")) || !access.matches("[A-Za-z0-9._~+/-]+=*")
-                || !token.path("expires_in").isIntegralNumber() || token.path("expires_in").asLong()<=0)throw unavailable("GOPAY_INVALID_RESPONSE");
-        return read(send(request(method,path,body,contentType,"Bearer "+access),method.equals("GET")));
+        String access=exchange(Boundary.PROVIDER_TOKEN,
+                request("POST","/oauth2/token","grant_type=client_credentials&scope=payment-all","application/x-www-form-urlencoded","Basic "+basic),false,token->{
+            String value=text(token,"access_token");
+            if(!"bearer".equalsIgnoreCase(text(token,"token_type")) || !value.matches("[A-Za-z0-9._~+/-]+=*")
+                    || !token.path("expires_in").isIntegralNumber() || token.path("expires_in").asLong()<=0)throw unavailable("GOPAY_INVALID_RESPONSE");
+            return value;
+        });
+        return exchange(boundary,request(method,path,body,contentType,"Bearer "+access),method.equals("GET"),decode);
+    }
+    private <T> T exchange(Boundary boundary,HttpRequest request,boolean safeRead,Function<JsonNode,T> decode) {
+        Integer status=null;
+        try {
+            Response response=send(request,safeRead);
+            status=response.status();
+            if(status<200 || status>=300)throw unavailable(status==401 || status==403?"GOPAY_CREDENTIALS_REJECTED":"GOPAY_OUTCOME_UNKNOWN");
+            return decode.apply(read(response));
+        } catch(PaymentException failure) {
+            throw new BoundaryFailure(boundary,status,failure);
+        }
     }
     private HttpRequest request(String method,String path,String body,String contentType,String authorization) {
         return HttpRequest.newBuilder(URI.create(config.mode.baseUrl+path)).timeout(Duration.ofSeconds(8))
@@ -129,7 +159,6 @@ public class GoPayPaymentGateway {
             try {
                 Response response=transport.send(request);
                 if(safeRead && attempt==0 && response.status()>=500 && response.status()<=599)continue;
-                if(response.status()<200 || response.status()>=300)throw unavailable(response.status()==401 || response.status()==403?"GOPAY_CREDENTIALS_REJECTED":"GOPAY_OUTCOME_UNKNOWN");
                 return response;
             } catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw unavailable("GOPAY_OUTCOME_UNKNOWN");}
             catch(IOException failure) {if(!safeRead || attempt==1)throw unavailable("GOPAY_OUTCOME_UNKNOWN");}

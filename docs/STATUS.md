@@ -55,6 +55,14 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## SANDBOX-FIX-01-A1
+
+**2026-12-07 · #83, základ `49ea4fc5581620e08dc8e2dac2ded3b305546269`.** V1 kandidát viaže JAR, Customer APK, Driver APK a Web výstup z jedného CI checkoutu na autentizované SHA-256, presný Flyway inventár a deklarovanú provider-OFF konfiguráciu. Diagnostika zaznamenáva oddelené hranice token, CREATE, STATUS a booking bind bez zmeny finančného rozhodovania. V40 session guardy a blokovanie OSRM zostávajú v platnosti. [Kontrakt, postup a hranice dôkazu](operations/sandbox-candidate.md).
+
+Offline PASS sa vzťahuje na identitu artefaktov a deklarovanú konfiguráciu konkrétneho pokusu. Efektívna runtime identita a akceptácia obnovenej staging DB ostávajú samostatné overenia. #66 vlastní restore a #83-A3 routing. Dôkaz aktuálneho buildu nevyriešil príčinu pôvodného incidentu. Reálny GoPay Sandbox E2E je BLOCKED a DEMO zostáva NO-GO.
+
+Lokálny backendový scope A1 nad uvedeným základom prešiel 160 regresiami v \`GoPayPaymentGatewayTest\`, \`GoPayLifecycleIntegrationTest\` a \`RuntimeLeastPrivilegeIntegrationTest\` na testovacom PostGIS. Read-only Flyway validácia je dôkaz pre disposable fixture. Identitu a výsledok hosted checkoutu vlastní príslušný GitHub Actions beh PR.
+
 ## CLIENT-FIX-01
 
 [Issue #42](https://github.com/jelgorn/TAXIDO/issues/42) · CUS-01 · P1 / DEMO_BLOCKER · Customer Android.

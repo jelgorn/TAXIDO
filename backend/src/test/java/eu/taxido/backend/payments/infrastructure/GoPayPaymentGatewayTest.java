@@ -134,9 +134,24 @@ class GoPayPaymentGatewayTest {
     @ParameterizedTest @ValueSource(ints={401,403,429,500,503})
     void neverRetriesFinancialPostsOrLeaksProviderErrors(int status) {
         reply(200,TOKEN);reply(status,"contract-test-secret private provider error");
-        assertThatThrownBy(()->gateway(configured()).create(ORDER,738,"payer@example.test")).isInstanceOfSatisfying(PaymentException.class,e->
-                assertThat(e.toString()).doesNotContain("contract-test-secret","private provider error"));
+        assertThatThrownBy(()->gateway(configured()).create(ORDER,738,"payer@example.test"))
+                .isInstanceOfSatisfying(GoPayPaymentGateway.BoundaryFailure.class,e->{
+                    assertThat(e.boundary()).isEqualTo(GoPayPaymentGateway.Boundary.PROVIDER_CREATE);
+                    assertThat(e.providerHttpStatus()).isEqualTo(status);
+                    assertThat(e.toString()).doesNotContain("contract-test-secret","private provider error");
+                });
         assertThat(requests).hasSize(2);
+    }
+    @Test void tokenFailureStopsBeforeCreateAndIdentifiesTheTokenBoundary() {
+        reply(401,"private response");
+        assertThatThrownBy(()->gateway(configured()).create(ORDER,738,"payer@example.test"))
+                .isInstanceOfSatisfying(GoPayPaymentGateway.BoundaryFailure.class,e->{
+                    assertThat(e.boundary()).isEqualTo(GoPayPaymentGateway.Boundary.PROVIDER_TOKEN);
+                    assertThat(e.providerHttpStatus()).isEqualTo(401);
+                    assertThat(e.code()).isEqualTo("GOPAY_CREDENTIALS_REJECTED");
+                    assertThat(e.getMessage()).doesNotContain("private response");
+                });
+        assertThat(requests).hasSize(1);
     }
     @Test void timeoutAfterSendIsUnknownAndIsNeverReissued() {
         reply(200,TOKEN);replies.add(new java.net.http.HttpTimeoutException("secret response"));
@@ -150,7 +165,12 @@ class GoPayPaymentGatewayTest {
     }
     @Test void readTimeoutRetriesAreBoundedAndRemainUnknown() {
         reply(200,TOKEN);replies.add(new IOException("private"));replies.add(new IOException("private"));
-        assertThatThrownBy(()->gateway(configured()).status("3000000001",ORDER,738)).isInstanceOf(PaymentException.class);
+        assertThatThrownBy(()->gateway(configured()).status("3000000001",ORDER,738))
+                .isInstanceOfSatisfying(GoPayPaymentGateway.BoundaryFailure.class,e->{
+                    assertThat(e.boundary()).isEqualTo(GoPayPaymentGateway.Boundary.PROVIDER_STATUS);
+                    assertThat(e.providerHttpStatus()).isNull();
+                    assertThat(e.code()).isEqualTo("GOPAY_OUTCOME_UNKNOWN");
+                });
         assertThat(requests).hasSize(3);
     }
     @Test void rejectsEveryForeignFinancialBindingAndMalformedOrCrossEnvironmentUrl() {
