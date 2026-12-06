@@ -222,6 +222,8 @@ export class CustomerRealtime {
           this.failures = Math.min(5, this.failures + 1);
           const wait = this.failures === 1 ? 0 : Math.min(120000, 10000 * 2 ** (this.failures - 1));
           this.notBefore = Math.max(this.notBefore, this.switchAfter, Date.now() + wait);
+          this.healthy = false;
+          this.notify();
           return;
         }
         const previous = projection.snapshot();

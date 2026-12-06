@@ -1,11 +1,121 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CustomerRealtime } from "../src/features/booking/customer-realtime.ts";
+import { CustomerRealtime, customerRealtime } from "../src/features/booking/customer-realtime.ts";
 import { BookingDetail } from "../src/features/booking/booking-detail.ts";
 import { WebSession } from "../src/lib/api/session.ts";
 import { bookingApi, bookingFrom } from "../src/lib/api/bookings.ts";
 import { bookingCustomer, bookingFixture } from "./fixtures/booking.ts";
 import { quoteOwner } from "./fixtures/quote.ts";
+
+test("customer realtime and tracking default to OFF", () => {
+  assert.equal(customerRealtime, null);
+  assert.equal(new CustomerRealtime().trackingEnabled, false);
+});
+
+test("repeated account controls enable REST until snapshot and stream recover", async t => {
+  t.mock.timers.enable({apis:["setTimeout","Date"], now:Date.parse("2026-12-05T12:00:00Z")});
+  t.mock.method(Math,"random",()=>0);
+  Object.defineProperty(globalThis, "document", {value:Object.assign(new EventTarget(),{visibilityState:"visible"}), configurable:true});
+  t.after(() => Reflect.deleteProperty(globalThis, "document"));
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await flush(); };
+  const stamp = new Date().toISOString();
+  const initial = bookingFixture();
+  const assigned = {...initial, status:"ASSIGNED" as const};
+  const assignment = {bookingId:initial.bookingId, status:assigned.status, driverId:quoteOwner, vehicle:{
+    vehicleId:bookingCustomer, registrationNumber:"TEST123", brand:"Test", model:"Taxi", category:initial.price.vehicleCategory}};
+  const payment = { bookingId:initial.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
+    amount:initial.price.grossTotal, currency:"EUR", createdAt:initial.createdAt, authorizedAt:null, settledAt:null };
+  let booking = initial;
+  let details = 0, live = 0, peak = 0;
+  const cursors: Array<string | null> = [];
+  let watermark = "A".repeat(66);
+  const snapshot = Promise.withResolvers<void>();
+  const fallback = Promise.withResolvers<void>();
+  const me = {accountId:quoteOwner, email:"fixture@example.test", roles:["CUSTOMER" as const]};
+  const owner = new WebSession({restore:async()=>me, login:async()=>me, refresh:async()=>me, logout:async()=>{}, get:async path=>{
+    if (path === "/api/v1/customers/me") return {accountId:quoteOwner, customerId:bookingCustomer, firstName:"Test", lastName:"User",
+      preferredLanguage:"sk", phoneNumber:"+421900000000", createdAt:stamp, updatedAt:stamp};
+    assert.equal(path, "/api/v1/realtime/customer/active-v2/snapshot");
+    if (watermark.startsWith("B")) await snapshot.promise;
+    return {value:{bookings:[{booking, payment, assignment:booking === assigned ? assignment : null}],
+      paymentIntents:[], paymentRecovery:[]}, watermark, historyAction:"INVALIDATE_ALL"};
+  }});
+  let send: (frame: string) => void = () => assert.fail("stream closed");
+  t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
+    const stream = "/api/v1/realtime/customer/stream";
+    const protectedStream = path === stream + "?trackingBooking=" + initial.bookingId;
+    assert.ok(path === stream || protectedStream, "only SSE uses fetch in this fixture");
+    assert.equal(init.method, "GET");
+    cursors.push(new Headers(init.headers).get("Last-Event-ID"));
+    let active = true;
+    const close = () => { if (!active) return false; active = false; live--; return true; };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        live++; peak = Math.max(peak, live);
+        send = frame => controller.enqueue(new TextEncoder().encode(frame));
+        init.signal!.addEventListener("abort", () => { if (close()) controller.close(); }, {once:true});
+      },
+      cancel() { close(); },
+    });
+    return new Response(body, {headers:{"Content-Type":"text/event-stream", ...(protectedStream && {"X-Tracking-Authorization":"lease-v1"})}});
+  });
+  await owner.restore();
+  const realtime = new CustomerRealtime(owner, true);
+  const detail = new BookingDetail(initial.bookingId, owner, {...bookingApi, detail:async()=>{
+    details++;
+    if (booking === assigned) await fallback.promise;
+    return bookingFrom(booking);
+  }}, Date.now, {get:async () => assignment}, undefined, realtime);
+  const off = detail.connect();
+  detail.foreground(true);
+  const disconnect = realtime.connect();
+  try {
+    await flush();
+    assert.equal(realtime.snapshot().healthy, true);
+    assert.equal(detail.snapshot().booking?.status, "SEARCHING");
+    const control = 'event: resync-required\ndata: {"code":"RESYNC_REQUIRED"}\n\n';
+    send(control); await flush();
+    await tick(2000);
+    assert.equal(live, 1);
+    assert.deepEqual(cursors, [watermark, watermark]);
+    send(control); await flush();
+    assert.equal(live, 0);
+    assert.equal(realtime.snapshot().healthy, false, "a closed account stream must let consumers use REST fallback");
+    booking = assigned;
+    const beforeFallback = details;
+    await tick(9999);
+    assert.equal(details, beforeFallback);
+    await tick(1);
+    assert.equal(details, beforeFallback + 1);
+    await tick(1000);
+    fallback.resolve(); await flush();
+    assert.equal(detail.snapshot().booking?.status, "ASSIGNED");
+    await tick(8999);
+    assert.equal(cursors.length, 2);
+    assert.equal(live, 0);
+
+    watermark = "B".repeat(66);
+    await tick(1);
+    assert.equal(cursors.length, 2);
+    assert.equal(realtime.snapshot().healthy, false);
+    snapshot.resolve(); await flush();
+    assert.deepEqual(cursors, ["A".repeat(66), "A".repeat(66), watermark]);
+    assert.equal(realtime.snapshot().healthy, true);
+    assert.equal(live, 1);
+    const healthyReads = details;
+    detail.setTracking(true); await flush();
+    assert.equal(detail.snapshot().tracking, true);
+    assert.equal(live, 0);
+    assert.equal(realtime.snapshot().healthy, true);
+    await tick(2000);
+    assert.equal(live, 1);
+    assert.equal(cursors.length, 4);
+    for (let i=0; i<180; i++) { send(": heartbeat\n\n"); await flush(); await tick(10000); }
+    assert.equal(details, healthyReads);
+    assert.equal(peak, 1);
+  } finally { off(); disconnect(); }
+});
 
 for (const scenario of ["denial and expiry", "grant renewal after control", "queued GPS during credential rotation",
   "ride change while hidden after a disconnect", "404", "409", "429", "503", "cursor rejection",
@@ -81,6 +191,8 @@ test("protected GPS lifecycle: " + scenario, async t => {
     await flush();
     realtime.track(viewer, booking.bookingId);
     await flush();
+    assert.equal(live, 0);
+    assert.equal(realtime.snapshot().healthy, true, "planned scope change keeps the reconciled account state");
     t.mock.timers.tick(2000); await flush();
     t.mock.timers.tick(2000); await flush();
     assert.equal(paths.length, 3);

@@ -52,6 +52,18 @@
 
 ## RT-04 — Customer Android a Web
 
+### RT-04-FIX-02
+
+2026-12-06 · Kandidát pre [#55](https://github.com/jelgorn/TAXIDO/issues/55) nad integrovaným [#109](https://github.com/jelgorn/TAXIDO/pull/109). Baseline `5faa5ed02a9ad43e39677062424913d2afd5b307`, strom `2a99f55204388a90c5a3e1c469dfc0bf4f016bf1`.
+
+**R02-01.** Po rámci `resync-required` Android aj Web označia SSE za nedostupné, takže existujúci REST fallback môže počas backoffu obnoviť detail jazdy. Po zosúladení active-v2 snapshotu a otvorení streamu z jeho watermarku sa obnoví zdravý stav. Pri plánovanom prepnutí medzi account-only a chráneným trackingom ostáva zosúladený stav publikovaný.
+
+**Regresné sondy.** Na baseline pri dvoch account-only control rámcoch obe platformy zlyhali na asercii `healthy = false` pri 0 spojeniach. Sondy kandidáta overujú zmenu `SEARCHING → ASSIGNED` cez REST ešte pred ďalším SSE, health počas čakania na snapshot, maximálne 1 otvorené SSE a 0 periodických detail/GPS GET za 30 virtuálnych minút po obnove. Existujúce FIX-01 testy pokrývajú `Retry-After`, admission 404/409, nový grant, vyradenie starého bodu, session rotation, logout, zmenu jazdy a pending detail invalidation.
+
+**Lokálne kontroly.** Prešlo 257 Android JVM testov, Android lint a oba debug APK buildy. Prešlo 309 Web unit testov, typecheck, lint a produkčný build Next. Hosted checkout a identitu stromu evidujú kontroly draft PR.
+
+SSE a tracking sú predvolene OFF. Samostatné brány [#42](https://github.com/jelgorn/TAXIDO/issues/42), [#45](https://github.com/jelgorn/TAXIDO/issues/45), [#31](https://github.com/jelgorn/TAXIDO/issues/31), [#30](https://github.com/jelgorn/TAXIDO/issues/30), [#36](https://github.com/jelgorn/TAXIDO/issues/36), fyzické zariadenia, právny základ GPS a aktivačné okno ostávajú otvorené. **DEMO a produkcia NO-GO.**
+
 ### RT-04-FIX-01
 
 Draft [#109](https://github.com/jelgorn/TAXIDO/pull/109) pre [#55](https://github.com/jelgorn/TAXIDO/issues/55) čaká na nezávislé RT-04-R02. Base `927781c0f3b1137e466ffef991dacf1cafdf11e8` obsahuje squash merge [RT-02B #110](https://github.com/jelgorn/TAXIDO/pull/110). Issue [#108](https://github.com/jelgorn/TAXIDO/issues/108) zostáva otvorené.
