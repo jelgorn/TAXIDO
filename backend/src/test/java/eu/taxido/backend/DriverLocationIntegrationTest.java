@@ -103,6 +103,53 @@ class DriverLocationIntegrationTest {
         return geographic.nearest(pickup,20000,excluded==null?java.util.List.of():java.util.List.of(excluded));
     }
     Map<String,Object> sample(Instant at) {return Map.of("latitude",48.123456,"longitude",17.123456,"accuracyMeters",12.5,"observedAt",at.toString());}
+
+    @Test void dispatchCadencesKeepOneFreshPostgisPointAcrossThirtyVirtualMinutes() throws Exception {
+        var uri=URI.create("http://127.0.0.1:"+port+"/api/v1/drivers/me/location");
+        Instant start=clock.now.plusSeconds(5);
+        try(var client=HttpClient.newHttpClient()) {
+            for(boolean stationary:List.of(true,false)) {
+                for(boolean adaptive:List.of(false,true)) {
+                    owner.update("DELETE FROM taxido.driver_current_location WHERE driver_id=?",driverId);
+                    org.mockito.Mockito.clearInvocations(repository);
+                    // This is the PostgreSQL instance's WAL delta, including locks and any background activity.
+                    String walStart=owner.queryForObject("SELECT pg_current_wal_insert_lsn()::text",String.class);
+                    Instant expiry=null;
+                    int uploads=0;
+                    for(int second=0;second<1800;) {
+                        clock.now=start.plusSeconds(second);
+                        if(expiry!=null) assertThat(clock.now).isBefore(expiry);
+                        int fixSecond=second;
+                        if(adaptive && second>0) {
+                            fixSecond=stationary && second>8?15+((second-16)/8)*8:((second-1)/5)*5;
+                        }
+                        var observed=start.plusSeconds(fixSecond);
+                        var body=new HashMap<>(sample(observed));
+                        if(!stationary) body.put("latitude",48.123456+fixSecond/100_000.0);
+                        var request=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
+                                .header("Authorization","Bearer "+driver.token()).header("Content-Type","application/json")
+                                .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build();
+                        var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+                        assertThat(response.statusCode()).isEqualTo(200);
+                        var receipt=mapper.readTree(response.body());
+                        assertThat(Instant.parse(receipt.get("observedAt").asString())).isEqualTo(observed);
+                        expiry=Instant.parse(receipt.get("expiresAt").asString());
+                        assertThat(expiry).isEqualTo(observed.plusSeconds(30));
+                        uploads++;
+                        second+=!adaptive?5:stationary && second>=8?15:8;
+                    }
+                    var walBytes=owner.queryForObject("SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(),CAST(? AS pg_lsn))",Long.class,walStart);
+                    assertThat(start.plusSeconds(1800)).isBefore(expiry);
+                    assertThat(uploads).isEqualTo(!adaptive?360:stationary?121:225);
+                    assertThat(count()).isEqualTo(1);
+                    org.mockito.Mockito.verify(repository,org.mockito.Mockito.times(uploads)).upsert(any());
+                    System.out.printf("RT-05 PostGIS stationary=%s adaptive=%s writes=%d clusterWalBytes=%d%n",
+                            stationary,adaptive,uploads,walBytes);
+                }
+            }
+        }
+    }
+
     @Test void ownsOneLocationFreshnessExpiryRetentionAndMandatoryPostgis() throws Exception {
         assertThat(nearby("ECONOMY",null)).isEmpty();
         var receipt=call(driver,"PUT","/drivers/me/location",sample(clock.now),200);

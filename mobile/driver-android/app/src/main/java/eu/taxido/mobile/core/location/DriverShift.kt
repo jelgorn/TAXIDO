@@ -20,11 +20,12 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private val commands: DriverCommands, private val scope: CoroutineScope,
     private val environment: () -> LocationStatus? = { null }, revalidationMillis: Long = 5_000,
     private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex(), mapPreviewEnabled: Boolean = false,
-    private val trace: ((String) -> Unit)? = null, private val trackingGrantEnabled: Boolean = false) {
+    private val trace: ((String) -> Unit)? = null, private val trackingGrantEnabled: Boolean = false,
+    adaptiveGpsEnabled: Boolean = false) {
     init { require(revalidationMillis in 5_000..10_000) }
     val coordinator = DriverSessionCoordinator(repository, clock, scope, OfferPollingPolicy(revalidationMillis))
     val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline, mapPreviewEnabled,
-        trace, ::refreshRecoveryAllowed, coordinator::invalidate, trackingGrantEnabled, ::recoverGrant)
+        trace, ::refreshRecoveryAllowed, coordinator::invalidate, trackingGrantEnabled, ::recoverGrant, adaptiveGpsEnabled)
     internal val automaticTracking = rideTrackingEnabled && trackingGrantEnabled
     private var continuousShift = false
     private var legacyCustomerSharing = false

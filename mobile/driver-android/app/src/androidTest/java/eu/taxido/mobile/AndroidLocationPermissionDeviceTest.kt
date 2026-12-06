@@ -29,6 +29,9 @@ class AndroidLocationPermissionDeviceTest {
         assertEquals(LocationStatus.DENIED, (denied as LocationEvent.Status).value)
         i.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
         assertTrue(granted(Manifest.permission.ACCESS_COARSE_LOCATION)); assertFalse(granted(Manifest.permission.ACCESS_FINE_LOCATION))
+        val intervals = MutableStateFlow(8_000L)
+        val adaptiveDenied = withTimeout(5000) { AndroidLocationSource(context).events(intervals).first() }
+        assertEquals(LocationStatus.DENIED, (adaptiveDenied as LocationEvent.Status).value)
         suspend fun services(enabled: Boolean) {
             ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand("cmd location set-location-enabled $enabled")).use { it.readBytes() }
             if (Build.VERSION.SDK_INT >= 28) withTimeout(3000) {
@@ -44,6 +47,10 @@ class AndroidLocationPermissionDeviceTest {
             assertTrue(granted(Manifest.permission.ACCESS_FINE_LOCATION))
             val sample = withTimeout(15000) { AndroidLocationSource(context).events().filterIsInstance<LocationEvent.Sample>().first().value }
             assertTrue(sample.accuracyMeters > 0); assertTrue(sample.elapsedRealtimeNanos > 0)
+            val adaptive = withTimeout(15000) {
+                AndroidLocationSource(context).events(intervals).filterIsInstance<LocationEvent.Sample>().first().value
+            }
+            assertTrue(adaptive.accuracyMeters > 0); assertTrue(adaptive.elapsedRealtimeNanos > 0)
         } finally { services(previouslyEnabled) }
         // The synthetic emulator measurement is never emitted into assertion messages or screenshots.
     }
