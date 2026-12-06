@@ -177,14 +177,18 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                         val result = try {
                             withTimeoutOrNull(8_000) { if (realtimeEnabled) repository.fallbackOffers(page) else repository.offers(page) } ?: throw AuthException(Failure.NETWORK)
                         } catch (error: AuthException) {
-                            if (realtimeEnabled && error.retryAfterMillis > 0) {
-                                val now = clock.elapsedNanos()
-                                val extra = error.retryAfterMillis.coerceAtMost((Long.MAX_VALUE - now) / 1_000_000)
-                                nextFallbackNanos = maxOf(nextFallbackNanos, now + extra * 1_000_000)
-                            }
-                            if (error.failure == Failure.STALE && credential != repository.auth.state.value.revision) return@collectLatest
+                            currentCoroutineContext().ensureActive()
+                            val session = repository.auth.state.value
+                            if (error.failure == Failure.STALE && credential != session.revision) return@collectLatest
                             if (revision == generation && (foreground.value?.offerPage ?: 0.takeIf { realtimeEnabled && service.value }) == page &&
-                                credential == repository.auth.state.value.revision && (offerRead == null || allowsOffers(offerRead))) {
+                                credential == session.revision && (offerRead == null || isCurrentOfferRead(offerRead) &&
+                                    state.value.transport == DriverTransport.REST_FALLBACK &&
+                                    session.authorizes(repository.epoch, credential) && session.identity == repository.identity)) {
+                                if (offerRead != null && error.retryAfterMillis > 0) {
+                                    val now = clock.elapsedNanos()
+                                    val extra = error.retryAfterMillis.coerceAtMost((Long.MAX_VALUE - now) / 1_000_000)
+                                    nextFallbackNanos = maxOf(nextFallbackNanos, now + extra * 1_000_000)
+                                }
                                 if (error.failure.deniedRead) {
                                     reject(error.failure)
                                     return@collectLatest
@@ -223,9 +227,11 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         }
     }
 
+    private fun isCurrentOfferRead(read: OfferRead) =
+        read.epoch == offerEpoch && read.command == commandRevision && mutation.value == null
+
     private fun allowsOffers(read: OfferRead, recoverySnapshot: Boolean = false) =
-        read.epoch == offerEpoch && read.command == commandRevision && mutation.value == null &&
-            clock.elapsedNanos() >= offerPausedUntil && (!needsOfferSnapshot || recoverySnapshot)
+        isCurrentOfferRead(read) && clock.elapsedNanos() >= offerPausedUntil && (!needsOfferSnapshot || recoverySnapshot)
 
     private fun pruneOfferObservations() {
         val now = clock.elapsedNanos()

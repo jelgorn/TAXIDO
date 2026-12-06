@@ -6656,11 +6656,13 @@ snapshot kurzora. Base [PR #106](https://github.com/jelgorn/TAXIDO/pull/106) je
 <a id="rt-03a"></a>
 ### RT-03A · Capacity recovery publication fencing
 
-Kandidát pre nezávislé RT-03A-R01 k [#107](https://github.com/jelgorn/TAXIDO/issues/107).
+Pôvodný kandidát pred nezávislým RT-03A-R01 k [#107](https://github.com/jelgorn/TAXIDO/issues/107).
 Pri prekročení 1 024 evidovaných ID zostávajú ponuky v REST zozname aj detaile skryté po 15 s
-pauze až do aplikovania autoritatívneho snapshotu aktuálnej session a epochy. Koordinátor ponechá
-posledný aplikovaný kurzor pri konflikte alebo zlyhaní. Úspešná aplikácia obnoví ponuky a pripojí
-stream od nového watermarku. [Driver realtime kontrakt](../mobile/driver-android/README.md#driver-realtime-a-lokálny-kontrakt-rt-03)
+pauze až do aplikovania autoritatívneho snapshotu aktuálnej session a epochy. Pri dočasnom
+transportnom zlyhaní alebo konflikte publikácie zostáva existujúci checkpoint zachovaný.
+Pri výsledku `CONFLICT`, `PROTOCOL` alebo `NOT_FOUND` resync vetva checkpoint vynuluje
+a vyžiada nový snapshot. Úspešná aplikácia obnoví ponuky a pripojí stream od nového watermarku.
+[Driver realtime kontrakt](../mobile/driver-android/README.md#driver-realtime-a-lokálny-kontrakt-rt-03)
 
 - **RED → GREEN, 2026-12-06, Windows / JDK 21.** Pôvodný R04 patch
   `9503411c9630754d53f99d77ec20c1430a5c31d3` na base
@@ -6680,3 +6682,28 @@ stream od nového watermarku. [Driver realtime kontrakt](../mobile/driver-androi
   zostáva otvorené. Čaká na nezávislé review a merge opravy, fyzické zariadenia, OEM pozadie,
   skutočný 30-minútový runtime, staging ingress a drain/rollback [#30](https://github.com/jelgorn/TAXIDO/issues/30)
   a kapacitnú akceptáciu [#36](https://github.com/jelgorn/TAXIDO/issues/36). DEMO aj produkcia **NO-GO**.
+
+<a id="rt-03a-fix-01"></a>
+### RT-03A-FIX-01 · Spracovanie chýb REST fallbacku
+
+RT-03A-R01 na heade `ca515a72279172206be0a2b9993826aa6645d4cb` zistilo regresiu R01-01.
+Kontrola publikácie ponúk počas recovery potlačila aj chybu z aktuálneho REST zoznamu.
+Koordinátor teraz rozhoduje o spracovaní chyby podľa aktuálnosti čítania. `FORBIDDEN` odoberie
+lokálnu autoritu a zastaví realtime. `UNAVAILABLE` publikuje `offerFailure` a použije existujúci
+backoff vrátane `Retry-After`. Ponuky zostávajú skryté do aplikovania recovery snapshotu.
+Neaktuálny výsledok nemôže zmeniť projekciu ani predĺžiť retry cez `Retry-After`.
+
+- **RED → GREEN, 2026-12-06, Windows / JDK 21.** Na uvedenom heade s testovacím patchom
+  `cb8308bc961ea465b630533a5ff55ee6f7490109` zlyhali obe asercie. Očakávané boli
+  `FORBIDDEN` v stave koordinátora a `UNAVAILABLE` v `offerFailure`. Obe hodnoty boli
+  `null`. Po oprave prešli oba testy so zhodnými aserciami.
+- **Lokálne Driver regresie.** Driver subtree `8122e6bd7da6c7aee79a711b2f6f053eda6d2d99`.
+  `DriverRt03IndependentTest`, `DriverRealtimeCoordinatorTest` a `DriverRt03RestParityTest`
+  prešli 72/72. Zahŕňajú pôvodný R04 a osem regresií neaktuálnych REST chýb po novšej
+  projekcii, zmene epochy, stránky, príkazu, credentials, ukončení session alebo zrušení čítania.
+- **Lokálne Android overenie.** Windows / JDK 21, rovnaký Driver subtree, `:app:testDebugUnitTest`
+  505/505, `:app:lintDebug` 0 chýb a 18 upozornení, `:app:assembleDebug` aj
+  `:app:assembleDebugAndroidTest` PASS. Hosted výsledok a identita stromu sú evidované v PR.
+- **Aktivácia.** Kandidát čaká na nezávislé RT-03A-R02 a schválený merge. Driver SSE je predvolene
+  OFF, prevádzkové brány RT-03A ostávajú otvorené. DEMO aj produkcia **NO-GO**.
+  [PR #114](https://github.com/jelgorn/TAXIDO/pull/114) · [Issue #107](https://github.com/jelgorn/TAXIDO/issues/107)

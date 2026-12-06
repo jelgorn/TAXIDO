@@ -426,6 +426,8 @@ REST zoznam ani detail nepublikujú ponuky, kým neuplynie 15 s a úspešne sa n
 autoritatívny snapshot pre aktuálnu session a epochu evidencie. Zlyhanie alebo konflikt snapshotu
 ponechá ponuky skryté a použije existujúci backoff. Po úspešnej aplikácii obnoví koordinátor
 stream od watermarku práve aplikovaného snapshotu.
+Počas obnovy koordinátor spracuje chybu REST zoznamu z aktuálneho čítania. `FORBIDDEN` odoberie
+lokálnu autoritu a zastaví realtime. `UNAVAILABLE` zobrazí chybu ponúk a rešpektuje `Retry-After`.
 Čerstvosť detailu vychádza zo začiatku zdieľaného GET a najneskôr končí pri pôvodnom TTL.
 Readiness má vlastný 15 s lease a počas realtime režimu typicky 10 s obnovu. GPS a predpríkazové
 overenia používajú pôvodných vlastníkov.

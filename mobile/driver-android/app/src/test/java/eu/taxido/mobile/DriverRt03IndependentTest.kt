@@ -112,14 +112,15 @@ class DriverRt03IndependentTest {
         return DriverFrame(name, cursor, """{"eventId":"$eventId","eventType":"$name","aggregateType":"$type","aggregateId":"$id","schemaVersion":1,"aggregateRevision":$revision,"cursor":"$cursor","occurredAt":"${f.time}","expiresAt":"${f.time.plusSeconds(15)}","payload":{"snapshotId":"$id"}}""")
     }
 
-    private suspend fun TestScope.start(api: Api): Pair<DriverSessionCoordinator, DriverRepository> {
+    private suspend fun TestScope.start(api: Api, polling: OfferPollingPolicy = OfferPollingPolicy()):
+        Pair<DriverSessionCoordinator, DriverRepository> {
         val initial = f.repository(api).first
         val clock = object : LocationClock {
             override fun elapsedNanos() = testScheduler.currentTime * 1_000_000L
             override fun now() = f.time.plusMillis(testScheduler.currentTime)
         }
         val repository = DriverRepository(initial.auth, initial.identity, initial.epoch, clock::elapsedNanos)
-        val coordinator = DriverSessionCoordinator(repository, clock, backgroundScope, realtimeEnabled = true, jitter = { 0 })
+        val coordinator = DriverSessionCoordinator(repository, clock, backgroundScope, polling, realtimeEnabled = true, jitter = { 0 })
         coordinator.foreground(owner, true, 0)
         runCurrent()
         return coordinator to repository
@@ -1325,6 +1326,249 @@ class DriverRt03IndependentTest {
     private suspend fun DriverSessionCoordinator.assertDetailFailure(id: UUID, failure: Failure) {
         assertEquals(failure, (runCatching { offerDetail(id) }.exceptionOrNull() as? AuthException)?.failure)
     }
+
+    private suspend fun TestScope.beginCapacityRecovery(coordinator: DriverSessionCoordinator, api: Api,
+        snapshot: CompletableDeferred<Unit>) {
+        repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+        api.snapshotOffers = offer(second, createdAfterSeconds = 15)
+        api.snapshotWatermark = "recovered"
+        api.snapshotGate = snapshot
+        coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+        runCurrent()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+        assertNull(coordinator.state.value.offers)
+    }
+
+    @Test fun currentFallbackForbiddenRevokesAuthorityDuringCapacityRecovery() = runTest {
+        val api = capacityApi()
+        val (coordinator, repository) = start(api)
+        val snapshot = CompletableDeferred<Unit>()
+        val list = CompletableDeferred<Unit>()
+        api.onRequest = { call ->
+            if (call.path.endsWith("/offers")) {
+                list.await()
+                throw AuthException(Failure.FORBIDDEN)
+            }
+        }
+        try {
+            beginCapacityRecovery(coordinator, api, snapshot)
+            assertNotNull(coordinator.authority())
+            repository.checkSession()
+            list.complete(Unit)
+            runCurrent()
+            assertEquals(Failure.FORBIDDEN, coordinator.state.value.failure)
+            assertNull(coordinator.authority())
+            assertNull(coordinator.state.value.checkpoint)
+            assertEquals(DriverTransport.STOPPED, coordinator.state.value.transport)
+            snapshot.complete(Unit)
+            runCurrent()
+            assertNull(coordinator.authority())
+            assertNull(coordinator.state.value.checkpoint)
+            assertNull(coordinator.state.value.offers)
+            assertEquals(listOf("snapshot"), api.streamCursors)
+            assertEquals(0, api.activeStreams)
+        } finally {
+            list.complete(Unit)
+            snapshot.complete(Unit)
+        }
+    }
+
+    @Test fun currentFallbackUnavailablePublishesFailureAndRetriesDuringCapacityRecovery() = runTest {
+        val api = capacityApi()
+        val (coordinator, _) = start(api, OfferPollingPolicy(intervalMillis = 2_000))
+        val snapshot = CompletableDeferred<Unit>()
+        val lists = mutableListOf<Long>()
+        api.onRequest = { call ->
+            if (call.path.endsWith("/offers")) {
+                lists += testScheduler.currentTime
+                if (lists.size == 1) throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 6_000)
+            }
+        }
+        try {
+            beginCapacityRecovery(coordinator, api, snapshot)
+            api.restPage = page(api.snapshotOffers)
+            // The held snapshot is older than the detail revalidation interval when it returns.
+            api.responseFor = { call -> when {
+                call.path.endsWith("/offers") -> api.restPage
+                call.path.endsWith("/$second") -> api.snapshotOffers
+                else -> null
+            } }
+            assertEquals(Failure.UNAVAILABLE, coordinator.state.value.offerFailure)
+            assertNotNull(coordinator.authority())
+            assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+            advanceTimeBy(5_999)
+            runCurrent()
+            assertEquals(listOf(15_000L), lists)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(listOf(15_000L, 21_000L), lists)
+            assertNull(coordinator.state.value.offers)
+            coordinator.assertDetailFailure(second, Failure.STALE)
+            assertEquals(listOf("snapshot"), api.streamCursors)
+
+            snapshot.complete(Unit)
+            runCurrent()
+            assertNull(coordinator.state.value.offerFailure)
+            assertEquals(listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })
+            assertEquals(listOf("snapshot", "recovered"), api.streamCursors)
+        } finally { snapshot.complete(Unit) }
+    }
+
+    private fun Api.holdFirstFallbackError(failure: Failure, release: CompletableDeferred<Unit>) {
+        var first = true
+        onRequest = { call ->
+            if (first && call.path.endsWith("/offers")) {
+                first = false
+                withContext(NonCancellable) {
+                    release.await()
+                    throw AuthException(failure, retryAfterMillis = 60_000)
+                }
+            }
+        }
+    }
+
+    @Test fun lateFallbackForbiddenCannotRevokeRecoveredAuthority() =
+        assertLateFallbackErrorAfterRecovery(Failure.FORBIDDEN)
+
+    @Test fun lateFallbackUnavailableCannotReplaceRecoveredState() =
+        assertLateFallbackErrorAfterRecovery(Failure.UNAVAILABLE)
+
+    private fun assertLateFallbackErrorAfterRecovery(failure: Failure) = runTest {
+        val api = capacityApi()
+        val (coordinator, _) = start(api)
+        val list = CompletableDeferred<Unit>()
+        val snapshot = CompletableDeferred<Unit>()
+        api.holdFirstFallbackError(failure, list)
+        try {
+            beginCapacityRecovery(coordinator, api, snapshot)
+            snapshot.complete(Unit)
+            runCurrent()
+            val recovered = coordinator.state.value
+            assertEquals("recovered", recovered.checkpoint?.cursor)
+            assertEquals(listOf(second), recovered.offers?.items?.map { it.offerId })
+            assertNotNull(coordinator.authority())
+            list.complete(Unit)
+            runCurrent()
+            assertEquals(recovered, coordinator.state.value)
+            assertNotNull(coordinator.authority())
+            assertEquals(listOf("snapshot", "recovered"), api.streamCursors)
+        } finally {
+            list.complete(Unit)
+            snapshot.complete(Unit)
+        }
+    }
+
+    private fun withHeldFallbackError(failure: Failure,
+        verify: suspend TestScope.(Api, DriverSessionCoordinator, DriverRepository, CompletableDeferred<Unit>) -> Unit) = runTest {
+        val list = CompletableDeferred<Unit>()
+        val api = capacityApi().apply {
+            streamAvailable = false
+            holdFirstFallbackError(failure, list)
+        }
+        val (coordinator, repository) = start(api)
+        try {
+            assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+            assertNotNull(coordinator.authority())
+            verify(api, coordinator, repository, list)
+        } finally { list.complete(Unit) }
+    }
+
+    @Test fun fallbackErrorFromOldOfferEpochCannotDelayNewFallback() =
+        withHeldFallbackError(Failure.UNAVAILABLE) { api, coordinator, _, list ->
+            val snapshot = CompletableDeferred<Unit>()
+            try {
+                repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+                coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+                assertEquals(DriverTransport.REST_FALLBACK, coordinator.state.value.transport)
+                val recovery = coordinator.state.value
+                list.complete(Unit)
+                runCurrent()
+                assertEquals(recovery, coordinator.state.value)
+                api.snapshotGate = snapshot
+                advanceTimeBy(15_000)
+                runCurrent()
+                assertEquals(2L, coordinator.realtimeCounters.fallbackPages)
+                assertNull(coordinator.state.value.offerFailure)
+            } finally { snapshot.complete(Unit) }
+        }
+
+    @Test fun fallbackErrorForPreviousPageCannotRevokeAuthority() =
+        withHeldFallbackError(Failure.FORBIDDEN) { api, coordinator, _, list ->
+            api.restPage = page(number = 1)
+            coordinator.foreground(owner, true, 1)
+            runCurrent()
+            list.complete(Unit)
+            runCurrent()
+            assertNotNull(coordinator.authority())
+            assertNull(coordinator.state.value.failure)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(1, coordinator.state.value.offers?.page)
+        }
+
+    @Test fun cancelledFallbackErrorCannotAffectReselectedPage() =
+        withHeldFallbackError(Failure.UNAVAILABLE) { _, coordinator, _, list ->
+            coordinator.foreground(owner, true, null)
+            runCurrent()
+            coordinator.foreground(owner, true, 0)
+            runCurrent()
+            list.complete(Unit)
+            runCurrent()
+            assertNull(coordinator.state.value.offerFailure)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(0, coordinator.state.value.offers?.page)
+        }
+
+    @Test fun fallbackErrorAcrossBusinessMutationCannotRevokeAuthority() =
+        withHeldFallbackError(Failure.FORBIDDEN) { api, coordinator, _, list ->
+            coordinator.beginMutation(owner)
+            list.complete(Unit)
+            runCurrent()
+            assertNull(coordinator.state.value.failure)
+            api.streamAvailable = true
+            coordinator.endMutation(owner)
+            runCurrent()
+            assertNotNull(coordinator.authority())
+            assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+        }
+
+    @Test fun fallbackErrorFromPreviousCredentialsCannotRevokeFreshAuthority() =
+        withHeldFallbackError(Failure.FORBIDDEN) { api, coordinator, repository, list ->
+            val revision = repository.auth.state.value.revision
+            var expired = true
+            api.onRequest = {
+                if (expired) {
+                    expired = false
+                    throw AuthException(Failure.UNAUTHORIZED)
+                }
+            }
+            api.streamAvailable = true
+            repository.readiness()
+            runCurrent()
+            assertTrue(repository.auth.state.value.revision > revision)
+            assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+            assertNotNull(coordinator.authority())
+            val current = coordinator.state.value
+            list.complete(Unit)
+            runCurrent()
+            assertEquals(current, coordinator.state.value)
+        }
+
+    @Test fun fallbackErrorFromClosedSessionCannotRepopulateState() =
+        withHeldFallbackError(Failure.UNAVAILABLE) { _, coordinator, repository, list ->
+            repository.auth.logout()
+            runCurrent()
+            val closed = coordinator.state.value
+            assertNull(coordinator.authority())
+            assertEquals(DriverReadState(), closed.copy(observationRevision = 0))
+            list.complete(Unit)
+            runCurrent()
+            assertEquals(closed, coordinator.state.value)
+        }
 
     @Test fun capacityFencesOverlappingReadsAndRecoversAgainFromANewWatermark() = runTest {
         val api = capacityApi()
