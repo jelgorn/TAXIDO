@@ -6652,3 +6652,31 @@ snapshot kurzora. Base [PR #106](https://github.com/jelgorn/TAXIDO/pull/106) je
   nezávislé overenie. Driver SSE, zber a provideri sú predvolene OFF. DEMO aj produkcia
   sú **NO-GO**. Samostatné brány sú fyzické zariadenie, OEM pozadie, skutočný 30-minútový
   runtime, staging ingress a kapacitná akceptácia [#36](https://github.com/jelgorn/TAXIDO/issues/36).
+
+<a id="rt-03a"></a>
+### RT-03A · Capacity recovery publication fencing
+
+Kandidát pre nezávislé RT-03A-R01 k [#107](https://github.com/jelgorn/TAXIDO/issues/107).
+Pri prekročení 1 024 evidovaných ID zostávajú ponuky v REST zozname aj detaile skryté po 15 s
+pauze až do aplikovania autoritatívneho snapshotu aktuálnej session a epochy. Koordinátor ponechá
+posledný aplikovaný kurzor pri konflikte alebo zlyhaní. Úspešná aplikácia obnoví ponuky a pripojí
+stream od nového watermarku. [Driver realtime kontrakt](../mobile/driver-android/README.md#driver-realtime-a-lokálny-kontrakt-rt-03)
+
+- **RED → GREEN, 2026-12-06, Windows / JDK 21.** Pôvodný R04 patch
+  `9503411c9630754d53f99d77ec20c1430a5c31d3` na base
+  `3050a86fbaf35e04a3e9354d3887f9ad24fa2f08` reprodukoval 1 assertion failure z 1 testu.
+  Očakávané `(null, null)`, skutočný výsledok obsahoval ponuku v zozname aj detaile.
+  Rovnaký test a asercie prešli po oprave.
+- **Lokálne Driver regresie.** Driver subtree `5a235f81bb773954c52c20e160406a7b64591192`.
+  `DriverRt03IndependentTest`, `DriverRealtimeCoordinatorTest` a `DriverRt03RestParityTest`
+  prešli 62/62. Virtuálny čas pokryl hranicu 15 s, prekročenie kapacity, prekrývajúce sa REST
+  čítania, konflikt readiness, retry po zlyhaní a simulovanom HTTP timeoute, rotáciu a zmenu
+  účtu, opakovanú obnovu, Variant B a FLAG OFF paritu.
+- **Lokálne Android overenie.** Windows / JDK 21, rovnaký Driver subtree, `:app:testDebugUnitTest`
+  495/495, `:app:lintDebug` 0 chýb a 18 upozornení, `:app:assembleDebug` aj
+  `:app:assembleDebugAndroidTest` PASS. Hosted checkout a identita stromu sú evidované pri
+  kandidátovi v [#107](https://github.com/jelgorn/TAXIDO/issues/107).
+- **Aktivácia.** Driver SSE je predvolene OFF. [#54](https://github.com/jelgorn/TAXIDO/issues/54)
+  zostáva otvorené. Čaká na nezávislé review a merge opravy, fyzické zariadenia, OEM pozadie,
+  skutočný 30-minútový runtime, staging ingress a drain/rollback [#30](https://github.com/jelgorn/TAXIDO/issues/30)
+  a kapacitnú akceptáciu [#36](https://github.com/jelgorn/TAXIDO/issues/36). DEMO aj produkcia **NO-GO**.

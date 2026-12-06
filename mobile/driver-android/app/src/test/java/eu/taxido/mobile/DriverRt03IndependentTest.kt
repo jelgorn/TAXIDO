@@ -36,6 +36,8 @@ class DriverRt03IndependentTest {
         var snapshotFailure: Failure? = null
         var restPage = page()
         var snapshotGate: CompletableDeferred<Unit>? = null
+        var beforeSnapshot: suspend () -> Unit = {}
+        var snapshotWatermark = "snapshot"
         var proofGate: CompletableDeferred<Unit>? = null
         var receiptGate: CompletableDeferred<Unit>? = null
         var streamAvailable = true
@@ -43,6 +45,7 @@ class DriverRt03IndependentTest {
         var activeStreams = 0
         var maxStreams = 0
         val requests = mutableListOf<DriverRealtimeRequest>()
+        val streamCursors = mutableListOf<String>()
         val frames = Channel<DriverFrame>(Channel.UNLIMITED)
         val disconnect = CompletableDeferred<Unit>()
         val startedReceipt = CompletableDeferred<Unit>()
@@ -57,6 +60,7 @@ class DriverRt03IndependentTest {
 
         override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit) {
             opens++
+            streamCursors += cursor
             if (!streamAvailable) throw AuthException(Failure.UNAVAILABLE)
             activeStreams++
             maxStreams = maxOf(maxStreams, activeStreams)
@@ -73,9 +77,11 @@ class DriverRt03IndependentTest {
             return when (request) {
                 DriverRealtimeRequest.Snapshot -> {
                     snapshotFailure?.let { throw AuthException(it) }
+                    beforeSnapshot()
                     val captured = projection(snapshotOffers)
+                    val watermark = snapshotWatermark
                     snapshotGate?.let { withContext(NonCancellable) { it.await() } }
-                    """{"value":$captured,"watermark":"snapshot","historyAction":"INVALIDATE_ALL"}"""
+                    """{"value":$captured,"watermark":"$watermark","historyAction":"INVALIDATE_ALL"}"""
                 }
                 is DriverRealtimeRequest.Receipt -> {
                     startedReceipt.complete(Unit)
@@ -1274,5 +1280,265 @@ class DriverRt03IndependentTest {
         assertEquals(listOf(second), coordinator.state.value.tracked.map { it.offerId })
         assertEquals(2, api.opens)
         assertEquals(OfferStatus.REVOKED, coordinator.offerDetail(UUID(2, 1024)).status)
+    }
+
+    @Test fun capacityKeepsOffersHiddenUntilRecoverySnapshotPublishes() = runTest {
+        val api = Api()
+        val (coordinator, repository) = start(api)
+        val snapshot = CompletableDeferred<Unit>()
+        val freshOffer = offer(second, createdAfterSeconds = 15)
+        api.responseFor = { call -> when {
+            call.path.endsWith("/offers") -> page(freshOffer)
+            call.path.endsWith("/$second") -> freshOffer
+            call.path.contains("/offers/") -> offer(UUID.fromString(call.path.substringAfterLast('/')), status = "REVOKED")
+            else -> null
+        } }
+        repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+        api.snapshotOffers = freshOffer
+        api.snapshotGate = snapshot
+        try {
+            val overflow = runCatching { coordinator.offerDetail(UUID(2, 1024)) }.exceptionOrNull() as AuthException
+            assertEquals(Failure.UNAVAILABLE, overflow.failure)
+            runCurrent()
+            assertNull(coordinator.state.value.offers)
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals(2L, coordinator.realtimeCounters.snapshots)
+            assertEquals(1, api.opens)
+            coordinator.requireAuthority(requireNotNull(coordinator.authority()))
+            repository.checkSession()
+            val listed = coordinator.state.value.offers?.items?.map { it.offerId }
+            val openedDetail = try { coordinator.offerDetail(second).offerId } catch (_: AuthException) { null }
+            assertEquals("REST list and detail must stay hidden while the recovery snapshot is pending",
+                Pair(null, null), Pair(listed, openedDetail))
+        } finally { snapshot.complete(Unit) }
+    }
+
+    private fun capacityApi() = Api().apply {
+        responseFor = { call -> when {
+            call.path.endsWith("/offers") -> restPage
+            call.path.contains("/offers/") -> offer(UUID.fromString(call.path.substringAfterLast('/')), status = "REVOKED")
+            else -> null
+        } }
+    }
+
+    private suspend fun DriverSessionCoordinator.assertDetailFailure(id: UUID, failure: Failure) {
+        assertEquals(failure, (runCatching { offerDetail(id) }.exceptionOrNull() as? AuthException)?.failure)
+    }
+
+    @Test fun capacityFencesOverlappingReadsAndRecoversAgainFromANewWatermark() = runTest {
+        val api = capacityApi()
+        val (coordinator, _) = start(api)
+        val oldDetail = CompletableDeferred<Unit>()
+        val latePage = CompletableDeferred<Unit>()
+        val snapshot = CompletableDeferred<Unit>()
+        try {
+            repeat(1023) { assertEquals(OfferStatus.REVOKED, coordinator.offerDetail(UUID(2, it.toLong())).status) }
+            assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+            assertEquals(OfferStatus.REVOKED, coordinator.offerDetail(UUID(2, 1023)).status)
+            assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+            api.onRequest = { call ->
+                if (call.path.endsWith("/$second")) oldDetail.await()
+                if (call.path.endsWith("/offers")) withContext(NonCancellable) { latePage.await() }
+            }
+            val first = async { coordinator.assertDetailFailure(second, Failure.STALE) }
+            val overlapping = async { coordinator.assertDetailFailure(second, Failure.STALE) }
+            runCurrent()
+            assertEquals(1, api.calls.count { it.path.endsWith("/$second") })
+            coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+            runCurrent()
+            advanceTimeBy(14_999)
+            runCurrent()
+            coordinator.assertDetailFailure(f.offer, Failure.UNAVAILABLE)
+            assertNull(coordinator.state.value.offers)
+            assertEquals(1L, coordinator.realtimeCounters.snapshots)
+
+            api.snapshotOffers = offer(second, createdAfterSeconds = 15)
+            api.snapshotWatermark = "capacity-first"
+            api.snapshotGate = snapshot
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals(2L, coordinator.realtimeCounters.snapshots)
+            assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+            coordinator.assertDetailFailure(f.offer, Failure.STALE)
+            assertNull(coordinator.state.value.offers)
+            assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+
+            snapshot.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })
+            oldDetail.complete(Unit)
+            latePage.complete(Unit)
+            runCurrent()
+            first.await()
+            overlapping.await()
+            assertEquals(listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })
+            assertEquals(listOf("snapshot", "capacity-first"), api.streamCursors)
+
+            // The recovered offer consumes one slot in the next capacity cycle.
+            repeat(1023) { coordinator.offerDetail(UUID(3, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(3, 1023), Failure.UNAVAILABLE)
+            api.snapshotOffers = offer(f.offer, createdAfterSeconds = 30)
+            api.snapshotWatermark = "capacity-second"
+            runCurrent()
+            assertNull(coordinator.state.value.offers)
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals(listOf(f.offer), coordinator.state.value.offers?.items?.map { it.offerId })
+            assertEquals(listOf("snapshot", "capacity-first", "capacity-second"), api.streamCursors)
+            assertEquals(1, api.maxStreams)
+        } finally {
+            oldDetail.complete(Unit)
+            latePage.complete(Unit)
+            snapshot.complete(Unit)
+        }
+    }
+
+    @Test fun capacitySnapshotFailureAndTransportTimeoutKeepTheFenceThroughBackoff() = runTest {
+        val api = capacityApi()
+        val (coordinator, _) = start(api)
+        repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+        api.beforeSnapshot = {
+            when (api.requests.count { it == DriverRealtimeRequest.Snapshot }) {
+                2 -> throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 7_000)
+                3 -> {
+                    // Model the HTTP owner's cancellation and NETWORK result at its timeout.
+                    withTimeoutOrNull(1_000) { CompletableDeferred<Unit>().await() }
+                    throw AuthException(Failure.NETWORK)
+                }
+            }
+        }
+        api.restPage = page(offer(second, createdAfterSeconds = 15))
+        coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+        runCurrent()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        assertNull(coordinator.state.value.offers)
+        coordinator.assertDetailFailure(second, Failure.STALE)
+        advanceTimeBy(6_999)
+        runCurrent()
+        assertEquals(2L, coordinator.realtimeCounters.snapshots)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(3L, coordinator.realtimeCounters.snapshots)
+        advanceTimeBy(6_999)
+        runCurrent()
+        assertEquals(3L, coordinator.realtimeCounters.snapshots)
+        assertEquals(listOf("snapshot"), api.streamCursors)
+        assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+        assertNull(coordinator.state.value.offers)
+        coordinator.assertDetailFailure(second, Failure.STALE)
+
+        api.snapshotOffers = offer(second, createdAfterSeconds = 29)
+        api.snapshotWatermark = "after-timeout"
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(4L, coordinator.realtimeCounters.snapshots)
+        assertEquals(listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })
+        assertEquals(listOf("snapshot", "after-timeout"), api.streamCursors)
+        assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+        api.restPage = page(offer(f.offer, createdAfterSeconds = 29))
+        api.responseFor = { call ->
+            when {
+                call.path.endsWith("/$second") -> api.snapshotOffers
+                call.path.endsWith("/offers") -> api.restPage
+                else -> null
+            }
+        }
+        assertTrue(coordinator.offerDetail(second).actionable)
+        api.frames.close()
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(DriverTransport.REST_FALLBACK, coordinator.state.value.transport)
+        assertEquals(listOf(f.offer), coordinator.state.value.offers?.items?.map { it.offerId })
+        assertEquals(4L, coordinator.realtimeCounters.snapshots)
+    }
+
+    @Test fun capacityRejectsConflictingAndPreviousCredentialSnapshots() = runTest {
+        val api = capacityApi()
+        val (coordinator, repository) = start(api)
+        val conflict = CompletableDeferred<Unit>()
+        val beforeRotation = CompletableDeferred<Unit>()
+        val afterRotation = CompletableDeferred<Unit>()
+        try {
+            repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+            runCurrent()
+            api.readinessVehicle = "null"
+            api.snapshotGate = conflict
+            api.snapshotWatermark = "conflicting"
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals(2L, coordinator.realtimeCounters.snapshots)
+            api.readinessVehicle = f.car
+            coordinator.refresh()
+            conflict.complete(Unit)
+            runCurrent()
+            assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
+            assertNull(coordinator.state.value.offers)
+            coordinator.assertDetailFailure(second, Failure.STALE)
+
+            api.snapshotGate = beforeRotation
+            api.snapshotWatermark = "old-credentials"
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(3L, coordinator.realtimeCounters.snapshots)
+            val revision = repository.auth.state.value.revision
+            var expired = true
+            api.onRequest = {
+                if (expired) {
+                    expired = false
+                    throw AuthException(Failure.UNAUTHORIZED)
+                }
+            }
+            repository.readiness()
+            runCurrent()
+            assertTrue(repository.auth.state.value.revision > revision)
+            api.snapshotGate = afterRotation
+            api.snapshotWatermark = "current-credentials"
+            api.snapshotOffers = offer(second, createdAfterSeconds = 18)
+            beforeRotation.complete(Unit)
+            runCurrent()
+            assertEquals(4L, coordinator.realtimeCounters.snapshots)
+            assertNull(coordinator.state.value.checkpoint)
+            assertNull(coordinator.state.value.offers)
+            assertEquals(listOf("snapshot"), api.streamCursors)
+            coordinator.assertDetailFailure(second, Failure.STALE)
+            afterRotation.complete(Unit)
+            runCurrent()
+            assertEquals("current-credentials", coordinator.state.value.checkpoint?.cursor)
+            assertEquals(listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })
+            assertEquals(listOf("snapshot", "current-credentials"), api.streamCursors)
+        } finally {
+            conflict.complete(Unit)
+            beforeRotation.complete(Unit)
+            afterRotation.complete(Unit)
+        }
+    }
+
+    @Test fun accountSwitchDiscardsThePendingCapacitySnapshot() = runTest {
+        val api = capacityApi()
+        val (coordinator, repository) = start(api)
+        val snapshot = CompletableDeferred<Unit>()
+        try {
+            repeat(1024) { coordinator.offerDetail(UUID(2, it.toLong())) }
+            coordinator.assertDetailFailure(UUID(2, 1024), Failure.UNAVAILABLE)
+            runCurrent()
+            api.snapshotOffers = offer(second, createdAfterSeconds = 15)
+            api.snapshotGate = snapshot
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals(2L, coordinator.realtimeCounters.snapshots)
+            api.identity = api.identity.copy(accountId = UUID(1, 1))
+            repository.auth.login("different@example.test", "synthetic")
+            runCurrent()
+            snapshot.complete(Unit)
+            runCurrent()
+            assertEquals(DriverReadState(), coordinator.state.value.copy(observationRevision = 0))
+            assertEquals(listOf("snapshot"), api.streamCursors)
+            coordinator.assertDetailFailure(second, Failure.STALE)
+        } finally { snapshot.complete(Unit) }
     }
 }
