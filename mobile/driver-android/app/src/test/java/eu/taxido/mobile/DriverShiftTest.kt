@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.MobileHttpApi
 import eu.taxido.mobile.core.network.TrackingConflict
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.DriverCommands
@@ -15,6 +16,9 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -30,7 +34,7 @@ class DriverShiftTest {
         }
     }
     private class Harness(val test: TestScope, val repo: DriverRepository, val api: DriverFixtures.Api, immediate: Boolean = false, rideEnabled: Boolean = false,
-        grantEnabled: Boolean = false) {
+        grantEnabled: Boolean = false, adaptiveGps: Boolean = false) {
         val source = Source()
         val store = DriverFixtures.Store()
         var problem: LocationStatus? = null
@@ -41,14 +45,15 @@ class DriverShiftTest {
         }
         val shift = DriverShift(repo, source, clock, DriverCommands(store, StandardTestDispatcher(test.testScheduler)),
             if (immediate) CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)) else test.backgroundScope,
-            { problem }, rideTrackingEnabled = rideEnabled, trackingGrantEnabled = grantEnabled)
+            { problem }, rideTrackingEnabled = rideEnabled, trackingGrantEnabled = grantEnabled, adaptiveGpsEnabled = adaptiveGps)
         val ready = DriverState(profile = DriverJson.driver(DriverFixtures.profile, DriverFixtures.account),
             vehicle = DriverJson.vehicle(DriverFixtures.car), assignments = DriverJson.vehicles(DriverFixtures.assignments), fresh = true)
         fun ui(value: DriverState = ready, visible: Boolean = true, permission: Boolean = true, approximate: Boolean = false) =
             shift.configureUi(value, visible, permission, approximate)
         suspend fun start() { ui(); assertTrue(shift.requestStart(true)); assertTrue(shift.activate()); test.runCurrent() }
-        suspend fun sample() {
-            source.events.emit(LocationEvent.Sample(LocationSample(48.0, 17.0, 15.0, clock.now(), clock.elapsedNanos())))
+        fun fix() = LocationSample(48.0, 17.0, 15.0, clock.now(), clock.elapsedNanos())
+        suspend fun sample(fix: LocationSample = fix()) {
+            source.events.emit(LocationEvent.Sample(fix))
             test.runCurrent()
         }
         fun uploads() = api.calls.count { it.method == "PUT" }
@@ -1124,6 +1129,108 @@ class DriverShiftTest {
         assertEquals(1, h.uploads()); assertEquals(0, h.source.listeners)
         assertFalse(h.shift.state.value.active); assertFalse(h.shift.location.state.value.consent)
         assertNull(h.shift.location.state.value.receipt)
+    }
+    @Test fun bufferedPutThatAgesInTransitDoesNotStopAdaptiveOnlineShift() = runTest {
+        val (repo, api) = f.repository()
+        val h = Harness(this, repo, api, adaptiveGps = true)
+        h.start()
+        h.sample()
+        assertEquals(1, h.uploads())
+        runCurrent()
+        advanceTimeBy(1_000)
+        val buffered = h.fix()
+        var stops = 0
+        h.shift.onStop = { stops++ }
+        MockWebServer().use { server ->
+            server.start()
+            val transport = MobileHttpApi(server.url("/").toString(), true)
+            api.responseFor = { call ->
+                if (call.method != "PUT" || h.uploads() != 2) null
+                else {
+                    delay(23_000)
+                    val observed = Instant.parse(Json.parseToJsonElement(call.body!!).jsonObject.getValue("observedAt").jsonPrimitive.content)
+                    assertEquals(buffered.observedAt, observed)
+                    assertEquals(Duration.ofSeconds(30), Duration.between(observed, h.clock.now()))
+                    server.enqueue(MockResponse.Builder().code(422).addHeader("Content-Type", "application/json")
+                        .body("""{"status":422,"code":"LOCATION_STALE","message":"Location is too old."}""").build())
+                    runBlocking { transport.request("PUT", call.path, call.body, "a".repeat(43), repo.epoch) }
+                }
+            }
+            try {
+                h.sample(buffered)
+                advanceTimeBy(7_000); runCurrent()
+                assertEquals(2, h.uploads())
+                advanceTimeBy(23_000); runCurrent()
+                assertEquals(1, server.requestCount)
+                assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+                assertTrue(h.shift.location.state.value.consent)
+                assertEquals(0, stops)
+                assertNull(h.shift.location.state.value.receipt)
+                advanceTimeBy(9_000)
+                val fresh = h.fix()
+                h.sample(fresh)
+                assertEquals(2, h.uploads())
+                advanceTimeBy(1_000); runCurrent()
+                assertEquals(3, h.uploads())
+                assertEquals(fresh.observedAt, h.shift.location.state.value.receipt?.observedAt)
+                assertEquals(1, h.source.starts)
+            } finally { h.shift.stop() }
+        }
+    }
+
+    @Test fun adaptiveAuthorizationAndUnrelatedValidationRejectionsStillStopTheShift() = runTest {
+        for (failure in listOf(Failure.FORBIDDEN, Failure.CONFLICT, Failure.UNPROCESSABLE)) {
+            val (repo, api) = f.repository()
+            val h = Harness(this, repo, api, adaptiveGps = true)
+            h.start()
+            h.api.mutateFailure = failure
+            h.sample()
+            assertEquals(failure.name, ShiftStatus.SERVICE_INTERRUPTED, h.shift.state.value.status)
+            assertFalse(h.shift.location.state.value.consent)
+            assertNull(h.shift.location.state.value.receipt)
+            assertEquals(0, h.source.listeners)
+        }
+    }
+
+    @Test fun delayedFixFromWarmReadinessRecoveryCannotUploadAfterConcurrentReadsComplete() = runTest {
+        val (repo, api) = f.repository()
+        val h = Harness(this, repo, api, adaptiveGps = true)
+        h.start(); h.sample()
+        val rotation = CompletableDeferred<Unit>()
+        val readiness = CompletableDeferred<Unit>()
+        var rejectOnce = true
+        api.onRefresh = { rotation.await() }
+        api.onRequest = {
+            if (it.path.endsWith("/readiness")) {
+                if (rejectOnce) {
+                    rejectOnce = false
+                    throw AuthException(Failure.UNAUTHORIZED)
+                }
+                readiness.await()
+            }
+        }
+        try {
+            advanceTimeBy(10_001); runCurrent()
+            assertEquals(SessionStatus.REFRESHING, repo.auth.state.value.status)
+            rotation.complete(Unit); runCurrent()
+            val concurrentRead = async { h.shift.coordinator.revalidate() }
+            advanceTimeBy(1_000); runCurrent()
+            assertFalse(concurrentRead.isCompleted)
+            assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
+            assertEquals(1, h.source.listeners)
+            val fixDuringRecovery = h.fix()
+            advanceTimeBy(1_000)
+            readiness.complete(Unit); runCurrent()
+            concurrentRead.await()
+            assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+            h.sample(fixDuringRecovery)
+            assertEquals(1, h.uploads())
+            advanceTimeBy(1)
+            h.sample()
+            assertEquals(2, h.uploads())
+            assertEquals(1, h.source.starts)
+            assertEquals(1, h.source.maximum)
+        } finally { rotation.complete(Unit); readiness.complete(Unit); h.shift.stop() }
     }
     @Test fun stopDoesNotSendOfflineMutationAndNextSampleCannotUpload() = runTest {
         val h = harness(); h.start(); h.sample(); h.shift.stop(); runCurrent(); h.sample()

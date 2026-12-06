@@ -198,7 +198,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL
         }, activeBookingAbsent = isActiveBookingAbsent(response), retryAfterMillis = response.header("Retry-After")
             ?.toLongOrNull()?.coerceIn(0, Long.MAX_VALUE / 1000)?.times(1000) ?: 0,
-            trackingConflict = readTrackingConflict(response))
+            trackingConflict = readTrackingConflict(response), dispatchLocationStale = isDispatchLocationStale(response))
         if (expected != null && response.code != expected) throw AuthException(Failure.PROTOCOL)
         if (response.code == 204) {
             if (readBody(response).isNotEmpty()) throw AuthException(Failure.PROTOCOL)
@@ -212,6 +212,11 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             response.request.url.encodedPath != "/api/v1/drivers/me/active-booking") return false
         return readErrorCode(response) == "ACTIVE_BOOKING_NOT_FOUND"
     }
+
+    private fun isDispatchLocationStale(response: Response): Boolean =
+        response.code == 422 && response.request.method == "PUT" &&
+            response.request.url.encodedPath == "/api/v1/drivers/me/location" &&
+            readErrorCode(response) == "LOCATION_STALE"
 
     private fun readTrackingConflict(response: Response): TrackingConflict? {
         if (response.code != 409) return null

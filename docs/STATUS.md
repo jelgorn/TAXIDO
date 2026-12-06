@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_rt_05 | 2026-12-06 · `6ae91498225d6659550af0309ce09689d00a5e90` + dokumentačný WIP. [GPS policy a dôkazy](#rt-05-fix-02). |
 | checked_ref_rt_03 | 2026-12-04 · `feature/Rt03DriverSSEIntegration&BoundedFallback` nad `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. [Driver realtime](#rt-03). |
 | checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
@@ -49,6 +50,141 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+## RT-05
+
+[#56](https://github.com/jelgorn/TAXIDO/issues/56) · základ `938c68cfdd07fb2cf4eda9ca916ab2ac51b4af33`.
+Kandidát oddelil dispatch sampling od uploadu v jednom GPS ownerovi. [Policy a rollback](product/android-driver-shift-service.md#rt-05--adaptívny-dispatch-gps).
+Ride zdieľanie zachováva pôvodnú kadenciu nad 10 s serverovým minimom. GPS freshness pre dispatch
+30 s, readiness lease 15 s a offer expiry 15 s majú samostatné časovače. REST PUT, PostGIS a SSE
+používajú existujúce kontrakty vrátane grantov, fencing a retencie.
+
+### Android · porovnanie za 30 virtuálnych minút
+
+`AdaptiveGpsTest` spúšťa rovnaké aplikačné pipeline s flagom OFF a ON, jedným syntetickým zdrojom,
+zdravou autoritou, okamžitou HTTP odpoveďou a rovnakým pohybom. Okno je `[0, 30 min)` bez
+revalidácií, grant trafficu a ostatných endpointov. Vek je najvyšší vek poslednej prijatej vzorky
+na jednosekundovej mriežke po štarte. Bajty sú iba telá GPS PUT v JSON.
+
+| Scenár | Vzorky OFF → ON | PUT OFF → ON | Najvyšší vek OFF → ON | JSON B OFF → ON |
+|---|---:|---:|---:|---:|
+| ONLINE stationary | 360 → 227 | 360 → 121 | 4 → 22 s | 32 760 → 11 011 |
+| ONLINE moving | 360 → 360 | 360 → 225 | 4 → 12 s | 33 640 → 21 048 |
+| Aktívna jazda, pohyb | 359 → 359 | 120 → 120 | 14 → 14 s | 11 214 → 11 214 |
+
+Najvyšší vek pri prijatí PUT bol v kandidátovi 8 s pri státí a 5 s pri pohybe. Overenie zahŕňa
+denied GPS, inaccurate a out-of-order fix, nahradenie čakajúcej vzorky počas in-flight PUT,
+výpadok, 429/Retry-After, obnovu po novom readiness a revokáciu tracking grantu.
+`gradlew.bat :app:testDebugUnitTest` na JDK 21 vykonal 477 testov bez failures, errors a skips.
+Na Windows sa použila existujúca ASCII junction rovnakého checkoutu a externý build adresár.
+Prvý pokus z Unicode cesty skončil pred testami pri štarte Gradle workera.
+
+### Backend · izolovaný PostGIS
+
+Cielený JDK 21 Maven test cez Spring HTTP a Testcontainers PostgreSQL 17.11 s PostGIS,
+verzia backendového stromu `beab3a27acbde35891197a6f2c4feecf94cb5f3d`.
+`DriverLocationIntegrationTest#dispatchCadencesKeepOneFreshPostgisPointAcrossThirtyVirtualMinutes`
+prehral rovnaké časy dispatch PUT bez čakania 30 minút. Všetky požiadavky boli akceptované,
+každá spôsobila jeden upsert a v tabuľke ostal jeden riadok. Test skontroloval pôvodné
+`observedAt` a pokrytie čerstvosti medzi zápismi. Pri státí bolo 360 → 121 zápisov, pri pohybe
+360 → 225. WAL delta celej izolovanej inštancie v tomto behu bola 775 560 → 73 080 B pri státí
+a 274 424 → 141 192 B pri pohybe. Zahŕňa zámky, full-page images a prípadnú prácu na pozadí.
+Profil CPU, poolu, SQL latencií a lock waitov ostáva otvorený.
+
+### Aktivácia a prepojené merania
+
+Flag je predvolene OFF a release ho má vypnutý. **NOT_VERIFIED** · 30-minútové merania batérie,
+dát na rozhraní, odchýlok OEM a porovnanie Fused Location Provider s LocationManager na
+fyzickom zariadení. Izolované výsledky GPS nenahrádzajú mix a reconnect špičky v [#36](https://github.com/jelgorn/TAXIDO/issues/36).
+[#37](https://github.com/jelgorn/TAXIDO/issues/37) musí zmerať invalidácie výpočtu ETA pri rechecku
+presnej GPS vzorky. [#39](https://github.com/jelgorn/TAXIDO/issues/39) musí zmerať zamietnuté
+burst požiadavky vrátane práce pred serverovým rate limitom. Produkčné pravidlá oboch tokov
+sa riadia existujúcim backendom. Pred merge je potrebný review a zelený hosted CI gate.
+Pred aktiváciou treba fyzické a kapacitné overenie.
+
+### RT-05-FIX-01
+
+2026-12-06 · Draft [PR #113](https://github.com/jelgorn/TAXIDO/pull/113) pre #56. RT-05-R01
+posudzovalo head `2dc059919f07623addc02250a5180f74ff20f099`. Base
+`938c68cfdd07fb2cf4eda9ca916ab2ac51b4af33`. Identitu kandidáta a hosted checkout eviduje PR.
+
+| Nález | Regresia a oprava |
+|---|---|
+| R01-01 | Fix z buffera dosiahol na serveri vek 30 s. Pôvodný klient zmenil stav služby na `SERVICE_INTERRUPTED`. Klient teraz rozpozná presný `422 LOCATION_STALE` na dispatch PUT a ďalší pokus po backoffe použije čerstvý fix. Overené aj odmietnutie 403, konfliktu a inej 422. |
+| R01-02 | Sekvencia 0 → UNKNOWN → UNKNOWN → 0 m/s za 15 s predčasne zmenila sampling z 5 s na 8 s. Potvrdenie státia teraz vyžaduje súvislé pomalé fixy. Hysterézia po potvrdení státia ostáva 2 m/s a 16 s. |
+| R01-03 | Fix získaný počas rotácie a čakania na readiness sa predtým odoslal z oneskoreného callbacku. Obnova zavedie novú monotónnu hranicu a vyčistí buffer pred sprístupnením overeného readu. Test pred obnovou zablokuje súbežné čítanie a po obnove prijme iba nový fix. |
+| R01-04 | Kadencia 8/15 s vyčerpala 30 s freshness rezervu už pri 8 s latencii. Kadencia 8/10 s ponechala pri tej istej latencii 6 s a pri 12 s ponechala 2 s. |
+
+RED na pôvodnom heade so štyrmi regresnými aserciami. Asercie zlyhali na ukončení služby,
+sampling intervale, počte PUT po neskorom callbacku a veku posledného akceptovaného bodu.
+Obe verzie prehráva `AdaptiveGpsTest` nad rovnakými virtuálnymi hodinami a syntetickým zdrojom.
+
+#### Virtuálnych 30 minút pri státí
+
+Všetky riadky majú 227 GPS vzoriek. Latencia je celý čas od odoslania po simulované spracovanie.
+Vek posledného akceptovaného fixu a výpadky sa merajú po prvom zápise na jednosekundovej mriežke.
+Dispatch GPS je nečerstvá od veku 30 s. Rezerva je rozdiel medzi touto hranicou a maximálnym vekom.
+
+| Latencia a podmienky | PUT pred → po | Max. vek pri prijatí pred → po | Max. vek posledného fixu pred → po | Rezerva pred → po | Výpadky / sekundy pred → po |
+|---|---:|---:|---:|---:|---:|
+| 0 s | 121 → 181 | 8 → 7 s | 22 → 16 s | 8 → 14 s | 0 / 0 → 0 / 0 |
+| 4 s | 121 → 181 | 12 → 11 s | 26 → 20 s | 4 → 10 s | 0 / 0 → 0 / 0 |
+| 8 s | 121 → 181 | 16 → 15 s | 30 → 24 s | 0 → 6 s | 15 / 15 → 0 / 0 |
+| 12 s | 121 → 150 | 20 → 17 s | 34 → 28 s | −4 → 2 s | 72 / 216 → 0 / 0 |
+| 4 s a jeden 429, Retry-After 12 s | 121 → 180 | 12 → 11 s | 36 → 36 s | −6 → −6 s | 1 / 7 → 1 / 7 |
+| 4 s a 40 s bez siete | 120 → 179 | 12 → 11 s | 63 → 54 s | −33 → −24 s | 1 / 34 → 1 / 25 |
+
+Pri okamžitých odpovediach dáva flag OFF 360 PUT pri státí aj pohybe a max. 4 s vek. Flag ON
+dáva 181 PUT pri státí a 225 pri pohybe (max. 12 s). Aktívna jazda má pri oboch nastaveniach
+120 PUT a max. 14 s vek. Android regresie kontrolujú latest-only buffer, single-flight, nové
+readiness pred odoslaním po obnove a dodržanie serverového `Retry-After`. Test so Spring HTTP
+a PostGIS prehráva 30 minút bez latencie a kontroluje jeden najnovší bod a jeden upsert na PUT.
+
+Flag zostáva predvolene OFF. Aktivačné brány sú fyzické merania batérie, dát a FLP
+(**NOT_VERIFIED**) a kapacitný profil s reconnect špičkami ([#36](https://github.com/jelgorn/TAXIDO/issues/36)).
+Jednotlivý 429 a výpadok siete naďalej môžu vyčerpať GPS freshness. DEMO aj produkcia **NO-GO**.
+
+### RT-05-FIX-02
+
+2026-12-06 · R02-01 v drafte [PR #113](https://github.com/jelgorn/TAXIDO/pull/113) pre
+[#56](https://github.com/jelgorn/TAXIDO/issues/56). PR base `938c68cfdd07fb2cf4eda9ca916ab2ac51b4af33`.
+
+- **RED.** Na aplikačnom baseline `a2ac03fa79b336ef6a82fc239c2d85d6b5b0ba59`, tree
+  `48d754bd34581e69a4194d9a56052c6a240c7099`, s pridaným regresným testom ostal sampling
+  8 000 ms po presných pomalých fixoch v 0/5/10/15 s a fixoch s presnosťou 101 m v 23/31/39 s.
+  Očakávaný interval v 39 s bol 5 000 ms. Oba replay testy v tom istom behu prešli.
+- **GREEN.** Po prekročení 16 s od získania poslednej spoľahlivej rýchlosti obnoví existujúci
+  sekundový tick sampling 5 s a PUT interval 8 s. Regresie pokrývajú nepresné vzorky, úplný
+  výpadok callbackov, hranicu 16 s, oneskorené doručenie, nové 15 s potvrdenie, zachovanie
+  retry deadline, ukončenie ownera a prechod na aktívnu jazdu. Testy pozorovali jeden súbežný
+  GPS listener aj PUT a jedno otvorenie dispatch zdroja počas prechodu kadencie.
+
+#### Replay za 30 virtuálnych minút
+
+Konštantné scenáre 0/4/8/12 s a scenáre 429 a výpadku siete zopakovali výsledky FIX-01.
+Pri okamžitých odpovediach ostalo státie na 360 PUT s flagom OFF a 181 PUT s flagom ON.
+Pohyb ostal na 360/225 PUT a aktívna jazda na 120 PUT pri oboch nastaveniach. Pri 8 a 12 s
+test sleduje vek posledného uloženého fixu na jednosekundovej mriežke aj medzi zápismi
+a vyžaduje nulovú GPS neeligibilitu po prvom úspešnom zápise. Pre 8 s naďalej vyžaduje
+rezervu najmenej 3 s. Scenár s premenlivou latenciou 4/12/8/6 s a jitterom vzoriek 0/1/0/2 s
+zopakoval meranie RT-05-R02.
+
+| Scenár pri státí | Vzorky | PUT pokusy / úspešné | Max. vek pri zápise | Max. vek uloženého fixu | GPS neeligibilita |
+|---|---:|---:|---:|---:|---:|
+| 8 s latencia | 227 | 181 / 180 | 15 s | 24 s | 0 s |
+| 12 s latencia | 227 | 150 / 149 | 17 s | 28 s | 0 s |
+| Premenlivá latencia a jitter | 207 | 172 / 171 | 21 s | 31 s | 16 s |
+| 4 s a jeden 429, Retry-After 12 s | 227 | 180 / 179 | 11 s | 36 s | 7 s |
+| 4 s a 40 s bez siete | 227 | 179 / 176 | 11 s | 54 s | 25 s |
+
+Lokálne Driver overenie používa checkout `6ae91498225d6659550af0309ce09689d00a5e90` s rozpracovanou
+dokumentáciou a Driver subtree `313a78556398acba86619e906a6eee8dc5fb8acb`. Prešlo 87 cielených
+JVM testov aj kompletné overenie Driver Android (490 JVM testov bez zlyhaní alebo vynechaní,
+lint a zostavenie debug a test APK). Identitu PR headu, hosted checkoutu a výsledky CI eviduje
+[PR #113](https://github.com/jelgorn/TAXIDO/pull/113).
+Nezávislé RT-05-R03 review je otvorené. Flag zostáva predvolene OFF. Fyzické merania batérie,
+dát a FLP a kapacitná brána [#36](https://github.com/jelgorn/TAXIDO/issues/36) zostávajú otvorené.
+DEMO aj produkcia **NO-GO**.
 
 ## RT-04 — Customer Android a Web
 

@@ -93,6 +93,32 @@ class MobileHttpApiTest {
             }
         }
     }
+
+    @Test fun recoverableDispatchStalenessRequiresExactMethodPathStatusAndErrorCode() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val path = "/api/v1/drivers/me/location"
+            val stale = """{"status":422,"code":"LOCATION_STALE","message":"synthetic"}"""
+            suspend fun rejected(method: String, target: String, response: MockResponse): AuthException {
+                server.enqueue(response)
+                return runCatching { api.request(method, target, "{}".takeIf { method == "PUT" }, access, 1) }
+                    .exceptionOrNull() as AuthException
+            }
+            val known = rejected("PUT", path, json(stale, 422))
+            assertEquals(Failure.UNPROCESSABLE, known.failure)
+            assertTrue(known.dispatchLocationStale)
+            assertFalse(rejected("PUT", path, json(stale.replace("LOCATION_STALE", "LOCATION_INACCURATE"), 422)).dispatchLocationStale)
+            assertFalse(rejected("PUT", path, json(stale.replace("422", "403"), 422)).dispatchLocationStale)
+            val forbidden = rejected("PUT", path, json(stale, 403))
+            assertEquals(Failure.FORBIDDEN, forbidden.failure)
+            assertFalse(forbidden.dispatchLocationStale)
+            assertFalse(rejected("PUT", "/api/v1/drivers/me/bookings/23e4567e-e89b-12d3-a456-426614174000/location",
+                json(stale, 422)).dispatchLocationStale)
+            assertFalse(rejected("GET", path, json(stale, 422)).dispatchLocationStale)
+            assertFalse(rejected("PUT", path, json("{", 422)).dispatchLocationStale)
+        }
+    }
     @Test fun malformedSuccessStatusContentTypeAndOversizedBodyAreRejected() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)

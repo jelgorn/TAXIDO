@@ -94,7 +94,8 @@ class TrackingGrantTest {
                 else -> error("Unexpected grant operation")
             }
         }
-        val owner=DriverLocationOwner(h.source,h.clock,h.repository(),backgroundScope,trackingGrantEnabled=true)
+        val owner=DriverLocationOwner(h.source,h.clock,h.repository(),backgroundScope,trackingGrantEnabled=true,
+            adaptiveGpsEnabled=true)
         val old=h.sample()
         owner.activateRide(h.driver,h.booking) { true }
         runCurrent()

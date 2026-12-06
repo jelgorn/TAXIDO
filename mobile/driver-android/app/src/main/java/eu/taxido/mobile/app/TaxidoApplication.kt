@@ -34,6 +34,7 @@ class TaxidoApplication : Application() {
             { eu.taxido.mobile.core.location.DriverLocationService.problem(this) },
             rideTrackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED,
             trackingGrantEnabled = BuildConfig.DEBUG && BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
+            adaptiveGpsEnabled = BuildConfig.DEBUG && BuildConfig.ADAPTIVE_GPS_ENABLED,
             mapPreviewEnabled = BuildConfig.DEBUG && resources.getBoolean(R.bool.driver_demo_map),
             trace = if (BuildConfig.DEBUG) ({ message -> android.util.Log.d("TaxidoLocation", message); Unit }) else null).also { currentShift = it }
     }

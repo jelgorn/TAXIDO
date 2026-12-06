@@ -13,7 +13,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class LocationSample(val latitude: Double, val longitude: Double, val accuracyMeters: Double,
-    val observedAt: Instant, val elapsedRealtimeNanos: Long, val heading: Double? = null) {
+    val observedAt: Instant, val elapsedRealtimeNanos: Long, val heading: Double? = null,
+    val speedMetersPerSecond: Double? = null) {
     override fun toString() = "LocationSample[redacted]"
 }
 data class LocationReceipt(val driverId: UUID, val observedAt: Instant, val receivedAt: Instant, val expiresAt: Instant)
@@ -27,6 +28,7 @@ sealed interface LocationEvent {
 }
 interface ForegroundLocationSource {
     fun events(): Flow<LocationEvent>
+    fun events(intervalMillis: StateFlow<Long>): Flow<LocationEvent> = events()
 }
 interface LocationClock {
     fun now(): Instant
@@ -49,9 +51,13 @@ class LocationValidation {
         if (lastObserved?.let { sample.observedAt <= it } == true || sample.elapsedRealtimeNanos <= lastSampleNanos) return LocationStatus.STALE
         return null
     }
-    fun canAttempt(elapsed: Long) = lastAttemptNanos?.let { elapsed - it >= 5_000_000_000L } ?: true
+    fun canAttempt(elapsed: Long, intervalNanos: Long = 5_000_000_000L) =
+        lastAttemptNanos?.let { elapsed - it >= intervalNanos } ?: true
+    fun seen(sample: LocationSample) {
+        lastObserved = sample.observedAt; lastSampleNanos = sample.elapsedRealtimeNanos
+    }
     fun attempted(sample: LocationSample, elapsed: Long) {
-        lastObserved = sample.observedAt; lastSampleNanos = sample.elapsedRealtimeNanos; lastAttemptNanos = elapsed
+        seen(sample); lastAttemptNanos = elapsed
     }
 }
 
@@ -61,7 +67,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private val pipeline: Mutex = Mutex(), private val mapPreviewEnabled: Boolean = false,
     private val trace: ((String) -> Unit)? = null, private val refreshRecoveryAllowed: () -> Boolean = { false },
     private val invalidateReadiness: () -> Unit = {}, trackingGrantEnabled: Boolean = false,
-    private val recoverGrant: (() -> Unit)? = null) {
+    private val recoverGrant: (() -> Unit)? = null, private val adaptiveGpsEnabled: Boolean = false) {
     var purpose: TrackingPurpose? = null
         private set
     val counters = TrackingCounters()
@@ -110,6 +116,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var readyDriver: UUID? = null
     private var permission = false
     private var confirmedUntil = 0L
+    private var dispatchFreshAfter = 0L
+    private var pendingDispatchFix: LocationSample? = null
     internal fun hasFreshDispatchFix() = purpose == TrackingPurpose.DISPATCH &&
         state.value.receipt != null && clock.elapsedNanos() < confirmedUntil
     private var failures = 0
@@ -120,7 +128,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         foreground = visible; readyDriver = driver; permission = granted && !approximate
         mutable.value = mutable.value.copy(approximate = approximate)
         if ((!granted || approximate) && mutable.value.consent) {
-            job?.cancel(); job = null
+            job?.cancel(); job = null; pendingDispatchFix = null
             mutable.value = mutable.value.copy(status = LocationStatus.DENIED, receipt = null)
         } else if (changed) restart()
     }
@@ -132,12 +140,18 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         restart()
     }
     fun stopConsent() { consent(false) }
+    private fun fenceDispatchFixes() {
+        dispatchFreshAfter = clock.elapsedNanos()
+        pendingDispatchFix = null
+    }
     internal fun pauseConfirmation() {
+        fenceDispatchFixes()
         confirmedUntil = 0; showFix(null)
         mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
     }
     private fun restart() {
         job?.cancel(); job = null; confirmedUntil = 0
+        fenceDispatchFixes()
         showFix(null)
         val driver = readyDriver
         val current = mutable.value
@@ -151,99 +165,168 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         purpose = TrackingPurpose.DISPATCH.takeIf { current.consent }
         if (status != LocationStatus.SEARCHING || driver == null) return
         job = scope.launch {
-          pipeline.withLock {
-            counters.activations++
-            try {
-            coroutineScope {
-                var upload: Job? = null
-                launch {
-                    while (isActive) {
-                        delay(1000)
-                        if (mutable.value.status == LocationStatus.CONFIRMED && clock.elapsedNanos() >= confirmedUntil)
-                            mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
-                    }
+            pipeline.withLock {
+                counters.activations++
+                try {
+                    collectDispatch(driver)
+                } finally {
+                    showFix(null)
+                    counters.deactivations++
                 }
-                source.events().conflate().collect { event ->
+            }
+        }
+    }
+
+    private suspend fun collectDispatch(driver: UUID) = coroutineScope {
+        var upload: Job? = null
+        val motion = if (adaptiveGpsEnabled) DispatchMotion() else null
+        val sampling = motion?.let { MutableStateFlow(it.samplingMillis) }
+        val received = motion?.let { LocationValidation() }
+        fun sendPending(fromSample: Boolean) {
+            val sample = pendingDispatchFix ?: return
+            val elapsed = clock.elapsedNanos()
+            val due = validation.canAttempt(elapsed, motion?.uploadNanos ?: 5_000_000_000L) && elapsed >= retryAfter
+            if (!fromSample && (!due || upload?.isActive == true)) return
+            if (!canUpload()) {
+                pendingDispatchFix = null
+                trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=NOT_READY")
+                showFix(null)
+                mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
+                return
+            }
+            if (fromSample) showFix(sample)
+            if (upload?.isActive == true) {
+                if (motion == null) {
+                    pendingDispatchFix = null
+                    trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=IN_FLIGHT")
+                }
+                return
+            }
+            val invalid = if (motion != null && sample.elapsedRealtimeNanos < dispatchFreshAfter) LocationStatus.STALE
+                else validation.validate(sample, clock.now(), elapsed)
+            if (invalid != null) {
+                pendingDispatchFix = null
+                trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=$invalid")
+                if (motion == null || mutable.value.receipt == null)
+                    mutable.value = mutable.value.copy(status = invalid, receipt = null)
+                return
+            }
+            if (!due) {
+                if (motion == null) {
+                    pendingDispatchFix = null
+                    trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=THROTTLED")
+                }
+                return
+            }
+            pendingDispatchFix = null
+            validation.attempted(sample, elapsed)
+            mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
+            upload = launch {
+                val credentialRevision = repository.auth.state.value.revision
+                try {
+                    if (!canUpload()) return@launch
+                    trace?.invoke("event=PUT_START fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()}")
+                    val receipt = repository.location(driver, sample) {
+                        if (!canUpload()) throw CancellationException("Readiness lease unavailable")
+                        if (motion != null && (sample.elapsedRealtimeNanos < dispatchFreshAfter ||
+                                LocationValidation().validate(sample, clock.now(), clock.elapsedNanos()) != null))
+                            throw CancellationException("Location fix unavailable")
+                    }
+                    trace?.invoke("event=PUT_OK fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()} observedAt=${receipt.observedAt} receivedAt=${receipt.receivedAt} expiresAt=${receipt.expiresAt}")
                     ensureActive()
-                    when (event) {
-                        is LocationEvent.Status -> {
-                            showFix(null)
-                            upload?.cancelAndJoin()
-                            mutable.value = mutable.value.copy(status = event.value, receipt = null)
-                            if (event.value == LocationStatus.DENIED) { permission = false; throw CancellationException() }
-                        }
-                        is LocationEvent.Sample -> {
-                            val sample = event.value
-                            trace?.invoke("event=COLLECT fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()}")
-                            if (!canUpload()) {
-                                trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=NOT_READY")
-                                showFix(null)
-                                mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
-                                return@collect
-                            }
-                            val elapsed = clock.elapsedNanos()
-                            showFix(sample)
-                            if (upload?.isActive == true) {
-                                trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=IN_FLIGHT")
-                                return@collect
-                            }
-                            val invalid = validation.validate(sample, clock.now(), elapsed)
-                            if (invalid != null) {
-                                trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=$invalid")
-                                mutable.value = mutable.value.copy(status = invalid, receipt = null); return@collect
-                            }
-                            if (!validation.canAttempt(elapsed) || elapsed < retryAfter) {
-                                trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=THROTTLED")
-                                return@collect
-                            }
-                            validation.attempted(sample, elapsed)
-                            mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
-                            upload = launch {
-                              val credentialRevision = repository.auth.state.value.revision
-                              try {
-                                if (!canUpload()) return@launch
-                                trace?.invoke("event=PUT_START fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()}")
-                                val receipt = repository.location(driver, sample) {
-                                    if (!canUpload()) throw CancellationException("Readiness lease unavailable")
-                                }
-                                trace?.invoke("event=PUT_OK fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()} observedAt=${receipt.observedAt} receivedAt=${receipt.receivedAt} expiresAt=${receipt.expiresAt}")
-                                ensureActive()
-                                if (!canUpload()) {
-                                    mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
-                                    return@launch
-                                }
-                                failures = 0; retryAfter = 0
-                                // Server timestamps avoid trusting wall-clock skew for confirmed freshness.
-                                val remaining = minOf(Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos(), 30_000_000_000L)
-                                confirmedUntil = elapsed + remaining
-                                mutable.value = mutable.value.copy(status = if (clock.elapsedNanos() < confirmedUntil) LocationStatus.CONFIRMED else LocationStatus.STALE,
-                                    receipt = receipt.takeIf { clock.elapsedNanos() < confirmedUntil })
-                              } catch (error: AuthException) {
-                                trace?.invoke("event=PUT_ERROR fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()} reason=${error.failure}")
-                                ensureActive()
-                                val session = repository.auth.state.value
-                                if (error.failure == Failure.UNAUTHORIZED && session.status == SessionStatus.AUTHENTICATED &&
-                                    session.epoch == repository.epoch && session.identity == repository.identity &&
-                                    session.revision != credentialRevision && refreshRecoveryAllowed()) {
-                                    pauseConfirmation() // The failed PUT is never replayed; only a new fix after fresh reads may upload.
-                                    return@launch
-                                }
-                                failures++
-                                retryAfter = clock.elapsedNanos() + minOf(60_000L, 5_000L * (1L shl failures.coerceAtMost(4))) * 1_000_000L
-                                mutable.value = mutable.value.copy(status = if (error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE)) LocationStatus.NETWORK else LocationStatus.REJECTED, receipt = null)
-                                if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.CONFLICT)) {
-                                    mutable.value = mutable.value.copy(consent = false)
-                                    job?.cancel(); job = null
-                                }
-                              }
-                            }
-                        }
+                    if (!canUpload() || motion != null && sample.elapsedRealtimeNanos < dispatchFreshAfter) {
+                        mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
+                        return@launch
+                    }
+                    failures = 0; retryAfter = 0
+                    // Server timestamps avoid trusting wall-clock skew for confirmed freshness.
+                    val remaining = minOf(Duration.between(receipt.receivedAt, receipt.expiresAt).toNanos(), 30_000_000_000L)
+                    confirmedUntil = elapsed + remaining
+                    mutable.value = mutable.value.copy(status = if (clock.elapsedNanos() < confirmedUntil) LocationStatus.CONFIRMED else LocationStatus.STALE,
+                        receipt = receipt.takeIf { clock.elapsedNanos() < confirmedUntil })
+                } catch (error: AuthException) {
+                    trace?.invoke("event=PUT_ERROR fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()} reason=${error.failure}")
+                    ensureActive()
+                    val session = repository.auth.state.value
+                    if (error.failure == Failure.UNAUTHORIZED && session.status == SessionStatus.AUTHENTICATED &&
+                        session.epoch == repository.epoch && session.identity == repository.identity &&
+                        session.revision != credentialRevision && refreshRecoveryAllowed()) {
+                        pauseConfirmation() // The failed PUT is never replayed; only a new fix after fresh reads may upload.
+                        return@launch
+                    }
+                    failures++
+                    val retryMillis = minOf(60_000L, 5_000L * (1L shl failures.coerceAtMost(4)))
+                    val now = clock.elapsedNanos()
+                    val wait = if (motion == null) retryMillis else maxOf(retryMillis, error.retryAfterMillis)
+                    retryAfter = now + wait.coerceAtMost((Long.MAX_VALUE - now) / 1_000_000L) * 1_000_000L
+                    val status = when {
+                        error.failure in setOf(Failure.NETWORK, Failure.UNAVAILABLE) -> LocationStatus.NETWORK
+                        motion != null && error.failure == Failure.RATE_LIMITED -> LocationStatus.SEARCHING
+                        motion != null && error.failure == Failure.UNPROCESSABLE && error.dispatchLocationStale ->
+                            if (canUpload()) LocationStatus.STALE else LocationStatus.NOT_READY
+                        else -> LocationStatus.REJECTED
+                    }
+                    mutable.value = mutable.value.copy(status = status, receipt = null)
+                    if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.CONFLICT)) {
+                        mutable.value = mutable.value.copy(consent = false)
+                        job?.cancel(); job = null; pendingDispatchFix = null
                     }
                 }
             }
-            } finally { showFix(null); counters.deactivations++ }
-          }
+        }
+        launch {
+            while (isActive) {
+                delay(1000)
+                val elapsed = clock.elapsedNanos()
+                if (mutable.value.status == LocationStatus.CONFIRMED && elapsed >= confirmedUntil)
+                    mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
+                if (motion != null && sampling != null) {
+                    motion.expireStationary(elapsed)
+                    sampling.value = motion.samplingMillis
+                    sendPending(fromSample = false)
+                }
+            }
+        }
+        val events = if (sampling == null) source.events() else source.events(sampling)
+        events.conflate().collect { event ->
+            ensureActive()
+            when (event) {
+                is LocationEvent.Status -> {
+                    pendingDispatchFix = null
+                    motion?.interruptConfirmation()
+                    showFix(null)
+                    upload?.cancelAndJoin()
+                    mutable.value = mutable.value.copy(status = event.value, receipt = null)
+                    if (event.value == LocationStatus.DENIED) { permission = false; throw CancellationException() }
+                }
+                is LocationEvent.Sample -> {
+                    val sample = event.value
+                    val elapsed = clock.elapsedNanos()
+                    trace?.invoke("event=COLLECT fixNs=${sample.elapsedRealtimeNanos} atNs=$elapsed")
+                    if (motion != null && sampling != null && received != null) {
+                        val invalid = if (sample.elapsedRealtimeNanos < dispatchFreshAfter) LocationStatus.STALE
+                            else received.validate(sample, clock.now(), elapsed)
+                        if (invalid != null) {
+                            if (invalid == LocationStatus.INVALID || invalid == LocationStatus.INACCURATE)
+                                motion.interruptConfirmation()
+                            trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=$invalid")
+                            if (mutable.value.receipt == null && upload?.isActive != true)
+                                mutable.value = mutable.value.copy(status = invalid, receipt = null)
+                            return@collect
+                        }
+                        received.seen(sample)
+                        motion.observe(sample, elapsed)
+                        sampling.value = motion.samplingMillis
+                    }
+                    pendingDispatchFix = sample
+                    sendPending(fromSample = true)
+                }
+            }
         }
     }
-    fun close() { job?.cancel(); job = null; purpose = null; ride.clear(); showFix(null); mutable.value = LocationState() }
+
+    fun close() {
+        job?.cancel(); job = null; pendingDispatchFix = null
+        purpose = null; ride.clear(); showFix(null); mutable.value = LocationState()
+    }
 }

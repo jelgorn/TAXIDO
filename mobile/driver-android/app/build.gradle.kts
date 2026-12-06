@@ -27,6 +27,7 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         buildConfigField("boolean", "DRIVER_SSE_ENABLED", "false")
+        buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", "false")
         applicationId = "eu.taxido.mobile"
         minSdk = 26
         targetSdk = 37
@@ -37,6 +38,7 @@ android {
     buildTypes {
         debug {
             buildConfigField("boolean", "DRIVER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.driverSse").orNull == "true").toString())
+            buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", (providers.gradleProperty("taxido.uat.adaptiveGps").orNull == "true").toString())
             applicationIdSuffix = ".debug"
             manifestPlaceholders["driverNetworkConfig"] = if (driverMapResources != null) "@xml/driver_demo_network_security_config" else "@xml/network_security_config"
             buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
