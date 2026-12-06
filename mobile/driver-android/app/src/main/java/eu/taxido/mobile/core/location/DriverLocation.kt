@@ -277,9 +277,14 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         launch {
             while (isActive) {
                 delay(1000)
-                if (mutable.value.status == LocationStatus.CONFIRMED && clock.elapsedNanos() >= confirmedUntil)
+                val elapsed = clock.elapsedNanos()
+                if (mutable.value.status == LocationStatus.CONFIRMED && elapsed >= confirmedUntil)
                     mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
-                if (motion != null) sendPending(fromSample = false)
+                if (motion != null && sampling != null) {
+                    motion.expireStationary(elapsed)
+                    sampling.value = motion.samplingMillis
+                    sendPending(fromSample = false)
+                }
             }
         }
         val events = if (sampling == null) source.events() else source.events(sampling)
@@ -296,10 +301,11 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                 }
                 is LocationEvent.Sample -> {
                     val sample = event.value
-                    trace?.invoke("event=COLLECT fixNs=${sample.elapsedRealtimeNanos} atNs=${clock.elapsedNanos()}")
+                    val elapsed = clock.elapsedNanos()
+                    trace?.invoke("event=COLLECT fixNs=${sample.elapsedRealtimeNanos} atNs=$elapsed")
                     if (motion != null && sampling != null && received != null) {
                         val invalid = if (sample.elapsedRealtimeNanos < dispatchFreshAfter) LocationStatus.STALE
-                            else received.validate(sample, clock.now(), clock.elapsedNanos())
+                            else received.validate(sample, clock.now(), elapsed)
                         if (invalid != null) {
                             if (invalid == LocationStatus.INVALID || invalid == LocationStatus.INACCURATE)
                                 motion.interruptConfirmation()
@@ -309,7 +315,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                             return@collect
                         }
                         received.seen(sample)
-                        motion.observe(sample)
+                        motion.observe(sample, elapsed)
                         sampling.value = motion.samplingMillis
                     }
                     pendingDispatchFix = sample
