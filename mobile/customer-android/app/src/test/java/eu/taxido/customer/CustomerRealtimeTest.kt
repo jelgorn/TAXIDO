@@ -22,6 +22,11 @@ class CustomerRealtimeTest {
     private val active = """{"bookings":[],"paymentRecovery":[],"paymentIntents":[${cardIntentBody(bookingId, "UNKNOWN")}]}"""
     private val snapshot = """{"value":$active,"watermark":"$cursor","historyAction":"INVALIDATE_ALL"}"""
 
+    @Test fun customerRealtimeDefaultsToOff() {
+        assertFalse(BuildConfig.CUSTOMER_SSE_ENABLED)
+        assertFalse(BuildConfig.CUSTOMER_TRACKING_SSE_ENABLED)
+    }
+
     @Test fun trackingDenialExpiresLocallyAndControlReturnsToTheAppliedAccountCursor() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val bookings = BookingApi()
@@ -103,6 +108,101 @@ class CustomerRealtimeTest {
         grantRecovery("new booking", "terminal", "rotation", "logout", "foreground")
     @Test fun repeatedControlsThenEofAreBounded() = grantRecovery("repeated")
 
+    @Test fun repeatedAccountControlsEnableRestUntilSnapshotAndStreamRecover() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val frames = Channel<CustomerFrame>(Channel.UNLIMITED)
+        val fallback = CompletableDeferred<Unit>()
+        val reconciliation = CompletableDeferred<Unit>()
+        val control = CustomerFrame("resync-required", null, """{"code":"RESYNC_REQUIRED"}""")
+        val attempts = mutableListOf<Pair<UUID?, String>>()
+        var status = "SEARCHING"
+        var open = 0
+        var peak = 0
+        var snapshots = 0
+        val bookings = BookingApi().apply {
+            reply = { request ->
+                when (request) {
+                    is BookingRequest.Assignment -> assignmentBody()
+                    is BookingRequest.Detail -> {
+                        if (status == "ASSIGNED") fallback.await()
+                        lifecycleBody(status)
+                    }
+                    else -> error("unexpected booking request: ${request.javaClass.simpleName}")
+                }
+            }
+        }
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long): String {
+                snapshots++
+                if (snapshots <= 2) return snapshot
+                reconciliation.await()
+                val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+                val row = """{"booking":${lifecycleBody(status)},"payment":$receipt,"assignment":${assignmentBody()}}"""
+                return snapshot.replace(cursor, next).replace("\"bookings\":[]", "\"bookings\":[$row]")
+            }
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?,
+                opened: () -> Unit, acceptFrame: (CustomerFrame) -> Unit) {
+                attempts += trackingBooking to cursor
+                open++
+                peak = maxOf(peak, open)
+                try {
+                    opened()
+                    for (frame in frames) acceptFrame(frame)
+                } finally { open-- }
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        val transport = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope,
+            elapsed = { testScheduler.currentTime }, trackingEnabled = true)
+        val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, realtime = transport)
+        try {
+            auth.login(customer.email, "synthetic-password")
+            model.show(BookingScope.ACTIVE, bookingId, true)
+            transport.foreground(this, true); runCurrent()
+            assertTrue(transport.state.value.healthy)
+            assertEquals(BookingStatus.SEARCHING, model.state.value.detail?.status)
+
+            frames.send(control); runCurrent()
+            advanceTimeBy(2000); runCurrent()
+            assertEquals(List(2) { null to cursor }, attempts)
+            assertEquals(1, open)
+            status = "ASSIGNED"
+            frames.send(control); runCurrent()
+            assertEquals(0, open)
+            assertFalse("a closed account stream must let consumers use REST fallback", transport.state.value.healthy)
+            advanceTimeBy(1000); runCurrent()
+            fallback.complete(Unit); runCurrent()
+            assertEquals(BookingStatus.ASSIGNED, model.state.value.detail?.status)
+            advanceTimeBy(8999); runCurrent()
+            assertEquals(2, attempts.size)
+            assertEquals(0, open)
+
+            advanceTimeBy(1); runCurrent()
+            assertEquals(3, snapshots)
+            assertEquals(2, attempts.size)
+            assertFalse(transport.state.value.healthy)
+            assertEquals(0, open)
+
+            reconciliation.complete(Unit); runCurrent()
+            assertEquals(listOf(null to cursor, null to cursor, null to next), attempts)
+            assertTrue(transport.state.value.healthy)
+            val healthyReads = bookings.calls.size
+            advanceTimeBy(2000); runCurrent()
+            assertEquals(bookingId to next, attempts.last())
+            assertEquals(4, attempts.size)
+            assertEquals(1, open)
+            advanceTimeBy(1_800_000); runCurrent()
+            assertEquals(healthyReads, bookings.calls.size)
+            assertEquals(1, peak)
+            assertTrue(bookings.paymentCalls.isEmpty())
+        } finally {
+            model.viewModelScope.cancel()
+            transport.foreground(this, false); runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun grantRecovery(vararg scenarios: String) = runTest {
         for (scenario in scenarios) verifyGrantRecovery(scenario)
     }
@@ -165,6 +265,9 @@ class CustomerRealtimeTest {
         val activity = Any()
         realtime.foreground(activity, true)
         realtime.track(activity, bookingId)
+        runCurrent()
+        assertEquals(0, open)
+        assertTrue("planned scope change keeps the reconciled account state", realtime.state.value.healthy)
         advanceTimeBy(2000); runCurrent()
         protectedFrames.send(position(48)); runCurrent()
         assertEquals(48.0, requireNotNull(realtime.location.value.point).latitude, 0.00001)

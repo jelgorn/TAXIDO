@@ -205,6 +205,7 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
                     failures = (failures + 1).coerceAtMost(4)
                     val wait = if (failures == 1) 0 else (5000L shl (failures - 1)).coerceAtMost(30000)
                     retryAt = maxOf(retryAt, switchAfter, elapsed() + wait)
+                    mutable.value = CustomerRealtimeState(epoch, false, ++history)
                 } catch (cancelled: CancellationException) {
                     currentCoroutineContext().ensureActive()
                     retryAt = maxOf(retryAt, switchAfter)
