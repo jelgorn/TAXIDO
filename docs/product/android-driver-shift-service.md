@@ -19,6 +19,13 @@ Pri potvrdenom státí vráti rýchlejšiu kadenciu fix s rýchlosťou od 2 m/s 
 spoľahlivej rýchlosti nad 16 s. Pre klasifikáciu sa používa odhad presnosti polohy do 35 m
 a odhad presnosti rýchlosti do 1,5 m/s.
 
+Existujúca sekundová kontrola `DriverLocationOwner` vyhodnocuje hranicu aj bez GPS callbackov.
+Používa monotónny čas získania poslednej spoľahlivej rýchlosti. Presne pri 16 s státie ešte
+platí. Prvá kontrola po prekročení hranice obnoví sampling 5 s a PUT interval 8 s. Platný callback
+môže túto kontrolu vykonať aj medzi tickmi. Rýchlosť staršia ako 16 s sa do klasifikácie nezapočíta.
+Ďalší vstup do státia vyžaduje nové súvislé potvrdenie. Pri prepnutí kadencie platí existujúci
+retry deadline a každá čakajúca vzorka naďalej podlieha kontrole platnosti pred odoslaním.
+
 Existujúci `DriverLocationOwner` drží v dispatch režime najviac jednu čakajúcu platnú vzorku.
 Samostatný upload používa monotónne hodiny, pôvodný čas merania, kontrolu readiness pri
 odoslaní a najviac jeden PUT naraz. Pri opakovanej chybe je lokálny backoff 10, 20, 40 a potom
@@ -39,7 +46,7 @@ nastaviť prioritu spotreby či dávkovanie. Zmena zdroja vyžaduje fyzické por
 batérie a obnovy po vypnutí polohy na cieľových zariadeniach. [LocationManager](https://developer.android.com/reference/android/location/LocationManager)
 · [Android location settings](https://developer.android.com/develop/sensors-and-location/location/change-location-settings)
 
-[Výsledky a aktivačné brány](../STATUS.md#rt-05-fix-01).
+[Výsledky a aktivačné brány](../STATUS.md#rt-05-fix-02).
 
 ## DEMO-03 — controlled debug/UAT
 

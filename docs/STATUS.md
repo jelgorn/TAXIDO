@@ -3,7 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_rt_05 | 2026-12-06 · `5b962e66d35a61cb45af5a483c0aa2a180f412f4`. [GPS policy a dôkazy](#rt-05). |
+| checked_ref_rt_05 | 2026-12-06 · `6ae91498225d6659550af0309ce09689d00a5e90` + dokumentačný WIP. [GPS policy a dôkazy](#rt-05-fix-02). |
 | checked_ref_rt_03 | 2026-12-04 · `feature/Rt03DriverSSEIntegration&BoundedFallback` nad `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. [Driver realtime](#rt-03). |
 | checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
 | checked_ref_api_02 | 2026-12-02 · základ `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Overenie kompatibility](#api-02). |
@@ -143,6 +143,48 @@ a PostGIS prehráva 30 minút bez latencie a kontroluje jeden najnovší bod a j
 Flag zostáva predvolene OFF. Aktivačné brány sú fyzické merania batérie, dát a FLP
 (**NOT_VERIFIED**) a kapacitný profil s reconnect špičkami ([#36](https://github.com/jelgorn/TAXIDO/issues/36)).
 Jednotlivý 429 a výpadok siete naďalej môžu vyčerpať GPS freshness. DEMO aj produkcia **NO-GO**.
+
+### RT-05-FIX-02
+
+2026-12-06 · R02-01 v drafte [PR #113](https://github.com/jelgorn/TAXIDO/pull/113) pre
+[#56](https://github.com/jelgorn/TAXIDO/issues/56). PR base `938c68cfdd07fb2cf4eda9ca916ab2ac51b4af33`.
+
+- **RED.** Na aplikačnom baseline `a2ac03fa79b336ef6a82fc239c2d85d6b5b0ba59`, tree
+  `48d754bd34581e69a4194d9a56052c6a240c7099`, s pridaným regresným testom ostal sampling
+  8 000 ms po presných pomalých fixoch v 0/5/10/15 s a fixoch s presnosťou 101 m v 23/31/39 s.
+  Očakávaný interval v 39 s bol 5 000 ms. Oba replay testy v tom istom behu prešli.
+- **GREEN.** Po prekročení 16 s od získania poslednej spoľahlivej rýchlosti obnoví existujúci
+  sekundový tick sampling 5 s a PUT interval 8 s. Regresie pokrývajú nepresné vzorky, úplný
+  výpadok callbackov, hranicu 16 s, oneskorené doručenie, nové 15 s potvrdenie, zachovanie
+  retry deadline, ukončenie ownera a prechod na aktívnu jazdu. Testy pozorovali jeden súbežný
+  GPS listener aj PUT a jedno otvorenie dispatch zdroja počas prechodu kadencie.
+
+#### Replay za 30 virtuálnych minút
+
+Konštantné scenáre 0/4/8/12 s a scenáre 429 a výpadku siete zopakovali výsledky FIX-01.
+Pri okamžitých odpovediach ostalo státie na 360 PUT s flagom OFF a 181 PUT s flagom ON.
+Pohyb ostal na 360/225 PUT a aktívna jazda na 120 PUT pri oboch nastaveniach. Pri 8 a 12 s
+test sleduje vek posledného uloženého fixu na jednosekundovej mriežke aj medzi zápismi
+a vyžaduje nulovú GPS neeligibilitu po prvom úspešnom zápise. Pre 8 s naďalej vyžaduje
+rezervu najmenej 3 s. Scenár s premenlivou latenciou 4/12/8/6 s a jitterom vzoriek 0/1/0/2 s
+zopakoval meranie RT-05-R02.
+
+| Scenár pri státí | Vzorky | PUT pokusy / úspešné | Max. vek pri zápise | Max. vek uloženého fixu | GPS neeligibilita |
+|---|---:|---:|---:|---:|---:|
+| 8 s latencia | 227 | 181 / 180 | 15 s | 24 s | 0 s |
+| 12 s latencia | 227 | 150 / 149 | 17 s | 28 s | 0 s |
+| Premenlivá latencia a jitter | 207 | 172 / 171 | 21 s | 31 s | 16 s |
+| 4 s a jeden 429, Retry-After 12 s | 227 | 180 / 179 | 11 s | 36 s | 7 s |
+| 4 s a 40 s bez siete | 227 | 179 / 176 | 11 s | 54 s | 25 s |
+
+Lokálne Driver overenie používa checkout `6ae91498225d6659550af0309ce09689d00a5e90` s rozpracovanou
+dokumentáciou a Driver subtree `313a78556398acba86619e906a6eee8dc5fb8acb`. Prešlo 87 cielených
+JVM testov aj kompletné overenie Driver Android (490 JVM testov bez zlyhaní alebo vynechaní,
+lint a zostavenie debug a test APK). Identitu PR headu, hosted checkoutu a výsledky CI eviduje
+[PR #113](https://github.com/jelgorn/TAXIDO/pull/113).
+Nezávislé RT-05-R03 review je otvorené. Flag zostáva predvolene OFF. Fyzické merania batérie,
+dát a FLP a kapacitná brána [#36](https://github.com/jelgorn/TAXIDO/issues/36) zostávajú otvorené.
+DEMO aj produkcia **NO-GO**.
 
 ## RT-04 — Customer Android a Web
 
