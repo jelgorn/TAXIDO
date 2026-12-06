@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_client_fix_01 | 2026-12-06 · základ `02f819e65492de297784c26938cb681c66b3e9a2`, Customer strom `46bd8ae32010bebe57e431b8a37f58820f5891fb`. [Obnova platby a dôkazy](#client-fix-01). |
 | checked_ref_rt_05 | 2026-12-06 · `6ae91498225d6659550af0309ce09689d00a5e90` + dokumentačný WIP. [GPS policy a dôkazy](#rt-05-fix-02). |
 | checked_ref_rt_03 | 2026-12-04 · `feature/Rt03DriverSSEIntegration&BoundedFallback` nad `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. [Driver realtime](#rt-03). |
 | checked_ref_rt_01 | 2026-12-02 · základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`. [Realtime foundation](#rt-01) a [FIX-03 overenie a gate](#rt-01-fix-03). |
@@ -50,6 +51,49 @@
 | checked_ref_demo01 | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP + päť dokumentačných zmien; statický scope a source identity v STATUS#demo-01; nasledujúce referencie zachovávajú predchádzajúce behy |
 | checked_scope | CUST-UX-04: motion refinement, velocity regression a frame pacing; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating Customer navigácia; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-02: animované password toggles oboch APK, evidencia v STATUS#auth-ux-02. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer OTP a bezpečná obnova hesla; výsledky a konfiguračné gates v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: PASS aktuálnej vývojovej etapy podľa výslovného schválenia používateľa 2026-11-24; existujúce overenia zachované, visual approval samostatne PENDING. Predchádzajúci scope: CLEANUP-15 (2026-11-21): P1–P5/Full-App commit provenance, aktuálne gates, dostupnosť lokálnej evidencie a čistý dokumentačný export. Predchádzajúce rozsahy: GOPAY-05B-PREP má samostatný dirty manifest a obmedzený backend/ops scope; DRV-REAL-01, WEB-SEC-01 a FULL-APP-E2E-01 majú vlastné výsledky a source identity. DRV-DEVICE-01 je samostatné PARTIAL fyzické overenie s malou opravou GPS prezentácie; DRV-DEVICE-02 overil 5 + 5 min locked network polohy, GNSS/vonkajšie gates ostávajú PARTIAL. DRV-DEVICE-03: GNSS PASS na S9; finálny 10 min GNSS/locked/unplugged a kontrolovaná 401 recovery PASS; coverage návrh neaktivovaný, fyzický E2E NOT_RUN, celkový PARTIAL. DRV-DEVICE-04: používateľom zvolený simulovaný Web/APK/OSRM CARD E2E PASS, fyzický E2E NOT_RUN. WEB-MAP-REVIEW-01: nový live Google Demo browser/route výber a vizuálny review; produktový kód bez zmien, UX NEEDS CHANGES. WEB-UX01: Customer refaktor a nové scoped testy PASS, vizuálny súhlas PENDING. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath parita, nové scope overenia nižšie. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. CLEANUP-01 (2026-11-20): iba oprava otvorených dokumentačných položiek; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP. Historické výsledky a ich source identity nezmenené, bez nového aplikačného PASS. |
 | checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
+
+## CLIENT-FIX-01
+
+[Issue #42](https://github.com/jelgorn/TAXIDO/issues/42) · CUS-01 · P1 / DEMO_BLOCKER · Customer Android.
+Vetva vychádza z `origin/main` `02f819e65492de297784c26938cb681c66b3e9a2`. Lokálne aplikačné
+kontroly bežali s pracovným diffom zodpovedajúcim Git stromu `mobile/customer-android`
+`46bd8ae32010bebe57e431b8a37f58820f5891fb`.
+
+**Príčina a reprodukcia.** `MobileHttpApi.read` zahodil `INTENT_NOT_FOUND`, `GOPAY_ADMISSION_DENIED`
+a `PAYMENT_RECOVERY_REQUIRED` pri čítaní JSON chýb. `BookingCommands.replay` preto nedostal
+presné potvrdenie chýbajúceho zámeru a ani po `409 QUOTE_EXPIRED` na opakovanom POSTe nedovolil
+uzavrieť uložený zámer. Pred opravou dve regresie cez produkčný HTTP parser preukázali oba chybné
+výsledky. Prerušenie ihneď po šifrovanom zápise, obnovenie klienta, `404 INTENT_NOT_FOUND` a replay
+s `409 QUOTE_EXPIRED` nechali zámer uložený. Všeobecná 404 na prvom kartovom POSTe ho zmazala.
+
+**Oprava.** Allowlist prepúšťa tri serverové kódy so zachovanými HTTP kategóriami.
+Prvý kartový POST pri 404 uvoľní nový lokálny záznam len pri serverovom `QUOTE_NOT_FOUND` alebo
+`CUSTOMER_NOT_FOUND`. Obnova zostáva GET-first a explicitný replay používa pôvodné ID, quote a
+idempotency key. Až presné `404 INTENT_NOT_FOUND` a následné `409 QUOTE_EXPIRED` na replayi
+uvoľnia zámer v auditovanom scenári. `BOOKING_CREATED` obnoví rovnaký Booking cez jeho detail.
+`NativeCheckoutAdmission` rozhoduje o schválení alebo existujúcom neuzavretom checkoute pred vytvorením
+nového intentu. Pri replayi oba admission kódy ponechajú pôvodný nejednoznačný záznam.
+
+**Overenie.** `BookingPaymentRecoveryHttpTest` používa lokálny MockWebServer, produkčný
+`MobileHttpApi`, `AuthRepository`, `BookingCommands` a `EncryptedBookingStore` s testovým
+úložiskom bajtov. Overuje presné HTTP metódy, cesty a počet požiadaviek, pôvodný kľúč a payload,
+nový quote po ukončení, timeout a ostatné nejednoznačné odpovede, stratenú odpoveď po POSTe,
+existujúci Booking, admission, zlyhanie zmazania, zmenu účtu/epochy a súbežný replay. JVM
+rekonštrukcia klienta nad uloženými bajtmi je simulácia prerušenia procesu.
+
+| Kontrola | Výsledok |
+|---|---|
+| Cielené JVM testy transportu, recovery, session a storage | 97 passed, 0 failed, 0 errors, 0 skipped. |
+| Kompletný Customer JVM | 266 passed, 0 failed, 0 errors, 0 skipped. |
+| Build a lint | `:app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` PASS. |
+| Android API 37 · instrumentácia | 6 passed, 0 failed, 0 errors, 0 skipped. `PaymentRecoveryDeviceTest` a `BookingConfirmationDeviceTest` používajú kontrolované odpovede. `SecureStorageDeviceTest` skúša Android Keystore. |
+| Hosted CI | NOT_VERIFIED v čase prípravy kandidáta. Finálny PR head, base, testovaný checkout, stromy a beh sú súčasťou dôkazov v príslušnom PR. |
+
+**Hranice.** [#25](https://github.com/jelgorn/TAXIDO/issues/25) zostáva otvorené pre serverový
+GoPay lifecycle po potenciálnom odoslaní. Existujúci API kontrakt postačuje pre túto klientsku
+opravu. Skutočné zabitie Customer procesu počas kartového checkoutu, fyzické zariadenie a
+GoPay Sandbox/DEMO payment runtime ostávajú NOT_VERIFIED. Provider konfigurácia a aktivácia OFF
+sa nemenia. Produkčná aktivácia nie je autorizovaná.
 
 ## RT-05
 
