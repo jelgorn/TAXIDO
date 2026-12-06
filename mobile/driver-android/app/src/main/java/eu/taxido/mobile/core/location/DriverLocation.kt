@@ -269,7 +269,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                     mutable.value = mutable.value.copy(status = status, receipt = null)
                     if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.CONFLICT)) {
                         mutable.value = mutable.value.copy(consent = false)
-                        job?.cancel(); job = null
+                        job?.cancel(); job = null; pendingDispatchFix = null
                     }
                 }
             }
