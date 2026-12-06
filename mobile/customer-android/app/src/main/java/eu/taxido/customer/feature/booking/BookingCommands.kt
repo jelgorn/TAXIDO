@@ -143,7 +143,8 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
         catch (error: AuthException) {
             if (owner(epoch) != intent.accountId) throw AuthException(Failure.STALE)
             // Only an unambiguous FIRST server rejection can resolve the unsent/denied intent.
-            if (firstAttempt && (error.failure in setOf(Failure.BAD_REQUEST, Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.UNPROCESSABLE, Failure.RATE_LIMITED) ||
+            if (firstAttempt && (error.failure in setOf(Failure.BAD_REQUEST, Failure.FORBIDDEN, Failure.UNPROCESSABLE, Failure.RATE_LIMITED) ||
+                error.failure == Failure.NOT_FOUND && (intent.intentId == null || error.code in setOf("QUOTE_NOT_FOUND", "CUSTOMER_NOT_FOUND")) ||
                 error.failure == Failure.CONFLICT && error.code in setOf("QUOTE_ALREADY_USED", "QUOTE_EXPIRED", "GOPAY_ADMISSION_DENIED", "PAYMENT_RECOVERY_REQUIRED")) ||
                 missingIntent && error.failure == Failure.CONFLICT && error.code == "QUOTE_EXPIRED") {
                 store.clear(intent.accountId)

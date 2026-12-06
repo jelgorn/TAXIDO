@@ -88,7 +88,7 @@ class BookingCreateTest {
     @Test fun storageFailurePreventsEveryPost() = runTest { fixture { api, auth, store, commands, quote, draft ->
         store.failSave = true
         failure(Failure.STORAGE) { commands.create(quote, draft, ProfileJson.parse(profileBody), auth.state.value.epoch) }
-        assertTrue(api.calls.isEmpty())
+        assertTrue(api.calls.isEmpty()); assertTrue(api.paymentCalls.isEmpty())
     } }
     @Test fun doubleTapCannotQueueTwoBusinessPosts() = runTest { fixture { api, auth, store, commands, quote, draft ->
         val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
