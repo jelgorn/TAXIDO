@@ -1,6 +1,7 @@
 """Mandatory Docker integration in the Infra and policy lane."""
 import http.client
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -34,6 +35,9 @@ class RealOsrmTest(unittest.TestCase):
             limits = ("--platform", "linux/amd64", "--cpus", "1", "--memory", "512m", "--pids-limit", "64",
                       "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                       "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m")
+            if os.name == "posix":
+                # The cap-dropped container must own the private host bind directory.
+                limits += ("--user", f"{os.getuid()}:{os.getgid()}")
             for command in (("osrm-extract", "--threads", "1", "-p", "/opt/car.lua", "/data/map.osm"),
                             ("osrm-partition", "--threads", "1", "/data/map.osrm"),
                             ("osrm-customize", "--threads", "1", "/data/map.osrm")):
