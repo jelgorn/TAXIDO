@@ -38,14 +38,19 @@ function Use-DisposableDatabase($name) {
     $binding = ((& docker port $name 5432) -join '').Trim()
     if ($LASTEXITCODE -or $binding -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Expected one loopback database binding' }
     $ca = (Join-Path $output 'cert.pem').Replace('\','/')
-    $env:D2_TEST_JDBC = "jdbc:postgresql://localhost:$($Matches[1])/taxido_d2_staging?sslmode=verify-full&sslrootcert=$ca"
+    $env:D2_TEST_JDBC = "jdbc:postgresql://127.0.0.1:$($Matches[1])/taxido_d2_staging?sslmode=verify-full&sslrootcert=$ca"
 }
 
 function Invoke-LocalGate($logName) {
     $gateArguments = @('--class-path', $classpath, (Join-Path $PSScriptRoot 'LocalDbGate.java'))
     if ($Jar) { $gateArguments += @($Jar, (Join-Path $output "$logName-app.log")) }
-    & java @gateArguments *> (Join-Path $output "$logName.log")
-    if ($LASTEXITCODE) { throw 'Local DB TLS/grants gate failed; inspect private diagnostics' }
+    $gateLog = Join-Path $output "$logName.log"
+    & java @gateArguments *> $gateLog
+    $status = $LASTEXITCODE
+    Get-Content -LiteralPath $gateLog | Where-Object {
+        $_ -match '^D2_(STAGE=[A-Z_]+|FAILURE=[A-Za-z0-9_]+(/[0-9A-Z]{5})?|DB_PASS|PACKAGED_FLYWAY_PASS)$'
+    } | ForEach-Object { Write-Host $_ }
+    if ($status) { throw 'Local DB TLS/grants gate failed; inspect private diagnostics' }
 }
 
 Push-Location $repo

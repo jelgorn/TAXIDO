@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public final class StagingDbRestoreFixture {
     public static void main(String[] args) throws Exception {
         String url=System.getenv("D2_TEST_JDBC");
-        if (url==null || !url.matches("jdbc:postgresql://localhost:[0-9]+/taxido_d2_staging\\?sslmode=verify-full&sslrootcert=.+"))
+        if (url==null || !url.matches("jdbc:postgresql://(?:127\\.0\\.0\\.1|localhost):[0-9]+/taxido_d2_staging\\?sslmode=verify-full&sslrootcert=.+"))
             throw new IllegalArgumentException("Disposable loopback TLS DB only");
         int version=Integer.parseInt(args[1]);
         var source=new DriverManagerDataSource(url,"taxido_migration",System.getenv("D2_TEST_MIGRATION_PASSWORD"));
