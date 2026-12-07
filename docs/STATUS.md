@@ -79,6 +79,21 @@ upgrade na V59, rollback obnovou pre-upgrade V58, finančnú integritu, `D2_DB_P
 štart. Prvý hosted beh zlyhal na 15 očakávaniach počtu migrácií z historických baselineov.
 [Draft PR a identita aktuálneho overenia](https://github.com/jelgorn/TAXIDO/pull/118).
 
+**STAGING-DB-UPGRADE-01-FIX-01 · základ `30bde16142276e1264ecdaffc3729e05eef77c85`.** Nezávislé
+R01 na strome `9f93daca1af87ff8db554eac006539ad643bad64` zaznamenalo pre F01 falošný `D2_DB_PASS`
+pri zakázanom oprávnení dostupnom cez ďalšie členstvo. Čistý V59 baseline prešiel aj v lokálnom overení
+pôvodného headu. Opravený spoločný gate odmietol explicitné členstvo syntetickej role bez aplikačných grantov
+pri kombináciách `ADMIN`, `INHERIT`, `SET` aj pri tranzitívnej väzbe. Po vyčistení členstiev vyšiel
+`D2_DB_PASS` a prešli pôvodné negatívne ACL kontroly. Preflight aj deploy validácia odmietli rovnakú
+odchýlku pred zastavením služby. PostgreSQL 17.11, PostGIS 3.6.4, TLS `verify-full`.
+Nezávislé overenie FIX-01 čaká. [Identita a evidencia PR #118](https://github.com/jelgorn/TAXIDO/pull/118).
+
+**R01-F02.** Read-only inventár zachytáva priame väzby aj cez tranzitívne prepojené roly, grantora a
+všetky tri voľby členstva. Syntetická obnova V59 potvrdila detekciu rozdielnej voľby `SET` a zhodu po
+zosúladení. Pre aktiváciu treba autorizovaný staging inventár a overenú rekonštrukciu schválenej
+konfigurácie na izolovanej obnove. **R01-F03** zostáva neblokujúca úloha k zdedeným oprávneniam
+výstupného adresára syntetického runnera. [Postup](operations/staging-database.md#staging-maintenance-a-rollback).
+
 **Actual staging:** schéma UNKNOWN, backup a restore NOT_VERIFIED, pripravenosť BLOCKED a owner deployment approval
 NOT_GRANTED. Reálny GoPay Sandbox je BLOCKED, DEMO je NO-GO. Technické dôkazy patria ku konkrétnemu kandidátu a prostrediu.
 

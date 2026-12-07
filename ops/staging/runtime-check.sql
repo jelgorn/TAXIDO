@@ -29,6 +29,10 @@ WITH realtime_acl AS (
 )
 SELECT 'D2_DB_PASS'
 WHERE current_user='taxido_app' AND session_user='taxido_app'
+AND NOT EXISTS (
+    SELECT FROM pg_catalog.pg_auth_members
+    WHERE member=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=session_user)
+)
 AND (SELECT allowed FROM realtime_acl)
 AND EXISTS (SELECT 1 FROM pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl)
 AND EXISTS (SELECT 1 FROM pg_extension WHERE extname='postgis')

@@ -6,6 +6,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
@@ -64,6 +65,7 @@ public class LocalDbGate {
         String query = file.substring(file.indexOf(begin) + begin.length(), file.lastIndexOf("ROLLBACK;"));
         if (!runtimeCheck(query)) throw new AssertionError("Runtime TLS/grants check failed");
         try (var owner = connect("test_bootstrap", value("D2_TEST_BOOTSTRAP_PASSWORD")); var s = owner.createStatement()) {
+            rejectExplicitMembership(query, s);
             s.execute("GRANT CREATE ON SCHEMA taxido TO taxido_app");
             if (runtimeCheck(query)) throw new AssertionError("Unsafe runtime schema privilege was accepted");
             s.execute("REVOKE CREATE ON SCHEMA taxido FROM taxido_app");
@@ -84,6 +86,33 @@ public class LocalDbGate {
         System.out.println("D2_DB_PASS");
         System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V59, runtime grants, elevated-privilege rejection");
         if (args.length == 2) packaged(Path.of(args[0]), Path.of(args[1]));
+    }
+
+    static void rejectExplicitMembership(String query, Statement s) throws Exception {
+        // These roles carry no application grants. The catalog edge alone must fail the gate.
+        s.execute("CREATE ROLE gate_fixture NOLOGIN");
+        s.execute("CREATE ROLE gate_fixture_parent NOLOGIN");
+        try {
+            for (String options : java.util.List.of(
+                    "ADMIN FALSE, INHERIT FALSE, SET FALSE",
+                    "ADMIN FALSE, INHERIT FALSE, SET TRUE",
+                    "ADMIN FALSE, INHERIT TRUE, SET FALSE",
+                    "ADMIN TRUE, INHERIT FALSE, SET FALSE")) {
+                s.execute("GRANT gate_fixture TO taxido_app WITH " + options);
+                try {
+                    if (runtimeCheck(query)) throw new AssertionError("Runtime membership was accepted: " + options);
+                } finally {
+                    s.execute("REVOKE gate_fixture FROM taxido_app");
+                }
+            }
+            s.execute("GRANT gate_fixture_parent TO gate_fixture");
+            s.execute("GRANT gate_fixture TO taxido_app");
+            if (runtimeCheck(query)) throw new AssertionError("Runtime membership chain was accepted");
+        } finally {
+            s.execute("DROP ROLE gate_fixture, gate_fixture_parent");
+        }
+        if (!runtimeCheck(query)) throw new AssertionError("Runtime membership cleanup failed");
+        System.out.println("D2_STAGE=RUNTIME_MEMBERSHIP_PASS");
     }
 
     static void verifyPackagedMigrations(Path jar, Path migrations) throws Exception {

@@ -80,6 +80,16 @@ class DeployBackendTest(unittest.TestCase):
         self.assertTrue(self.approval.exists())
         self.assertEqual(deploy.digest(self.active), self.previous_hash)
 
+    def test_failed_runtime_validation_keeps_approval_jar_and_service_in_place(self):
+        self.calls.validate_database.side_effect = deploy.Blocked(f'DB_V{deploy.SCHEMA_VERSION}_RUNTIME')
+        with self.assertRaisesRegex(deploy.Blocked, f'DB_V{deploy.SCHEMA_VERSION}_RUNTIME'):
+            self.install()
+        self.calls.validate_database.assert_called_once_with()
+        self.calls.run.assert_not_called()
+        self.assertTrue(self.approval.exists())
+        self.assertEqual(deploy.digest(self.active), self.previous_hash)
+        self.assertEqual(self.marker.read_text().strip(), self.previous_hash)
+
     def test_failed_post_stop_validation_keeps_jar_and_prevents_restart(self):
         self.calls.validate_database.side_effect = [None, deploy.Blocked('DB_VALIDATE')]
         with self.assertRaisesRegex(deploy.Blocked, 'DB_VALIDATE'):

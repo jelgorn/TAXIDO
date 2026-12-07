@@ -8,7 +8,7 @@
 | scope | #66 · PostgreSQL/PostGIS, prechod na V59, obnova a rollback |
 | sources | [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
 | checked_at | 2026-12-07 |
-| checked_ref | Základ `eed99c242bd01b85b9c0366d429cf1634288c682` a pracovná zmena #66. Identitu vykonaného behu vlastní jeho manifest. |
+| checked_ref | FIX-01 nad `30bde16142276e1264ecdaffc3729e05eef77c85`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
 
 ## Kontrakt
 
@@ -34,6 +34,13 @@ future-skew. Aplikácia odovzdáva vlastnú nastavenú retenciu. Obe funkcie maj
 `taxido_migration`, kvalifikované objekty, `search_path = pg_catalog, pg_temp` a odobraté PUBLIC EXECUTE.
 Čítanie a zápis aktuálneho bodu naďalej autorizuje aplikácia na základe session, rezervácie a generácie.
 Predvolené nastavenia schedulerov určuje existujúca konfigurácia.
+
+`taxido_app` sa prihlasuje priamo a podľa bootstrapu nemá žiadne explicitné členstvo v databázovej
+role. Runtime gate to overuje podľa OID v `pg_catalog.pg_auth_members`. Odmietne každú priamu väzbu
+bez ohľadu na `ADMIN`, `INHERIT`, `SET` a efektívne ACL. Tým pokryje aj začiatok každej tranzitívnej
+cesty. Implicitné oprávnenia `PUBLIC` nemajú v tomto katalógu členskú väzbu. Samostatné kontroly
+efektívnych práv vrátane `PUBLIC EXECUTE` naďalej platia. `taxido_migration` je členom
+`taxido_role_writer` s `INHERIT FALSE`. `taxido_role_writer` aj `taxido_admin_provisioner` sú `NOLOGIN`.
 
 ### Cesty mazania a zámky
 
@@ -95,8 +102,13 @@ a archívy veľkosti približne 0,6 MB určujú rozsah merania. [Evidencia PR #1
    a aktívneho artefaktu. Zaznamenaj aktuálnu backup evidenciu. Pred každým príkazom over host, DB a rolu.
 2. Na autorizovanom endpointe nastav v privátnom shelli `PGSSLMODE=verify-full` a dôveryhodnú
    `PGSSLROOTCERT` s oddeleným migration loginom. Použi chránený password file. Spusť read-only inventár
-   `psql -X -v ON_ERROR_STOP=1 -f ops/staging/db-inventory.sql`. Runtime rolu skontroluj cez
-   `runtime-check.sql` podľa verzie. Históriu porovnaj s candidate inventárom. Pre baseline použi Flyway
+   `psql -X -v ON_ERROR_STOP=1 -f ops/staging/db-inventory.sql`. Inventár v jednej read-only transakcii
+   vypíše atribúty vrátane `LOGIN` a `INHERIT` a úplné väzby členstva v prepojených skupinách rolí
+   TAXIDO a vlastníkov databázy a schém `taxido` a `taxido_geo`. Zahŕňa oba smery a tranzitívne väzby
+   aj pri rolách mimo `taxido_`. Každá väzba obsahuje názvy člena, udelenej roly, grantora a príznaky
+   `ADMIN`, `INHERIT`, `SET`. Poradie je deterministické a výstup rolí neobsahuje heslá ani hashe.
+   Runtime rolu skontroluj cez `runtime-check.sql` podľa verzie. Históriu porovnaj s candidate inventárom.
+   Pre baseline použi Flyway
    `validate` s výnimkou iba `versioned:pending`; po upgrade vyžaduj všetky migrácie a nulový pending.
 3. V schválenom maintenance okne zavri ingress, dobehni aktívne jazdy, holdy, pending GoPay operácie,
    workery a callbacky podľa [GoPay runbooku](gopay-sandbox.md). Potvrď snapshot hranicu a získaj
@@ -106,13 +118,15 @@ a archívy veľkosti približne 0,6 MB určujú rozsah merania. [Evidencia PR #1
    z overeného zdroja. Použi nástroj kompatibilný s verziou PostgreSQL a capture požadovaných
    extension verzií a tablespaces. Zapíš `sha256sum "$dump"` a rovnaké polia ako v manifeste drillu.
    Migration/history rola nemusí čítať všetky objekty. Pre dump použi schválenú backup/owner identitu.
-   Globálne roly a členstvá zrekonštruuj z [bootstrapu](../../backend/docker/postgres/bootstrap.sql)
-   a read-only inventára vrátane prípadných staging ownerov. Provisionuj ich s vlastnými tajomstvami
-   na oddelenom cieli. Dump obsahuje databázové grants s pôvodnými identitami.
+   Databázový `pg_dump` obsahuje grants s pôvodnými identitami. Clusterové roly a členstvá provisionuj
+   na oddelenom cieli samostatne podľa [bootstrapu](../../backend/docker/postgres/bootstrap.sql)
+   a schváleného read-only inventára. Použi vlastné tajomstvá cieľa.
 5. Na výslovne autorizovanom novom klastri over, že databáza z archívu neexistuje a služby na cieľ
    nesmerujú. Použi oddelený `PGSERVICE` pre restore a pre zdroj. Po kontrole `sha256sum -c`
    spusti `pg_restore --exit-on-error --create --dbname=postgres "$dump"` na restore klastri.
-   Obnovu s `--create` PostgreSQL smeruje na DB meno v archíve. Porovnaj schému vrátane ACL a ownerov,
+   Obnovu s `--create` PostgreSQL smeruje na DB meno v archíve. Porovnaj záznamy `role` a `membership`
+   zo zdroja a cieľa podľa názvov a over schválené atribúty a členstvá vrátane grantora. Pred aktiváciou
+   vyrieš každý rozdiel oproti schválenej konfigurácii. Porovnaj tiež schému vrátane ACL a ownerov,
    Flyway checksumy, počty a obsahové digesty, referenčné a finančné väzby, idempotency a historické
    snapshoty. Kontroly vykonaj v autorizovanom prostredí a publikuj len sanitizovaný výsledok.
 6. Na obnovenej kópii vyskúšaj presné balené SQL cez Flyway `migrate`, potom `validate`, TLS/ACL,
