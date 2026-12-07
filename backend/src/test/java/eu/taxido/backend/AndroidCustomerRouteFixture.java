@@ -39,7 +39,12 @@ final class AndroidCustomerRouteFixture {
             var tariff=TariffFixtures.drafts(Map.ofEntries(Map.entry("versionNumber", 2), Map.entry("serviceType", "TAXI"),
                     Map.entry("vehicleCategory", "BUSINESS"), Map.entry("currency", "EUR"), Map.entry("perKmNet", 2), Map.entry("outsidePerKmNet", 2),
                     Map.entry("minimumNet", 0), Map.entry("vatPercent", 23), Map.entry("validFrom", now.minusSeconds(60)), Map.entry("validUntil", now.plusSeconds(7200))),
-                    body->admin.call("POST","/admin/pricing/tariffs",body,201).get("id").asString());
+                    body->{
+                        int rate="BUSINESS".equals(body.get("vehicleCategory"))?2:1;
+                        body.put("perKmNet",rate);
+                        body.put("outsidePerKmNet",rate);
+                        return admin.call("POST","/admin/pricing/tariffs",body,201).get("id").asString();
+                    });
             admin.call("POST", "/admin/pricing/tariffs/" + tariff + "/activate", null, 200);
             admin.call("POST", "/web/auth/logout", null, 204);
             var workers = Executors.newCachedThreadPool();
