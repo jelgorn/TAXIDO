@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-/** Test classpath only: reuse the real V27/runtime-role HTTP fixture, without a Driver APK. */
+/** Test classpath only: reuse the runtime-role HTTP fixture, without a Driver APK. */
 final class AndroidCustomerTrackingFixture extends AndroidActiveRideDeviceFixture {
     AndroidCustomerTrackingFixture() throws Exception {
         super(18150,18151,"d1",AndroidRideTrackingFixture.Configuration.class,
@@ -33,7 +33,8 @@ final class AndroidCustomerTrackingFixture extends AndroidActiveRideDeviceFixtur
             case "/customer/complete" -> {driver.client().call("POST","/drivers/me/bookings/"+current+"/complete",null,200);yield Map.of("ok",true);}
             case "/customer/results" -> {
                 require(locationUploads.get()==0); // GPS upload uses fixture HTTP, never the Customer client.
-                yield Map.of("migration",27,"runtimeRole","taxido_app","sql",env.app.getBean(SqlCounter.class).snapshot());
+                yield Map.of("migration",env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class),
+                        "runtimeRole","taxido_app","sql",env.app.getBean(SqlCounter.class).snapshot());
             }
             default -> super.operation(path);
         };
