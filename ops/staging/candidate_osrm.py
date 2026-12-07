@@ -85,6 +85,10 @@ def unique_fields(pairs):
     return fields
 
 
+def reject_constant(_token):
+    raise ValueError("Non-standard JSON numeric constant")
+
+
 def valid_number(value, minimum, maximum, digits=None):
     return (type(value) in (int, Decimal) and minimum <= value <= maximum
             and (digits is None or value == round(value, digits)))
@@ -146,7 +150,8 @@ def request_route(port, cells):
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES or response.length not in (0, None):
                 return "OSRM_RESPONSE"
-            value = json.loads(body, parse_float=Decimal, object_pairs_hook=unique_fields)
+            value = json.loads(body, parse_float=Decimal, parse_constant=reject_constant,
+                               object_pairs_hook=unique_fields)
             if response.status == 400 and value["code"] in ("NoRoute", "NoSegment"):
                 return "OSRM_NO_ROUTE"
             if response.status == 200 and valid_route(value, cells):

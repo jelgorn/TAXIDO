@@ -100,6 +100,24 @@ class OsrmProbeTest(unittest.TestCase):
             self.assertEqual(osrm.probe((port, CELLS)), "OSRM_ROUTE")
             self.assertEqual(paths, [osrm.ROUTE, osrm.ROUTE])
 
+    def test_non_finite_json_tokens_are_rejected_anywhere_in_the_route(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            value = float(token)
+            for fields in ({"weight": value}, {"duration": value}, {"metadata": {"values": [value]}}):
+                response = valid_response()
+                response["routes"][0].update(fields)
+                with self.subTest(token=token, field=next(iter(fields))), endpoint(
+                        200, json.dumps(response).encode()) as (port, paths):
+                    self.assertEqual(osrm.probe((port, CELLS)), "OSRM_RESPONSE")
+                    self.assertEqual(paths, [osrm.ROUTE])
+
+    def test_quoted_non_finite_text_is_valid_json(self):
+        response = valid_response()
+        response["routes"][0]["metadata"] = {"values": ["NaN", "Infinity", "-Infinity"]}
+        with endpoint(200, json.dumps(response).encode()) as (port, paths):
+            self.assertEqual(osrm.probe((port, CELLS)), "OSRM_ROUTE")
+            self.assertEqual(paths, [osrm.ROUTE])
+
     def test_http_and_response_failures(self):
         good = valid_response()
         missing = dict(good, routes=[{"duration": 64.2}])
@@ -116,10 +134,10 @@ class OsrmProbeTest(unittest.TestCase):
             (200, b'{"code":"Ok","routes":[]}', {}, "OSRM_RESPONSE"),
             (200, b'{"invalid":', {}, "OSRM_RESPONSE"),
             (200, b'{"code":"NoRoute","code":"Ok"}', {}, "OSRM_RESPONSE"),
+            (200, json.dumps(good).encode() + b" {}", {}, "OSRM_RESPONSE"),
             (200, json.dumps(missing).encode(), {}, "OSRM_RESPONSE"),
             (200, json.dumps(negative).encode(), {}, "OSRM_RESPONSE"),
             (200, json.dumps(invalid_waypoints).encode(), {}, "OSRM_RESPONSE"),
-            (200, json.dumps(good).replace("512.3", "Infinity").encode(), {}, "OSRM_RESPONSE"),
             (200, json.dumps(good).encode(), {"Content-Encoding": "gzip"}, "OSRM_RESPONSE"),
             (200, json.dumps(good).encode(), {"Content-Length": "4096"}, "OSRM_RESPONSE"),
             (200, b"x" * (osrm.MAX_BYTES + 1), {}, "OSRM_RESPONSE"),
