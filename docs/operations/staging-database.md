@@ -8,7 +8,7 @@
 | scope | #66 · PostgreSQL/PostGIS, prechod na V59, obnova a rollback |
 | sources | [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
 | checked_at | 2026-12-07 |
-| checked_ref | FIX-01 nad `30bde16142276e1264ecdaffc3729e05eef77c85`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
+| checked_ref | FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
 
 ## Kontrakt
 
@@ -67,6 +67,9 @@ Pri hosted JAR-e z rovnakého checkoutu over receipt, digest a A1 manifest podľ
 pwsh -NoProfile -File ops/staging/Run-LocalDbGate.ps1 -OpenSsl <openssl> -Jar <verified-backend.jar> -RestoreDrill
 ```
 
+Bez `-RestoreDrill` ten istý runner overí runtime TLS/ACL a inventár rolí na disposable klastroch.
+Pre tento režim vyžaduje aj Python 3. Regresia premenovania používa produkčný inventarizačný SQL súbor.
+
 Runner používa lokálny Docker socket, náhodne pomenované kontajnery, nové bootstrap credentials a
 TLS viazané na loopback porty. Zdroj dostane historické účtenky a earnings z `HistoricalEarningsFixture`
 a syntetickú GoPay frontu bez I/O k providerovi. V58 pridáva tombstones autority ukončených jázd.
@@ -107,6 +110,13 @@ a archívy veľkosti približne 0,6 MB určujú rozsah merania. [Evidencia PR #1
    TAXIDO a vlastníkov databázy a schém `taxido` a `taxido_geo`. Zahŕňa oba smery a tranzitívne väzby
    aj pri rolách mimo `taxido_`. Každá väzba obsahuje názvy člena, udelenej roly, grantora a príznaky
    `ADMIN`, `INHERIT`, `SET`. Poradie je deterministické a výstup rolí neobsahuje heslá ani hashe.
+   Názvy a atribúty rolí pochádzajú z jedného materializovaného snapshotu `pg_roles` v transakcii
+   `REPEATABLE READ READ ONLY`. OID člena, udelenej roly a grantora sa používajú pri spájaní katalógov.
+   Porovnávací výstup používa názvy a pri nevyriešenej členskej referencii príkaz zlyhá pred výpisom rolí
+   a členstiev. Pôvodný `pg_get_userbyid()` mohol pri súbežnom premenovaní vidieť novší názov, než videli
+   priame čítania katalógu. Aj názvy vlastníkov sa teraz čítajú z katalógu v tej istej transakcii.
+   Funkcie `has_*_privilege` zisťujú aktuálne efektívne ACL. Pri ich vyhodnotení zohľadni súbežné zmeny
+   oprávnení. [Izolácia systémových katalógov v PostgreSQL 17](https://www.postgresql.org/docs/17/mvcc-caveats.html).
    Runtime rolu skontroluj cez `runtime-check.sql` podľa verzie. Históriu porovnaj s candidate inventárom.
    Pre baseline použi Flyway
    `validate` s výnimkou iba `versioned:pending`; po upgrade vyžaduj všetky migrácie a nulový pending.

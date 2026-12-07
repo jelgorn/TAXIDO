@@ -82,7 +82,14 @@ try {
     Start-DisposableDatabase $source 'taxido_d2_staging'
     Use-DisposableDatabase $source
     if ($RestoreDrill) { & (Join-Path $PSScriptRoot 'Invoke-DbRestoreDrill.ps1') }
-    else { Invoke-LocalGate 'gate' }
+    else {
+        Invoke-LocalGate 'gate'
+        $inventoryTarget = "taxido-d2-$runId-inventory"
+        Start-DisposableDatabase $inventoryTarget 'taxido_d2_staging'
+        $python = if ($IsWindows) { 'python' } else { 'python3' }
+        & $python -B (Join-Path $PSScriptRoot 'test_db_inventory.py') $source $inventoryTarget
+        if ($LASTEXITCODE) { throw 'Disposable DB role inventory regression failed' }
+    }
     Write-Output 'D2 local DB gate PASS; no cloud calls or staging deployment'
 } finally {
     # Exact randomly owned container only; preserve all existing DBs/containers and evidence files.

@@ -86,13 +86,23 @@ pôvodného headu. Opravený spoločný gate odmietol explicitné členstvo synt
 pri kombináciách `ADMIN`, `INHERIT`, `SET` aj pri tranzitívnej väzbe. Po vyčistení členstiev vyšiel
 `D2_DB_PASS` a prešli pôvodné negatívne ACL kontroly. Preflight aj deploy validácia odmietli rovnakú
 odchýlku pred zastavením služby. PostgreSQL 17.11, PostGIS 3.6.4, TLS `verify-full`.
-Nezávislé overenie FIX-01 čaká. [Identita a evidencia PR #118](https://github.com/jelgorn/TAXIDO/pull/118).
+Následné R02 nezávisle uzavrelo F01. [Identita a evidencia PR #118](https://github.com/jelgorn/TAXIDO/pull/118).
 
 **R01-F02.** Read-only inventár zachytáva priame väzby aj cez tranzitívne prepojené roly, grantora a
 všetky tri voľby členstva. Syntetická obnova V59 potvrdila detekciu rozdielnej voľby `SET` a zhodu po
 zosúladení. Pre aktiváciu treba autorizovaný staging inventár a overenú rekonštrukciu schválenej
 konfigurácie na izolovanej obnove. **R01-F03** zostáva neblokujúca úloha k zdedeným oprávneniam
 výstupného adresára syntetického runnera. [Postup](operations/staging-database.md#staging-maintenance-a-rollback).
+
+**STAGING-DB-UPGRADE-01-FIX-02 · základ `483c82e6debc62f5880da856f5684491f458323e`.** R02
+reprodukovalo nesúlad medzi snapshotom `pg_roles` a názvom z `pg_get_userbyid()` po súbežnom premenovaní.
+FIX-02 spája člena, udelenú rolu a grantora cez OID do spoločného snapshotu. Chýbajúca referencia zastaví
+inventár pred výpisom rolí a členstiev. Dve synchronizované spojenia nad disposable PostgreSQL 17.11,
+PostGIS 3.6.4 a TLS `verify-full` reprodukovali RED pre všetky tri premenovania na pôvodnom SQL.
+Na pracovnom FIX-02 diffe prešiel ten istý DB gate so SNAP01–SNAP12 a pôvodným runtime TLS/ACL gate.
+Regresiu vykonáva existujúci Backend CI krok. R01-F02 tooling je opravené a čaká na krátku nezávislú
+kontrolu. Aktivačné podmienky sa overujú pri autorizovanom staging inventári a obnove.
+[Test](../ops/staging/test_db_inventory.py) · [PR a identita hosted behu](https://github.com/jelgorn/TAXIDO/pull/118).
 
 **Actual staging:** schéma UNKNOWN, backup a restore NOT_VERIFIED, pripravenosť BLOCKED a owner deployment approval
 NOT_GRANTED. Reálny GoPay Sandbox je BLOCKED, DEMO je NO-GO. Technické dôkazy patria ku konkrétnemu kandidátu a prostrediu.
