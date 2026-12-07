@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
@@ -49,9 +50,11 @@ public class PublicRideOptionsService {
         if(route==null || !route.validFor(request)) throw unavailable();
         var priced=transactions.execute(status->{
             repository.boundPublicReads();
-            var now=clock.instant();var expires=now.plus(ttl);var options=new ArrayList<Option>();
+            var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+            var expires=now.plus(ttl);var options=new ArrayList<Option>();
+            var tariffs=repository.activeTariffs(route.pickupRegionCode(),now);
             for(var category:Category.values()) {
-                var tariff=repository.activeTariff(route.pickupRegionCode(),category.name(),now);
+                var tariff=tariffs.stream().filter(t->t.vehicleCategory().equals(category.name())).findFirst();
                 BigDecimal gross=null;
                 if(tariff.isPresent()) {
                     var t=tariff.orElseThrow();

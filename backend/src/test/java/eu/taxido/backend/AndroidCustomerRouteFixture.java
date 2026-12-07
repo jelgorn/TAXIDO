@@ -36,10 +36,11 @@ final class AndroidCustomerRouteFixture {
             env.client().register(other);
             // Synthetic BUSINESS tariff via the same legitimate ADMIN HTTP workflow as ECONOMY.
             var admin = env.client(); admin.login(env.adminEmail); var now = Instant.now();
-            var tariff = admin.call("POST", "/admin/pricing/tariffs", Map.ofEntries(Map.entry("versionNumber", 2), Map.entry("serviceType", "TAXI"),
-                    Map.entry("vehicleCategory", "BUSINESS"), Map.entry("currency", "EUR"), Map.entry("perKmNet", 2), Map.entry("outsidePerKmNet", 3),
-                    Map.entry("minimumNet", 0), Map.entry("vatPercent", 23), Map.entry("validFrom", now.minusSeconds(60)), Map.entry("validUntil", now.plusSeconds(7200))), 201);
-            admin.call("POST", "/admin/pricing/tariffs/" + tariff.get("id").asString() + "/activate", null, 200);
+            var tariff=TariffFixtures.drafts(Map.ofEntries(Map.entry("versionNumber", 2), Map.entry("serviceType", "TAXI"),
+                    Map.entry("vehicleCategory", "BUSINESS"), Map.entry("currency", "EUR"), Map.entry("perKmNet", 2), Map.entry("outsidePerKmNet", 2),
+                    Map.entry("minimumNet", 0), Map.entry("vatPercent", 23), Map.entry("validFrom", now.minusSeconds(60)), Map.entry("validUntil", now.plusSeconds(7200))),
+                    body->admin.call("POST","/admin/pricing/tariffs",body,201).get("id").asString());
+            admin.call("POST", "/admin/pricing/tariffs/" + tariff + "/activate", null, 200);
             admin.call("POST", "/web/auth/logout", null, 204);
             var workers = Executors.newCachedThreadPool();
             var relay = HttpServer.create(new InetSocketAddress("127.0.0.1", 18140), 0); relay.setExecutor(workers);

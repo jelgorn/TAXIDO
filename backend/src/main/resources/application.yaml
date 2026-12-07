@@ -117,6 +117,7 @@ taxido:
       enabled: ${TAXIDO_EARNINGS_SANDBOX_ENABLED:false}
       activation-at: ${TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT:}
       activation-reference: ${TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE:}
+      policy-version: ${TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION:}
   tracking:
     grant:
       enabled: ${TAXIDO_TRACKING_GRANT_ENABLED:false}

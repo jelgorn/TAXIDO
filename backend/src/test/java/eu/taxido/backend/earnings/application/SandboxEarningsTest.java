@@ -17,10 +17,13 @@ import static org.mockito.Mockito.*;
 
 class SandboxEarningsTest {
     @ParameterizedTest
-    @CsvSource({"5.00,0.50,4.50","8.50,0.85,7.65","19.99,2.00,17.99","10.05,1.01,9.04","0.05,0.01,0.04","100.00,10.00,90.00"})
-    void usesApprovedCommissionAndExactResidual(String gross,String expectedCommission,String expectedEarning) {
+    @CsvSource({"0.10,5.00,0.50,4.50","0.10,8.50,0.85,7.65","0.10,19.99,2.00,17.99",
+                "0.10,10.05,1.01,9.04","0.10,0.05,0.01,0.04","0.10,100.00,10.00,90.00",
+                "0.05,10.00,0.50,9.50","0.05,13.00,0.65,12.35","0.05,18.00,0.90,17.10",
+                "0.05,15.00,0.75,14.25","0.05,10.10,0.51,9.59","0.05,10.09,0.50,9.59"})
+    void usesApprovedCommissionAndExactResidual(String rate,String gross,String expectedCommission,String expectedEarning) {
         var amount=new BigDecimal(gross);
-        var commission=SandboxCommissionPolicy.commission(amount,SandboxCommissionPolicy.RATE,SandboxCommissionPolicy.ROUNDING);
+        var commission=SandboxCommissionPolicy.commission(amount,new BigDecimal(rate),java.math.RoundingMode.HALF_UP);
         assertThat(commission).isEqualTo(new BigDecimal(expectedCommission));
         assertThat(amount.subtract(commission)).isEqualTo(new BigDecimal(expectedEarning));
     }
@@ -43,34 +46,41 @@ class SandboxEarningsTest {
 
     @Test void defaultOffAndActivationBoundary() {
         var payments=mock(PaymentService.class);
+        var repository=mock(EarningsRepository.class);when(repository.hasSandboxCommissionPolicy((short)2)).thenReturn(true);
         when(payments.sandboxCheckoutEnabled()).thenReturn(true);
         var env=new MockEnvironment();
         Instant start=Instant.parse("2026-11-26T12:00:00Z");
-        assertThat(new SandboxCommissionPolicy(env,payments).admits(start)).isFalse();
+        assertThat(new SandboxCommissionPolicy(env,payments,repository).admits(start)).isFalse();
         env.setProperty("taxido.earnings.sandbox.enabled","true");
         env.setProperty("taxido.earnings.sandbox.activation-at",start.toString());
         env.setProperty("taxido.earnings.sandbox.activation-reference","CONTROLLED_TEST");
-        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments,repository)).isInstanceOf(IllegalArgumentException.class);
         env.setActiveProfiles("local","test");
-        assertThat(new SandboxCommissionPolicy(env,payments).admits(start.minusNanos(1000))).isFalse();
-        assertThat(new SandboxCommissionPolicy(env,payments).admits(start)).isTrue();
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments,repository)).isInstanceOf(IllegalStateException.class);
+        env.setProperty("taxido.earnings.sandbox.policy-version","3");
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments,repository)).isInstanceOf(IllegalArgumentException.class);
+        env.setProperty("taxido.earnings.sandbox.policy-version","2");
+        assertThat(new SandboxCommissionPolicy(env,payments,repository).admits(start.minusNanos(1000))).isFalse();
+        assertThat(new SandboxCommissionPolicy(env,payments,repository).admits(start)).isTrue();
         env.setActiveProfiles("local","test","prod");
-        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments,repository)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test void stagingRequiresItsOwnSandboxAuthorityEvenDuringDrain() {
         var payments=mock(PaymentService.class);
+        var repository=mock(EarningsRepository.class);when(repository.hasSandboxCommissionPolicy((short)2)).thenReturn(true);
         when(payments.sandboxCheckoutEnabled()).thenReturn(true);
         var env=new MockEnvironment();env.setActiveProfiles("staging");
         Instant start=Instant.parse("2026-11-28T12:00:00Z");
         env.setProperty("taxido.earnings.sandbox.enabled","true");
         env.setProperty("taxido.earnings.sandbox.activation-at",start.toString());
         env.setProperty("taxido.earnings.sandbox.activation-reference","FIXTURE_STAGE_EARNINGS");
-        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
+        env.setProperty("taxido.earnings.sandbox.policy-version","2");
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments,repository)).isInstanceOf(IllegalArgumentException.class);
         when(payments.sandboxCheckoutEnabled()).thenReturn(false);
         when(payments.stagingSandboxEnabled()).thenReturn(true);
-        assertThat(new SandboxCommissionPolicy(env,payments).admits(start)).isTrue();
+        assertThat(new SandboxCommissionPolicy(env,payments,repository).admits(start)).isTrue();
         env.setActiveProfiles("staging","test");
-        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new SandboxCommissionPolicy(env,payments,repository)).isInstanceOf(IllegalArgumentException.class);
     }
 }

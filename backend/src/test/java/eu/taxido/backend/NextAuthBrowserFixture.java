@@ -129,7 +129,7 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("59")) throw new IllegalStateException("Expected V59");
+            if(!flyway.info().current().getVersion().getVersion().equals("60")) throw new IllegalStateException("Expected V60");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
@@ -195,7 +195,7 @@ public final class NextAuthBrowserFixture {
                     }
                     if(publicRides && action.startsWith("/pricing-")) {
                         if(action.equals("/pricing-reset-time")) sql.execute("TRUNCATE taxido.identity_rate_limit");
-                        PublicRideOptionsBrowserFixture.control(action,app[0]);
+                        PublicRideOptionsBrowserFixture.control(action,app[0],sql);
                         byte[] body=mapper.writeValueAsBytes(PublicRideOptionsBrowserFixture.state(app[0],sql));
                         exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
                     }

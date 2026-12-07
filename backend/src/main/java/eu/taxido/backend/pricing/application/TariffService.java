@@ -25,13 +25,14 @@ public class TariffService {
         UUID actor=accounts.requireAdministrator();
         if(d==null || d.versionNumber()<1 || (d.regionCode()!=null && !d.regionCode().matches("[A-Z0-9_-]{1,32}"))
                 || !"TAXI".equals(d.serviceType()) || !category(d.vehicleCategory()) || !"EUR".equals(d.currency())
-                || d.validFrom()==null || d.validUntil()==null || !d.validUntil().isAfter(d.validFrom())
+                || d.validFrom()==null || d.validUntil()==null
+                || !d.validUntil().truncatedTo(ChronoUnit.MICROS).isAfter(d.validFrom().truncatedTo(ChronoUnit.MICROS))
                 || !amount(d.entryFeeNet()) || !amount(d.fixedFeeNet()) || !amount(d.perMinuteNet())
                 || !amount(d.perKmNet()) || !amount(d.outsidePerKmNet()) || !amount(d.minimumNet()) || !amount(d.vatPercent())
                 || d.entryFeeNet().signum()!=0 || d.fixedFeeNet().signum()!=0 || d.perMinuteNet().signum()!=0
                 || d.vatPercent().compareTo(new BigDecimal("100"))>0
                 || (d.perKmNet().signum()==0 && d.minimumNet().signum()==0)
-                || (d.outsidePerKmNet().signum()==0 && d.minimumNet().signum()==0)) throw invalid();
+                || d.perKmNet().compareTo(d.outsidePerKmNet())!=0) throw invalid();
         var tariff=new TariffVersion(UUID.randomUUID(),d.versionNumber(),d.regionCode(),d.serviceType(),d.vehicleCategory(),d.currency(),
                 TariffVersion.ALGORITHM,d.entryFeeNet(),d.fixedFeeNet(),d.perMinuteNet(),d.perKmNet(),d.outsidePerKmNet(),d.minimumNet(),
                 d.vatPercent(),d.validFrom().truncatedTo(ChronoUnit.MICROS),d.validUntil().truncatedTo(ChronoUnit.MICROS),"DRAFT");
@@ -40,14 +41,28 @@ public class TariffService {
     @Transactional public TariffVersion activate(UUID id) {
         accounts.requireAdministrator();repository.lockTariffs();UUID actor=accounts.requireAdministrator();var t=find(id);
         if(t.status().equals("ACTIVE")) return t;
-        if(!t.status().equals("DRAFT") || !t.validUntil().isAfter(now())) throw conflict();
-        repository.activate(id,actor,now());return find(id);
+        var activation=now();
+        if(!t.status().equals("DRAFT") || t.validFrom().isAfter(activation)
+                || !t.validUntil().isAfter(activation) || repository.superseded(t)) throw conflict();
+        var members=repository.setMembers(t);
+        if(members.size()!=4 || members.stream().noneMatch(member->member.id().equals(id))
+                || members.stream().anyMatch(member->!member.status().equals("DRAFT")
+                    || !member.validFrom().equals(t.validFrom()) || !member.validUntil().equals(t.validUntil()))) {
+            throw new PricingException(HttpStatus.CONFLICT,"TARIFF_SET_INCOMPLETE",
+                    "Publication requires four draft categories with the same scope, version and validity.");
+        }
+        repository.retireScope(t,actor,activation);
+        repository.activate(id,actor,activation);return find(id);
     }
     @Transactional public TariffVersion retire(UUID id) {
         accounts.requireAdministrator();repository.lockTariffs();UUID actor=accounts.requireAdministrator();var t=find(id);
         if(t.status().equals("RETIRED")) return t;
         if(!t.status().equals("ACTIVE")) throw conflict();
         repository.retire(id,actor,now());return find(id);
+    }
+    @Transactional(readOnly=true) public TariffVersion get(UUID id) {
+        accounts.requireAdministrator();
+        return find(id);
     }
     private TariffVersion find(UUID id) {
         return repository.tariff(id).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"TARIFF_NOT_FOUND","Tariff was not found."));

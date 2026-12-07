@@ -15,14 +15,15 @@ public interface RoutingProvider {
             this(request,distanceMeters,durationSeconds,pickupRegionCode,pickupMunicipalityCode,dropoffMunicipalityCode,provider,null);
         }
         public boolean validFor(RouteRequest expected) {
-            return expected.equals(request) && metric(distanceMeters,"10000000") && metric(durationSeconds,"604800")
+            return expected.equals(request) && validDistance(distanceMeters) && metric(durationSeconds,"604800")
                     && code(pickupRegionCode) && code(pickupMunicipalityCode) && code(dropoffMunicipalityCode)
                     && provider!=null && provider.matches("[A-Za-z0-9_-]{1,64}");
         }
         public boolean outsideMunicipality() {
             return !pickupMunicipalityCode.equals(dropoffMunicipalityCode) || distanceMeters.compareTo(new BigDecimal("20000"))>=0;
         }
-        private boolean metric(BigDecimal value,String maximum) {
+        static boolean validDistance(BigDecimal value) {return metric(value,"10000000");}
+        private static boolean metric(BigDecimal value,String maximum) {
             return value!=null && value.signum()>0 && value.compareTo(new BigDecimal(maximum))<=0 && value.stripTrailingZeros().scale()<=3;
         }
         private boolean code(String value) { return value!=null && value.matches("[A-Z0-9_-]{1,32}"); }

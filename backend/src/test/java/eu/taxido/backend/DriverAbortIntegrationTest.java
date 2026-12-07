@@ -37,7 +37,7 @@ class DriverAbortIntegrationTest {
 
     @BeforeAll void start() throws Exception {
         env=new FullRideTestEnvironment("i19",GoPayTestConfiguration.class,"--taxido.earnings.sandbox.enabled=true",
-                "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z","--taxido.earnings.sandbox.activation-reference=CONTROLLED_ABORT_ONLY");
+                "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z","--taxido.earnings.sandbox.policy-version=1","--taxido.earnings.sandbox.activation-reference=CONTROLLED_ABORT_ONLY");
         admin=env.client();admin.login(env.adminEmail);
         customer=env.client();customer.register("abort-customer-"+env.suffix+"@example.test");
         customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Abort","phoneNumber","+421900000001"),201);

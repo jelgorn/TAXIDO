@@ -116,7 +116,7 @@ class GoogleRoutesQuoteIntegrationTest {
         migration.execute("TRUNCATE taxido.google_usage_counter");
         GOOGLE.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);
-        var draft=post(TARIFFS,tariff(1),admin);assertThat(draft.statusCode()).isEqualTo(201);currentTariff=tree(draft).get("id").asString();
+        currentTariff=tariffSet(tariff(1));
         assertThat(post(TARIFFS+"/"+currentTariff+"/activate",null,admin).statusCode()).isEqualTo(200);
     }
     @AfterEach void clear() {SecurityContextHolder.clearContext();}
@@ -275,9 +275,9 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
     }
     @Test void adminCanVersionAndPublishPilotTariffWithoutChangingExistingSnapshot() throws Exception {
-        var old=tree(post(QUOTES,body(false),customer));post(TARIFFS+"/"+currentTariff+"/retire",null,admin);
-        var input=new HashMap<String,Object>(tariff(2));input.put("perKmNet",new BigDecimal("2"));
-        var draft=post(TARIFFS,input,admin);assertThat(draft.statusCode()).isEqualTo(201);String id=tree(draft).get("id").asString();
+        var old=tree(post(QUOTES,body(false),customer));
+        var input=new HashMap<String,Object>(tariff(2));input.put("perKmNet",new BigDecimal("2"));input.put("outsidePerKmNet",new BigDecimal("2"));
+        String id=tariffSet(input);
         assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
         assertThat(tree(post(QUOTES,body(false),customer)).get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("2.46");
         assertThat(tree(get(QUOTES+"/"+old.get("quoteId").asString(),customer))).isEqualTo(old);
@@ -313,13 +313,23 @@ class GoogleRoutesQuoteIntegrationTest {
         jar.clear();login(admin);assertThat(request("POST",TARIFFS,tariff(2),null,null,jar).statusCode()).isEqualTo(403);csrf();
         var created=request("POST",TARIFFS,tariff(2),null,jar.get(cookies.csrfCookieName()),jar);assertThat(created.statusCode()).isEqualTo(201);
         String id=tree(created).get("id").asString();
+        TariffFixtures.companions(tariff(2),body->{
+            var response=request("POST",TARIFFS,body,null,jar.get(cookies.csrfCookieName()),jar);
+            assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("id").asString();
+        });
         assertThat(request("POST",TARIFFS+"/"+currentTariff+"/retire",null,null,null,jar).statusCode()).isEqualTo(403);
         assertThat(request("POST",TARIFFS+"/"+currentTariff+"/retire",null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);
         assertThat(request("POST",TARIFFS+"/"+id+"/activate",null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);
     }
+    private String tariffSet(Map<String,Object> primary) throws Exception {
+        return TariffFixtures.drafts(primary,body->{
+            var response=post(TARIFFS,body,admin);assertThat(response.statusCode()).isEqualTo(201);
+            return tree(response).get("id").asString();
+        });
+    }
     private Map<String,Object> tariff(long version) {
         var body=new HashMap<String,Object>();body.put("versionNumber",version);body.put("serviceType","TAXI");body.put("vehicleCategory","ECONOMY");body.put("currency","EUR");
-        body.put("perKmNet",BigDecimal.ONE);body.put("outsidePerKmNet",new BigDecimal("1.5"));body.put("minimumNet",BigDecimal.ZERO);body.put("vatPercent",new BigDecimal("23"));
+        body.put("perKmNet",BigDecimal.ONE);body.put("outsidePerKmNet",BigDecimal.ONE);body.put("minimumNet",BigDecimal.ZERO);body.put("vatPercent",new BigDecimal("23"));
         body.put("validFrom",clock.now.minusSeconds(60));body.put("validUntil",clock.now.plusSeconds(3600));return body;
     }
     private Map<String,Object> body(boolean stops) {

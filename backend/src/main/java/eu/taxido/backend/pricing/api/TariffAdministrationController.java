@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Pattern;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,6 +37,8 @@ class TariffAdministrationController {
     ResponseEntity<TariffVersion> activate(@PathVariable UUID id) {return ok(tariffs.activate(id));}
     @PostMapping("/{id}/retire")
     ResponseEntity<TariffVersion> retire(@PathVariable UUID id) {return ok(tariffs.retire(id));}
+    @GetMapping("/{id}")
+    ResponseEntity<TariffVersion> get(@PathVariable UUID id) {return ok(tariffs.get(id));}
     private ResponseEntity<TariffVersion> ok(TariffVersion value) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(value);}
     record Draft(@Min(1) long versionNumber,@Pattern(regexp="[A-Z0-9_-]{1,32}") String regionCode,
                  @NotNull @Pattern(regexp="TAXI") String serviceType,

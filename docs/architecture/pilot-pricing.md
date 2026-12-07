@@ -6,8 +6,8 @@ ale schválený PilotCoverage súbor, jeho geografické bunky a regionálny kód
 
 ## Sadzby a výpočet
 
-Konfigurácia je v [`backend/config/pilot-tariffs.json`](../../backend/config/pilot-tariffs.json).
-Načíta sa iba pri explicitnom offline generovaní DRAFT požiadaviek; aplikácia ju pri štarte nečíta.
+Izolované fixture hodnoty sú v [`backend/config/pilot-tariffs.json`](../../backend/config/pilot-tariffs.json).
+Načíta sa iba pri explicitnom offline generovaní DRAFT požiadaviek; runtime tarify číta výhradne z PostgreSQL.
 
 | Kategória | Netto/km | Netto minimum | DPH | Minimum s DPH |
 |---|---:|---:|---:|---:|
@@ -21,7 +21,7 @@ outside_per_km_net je rovnaké ako per_km_net. Nepridáva sa dynamický násobi�
 Zmena sadzieb znamená nový číslovaný DRAFT, nie zmenu historického záznamu.
 
 Autoritatívny zostáva existujúci PriceCalculator: `rawNet = max(distanceMeters / 1000 * rate, minimum)`;
-`netTotal = HALF_UP(rawNet, 2)`; `grossTotal = HALF_UP(rawNet * 1.23, 2)`;
+`netTotal = HALF_UP(rawNet, 2)`; `grossTotal = HALF_UP(rawNet * (1 + vatPercent / 100), 2)`;
 `vatTotal = grossTotal - netTotal`. Koncová suma sa počíta z nezaokrúhleného rawNet,
 nie opätovným násobením už zaokrúhleného netTotal. Napríklad ECONOMY minimum:
 rawNet 4.0650 → netto 4.07, koncová cena 5.00, DPH 0.93.
@@ -42,7 +42,7 @@ Rovnaké sadzby platia aj pri outsideMunicipality/20 km pravidle, iba v povoleno
 
 `PilotTariffDraftPlan` je offline Java CLI bez Spring komponentu, HTTP klienta, DB prístupu,
 seedovacieho hooku či aktivácie. Generuje štyri JSON požiadavky pre **existujúci** ADMIN endpoint.
-Nepotrebuje a nečíta prihlasovacie údaje. Nepribudol endpoint, migrácia ani globálna tarifa.
+Nepotrebuje prihlasovacie údaje. V60 používa rovnaké tvary požiadaviek a odpovedí.
 
 Operátor musí explicitne dodať schválený coverage súbor, vnútorný referenčný bod v zamýšľanom
 regióne, nové číslo verzie a časové okno (UTC, najviac mikrosekundová presnosť).
@@ -87,29 +87,51 @@ na kontrolu importu. Mechanizmus zámerne nemá automatické retry/retire/activa
 
 ## Aktivácia a audit
 
-Lifecycle zostáva DRAFT → ACTIVE → RETIRED cez TariffService. Aktivácia je **samostatná explicitná
-ADMIN operácia** `POST /api/v1/admin/pricing/tariffs/{id}/activate`; vyradenie používa `/retire`.
-Táto etapa neaktivuje nič v existujúcom staging ani produkcii. Izolované integračné testy
-aktivujú iba vlastné testovacie záznamy vo vlastných dočasných PostgreSQL kontajneroch.
+PostgreSQL identifikuje sadu kombináciou `(region, TAXI, EUR, versionNumber)`. V60 používa
+pôvodné tarifné riadky. Existujúci unikátny index odlišuje štyri povolené kategórie a pripustí
+najviac jednu aktívnu tarifu kategórie v scope. Databázový trigger pred commitom vyžaduje štyri
+publikované riadky s rovnakou platnosťou a aktivačným/vyraďovacím auditom. Ďalší trigger zamieta
+zmenu publikovaných hodnôt. Runtime môže vložiť iba DRAFT pre nový typ sady.
 
-V9 vyžaduje unikátnu ACTIVE verziu v scope. Pri riadenej výmene treba starú ACTIVE explicitne
-retire pred aktiváciou novej; počas medzery môže byť kategória neocenená alebo môže platiť
-už existujúci explicitný global fallback. Nevytvára sa nový fallback pre tento pilot.
-PricingRepository dáva prednosť platnej regionálnej ACTIVE tarife pred globálnou;
-platnosť je `validFrom <= now < validUntil`. Neaktívna/chýbajúca/expirujúca tarifa cenu nevymýšľa.
-TariffService ukladá skutočných created/activated/retired ADMIN aktérov a časy.
-Advisory lock serializuje publikovanie; existujúce DB indexy a oprávnenia chránia verzie a snapshoty.
+ADMIN odošle všetky štyri DRAFTy s rovnakým číslom verzie a intervalom. Po začiatku platnosti
+volá raz `POST /api/v1/admin/pricing/tariffs/{id}/activate` s ID ktoréhokoľvek člena. Existujúci
+transakčný advisory lock serializuje publikovanie. Aktivácia ukončí staré ACTIVE riadky v scope
+a publikuje štyri nové v jednom commite. Opakovanie pre už aktívneho člena vracia 200. Chýbajúca
+kategória, rozdielna platnosť, expirovaná či staršia verzia vyvolajú 409. `/retire` vyradí celú
+publikovanú sadu. Návrat k predchádzajúcim hodnotám sa audituje publikovaním vyššej verzie
+s predtým schválenými hodnotami. Vytvorenie, aktivácia a vyradenie ukladajú ADMIN identitu aj čas.
+ADMIN môže zobraziť aj vyradeného člena cez `GET /api/v1/admin/pricing/tariffs/{id}`.
 
-Routing sa nemení a beží mimo DB transakcie. Existujúce krátke pricing transakcie, zdieľané
-tarifné zámky, timeouty a idempotency Bookingu zostávajú bezo zmien. Import vytvára len DRAFTy.
-Quote snapshot ani booking snapshot sa pri aktivácii/vyradení neprepočítavajú.
+PricingRepository vyberá platnú regionálnu sadu a potom prípadnú existujúcu výslovne publikovanú
+globálnu sadu. Pri absencii platnej kompletnej sady môžu počas prechodu slúžiť existujúce jednotlivé
+ACTIVE tarify s pôvodnou regionálnou prioritou. Ak je v dosahu kompletná sada, odhad používa všetky
+jej kategórie. Historické DRAFTy nemožno jednotlivo aktivovať. Platnosť je
+`validFrom <= now < validUntil` a coverage stále overuje routing adaptér.
 
-PublicRideOptionsService a QuoteService používajú rovnakú aktívnu tarifnú verziu a PriceCalculator.
-Pri rovnakých overených metrikách a verzii je suma zhodná; neskorší quote po zmene tarify sa
-legitímne prepočíta. Anonymný odhad má naďalej TTL **90 s** (max 120 s), skrátenú najbližším
-validUntil použitých taríf. Dlhšia platnosť ceny neznamená čerstvú dostupnosť vodiča.
-SERVICE_NOT_READY/AVAILABILITY_UNKNOWN zostávajú fail-closed; estimate nevytvára Booking,
-rezerváciu ani garanciu prijatia/ceny.
+Anonymný odhad číta všetky kategórie v jednom databázovom snapshote. Súbežný commit prepne celý
+výsledok zo starej sady na novú. Quote používa rovnaký výber a PriceCalculator. Routing beží mimo
+cenovej transakcie. Odhad má TTL 90 s (max 120 s) skrátenú platnosťou použitej tarify. Uložený
+quote má vlastnú expiráciu. Booking a autorizácia používajú jeho uložené sumy a tarifné ID aj po
+publikovaní novšej verzie. Existujúce verzie JSON snapshotov a REST odpovedí ostávajú kompatibilné.
+Public availability je informatívna a neudeľuje rezerváciu.
+
+## Sandbox CARD provízia
+
+Tabuľka `sandbox_commission_policy` obsahuje nemenné EUR/CARD/SANDBOX podmienky. V1 má 10 %,
+V2 má 5 %, obe počítajú z gross total s HALF_UP na cent. Pri bookingu sa po overenej autorizácii
+vyberie explicitná verzia a uloží sa spolu so sadzbou a approval referenciou. Pri completion sa sadzba
+číta z bookingu. Provízia sa vypočíta raz. Výnos vodiča je gross total mínus provízia. Pri
+13,00 EUR je to 0,65 EUR a 12,35 EUR. Pri 10,10 EUR je to 0,51 EUR a 9,59 EUR. Autorizovaná suma
+zostáva gross total. Potvrdenie, neznámy výsledok a korekcie sledujú existujúci payment event a dôkaz
+capture/refund. Ide o izolovaný testovací model.
+
+Existujúci provider a earnings gate, `TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT` a
+`TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE` dopĺňa explicitný
+`TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION`. Pri vypnutí ostáva prázdny. V60 vloží iba nemenné
+definície politík, takže nasadenie schémy samo nemení výber ani nepublikuje sadzby.
+
+Budúci schválený cenový algoritmus môže dostať samostatnú identitu v `TariffVersion` a vlastnú
+vetvu v `PriceCalculator`. Staré snapshoty čítajú uloženú cenu a identitu algoritmu.
 
 ## Podmienky spustenia Bratislavy
 

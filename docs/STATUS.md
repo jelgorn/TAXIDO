@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_pricing_static_01 | 2026-12-07 · V60 kandidát nad `aca280085e5c9175185638fc1881ef6168372790`. [Implementácia a overenie](#pricing-static-01). |
 | checked_ref_client_fix_01 | 2026-12-06 · základ `02f819e65492de297784c26938cb681c66b3e9a2`, Customer strom `46bd8ae32010bebe57e431b8a37f58820f5891fb`. [Obnova platby a dôkazy](#client-fix-01). |
 | checked_ref_rt_05 | 2026-12-06 · `6ae91498225d6659550af0309ce09689d00a5e90` + dokumentačný WIP. [GPS policy a dôkazy](#rt-05-fix-02). |
 | checked_ref_rt_03 | 2026-12-04 · `feature/Rt03DriverSSEIntegration&BoundedFallback` nad `ebdf9bf9050004fd1c5dc066edcdb5e1823e48e8`. [Driver realtime](#rt-03). |
@@ -54,6 +55,18 @@
 
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
+
+## PRICING-STATIC-01
+
+Kandidát používa V60 nad základom `aca280085e5c9175185638fc1881ef6168372790` (V59).
+PostgreSQL publikuje štyri tarify jedným commitom. Existujúce cenové, platobné a earnings snapshoty
+ostávajú čitateľné. Sandbox V1 zostáva na 10 % a explicitne vybraná V2 použije 5 % zo zmrazenej
+gross sumy, s HALF_UP na cent a výnosom ako zvyškom. [Architektúra a aktivačný kontrakt](architecture/pilot-pricing.md).
+
+Overenie kandidáta používa iba izolované PostgreSQL/PostGIS, syntetické platobné odpovede a fixture
+routing. Evidencia hosted CI patrí ku konkrétnemu checkoutu a stromu návrhu PR. Staging inventory,
+obnova reálnych staging dát, schválenie obchodných cien, aktivácia V2 a reálne GoPay overenie ostávajú
+otvorené. [Handoff #66](operations/staging-database.md#handoff-pricing-static-01-pre-66).
 
 ## SANDBOX-FIX-01-A1
 

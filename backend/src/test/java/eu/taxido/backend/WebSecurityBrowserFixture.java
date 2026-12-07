@@ -63,14 +63,16 @@ public final class WebSecurityBrowserFixture {
                 "--taxido.pricing.osrm.base-url=http://127.0.0.1:" + router.getMappedPort(5000), "--taxido.pricing.osrm.allowed-addresses=127.0.0.1",
                 "--taxido.pricing.osrm.allow-loopback=true", "--taxido.pricing.osrm.coverage-file=" + coverage.toAbsolutePath())) {
             var admin = env.client(); admin.login(env.adminEmail);
-            for (String category : List.of("BUSINESS", "FIRST_CLASS", "XX7")) {
-                var tariff = admin.call("POST", "/admin/pricing/tariffs", Map.ofEntries(
-                    Map.entry("versionNumber", 1), Map.entry("serviceType", "TAXI"), Map.entry("vehicleCategory", category),
-                    Map.entry("currency", "EUR"), Map.entry("perKmNet", 2), Map.entry("outsidePerKmNet", 2),
-                    Map.entry("minimumNet", 0), Map.entry("vatPercent", 23), Map.entry("validFrom", Instant.now().minusSeconds(60)),
-                    Map.entry("validUntil", Instant.now().plusSeconds(7200))), 201);
-                admin.call("POST", "/admin/pricing/tariffs/" + tariff.get("id").asString() + "/activate", null, 200);
+            var now=Instant.now();
+            String tariff=null;
+            for(String category:TariffFixtures.CATEGORIES) {
+                int rate=category.equals("ECONOMY")?1:2;
+                tariff=admin.call("POST","/admin/pricing/tariffs",Map.of(
+                    "versionNumber",2,"serviceType","TAXI","vehicleCategory",category,"currency","EUR","perKmNet",rate,
+                    "outsidePerKmNet",rate,"minimumNet",0,"vatPercent",23,"validFrom",now.minusSeconds(60),
+                    "validUntil",now.plusSeconds(7200)),201).get("id").asString();
             }
+            admin.call("POST","/admin/pricing/tariffs/"+tariff+"/activate",null,200);
             String email = env.sql.queryForObject("SELECT email_normalized FROM taxido.identity_account WHERE id=?", String.class, history.customer);
             env.sql.update("UPDATE taxido.identity_credentials SET password_hash=? WHERE account_id=?",
                     env.app.getBean(PasswordEncoder.class).encode(env.password), history.customer);

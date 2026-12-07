@@ -37,6 +37,16 @@ class PriceCalculatorTest {
         var t=tariff("1.2345","1.5","6","23");var a=calculator.calculate(t,new BigDecimal("4567.890"),false);
         assertThat(calculator.calculate(t,new BigDecimal("4567.890"),false)).isEqualTo(a);
     }
+    @Test void maximumVerifiedDistanceAndRepresentableMoneyUseExactDecimals() {
+        var t=tariff("99999999.9999","99999999.9999","6","100");
+        var result=calculator.calculate(t,new BigDecimal("10000000"),false);
+        assertThat(result.netTotal()).isEqualByComparingTo("999999999999.00");
+        assertThat(result.grossTotal()).isEqualByComparingTo("1999999999998.00");
+        for(var invalid:new String[]{"0","-1","10000000.001","1.0001"}) {
+            assertThatThrownBy(()->calculator.calculate(t,new BigDecimal(invalid),false))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
     @Test void nonzeroMinuteEntryAndFixedFeesAreRejectedInsteadOfSilentlyCharged() {
         var t=tariff("1","1.5","6","23");
         for(int field=0;field<3;field++) {

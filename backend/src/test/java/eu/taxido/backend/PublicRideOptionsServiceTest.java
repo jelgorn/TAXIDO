@@ -2,7 +2,8 @@ package eu.taxido.backend;
 
 import java.math.BigDecimal;
 import java.time.*;
-import java.util.Optional;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import eu.taxido.backend.pricing.application.*;
 import eu.taxido.backend.pricing.domain.*;
@@ -24,14 +25,15 @@ class PublicRideOptionsServiceTest {
     PublicRideOptionsService service(Clock clock) {
         var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(routing.publicRoute(request)).thenReturn(new RoutingProvider.VerifiedRoute(request,new BigDecimal("12345.678"),new BigDecimal("780.5"),"REGION","CITY","CITY","fixture"));
-        when(repository.activeTariff(anyString(),anyString(),any())).thenReturn(Optional.empty());
+        when(repository.activeTariffs(anyString(),any())).thenReturn(List.of());
         return new PublicRideOptionsService(repository,routing,availability,clock,manager,Duration.ofSeconds(90));
     }
     TariffVersion tariff(String category,Instant until) {return new TariffVersion(UUID.randomUUID(),1,"REGION","TAXI",category,"EUR",TariffVersion.ALGORITHM,
             BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ONE,new BigDecimal("1.5"),new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(1),until,"ACTIVE");}
     @Test void fourCategoriesUseOneRouteAndTariffExpiryBoundsResponse() {
         var service=service(Clock.fixed(now,ZoneOffset.UTC));
-        for(var category:PublicRideOptionsService.Category.values()) when(repository.activeTariff("REGION",category.name(),now)).thenReturn(Optional.of(tariff(category.name(),now.plusSeconds(2))));
+        when(repository.activeTariffs("REGION",now)).thenReturn(Arrays.stream(PublicRideOptionsService.Category.values())
+                .map(category->tariff(category.name(),now.plusSeconds(2))).toList());
         when(availability.inspect(any(),any(),any())).thenReturn(PublicAvailability.State.SERVICE_NOT_READY);
         var result=service.estimate(request);assertThat(result.expiresAt()).isEqualTo(now.plusSeconds(2));assertThat(result.calculatedAt()).isEqualTo(now);
         assertThat(result.categories()).hasSize(4).allSatisfy(option->{assertThat(option.grossTotal()).isEqualByComparingTo("15.19");assertThat(option.currency()).isEqualTo("EUR");});
@@ -46,12 +48,12 @@ class PublicRideOptionsServiceTest {
         var service=service(Clock.fixed(now,ZoneOffset.UTC));var t=tariff("ECONOMY",now.plusSeconds(60));
         var unsupported=new TariffVersion(t.id(),t.versionNumber(),t.regionCode(),t.serviceType(),t.vehicleCategory(),t.currency(),"UNSUPPORTED",
                 t.entryFeeNet(),t.fixedFeeNet(),t.perMinuteNet(),t.perKmNet(),t.outsidePerKmNet(),t.minimumNet(),t.vatPercent(),t.validFrom(),t.validUntil(),t.status());
-        when(repository.activeTariff("REGION","ECONOMY",now)).thenReturn(Optional.of(unsupported));
+        when(repository.activeTariffs("REGION",now)).thenReturn(List.of(unsupported));
         var option=service.estimate(request).categories().getFirst();assertThat(option.grossTotal()).isNull();assertThat(option.availability()).isEqualTo(PublicAvailability.State.UNPRICED);
         verifyNoInteractions(availability);
     }
     @Test void discoveryFailureRemainsUnknown() {
-        var service=service(Clock.fixed(now,ZoneOffset.UTC));when(repository.activeTariff("REGION","ECONOMY",now)).thenReturn(Optional.of(tariff("ECONOMY",now.plusSeconds(60))));
+        var service=service(Clock.fixed(now,ZoneOffset.UTC));when(repository.activeTariffs("REGION",now)).thenReturn(List.of(tariff("ECONOMY",now.plusSeconds(60))));
         when(availability.inspect(any(),any(),any())).thenThrow(new IllegalStateException("private"));
         assertThat(service.estimate(request).categories().getFirst().availability()).isEqualTo(PublicAvailability.State.AVAILABILITY_UNKNOWN);
     }

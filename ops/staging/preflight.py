@@ -21,7 +21,7 @@ from private_config import PrivateFileError, open_private
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 59
+SCHEMA_VERSION = 60
 
 
 class InvalidConfig(Exception):
@@ -187,7 +187,8 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
                "TAXIDO_GOPAY_RETURN_URL", "TAXIDO_GOPAY_NOTIFICATION_URL", "TAXIDO_GOPAY_VERIFICATION_REFERENCE",
                "TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN", "TAXIDO_GOPAY_NATIVE_ADMISSION_FILE",
                "TAXIDO_GOPAY_STAGING_APPROVAL_REFERENCE", "TAXIDO_GOPAY_STAGING_APPROVED_GOID",
-               "TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT", "TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE"}
+               "TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT", "TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE",
+               "TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION"}
     flags = {k for k, v in contract.items() if v in {"true", "false"}}
     check("STRICT_BOOLEANS", lambda: all(env[k] in {"true", "false"} for k in flags))
     check("GOOGLE_SERVER_USAGE_OFF", lambda: env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] == "false")
@@ -223,8 +224,10 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
           and re.fullmatch(r"[A-Za-z0-9_./:-]{8,80}", staging_ref)))
     activation_at = env.get("TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT", "")
     activation_ref = env.get("TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE", "")
-    check("SANDBOX_EARNINGS_APPROVAL", lambda: not (activation_at or activation_ref) if not earnings else (
-          gopay and worker and allow_staging_sandbox and re.fullmatch(r"[A-Za-z0-9_./:-]{8,150}", activation_ref)
+    policy_version = env.get("TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION", "")
+    check("SANDBOX_EARNINGS_APPROVAL", lambda: not (activation_at or activation_ref or policy_version) if not earnings else (
+          gopay and worker and allow_staging_sandbox and policy_version in {"1", "2"}
+          and re.fullmatch(r"[A-Za-z0-9_./:-]{8,150}", activation_ref)
           and activation_at.endswith("Z") and datetime.fromisoformat(activation_at.replace("Z", "+00:00"))))
     check("GOPAY_CREDENTIALS", lambda: not gopay or (re.fullmatch(r"[1-9][0-9]{0,17}", env["TAXIDO_GOPAY_SANDBOX_GOID"])
           and env["TAXIDO_GOPAY_SANDBOX_CLIENT_ID"] and ":" not in env["TAXIDO_GOPAY_SANDBOX_CLIENT_ID"] and env["TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET"]))

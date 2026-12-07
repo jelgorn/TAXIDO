@@ -64,14 +64,20 @@ public class EarningsRepository {
                 """,(rs,row)->new EarningView(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getTimestamp("completed_at").toInstant(),rs.getString("payment_method"),rs.getString("currency"),rs.getBigDecimal("gross_amount"),rs.getBigDecimal("platform_commission"),rs.getBigDecimal("driver_earning"),rs.getString("status")),driver,limit,offset);
     }
 
+    public boolean hasSandboxCommissionPolicy(short version) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM taxido.sandbox_commission_policy WHERE version=?)
+                """,Boolean.class,version));
+    }
     public void admitSandbox(BookingPaymentAccess.Snapshot booking,UUID payment,SandboxCommissionPolicy policy) {
-        jdbc.update("""
+        int admitted=jdbc.update("""
                 INSERT INTO taxido.sandbox_earning_terms(booking_id,payment_id,booked_at,activated_at,activation_reference,
                     policy_version,commission_rate,commission_basis,rounding,gross_amount,currency,payment_method,environment)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'SANDBOX')
+                SELECT ?,?,?,?,?,version,rate,basis,rounding,?,currency,payment_method,environment
+                FROM taxido.sandbox_commission_policy WHERE version=? AND currency=? AND payment_method=?
                 """,booking.id(),payment,Timestamp.from(booking.createdAt()),Timestamp.from(policy.activatedAt()),
-                policy.reference(),SandboxCommissionPolicy.VERSION,SandboxCommissionPolicy.RATE, SandboxCommissionPolicy.BASIS,
-                SandboxCommissionPolicy.ROUNDING.name(),booking.amount(),booking.currency(),booking.method());
+                policy.reference(),booking.amount(),policy.version(),booking.currency(),booking.method());
+        if(admitted!=1) throw new IllegalStateException("Selected Sandbox commission policy does not apply to the booking.");
     }
     public Optional<SandboxTerms> sandboxTerms(UUID booking) {
         return jdbc.query("SELECT gross_amount,commission_rate,rounding FROM taxido.sandbox_earning_terms WHERE booking_id=?",

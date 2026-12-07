@@ -79,9 +79,9 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(60);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""
@@ -281,7 +281,7 @@ class BackendDemoIntegrationTest {
         var draft=new HashMap<String,Object>();draft.put("versionNumber",1);draft.put("regionCode","DEMO");draft.put("serviceType","TAXI");
         draft.put("vehicleCategory","ECONOMY");draft.put("currency","EUR");draft.put("perKmNet",1);draft.put("outsidePerKmNet",1);
         draft.put("minimumNet",0);draft.put("vatPercent",23);draft.put("validFrom",Instant.now().minusSeconds(60));draft.put("validUntil",Instant.now().plusSeconds(3600));
-        String id=post("/api/v1/admin/pricing/tariffs",draft,admin,null,201).get("id").asString();
+        String id=TariffFixtures.drafts(draft,body->post("/api/v1/admin/pricing/tariffs",body,admin,null,201).get("id").asString());
         post("/api/v1/admin/pricing/tariffs/"+id+"/activate",null,admin,null,200);
     }
 

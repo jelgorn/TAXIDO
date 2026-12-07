@@ -256,7 +256,8 @@ class DriverLocationIntegrationTest {
     }
     String assignedRide() throws Exception {
         call(customer,"POST","/customers/me",Map.of("firstName","Synthetic","lastName","AD01","phoneNumber","+421900000001"),201);
-        var tariff=call(admin,"POST","/admin/pricing/tariffs",Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",clock.now.minusSeconds(60)),Map.entry("validUntil",clock.now.plusSeconds(3600))),201).get("id").asString();
+        var tariff=TariffFixtures.drafts(Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",clock.now.minusSeconds(60)),Map.entry("validUntil",clock.now.plusSeconds(3600))),
+                body->call(admin,"POST","/admin/pricing/tariffs",body,201).get("id").asString());
         call(admin,"POST","/admin/pricing/tariffs/"+tariff+"/activate",null,200);
         var quote=call(customer,"POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
         var created=GoPayCardFixture.create(quote.get("quoteId").asString(),UUID.randomUUID().toString(),customer.id(),(path,body,key)->request("POST",path.substring("/api/v1".length()),mapper.writeValueAsString(body),customer,new LinkedHashMap<>(),null,key),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);assertThat(created.statusCode()).isEqualTo(201);

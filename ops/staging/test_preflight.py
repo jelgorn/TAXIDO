@@ -80,7 +80,7 @@ class PreflightTest(unittest.TestCase):
         self.env["TAXIDO_GOPAY_STAGING_APPROVED_GOID"] = "1234567890"
         self.env.update(TAXIDO_GOPAY_CHECKOUT_ENABLED="false", TAXIDO_GOPAY_NATIVE_ADMISSION_FILE="",
                         TAXIDO_EARNINGS_SANDBOX_ENABLED="true", TAXIDO_EARNINGS_SANDBOX_ACTIVATION_AT="2026-11-28T12:00:00Z",
-                        TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE="FIXTURE_STAGE_EARNINGS")
+                        TAXIDO_EARNINGS_SANDBOX_ACTIVATION_REFERENCE="FIXTURE_STAGE_EARNINGS", TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION="2")
         self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, allow_staging_sandbox=True)))
         self.env["TAXIDO_GOPAY_RETURN_URL"] += "?id=123"
         self.blocked("GOPAY_CALLBACKS", allow_live=True)

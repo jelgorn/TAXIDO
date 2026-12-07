@@ -1,0 +1,80 @@
+package eu.taxido.backend;
+
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import static org.assertj.core.api.Assertions.*;
+
+/** Restore genuine synthetic V1 payment and earning rows into a disposable V59 schema before upgrading. */
+final class SandboxCommissionMigrationFixture {
+    private static final String DATABASE="pricing_v59_restore";
+
+    static void verifyUpgrade(FullRideTestEnvironment env,UUID booking) throws Exception {
+        var source=(DriverManagerDataSource)env.sql.getDataSource();
+        var postgres=env.postgres;
+        var sourceName=postgres.getDatabaseName();
+        String url=postgres.getJdbcUrl().replace(sourceName,DATABASE);
+        var target=new JdbcTemplate(new DriverManagerDataSource(url,source.getUsername(),source.getPassword()));
+        var flyway=Flyway.configure().dataSource(target.getDataSource()).defaultSchema("taxido").createSchemas(false);
+        command(postgres,"createdb","-U",postgres.getUsername(),"-O","taxido_migration",DATABASE);
+        PostgisTestContainer.provision(postgres,DATABASE);
+        target.execute("CREATE SCHEMA taxido AUTHORIZATION taxido_migration");
+        target.execute("GRANT USAGE ON SCHEMA taxido TO taxido_app");
+        assertThat(flyway.target("59").load().migrate().migrationsExecuted).isEqualTo(59);
+        var tables=target.queryForList("""
+                SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='taxido'
+                    AND tablename<>'flyway_schema_history'
+                """,String.class);
+        target.execute("TRUNCATE "+String.join(",",tables.stream().map(t->"taxido."+t).toList()));
+
+        // Restore the common table data, then restore tariffs through the V59 column list.
+        command(postgres,"pg_dump","-U",postgres.getUsername(),"-d",sourceName,"--data-only","--schema=taxido",
+                "--exclude-table=taxido.flyway_schema_history","--exclude-table=taxido.sandbox_commission_policy",
+                "--exclude-table=taxido.pricing_tariff_version","--disable-triggers","--file=/tmp/pricing-v59-data.sql");
+        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
+                "--single-transaction","-f","/tmp/pricing-v59-data.sql");
+        String columns=String.join(",",target.queryForList("""
+                SELECT quote_ident(column_name) FROM information_schema.columns
+                WHERE table_schema='taxido' AND table_name='pricing_tariff_version' ORDER BY ordinal_position
+                """,String.class));
+        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",sourceName,"-v","ON_ERROR_STOP=1",
+                "-c","\\copy taxido.pricing_tariff_version("+columns+") TO '/tmp/pricing-v59-tariffs'");
+        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
+                "-c","\\copy taxido.pricing_tariff_version("+columns+") FROM '/tmp/pricing-v59-tariffs'");
+
+        String before=fingerprint(target,booking);
+        assertThat(before).isNotNull().isEqualTo(fingerprint(env.sql,booking));
+        var latest=flyway.target("latest").load();
+        assertThat(latest.migrate().migrationsExecuted).isOne();
+        latest.validate();
+        assertThat(fingerprint(target,booking)).isEqualTo(before);
+        var runtime=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",
+                env.app.getEnvironment().getRequiredProperty("spring.datasource.password")));
+        assertThat(runtime.queryForObject("SELECT policy_version FROM taxido.sandbox_earning_read WHERE booking_id=?",
+                Integer.class,booking)).isEqualTo(1);
+        assertThat(runtime.queryForList("SELECT rate FROM taxido.sandbox_commission_policy ORDER BY version",java.math.BigDecimal.class))
+                .usingElementComparator(java.math.BigDecimal::compareTo)
+                .containsExactly(new java.math.BigDecimal("0.10"),new java.math.BigDecimal("0.05"));
+        assertThatThrownBy(()->runtime.update("UPDATE taxido.sandbox_commission_policy SET rate=0.10 WHERE version=2"))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(()->target.update("UPDATE taxido.sandbox_earning_terms SET policy_version=2 WHERE booking_id=?",booking))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    private static String fingerprint(JdbcTemplate db,UUID booking) {
+        return db.queryForObject("""
+                SELECT jsonb_build_array(to_jsonb(t),to_jsonb(e),to_jsonb(r))::text
+                FROM taxido.sandbox_earning_terms t JOIN taxido.sandbox_driver_earning e USING(booking_id)
+                JOIN taxido.sandbox_earning_read r USING(booking_id) WHERE t.booking_id=?
+                """,String.class,booking);
+    }
+
+    private static void command(org.testcontainers.postgresql.PostgreSQLContainer postgres,String... args) throws Exception {
+        var result=postgres.execInContainer(args);
+        assertThat(result.getExitCode()).as("disposable PostgreSQL command %s",args[0]).isZero();
+    }
+
+    private SandboxCommissionMigrationFixture() { }
+}

@@ -84,6 +84,13 @@ public final class StagingDbRestoreFixture {
             assertThat(directDelete).isEqualTo(version==58);
             System.out.println("TRACKING_DIRECT_DELETE="+directDelete);
         }
+        if (version>=60) {
+            assertThat(db.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE set_member",Integer.class)).isZero();
+            assertThat(db.queryForObject("""
+                    SELECT count(*) FROM taxido.sandbox_commission_policy
+                    WHERE (version,rate) IN ((1,0.10),(2,0.05))
+                    """,Integer.class)).isEqualTo(2);
+        }
         var digest=MessageDigest.getInstance("SHA-256");
         for (String table:db.queryForList("""
                 SELECT tablename FROM pg_tables WHERE schemaname='taxido'
@@ -91,12 +98,13 @@ public final class StagingDbRestoreFixture {
                 """,String.class)) {
             if (!table.matches("[a-z_][a-z0-9_]*")) throw new AssertionError("Unexpected table name");
             // SQL rows remain in PostgreSQL. Sort canonical JSON values and hash their per-row hashes.
+            String json=table.equals("pricing_tariff_version")?"(to_jsonb(row)-'set_member')::text":"to_jsonb(row)::text";
             String check=db.queryForObject("""
                     SELECT count(*)||':'||encode(sha256(convert_to(coalesce(string_agg(
-                        encode(sha256(convert_to(to_jsonb(row)::text,'UTF8')),'hex'), '' ORDER BY to_jsonb(row)::text COLLATE "C"),''),
+                        encode(sha256(convert_to(%s,'UTF8')),'hex'), '' ORDER BY %s COLLATE "C"),''),
                         'UTF8')),'hex')
                     FROM taxido.%s row
-                    """.formatted(table),String.class);
+                    """.formatted(json,json,table),String.class);
             System.out.println("DATA "+table+"="+check);
             digest.update((table+"="+check+"\n").getBytes(StandardCharsets.UTF_8));
         }
