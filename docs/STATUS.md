@@ -74,6 +74,11 @@ Lokálny backendový scope A1 nad uvedeným základom prešiel 160 regresiami v 
 V59 odoberá široký `DELETE` na protected tracking pointe, zachováva transakčné revokácie a poskytuje bounded
 retenčnú funkciu. [Údržba, izolovaný restore, rollback a evidencia](operations/staging-database.md).
 
+Lokálny drill na `630a3bc2f58acd8f1adca85acacba2c28060281f` potvrdil obnovu V52/V58,
+upgrade na V59, rollback obnovou pre-upgrade V58, finančnú integritu, `D2_DB_PASS` a Provider-OFF
+štart. Prvý hosted beh zlyhal na 15 očakávaniach počtu migrácií z historických baselineov.
+[Draft PR a identita aktuálneho overenia](https://github.com/jelgorn/TAXIDO/pull/118).
+
 **Actual staging:** schéma UNKNOWN, backup a restore NOT_VERIFIED, pripravenosť BLOCKED a owner deployment approval
 NOT_GRANTED. Reálny GoPay Sandbox je BLOCKED, DEMO je NO-GO. Technické dôkazy patria ku konkrétnemu kandidátu a prostrediu.
 

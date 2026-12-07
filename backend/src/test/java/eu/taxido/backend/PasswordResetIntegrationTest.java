@@ -99,7 +99,7 @@ class PasswordResetIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("3").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(55);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(56);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
         registry.add("spring.mail.host", MAILPIT::getHost);

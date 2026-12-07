@@ -1,11 +1,13 @@
 package eu.taxido.backend;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.CoreErrorCode;
 import org.flywaydb.core.api.MigrationState;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -22,9 +24,10 @@ public final class StagingDbRestoreFixture {
         int version=Integer.parseInt(args[1]);
         var source=new DriverManagerDataSource(url,"taxido_migration",System.getenv("D2_TEST_MIGRATION_PASSWORD"));
         var db=new JdbcTemplate(source);
+        Path migrations=Path.of("backend/src/main/resources/db/migration").toAbsolutePath();
         var flyway=Flyway.configure().dataSource(source).defaultSchema("taxido").schemas("taxido")
                 .createSchemas(false).cleanDisabled(true).ignoreMigrationPatterns("versioned:pending")
-                .locations("filesystem:"+Path.of("backend/src/main/resources/db/migration").toAbsolutePath());
+                .locations("filesystem:"+migrations);
         switch (args[0]) {
             case "seed" -> {
                 assertThat(flyway.target("35").load().migrate().migrationsExecuted).isEqualTo(35);
@@ -39,6 +42,7 @@ public final class StagingDbRestoreFixture {
                         SELECT id,2 FROM taxido.booking WHERE status='COMPLETED'
                         """)).isPositive();
             }
+            case "reject-checksum" -> rejectChangedMigration(source, migrations);
             case "verify" -> { }
             default -> throw new IllegalArgumentException("Unknown drill action");
         }
@@ -115,6 +119,34 @@ public final class StagingDbRestoreFixture {
                 WHERE p.amount_cents=i.amount_cents AND o.amount_cents=p.amount_cents AND o.key_hash IS NOT NULL
                 """,Integer.class)).isOne();
         System.out.println("DATA_DIGEST="+HexFormat.of().formatHex(digest.digest()));
+    }
+
+    private static void rejectChangedMigration(DriverManagerDataSource source, Path migrations) throws Exception {
+        var scratch=Files.createTempDirectory("taxido-db66-checksum-");
+        try {
+            try (var files=Files.list(migrations)) {
+                for (var file : files.toList()) Files.copy(file, scratch.resolve(file.getFileName()));
+            }
+            Files.writeString(scratch.resolve("V58__tracking_invalidation_privileges.sql"),
+                    "\n-- Controlled checksum divergence\n", java.nio.file.StandardOpenOption.APPEND);
+            var incompatible=Flyway.configure().dataSource(source).defaultSchema("taxido").schemas("taxido")
+                    .createSchemas(false).cleanDisabled(true).locations("filesystem:"+scratch).load();
+            var validation=incompatible.validateWithResult();
+            assertThat(validation.validationSuccessful).isFalse();
+            assertThat(validation.invalidMigrations).anySatisfy(migration->{
+                assertThat(migration.version).isEqualTo("58");
+                assertThat(migration.errorDetails.errorCode).isEqualTo(CoreErrorCode.CHECKSUM_MISMATCH);
+            });
+            org.assertj.core.api.Assertions.assertThatThrownBy(incompatible::migrate)
+                    .isInstanceOf(org.flywaydb.core.api.exception.FlywayValidateException.class);
+            assertThat(incompatible.info().current().getVersion().getVersion()).isEqualTo("58");
+            System.out.println("CHECKSUM_REJECTION=PASS");
+        } finally {
+            try (var files=Files.list(scratch)) {
+                for (var file : files.toList()) Files.delete(file);
+            }
+            Files.delete(scratch);
+        }
     }
 
     private static void seedOperation(DriverManagerDataSource source, JdbcTemplate db) {

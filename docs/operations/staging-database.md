@@ -64,7 +64,9 @@ Runner používa lokálny Docker socket, náhodne pomenované kontajnery, nové 
 TLS viazané na loopback porty. Zdroj dostane historické účtenky a earnings z `HistoricalEarningsFixture`
 a syntetickú GoPay frontu bez I/O k providerovi. V58 pridáva tombstones autority ukončených jázd.
 Runner obnoví celé archívy V52 a V58 vrátane vlastníctva, PostGIS a Flyway histórie. Pred obnovou kontroluje
-identitu a prázdny cieľ, digest na hoste aj v kontajneri a odmietne upravenú kópiu. Obnova zlyhá pri
+identitu a prázdny cieľ, digest na hoste aj v kontajneri a odmietne upravenú kópiu. Cielené negatívne
+kontroly vyvolajú chybu zálohy pre neexistujúci zdroj a odmietnutie zmeneného Flyway checksumu na
+obnovenom V58. Kontrola checksumu mení kópiu SQL súboru v dočasnom adresári. Obnova zlyhá pri
 prvej chybe. Po obnove porovná definície, počty, usporiadané SHA-256 digesty všetkých tabuliek a finančné
 väzby. Potom spustí Flyway na V59, overí prázdny pending zoznam, dáta, TLS/ACL a JAR cez private health a
 Bearer smoke. Rollback obnoví archív V58 ešte raz do nového DB klastra po úspešnom upgrade.
@@ -80,6 +82,11 @@ vyhodnotiť pred cutoverom. Syntetický beh má zdroj bez ďalších zápisov po
 RTO meraj od vytvorenia obnovovacieho cieľa cez restore, kontroly a zdravý backend. Manifest zvlášť
 zaznamenáva čas backupu, restore, validácie, štartu a celkovej obnovy vrátane provisioningu a upgrade.
 Rozsah a veľkosť reálnej staging DB zostávajú samostatné vstupy do odhadu.
+
+Lokálny drill `7f6c8dd9ad0c4ac0a0800e66b8e3483d` na revízii
+`630a3bc2f58acd8f1adca85acacba2c28060281f` meral obnovu a prechod V52/V58 na V59
+za 22,27 s a 21,98 s. Samostatná rollback obnova V58 trvala 9,23 s. PostgreSQL 17.11, PostGIS 3.6.4
+a archívy veľkosti približne 0,6 MB určujú rozsah merania. [Evidencia PR #118](https://github.com/jelgorn/TAXIDO/pull/118).
 
 ## Staging maintenance a rollback
 

@@ -14,13 +14,20 @@ function Invoke-Database($name, [string[]]$command) {
     return $result
 }
 
+function Copy-Backup($name, $database, $path) {
+    Invoke-Database $name @('pg_dump','-Fc','-U','test_bootstrap','-d',$database,'-f','/tmp/taxido-db66.dump')
+    Invoke-Database $name @('pg_restore','--list','--file=/dev/null','/tmp/taxido-db66.dump')
+    & docker cp "${name}:/tmp/taxido-db66.dump" $path *> $null
+    if ($LASTEXITCODE -or (Get-Item -LiteralPath $path).Length -le 0) { throw 'Backup transfer failed' }
+}
+
 function Read-Fixture($action, $version, $name) {
     $log = Join-Path $output "$name.log"
     & java --class-path $fixtureClasspath eu.taxido.backend.StagingDbRestoreFixture $action $version *> $log
     if ($LASTEXITCODE) { throw "Fixture $action V$version failed, see private diagnostics" }
     $report = @{}
     foreach ($line in (Get-Content -LiteralPath $log)) {
-        if ($line -match '^(DATA [a-z0-9_]+|HISTORY|MIGRATIONS|POSTGRES|POSTGIS|DATA_DIGEST|ROLES|TRACKING_DIRECT_DELETE)=(\S+)$') {
+        if ($line -match '^(DATA [a-z0-9_]+|HISTORY|MIGRATIONS|POSTGRES|POSTGIS|DATA_DIGEST|ROLES|TRACKING_DIRECT_DELETE|CHECKSUM_REJECTION)=(\S+)$') {
             $report[$Matches[1]] = $Matches[2]
         }
     }
@@ -96,6 +103,13 @@ function Restore-Snapshot($name, $path, $digest, $version, $before, $schema, [sw
         restore_validation_ms=$validation.ElapsedMilliseconds
     }
     if ($Upgrade) {
+        if ($version -eq 58) {
+            $checksum = Read-Fixture reject-checksum 58 "$name-checksum"
+            if ($checksum.CHECKSUM_REJECTION -ne 'PASS' -or $checksum.HISTORY -ne $restored.HISTORY) {
+                throw 'Failed checksum probe changed the recovery snapshot'
+            }
+            $result.checksum_mismatch_rejected = 'PASS'
+        }
         Invoke-LocalGate "$name-v59"
         $gateLog = Get-Content -LiteralPath (Join-Path $output "$name-v59.log")
         if ($gateLog -notcontains 'D2_DB_PASS' -or
@@ -116,6 +130,15 @@ function Restore-Snapshot($name, $path, $digest, $version, $before, $schema, [sw
 
 Use-DisposableDatabase $source
 $before = Read-Fixture seed 52 'source-v52'
+$inventory = Join-Path $PSScriptRoot 'db-inventory.sql'
+& docker cp $inventory "${source}:/tmp/taxido-db-inventory.sql" *> $null
+if ($LASTEXITCODE) { throw 'Disposable inventory script transfer failed' }
+Invoke-Database $source @('sh','-c','PGSSLMODE=verify-full PGSSLROOTCERT=/tls/cert.pem PGPASSWORD="$TAXIDO_DB_MIGRATION_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h localhost -U taxido_migration -d taxido_d2_staging -f /tmp/taxido-db-inventory.sql') |
+    Set-Content -LiteralPath (Join-Path $output 'disposable-inventory.log') -Encoding utf8
+$failedArchive = Join-Path $output 'failed-backup-probe.dump'
+try { Copy-Backup $source 'db66_probe_database_missing' $failedArchive; throw 'Missing backup source accepted' }
+catch { if ($_.Exception.Message -ne 'Disposable database command failed (pg_dump)') { throw } }
+if (Test-Path -LiteralPath $failedArchive) { throw 'Failed backup produced an archive' }
 foreach ($version in @(52,58)) {
     Use-DisposableDatabase $source
     if ($version -eq 58) { $before = Read-Fixture v58 58 'source-v58' }
@@ -123,10 +146,7 @@ foreach ($version in @(52,58)) {
     $archive = Join-Path $output "backup-v$version.dump"
     $snapshot = [DateTime]::UtcNow.ToString('o')
     $backup = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Database $source @('pg_dump','-Fc','-U','test_bootstrap','-d',$dbName,'-f','/tmp/taxido-db66.dump')
-    Invoke-Database $source @('pg_restore','--list','--file=/dev/null','/tmp/taxido-db66.dump')
-    & docker cp "${source}:/tmp/taxido-db66.dump" $archive *> $null
-    if ($LASTEXITCODE -or (Get-Item -LiteralPath $archive).Length -le 0) { throw 'Backup transfer failed' }
+    Copy-Backup $source $dbName $archive
     $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
     $backup.Stop()
     $corrupt = Join-Path $output 'corrupt-probe.dump'
@@ -158,6 +178,7 @@ foreach ($version in @(52,58)) {
         bytes=(Get-Item -LiteralPath $archive).Length
         sha256=$digest
         restore_tool=(Invoke-Database $source @('pg_restore','--version'))
+        negative_checks=@('missing_source_rejected','digest_mismatch_rejected','source_as_target_rejected')
         backup_ms=$backup.ElapsedMilliseconds
         upgrade=(Restore-Snapshot "taxido-d2-$runId-v$version" $archive $digest $version $before $schema -Upgrade)
         verification='PASS'
