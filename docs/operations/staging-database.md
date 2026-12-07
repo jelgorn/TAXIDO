@@ -1,0 +1,157 @@
+# STAGING-DB-UPGRADE-01
+
+| Pole | Hodnota |
+|---|---|
+| type | RUNBOOK |
+| status | CURRENT |
+| owner | Backend/DB a staging maintainer |
+| scope | #66 · PostgreSQL/PostGIS, prechod na V59, obnova a rollback |
+| sources | [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
+| checked_at | 2026-12-07 |
+| checked_ref | FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
+
+## Kontrakt
+
+`SOURCE_SCHEMA_INVENTORY` je V1–V59. `PACKAGED_SCHEMA_INVENTORY` je inventár z overeného JAR-u.
+`TARGET_SCHEMA_VERSION` je 59. `ACTUAL_STAGING_SCHEMA` vyžaduje autorizovaný inventár konkrétnej DB.
+V52 z issue #66 je historický bod, V58 je bezprostredný predchodca. Neznámy alebo
+nesúvislý prefix, chýbajúca migrácia, iný checksum a zlyhaný či out-of-order záznam zastavia údržbu.
+
+V57 udelila runtime široký `DELETE` na `tracking_current_location`. Staging guard túto tabuľku
+odmietol. V58 spúšťa `invalidate_tracking_source()` s právami `taxido_migration` aj pri zdrojovej
+zmene pod `taxido_role_writer`. Samotný `clear_tracking_point()` pred V59 bežal ako invoker.
+
+| Možnosť | Prínos | Riziko a náklady | Voľba |
+|---|---|---|---|
+| A · allowlist pre existujúci grant | Zachová SQL volania a poradie zámkov bez V59 | Runtime môže odstrániť všetky aktuálne chránené body vrátane čerstvých. Rozsah presahuje transakčné revokácie a bounded retention. | Nie |
+| B · jedna privilegovaná cesta mazania | Odoberie priamy grant | Spoločný vstup by musel kombinovať dva odlišné predikáty a oprávnenia. Vstup na výber bookingu by rozšíril možnosti runtime a vedel obísť zámok autority. | Nie |
+| C · trigger a samostatná retenčná funkcia | Trigger dedí lock autority a viaže mazanie na `NEW.booking_id`. Retenčný vstup nemá identifikátor jazdy ani veľkosť dávky. | Dve malé definície a koordinovaný upgrade kódu. Užší vstup stále dovolí opakované volania a najskorší možný cutoff podľa podporovanej politiky. | Áno |
+
+V59 udeľuje `taxido_app` iba `EXECUTE` pre `remove_expired_tracking_points(timestamptz)` a odoberá
+priamy `DELETE`. Dávka vyberá maximálne 500 prijatých bodov s `FOR UPDATE SKIP LOCKED`. Databázový
+strop cutoffu je čas príkazu mínus päť sekúnd, čo je dolná hranica aplikačnej politiky pri nulovom
+future-skew. Aplikácia odovzdáva vlastnú nastavenú retenciu. Obe funkcie majú vlastníka
+`taxido_migration`, kvalifikované objekty, `search_path = pg_catalog, pg_temp` a odobraté PUBLIC EXECUTE.
+Čítanie a zápis aktuálneho bodu naďalej autorizuje aplikácia na základe session, rezervácie a generácie.
+Predvolené nastavenia schedulerov určuje existujúca konfigurácia.
+
+`taxido_app` sa prihlasuje priamo a podľa bootstrapu nemá žiadne explicitné členstvo v databázovej
+role. Runtime gate to overuje podľa OID v `pg_catalog.pg_auth_members`. Odmietne každú priamu väzbu
+bez ohľadu na `ADMIN`, `INHERIT`, `SET` a efektívne ACL. Tým pokryje aj začiatok každej tranzitívnej
+cesty. Implicitné oprávnenia `PUBLIC` nemajú v tomto katalógu členskú väzbu. Samostatné kontroly
+efektívnych práv vrátane `PUBLIC EXECUTE` naďalej platia. `taxido_migration` je členom
+`taxido_role_writer` s `INHERIT FALSE`. `taxido_role_writer` aj `taxido_admin_provisioner` sú `NOLOGIN`.
+
+### Cesty mazania a zámky
+
+| Operácia a volajúci | SQL a efektívna rola | Zámky, transakcia a výsledok |
+|---|---|---|
+| Prepare po predchádzajúcom štarte, confirm, explicit revoke · `RideLocationService` a `TrackingAuthorityRepository` | `INSERT … ON CONFLICT` / `UPDATE tracking_authority` pod `taxido_app`. Trigger `clear_tracking_point()` maže pod `taxido_migration`. | Doménové zámky podľa cesty, autorita pred bodom. V rovnakej transakcii zmizne bod danej jazdy po zmene generácie. Prvý prechod z generácie 0 odstraňuje aj prípadný legacy bod. |
+| Renew · `RideLocationService` | `UPDATE expires_at` pod `taxido_app` | Doménové zámky a autorita. Platné obnovenie lehoty nemení generáciu. |
+| Session revoke, zmena alebo delete · identity lifecycle | V57 session triggery → `invalidate_tracking_source()` a `clear_tracking_point()` pod `taxido_migration` | Session → autority podľa booking ID → body. Aktualizácia zdroja, odobratie ticketu a zmazanie bodu commitujú spolu. |
+| Odobratie/zmena DRIVER roly, deaktivácia Accountu · owner/role writer | V57 account/role triggery → rovnaké SECURITY DEFINER funkcie | ACCOUNT alebo zdieľaný Account lock pri role → autority podľa booking ID → body. Role writer nepotrebuje priamy prístup k tracking tabuľkám. |
+| Zmena schválenia alebo identity Drivera | Driver lifecycle → `tracking_driver_loss` pod `taxido_migration` | Driver → autorita → bod v zdrojovej transakcii. |
+| Zmena vlastníka, ukončenie alebo zrušenie Bookingu | Booking lifecycle → `tracking_booking_loss` pod `taxido_migration` | Booking → autorita → bod. Stav/oprávnenie a zmazanie sú súčasťou zdrojovej transakcie. |
+| Strata kapacity alebo zmena bindingu | Capacity lifecycle → `tracking_reservation_loss` pod `taxido_migration` | Rezervácia → autorita → bod v zdrojovej transakcii. |
+| Expirácia autority a retention worker · `removeExpiredBatch` | Bounded `UPDATE` expirácie pod `taxido_app` a trigger pod ownerom. `removeBefore` volá funkciu cez EXECUTE pre protected tabuľku. | Autorita → bod pri expirácii. Retenčná dávka zamyká len body v poradí `received_at, booking_id`. Čítanie odmietne expirovaný ticket hneď, fyzické zmazanie je samostatné. |
+| Legacy ride a Driver GPS cleanup | Existujúci `DELETE` na `ride_current_location` a `driver_current_location` pod `taxido_app` | Existujúce bounded dávky a zámky. `guard_legacy_tracking_write()` blokuje legacy zápis chráneného Bookingu. |
+| FK cascade pri autorizovanom zmazaní Bookingu | Booking → authority → point cez PostgreSQL FK triggery | Jeden commit, interné referenčné akcie. Runtime nemá široký SQL DELETE na Booking ani authority. |
+
+## Izolovaný release drill
+
+Použi PowerShell 7, Java 21, Maven wrapper, OpenSSL a lokálny Docker s pripnutým PostGIS image.
+Pre presnú identitu najprv úspešne vykonaj Maven `verify` na čistom candidate checkout-e.
+Pri hosted JAR-e z rovnakého checkoutu over receipt, digest a A1 manifest podľa [postupu kandidáta](sandbox-candidate.md).
+
+```powershell
+pwsh -NoProfile -File ops/staging/Run-LocalDbGate.ps1 -OpenSsl <openssl> -Jar <verified-backend.jar> -RestoreDrill
+```
+
+Bez `-RestoreDrill` ten istý runner overí runtime TLS/ACL a inventár rolí na disposable klastroch.
+Pre tento režim vyžaduje aj Python 3. Regresia premenovania používa produkčný inventarizačný SQL súbor.
+
+Runner používa lokálny Docker socket, náhodne pomenované kontajnery, nové bootstrap credentials a
+TLS viazané na loopback porty. Zdroj dostane historické účtenky a earnings z `HistoricalEarningsFixture`
+a syntetickú GoPay frontu bez I/O k providerovi. V58 pridáva tombstones autority ukončených jázd.
+Runner obnoví celé archívy V52 a V58 vrátane vlastníctva, PostGIS a Flyway histórie. Pred obnovou kontroluje
+identitu a prázdny cieľ, digest na hoste aj v kontajneri a odmietne upravenú kópiu. Cielené negatívne
+kontroly vyvolajú chybu zálohy pre neexistujúci zdroj a odmietnutie zmeneného Flyway checksumu na
+obnovenom V58. Kontrola checksumu mení kópiu SQL súboru v dočasnom adresári. Obnova zlyhá pri
+prvej chybe. Po obnove porovná definície, počty, usporiadané SHA-256 digesty všetkých tabuliek a finančné
+väzby. Potom spustí Flyway na V59, overí prázdny pending zoznam, dáta, TLS/ACL a JAR cez private health a
+Bearer smoke. Rollback obnoví archív V58 ešte raz do nového DB klastra po úspešnom upgrade.
+Samostatný čerstvý install a TLS drift guard bežia v backend CI. Celý restore drill je release gate.
+
+Sanitizované `backup-v52.json` a `backup-v58.json` vzniknú až po úspešnom overení danej zálohy.
+Obsahujú ID, UTC recovery point, klasifikáciu, PostgreSQL/PostGIS, Flyway históriu, revíziu, JAR digest,
+tooling, veľkosť, hash a časy. Dump súbory a diagnostiku nechaj v privátnom adresári mimo versionovaných
+zdrojov. Uchovávaj ich podľa schválených pravidiel pre testovacie dáta.
+
+RPO je viazané na konzistentný snapshot. Pri návrate sa zmeny po snapshote musia zachovať alebo
+vyhodnotiť pred cutoverom. Syntetický beh má zdroj bez ďalších zápisov počas backupu.
+RTO meraj od vytvorenia obnovovacieho cieľa cez restore, kontroly a zdravý backend. Manifest zvlášť
+zaznamenáva čas backupu, restore, validácie, štartu a celkovej obnovy vrátane provisioningu a upgrade.
+Rozsah a veľkosť reálnej staging DB zostávajú samostatné vstupy do odhadu.
+
+Lokálny drill `7f6c8dd9ad0c4ac0a0800e66b8e3483d` na revízii
+`630a3bc2f58acd8f1adca85acacba2c28060281f` meral obnovu a prechod V52/V58 na V59
+za 22,27 s a 21,98 s. Samostatná rollback obnova V58 trvala 9,23 s. PostgreSQL 17.11, PostGIS 3.6.4
+a archívy veľkosti približne 0,6 MB určujú rozsah merania. [Evidencia PR #118](https://github.com/jelgorn/TAXIDO/pull/118).
+
+## Staging maintenance a rollback
+
+1. Vyber jeden kandidát schváleného `main` a archivuj jeho A1 manifest, Git checkout/tree, JAR SHA-256,
+   zdrojový a balený inventár. Získaj od prevádzkovateľa potvrdenie prostredia, endpointu, DB mena, CA
+   a aktívneho artefaktu. Zaznamenaj aktuálnu backup evidenciu. Pred každým príkazom over host, DB a rolu.
+2. Na autorizovanom endpointe nastav v privátnom shelli `PGSSLMODE=verify-full` a dôveryhodnú
+   `PGSSLROOTCERT` s oddeleným migration loginom. Použi chránený password file. Spusť read-only inventár
+   `psql -X -v ON_ERROR_STOP=1 -f ops/staging/db-inventory.sql`. Inventár v jednej read-only transakcii
+   vypíše atribúty vrátane `LOGIN` a `INHERIT` a úplné väzby členstva v prepojených skupinách rolí
+   TAXIDO a vlastníkov databázy a schém `taxido` a `taxido_geo`. Zahŕňa oba smery a tranzitívne väzby
+   aj pri rolách mimo `taxido_`. Každá väzba obsahuje názvy člena, udelenej roly, grantora a príznaky
+   `ADMIN`, `INHERIT`, `SET`. Poradie je deterministické a výstup rolí neobsahuje heslá ani hashe.
+   Názvy a atribúty rolí pochádzajú z jedného materializovaného snapshotu `pg_roles` v transakcii
+   `REPEATABLE READ READ ONLY`. OID člena, udelenej roly a grantora sa používajú pri spájaní katalógov.
+   Porovnávací výstup používa názvy a pri nevyriešenej členskej referencii príkaz zlyhá pred výpisom rolí
+   a členstiev. Pôvodný `pg_get_userbyid()` mohol pri súbežnom premenovaní vidieť novší názov, než videli
+   priame čítania katalógu. Aj názvy vlastníkov sa teraz čítajú z katalógu v tej istej transakcii.
+   Funkcie `has_*_privilege` zisťujú aktuálne efektívne ACL. Pri ich vyhodnotení zohľadni súbežné zmeny
+   oprávnení. [Izolácia systémových katalógov v PostgreSQL 17](https://www.postgresql.org/docs/17/mvcc-caveats.html).
+   Runtime rolu skontroluj cez `runtime-check.sql` podľa verzie. Históriu porovnaj s candidate inventárom.
+   Pre baseline použi Flyway
+   `validate` s výnimkou iba `versioned:pending`; po upgrade vyžaduj všetky migrácie a nulový pending.
+3. V schválenom maintenance okne zavri ingress, dobehni aktívne jazdy, holdy, pending GoPay operácie,
+   workery a callbacky podľa [GoPay runbooku](gopay-sandbox.md). Potvrď snapshot hranicu a získaj
+   samostatný owner approval. Zastav `taxido-staging.service`, ostatných writerov a over absenciu
+   runtime sessions. Pri unresolved operácii zostáva NO-GO.
+4. V privátnom šifrovanom úložisku s `umask 077` vezmi `pg_dump --no-password -Fc -f "$dump"`
+   z overeného zdroja. Použi nástroj kompatibilný s verziou PostgreSQL a capture požadovaných
+   extension verzií a tablespaces. Zapíš `sha256sum "$dump"` a rovnaké polia ako v manifeste drillu.
+   Migration/history rola nemusí čítať všetky objekty. Pre dump použi schválenú backup/owner identitu.
+   Databázový `pg_dump` obsahuje grants s pôvodnými identitami. Clusterové roly a členstvá provisionuj
+   na oddelenom cieli samostatne podľa [bootstrapu](../../backend/docker/postgres/bootstrap.sql)
+   a schváleného read-only inventára. Použi vlastné tajomstvá cieľa.
+5. Na výslovne autorizovanom novom klastri over, že databáza z archívu neexistuje a služby na cieľ
+   nesmerujú. Použi oddelený `PGSERVICE` pre restore a pre zdroj. Po kontrole `sha256sum -c`
+   spusti `pg_restore --exit-on-error --create --dbname=postgres "$dump"` na restore klastri.
+   Obnovu s `--create` PostgreSQL smeruje na DB meno v archíve. Porovnaj záznamy `role` a `membership`
+   zo zdroja a cieľa podľa názvov a over schválené atribúty a členstvá vrátane grantora. Pred aktiváciou
+   vyrieš každý rozdiel oproti schválenej konfigurácii. Porovnaj tiež schému vrátane ACL a ownerov,
+   Flyway checksumy, počty a obsahové digesty, referenčné a finančné väzby, idempotency a historické
+   snapshoty. Kontroly vykonaj v autorizovanom prostredí a publikuj len sanitizovaný výsledok.
+6. Na obnovenej kópii vyskúšaj presné balené SQL cez Flyway `migrate`, potom `validate`, TLS/ACL,
+   finančné porovnanie a Provider-OFF smoke s kandidátom. Po PASS a samostatnom schválení spusti
+   rovnaké balené SQL cez migrator v staging DB. Použi existujúci `migration` Maven profil
+   s explicitnou TLS URL a `taxido_migration`. Po `validate` over verziu, nulový pending,
+   integritu a `D2_DB_PASS`. Host release command vyžaduje už pripravenú schému.
+7. Použi schválený Provider-OFF deployment a loopback health, Bearer hranicu a integritu.
+   Uvoľni ingress po owner GO. Pri odchýlke nechaj ho zatvorený a zaznamenaj posledný bezpečný bod.
+
+**Application rollback** používa iba predchádzajúci artefakt preukázateľne kompatibilný s novou schémou.
+Automatika overí spravovaný digest a rovnaké balené migrácie. V58 kód môže stále používať priamy
+DELETE pri cleanup, preto návrat na V58 JAR pri V59 vyžaduje presnú verifikáciu a schválenie.
+**Forward fix** je nová migrácia, ak sa dá bezpečne opraviť drift alebo chybná schéma pri zachovaní dát.
+**DB recovery** používa pre-upgrade snapshot v novom izolovanom cieli. Ponechaj pozastavené zápisy,
+zachovaj pôvodnú DB a urči rozdiel po recovery pointe a jeho dopad vrátane externých finančných
+faktov. Owner musí schváliť reconciliation plán, cieľ, artefakt a cutover. Flyway história ostáva
+v pôvodnom stave snapshotu, bez ručných úprav, `repair` alebo down migrácií.

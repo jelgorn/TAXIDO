@@ -215,15 +215,14 @@ Nový manuálny beh na tom istom schválenom SHA má nový run ID/digest a vlast
    Staging deploy → Run workflow** zvoľ `main` a zadaj `revision`, `ci_run_id`, `jar_sha256`
    a `confirmation=DEPLOY-STAGING`. Workflow znovu overí pôvod a SHA, vyžaduje staging Environment
    a jeho enable premennú a pošle iba JAR na schválený host s pripnutým host key.
-6. Host skontroluje provider-OFF preflight, TLS/PostGIS/roly a Flyway históriu, overí dobeh,
-   zastaví službu, potom overí aj absenciu runtime spojení. Uloží privátny `pg_dump -Fc`,
-   overí čitateľnosť obsahu katalógu archívu cez `pg_restore --list` a zapíše digest. Aplikuje iba SQL z JAR-u
-   a po migrácii potvrdí V1–V50 a runtime granty. Až potom atomicky vymení JAR a vyžaduje
-   `UP` na loopback health. Zaznamenať run/host, JAR hash, výsledok, backup/hash a následný schválený
-   HTTPS smoke. Po okne odstrániť `STAGING_CD_ENABLED=true` a nepoužitý host approval.
-   [Predmigračná výnimka iba pre ešte neaplikované migrácie](https://documentation.red-gate.com/fd/flyway-ignore-migration-patterns-setting-277579002.html).
+6. Pre zmenu schémy najprv vykonaj schválenú údržbu s overenou obnovou podľa
+   [databázového runbooku](../operations/staging-database.md). Host release command vyžaduje
+   hotovú Flyway históriu zodpovedajúcu JAR-u, provider-OFF config, TLS/PostGIS/roly, validné checksumy
+   a runtime granty. Overí dobeh, zastaví službu, overí absenciu runtime spojení a zopakuje validáciu.
+   Potom atomicky vymení JAR a vyžaduje `UP` na loopback health. Zaznamenaj run/host, SHA-256 JAR-u,
+   výsledok obnovy a schválený HTTPS smoke. Po okne odstráň `STAGING_CD_ENABLED=true` a nepoužitý host approval.
 7. Zlyhanie má neúspešný workflow. Pri chybe štartu alebo health sa automaticky skúsi vrátiť
-   predchádzajúci spravovaný JAR iba pri overenom hashi a zhodných V1–V50 SQL. Inak služba
+   predchádzajúci spravovaný JAR iba pri overenom hashi a totožnom balenom inventári SQL. Inak služba
    ostane zastavená. Pri chybe zálohy/migrácie držať ingress zavretý a postup vyhodnotí DBA.
    Starší kompatibilný CI artefakt možno povýšiť samostatným schváleným dispatchom.
    Automatika nikdy nemení DB späť, nemaže zálohy a nespúšťa `clean` ani `repair`.

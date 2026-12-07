@@ -88,7 +88,7 @@ def receive(candidate, expected):
         raise Blocked('ARTIFACT_HASH')
 
 
-def database(env, password, work, private):
+def database(env, password, work):
     url = env['TAXIDO_DB_URL']
     endpoint, query = jdbc_parts(url)
     pg = {k: v for k, v in os.environ.items() if not k.startswith('PG')}
@@ -115,20 +115,13 @@ def database(env, password, work, private):
         return sql("SELECT string_agg(CASE WHEN success THEN version ELSE 'failed' END, ',' ORDER BY installed_rank) "
                    "FROM taxido.flyway_schema_history WHERE version IS NOT NULL OR NOT success")
 
-    has_history = table_exists('flyway_schema_history')
-    if has_history:
-        current = versions().split(',')
-        if current != VERSIONS.split(',')[:len(current)]:
-            raise Blocked('DB_HISTORY')
+    if not table_exists('flyway_schema_history') or versions() != VERSIONS:
+        raise Blocked('DB_MAINTENANCE_REQUIRED')
 
     shutil.copyfile(ROOT / 'ops/backend-pom.xml', work / 'pom.xml')
     maven = ['mvn', '-B', '-o', '-q', '-f', str(work / 'pom.xml'), '-P', 'migration',
              '-Dflyway.url=' + url]
     migration_env = dict(os.environ, TAXIDO_DB_MIGRATION_PASSWORD=password)
-    if has_history:
-        run('DB_PREVALIDATE', *maven, '-Dflyway.ignoreMigrationPatterns=versioned:pending',
-            'flyway:validate', env=migration_env, timeout=240)
-
     def drain(stopped=False):
         if stopped and sql("SELECT NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app')") != 't':
             raise Blocked('DB_RUNTIME_CONNECTIONS')
@@ -140,20 +133,14 @@ def database(env, password, work, private):
             if table_exists(table) and sql(f'SELECT NOT EXISTS (SELECT FROM taxido.{table} WHERE {condition})') != 't':
                 raise Blocked('DB_UNRESOLVED_WORK')
 
-    def migrate():
-        backup = Path(tempfile.mkdtemp(prefix='backup-', dir=private)) / 'staging.dump'
-        run('DB_BACKUP', 'pg_dump', '--no-password', '-Fc', '-f', str(backup), env=pg, timeout=480)
-        run('DB_BACKUP_CHECK', 'pg_restore', '--list', str(backup))
-        if not backup.stat().st_size:
-            raise Blocked('DB_BACKUP_CHECK')
-        backup.with_name(backup.name + '.sha256').write_text(digest(backup) + '\n', encoding='ascii')
-        print('PASS DB_BACKUP', flush=True)
-        run('DB_MIGRATE', *maven, 'flyway:migrate', 'flyway:validate', env=migration_env, timeout=600)
+    def validate_database():
+        run('DB_VALIDATE', *maven, '-Dflyway.ignoreMigrationPatterns=', 'flyway:validate',
+            env=migration_env, timeout=240)
         if versions() != VERSIONS or not check_database(env):
             raise Blocked(f'DB_V{SCHEMA_VERSION}_RUNTIME')
         print(f'PASS DB_V{SCHEMA_VERSION}_RUNTIME', flush=True)
 
-    return drain, migrate
+    return drain, validate_database
 
 
 def deploy(candidate, expected, work, private):
@@ -179,12 +166,13 @@ def deploy(candidate, expected, work, private):
     if not root_private_file(ready) or ready.read_text().strip() != expected:
         raise Blocked('HOST_MAINTENANCE_APPROVAL')
     # Refuse a maintenance stop until the operator has closed ingress and drained this revision.
-    drain, migrate = database(env, password, work, private)
+    drain, validate_database = database(env, password, work)
     drain()
+    validate_database()
     ready.unlink()
     run('SERVICE_STOP', 'systemctl', 'stop', SERVICE)
     drain(stopped=True)
-    migrate()
+    validate_database()
 
     if can_rollback:
         os.link(active, previous)
