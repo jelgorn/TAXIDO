@@ -17,6 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 import zipfile
 from uuid import UUID
 
+from private_config import PrivateFileError, open_private
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SCHEMA_VERSION = 58
@@ -27,13 +29,22 @@ class InvalidConfig(Exception):
 
 
 def read_pairs(path, android=False):
+    return parse_pairs(Path(path).read_text(encoding="utf-8-sig"), android)
+
+
+def read_private_pairs(path):
+    with open_private(path, ROOT) as stream:
+        return parse_pairs(stream.read())
+
+
+def parse_pairs(text, android=False):
     """Deliberately restricted env/properties subset shared with the runbook.
 
     Android's Java Properties escaping is supported for colon/backslash only;
     reject continuation/Unicode escapes rather than misread a credential.
     """
     result = {}
-    for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith(("#", "!")):
             continue
@@ -108,9 +119,11 @@ def jdbc_parts(value):
 
 
 def private_external_file(path):
-    file = Path(path).resolve()
-    return (file.is_file() and not any(parent.samefile(ROOT) for parent in file.parents)
-            and (os.name == "nt" or file.stat().st_mode & 0o077 == 0))
+    try:
+        with open_private(path, ROOT):
+            return True
+    except PrivateFileError:
+        return False
 
 
 def native_selector(value):
@@ -279,11 +292,17 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
 def packaged_jar_valid(jar):
     with zipfile.ZipFile(jar) as z:
         names = z.namelist()
-        return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
-            "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
-            and sorted(int(m[1]) for n in names if (m := re.fullmatch(r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n))) == list(range(1, SCHEMA_VERSION + 1))
-            and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
-                ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
+        return (runtime_jar_structure(names)
+                and sorted(int(m[1]) for n in names if (m := re.fullmatch(
+                    r"BOOT-INF/classes/db/migration/V([1-9][0-9]*)__[^/]+\.sql", n)))
+                == list(range(1, SCHEMA_VERSION + 1)))
+
+
+def runtime_jar_structure(names):
+    return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
+        "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
+        and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
+            ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
 
 
 def firebase_debug(properties, project):
@@ -372,13 +391,13 @@ def main():
     if args.allow_staging_sandbox and not (args.check_db and args.jar):
         parser.error("--allow-staging-sandbox requires --check-db and --jar")
     try:
-        env = read_pairs(args.env_file)
+        env = read_private_pairs(args.env_file)
         android = read_pairs(args.android_properties, True) if args.android_properties else None
         checks = validate(env, android, args.allow_live_config, args.jar, args.allow_staging_sandbox)
         if args.customer_android_properties:
             customer = read_pairs(args.customer_android_properties, True)
             checks.extend(android_pair_checks(env, customer, android or {}, args.allow_live_config))
-        checks.append({"code": "PRIVATE_EXTERNAL_ENV_FILE", "status": "PASS" if private_external_file(args.env_file) else "BLOCKED"})
+        checks.append({"code": "PRIVATE_EXTERNAL_ENV_FILE", "status": "PASS"})
         if args.check_db:
             # Never connect if any offline check failed.
             ok = all(c["status"] == "PASS" for c in checks) and check_database(env, args.allow_staging_sandbox)
@@ -387,7 +406,12 @@ def main():
         result = {"configuration": "VALID_OFFLINE" if ok else "BLOCKED", "checks": checks,
                   "provider_calls": 0, "cloud_iam": "UNVERIFIED", "tls_endpoint": "UNVERIFIED",
                   "android_artifact": "UNVERIFIED", "D2B": "BLOCKED"}
-        result["filesystem_acl"] = "UNVERIFIED_WINDOWS_ACL" if os.name == "nt" else "POSIX_MODE_ONLY"
+        result["filesystem_acl"] = "PASS"
+    except PrivateFileError as failure:
+        ok = False
+        result = {"configuration": "BLOCKED",
+                  "checks": [{"code": "PRIVATE_EXTERNAL_ENV_FILE", "status": failure.status}],
+                  "filesystem_acl": failure.status, "provider_calls": 0, "D2B": "BLOCKED"}
     except (OSError, ValueError, InvalidConfig, subprocess.SubprocessError, zipfile.BadZipFile):
         ok = False
         result = {"configuration": "BLOCKED", "code": "INPUT_OR_LOCAL_CHECK_FAILED", "provider_calls": 0, "D2B": "BLOCKED"}

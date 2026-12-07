@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import preflight_gopay04a as scenario
+from test_preflight import private_fixture
 
 
 class ClosedScenarioAPreflightTest(unittest.TestCase):
@@ -26,9 +27,8 @@ class ClosedScenarioAPreflightTest(unittest.TestCase):
                         TAXIDO_DB_URL=f"jdbc:postgresql://localhost:18543/{scenario.DB}?sslmode=verify-full&sslrootcert={self.run_dir.as_posix()}/cert.pem",
                         TAXIDO_DB_APP_PASSWORD="a" * 32, TAXIDO_VERIFICATION_HMAC_SECRET="A" * 43,
                         TAXIDO_OSRM_COVERAGE_FILE=str(self.coverage))
-        if self.coverage.stat().st_mode & 0o077:
-            self.coverage.chmod(0o600)
-            (self.run_dir / "cert.pem").chmod(0o600)
+        private_fixture(self.coverage)
+        private_fixture(self.run_dir / "cert.pem")
 
     def test_exact_closed_contract(self):
         self.assertTrue(all(scenario.validate(self.env).values()))

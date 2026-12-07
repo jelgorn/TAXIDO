@@ -55,6 +55,18 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## SANDBOX-FIX-01-A1
+
+**2026-12-07 · #83, základ `49ea4fc5581620e08dc8e2dac2ded3b305546269`.** V1 kandidát viaže JAR, Customer APK, Driver APK a Web výstup z jedného CI checkoutu na autentizované SHA-256, presný Flyway inventár a deklarovanú provider-OFF konfiguráciu. Diagnostika zaznamenáva oddelené hranice token, CREATE, STATUS a booking bind bez zmeny finančného rozhodovania. V40 session guardy a blokovanie OSRM zostávajú v platnosti. [Kontrakt, postup a hranice dôkazu](operations/sandbox-candidate.md).
+
+Offline PASS sa vzťahuje na identitu artefaktov a deklarovanú konfiguráciu konkrétneho pokusu. Efektívna runtime identita a akceptácia obnovenej staging DB ostávajú samostatné overenia. #66 vlastní restore a #83-A3 routing. Dôkaz aktuálneho buildu nevyriešil príčinu pôvodného incidentu. Reálny GoPay Sandbox E2E je BLOCKED a DEMO zostáva NO-GO.
+
+Lokálny backendový scope A1 nad uvedeným základom prešiel 160 regresiami v \`GoPayPaymentGatewayTest\`, \`GoPayLifecycleIntegrationTest\` a \`RuntimeLeastPrivilegeIntegrationTest\` na testovacom PostGIS. Read-only Flyway validácia je dôkaz pre disposable fixture. Identitu a výsledok hosted checkoutu vlastní príslušný GitHub Actions beh PR.
+
+**A1-FIX-01 · základ `c1371c5fd790cbbeeb282f67738d961e22d52dc7`.** R01 na tomto základe reprodukoval prijatie neočakávaného člena Actions ZIPu, Windows privacy `PASS` bez overenej ACL a odmietnutie Spring `BOOKING_BIND_ERROR` s posunom `+01:00`. Oprava pridáva úplnú kontrolu štruktúry archívov s limitmi, kontrolu súkromia pred čítaním a UTC normalizáciu pozorovaní. Lokálne a hosted dôkazy s presnými revíziami vlastní [draft PR #117](https://github.com/jelgorn/TAXIDO/pull/117). Pri dokončení FIX-01 bolo nezávislé re-review R02 PENDING. Runtime ACL a restore ostávajú BLOCKED pre #66, reálny GoPay Sandbox je BLOCKED a DEMO je NO-GO. [Podmienky a limity kandidáta](operations/sandbox-candidate.md).
+
+**A1-R02 / FIX-02.** R02 uzavrel Windows ACL a normalizáciu časov. Pri backend packagingu potvrdil druhé, neohraničené čítanie JAR po kontrole zdroja. FIX-02 používa limitované streamované kopírovanie a validuje Flyway inventár výslednej kópie pred jej sprístupnením. Finálne CI dôkazy a stav nezávislého uzavretia F01 sú v [PR #117](https://github.com/jelgorn/TAXIDO/pull/117).
+
 ## CLIENT-FIX-01
 
 [Issue #42](https://github.com/jelgorn/TAXIDO/issues/42) · CUS-01 · P1 / DEMO_BLOCKER · Customer Android.

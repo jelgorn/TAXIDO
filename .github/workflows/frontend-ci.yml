@@ -55,8 +55,22 @@ jobs:
       - name: Production build
         env:
           NEXT_PUBLIC_BACKEND_ENABLED: 'true'
-          TAXIDO_BACKEND_ORIGIN: http://127.0.0.1:8081
-        run: npm run build
+          NEXT_PUBLIC_CUSTOMER_SSE_ENABLED: 'false'
+          NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED: 'false'
+          TAXIDO_WEB_PREVIEW: 'false'
+          TAXIDO_BACKEND_ORIGIN: https://taxido-candidate.test
+        run: |
+          python3 -B ../.github/scripts/candidate_receipt.py prepare web
+          npm run build
+          python3 -B ../.github/scripts/candidate_receipt.py record web "$RUNNER_TEMP/candidate-web"
+
+      - name: Upload closed Web build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-web-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate-web/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Ensure Chrome for the local Playwright preview
         run: command -v google-chrome || npx --no-install playwright install chrome
