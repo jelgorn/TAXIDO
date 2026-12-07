@@ -3,6 +3,7 @@ package eu.taxido.backend.pricing.application;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
@@ -53,11 +54,11 @@ public class QuoteService {
         var sampledAvailability=sampleAvailability(request,category);
         return transactions.execute(status->{
             if(!customer().equals(owner)) throw invalid();accounts.lockActiveCustomerForQuote(owner);
-            var tariff=repository.activeTariff(route.pickupRegionCode(),category,clock.instant().truncatedTo(ChronoUnit.MICROS))
+            var tariff=repository.activeTariff(route.pickupRegionCode(),category,this::now)
                     .orElseThrow(this::tariffUnavailable);
             // Account or tariff lock waits must not preserve stale session, role or validity checks.
             if(!customer().equals(owner)) throw invalid();
-            var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+            var now=now();
             if(tariff.validFrom().isAfter(now) || !tariff.validUntil().isAfter(now)) throw tariffUnavailable();
             var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
@@ -110,6 +111,7 @@ public class QuoteService {
         customer();return quote;
     }
     private UUID customer() {var owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);return owner;}
+    private Instant now() {return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private PricingException tariffUnavailable() {return new PricingException(HttpStatus.CONFLICT,"TARIFF_UNAVAILABLE","No active approved tariff is available for this route and category.");}
     private PricingException invalid() {return new PricingException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Quote request is invalid or unsupported.");}
     public record Expectation(RouteRequest route,String serviceType,String vehicleCategory,String currency,BigDecimal grossTotal) { }

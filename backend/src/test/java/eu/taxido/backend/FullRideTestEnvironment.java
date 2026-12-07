@@ -130,10 +130,11 @@ final class FullRideTestEnvironment implements AutoCloseable {
             }
             var admin=client();admin.login(adminEmail);
             var now=Instant.now();
-            var tariff=admin.call("POST","/admin/pricing/tariffs",Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),
-                    Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1.5),
-                    Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",now.minusSeconds(60)),Map.entry("validUntil",now.plusSeconds(7200))),201);
-            admin.call("POST","/admin/pricing/tariffs/"+tariff.get("id").asString()+"/activate",null,200);
+            var tariff=TariffFixtures.drafts(Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),
+                    Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),
+                    Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",now.minusSeconds(60)),Map.entry("validUntil",now.plusSeconds(7200))),
+                    body->admin.call("POST","/admin/pricing/tariffs",body,201).get("id").asString());
+            admin.call("POST","/admin/pricing/tariffs/"+tariff+"/activate",null,200);
             admin.call("POST","/web/auth/logout",null,204);
         } catch(Exception failure) {close();throw new IllegalStateException("I19 isolated infrastructure failed",failure);}
     }

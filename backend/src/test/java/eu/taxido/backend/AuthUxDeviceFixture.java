@@ -56,7 +56,7 @@ public final class AuthUxDeviceFixture {
                         for(var item:messages) subjects.add(item.get("Subject").asString());
                         result=Map.of("mailpitMessages",subjects.size(),"subjects",subjects,
                                 "activeSessions",env.sql.queryForObject("SELECT count(*) FROM taxido.identity_session WHERE revoked_at IS NULL",Integer.class),
-                                "schemaVersion",44);
+                                "schemaVersion",env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class));
                     } else { exchange.sendResponseHeaders(404,-1);return; }
                     byte[] bytes=env.mapper.writeValueAsBytes(result);
                     exchange.getResponseHeaders().set("Content-Type","application/json");

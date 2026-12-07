@@ -21,7 +21,6 @@ import eu.taxido.backend.bookings.repository.BookingRepository;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.pricing.domain.TariffVersion;
-import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,10 +71,9 @@ class BookingListIntegrationTest {
         owner=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         owner.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",LEGACY_OWNER,"synthetic-i08-history@example.test",ts(CREATED),ts(CREATED));
         owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",LEGACY_OWNER);profile(LEGACY_OWNER);
-        var pricing=new PricingRepository(owner);
         var tariff=new TariffVersion(TARIFF,1,null,"TAXI","ECONOMY","EUR",TariffVersion.ALGORITHM,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
                 BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ZERO,new BigDecimal("23"),CREATED.minusSeconds(60),CREATED.plusSeconds(86400),"DRAFT");
-        pricing.insertTariff(tariff,LEGACY_OWNER,CREATED);pricing.activate(TARIFF,LEGACY_OWNER,CREATED);
+        TariffFixtures.preV60Active(owner,tariff,LEGACY_OWNER,CREATED);
         // Genuine pre-V16/V17 history: upgrade preserves unknown completion/abort facts.
         for(String status:List.of("COMPLETED","ABORTED","WAITING_PAYMENT")) {
             UUID id=insert(LEGACY_OWNER,CREATED);owner.update("UPDATE taxido.booking SET status=? WHERE id=?",status,id);

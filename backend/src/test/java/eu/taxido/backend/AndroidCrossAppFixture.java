@@ -83,7 +83,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             "--d1.provider.customer-endpoint="+(pushDemo()?provider.customerEndpoint():""),
             "--taxido.earnings.sandbox.enabled="+(recoveryDemo() || "yes".equals(System.getenv("TAXIDO_DEMO04_EARNINGS"))),
             "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z",
-            "--taxido.earnings.sandbox.activation-reference=CONTROLLED_DUAL_APK_ONLY");
+            "--taxido.earnings.sandbox.policy-version=1","--taxido.earnings.sandbox.activation-reference=CONTROLLED_DUAL_APK_ONLY");
         this.provider=provider;
         customerEmail="i25-c-customer-"+env.suffix+"@example.test";
         owner=env.client();customerAccount=owner.register(customerEmail);
@@ -664,7 +664,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                 "foreignCustomerEmail","i22-customer-b-"+fixture.env.suffix+"@example.test","password",fixture.env.password,"controlKey",fixture.controlKey)));
             Runtime.getRuntime().addShutdownHook(new Thread(fixture.stop::countDown));System.out.println("ISOLATED_I25_C_READY");
             fixture.stop.await(45,TimeUnit.MINUTES);
-            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV59",true);fixture.evidence.put("liveProviderCalls",0);
+            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV60",true);fixture.evidence.put("liveProviderCalls",0);
             Files.writeString(folder.resolve("server-results.json"),fixture.env.mapper.writeValueAsString(fixture.evidence));
         } finally {Files.deleteIfExists(manifest);}
     }

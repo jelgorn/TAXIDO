@@ -4,8 +4,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.TariffVersion;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,14 +28,29 @@ public class PricingRepository {
     public Optional<TariffVersion> tariff(UUID id) {
         return jdbc.query("SELECT * FROM taxido.pricing_tariff_version WHERE id=?",this::mapTariff,id).stream().findFirst();
     }
-    public Optional<TariffVersion> activeTariff(String region,String category,Instant now) {
-        return jdbc.query("""
-                SELECT * FROM taxido.pricing_tariff_version WHERE status='ACTIVE' AND service_type='TAXI' AND currency='EUR'
-                    AND vehicle_category=? AND (region_code=? OR region_code IS NULL) AND valid_from<=? AND valid_until>?
-                ORDER BY CASE WHEN region_code IS NULL THEN 1 ELSE 0 END LIMIT 1 FOR SHARE
-                """,this::mapTariff,category,region,ts(now),ts(now)).stream().findFirst();
+    public Optional<TariffVersion> activeTariff(String region,String category,Supplier<Instant> now) {
+        var selected=activeSelections(region,now.get()).stream().filter(t->t.tariff().vehicleCategory().equals(category)).findFirst();
+        if(selected.isPresent() && !selected.orElseThrow().setMember()) {
+            UUID id=selected.orElseThrow().tariff().id();
+            jdbc.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR SHARE",UUID.class,id);
+            return activeTariffs(region,now.get()).stream().filter(t->t.vehicleCategory().equals(category)).findFirst();
+        }
+        return selected.map(Selection::tariff);
     }
-    /** Local to the short public transaction; compatible SHARE locks never block quote readers. */
+    public List<TariffVersion> activeTariffs(String region,Instant now) {
+        return activeSelections(region,now).stream().map(Selection::tariff).toList();
+    }
+    private List<Selection> activeSelections(String region,Instant now) {
+        // A complete set wins over grandfathered category rows. Among sets, the region wins.
+        return jdbc.query("""
+                SELECT DISTINCT ON (vehicle_category) * FROM taxido.pricing_tariff_version
+                WHERE status='ACTIVE' AND service_type='TAXI' AND currency='EUR'
+                    AND (region_code=? OR region_code IS NULL) AND valid_from<=? AND valid_until>?
+                ORDER BY vehicle_category,set_member DESC,region_code NULLS LAST
+                """,(rs,row)->new Selection(mapTariff(rs,row),rs.getBoolean("set_member")),region,ts(now),ts(now));
+    }
+    private record Selection(TariffVersion tariff,boolean setMember) { }
+    /** Local to the short public transaction. */
     public void boundPublicReads() {
         jdbc.execute("SET LOCAL lock_timeout='100ms'");
         jdbc.execute("SET LOCAL statement_timeout='500ms'");
@@ -42,17 +59,47 @@ public class PricingRepository {
         jdbc.update("""
                 INSERT INTO taxido.pricing_tariff_version(id,version_number,region_code,service_type,vehicle_category,currency,
                     algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,
-                    valid_from,valid_until,status,created_by,created_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    valid_from,valid_until,created_by,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,t.id(),t.versionNumber(),t.regionCode(),t.serviceType(),t.vehicleCategory(),t.currency(),t.algorithm(),t.entryFeeNet(),
                 t.fixedFeeNet(),t.perMinuteNet(),t.perKmNet(),t.outsidePerKmNet(),t.minimumNet(),t.vatPercent(),ts(t.validFrom()),ts(t.validUntil()),
-                t.status(),actor,ts(now));
+                actor,ts(now));
+    }
+    public List<TariffVersion> setMembers(TariffVersion t) {
+        return jdbc.query("""
+                SELECT * FROM taxido.pricing_tariff_version WHERE set_member AND version_number=?
+                    AND region_code IS NOT DISTINCT FROM ? AND service_type=? AND currency=?
+                """,this::mapTariff,t.versionNumber(),t.regionCode(),t.serviceType(),t.currency());
+    }
+    public boolean superseded(TariffVersion t) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM taxido.pricing_tariff_version
+                WHERE set_member AND status<>'DRAFT' AND version_number>=?
+                    AND region_code IS NOT DISTINCT FROM ? AND service_type=? AND currency=?)
+                """,Boolean.class,t.versionNumber(),t.regionCode(),t.serviceType(),t.currency()));
     }
     public void activate(UUID id,UUID actor,Instant now) {
-        jdbc.update("UPDATE taxido.pricing_tariff_version SET status='ACTIVE',activated_by=?,activated_at=? WHERE id=?",actor,ts(now),id);
+        jdbc.update("""
+                UPDATE taxido.pricing_tariff_version t SET status='ACTIVE',activated_by=?,activated_at=?
+                FROM taxido.pricing_tariff_version anchor WHERE anchor.id=? AND t.set_member AND t.status='DRAFT'
+                    AND t.region_code IS NOT DISTINCT FROM anchor.region_code AND t.version_number=anchor.version_number
+                    AND t.service_type=anchor.service_type AND t.currency=anchor.currency
+                """,actor,ts(now),id);
+    }
+    public void retireScope(TariffVersion t,UUID actor,Instant now) {
+        jdbc.update("""
+                UPDATE taxido.pricing_tariff_version SET status='RETIRED',retired_by=?,retired_at=?
+                WHERE status='ACTIVE' AND region_code IS NOT DISTINCT FROM ? AND service_type=? AND currency=?
+                """,actor,ts(now),t.regionCode(),t.serviceType(),t.currency());
     }
     public void retire(UUID id,UUID actor,Instant now) {
-        jdbc.update("UPDATE taxido.pricing_tariff_version SET status='RETIRED',retired_by=?,retired_at=? WHERE id=?",actor,ts(now),id);
+        jdbc.update("""
+                UPDATE taxido.pricing_tariff_version t SET status='RETIRED',retired_by=?,retired_at=?
+                FROM taxido.pricing_tariff_version anchor WHERE anchor.id=? AND t.status='ACTIVE' AND
+                    (t.id=anchor.id OR anchor.set_member AND t.set_member AND t.version_number=anchor.version_number
+                     AND t.region_code IS NOT DISTINCT FROM anchor.region_code AND t.service_type=anchor.service_type
+                     AND t.currency=anchor.currency)
+                """,actor,ts(now),id);
     }
     public void insertQuote(PriceQuote q) {
         jdbc.update("""

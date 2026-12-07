@@ -204,7 +204,13 @@ public final class PersistentLocalDemo {
             "Conflicting or previously ended demo assignment: "+path);
     }
     private void tariffs() throws Exception {
-        for(String category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7")) {
+        var dates=reads.queryForList("""
+                SELECT DISTINCT valid_from FROM taxido.pricing_tariff_version WHERE region_code IS NULL AND version_number=1
+                """,java.sql.Timestamp.class);
+        require(dates.size()<=1,"Demo tariff set has inconsistent validity");
+        var validFrom=dates.isEmpty()?Instant.now().minusSeconds(60):dates.getFirst().toInstant();
+        UUID draft=null;
+        for(String category:TariffFixtures.CATEGORIES) {
             var existing=reads.queryForList("SELECT id FROM taxido.pricing_tariff_version WHERE region_code IS NULL AND vehicle_category=?",UUID.class,category);
             require(existing.size()<=1,"Ambiguous demo tariff: "+category);
             if(!existing.isEmpty()) {
@@ -215,16 +221,16 @@ public final class PersistentLocalDemo {
                       AND valid_until=TIMESTAMPTZ '2100-01-01 00:00:00+00' AND valid_from<=now())
                     """,id,admin),"Conflicting demo tariff: "+category);
                 String state=reads.queryForObject("SELECT status FROM taxido.pricing_tariff_version WHERE id=?",String.class,id);
-                if(state.equals("DRAFT")) adminRequest("/admin/pricing/tariffs/"+id+"/activate",null,200);
+                if(state.equals("DRAFT")) draft=id;
                 else require(state.equals("ACTIVE"),"Demo tariff was retired: "+category);
                 continue;
             }
             var body=new LinkedHashMap<String,Object>(Map.of("versionNumber",1,"serviceType","TAXI","vehicleCategory",category,"currency","EUR",
                     "perKmNet",1.5,"outsidePerKmNet",1.5,"minimumNet",6,"vatPercent",23));
-            body.put("validFrom",Instant.now().minusSeconds(60));body.put("validUntil",Instant.parse("2100-01-01T00:00:00Z"));
-            String id=adminRequest("/admin/pricing/tariffs",body,201).get("id").asString();
-            adminRequest("/admin/pricing/tariffs/"+id+"/activate",null,200);
+            body.put("validFrom",validFrom);body.put("validUntil",Instant.parse("2100-01-01T00:00:00Z"));
+            draft=UUID.fromString(adminRequest("/admin/pricing/tariffs",body,201).get("id").asString());
         }
+        if(draft!=null) adminRequest("/admin/pricing/tariffs/"+draft+"/activate",null,200);
     }
     private static void require(boolean condition,String message) {if(!condition) throw new IllegalStateException(message);}
 

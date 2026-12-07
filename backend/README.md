@@ -1587,7 +1587,7 @@ docker compose --env-file .env up -d --wait
 ```
 
 Maven číta DB premenné z prostredia procesu. Pred Flyway načítajte lokálnu konfiguráciu podľa
-postupu vyššie a overte host, port, DB meno a rolu. Aktuálny staging target je V59.
+postupu vyššie a overte host, port, DB meno a rolu. Aktuálny staging kandidát cieli na V60.
 V34/V35 nižšie opisujú historický PostGIS/dispatch upgrade, nie koniec dnešnej migračnej postupnosti.
 Automatický worker a prevádzkové zóny majú default OFF. Reconciliation, expirácia a recovery
 zostávajú súčasťou automatického workflow. Ponuka má presne 15 sekúnd podľa databázového času.

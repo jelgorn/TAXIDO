@@ -47,7 +47,7 @@ class BookingReceiptIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
+        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(60);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -61,7 +61,7 @@ class BookingReceiptIntegrityIntegrationTest {
         owner.update("INSERT INTO taxido.customer_profile(id,account_id,first_name,last_name,phone_number,created_at,updated_at) VALUES (?,?,'Receipt','Fixture','+421900000000',?,?)",profile,customer,ts(CREATED),ts(CREATED));
         driver=driver(driverAccount);otherDriver=driver(secondAccount);vehicle=vehicle("AUDIT01");otherVehicle=vehicle("AUDIT02");assignment=UUID.randomUUID();
         owner.update("INSERT INTO taxido.driver_vehicle_assignment(id,driver_id,vehicle_id,assigned_by,assigned_at) VALUES (?,?,?,?,?)",assignment,driver,vehicle,admin,ts(CREATED));
-        tariff=UUID.randomUUID();owner.update("INSERT INTO taxido.pricing_tariff_version(id,version_number,service_type,vehicle_category,currency,algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,valid_from,valid_until,status,created_by,created_at,activated_by,activated_at) VALUES (?,1,'TAXI','ECONOMY','EUR','LEGACY_KM_MIN_V1',0,0,0,1,2,0,23,?,?,'ACTIVE',?,?,?,?)",tariff,ts(CREATED),ts(CREATED.plusSeconds(86400)),admin,ts(CREATED),admin,ts(CREATED));
+        tariff=UUID.randomUUID();owner.update("INSERT INTO taxido.pricing_tariff_version(id,version_number,service_type,vehicle_category,currency,algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,valid_from,valid_until,status,created_by,created_at,activated_by,activated_at,set_member) VALUES (?,1,'TAXI','ECONOMY','EUR','LEGACY_KM_MIN_V1',0,0,0,1,2,0,23,?,?,'ACTIVE',?,?,?,?,false)",tariff,ts(CREATED),ts(CREATED.plusSeconds(86400)),admin,ts(CREATED),admin,ts(CREATED));
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)){c.setAutoCommit(false);ride=create(c);c.commit();}
     }
     private UUID account(String role) {
@@ -224,7 +224,7 @@ class BookingReceiptIntegrityIntegrationTest {
         });
     }
     @Test void cleanInstallAndRepeatValidationKeepRestrictedRuntimePrivileges()throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
         try(var c=runtime()){
             assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.booking DISABLE TRIGGER booking_lifecycle_receipts")).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql(c,"UPDATE taxido.booking SET aborted_at=aborted_at WHERE id=?",ride.id()))
@@ -235,7 +235,7 @@ class BookingReceiptIntegrityIntegrationTest {
     void v28CardHistorySurvivesIntentMigrationAndSupportedCancellation(String status)throws Exception {
         withCopy("28",status,(url,old)->{
             String before=old.queryForObject("SELECT jsonb_build_array((SELECT to_jsonb(b) FROM taxido.booking b),(SELECT to_jsonb(p) FROM taxido.payment_record p),(SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM taxido.payment_event e))::text",String.class);
-            assertThat(migration(url,null).migrate().migrationsExecuted).isEqualTo(31);
+            assertThat(migration(url,null).migrate().migrationsExecuted).isEqualTo(32);
             assertThat(old.queryForObject("SELECT jsonb_build_array((SELECT to_jsonb(b)-'payment_intent_id'-'quote_snapshot_schema_version' FROM taxido.booking b),(SELECT to_jsonb(p)-'intent_id' FROM taxido.payment_record p),(SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM taxido.payment_event e))::text",String.class)).isEqualTo(before);
             assertThat(old.queryForObject("SELECT booking_id FROM taxido.legacy_card_booking",UUID.class)).isEqualTo(ride.id());
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)) {c.setAutoCommit(false);advance(c,ride,"CANCELLED");c.commit();}

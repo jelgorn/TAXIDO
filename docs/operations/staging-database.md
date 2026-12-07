@@ -5,16 +5,16 @@
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | Backend/DB a staging maintainer |
-| scope | #66 · PostgreSQL/PostGIS, prechod na V59, obnova a rollback |
-| sources | [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
+| scope | #66 · PostgreSQL/PostGIS, prechod na V60, obnova a rollback |
+| sources | [V60](../../backend/src/main/resources/db/migration/V60__tariff_sets_and_sandbox_commission.sql), [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
 | checked_at | 2026-12-07 |
 | checked_ref | FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
 
 ## Kontrakt
 
-`SOURCE_SCHEMA_INVENTORY` je V1–V59. `PACKAGED_SCHEMA_INVENTORY` je inventár z overeného JAR-u.
-`TARGET_SCHEMA_VERSION` je 59. `ACTUAL_STAGING_SCHEMA` vyžaduje autorizovaný inventár konkrétnej DB.
-V52 z issue #66 je historický bod, V58 je bezprostredný predchodca. Neznámy alebo
+`SOURCE_SCHEMA_INVENTORY` je V1–V60. `PACKAGED_SCHEMA_INVENTORY` je inventár z overeného JAR-u.
+`TARGET_SCHEMA_VERSION` je 60. `ACTUAL_STAGING_SCHEMA` vyžaduje autorizovaný inventár konkrétnej DB.
+V52 a V58 sú referenčné restore fixture baseline. V59 je bezprostredný predchodca V60. Neznámy alebo
 nesúvislý prefix, chýbajúca migrácia, iný checksum a zlyhaný či out-of-order záznam zastavia údržbu.
 
 V57 udelila runtime široký `DELETE` na `tracking_current_location`. Staging guard túto tabuľku
@@ -57,6 +57,28 @@ efektívnych práv vrátane `PUBLIC EXECUTE` naďalej platia. `taxido_migration`
 | Legacy ride a Driver GPS cleanup | Existujúci `DELETE` na `ride_current_location` a `driver_current_location` pod `taxido_app` | Existujúce bounded dávky a zámky. `guard_legacy_tracking_write()` blokuje legacy zápis chráneného Bookingu. |
 | FK cascade pri autorizovanom zmazaní Bookingu | Booking → authority → point cez PostgreSQL FK triggery | Jeden commit, interné referenčné akcie. Runtime nemá široký SQL DELETE na Booking ani authority. |
 
+## Handoff PRICING-STATIC-01 pre #66
+
+1. Na schválenom staging cieli najprv inventarizuj PostgreSQL/PostGIS, schému a Flyway históriu
+   vrátane checksumov, ownership/role memberships, ACL, tarify podľa scope/version/status,
+   existujúce Sandbox earnings podľa verzie a otvorené platobné operácie. Stačia počty a sanitizované
+   dôkazy. Skutočná staging schéma ostáva UNKNOWN do autorizovaného inventára.
+2. V60 zachováva historické tarifné ID, quote, booking, payment a earnings. Pridáva klasifikáciu
+   novej sady, nemennosť a kontrolu kompletnosti pri commite. Pridáva referenčnú tabuľku
+   Sandbox provízií a validovaný FK vrátane sadzby. Runtime dostane iba SELECT na novú tabuľku.
+   INSERT taríf je po stĺpcoch a vkladá DRAFT; runtime nemá zápis do publikovaných hodnôt.
+3. Pred staging migráciou odlož a over obnoviteľnú zálohu. Obnov ju do izolovaného cieľa
+   s rovnakými rolami a verziami PostgreSQL/PostGIS. Over checksumy, dáta, V60 migráciu,
+   finančné väzby, TLS/runtime ACL, kompatibilný JAR a Provider-OFF health. Použi schválený
+   rollback obnovou pre-upgrade zálohy spolu s kompatibilným JAR-om. Po nových zápisoch treba
+   najprv rozhodnúť, ako zachovať ich účtovné a prevádzkové účinky.
+4. Tarifu schváľ samostatne pre konkrétne prostredie, coverage, interval, menu a všetky štyri
+   sadzby. Publikuj cez autorizovaného ADMIN až po potvrdení obnovy a schválení. Prípadný návrat
+   k sadzbám je publikácia vyššej verzie so schválenými hodnotami.
+5. Pre Sandbox earnings V2 získa samostatné schválenie prevádzkovateľ v rámci #83 a viaže ho na
+   existujúce Sandbox CARD/provider schválenia. Explicitne určí verziu 2, UTC čas a referenciu.
+   Nasadenie schémy necháva tieto aktivačné údaje prázdne. [Pricing a commission kontrakt](../architecture/pilot-pricing.md).
+
 ## Izolovaný release drill
 
 Použi PowerShell 7, Java 21, Maven wrapper, OpenSSL a lokálny Docker s pripnutým PostGIS image.
@@ -78,7 +100,7 @@ identitu a prázdny cieľ, digest na hoste aj v kontajneri a odmietne upravenú 
 kontroly vyvolajú chybu zálohy pre neexistujúci zdroj a odmietnutie zmeneného Flyway checksumu na
 obnovenom V58. Kontrola checksumu mení kópiu SQL súboru v dočasnom adresári. Obnova zlyhá pri
 prvej chybe. Po obnove porovná definície, počty, usporiadané SHA-256 digesty všetkých tabuliek a finančné
-väzby. Potom spustí Flyway na V59, overí prázdny pending zoznam, dáta, TLS/ACL a JAR cez private health a
+väzby. Potom spustí Flyway na V60, overí prázdny pending zoznam, dáta, TLS/ACL a JAR cez private health a
 Bearer smoke. Rollback obnoví archív V58 ešte raz do nového DB klastra po úspešnom upgrade.
 Samostatný čerstvý install a TLS drift guard bežia v backend CI. Celý restore drill je release gate.
 

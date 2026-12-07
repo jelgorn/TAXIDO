@@ -358,7 +358,8 @@ class RideLocationIntegrationTest {
     }
     String assignedRide() throws Exception {
         call(customer,"POST","/customers/me",Map.of("firstName","Synthetic","lastName","I26","phoneNumber","+421900000001"),201);
-        var tariff=call(admin,"POST","/admin/pricing/tariffs",Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",clock.now.minusSeconds(60)),Map.entry("validUntil",clock.now.plusSeconds(3600))),201).get("id").asString();
+        var tariff=TariffFixtures.drafts(Map.ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),Map.entry("vehicleCategory","ECONOMY"),Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),Map.entry("minimumNet",0),Map.entry("vatPercent",23),Map.entry("validFrom",clock.now.minusSeconds(60)),Map.entry("validUntil",clock.now.plusSeconds(3600))),
+                body->call(admin,"POST","/admin/pricing/tariffs",body,201).get("id").asString());
         call(admin,"POST","/admin/pricing/tariffs/"+tariff+"/activate",null,200);
         return newRide();
     }

@@ -88,6 +88,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doAnswer;
 
@@ -114,7 +115,7 @@ class PricingIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("8").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(52);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
     }
     @Autowired private JdbcTemplate runtime;
@@ -145,13 +146,13 @@ class PricingIntegrationTest {
         migration.execute("TRUNCATE taxido.identity_rate_limit");jar.clear();routing.reset();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         String hash=passwords.encode(PASSWORD);admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);
         other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
-        install(admin);tariff=tariffs.activate(tariffs.createDraft(draft(1,null,"ECONOMY","1","1.5","6","23")).id());
+        install(admin);tariff=legacy(draft(1,null,"ECONOMY","1","1.5","6","23"));
     }
     @AfterEach void clearActor() {SecurityContextHolder.clearContext();}
 
     @Test void anonymousPricesAllCategoriesWithSnapshotParityAndNoBusinessWrites() throws Exception {
         for(String category:List.of("BUSINESS","FIRST_CLASS","XX7"))
-            tariffs.activate(tariffs.createDraft(draft(1,null,category,"2","3","6","23")).id());
+            legacy(draft(1,null,category,"2","3","6","23"));
         var publicBody=new LinkedHashMap<>(body());publicBody.remove("serviceType");publicBody.remove("vehicleCategory");
         int bookings=runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class);
         var result=request("POST","/api/v1/public/ride-options",publicBody,null,null,new LinkedHashMap<>());
@@ -172,7 +173,7 @@ class PricingIntegrationTest {
     }
 
     @Test void publicRegionalSelectionAndUnpricedCategoriesUseAuthoritativeTariffs() throws Exception {
-        tariffs.activate(tariffs.createDraft(draft(1,"TEST_REGION","ECONOMY","2","3","6","23")).id());
+        legacy(draft(1,"TEST_REGION","ECONOMY","2","3","6","23"));
         var publicBody=new LinkedHashMap<>(body());publicBody.remove("serviceType");publicBody.remove("vehicleCategory");
         var result=request("POST","/api/v1/public/ride-options",publicBody,null,null,new LinkedHashMap<>());
         assertThat(result.statusCode()).isEqualTo(200);var options=tree(result).get("categories");
@@ -182,7 +183,7 @@ class PricingIntegrationTest {
     }
     @Test void laterAuthenticatedQuoteRecalculatesAfterTariffChange() throws Exception {
         var estimate=publicOptions.estimate(route());assertThat(count()).isZero();
-        tariffs.retire(tariff.id());tariffs.activate(tariffs.createDraft(draft(2,null,"ECONOMY","2","3","6","23")).id());
+        tariffs.activate(draftSet(2,null,"2","6").id());
         install(customer);var quote=quotes.create(route(),"TAXI","ECONOMY");
         assertThat(estimate.categories().getFirst().grossTotal()).isEqualByComparingTo("15.19");
         assertThat(quote.breakdown().grossTotal()).isEqualByComparingTo("30.37");
@@ -219,7 +220,7 @@ class PricingIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(routing.calls.get()).isZero();
     }
-    @Test void publicTariffLocksShareWithQuotesAndFailQuicklyBehindWriters() throws Exception {
+    @Test void publicReadUsesCommittedTariffsWithoutWaitingForAWritersRowLock() throws Exception {
         try(var connection=observerConnection()) {
             connection.setAutoCommit(false);var observer=observer(connection);
             observer.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR SHARE",UUID.class,tariff.id());
@@ -227,7 +228,7 @@ class PricingIntegrationTest {
             install(customer);assertThat(quotes.create(route(),"TAXI","ECONOMY").breakdown().grossTotal()).isEqualByComparingTo("15.19");
             connection.rollback();
             observer.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR UPDATE",UUID.class,tariff.id());
-            long start=System.nanoTime();assertThatThrownBy(()->publicOptions.estimate(route())).isInstanceOf(DataAccessException.class);
+            long start=System.nanoTime();assertThat(publicOptions.estimate(route()).categories().getFirst().grossTotal()).isEqualByComparingTo("15.19");
             assertThat(Duration.ofNanos(System.nanoTime()-start)).isLessThan(Duration.ofSeconds(2));connection.rollback();
         }
     }
@@ -304,10 +305,15 @@ class PricingIntegrationTest {
 
     @Test void absentInactiveFutureAndExpiredTariffsNeverInventPrice() throws Exception {
         tariffs.retire(tariff.id());assertThat(post(body(),customer).statusCode()).isEqualTo(409);
-        var draft=tariffs.createDraft(draft(2,null,"ECONOMY","1","1.5","6","23"));
+        var draft=draftSet(2,null,"1","6");
         assertThat(post(body(),customer).statusCode()).isEqualTo(409);
-        migration.update("UPDATE taxido.pricing_tariff_version SET valid_from=now()+interval '1 day',valid_until=now()+interval '2 days' WHERE id=?",draft.id());
-        tariffs.activate(draft.id());assertThat(post(body(),customer).statusCode()).isEqualTo(409);
+        migration.update("UPDATE taxido.pricing_tariff_version SET valid_from=now()+interval '1 day',valid_until=now()+interval '2 days' WHERE version_number=2");
+        assertThatThrownBy(()->tariffs.activate(draft.id())).isInstanceOf(PricingException.class);
+        var future=draft(3,null,"ECONOMY","1","1","6","23");
+        legacy(new TariffService.Draft(future.versionNumber(),null,"TAXI","ECONOMY","EUR",BigDecimal.ZERO,BigDecimal.ZERO,
+                BigDecimal.ZERO,future.perKmNet(),future.outsidePerKmNet(),future.minimumNet(),future.vatPercent(),
+                clock.now.plus(Duration.ofDays(1)),clock.now.plus(Duration.ofDays(2))));
+        assertThat(post(body(),customer).statusCode()).isEqualTo(409);
         migration.execute("UPDATE taxido.identity_session SET expires_at=now()+interval '10 days'");
         clock.now=clock.now.plus(Duration.ofDays(3));install(admin);
         assertThat(post(body(),customer).statusCode()).isEqualTo(409);
@@ -316,7 +322,7 @@ class PricingIntegrationTest {
     }
 
     @Test void regionSpecificTariffHasPriorityOverExplicitGlobalDefault() throws Exception {
-        var regional=tariffs.activate(tariffs.createDraft(draft(1,"TEST_REGION","ECONOMY","2","2.5","12","23")).id());
+        var regional=tariffs.activate(draftSet(1,"TEST_REGION","2","12").id());
         var q=tree(post(body(),customer));assertThat(q.get("tariff").get("id").asString()).isEqualTo(regional.id().toString());
         assertThat(q.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("30.37");
         routing.region="OTHER_REGION";var global=tree(post(body(),customer));assertThat(global.get("tariff").get("id").asString()).isEqualTo(tariff.id().toString());
@@ -325,15 +331,21 @@ class PricingIntegrationTest {
     @Test void categoryMustHaveItsOwnActiveTariffWithoutEconomyFallback() throws Exception {
         var input=new HashMap<String,Object>(body());input.put("vehicleCategory","BUSINESS");
         assertThat(post(input,customer).statusCode()).isEqualTo(409);
-        var business=tariffs.activate(tariffs.createDraft(draft(1,null,"BUSINESS","1.5","2","9","23")).id());
+        var business=legacy(draft(1,null,"BUSINESS","1.5","2","9","23"));
         var result=tree(post(input,customer));assertThat(result.get("tariff").get("id").asString()).isEqualTo(business.id().toString());
     }
 
     @Test void tariffVersionChangeCannotRepriceExistingQuote() throws Exception {
-        String id=created();var before=tree(get(id,customer));tariffs.retire(tariff.id());
-        var next=tariffs.activate(tariffs.createDraft(draft(2,null,"ECONOMY","2","3","12","23")).id());
+        String id=created();var before=tree(get(id,customer));
+        var next=tariffs.activate(draftSet(2,null,"2","12").id());
         assertThat(tree(get(id,customer))).isEqualTo(before);
         assertThat(tree(post(body(),customer)).get("tariff").get("id").asString()).isEqualTo(next.id().toString());
+        var historicalPath="/api/v1/admin/pricing/tariffs/"+tariff.id();
+        assertThat(request("GET",historicalPath,null,customer.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);
+        var historical=request("GET",historicalPath,null,admin.token(),null,new LinkedHashMap<>());
+        assertThat(historical.statusCode()).isEqualTo(200);
+        assertThat(tree(historical).get("status").asString()).isEqualTo("RETIRED");
+        assertThat(tree(historical).get("perKmNet").asDecimal()).isEqualByComparingTo("1.0000");
         install(customer);assertThat(quotes.validateForBooking(UUID.fromString(id),expected())).isNotNull();
     }
 
@@ -444,7 +456,7 @@ class PricingIntegrationTest {
 
     @ParameterizedTest @ValueSource(strings={"quote","activate"})
     void quoteAndRegionalTariffActivationUseOnlyCommittedValidVersion(String first) throws Exception {
-        customerIsAdmin();install(customer);var regional=tariffs.createDraft(draft(2,"TEST_REGION","ECONOMY","2","3","12","23"));
+        customerIsAdmin();install(customer);var regional=draftSet(2,"TEST_REGION","2","12");
         var quoteGate=new TransactionGate();var activateGate=new TransactionGate();
         if(first.equals("quote")) doAnswer(i->{quoteGate.hold(runtime);return i.callRealMethod();}).when(repository).activeTariff(any(),any(),any());
         else doAnswer(i->{i.callRealMethod();activateGate.hold(runtime);return null;}).when(repository).activate(any(),any(),any());
@@ -462,6 +474,36 @@ class PricingIntegrationTest {
             }
         } finally {quoteGate.release.countDown();activateGate.release.countDown();}
         assertThat(count()).isEqualTo(1);assertThat(runtime.queryForObject("SELECT status FROM taxido.pricing_tariff_version WHERE id=?",String.class,regional.id())).isEqualTo("ACTIVE");
+    }
+
+    @Test void quoteWaitingOnLegacyTariffSelectsReplacementAtItsValidityStart() throws Exception {
+        var replacement=draftSet(2,null,"2","12");
+        var starts=clock.now.plusSeconds(5);
+        migration.update("UPDATE taxido.pricing_tariff_version SET valid_from=? WHERE version_number=2",java.sql.Timestamp.from(starts));
+        var publicationGate=new TransactionGate();
+        doAnswer(call->{
+            call.callRealMethod();
+            runtime.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR NO KEY UPDATE",UUID.class,tariff.id());
+            publicationGate.hold(runtime);
+            return null;
+        }).when(repository).lockTariffs();
+
+        try(var connection=observerConnection();var pool=Executors.newFixedThreadPool(2)) {
+            try {
+                var publication=pool.submit(()->tariffAction("activate",replacement.id(),admin));
+                assertThat(publicationGate.entered.await(8,TimeUnit.SECONDS)).isTrue();
+                var quote=pool.submit(()->post(body(),customer));
+                awaitBlockedBy(observer(connection),publicationGate.pid.get());
+                clock.now=starts;
+                publicationGate.release.countDown();
+                assertThat(publication.get(12,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+                var result=quote.get(12,TimeUnit.SECONDS);
+                assertThat(result.statusCode()).as("quote response %s",result.body()).isEqualTo(201);
+                assertThat(tree(result).get("tariff").get("id").asString()).isEqualTo(replacement.id().toString());
+                assertThat(tree(result).get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("30.37");
+            } finally {publicationGate.release.countDown();}
+        }
+        assertThat(count()).isOne();
     }
 
     @Test void sameCustomerQuotesWaitOnAccountAndBothCommitConsistentSnapshots() throws Exception {
@@ -515,7 +557,10 @@ class PricingIntegrationTest {
 
     private void customerIsAdmin() {migration.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",customer.id());}
     private HttpResponse<String> tariffAction(String action,UUID id) throws Exception {
-        return request("POST","/api/v1/admin/pricing/tariffs/"+id+"/"+action,null,customer.token(),null,new LinkedHashMap<>());
+        return tariffAction(action,id,customer);
+    }
+    private HttpResponse<String> tariffAction(String action,UUID id,Actor actor) throws Exception {
+        return request("POST","/api/v1/admin/pricing/tariffs/"+id+"/"+action,null,actor.token(),null,new LinkedHashMap<>());
     }
     private java.sql.Connection observerConnection() throws SQLException {
         return DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD);
@@ -565,27 +610,113 @@ class PricingIntegrationTest {
     }
 
     @Test void onlyOneActiveTariffPerScopeCanBePublishedEvenConcurrently() throws Exception {
-        tariffs.retire(tariff.id());var a=tariffs.createDraft(draft(2,null,"ECONOMY","1","1.5","6","23"));
-        var b=tariffs.createDraft(draft(3,null,"ECONOMY","2","3","12","23"));var start=new CountDownLatch(1);
+        var a=draftSet(2,null,"1","6");
+        var b=draftSet(3,null,"2","12");var start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var one=pool.submit(()->activateOutcome(a.id(),start));var two=pool.submit(()->activateOutcome(b.id(),start));start.countDown();
-            assertThat(List.of(one.get(10,TimeUnit.SECONDS),two.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder("active","conflict");
+            assertThat(one.get(10,TimeUnit.SECONDS)).isIn("active","conflict");
+            assertThat(two.get(10,TimeUnit.SECONDS)).isEqualTo("active");
         }
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE status='ACTIVE'",Integer.class)).isEqualTo(1);
+        assertThat(runtime.queryForList("SELECT version_number FROM taxido.pricing_tariff_version WHERE status='ACTIVE'",Long.class)).containsExactly(3L,3L,3L,3L);
     }
 
-    @ParameterizedTest @ValueSource(strings={"entry","fixed","minute","negative","vat","currency","precision"})
+    @Test void incompleteMismatchedAndDuplicateSetCannotReplaceActiveTariffs() throws Exception {
+        var old=tariffs.activate(draftSet(2,null,"1","6").id());
+        var incompleteInput=draft(3,null,"ECONOMY","2","2","6","23");
+        var incomplete=tariffs.createDraft(incompleteInput);
+        assertThat(tariffAction("activate",incomplete.id(),admin).statusCode()).isEqualTo(409);
+        assertThatThrownBy(()->tariffs.createDraft(incompleteInput)).isInstanceOf(DataIntegrityViolationException.class);
+        for(var category:List.of("BUSINESS","FIRST_CLASS","XX7")) tariffs.createDraft(draft(3,null,category,"2","2","6","23"));
+        migration.update("UPDATE taxido.pricing_tariff_version SET valid_until=valid_until+interval '1 second' WHERE id=?",incomplete.id());
+        assertThat(tariffAction("activate",incomplete.id(),admin).statusCode()).isEqualTo(409);
+        var partial=tariffs.createDraft(draft(1,"REGION_TWO","ECONOMY","2","2","6","23"));
+        assertThatThrownBy(()->runtime.update("""
+                UPDATE taxido.pricing_tariff_version SET status='ACTIVE',activated_by=?,activated_at=now() WHERE id=?
+                """,admin.id(),partial.id())).isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause().hasMessageContaining("Published tariff set requires four matching categories");
+        assertThat(repository.tariff(old.id()).orElseThrow().status()).isEqualTo("ACTIVE");
+    }
+
+    @Test void replacementExpiringDuringActivationPreservesPreviousTariffSet() throws Exception {
+        var previous=tariffs.activate(draftSet(2,null,"1","6").id());
+        var replacement=draftSet(3,null,"2","12");
+        var expires=clock.now.plusSeconds(5);
+        migration.update("UPDATE taxido.pricing_tariff_version SET valid_until=? WHERE version_number=3",java.sql.Timestamp.from(expires));
+        String memberRows="""
+                SELECT to_jsonb(t)::text FROM taxido.pricing_tariff_version t
+                WHERE version_number=? ORDER BY vehicle_category
+                """;
+        var previousRows=runtime.queryForList(memberRows,String.class,2L);
+        var draftRows=runtime.queryForList(memberRows,String.class,3L);
+
+        try(var connection=observerConnection();var monitor=observerConnection();var pool=Executors.newSingleThreadExecutor()) {
+            connection.setAutoCommit(false);
+            var reader=observer(connection);
+            reader.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR SHARE",UUID.class,previous.id());
+            int readerPid=reader.queryForObject("SELECT pg_backend_pid()",Integer.class);
+            try {
+                var publication=pool.submit(()->tariffAction("activate",replacement.id(),admin));
+                awaitBlockedBy(observer(monitor),readerPid);
+                clock.now=expires;
+                connection.commit();
+                var result=publication.get(12,TimeUnit.SECONDS);
+                assertThat(result.statusCode()).as("activation response %s",result.body()).isEqualTo(409);
+                assertThat(tree(result).get("code").asString()).isEqualTo("TARIFF_STATE_CONFLICT");
+            } finally {connection.rollback();}
+        }
+        assertThat(runtime.queryForList(memberRows,String.class,2L)).isEqualTo(previousRows);
+        assertThat(runtime.queryForList(memberRows,String.class,3L)).isEqualTo(draftRows);
+        assertThat(tariffAction("activate",replacement.id(),admin).statusCode()).isEqualTo(409);
+        assertThat(publicOptions.estimate(route()).categories()).hasSize(4)
+                .allSatisfy(option->assertThat(option.grossTotal()).isEqualByComparingTo("15.19"));
+        var quote=post(body(),customer);
+        assertThat(quote.statusCode()).isEqualTo(201);
+        assertThat(tree(quote).get("tariff").get("id").asString()).isEqualTo(previous.id().toString());
+    }
+
+    @Test void sameScopeReplacementIsAtomicForEstimatesQuotesAndAuditedRollback() throws Exception {
+        var old=tariffs.activate(draftSet(2,"TEST_REGION","1","6").id());
+        var next=draftSet(3,"TEST_REGION","2","12");
+        var gate=new TransactionGate();
+        doAnswer(call->{call.callRealMethod();gate.hold(runtime);return null;}).when(repository).activate(eq(next.id()),any(),any());
+        try(var pool=Executors.newSingleThreadExecutor()) {
+            var publication=pool.submit(()->tariffAction("activate",next.id(),admin));
+            assertThat(gate.entered.await(8,TimeUnit.SECONDS)).isTrue();
+            assertThat(publicOptions.estimate(route()).categories()).hasSize(4)
+                    .allSatisfy(option->assertThat(option.grossTotal()).isEqualByComparingTo("15.19"));
+            assertThat(tree(post(body(),customer)).get("tariff").get("id").asString()).isEqualTo(old.id().toString());
+            gate.release.countDown();assertThat(publication.get(8,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        } finally {gate.release.countDown();}
+        assertThat(tariffAction("activate",next.id(),admin).statusCode()).isEqualTo(200);
+        assertThat(publicOptions.estimate(route()).categories()).hasSize(4)
+                .allSatisfy(option->assertThat(option.grossTotal()).isEqualByComparingTo("30.37"));
+        assertThat(tree(post(body(),customer)).get("tariff").get("id").asString()).isEqualTo(next.id().toString());
+        assertThatThrownBy(()->migration.update("UPDATE taxido.pricing_tariff_version SET minimum_net=42 WHERE id=?",old.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        var rollback=tariffs.activate(draftSet(4,"TEST_REGION","1","6").id());
+        assertThat(runtime.queryForList("""
+                SELECT activated_by FROM taxido.pricing_tariff_version WHERE region_code='TEST_REGION' AND version_number=4
+                """,UUID.class)).containsExactly(admin.id(),admin.id(),admin.id(),admin.id());
+        assertThat(runtime.queryForList("""
+                SELECT retired_by FROM taxido.pricing_tariff_version WHERE region_code='TEST_REGION' AND version_number=3
+                """,UUID.class)).containsExactly(admin.id(),admin.id(),admin.id(),admin.id());
+        assertThat(tree(post(body(),customer)).get("tariff").get("id").asString()).isEqualTo(rollback.id().toString());
+        assertThat(publicOptions.estimate(route()).categories()).hasSize(4)
+                .allSatisfy(option->assertThat(option.grossTotal()).isEqualByComparingTo("15.19"));
+    }
+
+    @ParameterizedTest @ValueSource(strings={"entry","fixed","minute","negative","vat","currency","precision","outside"})
     void unsupportedOrInvalidTariffParametersCannotBePublished(String invalid) {
-        var d=draft(2,null,"ECONOMY","1","1.5","6","23");
+        var d=draft(2,null,"ECONOMY","1","1","6","23");
         var input=new TariffService.Draft(d.versionNumber(),d.regionCode(),d.serviceType(),d.vehicleCategory(),invalid.equals("currency")?"USD":"EUR",
                 invalid.equals("entry")?BigDecimal.ONE:BigDecimal.ZERO,invalid.equals("fixed")?BigDecimal.ONE:BigDecimal.ZERO,
                 invalid.equals("minute")?BigDecimal.ONE:BigDecimal.ZERO,invalid.equals("negative")?new BigDecimal("-1"):invalid.equals("precision")?new BigDecimal("1.00001"):d.perKmNet(),
-                d.outsidePerKmNet(),d.minimumNet(),invalid.equals("vat")?new BigDecimal("101"):d.vatPercent(),d.validFrom(),d.validUntil());
+                invalid.equals("outside")?new BigDecimal("1.5"):d.outsidePerKmNet(),d.minimumNet(),invalid.equals("vat")?new BigDecimal("101"):d.vatPercent(),d.validFrom(),d.validUntil());
         assertThatThrownBy(()->tariffs.createDraft(input)).isInstanceOf(PricingException.class);
     }
 
     @Test void draftActiveRetiredLifecycleRequiresLiveAdminAndPreservesActors() {
-        var draft=tariffs.createDraft(draft(2,"REGION_TWO","ECONOMY","1","1.5","6","23"));
+        var draft=draftSet(2,"REGION_TWO","1","6");
         install(customer);assertThatThrownBy(()->tariffs.activate(draft.id())).isInstanceOf(eu.taxido.backend.identity.application.IdentityException.class);
         install(admin);tariffs.activate(draft.id());tariffs.retire(draft.id());
         assertThatThrownBy(()->tariffs.activate(draft.id())).isInstanceOf(PricingException.class);
@@ -630,7 +761,7 @@ class PricingIntegrationTest {
 
     @Test void v9IsRepeatableAndRuntimeCannotMutateSnapshotsTariffRulesOrDdl() throws Exception {
         created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
         for(String table:List.of("pricing_quote","pricing_tariff_version")) {
             for(String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer","DROP TABLE taxido."+table,"DELETE FROM taxido."+table,"TRUNCATE taxido."+table)) {
                 assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
@@ -659,12 +790,26 @@ class PricingIntegrationTest {
         get(created(),customer);assertThat(output.getAll()).doesNotContain(PASSWORD,APP_PASSWORD,customer.token(),customer.email(),"48.1234567");
     }
 
+    private TariffVersion draftSet(long version,String region,String rate,String minimum) {
+        TariffVersion economy=null;
+        for(var category:TariffFixtures.CATEGORIES) {
+            var member=tariffs.createDraft(draft(version,region,category,rate,rate,minimum,"23"));
+            if(category.equals("ECONOMY")) economy=member;
+        }
+        return java.util.Objects.requireNonNull(economy);
+    }
+    private TariffVersion legacy(TariffService.Draft d) {
+        var row=new TariffVersion(UUID.randomUUID(),d.versionNumber(),d.regionCode(),d.serviceType(),d.vehicleCategory(),
+                d.currency(),TariffVersion.ALGORITHM,d.entryFeeNet(),d.fixedFeeNet(),d.perMinuteNet(),d.perKmNet(),
+                d.outsidePerKmNet(),d.minimumNet(),d.vatPercent(),d.validFrom(),d.validUntil(),"ACTIVE");
+        return TariffFixtures.legacyActive(migration,row,admin.id(),clock.now);
+    }
     private TariffService.Draft draft(long version,String region,String category,String km,String outside,String minimum,String vat) {
         return new TariffService.Draft(version,region,"TAXI",category,"EUR",BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
                 new BigDecimal(km),new BigDecimal(outside),new BigDecimal(minimum),new BigDecimal(vat),clock.now.minus(Duration.ofDays(1)),clock.now.plus(Duration.ofDays(1)));
     }
     private String activateOutcome(UUID id,CountDownLatch start) throws Exception {
-        start.await();install(admin);try {tariffs.activate(id);return "active";} catch(DataIntegrityViolationException expected) {return "conflict";} finally {SecurityContextHolder.clearContext();}
+        start.await();install(admin);try {tariffs.activate(id);return "active";} catch(PricingException expected) {return "conflict";} finally {SecurityContextHolder.clearContext();}
     }
     private int count() {return runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class);}
     private Actor seed(String email,String role,String hash) {

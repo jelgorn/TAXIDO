@@ -34,7 +34,6 @@ import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.domain.TariffVersion;
-import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,7 +91,7 @@ class BookingStateIntegrationTest {
         var upgradeJdbc=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         UUID historical=seedV10(upgradeJdbc);historicalBefore=history(upgradeJdbc,historical,false);
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(49);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(50);
         historicalAfter=history(upgradeJdbc,historical,true);
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
@@ -130,9 +129,12 @@ class BookingStateIntegrationTest {
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
         for(Actor actor:List.of(customer,other)) assertThat(post("/api/v1/customers/me",Map.of("firstName","Test","lastName","Customer","phoneNumber","+421900123456"),actor,null).statusCode()).isEqualTo(201);
         var draft=new HashMap<String,Object>();draft.put("versionNumber",1);draft.put("serviceType","TAXI");draft.put("vehicleCategory","ECONOMY");draft.put("currency","EUR");
-        draft.put("perKmNet",1);draft.put("outsidePerKmNet",new BigDecimal("1.5"));draft.put("minimumNet",0);draft.put("vatPercent",23);
+        draft.put("perKmNet",1);draft.put("outsidePerKmNet",1);draft.put("minimumNet",0);draft.put("vatPercent",23);
         draft.put("validFrom",clock.now.minusSeconds(60));draft.put("validUntil",clock.now.plusSeconds(3600));
-        var created=post(TARIFFS,draft,admin,null);assertThat(created.statusCode()).isEqualTo(201);tariffId=tree(created).get("id").asString();
+        tariffId=TariffFixtures.drafts(draft,body->{
+            var response=post(TARIFFS,body,admin,null);assertThat(response.statusCode()).isEqualTo(201);
+            return tree(response).get("id").asString();
+        });
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,false);
     }
     @AfterAll static void stop() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
@@ -276,7 +278,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }
@@ -299,10 +301,9 @@ class BookingStateIntegrationTest {
         jdbc.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",owner,"v10-history@example.test",ts,ts);
         jdbc.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",owner);
         jdbc.update("INSERT INTO taxido.customer_profile VALUES (?,?,'Historical','Customer','+421900123456','sk',?,?)",profile,owner,ts,ts);
-        var pricing=new PricingRepository(jdbc);
         var tariff=new TariffVersion(UUID.randomUUID(),1,null,"TAXI","ECONOMY","EUR",TariffVersion.ALGORITHM,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
                 BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ZERO,new BigDecimal("23"),now.minusSeconds(60),now.plusSeconds(3600),"DRAFT");
-        pricing.insertTariff(tariff,owner,now);pricing.activate(tariff.id(),owner,now);tariff=pricing.tariff(tariff.id()).orElseThrow();
+        tariff=TariffFixtures.preV60Active(jdbc,tariff,owner,now);
         var route=new RoutingProvider.VerifiedRoute(new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),
                 new RouteRequest.Point(new BigDecimal("48.4"),new BigDecimal("17.4"))),new BigDecimal("1000"),new BigDecimal("60"),"TEST","TEST_CITY","TEST_CITY","ISOLATED_MIGRATION_TEST");
         var price=new PriceCalculator().calculate(tariff,route.distanceMeters(),false);

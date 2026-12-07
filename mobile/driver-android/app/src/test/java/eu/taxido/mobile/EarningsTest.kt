@@ -73,6 +73,15 @@ class EarningsTest {
         protocol { EarningsJson.sandboxDetail(fixture.sandboxItem.replace("-2.21", "-0.25"), booking) }
     }
 
+    @Test fun sandboxHistoryUsesTheTermsAndAmountsOfEachPolicyVersion() {
+        val v2 = """{"bookingId":"00000000-0000-4000-8000-000000000003","completedAt":"2026-11-27T12:00:00Z","grossAmount":13.00,"platformCommission":0.65,"driverEarning":12.35,"adjustment":0.00,"netDriverEarning":12.35,"currency":"EUR","paymentMethod":"CARD","environment":"SANDBOX","policyVersion":2,"commissionRate":0.05000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"CAPTURED","status":"CONFIRMED"}"""
+        val rows = EarningsJson.page(fixture.body(item = "$v2,${fixture.sandboxItem}"), 0, 20, sandbox = true).items
+        assertEquals(listOf(2, 1), rows.map { it.sandbox?.policyVersion })
+        assertEquals(listOf(BigDecimal("0.05000000"), BigDecimal("0.10000000")), rows.map { it.sandbox?.rate })
+        assertEquals(listOf(BigDecimal("0.65"), BigDecimal("0.25")), rows.map { it.platformCommission })
+        assertEquals(listOf(BigDecimal("12.35"), BigDecimal("2.21")), rows.map { it.driverEarning })
+    }
+
     @Test fun rejectsMalformedCurrencyAmountsMetadataIdentityAndPrivateFields() {
         for (bad in listOf("{", "null", "x".repeat(65537), fixture.summary.replace("EUR", "USD"),
             fixture.summary.replace("9.00", "-9.00"), fixture.summary.replace("9.00", "9.001"),

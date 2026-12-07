@@ -25,7 +25,7 @@ final class AndroidCustomerBookingFixture {
         var keyHashes = new CopyOnWriteArrayList<String>(); var evidence = new LinkedHashMap<String, Object>();
         try (var env = new FullRideTestEnvironment("d1", "--taxido.pricing.quote-ttl=PT30S")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
-            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 27);
+            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 60);
             String email = "i25-a-" + env.suffix + "@example.test", other = "i25-b-" + env.suffix + "@example.test";
             for (String value : List.of(email, other)) {
                 var client = env.client(); client.register(value);

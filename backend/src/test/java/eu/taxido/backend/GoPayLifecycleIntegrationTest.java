@@ -86,7 +86,7 @@ class GoPayLifecycleIntegrationTest {
     @BeforeAll static void start() throws Exception {
         env=new FullRideTestEnvironment("ad01",Configuration.class,"--taxido.test.gopay.fixture=false","--taxido.pricing.quote-ttl=PT90S","--taxido.earnings.demo.enabled=false",
                 "--taxido.earnings.sandbox.enabled=true",
-                "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z","--taxido.earnings.sandbox.activation-reference=CONTROLLED_LIFECYCLE_TEST");
+                "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z","--taxido.earnings.sandbox.policy-version=2","--taxido.earnings.sandbox.activation-reference=CONTROLLED_LIFECYCLE_TEST");
         worker=env.app.getBean(GoPayLifecycle.class);customer=env.client();customer.register("gopay-customer-"+env.suffix+"@example.test");
         customer.call("POST","/customers/me",Map.of("firstName","GoPay","lastName","Fixture","phoneNumber","+421900000001"),201);
         other=env.client();other.register("gopay-other-"+env.suffix+"@example.test");
@@ -692,6 +692,78 @@ class GoPayLifecycleIntegrationTest {
         worker=env.app.getBean(GoPayLifecycle.class);
         when(env.app.getBean(GoPayConfiguration.class).nativeAdmissionFile()).thenReturn(approvalFile);
     }
+    private void selectCommissionPolicy(int version) {
+        configureCommissionPolicy(version,true);
+    }
+    private void configureCommissionPolicy(int version,boolean enabled) {
+        env.runtimeArguments=java.util.Arrays.stream(env.runtimeArguments)
+                .map(argument->{
+                    if(argument.startsWith("--taxido.earnings.sandbox.policy-version="))
+                        return "--taxido.earnings.sandbox.policy-version="+version;
+                    if(argument.startsWith("--taxido.earnings.sandbox.enabled="))
+                        return "--taxido.earnings.sandbox.enabled="+enabled;
+                    return argument;
+                })
+                .toArray(String[]::new);
+        restartApplication();
+    }
+
+    @Test void databaseRejectsMismatchedVersionAndRateOnAnOtherwiseEligibleBooking() throws Exception {
+        try {
+            configureCommissionPolicy(2,false);
+            UUID booking=authorizedBooking();
+            assertThat(booking).isNotNull();
+            var runtime=env.app.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+            assertThatThrownBy(()->runtime.update("""
+                    INSERT INTO taxido.sandbox_earning_terms(booking_id,payment_id,booked_at,activated_at,activation_reference,
+                        policy_version,commission_rate,commission_basis,rounding,gross_amount,currency,payment_method,environment)
+                    SELECT b.id,p.id,b.created_at,b.created_at,'CONTROLLED_MISMATCH',2,0.10,'GROSS_TOTAL','HALF_UP',
+                        b.gross_total,b.currency,b.payment_method,'SANDBOX'
+                    FROM taxido.booking b JOIN taxido.payment_record p ON p.booking_id=b.id WHERE b.id=?
+                    """,booking)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+                    .rootCause().hasMessageContaining("sandbox_terms_commission_policy_fk");
+            assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.sandbox_earning_terms WHERE booking_id=?",
+                    Integer.class,booking)).isZero();
+        } finally {selectCommissionPolicy(2);}
+    }
+
+    @Test void v59CommissionHistoryStaysExactAndNewBookingsUseTheSelectedPolicy() throws Exception {
+        try {
+            selectCommissionPolicy(1);
+            UUID old=authorizedBooking();
+            selectCommissionPolicy(2);
+            state=GoPayPaymentGateway.State.AUTHORIZED;
+            var oldDriver=completeAsDriver(old);
+            worker.runBatch();worker.runBatch();
+            String oldEarning="/drivers/me/earnings/sandbox/"+old;
+            var historical=oldDriver.call("GET",oldEarning,null,200);
+            assertThat(historical.get("policyVersion").asInt()).isEqualTo(1);
+            assertThat(historical.get("commissionRate").decimalValue()).isEqualByComparingTo("0.10");
+            SandboxCommissionMigrationFixture.verifyUpgrade(env,old);
+
+            state=GoPayPaymentGateway.State.AUTHORIZED;
+            UUID next=authorizedBooking();
+            var newDriver=completeAsDriver(next);
+            var current=newDriver.call("GET","/drivers/me/earnings/sandbox/"+next,null,200);
+            assertThat(current.get("policyVersion").asInt()).isEqualTo(2);
+            assertThat(current.get("commissionRate").decimalValue()).isEqualByComparingTo("0.05");
+            var gross=current.get("grossAmount").decimalValue();
+            var commission=current.get("platformCommission").decimalValue();
+            assertThat(commission).isEqualByComparingTo(gross.multiply(new java.math.BigDecimal("0.05"))
+                    .setScale(2,java.math.RoundingMode.HALF_UP));
+            assertThat(commission.add(current.get("driverEarning").decimalValue())).isEqualByComparingTo(gross);
+            assertThat(env.sql.queryForObject("""
+                    SELECT q.gross_total=b.gross_total AND b.gross_total=p.amount AND p.amount*100=g.amount_cents
+                    FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id
+                    JOIN taxido.payment_record p ON p.booking_id=b.id JOIN taxido.gopay_payment g ON g.intent_id=p.intent_id
+                    WHERE b.id=?
+                    """,Boolean.class,next)).isTrue();
+            assertThat(oldDriver.call("GET",oldEarning,null,200)).isEqualTo(historical);
+        } finally {
+            if(java.util.Arrays.asList(env.runtimeArguments).contains("--taxido.earnings.sandbox.policy-version=1"))
+                selectCommissionPolicy(2);
+        }
+    }
     @ParameterizedTest @ValueSource(strings={"CAPTURE","VOID","REFUND"})
     void lostFinancialResponseRecoversAfterRestartUsingStatusWithoutRepeatingTheMutation(String kind) throws Exception {
         UUID booking=authorizedBooking();FullRideTestEnvironment.Client admin=null;
@@ -845,8 +917,8 @@ class GoPayLifecycleIntegrationTest {
         }
         var detail=driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200);
         assertThat(detail.get("status").asString()).isEqualTo("PENDING");
-        assertThat(detail.get("commissionRate").decimalValue()).isEqualByComparingTo("0.10");
-        assertThat(detail.get("policyVersion").asInt()).isEqualTo(1);
+        assertThat(detail.get("commissionRate").decimalValue()).isEqualByComparingTo("0.05");
+        assertThat(detail.get("policyVersion").asInt()).isEqualTo(2);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_driver_earning",Integer.class)).isEqualTo(1);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_earning_terms",Integer.class)).isEqualTo(1);
         restartApplication();

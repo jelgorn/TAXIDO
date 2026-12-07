@@ -30,16 +30,22 @@ final class AndroidCustomerRouteFixture {
         var posts = new AtomicInteger(); var bookings = new AtomicInteger(); var loseNext = new AtomicBoolean();
         try (var env = new FullRideTestEnvironment("d1", "--taxido.pricing.quote-ttl=PT20S", "--taxido.pricing.google-routes.retries=0")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
-            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 27);
+            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 60);
             String email = "i24-customer-" + env.suffix + "@example.test", other = "i24-other-" + env.suffix + "@example.test";
             var primary = env.client(); UUID account = primary.register(email);
             env.client().register(other);
             // Synthetic BUSINESS tariff via the same legitimate ADMIN HTTP workflow as ECONOMY.
             var admin = env.client(); admin.login(env.adminEmail); var now = Instant.now();
-            var tariff = admin.call("POST", "/admin/pricing/tariffs", Map.ofEntries(Map.entry("versionNumber", 2), Map.entry("serviceType", "TAXI"),
-                    Map.entry("vehicleCategory", "BUSINESS"), Map.entry("currency", "EUR"), Map.entry("perKmNet", 2), Map.entry("outsidePerKmNet", 3),
-                    Map.entry("minimumNet", 0), Map.entry("vatPercent", 23), Map.entry("validFrom", now.minusSeconds(60)), Map.entry("validUntil", now.plusSeconds(7200))), 201);
-            admin.call("POST", "/admin/pricing/tariffs/" + tariff.get("id").asString() + "/activate", null, 200);
+            var tariff=TariffFixtures.drafts(Map.ofEntries(Map.entry("versionNumber", 2), Map.entry("serviceType", "TAXI"),
+                    Map.entry("vehicleCategory", "BUSINESS"), Map.entry("currency", "EUR"), Map.entry("perKmNet", 2), Map.entry("outsidePerKmNet", 2),
+                    Map.entry("minimumNet", 0), Map.entry("vatPercent", 23), Map.entry("validFrom", now.minusSeconds(60)), Map.entry("validUntil", now.plusSeconds(7200))),
+                    body->{
+                        int rate="BUSINESS".equals(body.get("vehicleCategory"))?2:1;
+                        body.put("perKmNet",rate);
+                        body.put("outsidePerKmNet",rate);
+                        return admin.call("POST","/admin/pricing/tariffs",body,201).get("id").asString();
+                    });
+            admin.call("POST", "/admin/pricing/tariffs/" + tariff + "/activate", null, 200);
             admin.call("POST", "/web/auth/logout", null, 204);
             var workers = Executors.newCachedThreadPool();
             var relay = HttpServer.create(new InetSocketAddress("127.0.0.1", 18140), 0); relay.setExecutor(workers);

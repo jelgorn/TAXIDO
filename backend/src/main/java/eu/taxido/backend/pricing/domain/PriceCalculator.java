@@ -7,11 +7,11 @@ import java.math.RoundingMode;
 public final class PriceCalculator {
     private static final BigDecimal ZERO=new BigDecimal("0.00");
     public PriceBreakdown calculate(TariffVersion tariff,BigDecimal distanceMeters,boolean outsideMunicipality) {
-        if(!TariffVersion.ALGORITHM.equals(tariff.algorithm()) || tariff.entryFeeNet().signum()!=0
+        if(!TariffVersion.ALGORITHM.equals(tariff.algorithm()) || !"EUR".equals(tariff.currency()) || tariff.entryFeeNet().signum()!=0
                 || tariff.fixedFeeNet().signum()!=0 || tariff.perMinuteNet().signum()!=0
                 || tariff.perKmNet().signum()<0 || tariff.outsidePerKmNet().signum()<0 || tariff.minimumNet().signum()<0
                 || tariff.vatPercent().signum()<0 || tariff.vatPercent().compareTo(new BigDecimal("100"))>0
-                || distanceMeters==null || distanceMeters.signum()<=0) throw new IllegalArgumentException("Unsupported tariff or metrics.");
+                || !RoutingProvider.VerifiedRoute.validDistance(distanceMeters)) throw new IllegalArgumentException("Unsupported tariff or metrics.");
         boolean outside=outsideMunicipality || distanceMeters.compareTo(new BigDecimal("20000"))>=0;
         var rate=outside?tariff.outsidePerKmNet():tariff.perKmNet();
         var rawDistance=distanceMeters.movePointLeft(3).multiply(rate);

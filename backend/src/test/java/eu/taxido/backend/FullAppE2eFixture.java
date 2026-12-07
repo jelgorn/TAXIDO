@@ -34,7 +34,7 @@ public final class FullAppE2eFixture {
         var history = flyway.info();
         var current = history.current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().toString()).isEqualTo("59");
+        assertThat(current.getVersion().toString()).isEqualTo("60");
         assertThat(history.pending()).isEmpty();
         assertThat(history.applied()).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
         assertThat(history.applied()).extracting(MigrationInfo::getVersion).isSorted();
@@ -145,8 +145,10 @@ public final class FullAppE2eFixture {
                 var fixture = new FullAppE2eFixture(driver);
                 if (plan != null) {
                     fixture.simulatedRoute = true;
-                    var tariff = driver.admin.call("POST", "/admin/pricing/tariffs", plan.get("tariff"), 201);
-                    driver.admin.call("POST", "/admin/pricing/tariffs/" + tariff.get("id").asString() + "/activate", null, 200);
+                    var input=mapper.convertValue(plan.get("tariff"),new tools.jackson.core.type.TypeReference<Map<String,Object>>() {});
+                    var tariff=TariffFixtures.drafts(input,
+                            body->driver.admin.call("POST","/admin/pricing/tariffs",body,201).get("id").asString());
+                    driver.admin.call("POST", "/admin/pricing/tariffs/" + tariff + "/activate", null, 200);
                 }
                 assertThat(mockingDetails(driver.env.app.getBean(GoPayPaymentGateway.class)).isMock()).isTrue();
                 for (String flag : List.of("enabled", "checkout-enabled", "worker-enabled"))

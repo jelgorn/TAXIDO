@@ -45,7 +45,7 @@ class HistoricalClosureIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
+        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(60);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -59,7 +59,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         owner.update("INSERT INTO taxido.customer_profile(id,account_id,first_name,last_name,phone_number,created_at,updated_at) VALUES (?,?,'Receipt','Fixture','+421900000000',?,?)",profile,customer,ts(CREATED),ts(CREATED));
         driver=driver(driverAccount);otherDriver=driver(secondAccount);vehicle=vehicle("AUDIT01");otherVehicle=vehicle("AUDIT02");assignment=UUID.randomUUID();
         owner.update("INSERT INTO taxido.driver_vehicle_assignment(id,driver_id,vehicle_id,assigned_by,assigned_at) VALUES (?,?,?,?,?)",assignment,driver,vehicle,admin,ts(CREATED));
-        tariff=UUID.randomUUID();owner.update("INSERT INTO taxido.pricing_tariff_version(id,version_number,service_type,vehicle_category,currency,algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,valid_from,valid_until,status,created_by,created_at,activated_by,activated_at) VALUES (?,1,'TAXI','ECONOMY','EUR','LEGACY_KM_MIN_V1',0,0,0,1,2,0,23,?,?,'ACTIVE',?,?,?,?)",tariff,ts(CREATED),ts(CREATED.plusSeconds(86400)),admin,ts(CREATED),admin,ts(CREATED));
+        tariff=UUID.randomUUID();owner.update("INSERT INTO taxido.pricing_tariff_version(id,version_number,service_type,vehicle_category,currency,algorithm,entry_fee_net,fixed_fee_net,per_minute_net,per_km_net,outside_per_km_net,minimum_net,vat_percent,valid_from,valid_until,status,created_by,created_at,activated_by,activated_at,set_member) VALUES (?,1,'TAXI','ECONOMY','EUR','LEGACY_KM_MIN_V1',0,0,0,1,2,0,23,?,?,'ACTIVE',?,?,?,?,false)",tariff,ts(CREATED),ts(CREATED.plusSeconds(86400)),admin,ts(CREATED),admin,ts(CREATED));
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)){c.setAutoCommit(false);ride=create(c);c.commit();}
     }
     private UUID account(String role) {
@@ -214,7 +214,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         rejected(false,c->sql(c,"UPDATE taxido.dispatch_offer SET last_checked_at=created_at-interval '1 second' WHERE id=?",ride.offer()));
         try(var c=runtime()){assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.dispatch_offer DISABLE TRIGGER dispatch_offer_history_guard")).isInstanceOf(SQLException.class);}
         assertThat(owner.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND proname IN ('guard_historical_interval_closure','guard_dispatch_offer_history') AND prosecdef",Integer.class)).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"})
     void rejectedAcceptedRewriteKeepsV18ReceiptsAndSnapshotsValid(String phase)throws Exception {
@@ -257,8 +257,8 @@ class HistoricalClosureIntegrityIntegrationTest {
         for(String table:INTERVALS)end(table,interval(table));
         withV18Copy(state,(url,old)->{
             migration(url,"19").migrate();String before=history(old);
-            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(40);
-            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("59");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
+            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(41);
+            assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("60");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
             for(String table:List.of("dispatch_ride_snapshot","driver_profile_image","booking_driver_rating"))assertThat(old.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class)).isZero();
             assertThat(history(old)).isEqualTo(before);assertThat(old.queryForObject("SELECT count(*) FROM taxido.booking WHERE payment_intent_id IS NOT NULL",Integer.class)).isZero();assertThat(upgrade.migrate().migrationsExecuted).isZero();
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)){
@@ -296,6 +296,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         // V23 adds only NULL to historical offer audits; every pre-existing value and any non-null backfill remain compared.
         String row=t.equals("dispatch_offer_audit")?"CASE WHEN to_jsonb(t)->'actor_account_id'='null'::jsonb THEN to_jsonb(t)-'actor_account_id' ELSE to_jsonb(t) END":"to_jsonb(t)";
         if(t.equals("booking"))row="to_jsonb(t)-array_remove(ARRAY[CASE WHEN to_jsonb(t)->'payment_intent_id'='null'::jsonb THEN 'payment_intent_id' END,CASE WHEN to_jsonb(t)->'quote_snapshot_schema_version'='0'::jsonb THEN 'quote_snapshot_schema_version' END],NULL)";
+        if(t.equals("pricing_tariff_version"))row="CASE WHEN to_jsonb(t)->'set_member'='false'::jsonb THEN to_jsonb(t)-'set_member' ELSE to_jsonb(t) END";
         if(t.equals("pricing_quote"))row="CASE WHEN to_jsonb(t)->'snapshot_schema_version'='0'::jsonb THEN to_jsonb(t)-'snapshot_schema_version' ELSE to_jsonb(t) END";
         if(t.equals("driver_profile"))row="CASE WHEN to_jsonb(t)->'display_name'='null'::jsonb AND to_jsonb(t)->'image_id'='null'::jsonb THEN to_jsonb(t)-'display_name'-'image_id' ELSE to_jsonb(t) END";
         if(t.equals("vehicle"))row="CASE WHEN to_jsonb(t)->'color'='null'::jsonb THEN to_jsonb(t)-'color' ELSE to_jsonb(t) END";

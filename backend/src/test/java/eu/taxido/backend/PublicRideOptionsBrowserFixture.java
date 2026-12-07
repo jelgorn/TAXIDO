@@ -53,14 +53,14 @@ final class PublicRideOptionsBrowserFixture {
         sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",admin,"pricing-admin@next-auth.example.test",java.sql.Timestamp.from(now),java.sql.Timestamp.from(now));
         sql.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",admin);
         int rate=1;
-        for(var category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7")) tariff(app,null,category,BigDecimal.valueOf(rate++),now.plusSeconds(86400));
-        tariff(app,"FIXTURE","ECONOMY",new BigDecimal("1.5"),now.plusSeconds(86400));
+        for(var category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7")) tariff(app,sql,null,category,BigDecimal.valueOf(rate++),now.plusSeconds(86400));
+        tariff(app,sql,"FIXTURE","ECONOMY",new BigDecimal("1.5"),now.plusSeconds(86400));
     }
-    private static void tariff(ConfigurableApplicationContext app,String region,String category,BigDecimal rate,Instant until) {
-        var now=app.getBean(FixtureClock.class).instant();var repository=app.getBean(PricingRepository.class);
+    private static void tariff(ConfigurableApplicationContext app,JdbcTemplate sql,String region,String category,BigDecimal rate,Instant until) {
+        var now=app.getBean(FixtureClock.class).instant();
         var tariff=new TariffVersion(UUID.randomUUID(),1,region,"TAXI",category,"EUR",TariffVersion.ALGORITHM,
                 BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,rate,rate,new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(60),until,"DRAFT");
-        repository.insertTariff(tariff,admin,now);repository.activate(tariff.id(),admin,now);
+        TariffFixtures.legacyActive(sql,tariff,admin,now);
         if("FIXTURE".equals(region) && "ECONOMY".equals(category)) regional=tariff.id();
     }
     static void hold() {
@@ -68,9 +68,9 @@ final class PublicRideOptionsBrowserFixture {
         try {if(!release.await(10,TimeUnit.SECONDS)) throw new IllegalStateException("Fixture delay timed out");}
         catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw new IllegalStateException(interrupted);}
     }
-    static void control(String action,ConfigurableApplicationContext app) {
+    static void control(String action,ConfigurableApplicationContext app,JdbcTemplate sql) {
         switch(action) {
-            case "/pricing-near" -> {nearExpiry=app.getBean(FixtureClock.class).instant().plusSeconds(2);tariff(app,"NEAR","ECONOMY",new BigDecimal("1.5"),nearExpiry);}
+            case "/pricing-near" -> {nearExpiry=app.getBean(FixtureClock.class).instant().plusSeconds(2);tariff(app,sql,"NEAR","ECONOMY",new BigDecimal("1.5"),nearExpiry);}
             case "/pricing-advance" -> app.getBean(FixtureClock.class).now=nearExpiry.plusSeconds(1);
             case "/pricing-delay" -> {release=new CountDownLatch(1);delay.set(true);}
             case "/pricing-release" -> release.countDown();
@@ -79,7 +79,7 @@ final class PublicRideOptionsBrowserFixture {
                 repository.retire(regional,admin,now);
                 var replacement=new TariffVersion(UUID.randomUUID(),2,"FIXTURE","TAXI","ECONOMY","EUR",TariffVersion.ALGORITHM,
                         BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,new BigDecimal("2"),new BigDecimal("2"),new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(60),now.plusSeconds(86400),"DRAFT");
-                repository.insertTariff(replacement,admin,now);repository.activate(replacement.id(),admin,now);regional=replacement.id();
+                TariffFixtures.legacyActive(sql,replacement,admin,now);regional=replacement.id();
             }
             case "/pricing-expire-quotes" -> app.getBean(FixtureClock.class).now=app.getBean(FixtureClock.class).instant().plusSeconds(301);
             case "/pricing-reset-time" -> app.getBean(FixtureClock.class).now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);

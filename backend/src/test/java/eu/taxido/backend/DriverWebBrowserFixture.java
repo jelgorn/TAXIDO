@@ -65,13 +65,16 @@ public final class DriverWebBrowserFixture {
                 }
                 String token=tokens.generate();migration.update("INSERT INTO taxido.identity_session(id,account_id,token_hash,created_at,expires_at) VALUES (?,?,?,now(),now()+interval '45 minutes')",UUID.randomUUID(),admin,tokens.hash(token));
                 var now=java.time.Instant.now();var tariff=Map.<String,Object>ofEntries(Map.entry("versionNumber",1),Map.entry("serviceType","TAXI"),Map.entry("vehicleCategory","ECONOMY"),
-                        Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1.5),Map.entry("minimumNet",0),Map.entry("vatPercent",23),
+                        Map.entry("currency","EUR"),Map.entry("perKmNet",1),Map.entry("outsidePerKmNet",1),Map.entry("minimumNet",0),Map.entry("vatPercent",23),
                         Map.entry("validFrom",now.minusSeconds(60)),Map.entry("validUntil",now.plusSeconds(3600)));
                 try(var client=HttpClient.newHttpClient()) {
-                    var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:18106/api/v1/admin/pricing/tariffs")).header("Authorization","Bearer "+token)
-                            .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(tariff))).build();
-                    var response=client.send(request,HttpResponse.BodyHandlers.ofString());if(response.statusCode()!=201) throw new IllegalStateException("Fixture tariff creation failed.");
-                    var id=mapper.readTree(response.body()).get("id").asString();
+                    var id=TariffFixtures.drafts(tariff,body->{
+                        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:18106/api/v1/admin/pricing/tariffs")).header("Authorization","Bearer "+token)
+                            .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build();
+                        var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+                        if(response.statusCode()!=201) throw new IllegalStateException("Fixture tariff creation failed.");
+                        return mapper.readTree(response.body()).get("id").asString();
+                    });
                     var activate=HttpRequest.newBuilder(URI.create("http://127.0.0.1:18106/api/v1/admin/pricing/tariffs/"+id+"/activate")).header("Authorization","Bearer "+token).POST(HttpRequest.BodyPublishers.noBody()).build();
                     if(client.send(activate,HttpResponse.BodyHandlers.discarding()).statusCode()!=200) throw new IllegalStateException("Fixture tariff activation failed.");
                 }
