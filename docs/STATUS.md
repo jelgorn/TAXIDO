@@ -67,6 +67,16 @@ Lokálny backendový scope A1 nad uvedeným základom prešiel 160 regresiami v 
 
 **A1-R02 / FIX-02.** R02 uzavrel Windows ACL a normalizáciu časov. Pri backend packagingu potvrdil druhé, neohraničené čítanie JAR po kontrole zdroja. FIX-02 používa limitované streamované kopírovanie a validuje Flyway inventár výslednej kópie pred jej sprístupnením. Finálne CI dôkazy a stav nezávislého uzavretia F01 sú v [PR #117](https://github.com/jelgorn/TAXIDO/pull/117).
 
+## STAGING-DB-UPGRADE-01
+
+**2026-12-07 · [#66](https://github.com/jelgorn/TAXIDO/issues/66).** Základ `eed99c242bd01b85b9c0366d429cf1634288c682`, strom
+`a7fe95dd6d2dde3b1d43ca88ecc50a6a33eaca5a`. Na presnom base prešiel Flyway V1–V58 a runtime TLS/ACL gate zlyhal.
+V59 odoberá široký `DELETE` na protected tracking pointe, zachováva transakčné revokácie a poskytuje bounded
+retenčnú funkciu. [Údržba, izolovaný restore, rollback a evidencia](operations/staging-database.md).
+
+**Actual staging:** schéma UNKNOWN, backup a restore NOT_VERIFIED, pripravenosť BLOCKED a owner deployment approval
+NOT_GRANTED. Reálny GoPay Sandbox je BLOCKED, DEMO je NO-GO. Technické dôkazy patria ku konkrétnemu kandidátu a prostrediu.
+
 ## CLIENT-FIX-01
 
 [Issue #42](https://github.com/jelgorn/TAXIDO/issues/42) · CUS-01 · P1 / DEMO_BLOCKER · Customer Android.

@@ -545,7 +545,7 @@ class DriversVehiclesIntegrationTest {
     void v6UpgradeRepeatValidateAndRuntimeDdlHistoryProtection() {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("58");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
         for (String table:List.of("driver_profile", "vehicle", "driver_vehicle_assignment")) {
             for (String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer", "DROP TABLE taxido."+table,
                     "TRUNCATE taxido."+table, "DELETE FROM taxido."+table)) {

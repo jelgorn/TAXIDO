@@ -32,14 +32,19 @@ public class LocalDbGate {
     public static void main(String[] args) throws Exception {
         if (!value("D2_TEST_JDBC").matches("jdbc:postgresql://localhost:[0-9]+/taxido_d2_staging\\?sslmode=verify-full&sslrootcert=.+"))
             throw new IllegalArgumentException("Disposable loopback TLS DB only");
+        var migrations = Path.of("backend/src/main/resources/db/migration").toAbsolutePath();
+        if (args.length == 2) verifyPackagedMigrations(Path.of(args[0]), migrations);
         var flyway = Flyway.configure().dataSource(value("D2_TEST_JDBC"), "taxido_migration", value("D2_TEST_MIGRATION_PASSWORD"))
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true)
-                .locations("filesystem:" + Path.of("backend/src/main/resources/db/migration").toAbsolutePath()).load();
+                .locations("filesystem:" + migrations).load();
         flyway.migrate();
+        final long validating = System.nanoTime();
         flyway.validate();
+        if (flyway.info().pending().length != 0) throw new AssertionError("Unexpected pending migrations");
+        System.out.println("D2_FLYWAY_VALIDATION_MS=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-validating));
         var versions = java.util.Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().getVersion()).toList();
-        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 58).mapToObj(Integer::toString).toList()))
-            throw new AssertionError("V1-V58 required");
+        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 59).mapToObj(Integer::toString).toList()))
+            throw new AssertionError("V1-V59 required");
         String file = Files.readString(Path.of("ops/staging/runtime-check.sql"));
         String begin = "BEGIN READ ONLY;";
         String query = file.substring(file.indexOf(begin) + begin.length(), file.lastIndexOf("ROLLBACK;"));
@@ -48,6 +53,9 @@ public class LocalDbGate {
             s.execute("GRANT CREATE ON SCHEMA taxido TO taxido_app");
             if (runtimeCheck(query)) throw new AssertionError("Unsafe runtime schema privilege was accepted");
             s.execute("REVOKE CREATE ON SCHEMA taxido FROM taxido_app");
+            s.execute("GRANT DELETE ON taxido.tracking_current_location TO taxido_app");
+            if (runtimeCheck(query)) throw new AssertionError("Unsafe direct tracking DELETE was accepted");
+            s.execute("REVOKE DELETE ON taxido.tracking_current_location FROM taxido_app");
             s.execute("GRANT UPDATE(reserved_cents) ON taxido.sandbox_financial_budget TO taxido_app");
             if (runtimeCheck(query)) throw new AssertionError("Unsafe budget column write was accepted");
             s.execute("REVOKE UPDATE(reserved_cents) ON taxido.sandbox_financial_budget FROM taxido_app");
@@ -59,8 +67,27 @@ public class LocalDbGate {
             s.execute("REVOKE UPDATE(approved_scope) ON taxido.google_billing_policy FROM taxido_app");
         }
         if (!runtimeCheck(query)) throw new AssertionError("Restored permissions failed");
-        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V58, runtime grants, elevated-privilege rejection");
+        System.out.println("D2_DB_PASS");
+        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V59, runtime grants, elevated-privilege rejection");
         if (args.length == 2) packaged(Path.of(args[0]), Path.of(args[1]));
+    }
+
+    static void verifyPackagedMigrations(Path jar, Path migrations) throws Exception {
+        String prefix = "BOOT-INF/classes/db/migration/";
+        try (var archive = new java.util.jar.JarFile(jar.toFile()); var sql = Files.list(migrations)) {
+            var packaged = archive.stream().filter(entry -> !entry.isDirectory() && entry.getName().startsWith(prefix)).toList();
+            var sources = sql.filter(Files::isRegularFile).toList();
+            if (packaged.size() != sources.size()) throw new AssertionError("Packaged Flyway inventory mismatch");
+            for (var file : sources) {
+                var entry = archive.getJarEntry(prefix + file.getFileName());
+                if (entry == null) throw new AssertionError("Packaged migration missing");
+                try (var bytes = archive.getInputStream(entry)) {
+                    if (!java.util.Arrays.equals(bytes.readAllBytes(), Files.readAllBytes(file)))
+                        throw new AssertionError("Packaged migration bytes mismatch");
+                }
+            }
+        }
+        System.out.println("D2_PACKAGED_FLYWAY_PASS");
     }
 
     static void packaged(Path jar, Path log) throws Exception {
@@ -80,6 +107,7 @@ public class LocalDbGate {
         launch.environment().put("TAXIDO_VERIFICATION_HMAC_SECRET",
                 java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(new java.security.SecureRandom().generateSeed(32)));
         launch.redirectErrorStream(true).redirectOutput(log.toFile());
+        final long starting = System.nanoTime();
         var child = launch.start();
         try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()) {
             String base = null;
@@ -98,6 +126,7 @@ public class LocalDbGate {
                 if (get(http,base+path).statusCode()!=401) throw new AssertionError("Bearer boundary failed");
             }
             if (get(http,base+"/actuator/env").statusCode()==200) throw new AssertionError("Unexpected management exposure");
+            System.out.println("D2_STARTUP_MS=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-starting));
             System.out.println("D2_PACKAGED_PASS: staging profile, Flyway off at startup, private health, bearer required");
         } finally {
             child.destroy();

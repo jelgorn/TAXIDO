@@ -420,7 +420,7 @@ class CustomerIntegrationTest {
     void v5UpgradeRepeatValidateAndRuntimePrivileges() throws Exception {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("58");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
         call("POST", profile(), bearer(EMAIL));
         for (String sql : List.of("CREATE TABLE taxido.bad_customer(id integer)",
                 "ALTER TABLE taxido.customer_profile ADD bad integer", "DROP TABLE taxido.customer_profile",

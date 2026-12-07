@@ -78,7 +78,7 @@ class RealtimeReplayIntegrationTest {
     private record Actor(UUID account, UUID session) { }
 
     @BeforeAll
-    static void migrateV52ThroughV58() {
+    static void migrateV52ThroughV59() {
         var config = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false);
         assertThat(config.target("52").load().migrate().migrationsExecuted).isEqualTo(52);
@@ -102,7 +102,7 @@ class RealtimeReplayIntegrationTest {
         assertThat(config.target("54").load().migrate().migrationsExecuted).isEqualTo(1);
         assertThat(config.target("55").load().migrate().migrationsExecuted).isEqualTo(1);
         var latest = config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(owner.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?", String.class, legacy))

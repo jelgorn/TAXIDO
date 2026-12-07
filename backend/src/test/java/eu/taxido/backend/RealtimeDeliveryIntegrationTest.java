@@ -1401,6 +1401,54 @@ class RealtimeDeliveryIntegrationTest {
                 "--taxido.tracking.grant.renewal="+interval,"--taxido.tracking.location.cleanup-enabled=false");
     }
 
+    @Test
+    void protectedPointCleanupCannotDeleteFreshOrUnrelatedRows() throws Exception {
+        try (var env=trackingEnvironment("PT45S","PT15S")) {
+            var old=protectedRide(env,"cold");
+            var recent=protectedRide(env,"fresh");
+            for (var ride:List.of(old,recent)) {
+                var ticket=prepare(env,ride);
+                grantCommand(env,ride,"/confirm",Map.of("ticket",ticket),200);
+            }
+            env.sql.update("""
+                    INSERT INTO taxido.tracking_current_location(booking_id,reservation_id,driver_id,
+                        source_session_id,latitude,longitude,accuracy_meters,observed_at,received_at,generation)
+                    SELECT booking_id,reservation_id,driver_id,session_id,48.2,17.2,5,
+                        clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '10 minutes',generation
+                    FROM taxido.tracking_authority WHERE booking_id=?
+                    """,old.booking());
+            var runtime=new org.springframework.jdbc.core.JdbcTemplate(env.app.getBean(javax.sql.DataSource.class));
+            assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
+            for (String forbidden:List.of("DELETE FROM taxido.tracking_current_location",
+                    "TRUNCATE taxido.tracking_current_location","SELECT taxido.clear_tracking_point()")) {
+                assertThatThrownBy(()->runtime.execute(forbidden))
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .rootCause().extracting(error->((java.sql.SQLException)error).getSQLState()).isEqualTo("42501");
+            }
+            assertThat(env.app.getBean(eu.taxido.backend.dispatch.application.RideLocationService.class)
+                    .removeExpiredBatch()).isOne();
+            // Write the fresh fixture and try an unbounded caller-supplied cutoff in one SQL statement.
+            int removed=runtime.queryForObject("""
+                    WITH inserted AS (
+                        INSERT INTO taxido.tracking_current_location(booking_id,reservation_id,driver_id,
+                            source_session_id,latitude,longitude,accuracy_meters,observed_at,received_at,generation)
+                        SELECT booking_id,reservation_id,driver_id,session_id,48.2,17.2,5,
+                            statement_timestamp(),statement_timestamp(),generation
+                        FROM taxido.tracking_authority WHERE booking_id=?
+                        RETURNING booking_id
+                    )
+                    SELECT taxido.remove_expired_tracking_points('infinity') FROM inserted
+                    """,Integer.class,recent.booking());
+            assertThat(removed).isZero();
+            assertThat(env.app.getBean(eu.taxido.backend.dispatch.application.RideLocationService.class)
+                    .removeExpiredBatch()).isZero();
+            assertThat(env.sql.queryForList("SELECT booking_id FROM taxido.tracking_current_location",UUID.class))
+                    .containsExactly(recent.booking());
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.tracking_authority WHERE ticket IS NOT NULL",Integer.class))
+                    .isEqualTo(2);
+        }
+    }
+
     private static ProtectedRide protectedRide(FullRideTestEnvironment env) throws Exception {
         return protectedRide(env,"grant");
     }

@@ -49,6 +49,22 @@ AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnames
              'identity_refresh_family','identity_password_reset','identity_password_reset_notice',
              'identity_external_identity','identity_oauth_transaction','driver_current_location','ride_current_location'))))
 AND NOT has_table_privilege('taxido.flyway_schema_history','SELECT')
+AND has_table_privilege('taxido.tracking_current_location','SELECT')
+AND has_table_privilege('taxido.tracking_current_location','INSERT')
+AND NOT has_table_privilege('taxido.tracking_authority','DELETE')
+AND has_function_privilege('taxido.remove_expired_tracking_points(timestamptz)','EXECUTE')
+AND NOT has_function_privilege('taxido.clear_tracking_point()','EXECUTE')
+AND NOT has_function_privilege('taxido.invalidate_tracking_source()','EXECUTE')
+AND NOT EXISTS (
+    SELECT FROM pg_proc p
+    WHERE p.oid IN ('taxido.clear_tracking_point()'::regprocedure,
+                    'taxido.invalidate_tracking_source()'::regprocedure,
+                    'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure)
+      AND (NOT p.prosecdef OR pg_get_userbyid(p.proowner)<>'taxido_migration'
+           OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, pg_temp']
+           OR EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+               WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
+)
 AND has_table_privilege('taxido.google_usage_period','SELECT')
 AND NOT has_any_column_privilege('taxido.google_billing_policy','INSERT,UPDATE')
 AND NOT has_table_privilege('taxido.google_billing_policy','DELETE,TRUNCATE')

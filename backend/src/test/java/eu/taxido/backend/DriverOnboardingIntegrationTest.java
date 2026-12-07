@@ -580,7 +580,7 @@ class DriverOnboardingIntegrationTest {
         onboard(customer); createVehicle("BA123AB");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("58");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
         for(String table:List.of("identity_role_grant_audit","driver_administration_audit","vehicle_administration_audit")) {
             assertThat(count(table)).isEqualTo(1);
             for(String sql:List.of("UPDATE taxido."+table+" SET id=id","DELETE FROM taxido."+table,

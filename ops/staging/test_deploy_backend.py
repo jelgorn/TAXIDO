@@ -34,7 +34,8 @@ class DeployBackendTest(unittest.TestCase):
         self.enterContext(patch.object(deploy, 'root_private_file', return_value=True))
         self.validation = self.enterContext(patch.object(deploy, 'validate', return_value=[{'status': 'PASS'}]))
         self.calls = Mock()
-        self.enterContext(patch.object(deploy, 'database', return_value=(self.calls.drain, self.calls.migrate)))
+        self.database = self.enterContext(patch.object(deploy, 'database',
+            return_value=(self.calls.drain, self.calls.validate_database)))
         self.enterContext(patch.object(deploy, 'run', self.calls.run))
         self.enterContext(patch.object(deploy, 'healthy', self.calls.healthy))
         self.calls.healthy.return_value = True
@@ -49,12 +50,13 @@ class DeployBackendTest(unittest.TestCase):
     def install(self):
         deploy.deploy(self.candidate, self.new_hash, self.work, self.private)
 
-    def test_matching_approval_drains_twice_and_migrates_before_start(self):
+    def test_matching_approval_drains_and_validates_on_both_sides_of_stop(self):
         self.install()
         self.assertEqual(deploy.digest(self.active), self.new_hash)
         self.assertEqual(self.marker.read_text().strip(), self.new_hash)
         self.assertFalse(self.approval.exists())
-        self.assertEqual([c[0] for c in self.calls.mock_calls], ['drain', 'run', 'drain', 'migrate', 'run', 'healthy'])
+        self.assertEqual([c[0] for c in self.calls.mock_calls],
+                         ['drain', 'validate_database', 'run', 'drain', 'validate_database', 'run', 'healthy'])
         self.calls.drain.assert_called_with(stopped=True)
         migrations = self.work / 'src/main/resources/db/migration'
         self.assertEqual(len(list(migrations.iterdir())), deploy.SCHEMA_VERSION)
@@ -70,9 +72,17 @@ class DeployBackendTest(unittest.TestCase):
         self.assertEqual(self.calls.mock_calls, [])
         self.assertEqual(deploy.digest(self.active), self.previous_hash)
 
-    def test_failed_backup_keeps_jar_and_prevents_restart(self):
-        self.calls.migrate.side_effect = deploy.Blocked('DB_BACKUP')
-        with self.assertRaisesRegex(deploy.Blocked, 'DB_BACKUP'):
+    def test_pending_upgrade_keeps_jar_and_service_in_place(self):
+        self.database.side_effect = deploy.Blocked('DB_MAINTENANCE_REQUIRED')
+        with self.assertRaisesRegex(deploy.Blocked, 'DB_MAINTENANCE_REQUIRED'):
+            self.install()
+        self.calls.run.assert_not_called()
+        self.assertTrue(self.approval.exists())
+        self.assertEqual(deploy.digest(self.active), self.previous_hash)
+
+    def test_failed_post_stop_validation_keeps_jar_and_prevents_restart(self):
+        self.calls.validate_database.side_effect = [None, deploy.Blocked('DB_VALIDATE')]
+        with self.assertRaisesRegex(deploy.Blocked, 'DB_VALIDATE'):
             self.install()
         self.calls.run.assert_called_once_with('SERVICE_STOP', 'systemctl', 'stop', deploy.SERVICE)
         self.assertEqual(deploy.digest(self.active), self.previous_hash)

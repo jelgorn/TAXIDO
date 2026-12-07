@@ -52,14 +52,12 @@ public class RideLocationRepository {
     }
 
     public int removeBefore(Instant cutoff) {
-        int removed=0;
-        for (String table : java.util.List.of("taxido.ride_current_location","taxido.tracking_current_location")) {
-            removed+=jdbc.update("""
-                    DELETE FROM %s WHERE booking_id IN (
-                        SELECT booking_id FROM %s WHERE received_at<? ORDER BY received_at,booking_id
-                        LIMIT 500 FOR UPDATE SKIP LOCKED)
-                    """.formatted(table,table),Timestamp.from(cutoff));
-        }
-        return removed;
+        var timestamp=Timestamp.from(cutoff);
+        int legacy=jdbc.update("""
+                DELETE FROM taxido.ride_current_location WHERE booking_id IN (
+                    SELECT booking_id FROM taxido.ride_current_location WHERE received_at<? ORDER BY received_at,booking_id
+                    LIMIT 500 FOR UPDATE SKIP LOCKED)
+                """,timestamp);
+        return legacy+jdbc.queryForObject("SELECT taxido.remove_expired_tracking_points(?)",Integer.class,timestamp);
     }
 }
