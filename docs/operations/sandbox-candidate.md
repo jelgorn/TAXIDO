@@ -49,6 +49,8 @@ Limity vychádzajú zo všetkých štyroch artefaktov behu [47719557229/1](https
 
 ZIP centrálny adresár má limit 2 MiB pri nameranom maxime približne 260 KiB. Receipt a pomocné textové súbory majú limit 16 KiB, Android test APK v pomocnej položke 8 MiB a čítané vnútorné metadata a manifest 1 MiB. Validátor ohraničuje aj skutočné čítanie, hashovanie a kopírovanie. Rozbalený TAR sa uloží do ohraničeného dočasného súboru pred parsovaním. `ARCHIVE_INVALID` označuje poškodený alebo štrukturálne nevyhovujúci archív. `ARCHIVE_LIMIT` označuje prekročený limit. Pri oboch vznikne `FAIL` bez platného manifestu z daného vstupu. Overenie digestov GitHubu a payloadu platí samostatne.
 
+Backend CI kopíruje regulárny vstupný JAR do dočasného adresára vedľa upload adresára. Limit 128 MiB platí pre veľkosť otvoreného súboru aj pre skutočný tok bajtov. Finálny `backend.jar` sprístupní po overení tej istej kópie a zhody jej Flyway inventára s CI checkoutom. Chyba kopírovania alebo validácie odstráni dočasnú kópiu a zastaví tvorbu receiptu a upload. Existujúci cieľový adresár packaging odmietne.
+
 ## Súkromný konfiguračný súbor
 
 `PRIVATE_EXTERNAL_ENV_FILE=PASS` znamená, že validátor overil skutočný súbor ešte pred čítaním. Použije ten istý otvorený deskriptor na kontrolu aj čítanie. Cieľ musí byť jednoznačný regulárny súbor mimo repozitára s jediným hardlinkom. Odkaz alebo junction na lokálnu cestu sa posudzuje podľa skutočného cieľa a otvoreného súboru. Sieťové cesty Windows a alternate data streams sa odmietajú.
