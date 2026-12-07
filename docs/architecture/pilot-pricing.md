@@ -102,6 +102,11 @@ publikovanú sadu. Návrat k predchádzajúcim hodnotám sa audituje publikovan�
 s predtým schválenými hodnotami. Vytvorenie, aktivácia a vyradenie ukladajú ADMIN identitu aj čas.
 ADMIN môže zobraziť aj vyradeného člena cez `GET /api/v1/admin/pricing/tariffs/{id}`.
 
+Aktivácia používa jednu časovú značku s mikrosekundovou presnosťou pre audit publikovania a vyradenia.
+Po oboch zápisoch, ktoré môžu čakať na zámky, aplikácia znovu overí `validFrom <= now < validUntil`.
+Toto je rozhodovací bod pred commitom. Ak sada už nie je platná, operácia vráti 409 a rollback zachová
+predchádzajúce tarify aj audit. Viditeľnosť novej sady nastane pri commite PostgreSQL.
+
 PricingRepository vyberá platnú regionálnu sadu a potom prípadnú existujúcu výslovne publikovanú
 globálnu sadu. Pri absencii platnej kompletnej sady môžu počas prechodu slúžiť existujúce jednotlivé
 ACTIVE tarify s pôvodnou regionálnou prioritou. Ak je v dosahu kompletná sada, odhad používa všetky
@@ -113,6 +118,8 @@ výsledok zo starej sady na novú. Quote používa rovnaký výber a PriceCalcul
 cenovej transakcie. Odhad má TTL 90 s (max 120 s) skrátenú platnosťou použitej tarify. Uložený
 quote má vlastnú expiráciu. Booking a autorizácia používajú jeho uložené sumy a tarifné ID aj po
 publikovaní novšej verzie. Existujúce verzie JSON snapshotov a REST odpovedí ostávajú kompatibilné.
+Pri zdieľanom zámku historickej tarify quote obnoví čas z aplikačných hodín a po získaní zámku
+zopakuje výber nad aktuálne commitnutými riadkami. Pred zápisom znova overí zákazníka a platnosť tarify.
 Public availability je informatívna a neudeľuje rezerváciu.
 
 ## Sandbox CARD provízia

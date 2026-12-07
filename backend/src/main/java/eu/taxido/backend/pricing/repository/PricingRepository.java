@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.TariffVersion;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,12 +28,12 @@ public class PricingRepository {
     public Optional<TariffVersion> tariff(UUID id) {
         return jdbc.query("SELECT * FROM taxido.pricing_tariff_version WHERE id=?",this::mapTariff,id).stream().findFirst();
     }
-    public Optional<TariffVersion> activeTariff(String region,String category,Instant now) {
-        var selected=activeSelections(region,now).stream().filter(t->t.tariff().vehicleCategory().equals(category)).findFirst();
+    public Optional<TariffVersion> activeTariff(String region,String category,Supplier<Instant> now) {
+        var selected=activeSelections(region,now.get()).stream().filter(t->t.tariff().vehicleCategory().equals(category)).findFirst();
         if(selected.isPresent() && !selected.orElseThrow().setMember()) {
             UUID id=selected.orElseThrow().tariff().id();
             jdbc.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR SHARE",UUID.class,id);
-            return activeTariffs(region,now).stream().filter(t->t.vehicleCategory().equals(category)).findFirst();
+            return activeTariffs(region,now.get()).stream().filter(t->t.vehicleCategory().equals(category)).findFirst();
         }
         return selected.map(Selection::tariff);
     }

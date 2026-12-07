@@ -42,8 +42,7 @@ public class TariffService {
         accounts.requireAdministrator();repository.lockTariffs();UUID actor=accounts.requireAdministrator();var t=find(id);
         if(t.status().equals("ACTIVE")) return t;
         var activation=now();
-        if(!t.status().equals("DRAFT") || t.validFrom().isAfter(activation)
-                || !t.validUntil().isAfter(activation) || repository.superseded(t)) throw conflict();
+        if(!t.status().equals("DRAFT") || !validAt(t,activation) || repository.superseded(t)) throw conflict();
         var members=repository.setMembers(t);
         if(members.size()!=4 || members.stream().noneMatch(member->member.id().equals(id))
                 || members.stream().anyMatch(member->!member.status().equals("DRAFT")
@@ -52,7 +51,10 @@ public class TariffService {
                     "Publication requires four draft categories with the same scope, version and validity.");
         }
         repository.retireScope(t,actor,activation);
-        repository.activate(id,actor,activation);return find(id);
+        repository.activate(id,actor,activation);
+        // Either write can wait for locks. Reject before commit so the old set is restored on rollback.
+        if(!validAt(t,now())) throw conflict();
+        return find(id);
     }
     @Transactional public TariffVersion retire(UUID id) {
         accounts.requireAdministrator();repository.lockTariffs();UUID actor=accounts.requireAdministrator();var t=find(id);
@@ -70,6 +72,9 @@ public class TariffService {
     public static boolean category(String category) {return category!=null && category.matches("ECONOMY|BUSINESS|FIRST_CLASS|XX7");}
     private boolean amount(BigDecimal value) {
         return value!=null && value.signum()>=0 && value.compareTo(new BigDecimal("100000000"))<0 && value.stripTrailingZeros().scale()<=4;
+    }
+    private boolean validAt(TariffVersion tariff,Instant time) {
+        return !tariff.validFrom().isAfter(time) && tariff.validUntil().isAfter(time);
     }
     private Instant now() {return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private PricingException invalid() {return new PricingException(HttpStatus.BAD_REQUEST,"INVALID_TARIFF","Tariff parameters are invalid or unsupported.");}

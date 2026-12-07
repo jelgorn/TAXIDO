@@ -476,6 +476,36 @@ class PricingIntegrationTest {
         assertThat(count()).isEqualTo(1);assertThat(runtime.queryForObject("SELECT status FROM taxido.pricing_tariff_version WHERE id=?",String.class,regional.id())).isEqualTo("ACTIVE");
     }
 
+    @Test void quoteWaitingOnLegacyTariffSelectsReplacementAtItsValidityStart() throws Exception {
+        var replacement=draftSet(2,null,"2","12");
+        var starts=clock.now.plusSeconds(5);
+        migration.update("UPDATE taxido.pricing_tariff_version SET valid_from=? WHERE version_number=2",java.sql.Timestamp.from(starts));
+        var publicationGate=new TransactionGate();
+        doAnswer(call->{
+            call.callRealMethod();
+            runtime.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR NO KEY UPDATE",UUID.class,tariff.id());
+            publicationGate.hold(runtime);
+            return null;
+        }).when(repository).lockTariffs();
+
+        try(var connection=observerConnection();var pool=Executors.newFixedThreadPool(2)) {
+            try {
+                var publication=pool.submit(()->tariffAction("activate",replacement.id(),admin));
+                assertThat(publicationGate.entered.await(8,TimeUnit.SECONDS)).isTrue();
+                var quote=pool.submit(()->post(body(),customer));
+                awaitBlockedBy(observer(connection),publicationGate.pid.get());
+                clock.now=starts;
+                publicationGate.release.countDown();
+                assertThat(publication.get(12,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+                var result=quote.get(12,TimeUnit.SECONDS);
+                assertThat(result.statusCode()).as("quote response %s",result.body()).isEqualTo(201);
+                assertThat(tree(result).get("tariff").get("id").asString()).isEqualTo(replacement.id().toString());
+                assertThat(tree(result).get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("30.37");
+            } finally {publicationGate.release.countDown();}
+        }
+        assertThat(count()).isOne();
+    }
+
     @Test void sameCustomerQuotesWaitOnAccountAndBothCommitConsistentSnapshots() throws Exception {
         var gate=new TransactionGate();var once=new AtomicBoolean();
         doAnswer(i->{i.callRealMethod();if(once.compareAndSet(false,true))gate.hold(runtime);return null;}).when(repository).insertQuote(any());
@@ -605,6 +635,43 @@ class PricingIntegrationTest {
                 """,admin.id(),partial.id())).isInstanceOf(DataIntegrityViolationException.class)
                 .rootCause().hasMessageContaining("Published tariff set requires four matching categories");
         assertThat(repository.tariff(old.id()).orElseThrow().status()).isEqualTo("ACTIVE");
+    }
+
+    @Test void replacementExpiringDuringActivationPreservesPreviousTariffSet() throws Exception {
+        var previous=tariffs.activate(draftSet(2,null,"1","6").id());
+        var replacement=draftSet(3,null,"2","12");
+        var expires=clock.now.plusSeconds(5);
+        migration.update("UPDATE taxido.pricing_tariff_version SET valid_until=? WHERE version_number=3",java.sql.Timestamp.from(expires));
+        String memberRows="""
+                SELECT to_jsonb(t)::text FROM taxido.pricing_tariff_version t
+                WHERE version_number=? ORDER BY vehicle_category
+                """;
+        var previousRows=runtime.queryForList(memberRows,String.class,2L);
+        var draftRows=runtime.queryForList(memberRows,String.class,3L);
+
+        try(var connection=observerConnection();var monitor=observerConnection();var pool=Executors.newSingleThreadExecutor()) {
+            connection.setAutoCommit(false);
+            var reader=observer(connection);
+            reader.queryForObject("SELECT id FROM taxido.pricing_tariff_version WHERE id=? FOR SHARE",UUID.class,previous.id());
+            int readerPid=reader.queryForObject("SELECT pg_backend_pid()",Integer.class);
+            try {
+                var publication=pool.submit(()->tariffAction("activate",replacement.id(),admin));
+                awaitBlockedBy(observer(monitor),readerPid);
+                clock.now=expires;
+                connection.commit();
+                var result=publication.get(12,TimeUnit.SECONDS);
+                assertThat(result.statusCode()).as("activation response %s",result.body()).isEqualTo(409);
+                assertThat(tree(result).get("code").asString()).isEqualTo("TARIFF_STATE_CONFLICT");
+            } finally {connection.rollback();}
+        }
+        assertThat(runtime.queryForList(memberRows,String.class,2L)).isEqualTo(previousRows);
+        assertThat(runtime.queryForList(memberRows,String.class,3L)).isEqualTo(draftRows);
+        assertThat(tariffAction("activate",replacement.id(),admin).statusCode()).isEqualTo(409);
+        assertThat(publicOptions.estimate(route()).categories()).hasSize(4)
+                .allSatisfy(option->assertThat(option.grossTotal()).isEqualByComparingTo("15.19"));
+        var quote=post(body(),customer);
+        assertThat(quote.statusCode()).isEqualTo(201);
+        assertThat(tree(quote).get("tariff").get("id").asString()).isEqualTo(previous.id().toString());
     }
 
     @Test void sameScopeReplacementIsAtomicForEstimatesQuotesAndAuditedRollback() throws Exception {
