@@ -68,5 +68,43 @@ class DiagnosticTest(unittest.TestCase):
             "BOOKING_BIND", payment_intent_id=str(uuid4())))["observations"])
 
 
+    def test_TS01_TS02_TS04_TS05_TS07_equivalent_offsets_use_canonical_utc(self):
+        timestamps = ("2026-12-07T08:01:00Z", "2026-12-07T08:01:00+00:00",
+                      "2026-12-07T03:01:00-05:00", "2026-12-08T00:01:00+16:00")
+        report = self.report(*(self.event("PROVIDER_STATUS", timestamp=time) for time in timestamps))
+        events = report["events"][1:]
+        self.assertEqual(len(timestamps), len(events))
+        self.assertEqual({"2026-12-07T08:01:00.000Z"}, {event["timestamp"] for event in events})
+        self.assertEqual(1, len({event["operation_id"] for event in events}))
+
+    def test_TS03_TS08_TS11_spring_booking_bind_log_across_new_year(self):
+        op = hashlib.sha256(self.operation.encode()).hexdigest()
+        intent = hashlib.sha256(self.intent.encode()).hexdigest()
+        line = (
+            "2027-01-01T00:01:00.123+01:00 WARN --- A1_PAYMENT_BOUNDARY phase=BOOKING_BIND operation=STATUS "
+            f"operationId={op} intentId={intent} http=null code=BOOKING_BIND_ERROR")
+        report = self.report(line)
+        self.assertEqual("OPERATOR_SELECTED", report["observations"])
+        self.assertEqual("2026-12-31T23:01:00.123Z", report["events"][1]["timestamp"])
+        self.assertEqual({"phase": "BOOKING_BIND", "code": "BOOKING_BIND_ERROR"}, report["first_observed_boundary"])
+
+    def test_TS06_mixed_offsets_and_submillisecond_events_sort_by_instant(self):
+        report = self.report(
+            self.event("BOOKING_BIND", timestamp="2026-12-07T05:01:00.123456002-03:00"),
+            self.event("PROVIDER_STATUS", timestamp="2026-12-07T09:01:00.123456001+01:00"),
+            self.event("QUOTE", timestamp="2026-12-07T20:01:00+12:01", result="PASS"))
+        self.assertEqual(["PREFLIGHT", "QUOTE", "PROVIDER_STATUS", "BOOKING_BIND"],
+                         [event["phase"] for event in report["events"]])
+        self.assertEqual("PROVIDER_STATUS", report["first_observed_boundary"]["phase"])
+
+    def test_TS09_TS10_missing_or_invalid_offsets_and_dates_are_rejected(self):
+        for timestamp in ("2026-12-07T08:01:00", "2026-02-30T08:01:00Z", "2026-12-07T08:01:00+01:60",
+                          "2026-12-07T08:01:00+24:00", "2026-12-07T08:01:00-00:00", "0001-01-01T00:00:00+01:00"):
+            with self.subTest(timestamp=timestamp):
+                report = self.report(self.event("BOOKING_BIND", timestamp=timestamp))
+                self.assertEqual("INVALID", report["observations"])
+                self.assertEqual(1, len(report["events"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,8 @@ import sys
 import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ops" / "staging"))
-from candidate import APP_IDS, ORIGIN, PAYLOADS, REPO, closed_web_rewrites, git, jar_identity, sha
+from candidate import APP_IDS, ORIGIN, PAYLOADS, REPO, CheckError, closed_web_rewrites, git, jar_identity, sha
+from candidate_archive import ArchiveError
 
 
 class ReceiptError(Exception):
@@ -137,5 +138,7 @@ if __name__ == "__main__":
             record(component, marker, Path(args[0]))
     except ReceiptError as error:
         raise SystemExit(f"Candidate build evidence validation failed: {error}.") from None
+    except (ArchiveError, CheckError) as error:
+        raise SystemExit(f"Candidate build evidence validation failed: {error.code}.") from None
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError, tarfile.TarError):
         raise SystemExit("Candidate build evidence validation failed: BUILD_INPUT_OR_TOOL.") from None

@@ -2,12 +2,28 @@ import base64
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import preflight as p
+import private_config
+
+
+def windows_acl(path, *operations):
+    subprocess.run(["icacls", str(path), *operations], check=True, capture_output=True)
+
+
+def private_fixture(path):
+    if os.name == "nt":
+        from windows_private_acl import effective_user
+        windows_acl(path, "/grant:r", f"*{effective_user()}:(F)")
+        windows_acl(path, "/inheritance:r")
+    else:
+        path.chmod(0o600)
 
 
 class PreflightTest(unittest.TestCase):
@@ -231,6 +247,7 @@ class PreflightTest(unittest.TestCase):
         file = self.folder / "env"
         self.env["TAXIDO_DB_APP_PASSWORD"] = "SENTINEL-do-not-print"
         file.write_text("\n".join(k + "=" + v for k, v in self.env.items()), encoding="utf-8")
+        private_fixture(file)
         stdout = io.StringIO()
         with patch.object(p.sys, "argv", ["preflight", "--env-file", str(file), "--check-db"]), \
                 patch.object(p, "check_database") as db, contextlib.redirect_stdout(stdout):
@@ -251,6 +268,96 @@ class PreflightTest(unittest.TestCase):
             self.assertIn("default_transaction_read_only=on", kwargs["env"]["PGOPTIONS"])
             self.assertEqual(kwargs["timeout"], 15)
             self.assertTrue(kwargs["capture_output"])
+
+
+class FilePrivacyTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.file = Path(scratch.name) / "fixture.env"
+        self.file.write_text("TOKEN=synthetic-fixture", encoding="ascii")
+        private_fixture(self.file)
+
+    def rejected(self, path, status):
+        with self.assertRaises(p.PrivateFileError) as failure:
+            p.read_private_pairs(path)
+        self.assertEqual(status, failure.exception.status)
+
+    def test_ACL01_ACL03_private_file_is_readable(self):
+        self.assertEqual({"TOKEN": "synthetic-fixture"}, p.read_private_pairs(self.file))
+
+    @unittest.skipIf(os.name == "nt", "POSIX mode and owner")
+    def test_ACL02_posix_group_and_other_access_are_blocked(self):
+        for mode in (0o640, 0o604, 0o620):
+            with self.subTest(mode=mode):
+                self.file.chmod(mode)
+                self.rejected(self.file, "BLOCKED")
+        self.file.chmod(0o600)
+        with patch.object(private_config.os, "geteuid", return_value=self.file.stat().st_uid + 1):
+            self.rejected(self.file, "BLOCKED")
+
+    @unittest.skipUnless(os.name == "nt", "Windows DACL")
+    def test_ACL04_ACL05_explicit_wide_read_and_write_are_blocked(self):
+        for rights in ("R", "W"):
+            with self.subTest(rights=rights):
+                windows_acl(self.file, "/grant:r", f"*S-1-5-11:({rights})")
+                self.rejected(self.file, "BLOCKED")
+
+    @unittest.skipUnless(os.name == "nt", "Windows DACL")
+    def test_ACL06_inherited_wide_access_is_blocked(self):
+        windows_acl(self.file.parent, "/grant:r", "*S-1-5-11:(OI)(CI)(R)")
+        inherited = self.file.with_name("inherited.env")
+        inherited.write_text("KEY=synthetic", encoding="ascii")
+        self.rejected(inherited, "BLOCKED")
+
+    @unittest.skipUnless(os.name == "nt", "Windows DACL")
+    def test_ACL07_windows_file_denied_to_the_effective_token_is_not_verified(self):
+        from windows_private_acl import effective_user
+        user = f"*{effective_user()}"
+        windows_acl(self.file, "/deny", f"{user}:(RD)")
+        try:
+            self.rejected(self.file, "NOT_VERIFIED")
+        finally:
+            windows_acl(self.file, "/remove:d", user)
+
+    @unittest.skipUnless(os.name == "nt", "Windows DACL")
+    def test_ACL08_windows_descriptor_query_failure_is_not_verified(self):
+        import windows_private_acl
+        with patch.object(windows_private_acl, "get_security_info", return_value=5):
+            self.rejected(self.file, "NOT_VERIFIED")
+
+    def test_ACL08_unreadable_metadata_never_passes(self):
+        with patch.object(private_config.os, "fstat", side_effect=PermissionError):
+            self.rejected(self.file, "NOT_VERIFIED")
+
+    def test_ACL09_ACL10_repository_directory_missing_and_hard_link_are_blocked(self):
+        link = self.file.with_name("alias.env")
+        os.link(self.file, link)
+        for path in (p.HERE / "backend.env.example", self.file.parent, link, self.file.with_name("missing")):
+            with self.subTest(path_type=path.name):
+                self.rejected(path, "BLOCKED")
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlink fixture")
+    def test_ACL10_symlink_resolves_to_the_target_privacy_policy(self):
+        link = self.file.with_name("symlink.env")
+        link.symlink_to(self.file)
+        self.assertEqual({"TOKEN": "synthetic-fixture"}, p.read_private_pairs(link))
+        link.unlink()
+        link.symlink_to(p.HERE / "backend.env.example")
+        self.rejected(link, "BLOCKED")
+
+    def test_ACL11_ACL12_cli_checks_privacy_before_parsing_and_redacts_failures(self):
+        stdout = io.StringIO()
+        with patch.object(p.sys, "argv", ["preflight", "--env-file", str(self.file)]), \
+                patch.object(private_config.os, "fstat", side_effect=PermissionError), \
+                patch.object(p, "parse_pairs") as parse, contextlib.redirect_stdout(stdout):
+            self.assertEqual(2, p.main())
+            parse.assert_not_called()
+        report = stdout.getvalue()
+        self.assertEqual("NOT_VERIFIED", json.loads(report)["filesystem_acl"])
+        self.assertNotIn(self.file.name, report)
+        self.assertNotIn("S-1-5-", report)
+        self.assertNotIn("synthetic-fixture", report)
 
 
 if __name__ == "__main__":

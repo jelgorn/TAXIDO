@@ -47,9 +47,10 @@ class CandidateTest(unittest.TestCase):
 
     def write_env(self):
         self.env_file.write_text("".join(f"{key}={value}\n" for key, value in self.env.items()), encoding="utf-8")
-        self.env_file.chmod(0o600)
+        test_preflight.private_fixture(self.env_file)
 
-    def write_component(self, component, *, identity_override=None, source=None, migrations=None, receipt=True):
+    def write_component(self, component, *, identity_override=None, source=None, migrations=None, receipt=True,
+                        extras=(), digest_override=None):
         payload = self.directory / c.PAYLOADS[component]
         if component == "backend":
             identity = {"application_version": self.backend_version}
@@ -77,7 +78,8 @@ class CandidateTest(unittest.TestCase):
                         "format": "NEXT_START_BUNDLE"}
             tools = {"node": "24.15.0", "npm": "11"}
             files = {name: c.source_file(self.source, "web/" + name)
-                     for name in ("package.json", "package-lock.json", "next.config.ts", "public/map-config.json")}
+                     for name in ("package.json", "package-lock.json", "next.config.ts", "tsconfig.json",
+                                  "public/map-config.json")}
             files[".next/BUILD_ID"] = b"fixture-build"
             files[".next/routes-manifest.json"] = json.dumps({
                 "rewrites": [{"destination": c.ORIGIN + "/api/v1/quotes"}],
@@ -90,11 +92,16 @@ class CandidateTest(unittest.TestCase):
         path = self.bundle / f"{component}.zip"
         with zipfile.ZipFile(path, "w") as archive:
             archive.write(payload, c.PAYLOADS[component])
+            for name in c.SIDECARS[component]:
+                archive.writestr(name, b"fixture")
+            for name, content in extras:
+                archive.writestr(name, content)
             if receipt:
                 archive.writestr("candidate-build.json", json.dumps({
                     "schema_version": 1, "component": component, "identity": identity | (identity_override or {}),
                     "source": {"repository": c.REPO, "sha": source or self.source, "tree": self.tree},
-                    "run": {"id": 123, "attempt": 1}, "sha256": c.sha(payload), "size": payload.stat().st_size,
+                    "run": {"id": 123, "attempt": 1}, "sha256": digest_override or c.sha(payload),
+                    "size": payload.stat().st_size,
                     "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                     "tools": tools,
                 }))
@@ -219,6 +226,32 @@ class CandidateTest(unittest.TestCase):
         report = self.verify("ARTIFACT_INTEGRITY_VERIFIED", "PASS")
         self.assertNotIn(password, json.dumps(report))
         self.assertEqual(report["configuration"], manifest["runtime_requirements"]["configuration"])
+
+    def test_ARC07_ARC15_unexpected_outer_member_and_payload_digest_are_rejected(self):
+        self.manifest()
+        self.write_component("customer", extras=[("unrelated-fixture.txt", b"fixture")])
+        self.verify("ARCHIVE_INVALID")
+        output = self.directory / "rejected-bundle"
+        with patch.object(c, "download_archive", side_effect=lambda a, path: path.write_bytes(
+                (self.bundle / path.name).read_bytes())):
+            report = c.run("generate", output, 123, self.source, self.env_file)
+        self.assertIn(c.check("ARCHIVE_INVALID", "FAIL"), report["checks"])
+        self.assertFalse((output / "manifest.json").exists())
+        self.assertNotIn("unrelated-fixture.txt", json.dumps(report))
+        self.write_component("customer", digest_override="0" * 64)
+        self.verify("CUSTOMER_ARTIFACT_INTEGRITY")
+
+    def test_ACL11_ACL12_candidate_stops_before_reading_private_configuration(self):
+        with patch.object(c.preflight, "open_private", side_effect=c.preflight.PrivateFileError("NOT_VERIFIED")), \
+                patch.object(c.preflight, "parse_pairs") as parse:
+            output = self.directory / "fresh"
+            report = c.run("generate", output, 123, self.source, self.env_file)
+        parse.assert_not_called()
+        self.ci.assert_not_called()
+        self.assertFalse((output / "manifest.json").exists())
+        self.assertEqual(("NOT_VERIFIED", "NOT_VERIFIED"), (report["status"], report["filesystem_acl"]))
+        self.assertIn(c.check("PRIVATE_EXTERNAL_ENV_FILE", "NOT_VERIFIED"), report["checks"])
+        self.assertNotIn(self.env_file.name, json.dumps(report))
 
 
 if __name__ == "__main__":

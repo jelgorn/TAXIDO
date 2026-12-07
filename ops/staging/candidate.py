@@ -6,15 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
-import zipfile
+from threading import Timer
 from xml.etree import ElementTree
 
 import preflight
+import candidate_archive as archives
 
 REPO = "jelgorn/TAXIDO"
 ROOT = preflight.ROOT
@@ -25,6 +24,12 @@ MIGRATIONS = "backend/src/main/resources/db/migration/"
 APP_IDS = {"customer": "eu.taxido.customer.debug", "driver": "eu.taxido.mobile.debug"}
 PAYLOADS = {"backend": "backend.jar", "customer": "customer-debug.apk",
             "driver": "driver-debug.apk", "web": "web-build.tar.gz"}
+SIDECARS = {
+    "backend": {"SHA256SUMS", "provenance.txt"},
+    "customer": {"SHA256SUMS", "provenance.txt", "signer.txt", "unit-test-summary.txt", "customer-debug-androidTest.apk"},
+    "driver": {"SHA256SUMS", "provenance.txt", "signer.txt", "unit-test-summary.txt", "driver-debug-androidTest.apk"},
+    "web": set(),
+}
 FULL_SHA = re.compile(r"[a-f0-9]{40}")
 SHA256 = re.compile(r"[a-f0-9]{64}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,3}(?:-SNAPSHOT)?")
@@ -57,6 +62,9 @@ DETAIL = {
     "CLOSED_CONFIGURATION_DRIFT": "The allowlisted declared configuration differs from the selected manifest.",
     "ROUTING_PROVIDER": "The current staging routing guard applies. OSRM requires #83-A3.",
     "INPUT_OR_LOCAL_CHECK_FAILED": "An input was malformed, inaccessible or a local check could not run.",
+    "ARCHIVE_INVALID": "An archive is malformed or contains an unexpected, conflicting or unsafe entry.",
+    "ARCHIVE_LIMIT": "An archive exceeded its bounded input, inventory or read budget.",
+    "PRIVATE_EXTERNAL_ENV_FILE": "The external file must satisfy the local privacy policy before it is read.",
 }
 
 
@@ -135,18 +143,20 @@ def source_inventory(source):
 
 
 def jar_identity(path):
-    with zipfile.ZipFile(path) as jar:
-        names = jar.namelist()
-        require(preflight.runtime_jar_structure(names)
-                and "BOOT-INF/classes/eu/taxido/backend/TaxidoApplication.class" in names,
+    with path.open("rb") as stream, archives.checked_zip(stream) as (jar, files):
+        require(preflight.runtime_jar_structure(files)
+                and "BOOT-INF/classes/eu/taxido/backend/TaxidoApplication.class" in files
+                and "META-INF/MANIFEST.MF" in files,
                 "BACKEND_ARTIFACT_IDENTITY")
-        manifest = jar.read("META-INF/MANIFEST.MF").decode("ascii")
+        archives.check_zip_content(jar)
+        item = files["META-INF/MANIFEST.MF"]
+        manifest = archives.read(jar.open(item), item.file_size).decode("ascii")
         require("Start-Class: eu.taxido.backend.TaxidoApplication" in manifest, "BACKEND_ARTIFACT_IDENTITY")
         version = re.search(r"^Implementation-Version: (\S+)\r?$", manifest, re.M)
         require(version is not None and VERSION.fullmatch(version[1]), "BACKEND_ARTIFACT_IDENTITY")
         prefix = "BOOT-INF/classes/db/migration/"
-        packaged = inventory((item.filename[len(prefix):], lambda item=item: jar.read(item))
-                             for item in jar.infolist() if item.filename.startswith(prefix) and not item.is_dir())
+        packaged = inventory((name[len(prefix):], lambda item=item: archives.read(jar.open(item), item.file_size))
+                             for name, item in files.items() if name.startswith(prefix))
     return {"application_version": version[1], "migration_inventory": packaged}
 
 
@@ -187,28 +197,55 @@ def ci_run(run_id, source):
 
 
 def download_archive(artifact, destination):
-    with destination.open("wb") as stream:
-        subprocess.run(["gh", "api", "--hostname", "github.com",
-                        f"repos/{REPO}/actions/artifacts/{artifact['id']}/zip"],
-                       stdout=stream, stderr=subprocess.DEVNULL, timeout=300, check=True)
+    if "size_in_bytes" in artifact:
+        archives.limit(artifact["size_in_bytes"], archives.ZIP_INPUT)
+    command = ["gh", "api", "--hostname", "github.com", f"repos/{REPO}/actions/artifacts/{artifact['id']}/zip"]
+    with destination.open("xb") as target, subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        timer = Timer(300, process.kill)
+        timer.start()
+        try:
+            archives.copy(process.stdout, target.write, archives.ZIP_INPUT)
+            if process.wait():
+                raise subprocess.CalledProcessError(process.returncode, command)
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
 
 
 def artifact_identity(component, archive_path, artifact, payload, expected_source, source_tree, run_id, attempt):
     code = component.upper()
     require(archive_path.is_file(), f"{code}_ARTIFACT_MISSING", "NOT_VERIFIED")
-    require(artifact["digest"] == "sha256:" + sha(archive_path), f"{code}_ARCHIVE_INTEGRITY")
-    with zipfile.ZipFile(archive_path) as archive:
-        names = archive.namelist()
-        require(names.count("candidate-build.json") == 1, f"{code}_BUILD_PROVENANCE", "NOT_VERIFIED")
-        require(names.count(PAYLOADS[component]) == 1, f"{code}_ARTIFACT_MISSING", "NOT_VERIFIED")
-        receipt = parse(archive.read("candidate-build.json"))
-        require(receipt["schema_version"] == 1 and receipt["component"] == component,
-                f"{code}_ARTIFACT_IDENTITY")
-        require(receipt["source"] == {"repository": REPO, "sha": expected_source, "tree": source_tree}
-                and receipt["run"] == {"id": run_id, "attempt": attempt},
-                "SOURCE_IDENTITY_VERIFIED")
-        with archive.open(PAYLOADS[component]) as source, payload.open("wb") as target:
-            shutil.copyfileobj(source, target)
+    with archive_path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        archives.limit(size, archives.ZIP_INPUT)
+        digest = hashlib.sha256()
+        archives.copy(stream, digest.update, archives.ZIP_INPUT, size)
+        require(artifact["digest"] == "sha256:" + digest.hexdigest(),
+                f"{code}_ARCHIVE_INTEGRITY")
+        expected = SIDECARS[component] | {"candidate-build.json", PAYLOADS[component]}
+        with archives.checked_zip(stream, count_limit=16) as (archive, files):
+            require("candidate-build.json" in files, f"{code}_BUILD_PROVENANCE", "NOT_VERIFIED")
+            require(PAYLOADS[component] in files, f"{code}_ARTIFACT_MISSING", "NOT_VERIFIED")
+            archives.require(set(files) == expected and len(archive.infolist()) == len(expected))
+            item = files["candidate-build.json"]
+            receipt = parse(archives.read(archive.open(item), item.file_size, archives.RECEIPT))
+            require(type(receipt["schema_version"]) is int and receipt["schema_version"] == 1
+                    and receipt["component"] == component, f"{code}_ARTIFACT_IDENTITY")
+            require(receipt["source"] == {"repository": REPO, "sha": expected_source, "tree": source_tree}
+                    and receipt["run"] == {"id": run_id, "attempt": attempt}, "SOURCE_IDENTITY_VERIFIED")
+            for name in SIDECARS[component]:
+                sidecar = files[name]
+                cap = 8 * archives.MIB if name.endswith(".apk") else archives.RECEIPT
+                archives.limit(sidecar.file_size, cap)
+                with archive.open(sidecar) as source:
+                    archives.copy(source, None, cap, sidecar.file_size)
+            item = files[PAYLOADS[component]]
+            cap = archives.WEB_INPUT if component == "web" else archives.ZIP_MEMBER
+            archives.limit(item.file_size, cap)
+            with archive.open(item) as source, payload.open("xb") as target:
+                archives.copy(source, target.write, cap, item.file_size)
     require(receipt["sha256"] == sha(payload) and receipt["size"] == payload.stat().st_size,
             f"{code}_ARTIFACT_INTEGRITY")
     built_at = receipt["built_at"]
@@ -234,8 +271,9 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
                              "environment": "CLOSED_STAGING", "providers": "OFF"},
                 f"{code}_ARTIFACT_IDENTITY")
         require(VERSION.fullmatch(identity["version_name"]), f"{code}_ARTIFACT_IDENTITY")
-        with zipfile.ZipFile(payload) as apk:
-            require({"AndroidManifest.xml", "classes.dex"} <= set(apk.namelist()), f"{code}_ARTIFACT_IDENTITY")
+        with payload.open("rb") as stream, archives.checked_zip(stream) as (apk, files):
+            require({"AndroidManifest.xml", "classes.dex"} <= files.keys(), f"{code}_ARTIFACT_IDENTITY")
+            archives.check_zip_content(apk)
     else:
         package = parse(source_file(expected_source, "web/package.json"))
         require(identity == {"application_version": package["version"], "next_version": package["dependencies"]["next"],
@@ -243,13 +281,21 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
                              "format": "NEXT_START_BUNDLE"}
                 and all(VERSION.fullmatch(identity[k]) for k in ("application_version", "next_version")),
                 "WEB_ARTIFACT_IDENTITY")
-        with tarfile.open(payload, "r:gz") as web:
-            for name in ("package.json", "package-lock.json", "next.config.ts", "public/map-config.json"):
-                require(web.extractfile(name).read() == source_file(expected_source, "web/" + name),
+        with archives.checked_web(payload) as (web, files):
+            root_files = {"package.json", "package-lock.json", "next.config.ts", "tsconfig.json"}
+            archives.require(all(name in root_files or name.startswith((".next/", "public/")) for name in files))
+
+            def metadata(name):
+                archives.require(name in files)
+                item = files[name]
+                return archives.read(web.extractfile(item), item.size)
+
+            for name in sorted(root_files | {"public/map-config.json"}):
+                require(metadata(name) == source_file(expected_source, "web/" + name),
                         "WEB_ARTIFACT_IDENTITY")
-            build_id = web.extractfile(".next/BUILD_ID").read().decode("ascii").strip()
+            build_id = metadata(".next/BUILD_ID").decode("ascii").strip()
             require(re.fullmatch(r"[A-Za-z0-9_-]{1,80}", build_id), "WEB_ARTIFACT_IDENTITY")
-            routes = parse(web.extractfile(".next/routes-manifest.json").read())["rewrites"]
+            routes = parse(metadata(".next/routes-manifest.json"))["rewrites"]
             require(closed_web_rewrites(routes), "WEB_ARTIFACT_IDENTITY")
         identity = identity | {"build_id": build_id}
     return {"file": PAYLOADS[component], "sha256": receipt["sha256"], "size": receipt["size"],
@@ -258,13 +304,13 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
 
 
 def closed_configuration(env_file):
-    env = preflight.read_pairs(env_file)
+    env = preflight.read_private_pairs(env_file)
     contract = preflight.read_pairs(preflight.HERE / "backend.env.example")
     private = {"SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_DB_URL",
                "TAXIDO_DB_APP_PASSWORD", "TAXIDO_VERIFICATION_HMAC_SECRET"}
     checks = preflight.validate(env)
     checks += [
-        check("PRIVATE_EXTERNAL_ENV_FILE", "PASS" if preflight.private_external_file(env_file) else "BLOCKED"),
+        check("PRIVATE_EXTERNAL_ENV_FILE"),
         check("CLOSED_FLAGS", "PASS" if all(env.get(k) == v for k, v in contract.items() if k not in private)
               else "BLOCKED"),
     ]
@@ -315,6 +361,7 @@ def assemble(bundle, run_id, source, archives, env_file, report):
     config, secrets, checks = closed_configuration(env_file)
     report["configuration"] = config
     report["secret_classifications"] = secrets
+    report["filesystem_acl"] = "PASS"
     report["checks"].extend(checks)
     if any(row["status"] != "PASS" for row in checks):
         raise CheckError("CLOSED_CONFIGURATION", "BLOCKED")
@@ -332,7 +379,7 @@ def assemble(bundle, run_id, source, archives, env_file, report):
                 component, path, artifact, Path(work) / PAYLOADS[component], source, tree, run_id, attempt)
             report["checks"].append(check(f"{component.upper()}_ARTIFACT_IDENTITY"))
     report["checks"].extend(check(code) for code in (
-        "RUNNER_CONTRACT", "SOURCE_IDENTITY_VERIFIED", "PACKAGED_FLYWAY_INVENTORY"))
+        "RUNNER_CONTRACT", "SOURCE_IDENTITY_VERIFIED", "ARCHIVE_VALIDATION", "PACKAGED_FLYWAY_INVENTORY"))
     manifest = {"schema_version": 1, "runner_contract": RUNNER, "environment": "CLOSED_STAGING",
                 "source": {"repository": REPO, "sha": source, "tree": tree},
                 "build_provenance": {"kind": "GITHUB_ACTIONS", "run_id": run_id, "attempt": attempt},
@@ -346,11 +393,12 @@ def assemble(bundle, run_id, source, archives, env_file, report):
 def run(mode, bundle, run_id, source, env_file):
     report = {"schema_version": 1, "status": "NOT_VERIFIED", "candidate_id": None, "checks": [],
               "provider_calls": 0, "deployment": "NOT_REQUESTED", "effective_runtime": "NOT_VERIFIED",
-              "filesystem_acl": "UNVERIFIED_WINDOWS_ACL" if os.name == "nt" else "POSIX_MODE_ONLY"}
+              "filesystem_acl": "NOT_VERIFIED"}
     try:
         if mode == "verify":
             require((bundle / "manifest.json").is_file(), "MANIFEST_SCHEMA", "NOT_VERIFIED")
-            existing = parse((bundle / "manifest.json").read_bytes())
+            with (bundle / "manifest.json").open("rb") as stream:
+                existing = parse(archives.read(stream, os.fstat(stream.fileno()).st_size))
             expected_keys = {"schema_version", "runner_contract", "environment", "source", "build_provenance",
                              "built_at", "artifacts", "runtime_requirements", "candidate_id"}
             require(isinstance(existing, dict) and type(existing.get("schema_version")) is int
@@ -379,8 +427,14 @@ def run(mode, bundle, run_id, source, env_file):
     except CheckError as error:
         report["checks"].append(check(error.code, error.status))
         report["status"] = error.status
+    except preflight.PrivateFileError as error:
+        report["checks"].append(check("PRIVATE_EXTERNAL_ENV_FILE", error.status))
+        report.update(status=error.status, filesystem_acl=error.status)
+    except archives.ArchiveError as error:
+        report["checks"].append(check(error.code, "FAIL"))
+        report["status"] = "FAIL"
     except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError, subprocess.SubprocessError,
-            preflight.InvalidConfig, zipfile.BadZipFile, tarfile.TarError, ElementTree.ParseError):
+            preflight.InvalidConfig, ElementTree.ParseError, RecursionError):
         report["checks"].append(check("INPUT_OR_LOCAL_CHECK_FAILED", "BLOCKED"))
         report["status"] = "BLOCKED"
     report["checks"].extend(check(code, "NOT_VERIFIED") for code in (

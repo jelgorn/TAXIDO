@@ -35,6 +35,8 @@ LOG_EVENT = re.compile(
     r".*?\bA1_PAYMENT_BOUNDARY phase=([A-Z_]+) operation=([A-Z]+) "
     r"operationId=([a-f0-9]{64}) intentId=([a-f0-9]{64}) http=(\d{3}|null) code=([A-Z_]+)\s*"
 )
+TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                       r"(?:[.,]([0-9]{1,9}))?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])")
 
 
 def utc_now():
@@ -69,12 +71,15 @@ def parse_boundary(line):
 def sanitized_event(row, key):
     phase = row["phase"]
     result = row["result"]
-    timestamp = datetime.fromisoformat(row["timestamp"])
-    if phase == "PREFLIGHT" or phase not in PHASES or result not in RESULTS or timestamp.utcoffset() != timezone.utc.utcoffset(None):
+    match = TIMESTAMP.fullmatch(row["timestamp"])
+    if not match or row["timestamp"].endswith("-00:00") or phase == "PREFLIGHT" or phase not in PHASES or result not in RESULTS:
         raise ValueError
+    timestamp = datetime.fromisoformat(row["timestamp"]).astimezone(timezone.utc)
+    fractional_tail = (match[1] or "").ljust(9, "0")[6:]
     http = row.get("http_status")
     aliases = {field: aliased(key, field, row.get(field)) for field in IDENTITIES}
-    return {"timestamp": timestamp.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+    return (timestamp, fractional_tail), {
+            "timestamp": timestamp.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "phase": phase, "component": PHASES[phase], "result": result,
             "operation": row.get("operation") if row.get("operation") in OPERATIONS else None,
             "http_status": http if type(http) is int and 100 <= http <= 599 else None,
@@ -108,11 +113,11 @@ def diagnostic_report(preflight, observed=None, checked_at=None):
                         row = parse_boundary(line) if not line.lstrip().startswith("{") else parse(line)
                         captured.append(sanitized_event(row, secret))
             # One selected intent per attempt. Missing identities stay explicitly unknown.
-            if len({event["payment_intent_id"] for event in captured if event["payment_intent_id"]}) > 1:
+            if len({event["payment_intent_id"] for _, event in captured if event["payment_intent_id"]}) > 1:
                 raise ValueError
-            events.extend(sorted(captured, key=lambda row: row["timestamp"]))
+            events.extend(event for _, event in sorted(captured, key=lambda pair: pair[0]))
             source_status = "OPERATOR_SELECTED" if captured else "NOT_VERIFIED"
-        except (ValueError, KeyError, TypeError, IndexError, OSError):
+        except (ValueError, KeyError, TypeError, IndexError, OSError, OverflowError):
             source_status = "INVALID"
     first = next((row for row in events if row["result"] != "PASS"), None)
     return {"schema_version": 1, "candidate_id": preflight["candidate_id"], "diagnostic_run_id": str(uuid4()),
