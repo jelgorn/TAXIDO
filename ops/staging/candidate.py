@@ -99,6 +99,15 @@ def source_file(source, path):
     return git("show", f"{source}:{path}")
 
 
+def source_tree(source):
+    require(isinstance(source, str) and FULL_SHA.fullmatch(source), "SOURCE_IDENTITY_VERIFIED")
+    try:
+        require(git("cat-file", "-t", source).strip() == b"commit", "SOURCE_IDENTITY_VERIFIED", "NOT_VERIFIED")
+        return git("rev-parse", f"{source}^{{tree}}").decode("ascii").strip()
+    except (OSError, subprocess.SubprocessError):
+        raise CheckError("SOURCE_IDENTITY_VERIFIED", "NOT_VERIFIED") from None
+
+
 def inventory(entries):
     versions, result = set(), []
     for name, content in entries:
@@ -299,9 +308,7 @@ def check(code, status="PASS"):
 
 
 def assemble(bundle, run_id, source, archives, env_file, report):
-    require(FULL_SHA.fullmatch(source), "SOURCE_IDENTITY_VERIFIED")
-    require(git("cat-file", "-t", source).strip() == b"commit", "SOURCE_IDENTITY_VERIFIED", "NOT_VERIFIED")
-    tree = git("rev-parse", f"{source}^{{tree}}").decode("ascii").strip()
+    tree = source_tree(source)
     require(all((preflight.HERE / name).read_bytes() == source_file(source, "ops/staging/" + name)
                 for name in ("backend.env.example", "application-staging.properties")),
             "SOURCE_CONFIGURATION_CONTRACT", "NOT_VERIFIED")
@@ -317,7 +324,10 @@ def assemble(bundle, run_id, source, archives, env_file, report):
         for component, artifact in evidence.items():
             path = archives / f"{component}.zip"
             if bundle is None:
-                download_archive(artifact, path)
+                try:
+                    download_archive(artifact, path)
+                except (OSError, subprocess.SubprocessError):
+                    raise CheckError(f"{component.upper()}_ARTIFACT_DOWNLOAD", "NOT_VERIFIED") from None
             artifacts[component] = artifact_identity(
                 component, path, artifact, Path(work) / PAYLOADS[component], source, tree, run_id, attempt)
             report["checks"].append(check(f"{component.upper()}_ARTIFACT_IDENTITY"))
@@ -335,7 +345,8 @@ def assemble(bundle, run_id, source, archives, env_file, report):
 
 def run(mode, bundle, run_id, source, env_file):
     report = {"schema_version": 1, "status": "NOT_VERIFIED", "candidate_id": None, "checks": [],
-              "provider_calls": 0, "deployment": "NOT_REQUESTED", "effective_runtime": "NOT_VERIFIED"}
+              "provider_calls": 0, "deployment": "NOT_REQUESTED", "effective_runtime": "NOT_VERIFIED",
+              "filesystem_acl": "UNVERIFIED_WINDOWS_ACL" if os.name == "nt" else "POSIX_MODE_ONLY"}
     try:
         if mode == "verify":
             require((bundle / "manifest.json").is_file(), "MANIFEST_SCHEMA", "NOT_VERIFIED")
@@ -349,7 +360,7 @@ def run(mode, bundle, run_id, source, env_file):
                     and isinstance(existing["runtime_requirements"], dict), "MANIFEST_SCHEMA")
             require(existing["runner_contract"] == RUNNER, "RUNNER_CONTRACT", "BLOCKED")
             require(existing["source"] == {"repository": REPO, "sha": source,
-                                           "tree": git("rev-parse", f"{source}^{{tree}}").decode("ascii").strip()},
+                                           "tree": source_tree(source)},
                     "SOURCE_IDENTITY_VERIFIED")
             require(existing["build_provenance"].get("run_id") == run_id, "BUILD_PROVENANCE")
             report["checks"].append(check("MANIFEST_SCHEMA"))

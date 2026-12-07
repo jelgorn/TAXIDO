@@ -47,6 +47,7 @@ class CandidateTest(unittest.TestCase):
 
     def write_env(self):
         self.env_file.write_text("".join(f"{key}={value}\n" for key, value in self.env.items()), encoding="utf-8")
+        self.env_file.chmod(0o600)
 
     def write_component(self, component, *, identity_override=None, source=None, migrations=None, receipt=True):
         payload = self.directory / c.PAYLOADS[component]

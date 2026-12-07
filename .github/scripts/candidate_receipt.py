@@ -12,9 +12,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ops" / "staging"))
 from candidate import APP_IDS, ORIGIN, PAYLOADS, REPO, closed_web_rewrites, git, jar_identity, sha
 
 
-def require(condition):
+class ReceiptError(Exception):
+    pass
+
+
+def require(condition, code):
     if not condition:
-        raise ValueError
+        raise ReceiptError(code)
 
 
 def command(*args):
@@ -30,35 +34,36 @@ def android_config(component):
 
 def source():
     revision = git("rev-parse", "HEAD").decode("ascii").strip()
-    require(revision == os.environ["GITHUB_SHA"] and os.environ["GITHUB_REPOSITORY"] == REPO)
-    require(not git("status", "--porcelain", "--untracked-files=all").strip())
+    require(revision == os.environ["GITHUB_SHA"] and os.environ["GITHUB_REPOSITORY"] == REPO, "CHECKOUT_SOURCE")
+    require(not git("status", "--porcelain", "--untracked-files=all").strip(), "CHECKOUT_CHANGED")
     return {"repository": REPO, "sha": revision, "tree": git("rev-parse", "HEAD^{tree}").decode("ascii").strip()}
 
 
 def prepare(component, marker):
     require(not {"backend": Path("target"), "web": Path(".next/BUILD_ID")}.get(
-        component, Path("app/build")).exists())
+        component, Path("app/build")).exists(), "BUILD_OUTPUT_ALREADY_EXISTS")
     with marker.open("x", encoding="ascii") as output:
         json.dump(source(), output)
     if component in APP_IDS:
         with Path("local.properties").open("x", encoding="ascii", newline="\n") as output:
             output.write(android_config(component))
     elif component == "web":
-        require(not any(p.name != ".env.example" for p in Path.cwd().glob(".env*")))
+        require(not any(p.name != ".env.example" for p in Path.cwd().glob(".env*")), "WEB_ENV_FILE")
 
 
 def android_identity(component, payload):
-    require(Path("local.properties").read_text(encoding="ascii") == android_config(component))
+    require(Path("local.properties").read_text(encoding="ascii") == android_config(component), "ANDROID_PROPERTIES")
     sdk = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
     badging = command(str(sdk / "aapt"), "dump", "badging", str(payload))
     application_id, code, name = re.search(
         r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'", badging, re.M).groups()
-    require(application_id == APP_IDS[component] and "application-debuggable" in badging.splitlines())
+    require(application_id == APP_IDS[component] and "application-debuggable" in badging.splitlines(), "APK_IDENTITY")
     files = list(Path("app/build/generated/source/buildConfig/debug").rglob("BuildConfig.java"))
-    require(len(files) == 1)
+    require(len(files) == 1, "ANDROID_BUILD_CONFIG")
     constants = dict(re.findall(r"public static final (?:String|boolean) (\w+) = ([^;\n]+);",
                                 files[0].read_text(encoding="utf-8")))
-    require(constants["API_BASE_URL"] == json.dumps(ORIGIN) and constants["PUSH_ENVIRONMENT"] == '"staging"')
+    require(constants["API_BASE_URL"] == json.dumps(ORIGIN) and constants["PUSH_ENVIRONMENT"] == '"staging"',
+            "ANDROID_BUILD_ORIGIN")
     closed_values = {"PUSH_APPID": '""', "PUSH_APIKEY": '""', "PUSH_PROJECTID": '""', "PUSH_SENDERID": '""',
                      "RIDE_TRACKING_ENABLED": "false"}
     if component == "customer":
@@ -68,7 +73,7 @@ def android_identity(component, payload):
     else:
         closed_values.update(NAVIGATION_API_KEY='""', DRIVER_SSE_ENABLED="false",
                              TRACKING_GRANT_ENABLED="false", ADAPTIVE_GPS_ENABLED="false")
-    require(all(constants.get(key) == value for key, value in closed_values.items()))
+    require(all(constants.get(key) == value for key, value in closed_values.items()), "ANDROID_BUILD_FLAGS")
     return {"application_id": application_id, "version_name": name, "version_code": int(code), "variant": "debug",
             "environment": "CLOSED_STAGING", "providers": "OFF"}
 
@@ -76,15 +81,16 @@ def android_identity(component, payload):
 def web_identity(payload):
     require(os.environ.get("TAXIDO_BACKEND_ORIGIN") == ORIGIN and
             os.environ.get("NEXT_PUBLIC_BACKEND_ENABLED") == "true" and all(os.environ.get(key) == "false" for key in
-            ("NEXT_PUBLIC_CUSTOMER_SSE_ENABLED", "NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED", "TAXIDO_WEB_PREVIEW")))
+            ("NEXT_PUBLIC_CUSTOMER_SSE_ENABLED", "NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED", "TAXIDO_WEB_PREVIEW")),
+            "WEB_BUILD_FLAGS")
     routes = json.loads(Path(".next/routes-manifest.json").read_text(encoding="utf-8"))["rewrites"]
-    require(closed_web_rewrites(routes))
-    require(Path(".next/BUILD_ID").read_text(encoding="ascii").strip())
+    require(closed_web_rewrites(routes), "WEB_BUILD_ORIGIN")
+    require(Path(".next/BUILD_ID").read_text(encoding="ascii").strip(), "WEB_BUILD_ID")
     maps = json.loads(Path("public/map-config.json").read_text(encoding="utf-8"))
-    require(maps["enabled"] is False and maps["browserApiKey"] == maps["mapId"] == "")
+    require(maps["enabled"] is False and maps["browserApiKey"] == maps["mapId"] == "", "WEB_GOOGLE_FLAGS")
     package = json.loads(Path("package.json").read_text(encoding="utf-8"))
     next_package = json.loads(Path("node_modules/next/package.json").read_text(encoding="utf-8"))
-    require(next_package["version"] == package["dependencies"]["next"])
+    require(next_package["version"] == package["dependencies"]["next"], "WEB_NEXT_VERSION")
     with tarfile.open(payload, "x:gz") as archive:
         for path in (".next", "public", "package.json", "package-lock.json", "next.config.ts", "tsconfig.json"):
             archive.add(path, filter=lambda entry: None if entry.name.split("/")[:2] in (
@@ -97,7 +103,7 @@ def web_identity(payload):
 
 def record(component, marker, directory):
     checkout = source()
-    require(json.loads(marker.read_text(encoding="ascii")) == checkout)
+    require(json.loads(marker.read_text(encoding="ascii")) == checkout, "CHECKOUT_CHANGED")
     payload = directory / PAYLOADS[component]
     if component == "web":
         directory.mkdir()
@@ -129,5 +135,7 @@ if __name__ == "__main__":
             prepare(component, marker)
         else:
             record(component, marker, Path(args[0]))
-    except Exception:
-        raise SystemExit("Candidate build evidence validation failed.") from None
+    except ReceiptError as error:
+        raise SystemExit(f"Candidate build evidence validation failed: {error}.") from None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError, tarfile.TarError):
+        raise SystemExit("Candidate build evidence validation failed: BUILD_INPUT_OR_TOOL.") from None
