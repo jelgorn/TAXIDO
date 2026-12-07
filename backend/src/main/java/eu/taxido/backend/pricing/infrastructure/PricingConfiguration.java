@@ -9,6 +9,7 @@ import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import java.nio.file.Path;
@@ -26,12 +27,12 @@ public class PricingConfiguration {
     @Bean @ConditionalOnMissingBean(RoutingProvider.class)
     RoutingProvider unavailableRouting(RoutingSettings routing,OsrmSettings osrm,GoogleRoutesSettings google,Environment environment,
             GoogleCallBudget sharedBudget,GoogleUsageBudget usage,GoogleQuoteAdmission admission,GoogleUsageTelemetry telemetry,
-            MeterRegistry metrics) {
+            ObjectProvider<MeterRegistry> metrics) {
         RoutingProvider disabled=request->{throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is not configured.");};
         var mapper=new ObjectMapper();
         return switch(routing.provider()) {
             case DISABLED -> disabled;
-            case OSRM -> new OsrmRoutingProvider(osrm,new PilotCoverage(Path.of(osrm.coverageFile()),mapper),mapper,metrics);
+            case OSRM -> new OsrmRoutingProvider(osrm,new PilotCoverage(Path.of(osrm.coverageFile()),mapper),mapper,metrics.getObject());
             case GOOGLE -> {
                 if(google.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test","routes-stub"))) {
                     throw new IllegalArgumentException("Isolated Google Routes endpoints require an explicit test profile.");
