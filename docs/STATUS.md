@@ -67,6 +67,12 @@ Lokálny backendový scope A1 nad uvedeným základom prešiel 160 regresiami v 
 
 **A1-R02 / FIX-02.** R02 uzavrel Windows ACL a normalizáciu časov. Pri backend packagingu potvrdil druhé, neohraničené čítanie JAR po kontrole zdroja. FIX-02 používa limitované streamované kopírovanie a validuje Flyway inventár výslednej kópie pred jej sprístupnením. Finálne CI dôkazy a stav nezávislého uzavretia F01 sú v [PR #117](https://github.com/jelgorn/TAXIDO/pull/117).
 
+## SANDBOX-FIX-01-A3
+
+Pôvodný kandidátsky preflight blokoval OSRM pred sieťovým volaním kódom `ROUTING_PROVIDER`. A3 pridáva voliteľný Route check po úspešnom overení uzavretého manifestu v1 a všetkých jeho artefaktov. Povinná CI lane Infra and policy testuje pripravený izolovaný car/MLD graf, chýbajúci dataset a obnovu po reštarte. Presný checkout, testy a artefaktová proveniencia sú v PR pod [#83](https://github.com/jelgorn/TAXIDO/issues/83). [Runbook](operations/sandbox-candidate.md#izolovaná-kontrola-osrm)
+
+**Staging NOT_VERIFIED · GoPay Sandbox BLOCKED · DEMO NO-GO · Production NOT_AUTHORIZED.** Staging upgrade, prevádzkové ACL a restore ostávajú pod [#66](https://github.com/jelgorn/TAXIDO/issues/66).
+
 ## STAGING-DB-UPGRADE-01
 
 **2026-12-07 · [#66](https://github.com/jelgorn/TAXIDO/issues/66).** Základ `eed99c242bd01b85b9c0366d429cf1634288c682`, strom

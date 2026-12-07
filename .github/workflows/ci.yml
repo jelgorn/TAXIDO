@@ -88,7 +88,11 @@ jobs:
           cd ops/staging
           python3 -B -m unittest -v test_preflight test_preflight_gopay04a test_preflight_gopay05b \
             test_deploy_backend test_android_ingress test_gopay05b_closed_ingress test_gopay_scenario_a_ingress \
-            test_candidate test_candidate_archive test_candidate_diagnostics
+            test_candidate test_candidate_archive test_candidate_diagnostics test_candidate_osrm
+      - name: Verify the isolated OSRM car graph
+        timeout-minutes: 5
+        working-directory: ops/staging
+        run: python3 -B -m unittest -v test_osrm_real
 
   gate:
     name: CI gate

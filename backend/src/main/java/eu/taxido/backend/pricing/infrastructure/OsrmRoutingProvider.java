@@ -25,7 +25,10 @@ import java.util.stream.Collectors;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.http.HttpStatus;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,11 +39,13 @@ public final class OsrmRoutingProvider implements RoutingProvider,AutoCloseable 
     private final HttpClient client;
     private final URI origin;
     private final Semaphore permits;
+    private final MeterRegistry metrics;
     private long windowStart=System.nanoTime();
     private int attempts;
-    public OsrmRoutingProvider(OsrmSettings settings,PilotCoverage coverage,ObjectMapper mapper) {
-        this.settings=settings;this.coverage=coverage;
-        this.mapper=mapper.rebuild().enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+    public OsrmRoutingProvider(OsrmSettings settings,PilotCoverage coverage,ObjectMapper mapper,MeterRegistry metrics) {
+        this.settings=settings;this.coverage=coverage;this.metrics=metrics;
+        this.mapper=mapper.rebuild().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS,
+                DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
         this.origin=validateOrigin(settings);
         this.permits=new Semaphore(settings.maxConcurrent());
         client=HttpClient.newBuilder().connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
@@ -50,6 +55,20 @@ public final class OsrmRoutingProvider implements RoutingProvider,AutoCloseable 
                 }).build();
     }
     public VerifiedRoute route(RouteRequest request) {
+        var timer=Timer.start(metrics);
+        String outcome="ERROR";
+        try {
+            var result=verifiedRoute(request);
+            outcome="OK";
+            return result;
+        } catch(PricingException failure) {
+            outcome=failure.code();
+            throw failure;
+        } finally {
+            timer.stop(metrics.timer("taxido.pricing.routing.duration","provider","osrm","outcome",outcome));
+        }
+    }
+    private VerifiedRoute verifiedRoute(RouteRequest request) {
         if(request==null) throw invalid();
         var points=request.orderedPoints();var cells=points.stream().map(coverage::resolve).toList();
         if(!permits.tryAcquire()) throw limited("ROUTING_BUSY");
@@ -98,7 +117,7 @@ public final class OsrmRoutingProvider implements RoutingProvider,AutoCloseable 
         try {
             JsonNode root=mapper.readTree(bytes);var code=root.get("code");
             if(code==null || !code.isString()) throw invalid();
-            if(code.asString().equals("NoRoute") || code.asString().equals("NoSegment")) {
+            if(!success && (code.asString().equals("NoRoute") || code.asString().equals("NoSegment"))) {
                 throw new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTE_NOT_FOUND","No trusted road route was found.");
             }
             if(!success || !code.asString().equals("Ok")) throw invalid();

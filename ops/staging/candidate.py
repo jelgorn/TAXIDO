@@ -14,6 +14,7 @@ from xml.etree import ElementTree
 
 import preflight
 import candidate_archive as archives
+import candidate_osrm as osrm
 
 REPO = "jelgorn/TAXIDO"
 ROOT = preflight.ROOT
@@ -60,7 +61,8 @@ DETAIL = {
     "RESTORE_COMPATIBILITY": "Restore compatibility is tracked in #66.",
     "CLOSED_FLAGS": "The declared file must match the reviewed provider-OFF template except for local DB inputs.",
     "CLOSED_CONFIGURATION_DRIFT": "The allowlisted declared configuration differs from the selected manifest.",
-    "ROUTING_PROVIDER": "The current staging routing guard applies. OSRM requires #83-A3.",
+    "ROUTING_PROVIDER": "The closed artifact envelope requires disabled routing. Use the separate OSRM overlay with verify.",
+    "OSRM_CONFIGURATION": "Verify the closed staging envelope and supply a private OSRM-only overlay with loopback origin and coverage.",
     "INPUT_OR_LOCAL_CHECK_FAILED": "An input was malformed, inaccessible or a local check could not run.",
     "ARCHIVE_INVALID": "An archive is malformed or contains an unexpected, conflicting or unsafe entry.",
     "ARCHIVE_LIMIT": "An archive exceeded its bounded input, inventory or read budget.",
@@ -390,10 +392,15 @@ def assemble(bundle, run_id, source, archives, env_file, report):
     return manifest
 
 
-def run(mode, bundle, run_id, source, env_file):
+def run(mode, bundle, run_id, source, env_file, osrm_env_file=None):
     report = {"schema_version": 1, "status": "NOT_VERIFIED", "candidate_id": None, "checks": [],
               "provider_calls": 0, "deployment": "NOT_REQUESTED", "effective_runtime": "NOT_VERIFIED",
               "filesystem_acl": "NOT_VERIFIED"}
+    if osrm_env_file is not None:
+        report["routing_probe"] = {
+            "provider": "OSRM", "scope": "ISOLATED_LOOPBACK", "status": "NOT_RUN",
+            "dns": "NOT_APPLICABLE", "unauthorized_google_calls": 0,
+        }
     try:
         if mode == "verify":
             require((bundle / "manifest.json").is_file(), "MANIFEST_SCHEMA", "NOT_VERIFIED")
@@ -424,6 +431,16 @@ def run(mode, bundle, run_id, source, env_file):
             report["checks"].append(check("MANIFEST_SCHEMA"))
         report["checks"].append(check("ARTIFACT_INTEGRITY_VERIFIED"))
         report.update(status="PASS", candidate_id=expected["candidate_id"])
+        if osrm_env_file is not None and mode == "verify":
+            config = osrm.configuration(osrm_env_file)
+            require(config is not None, "OSRM_CONFIGURATION", "BLOCKED")
+            report["checks"].append(check("OSRM_CONFIGURATION"))
+            code = osrm.probe(config)
+            status, detail = osrm.RESULTS[code]
+            report["provider_calls"] = int(code != "OSRM_PROBE_WORKER")
+            report["checks"].append({"code": code, "status": status, "detail": detail})
+            report["routing_probe"]["status"] = status
+            report["status"] = status
     except CheckError as error:
         report["checks"].append(check(error.code, error.status))
         report["status"] = error.status
@@ -451,12 +468,15 @@ def main():
     parser.add_argument("--source", required=True, help="Full expected CI checkout SHA")
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--env-file", type=Path, required=True)
+    parser.add_argument("--osrm-env-file", type=Path, help="Verify-only isolated OSRM overlay, after artifact verification")
     parser.add_argument("--observations", type=Path, help="Private JSONL or selected payment boundary log lines")
     args = parser.parse_args()
     if not FULL_SHA.fullmatch(args.source) or args.run < 1:
         parser.error("A full lowercase Git SHA and positive CI run ID are required")
+    if args.osrm_env_file and args.mode != "verify":
+        parser.error("--osrm-env-file requires verify")
     started_at = utc_now()
-    result = run(args.mode, args.bundle, args.run, args.source, args.env_file)
+    result = run(args.mode, args.bundle, args.run, args.source, args.env_file, args.osrm_env_file)
     result["diagnostic"] = diagnostic_report(result, args.observations, started_at)
     print(json.dumps(result, indent=2))
     return 0 if result["status"] == "PASS" and result["diagnostic"]["observations"] != "INVALID" else 2

@@ -88,7 +88,10 @@ def coverage_valid(path):
     file = Path(path)
     if file.stat().st_size > 262144:
         return False
-    value = json.loads(file.read_text(encoding="utf-8"))
+    return coverage_document_valid(json.loads(file.read_text(encoding="utf-8")))
+
+
+def coverage_document_valid(value):
     if set(value) != {"approvalReference", "cells"} or not re.fullmatch(r"[A-Za-z0-9_./-]{1,160}", value["approvalReference"]):
         return False
     cells = value["cells"]

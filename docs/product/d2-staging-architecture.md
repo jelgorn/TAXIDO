@@ -1,5 +1,9 @@
 # D2 — staging architektúra a deployment runbook
 
+## Izolovaný routing kandidáta
+
+Spring vyberá jediný provider pre pricing a quote. OSRM Route používa schválené pokrytie a vracia dôveryhodné metre a sekundy. Dispatch má samostatný OSRM Table origin a budget. A3 overuje Route cez loopback bridge ku privátnemu OSRM kontajneru. Report sa viaže na identitu uzavretého kandidáta po kontrole CI proveniencie a artefaktov. Staging nasadenie, runtime ACL a restore majú samostatné brány. [Runbook](../operations/sandbox-candidate.md#izolovaná-kontrola-osrm)
+
 <a id="aktuálny-android-baseline-v46"></a>
 ## Staging kandidát V50
 
