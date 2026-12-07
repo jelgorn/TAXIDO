@@ -84,7 +84,8 @@ jobs:
 
       - name: Verify runtime TLS and tracking ACL
         run: |
-          pwsh -NoProfile -File ../ops/staging/Run-LocalDbGate.ps1 +            -OpenSsl "$(command -v openssl)" -Jar target/ci-jar/backend.jar
+          # Exercise JDBC escaping for the mounted CA path.
+          pwsh -NoProfile -File ../ops/staging/Run-LocalDbGate.ps1 -OpenSsl "$(command -v openssl)" -Jar target/ci-jar/backend.jar -OutputDirectory "$RUNNER_TEMP/taxido-db+gate"
 
       - name: Upload verified backend JAR
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

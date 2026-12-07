@@ -37,7 +37,7 @@ function Start-DisposableDatabase($name, $database) {
 function Use-DisposableDatabase($name) {
     $binding = ((& docker port $name 5432) -join '').Trim()
     if ($LASTEXITCODE -or $binding -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Expected one loopback database binding' }
-    $ca = (Join-Path $output 'cert.pem').Replace('\','/')
+    $ca = [Uri]::EscapeDataString((Join-Path $output 'cert.pem').Replace('\','/'))
     $env:D2_TEST_JDBC = "jdbc:postgresql://127.0.0.1:$($Matches[1])/taxido_d2_staging?sslmode=verify-full&sslrootcert=$ca"
 }
 
