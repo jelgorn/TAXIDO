@@ -1,5 +1,7 @@
 package eu.taxido.backend;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.pricing.application.GoogleUsageBudget;
@@ -7,9 +9,13 @@ import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.PublicAvailability;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
+import eu.taxido.backend.pricing.infrastructure.OsrmRoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.PricingConfiguration;
 import eu.taxido.backend.pricing.repository.PricingRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -18,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class PricingConfigurationTest {
@@ -52,6 +59,24 @@ class PricingConfigurationTest {
             assertThat(c).hasNotFailed();assertThat(c.getBeansOfType(RoutingProvider.class)).hasSize(1);
             assertThatThrownBy(()->c.getBean(RoutingProvider.class).route(null)).hasMessage("Trusted routing is not configured.");
         });
+    }
+    @Test void explicitOsrmUsesMetricsWithoutConsultingGoogle(@TempDir Path temp) throws Exception {
+        var coverage=Files.writeString(temp.resolve("coverage.json"),"""
+                {"approvalReference":"A3_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
+                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
+                """);
+        runner.withBean(MeterRegistry.class,SimpleMeterRegistry::new)
+                .withPropertyValues("taxido.pricing.routing.provider=OSRM","taxido.pricing.osrm.base-url=http://127.0.0.1:15000",
+                        "taxido.pricing.osrm.allowed-addresses=127.0.0.1","taxido.pricing.osrm.allow-loopback=true",
+                        "taxido.pricing.osrm.coverage-file="+coverage)
+                .run(c->{
+                    assertThat(c).hasNotFailed();
+                    assertThat(c.getBean(RoutingProvider.class)).isInstanceOf(OsrmRoutingProvider.class);
+                    assertThatThrownBy(()->c.getBean(RoutingProvider.class).route(null)).isInstanceOf(PricingException.class);
+                    assertThat(c.getBean(MeterRegistry.class).get("taxido.pricing.routing.duration")
+                            .tags("provider","osrm","outcome","ROUTING_INVALID").timer().count()).isEqualTo(1);
+                    verifyNoInteractions(usage);
+                });
     }
     @ParameterizedTest @ValueSource(strings={"OSRM","UNKNOWN"})
     void selectingAnUnconfiguredProviderFailsStartupInsteadOfFallback(String provider) {

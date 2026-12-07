@@ -928,6 +928,8 @@ Redirect/proxy fallback a vypnutie TLS overenia nie sú povolené. Stub režim p
 
 ## OSRM a príprava pilotných taríf (kompatibilita etapy 3A.1)
 
+[Izolovaný OSRM preflight kandidáta](../docs/operations/sandbox-candidate.md#izolovaná-kontrola-osrm) overuje samostatný loopback endpoint. Micrometer timer `taxido.pricing.routing.duration` eviduje počet dokončení a latenciu OSRM Route s pevnými tagmi `provider=osrm` a `outcome` (vrátane `OK`, `ROUTING_TIMEOUT` a ostatných aplikačných kódov). Po obnove služby sa ďalší úspešný request zobrazí ako `OK`. Tagy neobsahujú súradnice ani údaje o požiadavke.
+
 OsrmRoutingProvider používa skutočný HTTP klient, pevný profil driving, lon/lat poradie, cestné metre
 a sekundy bez prevodu na zaokrúhlené minúty. Zachová všetky stops v poradí. Overuje code/routes/legs,
 waypoint poradie, snapping, metriky, Content-Type a veľkosť odpovede. Presmerovania ani HTTP proxy

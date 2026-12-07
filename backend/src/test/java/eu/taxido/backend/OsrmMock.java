@@ -30,6 +30,7 @@ final class OsrmMock implements AutoCloseable {
                     int status=200;String body;
                     switch(mode) {
                         case "HTTP400_NO_ROUTE"->{status=400;body="{\"code\":\"NoRoute\"}";}
+                        case "HTTP200_NO_ROUTE"->body="{\"code\":\"NoRoute\"}";
                         case "NO_SEGMENT"->{status=400;body="{\"code\":\"NoSegment\"}";}
                         case "HTTP400"->{status=400;body="{\"code\":\"InvalidQuery\"}";}
                         case "HTTP404"->{status=404;body="{}";}
@@ -38,6 +39,10 @@ final class OsrmMock implements AutoCloseable {
                         case "REDIRECT"->{status=302;exchange.getResponseHeaders().set("Location","http://169.254.169.254/latest/meta-data/");body="{}";}
                         case "RATE_LIMIT"->{status=429;body="{}";}
                         case "JSON"->body="{malformed";
+                        case "DUPLICATE_CODE"->body=success(exchange.getRequestURI().getPath()).replace("\"code\":\"Ok\"","\"code\":\"InvalidQuery\",\"code\":\"Ok\"");
+                        case "TRAILING_JSON"->body=success(exchange.getRequestURI().getPath())+" {}";
+                        case "MISSING_METRIC"->body=success(exchange.getRequestURI().getPath()).replace("\"duration\"", "\"absentDuration\"");
+                        case "NON_FINITE"->body=success(exchange.getRequestURI().getPath()).replace("\"duration\":60", "\"duration\":NaN");
                         case "OVERSIZE"->body="x".repeat(300000);
                         case "NO_ROUTES"->body="{\"code\":\"Ok\",\"routes\":[],\"waypoints\":[]}";
                         default->body=success(exchange.getRequestURI().getPath());
