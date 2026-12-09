@@ -64,12 +64,25 @@ iba stub. Kandidát umožní oficiálne HTTPS endpointy v explicitnom loopback r
 `local` a s V50 admission. Staging, produkcia a bežné CI držia Google OFF. OSRM má izolovaný
 local/test výber. Pricing odmietne fallback, duplicitné JSON kľúče a trailer za JSON.
 
-Lokálny offline scope používa Java 21, Testcontainers PostgreSQL 17/PostGIS, Google loopback HTTP
-stuby a kontrolované platby. Testovaný aplikačný a testovací podstrom `backend/src` je
-`65ed81ec5dad6ed54db8ffe903c926dbc02968ab` nad uvedeným základom. Prvé vyhodnotené regresie
-`AutomaticDispatchAd02IntegrationTest` a `AutomaticDispatchConfigurationTest` prešli 46/46,
-vrátane syntetického Dunaja, stale GPS a súbehu. Výsledok celého kandidáta a jeho checkout SHA
-vlastní samostatný [hosted CI](https://github.com/jelgorn/TAXIDO/actions/workflows/ci.yml?query=branch%3Acodex%2Fgoogle-routing-01).
+**Offline PASS.** Dňa 2026-12-09 na Windows, Java 21.0.10 a Testcontainers PostgreSQL 17/PostGIS
+prešlo 379 cielených testov bez skipu. Použili Google loopback HTTP stuby a kontrolované platby.
+Scope zahŕňal quote snapshot, Matrix mapovanie, syntetický Dunaj, fresh GPS, expiry, decline,
+súbeh dvoch JVM, retry, kvóty a OSRM. Testovaný podstrom `backend/src` bol
+`65ed81ec5dad6ed54db8ffe903c926dbc02968ab` nad uvedeným základom. Samostatný izolovaný OSRM car
+graph prešiel vrátane chýbajúceho datasetu a reštartu.
+
+Čistý checkout `878b86728ca57480d04909938d731989bcbdb7f4` prešiel z `backend/` príkazom
+`.\mvnw.cmd --batch-mode --no-transfer-progress verify` s predvolenou testovacou
+konfiguráciou. Surefire evidoval 2 267 testov, 0 failures, 0 errors a 4 existujúce opt-in skipy
+(geografický benchmark a 3 realtime scenáre). Prvý pokus bol ukončený po tom, čo lokálne env
+overrides vypli aj testovacie stuby. Štandardný beh použil verziované defaulty. Balený JAR prešiel
+`.github/scripts/package_backend.py` kontrolou Flyway migrácií. SHA-256 lokálneho JAR je
+`545ce5d90764e2b544c66501ed6e1fa5343f09341b9f29bf4b156e31415db560`.
+
+**Hosted CI BLOCKED.** Pri [prvom behu draft PR #121](https://github.com/jelgorn/TAXIDO/actions/runs/48380706993)
+bol PR head `878b86728ca57480d04909938d731989bcbdb7f4` a base bol uvedený vyššie.
+GitHub Actions odmietol spustiť joby pre budget limit pred checkoutom. Hosted checkout SHA
+pre tento beh nevznikol. [Stav CI aktuálneho draftu](https://github.com/jelgorn/TAXIDO/pull/121/checks)
 
 FINOPS implementácia naďalej účtuje každý Routes pokus a každý Matrix element vrátane retry.
 V25/V48–V50 zachovávajú claim, UTC deň, pacifický mesiac, owned rezervu a spoločný DB scope.
