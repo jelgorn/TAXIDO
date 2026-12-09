@@ -91,7 +91,7 @@ class BookingStateIntegrationTest {
         var upgradeJdbc=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         UUID historical=seedV10(upgradeJdbc);historicalBefore=history(upgradeJdbc,historical,false);
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(50);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
         historicalAfter=history(upgradeJdbc,historical,true);
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
@@ -278,7 +278,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("61");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }

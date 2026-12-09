@@ -61,6 +61,16 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
 
     init {
         viewModelScope.launch {
+            state.map { it.ride }.distinctUntilChanged().collectLatest { ride ->
+                val expires = ride?.routeExpiresAt ?: return@collectLatest
+                delay(java.time.Duration.between(clock.now(), expires).toMillis().coerceAtLeast(0))
+                if (mutable.value.ride == ride) {
+                    navigation?.stop()
+                    mutable.update { it.copy(ride = ride.withoutExpiredRoute(expires), rideDecision = null) }
+                }
+            }
+        }
+        viewModelScope.launch {
             combine(coordinator.state, coordinator.foregroundOwner, repository.auth.state, state) { _, _, _, _ -> Unit }
                 .collect {
                     val session = repository.auth.state.value
@@ -92,7 +102,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
 
     private fun currentRideAuthority(ride: ActiveRide): DriverReadiness? = coordinator.authority()?.snapshot?.takeIf {
         coordinator.ownsForeground(this) && it.profile.approvalStatus == Approval.APPROVED &&
-            it.profile.driverId == ride.driverId && it.ride == ride
+            it.profile.driverId == ride.driverId && it.ride?.withoutExpiredRoute(clock.now()) == ride.withoutExpiredRoute(clock.now())
     }
 
     private fun contactRide(snapshot: DriverReadiness?): ActiveRide? {
@@ -483,7 +493,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     fun cancelRideDecision() { mutable.value = mutable.value.copy(rideDecision = null) }
     private fun navigationPlan(ride: ActiveRide) = runCatching {
-        NavigationPlan.from(ride, repository.identity.accountId, repository.epoch, rideGeneration,
+        NavigationPlan.from(ride.withoutExpiredRoute(clock.now()), repository.identity.accountId, repository.epoch, rideGeneration,
             ride.bookingId, requireNotNull(mutable.value.profile).driverId, ride.vehicleId)
     }.getOrNull()
     fun navigate() {

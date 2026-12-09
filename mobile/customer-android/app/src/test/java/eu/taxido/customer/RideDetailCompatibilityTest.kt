@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RideDetailCompatibilityTest {
+    @Test fun expiredStopsPreserveHistoryAndPrice() {
+        val original = Json.parseToJsonElement(customerDetailBody()).jsonObject
+        val stops = JsonArray(original.getValue("stops").jsonArray.map {
+            JsonObject(it.jsonObject + mapOf("latitude" to JsonNull, "longitude" to JsonNull))
+        })
+        val ride = BookingJson.view(JsonObject(original + ("stops" to stops)).toString())
+        assertEquals(BookingJson.view(original.toString()).price, ride.price)
+        assertTrue(ride.stops.all { it.coordinates == null })
+    }
+
     @Test fun terminalSnapshotAndRatingAreTypedAndThePhotoIsBoundToTheBooking() {
         val body = customerDetailBody(rating = 4, photo = true)
         val ride = BookingJson.view(body)

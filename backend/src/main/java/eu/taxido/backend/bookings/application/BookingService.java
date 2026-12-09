@@ -71,9 +71,10 @@ public class BookingService {
         if(!owner.equals(quote.ownerAccountId()) || !"TAXI".equals(quote.serviceType())) throw invalid();
         if(repository.quoteUsed(quoteId)) throw conflict("QUOTE_ALREADY_USED","Price quote was already used by a booking.");
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);var stops=new ArrayList<BookingStop>();
+        boolean retainedRoute=quote.quoteSchemaVersion()==2;
         for(int i=0;i<quote.points().size();i++) {
             var point=quote.points().get(i);String kind=i==0?"PICKUP":i==quote.points().size()-1?"DROPOFF":"VIA";
-            stops.add(new BookingStop(UUID.randomUUID(),i,kind,point.latitude(),point.longitude()));
+            stops.add(new BookingStop(UUID.randomUUID(),i,kind,retainedRoute?null:point.latitude(),retainedRoute?null:point.longitude()));
         }
         var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson(),quote.quoteSchemaVersion());
         var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,paymentMethod,now,
@@ -86,7 +87,7 @@ public class BookingService {
             payments.bindAuthorized(booking.id(),key,authorization);
             earnings.bookingCreated(booking.id(),now);
         }
-        var result=view(booking);repository.complete(owner,keyHash,requestHash,result);return result;
+        var result=view(booking);repository.complete(owner,keyHash,requestHash,result,retainedRoute);return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public BookingView get(UUID id) {
@@ -148,7 +149,7 @@ public class BookingService {
     /** Historical immutable identity, also usable for permanent-pair receipts after terminal states. */
     public Optional<DispatchPickup> pickupSnapshot(UUID id) {
         return dispatchContext(id).flatMap(c->c.stops().stream()
-                .filter(s->s.kind().equals("PICKUP")).min(java.util.Comparator.comparingInt(BookingView.Stop::position))
+                .filter(s->s.kind().equals("PICKUP") && s.latitude()!=null).min(java.util.Comparator.comparingInt(BookingView.Stop::position))
                 .map(s->new DispatchPickup(id,c.vehicleCategory(),s.position(),s.latitude(),s.longitude(),c.searchDeadline())));
     }
     /** Caller holds all earlier context/Account locks required by its use case before this Booking lock. */
@@ -219,9 +220,13 @@ public class BookingService {
         return driverContext(booking,booking.status().name(),arrived,started);
     }
     private DriverBookingContext driverContext(Booking booking,String status,java.time.Instant arrived,java.time.Instant started) {
-        var metrics=repository.quoteMetrics(booking.price().quoteJson(),booking.price().quoteSchemaVersion());
-        var trip=new DriverTrip(metrics.distanceMeters(),metrics.durationSeconds());
-        return new DriverBookingContext(booking.id(),status,arrived,started,stopViews(booking),trip);
+        var stops=stopViews(booking);
+        DriverTrip trip=null;
+        if(stops.stream().allMatch(stop->stop.latitude()!=null)) {
+            var metrics=repository.quoteMetrics(booking.quoteId(),booking.price().quoteJson(),booking.price().quoteSchemaVersion());
+            trip=new DriverTrip(metrics.distanceMeters(),metrics.durationSeconds());
+        }
+        return new DriverBookingContext(booking.id(),status,arrived,started,stops,trip);
     }
     /** Dispatch holds Account -> Booking -> Driver -> accepted Vehicle -> Reservation, in one transaction.
      * Deferred audit FKs require the matching release and release audit at commit. */
@@ -313,8 +318,9 @@ public class BookingService {
     }
     private DispatchBookingSnapshot paymentRead(DispatchBookingSnapshot b) {return new DispatchBookingSnapshot(b.bookingId(),b.status(),b.createdAt(),b.searchDeadline(),b.vehicleCategory(),b.paymentMethod(),b.activeCustomer(),payments.dispatchAuthorized(b.bookingId(),b.paymentMethod()));}
     private DispatchContext dispatchContext(Booking b) {
-        return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stopViews(b),b.searchDeadline(),
-                DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant(),payments.dispatchAuthorized(b.id(),b.paymentMethod()))==null);
+        var stops=stopViews(b);
+        return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stops,b.searchDeadline(),
+                !stops.isEmpty() && stops.stream().allMatch(s->s.latitude()!=null) && DispatchBookingSnapshot.unavailableReason(b.status().name(),b.paymentMethod(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant(),payments.dispatchAuthorized(b.id(),b.paymentMethod()))==null);
     }
     public static void validateContact(BookingCustomerDetails c,UUID owner) {
         if(c==null || c.customerId()==null || !owner.equals(c.accountId()) || !name(c.firstName()) || !name(c.lastName()) || c.phoneNumber()==null || !c.phoneNumber().matches("\\+[1-9][0-9]{6,14}")) {

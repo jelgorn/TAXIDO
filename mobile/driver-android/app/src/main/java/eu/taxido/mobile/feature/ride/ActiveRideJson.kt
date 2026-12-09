@@ -21,13 +21,20 @@ object ActiveRideJson {
         catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
     fun ride(body: String, driverId: UUID, expected: PendingCommand? = null): ActiveRide = parse(body) { v ->
         val points = v.getValue("stops").jsonArray.also { require(it.size in 2..10) }
-        val stops = points.mapIndexed { index, value ->
+        val located = points.count { it.jsonObject["latitude"]?.let { value -> value != JsonNull } == true }
+        require(located == 0 || located == points.size)
+        val stops = points.mapIndexedNotNull { index, value ->
             val point = value.jsonObject
             val position = (point.getValue("position") as JsonPrimitive).also { require(!it.isString) }.int
-            RideStop(position, point.text("kind"), point.number("latitude"), point.number("longitude"),
+            val kind = point.text("kind")
+            require(position == index && kind == when (index) { 0 -> "PICKUP"; points.lastIndex -> "DROPOFF"; else -> "VIA" })
+            if (located == 0) {
+                require(listOf("longitude","name","formattedAddress").all { point[it] == null || point[it] == JsonNull })
+                return@mapIndexedNotNull null
+            }
+            RideStop(position, kind, point.number("latitude"), point.number("longitude"),
                 point["name"]?.takeUnless { it == JsonNull }?.let { point.text("name", 200) },
                 point["formattedAddress"]?.takeUnless { it == JsonNull }?.let { point.text("formattedAddress", 500) }).also {
-                require(it.position == index && it.kind == when (index) { 0 -> "PICKUP"; points.lastIndex -> "DROPOFF"; else -> "VIA" })
                 require(it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0)
             }
         }
@@ -41,8 +48,10 @@ object ActiveRideJson {
                 }
             RideTrip(metric("distanceMeters", "10000000", 3), metric("durationSeconds", "604800", 3))
         }
+        val firstStop = points.first().jsonObject
+        val routeExpiresAt = firstStop["routeExpiresAt"]?.takeUnless { it == JsonNull }?.let { firstStop.time("routeExpiresAt") }
         ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
-            v.id("driverId"), v.id("vehicleId"), stops, trip).also {
+            v.id("driverId"), v.id("vehicleId"), stops, trip, routeExpiresAt).also {
             require(it.driverId == driverId)
             when (it.status) {
                 RideStatus.ASSIGNED -> require(it.arrivedAt == null && it.startedAt == null)

@@ -30,7 +30,7 @@ final class AndroidCustomerRouteFixture {
         var posts = new AtomicInteger(); var bookings = new AtomicInteger(); var loseNext = new AtomicBoolean();
         try (var env = new FullRideTestEnvironment("d1", "--taxido.pricing.quote-ttl=PT20S", "--taxido.pricing.google-routes.retries=0")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
-            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 60);
+            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 61);
             String email = "i24-customer-" + env.suffix + "@example.test", other = "i24-other-" + env.suffix + "@example.test";
             var primary = env.client(); UUID account = primary.register(email);
             env.client().register(other);

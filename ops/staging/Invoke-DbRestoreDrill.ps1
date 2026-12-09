@@ -110,13 +110,13 @@ function Restore-Snapshot($name, $path, $digest, $version, $before, $schema, [sw
             }
             $result.checksum_mismatch_rejected = 'PASS'
         }
-        Invoke-LocalGate "$name-v60"
-        $gateLog = Get-Content -LiteralPath (Join-Path $output "$name-v60.log")
+        Invoke-LocalGate "$name-v61"
+        $gateLog = Get-Content -LiteralPath (Join-Path $output "$name-v61.log")
         if ($gateLog -notcontains 'D2_DB_PASS' -or
             !($gateLog -like 'D2_PACKAGED_PASS:*')) { throw 'Missing restored-runtime evidence' }
-        $after = Read-Fixture verify 60 "$name-after"
+        $after = Read-Fixture verify 61 "$name-after"
         Assert-Data $before $after
-        $result.target_schema = 60
+        $result.target_schema = 61
         $result.target_history_sha256 = $after.HISTORY
         $result.target_migration_checksums = @($after.MIGRATIONS -split ',')
         $result.target_tracking_direct_delete = $after.TRACKING_DIRECT_DELETE

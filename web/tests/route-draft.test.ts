@@ -71,6 +71,16 @@ test("Places keeps the prediction session, fetches display name/address/id/locat
   }
 });
 
+test("Places is a search preview until a route point is selected independently",()=>{
+ let draft=select(emptyRoute(),"dest",49,18);
+ draft=routeReducer(draft,{type:"select",field:"pickup",source:"places",point:{latitude:48,longitude:17},
+  revision:draft.revision,address:"Vyhľadaná adresa",placeId:"test-place"});
+ assert.equal(routeReady(draft),false);
+ draft=routeReducer(draft,{type:"select",field:"pickup",source:"map",point:{latitude:48.2,longitude:17.2},revision:draft.revision});
+ assert.equal(routeReady(draft),true);
+ assert.equal(draft.pickup.placeId,undefined);
+});
+
 test("verified address and Place ID survive swap and disappear on text edit", () => {
   let draft = emptyRoute();
   draft = routeReducer(draft, { type: "select", field: "pickup", source: "places", point: { latitude: 48.1, longitude: 17.1 }, revision: 0,

@@ -24,7 +24,7 @@ export function routeLabels(draft: RouteDraft) {
 }
 export function routeReady(draft: RouteDraft) {
   const a = draft.pickup.coordinates, b = draft.dest.coordinates;
-  return !!a && !!b && (a.latitude !== b.latitude || a.longitude !== b.longitude);
+  return draft.pickup.source !== "places" && draft.dest.source !== "places" && !!a && !!b && (a.latitude !== b.latitude || a.longitude !== b.longitude);
 }
 export type RouteAction =
   | { type: "text"; field: RouteField; value: string }

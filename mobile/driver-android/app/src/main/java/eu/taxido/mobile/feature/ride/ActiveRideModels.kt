@@ -12,7 +12,10 @@ data class RideStop(val position: Int, val kind: String, val latitude: Double, v
     override fun toString() = "RideStop[position=$position]"
 }
 data class ActiveRide(val bookingId: UUID, val status: RideStatus, val arrivedAt: Instant?, val startedAt: Instant?,
-    val driverId: UUID, val vehicleId: UUID, val stops: List<RideStop>, val trip: RideTrip? = null) {
+    val driverId: UUID, val vehicleId: UUID, val stops: List<RideStop>, val trip: RideTrip? = null,
+    val routeExpiresAt: Instant? = null) {
+    fun withoutExpiredRoute(now: Instant) = if (routeExpiresAt?.isAfter(now) == false)
+        copy(stops = emptyList(), trip = null, routeExpiresAt = null) else this
     fun summary() = ActiveBooking(bookingId, status.name, arrivedAt, startedAt, driverId, vehicleId)
     override fun toString() = "ActiveRide[bookingId=$bookingId,status=$status]"
 }

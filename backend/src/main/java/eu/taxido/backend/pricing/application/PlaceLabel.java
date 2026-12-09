@@ -7,6 +7,7 @@ public record PlaceLabel(String name,String formattedAddress,String placeId,Stri
         if(source==null)source="UNKNOWN";
         if(!java.util.List.of("PLACES","MAP","GPS","MANUAL","UNKNOWN").contains(source))throw invalid();
     }
+    public boolean hasGoogleContent() {return "PLACES".equals(source) || placeId!=null;}
     private static String clean(String value,int max) {
         if(value==null)return null;
         value=value.strip();

@@ -27,18 +27,27 @@ public class BookingRepository {
     public record RatingSummary(java.math.BigDecimal average,long count) { }
     public RatingSummary ratingSummary(UUID driver){return jdbc.queryForObject("SELECT round(avg(stars),2),count(*) FROM taxido.booking_driver_rating WHERE driver_id=?",(rs,row)->new RatingSummary(rs.getBigDecimal(1),rs.getLong(2)),driver);}
     public record QuoteMetrics(java.math.BigDecimal distanceMeters,java.math.BigDecimal durationSeconds) { }
-    public QuoteMetrics quoteMetrics(String snapshot,int version) {
+    public QuoteMetrics quoteMetrics(UUID quoteId,String snapshot,int version) {
+        if(version==2) {
+            return jdbc.query("SELECT route::text FROM taxido.current_pricing_quote_route WHERE quote_id=?",
+                    (rs,row)->parseQuoteMetrics(rs.getString(1),false),quoteId).stream().findFirst().orElse(new QuoteMetrics(null,null));
+        }
+
         if(version!=0 && version!=1)throw new DataRetrievalFailureException("Unsupported stored booking quote snapshot schema.");
         if(snapshot==null && version==0)return new QuoteMetrics(null,null);
         try {
-            var route=mapper.readTree(snapshot).path("route");
-            var metrics=new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),
-                    positiveMetric(route.path("durationSeconds"),"604800"));
+            var metrics=parseQuoteMetrics(snapshot,true);
             if(version==0 || metrics.distanceMeters()!=null && metrics.durationSeconds()!=null)return metrics;
         } catch(tools.jackson.core.JacksonException invalid) {
             if(version==0)return new QuoteMetrics(null,null);
         }
         throw new DataRetrievalFailureException("Invalid stored booking quote metrics.");
+    }
+    private QuoteMetrics parseQuoteMetrics(String json,boolean snapshot) {
+        var route=mapper.readTree(json);
+        if(snapshot)route=route.path("route");
+        return new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),
+                positiveMetric(route.path("durationSeconds"),"604800"));
     }
     private java.math.BigDecimal positiveMetric(tools.jackson.databind.JsonNode node,String maximum) {
         if(!node.isNumber())return null;
@@ -50,7 +59,15 @@ public class BookingRepository {
     public Optional<Completed> completed(UUID owner,byte[] keyHash) {
         return jdbc.query("SELECT request_hash,response_snapshot::text,response_snapshot_schema_version FROM taxido.booking_creation_idempotency "
                 +"WHERE owner_account_id=? AND operation='CREATE_BOOKING_V1' AND key_hash=?",
-                (rs,row)->new Completed(rs.getBytes(1),BookingCreationReceiptV1.read(rs.getInt(3),rs.getString(2))),owner,keyHash).stream().findFirst();
+                (rs,row)->{
+                    int version=rs.getInt(3);
+                    var receipt=BookingCreationReceiptV1.read(version,rs.getString(2));
+                    if(version==BookingCreationReceiptV1.ROUTE_REFERENCE_VERSION) {
+                        receipt=new BookingView(receipt.bookingId(),receipt.customerId(),receipt.quoteId(),receipt.status(),receipt.paymentMethod(),
+                                receipt.createdAt(),null,null,null,null,receipt.contact(),receipt.price(),stopViews(receipt.bookingId()));
+                    }
+                    return new Completed(rs.getBytes(1),receipt);
+                },owner,keyHash).stream().findFirst();
     }
     public boolean quoteUsed(UUID quote) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.booking WHERE quote_id=?)",Boolean.class,quote));
@@ -89,8 +106,9 @@ public class BookingRepository {
                        b.vehicle_category,b.currency,b.net_total,b.vat_total,b.gross_total,
                        (SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,
                            'latitude',s.latitude,'longitude',s.longitude,'name',s.name,'formattedAddress',s.formatted_address,
-                           'placeId',s.place_id,'source',s.source,'verification',s.verification) ORDER BY s.position),'[]')
-                        FROM taxido.booking_stop s WHERE s.booking_id=b.id) AS stops
+                           'placeId',s.place_id,'source',s.source,'verification',s.verification,
+                           'routeExpiresAt',s.route_expires_at) ORDER BY s.position),'[]')
+                        FROM taxido.current_booking_stop s WHERE s.booking_id=b.id) AS stops
                 FROM taxido.booking b WHERE b.owner_account_id=? AND b.id IN (
                 """+marks+") ORDER BY b.id",(rs,n)->new BookingView(rs.getObject("id",UUID.class),
                 rs.getObject("customer_id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
@@ -118,7 +136,7 @@ public class BookingRepository {
             case HISTORY->"'COMPLETED','CANCELLED','EXPIRED','ABORTED'";
         };
         String sql="SELECT id,quote_id,status,created_at,payment_method,vehicle_category,currency,gross_total,"
-                +"(SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,'name',s.name,'formattedAddress',s.formatted_address) ORDER BY s.position),'[]'::jsonb)::text FROM taxido.booking_stop s WHERE s.booking_id=b.id) AS stops FROM taxido.booking b "
+                +"(SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,'name',s.name,'formattedAddress',s.formatted_address) ORDER BY s.position),'[]'::jsonb)::text FROM taxido.current_booking_stop s WHERE s.booking_id=b.id) AS stops FROM taxido.booking b "
                 +"WHERE owner_account_id=? AND status IN ("+states+")";
         var args=new java.util.ArrayList<Object>();args.add(owner);
         if(query.cursor()!=null) {
@@ -144,7 +162,7 @@ public class BookingRepository {
                 stop.id(),booking,stop.position(),stop.kind(),stop.latitude(),stop.longitude(),label==null?null:label.name(),label==null?null:label.formattedAddress(),label==null?null:label.placeId(),label==null?"UNKNOWN":label.source());
     }
     public List<BookingView.Stop> stopViews(UUID booking) {
-        return jdbc.query("SELECT * FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification")),booking);
+        return jdbc.query("SELECT * FROM taxido.current_booking_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification"),optionalTime(rs,"route_expires_at")),booking);
     }
     public void insertStop(UUID booking,BookingStop stop) {
         jdbc.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",
@@ -156,7 +174,7 @@ public class BookingRepository {
                 SELECT id,status,created_at,arrived_at,started_at,vehicle_category,gross_total,currency,payment_method,
                     (SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,'name',s.name,
                       'formattedAddress',s.formatted_address) ORDER BY s.position),'[]'::jsonb)::text
-                       FROM taxido.booking_stop s WHERE s.booking_id=b.id AND (? OR s.kind<>'VIA')) AS stops
+                       FROM taxido.current_booking_stop s WHERE s.booking_id=b.id AND (? OR s.kind<>'VIA')) AS stops
                 FROM taxido.booking b WHERE id=? AND status=? AND coalesce(completed_at,aborted_at)=?
                 """,(rs,row)->new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
                 rs.getObject("id",UUID.class),rs.getString("status"),rs.getTimestamp("created_at").toInstant(),
@@ -170,11 +188,12 @@ public class BookingRepository {
         jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at) "
                 +"VALUES (?,?,'CREATE',NULL,'SEARCHING',?,?)",UUID.randomUUID(),booking,actor,Timestamp.from(now));
     }
-    public void complete(UUID owner,byte[] keyHash,byte[] requestHash,BookingView response) {
+    public void complete(UUID owner,byte[] keyHash,byte[] requestHash,BookingView response,boolean retainedRoute) {
+        int version=retainedRoute?BookingCreationReceiptV1.ROUTE_REFERENCE_VERSION:BookingCreationReceiptV1.VERSION;
         jdbc.update("""
                 INSERT INTO taxido.booking_creation_idempotency(owner_account_id,operation,key_hash,request_hash,booking_id,created_at,response_snapshot,response_snapshot_schema_version)
                 VALUES (?,'CREATE_BOOKING_V1',?,?,?,?,CAST(? AS jsonb),?)
-                """,owner,keyHash,requestHash,response.bookingId(),Timestamp.from(response.createdAt()),BookingCreationReceiptV1.write(response),BookingCreationReceiptV1.VERSION);
+                """,owner,keyHash,requestHash,response.bookingId(),Timestamp.from(response.createdAt()),BookingCreationReceiptV1.write(response,version),version);
     }
     public Optional<Booking> own(UUID id,UUID owner) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? AND owner_account_id=?",this::map,id,owner).stream().findFirst().map(this::withStops);
@@ -305,7 +324,7 @@ public class BookingRepository {
     }
 
     private Booking withStops(Booking b) {
-        List<BookingStop> stops=jdbc.query("SELECT * FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",
+        List<BookingStop> stops=jdbc.query("SELECT * FROM taxido.current_booking_stop WHERE booking_id=? ORDER BY position",
                 (rs,row)->new BookingStop(rs.getObject("id",UUID.class),rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude")),b.id());
         return new Booking(b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),b.status(),b.paymentMethod(),b.createdAt(),b.contactName(),b.contactPhone(),b.price(),stops,b.searchDeadline());
     }

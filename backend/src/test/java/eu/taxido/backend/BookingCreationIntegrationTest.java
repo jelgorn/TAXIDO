@@ -71,6 +71,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
@@ -94,7 +95,7 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(52);
         // Fixture setup runs on the test thread. Reuse its connection across JDBC statements.
         migrationSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
@@ -391,7 +392,7 @@ class BookingCreationIntegrationTest {
         if(stage.equals("booking")) doAnswer(i->{if(failed.compareAndSet(false,true)) throw failure();return i.callRealMethod();}).when(repository).insert(any(),any());
         if(stage.equals("stop")) doAnswer(i->{i.callRealMethod();if(((BookingStop)i.getArgument(1)).position()==1 && failed.compareAndSet(false,true)) throw failure();return null;}).when(repository).insertStop(any(),any(),any());
         if(stage.equals("audit")) doAnswer(i->{if(failed.compareAndSet(false,true)) throw failure();return i.callRealMethod();}).when(repository).audit(any(),any(),any());
-        if(stage.equals("idempotency")) doAnswer(i->{if(failed.compareAndSet(false,true)) throw failure();return i.callRealMethod();}).when(repository).complete(any(),any(),any(),any());
+        if(stage.equals("idempotency")) doAnswer(i->{if(failed.compareAndSet(false,true)) throw failure();return i.callRealMethod();}).when(repository).complete(any(),any(),any(),any(),anyBoolean());
         String key=key();assertThatThrownBy(()->create(quote,key,customer)).isInstanceOf(DataAccessResourceFailureException.class);assertCounts(0,0,0,0);assertThat(runtime.queryForObject("SELECT status FROM taxido.payment_intent",String.class)).isEqualTo("AUTHORIZED");
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote WHERE id=?",Integer.class,UUID.fromString(quote))).isEqualTo(1);
         assertThat(create(quote,key,customer).statusCode()).isEqualTo(201);assertCounts(1,2,1,1);
@@ -433,7 +434,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("61");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }

@@ -26,7 +26,11 @@ public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String sta
     }
     public record Contact(String name,String phoneNumber) {@Override public String toString() {return "Contact[redacted]";}}
     public record Price(UUID tariffVersionId,String vehicleCategory,String currency,BigDecimal netTotal,BigDecimal vatTotal,BigDecimal grossTotal) { }
-    public record Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude,String name,String formattedAddress,String placeId,String source,String verification) {
+    public record Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude,String name,String formattedAddress,String placeId,String source,String verification,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Instant routeExpiresAt) {
+        public Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude,String name,String formattedAddress,String placeId,String source,String verification){
+            this(position,kind,latitude,longitude,name,formattedAddress,placeId,source,verification,null);
+        }
         public Stop(int position,String kind,BigDecimal latitude,BigDecimal longitude){this(position,kind,latitude,longitude,null,null,null,"UNKNOWN","UNVERIFIED");}
         @Override public String toString() {return "Stop[position="+position+"]";}}
     @Override public String toString() {return "BookingView[bookingId="+bookingId+"]";}

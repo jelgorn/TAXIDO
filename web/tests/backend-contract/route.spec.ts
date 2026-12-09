@@ -65,6 +65,8 @@ test("ROUTE lazy Google Places New, verified address selection, markers and list
   const input = page.locator("gmp-place-autocomplete").first().getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true });
   await input.fill("opaque-id"); await input.press("Enter"); await expect(pickup(page)).toHaveValue("Hodžovo námestie, Bratislava");
   await manual(page, "cieľa", "48.2", "17.2");
+  await expect(page.getByText("Pre výpočet ceny vyberte miesto priamo na mape alebo použite polohu zariadenia.")).toBeVisible();
+  expect(state.mutations.filter(path => /ride-options|quotes/.test(path))).toEqual([]);
   const calls = await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { maps: number; fields: unknown[]; markers: { map: unknown }[]; bounds: number } }).__routeGoogle; return { maps: c.maps, fields: c.fields, active: c.markers.filter(m => m.map).length, bounds: c.bounds }; });
   expect(calls.maps).toBe(1); expect(calls.active).toBe(2); expect(calls.fields).toEqual([{ id: "opaque-id", fields: ["id", "displayName", "formattedAddress", "location"] }]); expect(calls.bounds).toBeGreaterThan(0);
   await broadcast(page, "logout"); await expect(pickup(page)).toHaveValue("");

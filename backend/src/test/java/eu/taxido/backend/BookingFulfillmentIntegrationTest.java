@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(49);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(50);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -86,6 +86,7 @@ class BookingFulfillmentIntegrationTest {
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.realtime.cursor-key",()->java.util.Base64.getUrlEncoder().encodeToString(new byte[32]));
+        registry.add("taxido.pricing.retained-snapshot-writes",()->true);
         registry.add("taxido.pricing.routing.provider",()->"OSRM");
         registry.add("taxido.pricing.osrm.enabled",()->true);registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
         registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
@@ -142,7 +143,10 @@ class BookingFulfillmentIntegrationTest {
     private String createOffer()throws Exception {
         return eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(bookingId),driverId).offerId().toString();
     }
-    private void accept(String offer)throws Exception {assertThat(post(OFFERS+"/"+offer+"/accept",Map.of(),driver,null).statusCode()).isEqualTo(200);}
+    private void accept(String offer)throws Exception {
+        var response=post(OFFERS+"/"+offer+"/accept",Map.of(),driver,null);
+        assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200);
+    }
     private void accepted()throws Exception {accept(createOffer());}
     private void arrive()throws Exception {assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/arrive",Map.of(),driver,null).statusCode()).isEqualTo(200);}
     private void start()throws Exception {arrive();assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/start",Map.of(),driver,null).statusCode()).isEqualTo(200);}
@@ -314,18 +318,78 @@ class BookingFulfillmentIntegrationTest {
 
     @Test void persistedAddressLabelsSurviveFreshLoginAndRemainUnverified()throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","placeId","fixture-place","source","PLACES"),Map.of("source","MAP")));
+        input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","source","MAP"),Map.of("source","MAP")));
         var q=post("/api/v1/quotes",input,customer,null);assertThat(q.statusCode()).isEqualTo(201);
         var created=create(tree(q).get("quoteId").asString(),key(),customer);assertThat(created.statusCode()).isEqualTo(201);String id=tree(created).get("bookingId").asString();
         var jar=cookieLogin(customer);
         var detail=request("GET",API+"/"+id,null,null,null,null,jar);assertThat(detail.statusCode()).isEqualTo(200);
         var stop=tree(detail).get("stops").get(0);
         assertThat(stop.get("formattedAddress").asString()).isEqualTo("Adresa vybraná zákazníkom");
-        assertThat(stop.get("placeId").asString()).isEqualTo("fixture-place");assertThat(stop.get("verification").asString()).isEqualTo("UNVERIFIED");
+        assertThat(stop.get("placeId").isNull()).isTrue();assertThat(stop.get("verification").asString()).isEqualTo("UNVERIFIED");
         assertThat(tree(detail).get("stops").get(1).get("formattedAddress").isNull()).isTrue();
         assertThat(ok(API+"?scope=ACTIVE",customer).get("items").toString()).contains("Adresa vybraná zákazníkom");
         assertThat(getPath(API+"/"+bookingId,customer).body()).contains("UNKNOWN");
     }
+    @Test void expiredRouteCannotReturnThroughDetailReplayOrActiveRideAndCleanupPreservesPrice() throws Exception {
+        clock.now=runtime.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
+        accepted();
+        start();
+        UUID id=UUID.fromString(bookingId);
+        var before=ok(API+"/"+bookingId,customer);
+        UUID quote=UUID.fromString(before.get("quoteId").asString());
+        UUID intent=runtime.queryForObject("SELECT payment_intent_id FROM taxido.booking WHERE id=?",UUID.class,id);
+        String facts=runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id);
+        assertThat(mapper.readTree(facts).has("route")).isFalse();
+        assertThat(before.get("stops").get(0).get("latitude").isNumber()).isTrue();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND latitude IS NOT NULL",Integer.class,id)).isZero();
+        assertThat(runtime.queryForObject("SELECT response_snapshot->'stops' FROM taxido.booking_creation_idempotency WHERE booking_id=?",String.class,id)).isEqualTo("[]");
+        assertThatThrownBy(()->runtime.update("UPDATE taxido.pricing_quote_route SET expires_at=now() WHERE quote_id=?",quote))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(()->runtime.queryForObject("SELECT route::text FROM taxido.pricing_quote_route WHERE quote_id=?",String.class,quote))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+
+        // Migration owner simulates a backup whose original deadline has already passed.
+        migration.update("""
+                UPDATE taxido.pricing_quote_route
+                SET acquired_at=statement_timestamp()-interval '30 days',expires_at=statement_timestamp()-interval '24 hours'
+                WHERE quote_id=?
+                """,quote);
+        error(getPath("/api/v1/quotes/"+quote,customer),409,"QUOTE_EXPIRED");
+        var expired=ok(API+"/"+bookingId,customer);
+        assertThat(expired.get("price")).isEqualTo(before.get("price"));
+        assertThat(expired.get("stops").size()).isEqualTo(before.get("stops").size());
+        assertThat(expired.get("stops").get(0).get("latitude").isNull()).isTrue();
+        var active=ok("/api/v1/drivers/me/active-booking",driver);
+        assertThat(active.get("status").asString()).isEqualTo("IN_PROGRESS");
+        assertThat(active.get("stops").get(0).get("latitude").isNull()).isTrue();
+        assertThat(active.has("trip")).isFalse();
+        var replay=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,intent.toString());
+        assertThat(replay.statusCode()).isEqualTo(201);
+        assertThat(tree(replay).get("price")).isEqualTo(before.get("price"));
+        assertThat(tree(replay).get("stops").get(0).get("latitude").isNull()).isTrue();
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var a=pool.submit(()->runtime.queryForObject("SELECT taxido.remove_expired_operational_routes()",Integer.class));
+            var b=pool.submit(()->runtime.queryForObject("SELECT taxido.remove_expired_operational_routes()",Integer.class));
+            assertThat(a.get()+b.get()).isBetween(0,1);
+        }
+        assertThat(migration.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route WHERE quote_id=?",Integer.class,quote)).isZero();
+        assertThat(runtime.queryForObject("SELECT taxido.remove_expired_operational_routes()",Integer.class)).isZero();
+        assertThat(runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id)).isEqualTo(facts);
+        assertThat(complete().statusCode()).isEqualTo(200);
+        assertThat(ok(API+"/"+bookingId,customer).get("price")).isEqualTo(before.get("price"));
+    }
+
+    @Test void placesCoordinatesAreRejectedBeforeRoutingOrCoverage() throws Exception {
+        var input=new HashMap<String,Object>();
+        input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
+        input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
+        input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
+        input.put("labels",List.of(Map.of("source","PLACES"),Map.of("source","GPS")));
+        int before=count("pricing_quote");
+        error(post("/api/v1/quotes",input,customer,null),422,"ROUTE_POINT_SOURCE_UNSUPPORTED");
+        assertThat(count("pricing_quote")).isEqualTo(before);
+    }
+
     @Test void optionalOnboardingNameAndVehicleColorHaveRealAdministrativeSources()throws Exception {
         var actor=seed("named-driver@example.test","CUSTOMER",passwords.encode(PASSWORD));
         var response=post("/api/v1/admin/drivers",Map.of("accountId",actor.id(),"displayName","Skutočné meno"),admin,null);assertThat(response.statusCode()).isEqualTo(201);

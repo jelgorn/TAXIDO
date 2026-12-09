@@ -22,6 +22,15 @@ test("persisted labels survive detail/list validation; legacy and map points hav
  const draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"map",revision:0,address:"Untrusted map text"});
  assert.equal(routeLabels(draft)[0].formattedAddress,null);
 });
+test("expired stops keep their positions and the booking keeps its financial facts",()=>{
+ const b=bookingFixture();
+ const stops=b.stops.map(({position,kind})=>({position,kind,latitude:null,longitude:null}));
+ const expired=bookingFrom({...b,stops});
+ assert.equal(expired.price.grossTotal,b.price.grossTotal);
+ assert.equal(expired.bookingId,b.bookingId);
+ assert.equal(stopLabel(expired.stops[0]),"Adresa nie je dostupná");
+ assert.throws(()=>bookingFrom({...b,stops:[{...stops[0],latitude:48},stops[1]]}));
+});
 test("driver data requires a paired actual vehicle, real rating aggregates and an owner image path",()=>{
  const id=bookingFixture().bookingId;
  const d={driver:{driverId:id,displayName:"Vodič",profileImageReference:`/api/v1/bookings/${id}/driver-image`,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:id,brand:"Škoda",model:"Octavia",color:null,registrationNumber:"BA123AB",category:"ECONOMY"}};

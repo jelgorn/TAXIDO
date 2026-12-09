@@ -11,7 +11,8 @@ import kotlinx.serialization.json.*
 
 enum class BookingStatus { SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, EXPIRED, ABORTED, WAITING_PAYMENT, UNKNOWN }
 data class BookingPrice(val tariffVersionId: UUID, val category: VehicleCategory, val net: BigDecimal, val vat: BigDecimal, val gross: BigDecimal)
-data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates, val name: String? = null, val formattedAddress: String? = null) { override fun toString() = "BookingStop[redacted]" }
+data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates?, val name: String? = null, val formattedAddress: String? = null,
+    val routeExpiresAt: Instant? = null) { override fun toString() = "BookingStop[redacted]" }
 data class BookingRouteLabel(val position: Int, val kind: String, val name: String?, val formattedAddress: String?) {
     override fun toString() = "BookingRouteLabel[redacted]"
 }
@@ -97,14 +98,20 @@ object BookingJson {
             val stop = item.jsonObject; val position = stop.getValue("position") as JsonPrimitive
             require(!position.isString && position.int == index)
             val kind = stop.text("kind"); require(kind == if (index == 0) "PICKUP" else if (index == points.lastIndex) "DROPOFF" else "VIA")
-            fun coordinate(key: String): String {
-                val p = stop.getValue(key) as JsonPrimitive; require(!p.isString && p.content.length <= 32)
+            fun coordinate(key: String): String? {
+                val p = stop.present(key) as JsonPrimitive? ?: return null; require(!p.isString && p.content.length <= 32)
                 val number = p.content.toBigDecimal(); require(number.precision() <= 18 && number.stripTrailingZeros().scale() <= 7)
                 require(number.abs() <= (if (key == "latitude") 90 else 180).toBigDecimal())
                 return number.stripTrailingZeros().toPlainString()
             }
-            BookingStop(index, kind, requireNotNull(Coordinates.parse(coordinate("latitude"), coordinate("longitude"))), stop.placeText("name"), stop.placeText("formattedAddress"))
+            val lat = coordinate("latitude"); val lng = coordinate("longitude")
+            require((lat == null) == (lng == null))
+            val coordinates = if (lat == null) null else requireNotNull(Coordinates.parse(lat, requireNotNull(lng)))
+            val name = stop.placeText("name"); val address = stop.placeText("formattedAddress")
+            require(coordinates != null || name == null && address == null)
+            BookingStop(index, kind, coordinates, name, address, stop.optionalInstant("routeExpiresAt"))
         }
+        require(stops.all { it.coordinates == null } || stops.all { it.coordinates != null })
         val status = root.status(); val created = root.instant("createdAt")
         val arrived = root.optionalInstant("arrivedAt"); val started = root.optionalInstant("startedAt")
         val completed = root.optionalInstant("completedAt"); val aborted = root.optionalInstant("abortedAt")

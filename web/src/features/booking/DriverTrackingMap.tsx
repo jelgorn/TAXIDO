@@ -54,14 +54,16 @@ function TrackingCanvas({ runtime, stops, location }: Points & { runtime: Google
     if (!instance || !marker || failed.current) return;
     route.current.forEach(item => { item.map = null; item.position = null; item.remove(); }); route.current = [];
     try {
-      for (const stop of stops) route.current.push(new marker.AdvancedMarkerElement({ map: instance, position: { lat: stop.latitude, lng: stop.longitude }, title: stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka" }));
+      const precise = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] :
+        [{...s, latitude: s.latitude, longitude: s.longitude}]);
+      for (const stop of precise) route.current.push(new marker.AdvancedMarkerElement({ map: instance, position: { lat: stop.latitude, lng: stop.longitude }, title: stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka" }));
       const point = location && Date.parse(location.expiresAt) > Date.now() ? location : null;
       if (point) {
         if (!driver.current) driver.current = new marker.AdvancedMarkerElement({ title: "Posledná overená poloha vodiča", zIndex: 10 });
         driver.current.position = { lat: point.latitude, lng: point.longitude }; driver.current.map = instance;
       } else if (driver.current) { driver.current.map = null; driver.current.position = null; }
-      if (!fitted.current && stops.length) {
-        const bounds = new google.maps.LatLngBounds(); stops.forEach(p => bounds.extend({ lat: p.latitude, lng: p.longitude }));
+      if (!fitted.current && precise.length) {
+        const bounds = new google.maps.LatLngBounds(); precise.forEach(p => bounds.extend({ lat: p.latitude, lng: p.longitude }));
         if (point) bounds.extend({ lat: point.latitude, lng: point.longitude });
         instance.fitBounds(bounds, 50); fitted.current = true;
       }

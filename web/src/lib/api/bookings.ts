@@ -10,7 +10,7 @@ export type Booking = {
   driver?: RideDriver; vehicle?: RideVehicle; rating?: number;
   arrivedAt?: string; startedAt?: string; completedAt?: string; abortedAt?: string;
   price: { tariffVersionId: string; vehicleCategory: PriceQuote["tariff"]["vehicleCategory"]; currency: "EUR"; netTotal: number; vatTotal: number; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
-  stops: { position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; latitude: number; longitude: number; name?: string | null; formattedAddress?: string | null; placeId?: string | null; source?: string; verification?: PlaceLabel["verification"] }[];
+  stops: { position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; latitude: number | null; longitude: number | null; routeExpiresAt?: string; name?: string | null; formattedAddress?: string | null; placeId?: string | null; source?: string; verification?: PlaceLabel["verification"] }[];
 };
 export type BookingItem = { bookingId: string; quoteId: string; status: BookingStatus; createdAt: string; paymentMethod: "CASH" | "CARD"; vehicleCategory: Booking["price"]["vehicleCategory"]; currency: "EUR"; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
 export const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -30,10 +30,19 @@ export function bookingFrom(value: unknown): Booking {
       || !Array.isArray(d.stops) || d.stops.length < 2 || d.stops.length > 10) throw invalid();
     const stops = d.stops.map((raw, i) => {
       const s = object(raw), kind = i === 0 ? "PICKUP" : i === (d.stops as unknown[]).length - 1 ? "DROPOFF" : "VIA";
-      if (s.position !== i || s.kind !== kind) throw invalid();
-      return { position: i, kind, latitude: s.latitude as number, longitude: s.longitude as number, ...placeLabelFrom(s) };
+      if (s.position !== i || s.kind !== kind || s.routeExpiresAt != null && !instant(s.routeExpiresAt)) throw invalid();
+      if (!(s.latitude == null && s.longitude == null) &&
+          !(typeof s.latitude === "number" && typeof s.longitude === "number")) throw invalid();
+      const label = placeLabelFrom(s);
+      if (s.latitude == null && (label.name || label.formattedAddress || label.placeId)) throw invalid();
+      return { position: i, kind, latitude: s.latitude as number ?? null, longitude: s.longitude as number ?? null,
+        ...(s.routeExpiresAt == null ? {} : {routeExpiresAt: s.routeExpiresAt as string}), ...label };
     });
-    rideOptionsRequest({ pickup: stops[0], dropoff: stops.at(-1)!, stops: stops.slice(1,-1) });
+    const coordinates = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] : [{latitude: s.latitude, longitude: s.longitude}]);
+    if (coordinates.length) {
+      if (coordinates.length !== stops.length) throw invalid();
+      rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)!, stops: coordinates.slice(1,-1) });
+    }
     const times: Partial<Pick<Booking,"arrivedAt" | "startedAt" | "completedAt" | "abortedAt">> = {};
     let latest = Date.parse(d.createdAt);
     for (const key of ["arrivedAt", "startedAt", "completedAt", "abortedAt"] as const) {

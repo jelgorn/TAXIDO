@@ -157,7 +157,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
                         if (mutable.value.homeLocation.request == ticket) homeLocationFailed(LocationFailure.STALE)
                     }
                 } else {
-                    point(RoutePoint(fix.coordinates, if (fix.approximate) "Približná aktuálna poloha" else "Aktuálna poloha"))
+                    point(RoutePoint(fix.coordinates, if (fix.approximate) "Približná aktuálna poloha" else "Aktuálna poloha", source = "GPS"))
                     mutable.value = mutable.value.copy(message = if (fix.approximate) "Približná poloha · presnosť približne ${fix.accuracyMeters.toInt()} m. Skontrolujte bod na mape." else "Poloha je nastavená. Skontrolujte miesto vyzdvihnutia.")
                 }
             } catch (_: TimeoutCancellationException) { locationFailure(ticket, LocationFailure.TIMEOUT, home) }

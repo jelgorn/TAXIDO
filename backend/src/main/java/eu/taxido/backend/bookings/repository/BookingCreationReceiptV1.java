@@ -17,6 +17,7 @@ import static java.util.Objects.requireNonNull;
 record BookingCreationReceiptV1(UUID bookingId, UUID customerId, UUID quoteId, String status, String paymentMethod,
                                 Instant createdAt, Contact contact, Price price, List<Stop> stops) {
     static final int VERSION = 1;
+    static final int ROUTE_REFERENCE_VERSION = 2;
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
@@ -24,16 +25,18 @@ record BookingCreationReceiptV1(UUID bookingId, UUID customerId, UUID quoteId, S
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
             .build();
 
-    static String write(BookingView view) {
+    static String write(BookingView view) {return write(view,VERSION);}
+
+    static String write(BookingView view,int version) {
         var price = view.price();
         return JSON.writeValueAsString(new BookingCreationReceiptV1(view.bookingId(), view.customerId(), view.quoteId(),
                 view.status(), view.paymentMethod(), view.createdAt(), new Contact(view.contact().name(), view.contact().phoneNumber()),
                 new Price(price.tariffVersionId(), price.vehicleCategory(), price.currency(), price.netTotal(), price.vatTotal(), price.grossTotal()),
-                view.stops().stream().map(Stop::capture).toList()));
+                version==ROUTE_REFERENCE_VERSION?List.of():view.stops().stream().map(Stop::capture).toList()));
     }
 
     static BookingView read(int version, String json) {
-        if (version != 0 && version != VERSION) {
+        if (version != 0 && version != VERSION && version != ROUTE_REFERENCE_VERSION) {
             throw new DataRetrievalFailureException("Unsupported stored booking creation receipt schema.");
         }
         try {
@@ -47,6 +50,7 @@ record BookingCreationReceiptV1(UUID bookingId, UUID customerId, UUID quoteId, S
         if (!"SEARCHING".equals(status) || !("CARD".equals(paymentMethod) || "CASH".equals(paymentMethod))) {
             throw new IllegalArgumentException("Invalid original booking state.");
         }
+        if (version == ROUTE_REFERENCE_VERSION && !stops.isEmpty()) throw new IllegalArgumentException("Unexpected operational payload.");
         if (version == VERSION) {
             if (stops.size() < 2 || stops.size() > 10) throw new IllegalArgumentException("Invalid route size.");
             for (int i = 0; i < stops.size(); i++) {

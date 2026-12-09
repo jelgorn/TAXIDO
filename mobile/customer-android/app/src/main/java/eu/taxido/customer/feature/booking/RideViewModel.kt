@@ -13,6 +13,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScope.ACTIVE,
     val items: List<BookingListItem> = emptyList(), val cursor: String? = null, val loaded: Boolean = false,
@@ -78,6 +81,16 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     } } }
 
     init {
+        viewModelScope.launch {
+            state.map { it.detail }.distinctUntilChanged().collectLatest { detail ->
+                val expires = detail?.stops?.firstOrNull()?.routeExpiresAt ?: return@collectLatest
+                delay(java.time.Duration.between(trackingWall(), expires).toMillis().coerceAtLeast(0))
+                mutable.update { current ->
+                    if (current.detail != detail) current else current.copy(detail = detail.copy(stops =
+                        detail.stops.map { BookingStop(it.position, it.kind, null) }))
+                }
+            }
+        }
         realtime?.let { transport -> viewModelScope.launch {
             transport.state.collectLatest { event ->
                 if (event.epoch == mutable.value.epoch && allowed()) {

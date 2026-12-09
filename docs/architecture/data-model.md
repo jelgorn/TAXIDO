@@ -506,3 +506,63 @@ súbežný nový assignment bez odmazania fotografie a zachovať booking/payment
 ## AUTH-UX-01 — Identity V42 (2026-11-25)
 
 Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](../product/android-customer-authentication.md), [overenie](../STATUS.md#auth-ux-01).
+
+## Retencia prevádzkových údajov trasy DATA-FIX-03I-D04
+
+Stav zmluvných zdrojov k 10. decembru 2026. Posúdené boli verejné
+[EEA podmienky Google Maps Platform](https://cloud.google.com/terms/maps-platform/eea)
+a [EEA podmienky jednotlivých služieb](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms).
+Prevádzkovateľ musí ešte overiť billing adresu, konkrétnu zmluvu, stav projektu a povolený účel.
+Interná hranica je najviac 30 po sebe idúcich dní od získania poľa.
+
+### Matica retenčnej politiky
+
+| Pôvod | Polia | Použitie a lehota |
+|---|---|---|
+| GPS zákazníka | `latitude`, `longitude` nezávislého bodu nástupu, VIA alebo cieľa | V2, `GPS`, čas prvého prijatia serverom. Viditeľné a uložené najviac 29 × 24 hodín. |
+| Bod vybraný používateľom na mape | `latitude`, `longitude`, vlastný opis `name` alebo `formattedAddress` | V2, `MAP`, 29 × 24 hodín. Nezávislá voľba miesta. Overenie pokrytia vykonáva server. Licencia konkrétneho podkladu sa overuje pred jeho aktiváciou. |
+| Starší klient alebo kontrolovaný vstup | `latitude`, `longitude`, deklarovaný `source` | `UNKNOWN` alebo `MANUAL` zachová pôvodnú mieru istoty. V2 lehota 29 × 24 hodín. Klientsky údaj nemá autoritu nad cenou, pokrytím ani verifikáciou adresy. |
+| GPS vodiča a tracking jazdy | Posledná vzorka, čas pozorovania/prijatia, presnosť, smer a rýchlosť | Existujúce read freshness a retenčné workery. Štandardná fyzická retencia 5 minút. V61 tieto pravidlá nemení. |
+| Google Places API | `latitude`, `longitude` | Verejná §15.4 povoľuje dočasnú cache do 30 kalendárnych dní. EEA §3.2.3(c) výslovne vylučuje použitie v point-in-polygon. TAXIDO ich v tomto toku vylučuje z výpočtu ceny a z V2 úložiska. |
+| Google Places API | `placeId`, `name`, `formattedAddress`, predikcia, atribúcia | §1.1 upravuje identifikátory podľa dokumentácie služby. Ostatné polia podliehajú §15.1–15.2. Výsledok vyhľadávania ostáva v klientskom výbere. Booking, receipt a quote V2 ich nearchivujú. |
+| Google Places UI Kit | `latitude`, `longitude`, ID, názov, adresa, atribúcia | §16 povoľuje dočasnú cache súradníc do 30 kalendárnych dní a vyžaduje atribúciu. Ostatná perzistencia, serverový coverage účel a konkrétna integrácia sú NEEDS_REVIEW. Klientsky source `PLACES_UI_KIT` nie je prijímaný. |
+| Google Routes `computeRoutes` | `distanceMeters`, `durationSeconds`, polyline, legs, snap body, provider | §20.2 povoľuje dočasnú cache hodnôt lat/lng. Oprávnenie na uchovanie metrík, encoded polyline alebo odvodeného finančného výsledku je NEEDS_REVIEW. Live flow ostáva OFF. V2 trvalý zápis Routes sa odmieta. |
+| Google Routes `computeRouteMatrix` | ETA, vzdialenosť, stav prvku a súradnice origin/destination | Výsledok je iba v pamäti Dispatch v existujúcom krátkom ETA okne. SQL uchováva rezervácie rozpočtu a počty, nie hodnoty ETA. Live flow ostáva OFF. §5 sa týka samostatného legacy Distance Matrix API. |
+| Oprávnené nezávislé smerovanie | Žiadosť, metriky, polyline, provider tag a tarifné geografické kódy | Jeden V2 payload `OPERATIONAL_ROUTE` s pôvodom jednotlivých bodov, provider tagom, `acquired_at` a `expires_at`. Lehota 29 × 24 hodín. Google výsledok do tejto triedy nepatrí. |
+| TAXIDO finančné a obchodné fakty | ID, verzia tarify, cenový rozpis, EUR, DPH, provízia, earnings, payment/intent references, refund a reconciliation | Existujúce nemenné finančné a auditné pravidlá. V61 nepredpisuje finančným záznamom TTL. |
+| V0/V1 a ostatné osobné údaje | Staré snapshoty, stops, kópie preview a receipts. Kontaktné údaje | Zachované pre kompatibilitu. Pôvod a prvotná akvizícia historických dát môžu byť neznáme. Ich autorizovanú inventarizáciu, redakciu a zálohy riešia D03/D06/D12. |
+
+`pricing_quote_route` vzniká v transakcii vytvorenia quote. Quote a Booking V2 používajú rovnaký
+finančný snapshot bez route objektu. Booking zachováva kind/position jednotlivých zastávok
+a idempotentný receipt zachováva pôvodnú cenu a identitu. Replay číta dostupné zastávky z aktuálnej
+DB projekcie. Historický výstup nevytvára náhradné súradnice ani adresy. V2 ponuka nemá uloženú kópiu
+približnej trasy. Dispatch ju projektuje pri čítaní platnej ponuky.
+
+Obe čítacie view filtrujú podľa pôvodného UTC deadline aj po obnove databázy. Aplikačná rola nemá
+priame čítanie, UPDATE ani DELETE payload tabuľky. Existujúci Spring scheduler spúšťa prvú dávku pri
+štarte a potom každých desať sekúnd, najviac 500 riadkov na transakciu cez index a `SKIP LOCKED`.
+Po výpadku sa zásoba dočisťuje dávkovo. Merajú sa počty odstránených riadkov a nedostupnosť čistenia
+bez identifikátorov. Rezerva 24 hodín je prevádzková. Dlhší výpadok môže oddialiť fyzické mazanie.
+Pred povolením akéhokoľvek Google cache musí prevádzkovateľ overiť plán mazania aj pre zálohy a WAL.
+Obnova s prístupom k dátam musí používať V61 čítačky a zachovať pôvodné časy.
+
+Platnosť quote pre checkout ostáva štandardne päť minút. Po expirácii trasy nemožno založiť novú
+ponuku ani spustiť navigáciu z daných bodov. Už prijatá jazda zostáva v serverovom stave, môže použiť
+existujúci autorizovaný kontakt a jej lifecycle, platba a ukončenie ostávajú dostupné. Prevádzka môže
+využiť existujúci support/abort tok v povolených stavoch. Expirácia sama nemení stav jazdy.
+
+V61 a čítačky V0/V1/V2 sa nasadia pred povolením `TAXIDO_RETAINED_SNAPSHOT_WRITES`. Po aktivácii
+sa vypnutím premennej zastavia nové V2 zápisy. Čítačky V2 a worker musia ostať dostupné pre už
+vytvorené záznamy. Staré klienty čítajú doterajšie neexpirované odpovede. Pri expirovaných V2
+detailoch sú null súradnice nový kompatibilný vstup pre aktualizovaných klientov. Staršie striktné
+klienty ho môžu odmietnuť. Pred zapnutím V2 sa overí minimálna verzia klientov a rollout.
+
+### Pokrytie a Places
+
+Web a Customer Android umožňujú prehliadnuť výsledok vyhľadávania. Pre odhad a quote vyžadujú
+bod nezávisle zvolený na mape alebo získaný zo zariadenia. Server odmieta deklarované Places body
+a Place ID pri vytváraní quote pred volaním routera alebo kontroly pokrytia. Zachováva vlastné DEMO
+geografické pravidlá pre prípustné body. Klientom deklarovaný pôvod je kompatibilný signál. Starý
+bezpríznakový kontrakt nedokazuje pôvod ľubovoľných súradníc. Pre budúci priamo objednateľný výsledok
+adresného vyhľadávania treba nezávislý geokóder a dátový zdroj s oprávnením pre coverage analýzu,
+alebo konkrétne zmluvné povolenie a overený end-to-end zdrojový kontrakt.

@@ -172,7 +172,7 @@ class BookingListIntegrationTest {
     @Test void isolatedRealHttpLoginsCookieAndBearerDiscoverOnlyTheirOwnCurrentBookings() throws Exception {
         UUID first=insertCurrent(a.id(),CREATED),second=insertCurrent(a.id(),CREATED);insertCurrent(b.id(),CREATED);
         var receipt=request("GET","/api/v1/bookings/"+first,null,a,new LinkedHashMap<>());assertThat(receipt.statusCode()).isEqualTo(200);
-        repository.complete(a.id(),new byte[32],new byte[32],mapper.readValue(receipt.body(),eu.taxido.backend.bookings.application.BookingView.class));
+        repository.complete(a.id(),new byte[32],new byte[32],mapper.readValue(receipt.body(),eu.taxido.backend.bookings.application.BookingView.class),false);
         var jarA=loginCookies(a);var jarB=loginCookies(b);
         var page=tree(listRaw("?scope=ACTIVE&limit=1",null,jarA));assertThat(page.get("items").size()).isEqualTo(1);
         String cursor=page.get("nextCursor").asString();var next=tree(listRaw("?scope=ACTIVE&limit=1&cursor="+cursor,null,jarA));

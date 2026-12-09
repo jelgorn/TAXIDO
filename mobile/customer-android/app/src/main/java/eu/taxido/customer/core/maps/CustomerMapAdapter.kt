@@ -98,7 +98,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
                     onMapLoaded = { loaded = true },
-                    onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape")) } }) {
+                    onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
                     if (line.isNotEmpty()) Polyline(points = line, color = lineColor, width = 8f)
                     location?.let { driver ->
                         Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),

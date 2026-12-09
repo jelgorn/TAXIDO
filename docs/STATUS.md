@@ -6857,3 +6857,14 @@ zvýšila počet zlyhaní. Koordinátor po zahodenom výsledku ponechá počet z
   [#107](https://github.com/jelgorn/TAXIDO/issues/107) čaká na nezávislé RT-03A-R03 a
   schválený merge. Driver SSE je predvolene OFF. Prevádzkové brány
   [#54](https://github.com/jelgorn/TAXIDO/issues/54) zostávajú otvorené. DEMO aj produkcia **NO-GO**.
+
+## DATA-FIX-03I-D04
+
+Kandidát V61 oddeľuje prevádzkový obsah trasy od finančných snapshotov. V2 zápisy majú
+východiskovo vypnutú bránu. Pokrytie používa serverovú autoritu a deklarované body Places
+sú vyradené z výpočtu ceny a vytvorenia quote. V0/V1 história si vyžaduje samostatné rozhodnutie
+o pôvode a redakcii. Pred aktiváciou Google zostávajú otvorené konkrétna EEA zmluva, billing,
+spracovanie výsledkov vyhľadávania, trvalé odvodené finančné údaje a zálohy.
+
+[Retenčná matica, podmienky a rollout](architecture/data-model.md#retencia-prevádzkových-údajov-trasy-data-fix-03i-d04) ·
+[Issue #69](https://github.com/jelgorn/TAXIDO/issues/69).

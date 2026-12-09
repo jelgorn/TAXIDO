@@ -21,7 +21,7 @@ class BookingCreationReceiptV1Test {
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 
     @Test void unknownVersionIsRejectedBeforeThePayloadIsRead() {
-        assertThatThrownBy(() -> BookingCreationReceiptV1.read(2, "internal-fixture-marker"))
+        assertThatThrownBy(() -> BookingCreationReceiptV1.read(3, "internal-fixture-marker"))
                 .isInstanceOf(DataRetrievalFailureException.class)
                 .hasMessage("Unsupported stored booking creation receipt schema.").hasNoCause();
     }

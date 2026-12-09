@@ -28,7 +28,7 @@ data class Coordinates private constructor(val latitude: BigDecimal, val longitu
 }
 
 data class RoutePoint(val coordinates: Coordinates, val label: String, val googlePlace: Boolean = false,
-    val attributions: List<String> = emptyList(), val formattedAddress: String? = null, val placeId: String? = null) {
+    val attributions: List<String> = emptyList(), val formattedAddress: String? = null, val placeId: String? = null, val source: String = "UNKNOWN") {
     override fun toString() = "RoutePoint[redacted]"
 }
 data class Via(val id: String = UUID.randomUUID().toString(), val point: RoutePoint? = null)
@@ -45,6 +45,8 @@ data class RouteDraft(
         RouteEntry("dropoff", "Cieľ jazdy", dropoff)
     fun error(): String? {
         if (stops.size > 8) return "Povolených je najviac 8 zastávok."
+        if (entries().any { it.point?.googlePlace == true })
+            return "Pre výpočet ceny vyberte miesto priamo na mape alebo použite polohu zariadenia."
         val points = entries().map { it.point?.coordinates ?: return "Vyberte a potvrďte všetky body trasy." }
         if (points.zipWithNext().any { (a, b) -> a == b }) return "Dva susedné body musia byť odlišné."
         return null
@@ -72,15 +74,8 @@ data class RouteDraft(
             put("pickup", requireNotNull(pickup).coordinates.json()); put("dropoff", requireNotNull(dropoff).coordinates.json())
             put("stops", JsonArray(stops.map { requireNotNull(it.point).coordinates.json() }))
             put("serviceType", "TAXI"); put("vehicleCategory", vehicleCategory.name)
-            if (entries().any { it.point?.googlePlace == true }) put("labels", buildJsonArray {
-                for (entry in entries()) add(buildJsonObject {
-                    entry.point?.takeIf { it.googlePlace }?.let {
-                        put("source", "PLACES")
-                        if (it.label.length in 1..200 && it.label.isNotBlank() && it.label.none(Char::isISOControl)) put("name", it.label)
-                        it.formattedAddress?.takeIf { value -> value.length in 1..500 && value.isNotBlank() && value.none(Char::isISOControl) }?.let { put("formattedAddress", it) }
-                        it.placeId?.takeIf { value -> value.length in 1..300 && value.isNotBlank() && value.none(Char::isISOControl) }?.let { put("placeId", it) }
-                    }
-                })
+            put("labels",buildJsonArray {
+                for (entry in entries()) add(buildJsonObject { put("source", requireNotNull(entry.point).source) })
             })
         }.toString()
     }

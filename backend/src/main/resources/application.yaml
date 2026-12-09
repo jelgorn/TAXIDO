@@ -178,6 +178,7 @@ taxido:
       batch-size: ${TAXIDO_BOOKING_EXPIRATION_BATCH_SIZE:100}
       poll-delay: ${TAXIDO_BOOKING_EXPIRATION_POLL_DELAY:PT30S}
   pricing:
+    retained-snapshot-writes: ${TAXIDO_RETAINED_SNAPSHOT_WRITES:false}
     quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
     public:
       ttl: ${TAXIDO_PUBLIC_ESTIMATES_TTL:PT90S}
