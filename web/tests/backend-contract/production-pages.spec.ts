@@ -37,7 +37,7 @@ test("landing transfers unverified text into the real builder without geocoding 
   await expect(page.getByLabel("Cieľ cesty",{exact:true})).toHaveValue("Iný neoverený cieľ");
   await expect(page.getByRole("button",{name:"Zobraziť jazdy",exact:false})).toBeDisabled();
   await expect(page).toHaveURL(/\/jazda$/);expect(state.writes).toBe(0);
-  await expect(page.getByText("Použite súradnice alebo polohu zariadenia.",{exact:false}).first()).toBeVisible();
+  await expect(page.getByText("Použite polohu zariadenia.",{exact:false}).first()).toBeVisible();
 });
 
 test("active route has real empty, single-detail and multiple-choice states and no mutations",async({page})=>{

@@ -68,7 +68,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       <Link className="textbtn ride-detail-help" href="/pomoc">Pomoc s touto jazdou <span aria-hidden="true">→</span></Link>
       <details className="ride-technical"><summary>Údaje objednávky</summary>
       <section className="ride-timeline"><h2>Priebeh jazdy</h2><ol>{(["createdAt","arrivedAt","startedAt","completedAt","abortedAt"] as const).map(k=>b[k] && <li key={k}><strong>{{createdAt:"Objednávka vytvorená",arrivedAt:"Vodič dorazil",startedAt:"Začiatok jazdy",completedAt:"Jazda dokončená",abortedAt:"Jazda ukončená"}[k]}</strong><time dateTime={b[k]}>{new Date(b[k]!).toLocaleString("sk-SK")}</time></li>)}</ol></section>
-      <dl><dt>Číslo objednávky</dt><dd>{b.bookingId}</dd><dt>Stav objednávky</dt><dd>{statusLabels[b.status]}</dd></dl><ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stop.latitude}, {stop.longitude}</li>)}</ol>
+      <dl><dt>Číslo objednávky</dt><dd>{b.bookingId}</dd><dt>Stav objednávky</dt><dd>{statusLabels[b.status]}</dd></dl><ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stopLabel(stop)}</li>)}</ol>
       {b.stops.some(stop=>stop.formattedAddress && stop.verification === "UNVERIFIED") && <p>Adresy z výberu zákazníka nie sú serverom overené.</p>}
       {state.loadedAt !== null && <p className="small">Aktualizované <time dateTime={new Date(state.loadedAt).toISOString()}>{new Date(state.loadedAt).toLocaleString("sk-SK")}</time></p>}
       </details>

@@ -26,7 +26,7 @@
 .tax.customer-experience .route-swap>span { display:none; }
 .tax.customer-experience .place-search { position:relative;margin:0;width:100%; }
 .tax.customer-experience .place-search>div { min-height:44px; }
-.tax.customer-experience gmp-place-autocomplete { width:100%;min-width:0; }
+.tax.customer-experience gmp-basic-place-autocomplete { width:100%;min-width:0; }
 .tax.customer-experience .place-feedback { height:32px;line-height:16px;font-size:11px;margin:0;overflow:auto; }
 .tax.customer-experience .route-advanced { border:0;margin:8px 0;padding:0; }
 .tax.customer-experience summary { cursor:pointer;min-height:44px;display:list-item;align-content:center;color:var(--p);font-size:13px; }
@@ -140,7 +140,7 @@
 
 .tax.customer-experience .ride-panel .eyebrow { display:none; }
 
-.tax.customer-experience .route-input:has(gmp-place-autocomplete) .route-input-content>span { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap; }
+.tax.customer-experience .route-input:has(gmp-basic-place-autocomplete) .route-input-content>span { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap; }
 
 .tax.customer-experience .step-2 .ride-choice-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
 .tax.customer-experience .step-2 .ride-choice-heading h1 { font-size:24px; }

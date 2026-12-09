@@ -19,7 +19,7 @@ test("persisted labels survive detail/list validation; legacy and map points hav
  assert.equal(stopLabel(bookingFrom(b).stops[0]),"Adresa nie je dostupná");
  assert.equal(placeLabelFrom({source:null,verification:null}).source,"UNKNOWN");
  assert.throws(()=>placeLabelFrom({formattedAddress:"bad\naddress"}));assert.throws(()=>placeLabelFrom({verification:"VERIFIED"}));
- const draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"map",revision:0,address:"Untrusted map text"});
+ const draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"map",revision:0});
  assert.equal(routeLabels(draft)[0].formattedAddress,null);
 });
 test("driver data requires a paired actual vehicle, real rating aggregates and an owner image path",()=>{
@@ -57,8 +57,8 @@ test("login handoff preserves a detached copy of place labels until the owned qu
 });
 
 test("all route sources and swap preserve only selected descriptive identities",()=>{
- let draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"places",revision:0,address:"Výber zákazníka",name:"Miesto",placeId:"fixture"});
- for(const source of ["map","gps","manual"] as const){
+ let draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"places",revision:0,placeId:"fixture"});
+ for(const source of ["map","gps"] as const){
   const selected=routeReducer(draft,{type:"select",field:"pickup",point:{latitude:48.1,longitude:17.1},source,revision:draft.revision});
   assert.deepEqual(routeLabels(selected)[0],{name:null,formattedAddress:null,placeId:null,source:source.toUpperCase()});
  }

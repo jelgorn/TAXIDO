@@ -56,6 +56,24 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## PLACES-OPT-01
+
+**2026-12-10 · lokálny checkout nad origin/main `c8980364e69f9e0b8292edcf52c276f8e50b9c89`.**
+Zákaznícky Web a Android používajú adresný výber, mapu a polohu zariadenia. Ručný editor a jeho
+fallback boli odstránené. Web Basic UI Kit používa jeden kompaktný detail po výbere bez
+`Place.fetchFields()`. Android v rovnakom offline scenári štyroch editácií vrátane duplicitných
+normalizovaných dotazov znížil počet volaní fake autocomplete **4 → 2**. Test falošných hodín
+overuje 400 ms trailing-edge a jeden detail pri dvojitom potvrdení. Android AOSP API 37
+overil sedem testov Route UI a SDK-OFF adaptéra. Pri simulovanom lokálne nakonfigurovanom kľúči
+obyčajný debug build ponechal `GOOGLE_KEY` prázdny. Web prešiel 309 unit testami a 261
+prípadmi browser kontraktu po cielenom opakovaní 20 opravených fixture scenárov. Fixture
+jedného výberu namerala 1 detail UI Kit a 0 `fetchFields()` oproti 1 pôvodnému `fetchFields()`.
+
+Google live a zmluvná brána coverage/uchovania ostávajú otvorené. Náhľad z Places je len v pamäti.
+Bežný Web a Android zostávajú Google OFF. [Úloha #122](https://github.com/jelgorn/TAXIDO/issues/122) ·
+[Historický rozsah #7](https://github.com/jelgorn/TAXIDO/issues/7) ·
+[Rozhodnutie #69](https://github.com/jelgorn/TAXIDO/issues/69).
+
 ## PRICING-STATIC-01
 
 Kandidát používa V60 nad základom `aca280085e5c9175185638fc1881ef6168372790` (V59).

@@ -4,5 +4,5 @@ export function devicePoint(coords: Pick<GeolocationCoordinates, "latitude" | "l
   return coordinatePoint(coords.latitude, coords.longitude);
 }
 export function gpsMessage(code: number) {
-  return code === 1 ? "Prístup k polohe ste nepovolili. Zadajte súradnice alebo vyberte adresu." : code === 3 ? "Zistenie polohy trvalo príliš dlho. Skúste to znova alebo zadajte súradnice." : "Poloha zariadenia nie je dostupná. Zadajte súradnice alebo vyberte adresu.";
+  return code === 1 ? "Prístup k polohe ste nepovolili. Vyberte adresu alebo bod na dostupnej mape." : code === 3 ? "Zistenie polohy trvalo príliš dlho. Skúste to znova alebo použite mapu." : "Poloha zariadenia nie je dostupná. Vyberte adresu alebo bod na dostupnej mape.";
 }

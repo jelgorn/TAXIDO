@@ -1,4 +1,4 @@
-import { openRouteOptions } from "../fixtures/route-ui";
+import { selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
@@ -25,9 +25,7 @@ async function login(page: Page) {
 async function route(page: Page) {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   for (const [label, lat, lon] of [["vyzdvihnutia", "48.1486", "17.1112"], ["cieľa", "48.1465", "17.1170"]]) {
-    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
-    await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lon);
-    await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
+    await selectFixtureLocation(page, label, lat, lon);
   }
 
 }
