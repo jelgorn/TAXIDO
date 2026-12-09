@@ -68,7 +68,7 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }
                 }).build();
     }
-    @Override public boolean dispatchEnabled() {return !ENDPOINT.equals(endpoint.toString()) && usage.matrixConfigured();}
+    @Override public boolean dispatchEnabled() {return usage.matrixConfigured();}
     public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
         return rejected("claim",Outcome.PROVIDER_DISABLED);
     }
@@ -212,7 +212,7 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
     private EtaBatch failed(Outcome outcome) {metrics.counter("taxido.dispatch.eta.results","outcome",outcome.name()).increment();return new EtaBatch(outcome,List.of());}
     private static URI endpoint(AutomaticDispatchSettings settings) {
         try {
-            var uri=URI.create(settings.endpoint());if(ENDPOINT.equals(settings.endpoint())) return uri;
+            var uri=URI.create(settings.endpoint());if(!settings.isolatedTest() && ENDPOINT.equals(settings.endpoint())) return uri;
             if(settings.isolatedTest() && "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()) && uri.getPort()>0 && uri.getPort()<=65535
                     && uri.getUserInfo()==null && uri.getRawQuery()==null && uri.getRawFragment()==null && "/distanceMatrix/v2:computeRouteMatrix".equals(uri.getRawPath())) return uri;
         } catch(RuntimeException invalid) { /* Never disclose configuration or credentials. */ }

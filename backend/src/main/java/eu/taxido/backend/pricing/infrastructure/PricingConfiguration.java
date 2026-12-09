@@ -6,6 +6,7 @@ import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.GoogleUsageSettings;
 import eu.taxido.backend.pricing.application.GoogleQuoteAdmission;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
+import eu.taxido.backend.pricing.application.RoutingEnvironment;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -32,12 +33,18 @@ public class PricingConfiguration {
         var mapper=new ObjectMapper();
         return switch(routing.provider()) {
             case DISABLED -> disabled;
-            case OSRM -> new OsrmRoutingProvider(osrm,new PilotCoverage(Path.of(osrm.coverageFile()),mapper),mapper,metrics.getObject());
+            case OSRM -> {
+                RoutingEnvironment.requireIsolatedOsrm(environment);
+                yield new OsrmRoutingProvider(osrm,new PilotCoverage(Path.of(osrm.coverageFile()),mapper),mapper,metrics.getObject());
+            }
             case GOOGLE -> {
                 if(google.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test","routes-stub"))) {
                     throw new IllegalArgumentException("Isolated Google Routes endpoints require an explicit test profile.");
                 }
-                if(!google.isolatedTest() || GoogleRoutesRoutingProvider.ENDPOINT.equals(google.endpoint()) || !usage.routesConfigured()) {
+                boolean enabled = google.isolatedTest()
+                        ? !GoogleRoutesRoutingProvider.ENDPOINT.equals(google.endpoint())
+                        : RoutingEnvironment.liveGoogleLocalDemo(environment);
+                if(!enabled || !usage.routesConfigured()) {
                     yield request->{telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");return disabled.route(request);};
                 }
                 yield new GoogleRoutesRoutingProvider(google,new PilotCoverage(Path.of(google.coverageFile()),mapper),mapper,sharedBudget,usage,admission,telemetry);

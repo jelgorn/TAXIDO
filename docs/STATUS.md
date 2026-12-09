@@ -56,6 +56,35 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## GOOGLE-ROUTING-01
+
+**2026-12-09 · základ `c8980364e69f9e0b8292edcf52c276f8e50b9c89`.** Compute Routes a Compute Route
+Matrix mali v základnej revízii kód adaptérov aj FINOPS rezervácie, ale wiring a transport povoľovali
+iba stub. Kandidát umožní oficiálne HTTPS endpointy v explicitnom loopback režime s jediným profilom
+`local` a s V50 admission. Staging, produkcia a bežné CI držia Google OFF. OSRM má izolovaný
+local/test výber. Pricing odmietne fallback, duplicitné JSON kľúče a trailer za JSON.
+
+Lokálny offline scope používa Java 21, Testcontainers PostgreSQL 17/PostGIS, Google loopback HTTP
+stuby a kontrolované platby. Testovaný aplikačný a testovací podstrom `backend/src` je
+`65ed81ec5dad6ed54db8ffe903c926dbc02968ab` nad uvedeným základom. Prvé vyhodnotené regresie
+`AutomaticDispatchAd02IntegrationTest` a `AutomaticDispatchConfigurationTest` prešli 46/46,
+vrátane syntetického Dunaja, stale GPS a súbehu. Výsledok celého kandidáta a jeho checkout SHA
+vlastní samostatný [hosted CI](https://github.com/jelgorn/TAXIDO/actions/workflows/ci.yml?query=branch%3Acodex%2Fgoogle-routing-01).
+
+FINOPS implementácia naďalej účtuje každý Routes pokus a každý Matrix element vrátane retry.
+V25/V48–V50 zachovávajú claim, UTC deň, pacifický mesiac, owned rezervu a spoločný DB scope.
+Po decline ďalšie vyhodnotenie preskočí už osloveného vodiča a získa čerstvé ETA. Existujúci
+kontrakt nepovoľuje cache naprieč vyhodnoteniami. Opätovné používanie Matrix dát vyžaduje
+rozhodnutie o obsahu v [#69](https://github.com/jelgorn/TAXIDO/issues/69) a pravidlá freshness.
+
+**Živý smoke BLOCKED · DEMO NO-GO · Production NO-GO.** Backendový serverový kľúč nebol
+nakonfigurovaný v kontrolovanom lokálnom prostredí. Legacy Google config nepreukazuje samostatný
+Routes credential ani schválené pokrytie. Otvorené sú D04 retention, konkrétna alokácia a spotreba
+účtu, efektívne API/IP restrictions, kvóty, pilot coverage a schválenie smoke.
+Plánovaný horný limit je 1 Routes Essentials pokus a 2 Matrix Pro elementy. Živé volania vykonané
+v tomto overení: 0. [Lokálny runbook](demo/README.md#google-routing-01) ·
+[Google Routes podmienky](https://developers.google.com/maps/documentation/routes/policies)
+
 ## PRICING-STATIC-01
 
 Kandidát používa V60 nad základom `aca280085e5c9175185638fc1881ef6168372790` (V59).

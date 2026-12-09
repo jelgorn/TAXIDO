@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Google road metrics only; rates, tax and municipality policy remain owned by TAXIDO. */
 public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCloseable {
     public static final String ENDPOINT="https://routes.googleapis.com/directions/v2:computeRoutes";
-    public static final String FIELD_MASK="routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation";
+    public static final String FIELD_MASK="routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation,fallbackInfo";
     private final GoogleRoutesSettings settings;
     private final PilotCoverage coverage;
     private final ObjectMapper mapper;
@@ -57,7 +57,10 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             GoogleCallBudget sharedBudget,GoogleUsageBudget usage,GoogleQuoteAdmission admission,GoogleUsageTelemetry telemetry) {
         this.sharedBudget=sharedBudget;this.usage=usage;this.admission=admission;this.telemetry=telemetry;
         this.settings=settings;this.coverage=coverage;
-        this.mapper=mapper.rebuild().enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+        var factory=mapper.tokenStreamFactory().rebuild().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
+        this.mapper=new ObjectMapper(factory).rebuild()
+                .enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
         endpoint=validateEndpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Google Routes key is required.");
         permits=new Semaphore(settings.maxConcurrent());
@@ -73,8 +76,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     @Override public VerifiedRoute publicRoute(RouteRequest request) {return route(request,RoutePurpose.PUBLIC,null);}
     @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner) {return route(request,RoutePurpose.OWNED,owner);}
     private VerifiedRoute route(RouteRequest request,RoutePurpose purpose,UUID owner) {
-        // Live traffic requires FINOPS-01D and CLOUD-01 approval.
-        if(ENDPOINT.equals(endpoint.toString()) || !usage.routesConfigured()) {
+        if(!usage.routesConfigured()) {
             telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");
             throw unavailable("ROUTING_UNAVAILABLE");
         }
@@ -157,7 +159,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     private VerifiedRoute parse(byte[] bytes,RouteRequest request,List<PilotCoverage.Cell> cells) {
         try {
             JsonNode root=mapper.readTree(bytes);
-            if(root==null || !root.isObject()) throw invalid();
+            if(root==null || !root.isObject() || root.has("fallbackInfo")) throw invalid();
             var routes=root.get("routes");
             if(root.isEmpty() || (routes!=null && routes.isArray() && routes.isEmpty())) {
                 throw new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTE_NOT_FOUND","No trusted road route was found.");
@@ -262,7 +264,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     private URI validateEndpoint(GoogleRoutesSettings settings) {
         try {
             var uri=URI.create(settings.endpoint());
-            if(ENDPOINT.equals(settings.endpoint())) return uri;
+            if(!settings.isolatedTest() && ENDPOINT.equals(settings.endpoint())) return uri;
             if(settings.isolatedTest() && "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())
                     && uri.getPort()>0 && uri.getPort()<=65535 && uri.getUserInfo()==null && uri.getRawQuery()==null && uri.getRawFragment()==null
                     && "/directions/v2:computeRoutes".equals(uri.getRawPath())) return uri;

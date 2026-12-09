@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_google_routing_01 | 2026-12-09. Kandidát nad `c8980364e69f9e0b8292edcf52c276f8e50b9c89`. [GOOGLE-ROUTING-01](../STATUS.md#google-routing-01). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
 | checked_ref_finops_01c | 2026-11-28. FINOPS-DEC-01, V49 admission a globálne SKU. [Rozsah a zdrojový stav](../STATUS.md#finops-01c). |
 | checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
@@ -55,8 +56,8 @@ Overené existujúce `RouteRequest`, `RoutingProvider.VerifiedRoute`, `PilotCove
 | Hodnota | Správanie |
 |---|---|
 | DISABLED | Default. Bez HTTP volania; `503 ROUTING_UNAVAILABLE` |
-| GOOGLE | Nový `GoogleRoutesRoutingProvider`, schválené pokrytie a samostatný serverový key |
-| OSRM | Existujúci adaptér, iba explicitný kompatibilný/dev režim |
+| GOOGLE | `GoogleRoutesRoutingProvider` s explicitným režimom izolovaného stubu alebo schváleného lokálneho DEMO |
+| OSRM | Existujúci adaptér pre izolovaný lokálny vývoj a testy |
 
 Bežná Spring konfigurácia vytvorí jeden bean. Existujúce test-only overrides cez `ConditionalOnMissingBean` zostávajú podporované. Staré `TAXIDO_OSRM_ENABLED=true` už samo neaktivuje adaptér; všetky existujúce OSRM integračné fixtures teraz explicitne volia OSRM. OSRM implementácia a jej testy zostávajú. **Neexistuje Google → OSRM, Haversine, syntetická cena ani automatická zmena providera.** Neplatná aktívna konfigurácia zlyhá pri štarte.
 
@@ -102,8 +103,8 @@ Chyba DB alebo nezhoda politiky znamená nedostupnosť a žiadne ďalšie HTTP.
 FINOPS-01C používa V49 a existujúci Identity rate limiter pre overený účet. Predvolená admission
 je 5 pôvodných Google owned quote požiadaviek za 60 sekúnd. Retry spotrebuje ďalšiu jednotku V48.
 Prekročenie account limitu vracia 429 `ROUTING_RATE_LIMITED`. Porucha admission vracia 503
-`ROUTING_UNAVAILABLE`. Centrálna politika má default OFF a Google transport obsluhuje iba
-výslovne izolovaný loopback stub. Živá aktivácia vyžaduje uzavretie FINOPS-02, CLOUD-01 a súhlas vlastníka.
+`ROUTING_UNAVAILABLE`. Centrálna politika má default OFF. Živý transport má samostatný
+lokálny opt-in a aktivačné brány v [DEMO runbooku](../demo/README.md#google-routing-01).
 
 FINOPS-02 používa vo V50 UTC deň a pacifický mesiac, jeden DB scope a kontrolu obdobia po commite
 pred každým odoslaním. V50 zachová V49 admission aj historické usage riadky. Pri nezrovnalosti scope,
@@ -116,10 +117,13 @@ Serverový `POST https://routes.googleapis.com/directions/v2:computeRoutes` pou�
 Serverový key je iba v `X-Goog-Api-Key`. Explicitný minimálny `X-Goog-FieldMask`:
 
 ```text
-routes.distanceMeters,routes.duration,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation
+routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation,fallbackInfo
 ```
 
-Bez steps, descriptions, polylines, viewportu či turn-by-turn pokynov. [Field masks](https://developers.google.com/maps/documentation/routes/choose_fields).
+Polyline sa validuje proti pickup, VIA a dropoff a je súčasťou nového snapshotu. Steps,
+descriptions, viewport a turn-by-turn pokyny sa nežiadajú. Prítomný `fallbackInfo`, duplicitné
+JSON kľúče alebo ďalšie JSON hodnoty za očakávaným objektom znamenajú `ROUTING_INVALID`.
+[Field masks](https://developers.google.com/maps/documentation/routes/choose_fields).
 
 Validácia pred Pricing:
 
@@ -140,7 +144,10 @@ Coverage SHA-256 fingerprint zostáva súčasťou provider tagu. Nové Google qu
 
 ## Bezpečná konfigurácia a limity
 
-Úplná tabuľka env premenných je v [backend README](../../backend/README.md). Pre plánovaný produkčný režim treba explicitne nastaviť GOOGLE, samostatný **TAXIDO_GOOGLE_ROUTES_API_KEY**, **TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE** a schválené tarifné verzie cez existujúcu ADMIN administráciu. Key sa nikdy nepridáva do Reactu, runtime `/map-config.json`, zdrojového kódu ani vlastnej diagnostiky.
+Úplná tabuľka env premenných je v [backend README](../../backend/README.md). Lokálny živý režim vyžaduje
+GOOGLE, samostatný **TAXIDO_GOOGLE_ROUTES_API_KEY**, **TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE**, schválené
+tarify a pravidlá v [DEMO runbooku](../demo/README.md#google-routing-01). Serverový kľúč patrí výlučne
+do prostredia backend procesu.
 
 Produkčný endpoint je obmedzený na presnú oficiálnu HTTPS URL vyššie. Neprijíma sa klientsky endpoint, alternatívny host, port, query, userinfo, redirect alebo proxy. TLS certifikáty overuje bežný JDK HttpClient bez trust-all. Izolovaný režim vyžaduje súčasne `TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST=true` a Spring profil `test` alebo `routes-stub`; povolí iba `http://127.0.0.1:<port>/directions/v2:computeRoutes`. Nejde o všeobecný dev SSRF bypass.
 
@@ -193,7 +200,12 @@ Web lokalizuje kódy a má bezpečný fallback pre 422/429/503 a network timeout
 
 ## EHP
 
-[Google Routes EHP pravidlá](https://developers.google.com/maps/comms/eea/routes) pre dotknuté billing účty obmedzujú používanie route description a steps pri mape. Implementácia tieto polia vôbec nežiada a nezobrazuje navigačné texty ani Google route overlay. Stačia serverové cestné metriky a cenová ponuka. Google Maps/Places logo a atribúcia ostávajú v I05.1 vrstve. Produkčné zmluvné/licenčné posúdenie konkrétneho billing účtu zostáva prevádzkový bod; stub test ho nepreukazuje.
+Rozhoduje billing adresa a zmluva účtu. Verejné Routes podmienky pre EHP aj globálnu zmluvu
+výslovne pokrývajú časovo obmedzené cache latitude/longitude a osobitne Google ID. Táto výnimka
+nepreukazuje oprávnenie na trvalé quote/booking snapshoty s metrami, trvaním a polyline ani
+na cache Matrix ETA po decline. [#69 D04](https://github.com/jelgorn/TAXIDO/issues/69) je brána
+pred prvým live použitím dotknutého obsahu, aj v DEMO. Posúdenie zahŕňa použitie mapy a atribúciu.
+[Podmienky EHP](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) · [Globálne podmienky](https://cloud.google.com/maps-platform/terms/maps-service-terms)
 
 ## Testy, evidencia a reprodukcia
 

@@ -9,6 +9,7 @@ import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.PublicAvailability;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
+import eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.OsrmRoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.PricingConfiguration;
 import eu.taxido.backend.pricing.repository.PricingRepository;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class PricingConfigurationTest {
+    private static final String GOOGLE_PROVIDER="taxido.pricing.routing.provider=GOOGLE";
     private final GoogleUsageBudget usage=mock(GoogleUsageBudget.class);
     private final ApplicationContextRunner runner=new ApplicationContextRunner()
             .withInitializer(c->c.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
@@ -66,7 +68,7 @@ class PricingConfigurationTest {
                 "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                 """);
         runner.withBean(MeterRegistry.class,SimpleMeterRegistry::new)
-                .withPropertyValues("taxido.pricing.routing.provider=OSRM","taxido.pricing.osrm.base-url=http://127.0.0.1:15000",
+                .withPropertyValues("spring.profiles.active=local","taxido.pricing.routing.provider=OSRM","taxido.pricing.osrm.base-url=http://127.0.0.1:15000",
                         "taxido.pricing.osrm.allowed-addresses=127.0.0.1","taxido.pricing.osrm.allow-loopback=true",
                         "taxido.pricing.osrm.coverage-file="+coverage)
                 .run(c->{
@@ -101,5 +103,39 @@ class PricingConfigurationTest {
             assertThatThrownBy(()->c.getBean(RoutingProvider.class).ownedQuoteRoute(null,null))
                     .isInstanceOf(PricingException.class).hasMessage("Trusted routing is not configured.");
         });
+    }
+
+    @Test void localDemoWiresGoogleWithTheOfficialEndpoint(@TempDir Path temp) throws Exception {
+        when(usage.routesConfigured()).thenReturn(true);
+        var coverage=Files.writeString(temp.resolve("coverage.json"),"""
+                {"approvalReference":"OFFLINE_WIRING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
+                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
+                """);
+        runner.withPropertyValues(GOOGLE_PROVIDER,"spring.profiles.active=local","server.address=127.0.0.1",
+                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","taxido.pricing.google-routes.coverage-file="+coverage,
+                "taxido.pricing.google-routes.api-key=isolated-test-no-access")
+                .run(c->{
+                    assertThat(c).hasNotFailed();
+                    assertThat(c.getBean(RoutingProvider.class)).isInstanceOf(GoogleRoutesRoutingProvider.class);
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"spring.profiles.active=staging","spring.profiles.active=production",
+            "spring.profiles.active=local,test","server.address=0.0.0.0","TAXIDO_LOCAL_GOOGLE_DEMO=false"})
+    void liveGoogleRequiresExplicitLoopbackLocalDemo(String override) {
+        when(usage.routesConfigured()).thenReturn(true);
+        runner.withPropertyValues(GOOGLE_PROVIDER,"spring.profiles.active=local","server.address=127.0.0.1",
+                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo").withPropertyValues(override).run(c->{
+                    assertThat(c).hasNotFailed();
+                    assertThatThrownBy(()->c.getBean(RoutingProvider.class).ownedQuoteRoute(null,null))
+                            .isInstanceOf(PricingException.class).hasMessage("Trusted routing is not configured.");
+                });
+    }
+
+    @Test void localGoogleDemoCannotUseOsrmForQuotes() {
+        runner.withPropertyValues("spring.profiles.active=local","server.address=127.0.0.1",
+                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","taxido.pricing.routing.provider=OSRM")
+                .run(c->assertThat(c).getFailure().hasRootCauseMessage("OSRM requires an isolated local or test runtime."));
     }
 }
