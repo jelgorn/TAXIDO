@@ -57,6 +57,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
     const map = instance.current;
     if (!map || !marker) return;
     const points = [pending?.field === "pickup" ? pending.point : draft.pickup.coordinates, pending?.field === "dest" ? pending.point : draft.dest.coordinates];
+    const placesPreview = [draft.pickup.source === "places", draft.dest.source === "places"];
     const markers: google.maps.marker.AdvancedMarkerElement[] = [];
     const drags: (() => void)[] = [];
     const bounds = new google.maps.LatLngBounds();
@@ -71,7 +72,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
         if (!point) return;
         const position = { lat: point.latitude, lng: point.longitude }; bounds.extend(position);
         const field = index === 0 ? "pickup" : "dest";
-        const canDrag = editable && (pending?.field === field || draft[field].source !== "places");
+        const canDrag = editable && (pending?.field === field || !placesPreview[index]);
         const item = new marker.AdvancedMarkerElement({ map, position, gmpDraggable: canDrag, title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
         const pin = new marker.PinElement({ glyphText: index === 0 ? "A" : "B", background: index === 0 ? "#664B68" : "#28232B", borderColor: "#FFFFFF", glyphColor: "#FFFFFF" });
         item.append(pin);
