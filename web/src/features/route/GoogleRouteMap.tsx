@@ -44,7 +44,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
       if (!map.getMapCapabilities().isAdvancedMarkersAvailable) { failed.current = true; setMessage("Značky mapy nie sú dostupné. Overené body zostávajú vo formulári."); }
     });
     const click = map.addListener("click", (event: google.maps.MapMouseEvent) => {
-      if (failed.current || !event.latLng || !current.current.editable) return;
+      if (failed.current || !event.latLng || !current.current.editable || "placeId" in event && event.placeId) return;
       const { draft, dispatch, expanded } = current.current;
       const point = { latitude: event.latLng.lat(), longitude: event.latLng.lng() };
       if (expanded) setPending({ field: draft.mapTarget, point, revision: draft.revision });
@@ -70,14 +70,15 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
       points.forEach((point, index) => {
         if (!point) return;
         const position = { lat: point.latitude, lng: point.longitude }; bounds.extend(position);
-        const item = new marker.AdvancedMarkerElement({ map, position, gmpDraggable: editable, title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
+        const field = index === 0 ? "pickup" : "dest";
+        const canDrag = editable && (pending?.field === field || draft[field].source !== "places");
+        const item = new marker.AdvancedMarkerElement({ map, position, gmpDraggable: canDrag, title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
         const pin = new marker.PinElement({ glyphText: index === 0 ? "A" : "B", background: index === 0 ? "#664B68" : "#28232B", borderColor: "#FFFFFF", glyphColor: "#FFFFFF" });
         item.append(pin);
         const drag = () => {
-          if (failed.current || !item.position || !current.current.editable) return;
+          if (failed.current || !item.position || !current.current.editable || !canDrag) return;
           const point = item.position;
           const { draft, dispatch, expanded } = current.current;
-          const field = index === 0 ? "pickup" : "dest";
           const selected = { latitude: typeof point.lat === "function" ? point.lat() : point.lat, longitude: typeof point.lng === "function" ? point.lng() : point.lng };
           if (expanded) setPending({ field, point: selected, revision: draft.revision });
           else dispatch({ type: "select", field, source: "map", revision: draft.revision, point: selected });
@@ -95,7 +96,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
       fit.current();
     } catch { failed.current = true; queueMicrotask(() => setMessage("Značky sa nepodarilo zobraziť. Overené body zostávajú vo formulári.")); }
     return () => { line?.setMap(null); drags.forEach(remove => remove()); markers.forEach(item => { google.maps.event.clearInstanceListeners(item); item.map = null; item.remove(); }); fit.current = () => {}; };
-  }, [draft.pickup.coordinates, draft.dest.coordinates, maps, marker, config, encodedPolyline, pending, editable]);
+  }, [draft.pickup.coordinates, draft.pickup.source, draft.dest.coordinates, draft.dest.source, maps, marker, config, encodedPolyline, pending, editable]);
   return <div ref={dialog} className={"map real-route-map" + (expanded ? " map-expanded" : "")} role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label={expanded ? editable ? "Výber miesta na mape" : "Mapa trasy" : undefined}>
     <div className="map-view-actions">{expanded ? <>
       <button type="button" className="textbtn" data-close onClick={() => { setPending(null); setExpanded(false); }}>{editable ? "Zrušiť výber" : "Zavrieť mapu"}</button>
@@ -106,7 +107,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
     </> : <button type="button" className="textbtn" aria-haspopup="dialog" data-open onClick={() => setExpanded(true)}>Zväčšiť mapu</button>}<button type="button" className="textbtn" onClick={() => fit.current()}>Zobraziť celú trasu</button></div>{editable && <div className="map-selection-controls" role="group" aria-label="Výber bodu na mape">
     {(["pickup", "dest"] as const).map(field => <button key={field} type="button" className="btn outline" disabled={expanded} aria-pressed={draft.mapTarget === field}
       onClick={() => dispatch({ type: "map-target", field })}>{field === "pickup" ? "Nástup na mape" : "Cieľ na mape"}</button>)}
-    <button type="button" className="textbtn" disabled={!!message} onClick={() => {
+    <button type="button" className="textbtn" disabled={!!message || draft.pickup.source === "places" || draft.dest.source === "places"} onClick={() => {
       const point = instance.current?.getCenter();
       if (!point || failed.current) return;
       const selected = { latitude: point.lat(), longitude: point.lng() };

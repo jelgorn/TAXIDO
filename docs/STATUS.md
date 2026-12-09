@@ -6868,3 +6868,11 @@ spracovanie výsledkov vyhľadávania, trvalé odvodené finančné údaje a zá
 
 [Retenčná matica, podmienky a rollout](architecture/data-model.md#retencia-prevádzkových-údajov-trasy-data-fix-03i-d04) ·
 [Issue #69](https://github.com/jelgorn/TAXIDO/issues/69).
+
+Lokálny checkout `67af9165c34d8f2ead22badd4d5f8eaab97b040c` na Windows, Java 21,
+PostgreSQL 17/PostGIS v Testcontainers. Cielený Maven beh pre expiráciu, zákaz vstupu Places,
+oprávnenia runtime a čítačky quote/receipt prešiel 111/111. Pred expiráciou bol dostupný
+pôvodný detail. Po expirácii zostali cena, replay a potvrdenie ukončenia aktívnej jazdy funkčné.
+Súbežné čistenie a opakovaný prázdny beh prešli. Customer a Driver Android prešli lokálne
+`testDebugUnitTest`, `lintDebug`, `assembleDebug` a `assembleDebugAndroidTest`.
+Živé API providera a produkčné nasadenie neboli súčasťou overenia.

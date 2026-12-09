@@ -188,9 +188,21 @@ for(const width of [390,768,1440])test("MAP selection, drag, keyboard center, cl
  await expect(dest(page)).toHaveValue("Hodžovo námestie, Bratislava");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);
+ const chooseRide=page.getByRole("button",{name:"Zobraziť jazdy",exact:false});
+ await expect(chooseRide).toBeDisabled();
+ await expect(page.getByRole("button",{name:"Použiť stred mapy",exact:true})).toBeDisabled();
+ await page.evaluate(()=>{
+  const c=(window as unknown as {__routeGoogle:{markers:{map:unknown;position:{lat:number;lng:number};dispatchEvent:(e:Event)=>void}[]}}).__routeGoogle;
+  const place=c.markers.filter(m=>m.map).at(-1)!;
+  place.position={lat:48.6,lng:17.6};place.dispatchEvent(new Event("gmp-dragend"));
+ });
+ await expect(dest(page)).toHaveValue("Hodžovo námestie, Bratislava");
  expect(state.mutations.filter(p=>/quotes|bookings|ride-options/.test(p))).toEqual([]);
+ await page.getByRole("button",{name:"Cieľ na mape",exact:true}).click();
+ await clickPoint(48.2,17.2);
+ await expect(dest(page)).toHaveValue("Bod vybraný na mape");
  await page.route("**/api/v1/public/ride-options",route=>route.fulfill({json:rideOptionsFixture()}));
- await page.getByRole("button",{name:"Zobraziť jazdy",exact:false}).click();
+ await chooseRide.click();
  for(const name of ["Comfort","Business","First Class","XXL"])await expect(page.getByRole("button",{name:"Vybrať "+name,exact:true})).toBeEnabled();
  await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
  await expect(page.getByRole("button",{name:"Pokračovať",exact:false})).toBeEnabled();
