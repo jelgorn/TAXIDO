@@ -49,7 +49,10 @@ object ActiveRideJson {
             RideTrip(metric("distanceMeters", "10000000", 3), metric("durationSeconds", "604800", 3))
         }
         val firstStop = points.first().jsonObject
-        val routeExpiresAt = firstStop["routeExpiresAt"]?.takeUnless { it == JsonNull }?.let { firstStop.time("routeExpiresAt") }
+        val expiryField = firstStop["routeExpiresAt"]?.takeUnless { it == JsonNull }
+        require((located != 0) == (expiryField != null))
+        require(points.all { point -> point.jsonObject["routeExpiresAt"]?.takeUnless { it == JsonNull } == expiryField })
+        val routeExpiresAt = expiryField?.let { firstStop.time("routeExpiresAt") }
         ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
             v.id("driverId"), v.id("vehicleId"), stops, trip, routeExpiresAt).also {
             require(it.driverId == driverId)

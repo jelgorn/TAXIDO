@@ -37,7 +37,7 @@ final class AndroidCustomerDeviceFixture {
         try (var env = new FullRideTestEnvironment("d1")) {
             if (!"taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")))
                 throw new AssertionError("Runtime principal invariant failed");
-            if (env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) != 61)
+            if (env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) != 62)
                 throw new AssertionError("Migration invariant failed");
             String email = "i23-customer-" + env.suffix + "@example.test";
             String other = "i23-other-" + env.suffix + "@example.test";

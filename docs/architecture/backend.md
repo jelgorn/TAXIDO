@@ -130,25 +130,17 @@ pri odlišnosti má prednosť táto aktuálna hranica a sekcia 19. Nejde o nový
 <a id="persistent-snapshots"></a>
 ### Perzistentné snapshoty ceny a potvrdenia vytvorenia objednávky
 
-`PriceQuoteSnapshotV1` a `BookingCreationReceiptV1` sú nemenné dátové kontrakty úložiska.
-Majú vlastné mapovanie na `PriceQuote` a `BookingView` a vlastnú konfiguráciu JSON. Kód API môže
-meniť projekcie bez zmeny formátu uložených potvrdení. Čítačky podporujú legacy verziu `0`
-a formát `1`. Neznáma verzia a poškodené polia potrebné na čítanie vedú k sanitizovanej chybe
-úložiska. Pri legacy bookingu s neúplnými metrikami zostávajú neznáme hodnoty prázdne.
-Oba perzistentné mappere odmietajú desatinný JSON zápis v celočíselných poliach. Finančné hodnoty
-a súradnice sa ďalej čítajú ako `BigDecimal`. [Nezávislé finálne review DF02-R01](../STATUS.md#data-fix-02-final-review)
-Mapovanie quote na doménu používa konštruktor `RouteRequest` a súčasné `VerifiedRoute.validFor`.
-Budúca zmena validačných pravidiel trasy musí zachovať čitateľnosť starších snapshotov. Projekcia
-metrík bookingu číta dva stabilné JSON kľúče cez aplikačný mapper. Rozsah nezávislého overenia je
-v [DATA-FIX-02-REVIEW](../STATUS.md#data-fix-02-review).
+`PriceQuoteSnapshotV2` a `BookingCreationReceiptV2` definujú jediný perzistentný formát.
+Cenové a tarifné údaje sú oddelené od prevádzkového payloadu trasy. Čítačka obnoví uloženú cenu a
+pripojí dostupnú trasu z retenčnej projekcie. Chýbajúca expirovaná trasa sa spracuje bez odhadu.
+Kodek odmieta poškodené finančné polia a desatinný JSON zápis v celočíselných poliach.
 
-Pricing pri tvorbe bookingu odovzdáva Bookings pôvodný JSON a jeho verziu cez `BookingQuoteSnapshot`.
-Bookings ich uloží v tej istej transakcii ako booking, audit, väzbu platby a creation receipt.
-Replay vracia pôvodný výsledok vytvorenia vrátane vtedajšieho kontaktu a zastávok. Aktuálny detail
-objednávky naďalej skladá stav jazdy a platby zo svojich vlastníckych projekcií.
+Pricing pri tvorbe bookingu odovzdáva Bookings cenový JSON a počet zastávok cez `BookingQuoteSnapshot`.
+Bookings uloží cenu, identitu a poradie zastávok v rovnakej transakcii ako väzbu platby a audit.
+Replay zachová pôvodný výsledok, kontakt a cenu. Zastávky skladá z aktuálnej retenčnej projekcie.
 
-Formát úložiska (`1`), poradová verzia tarify a algoritmus `LEGACY_KM_MIN_V1` majú samostatné významy.
-Uložená trasa obsahuje verifikované body, metre, trvanie, región a obce. Tarifa a breakdown uchovávajú
+Formát úložiska (`2`), poradová verzia tarify a algoritmus `LEGACY_KM_MIN_V1` majú samostatné významy.
+Dočasný payload trasy obsahuje verifikované body, metre, trvanie, región a obce. Tarifa a breakdown uchovávajú
 použitú sadzbu, minimum, komponenty a DPH. Existujúci algoritmus počíta z kilometrov a minima,
 DPH aplikuje na nezaokrúhlený základ, net a gross zaokrúhľuje na centy `HALF_UP` a VAT ukladá ako
 `gross − net`. Čítačka obnovuje uložené hodnoty bez výpočtu podľa dnešnej tarify.
@@ -644,12 +636,9 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
 - `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, via, dropoff: `name` (200),
   `formattedAddress` (500), `placeId` (300), `source` (`PLACES|MAP|GPS|MANUAL|UNKNOWN`). Počet
   musí zodpovedať bodom. Text je neoverený klientsky opis, nikdy cenová/geografická autorita.
-  Pricing ho ukladá osobitne od cenového snapshotu; Booking ho cez `BookingQuoteSnapshot` skopíruje
-  do stopov v tej istej tvorivej transakcii. Súradnice stále pochádzajú výlučne z uzamknutej ponuky.
-  `verification=UNVERIFIED` je explicitné: Google Places JS poskytuje výber, backend nemá vlastnú
-  Places/reverse-geocoding provider capability. Map/GPS/manual bez adresy ostávajú bez adresy.
-  Nevzniká nové live Google volanie ani falošný backfill; neskorší serverový verifier vyžaduje
-  samostatnú provider implementáciu, kvóty a autorizovanú aktiváciu.
+  Vo V2 Pricing ukladá prípustné opisy a súradnice do spoločného payloadu trasy s expiráciou.
+  Booking číta zastávky z tejto projekcie. `verification=UNVERIFIED` označuje neoverený klientsky
+  opis. Výsledok Google Places zostáva vo vyhľadávaní. [Retencia a povolené zdroje](data-model.md#retencia-prevádzkových-údajov-trasy-data-fix-03i-d04).
 - V41 trigger v existujúcej transakcii `dispatch_capacity_reservation` zmrazí vodiča, identitu
   fotografie a konkrétne vozidlo (ID, značka, model, farba, EČV, kategória). Dispatch vlastní čítanie
   cez interný port `BookingRideData`, bez cudzieho repository alebo reverznej závislosti Bookings → Dispatch.

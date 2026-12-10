@@ -71,23 +71,22 @@ public class BookingService {
         if(!owner.equals(quote.ownerAccountId()) || !"TAXI".equals(quote.serviceType())) throw invalid();
         if(repository.quoteUsed(quoteId)) throw conflict("QUOTE_ALREADY_USED","Price quote was already used by a booking.");
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);var stops=new ArrayList<BookingStop>();
-        boolean retainedRoute=quote.quoteSchemaVersion()==2;
-        for(int i=0;i<quote.points().size();i++) {
-            var point=quote.points().get(i);String kind=i==0?"PICKUP":i==quote.points().size()-1?"DROPOFF":"VIA";
-            stops.add(new BookingStop(UUID.randomUUID(),i,kind,retainedRoute?null:point.latitude(),retainedRoute?null:point.longitude()));
+        for(int i=0;i<quote.stopCount();i++) {
+            String kind=i==0?"PICKUP":i==quote.stopCount()-1?"DROPOFF":"VIA";
+            stops.add(new BookingStop(UUID.randomUUID(),i,kind));
         }
-        var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson(),quote.quoteSchemaVersion());
+        var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson());
         var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,paymentMethod,now,
                 contact.firstName()+" "+contact.lastName(),contact.phoneNumber(),price,stops,search.deadline(now));
         repository.insert(booking,intentId);
-        for(var stop:stops) repository.insertStop(booking.id(),stop,quote.points().get(stop.position()).label());
+        for(var stop:stops) repository.insertStop(booking.id(),stop);
         repository.audit(booking.id(),owner,now);
         if(authorization==null)payments.created(booking.id(),key);
         else {
             payments.bindAuthorized(booking.id(),key,authorization);
             earnings.bookingCreated(booking.id(),now);
         }
-        var result=view(booking);repository.complete(owner,keyHash,requestHash,result,retainedRoute);return result;
+        var result=view(booking);repository.complete(owner,keyHash,requestHash,result);return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public BookingView get(UUID id) {
@@ -223,7 +222,7 @@ public class BookingService {
         var stops=stopViews(booking);
         DriverTrip trip=null;
         if(stops.stream().allMatch(stop->stop.latitude()!=null)) {
-            var metrics=repository.quoteMetrics(booking.quoteId(),booking.price().quoteJson(),booking.price().quoteSchemaVersion());
+            var metrics=repository.quoteMetrics(booking.quoteId());
             trip=new DriverTrip(metrics.distanceMeters(),metrics.durationSeconds());
         }
         return new DriverBookingContext(booking.id(),status,arrived,started,stops,trip);

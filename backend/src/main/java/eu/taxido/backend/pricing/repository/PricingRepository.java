@@ -20,13 +20,6 @@ public class PricingRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     public PricingRepository(JdbcTemplate jdbc,ObjectMapper mapper) {this.jdbc=jdbc;this.mapper=mapper;}
-    public void insertPlace(UUID quote,int position,eu.taxido.backend.pricing.application.PlaceLabel p) {
-        if(p==null)return;
-        jdbc.update("INSERT INTO taxido.pricing_quote_place VALUES (?,?,?,?,?,?, 'UNVERIFIED')",quote,position,p.name(),p.formattedAddress(),p.placeId(),p.source());
-    }
-    public eu.taxido.backend.pricing.application.PlaceLabel place(UUID quote,int position) {
-        return jdbc.query("SELECT * FROM taxido.pricing_quote_place WHERE quote_id=? AND position=?",(rs,row)->new eu.taxido.backend.pricing.application.PlaceLabel(rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source")),quote,position).stream().findFirst().orElse(null);
-    }
     public void lockTariffs() {jdbc.query("SELECT pg_advisory_xact_lock(?)",(rs,row)->0,912774382015L);}
     public Optional<TariffVersion> tariff(UUID id) {
         return jdbc.query("SELECT * FROM taxido.pricing_tariff_version WHERE id=?",this::mapTariff,id).stream().findFirst();
@@ -104,23 +97,18 @@ public class PricingRepository {
                      AND t.currency=anchor.currency)
                 """,actor,ts(now),id);
     }
-    public void insertQuote(PriceQuote q) {
-        insertQuote(q,PriceQuoteSnapshotV1.write(q),PriceQuoteSnapshotV1.VERSION);
-    }
-    public void insertRetainedQuote(PriceQuote quote,Instant acquiredAt,List<PlaceLabel> labels) {
-        insertQuote(quote,PriceQuoteSnapshotV1.writeFinancial(quote),PriceQuoteSnapshotV1.FINANCIAL_VERSION);
+    public void insertQuote(PriceQuote quote,Instant acquiredAt,List<PlaceLabel> labels) {
+        jdbc.update("""
+                INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
+                    net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb))
+                """,quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),ts(quote.createdAt()),ts(quote.expiresAt()),
+                quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
+                PriceQuoteSnapshotV2.write(quote));
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote_route(quote_id,acquired_at,expires_at,retention_class,provider,route,point_labels)
                 VALUES (?,?,?,'OPERATIONAL_ROUTE',?,CAST(? AS jsonb),CAST(? AS jsonb))
                 """,quote.quoteId(),ts(acquiredAt),ts(acquiredAt.plus(java.time.Duration.ofDays(29))),quote.route().provider(),
-                PriceQuoteSnapshotV1.writeRoute(quote),mapper.writeValueAsString(labels));
-    }
-    private void insertQuote(PriceQuote q,String json,int version) {
-        jdbc.update("""
-                INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
-                    net_total,vat_total,gross_total,snapshot,snapshot_schema_version) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),?)
-                """,q.quoteId(),q.ownerAccountId(),q.tariff().id(),ts(q.createdAt()),ts(q.expiresAt()),q.currency(),q.breakdown().netTotal(),
-                q.breakdown().vatTotal(),q.breakdown().grossTotal(),json,version);
+                PriceQuoteSnapshotV2.writeRoute(quote),mapper.writeValueAsString(labels));
     }
     public Optional<PriceQuote> ownQuote(UUID id,UUID account) {
         return ownStoredQuote(id,account).map(StoredQuote::quote);
@@ -130,16 +118,15 @@ public class PricingRepository {
     }
     public Optional<StoredQuote> ownStoredQuote(UUID id,UUID account) {
         return jdbc.query("""
-                SELECT q.snapshot::text,q.snapshot_schema_version,r.route::text FROM taxido.pricing_quote q
+                SELECT q.snapshot::text,r.route::text FROM taxido.pricing_quote q
                 LEFT JOIN taxido.current_pricing_quote_route r ON r.quote_id=q.id
                 WHERE q.id=? AND q.owner_account_id=?
                 """,(rs,row)->{
                     String json=rs.getString(1);
-                    int version=rs.getInt(2);
-                    return new StoredQuote(PriceQuoteSnapshotV1.read(version,json,rs.getString(3)),json,version);
+                    return new StoredQuote(PriceQuoteSnapshotV2.read(json,rs.getString(2)),json);
                 },id,account).stream().findFirst();
     }
-    public record StoredQuote(PriceQuote quote,String json,int schemaVersion) {
+    public record StoredQuote(PriceQuote quote,String json) {
         @Override public String toString() {return "StoredQuote[quoteId="+quote.quoteId()+"]";}
     }
     private TariffVersion mapTariff(ResultSet rs,int row) throws SQLException {

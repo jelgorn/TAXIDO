@@ -27,7 +27,7 @@ function Read-Fixture($action, $version, $name) {
     if ($LASTEXITCODE) { throw "Fixture $action V$version failed, see private diagnostics" }
     $report = @{}
     foreach ($line in (Get-Content -LiteralPath $log)) {
-        if ($line -match '^(DATA [a-z0-9_]+|HISTORY|MIGRATIONS|POSTGRES|POSTGIS|DATA_DIGEST|ROLES|TRACKING_DIRECT_DELETE|CHECKSUM_REJECTION)=(\S+)$') {
+        if ($line -match '^(DATA [a-z0-9_]+|HISTORY|MIGRATIONS|POSTGRES|POSTGIS|DATA_DIGEST|ROLES|TRACKING_DIRECT_DELETE|CHECKSUM_REJECTION|V2_ONLY_REJECTION)=(\S+)$') {
             $report[$Matches[1]] = $Matches[2]
         }
     }
@@ -110,19 +110,14 @@ function Restore-Snapshot($name, $path, $digest, $version, $before, $schema, [sw
             }
             $result.checksum_mismatch_rejected = 'PASS'
         }
-        Invoke-LocalGate "$name-v61"
-        $gateLog = Get-Content -LiteralPath (Join-Path $output "$name-v61.log")
-        if ($gateLog -notcontains 'D2_DB_PASS' -or
-            !($gateLog -like 'D2_PACKAGED_PASS:*')) { throw 'Missing restored-runtime evidence' }
-        $after = Read-Fixture verify 61 "$name-after"
+        $after = Read-Fixture reject-v62 61 "$name-after"
         Assert-Data $before $after
+        if ($after.V2_ONLY_REJECTION -ne 'PASS') { throw 'V62 accepted legacy synthetic snapshots' }
         $result.target_schema = 61
         $result.target_history_sha256 = $after.HISTORY
         $result.target_migration_checksums = @($after.MIGRATIONS -split ',')
         $result.target_tracking_direct_delete = $after.TRACKING_DIRECT_DELETE
-        $result.runtime = 'PASS'
-        $result.target_flyway_validate_ms = [long](($gateLog -like 'D2_FLYWAY_VALIDATION_MS=*') -split '=')[1]
-        $result.app_startup_ms = [long](($gateLog -like 'D2_STARTUP_MS=*') -split '=')[1]
+        $result.v2_only_rejection = 'PASS'
     }
     $result.recovery_ms = $recovery.ElapsedMilliseconds
     return $result
@@ -191,3 +186,8 @@ foreach ($version in @(52,58)) {
     Move-Item -LiteralPath "$manifest.tmp" -Destination $manifest
     Write-Output "DB66 restore, integrity and upgrade PASS at V$version"
 }
+
+$fresh = "taxido-d2-$runId-fresh-v62"
+Start-DisposableDatabase $fresh $dbName
+Use-DisposableDatabase $fresh
+Invoke-LocalGate 'fresh-v62'

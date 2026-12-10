@@ -25,9 +25,24 @@ Staršie CASH/DEMO launch recipes nižšie nie sú návodom na dnešný CARD-onl
 Aktuálny izolovaný tok opisuje [web README](../../web/README.md) a výsledky [STATUS](../STATUS.md#cleanup-15).
 Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie resetovať perzistentnú DB.
 
+## Čistá lokálna databáza a syntetický seed V2
+
+Z priečinka `backend` spustite izolovaný smoke s Java 21 a lokálnym Dockerom:
+
+```powershell
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#expiredRouteCannotReturnThroughDetailReplayOrActiveRideAndCleanupPreservesPrice' test
+```
+
+Testcontainers vytvorí novú databázu PostgreSQL 17/PostGIS, spustí Flyway do V62, nasadí syntetické účty
+a tarify, vytvorí quote a objednávku cez Spring API a overí finančné väzby. Používa loopback OSRM fixture
+a kontrolované CARD odpovede. Databáza patrí testu. Existujúci lokálny projekt a jeho konfigurácia
+ostávajú dostupné. Ak perzistentné demo obsahuje V0/V1, V62 preruší upgrade. Na nový perzistentný beh
+pripravte samostatnú prázdnu lokálnu databázu podľa návodu na PostGIS a použite účty a tarify z
+existujúceho demo seedu. [Backend runbook](../../backend/README.md#postgis-only)
+
 ## Perzistentné lokálne demo
 
-Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V41. Historické demo artifacty nižšie môžu byť viazané na staršiu schému; pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
+Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V62. Historické demo artifacty nižšie môžu byť viazané na staršiu schému; pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
 je potrebná samostatne schválená obnova do nového volume. Postup vlastní [PostGIS runbook](../../backend/README.md#postgis-only).
 
 TAXIDO-LOCAL-DEMO-DB-01 používa samostatný Compose projekt `taxido-persistent-demo`, PostgreSQL

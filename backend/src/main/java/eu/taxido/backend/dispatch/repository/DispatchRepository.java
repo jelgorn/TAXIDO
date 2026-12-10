@@ -11,13 +11,11 @@ import eu.taxido.backend.dispatch.application.AcceptanceView;
 import eu.taxido.backend.drivers.application.DriverRideCapacity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import tools.jackson.databind.ObjectMapper;
 
 @Repository
 public class DispatchRepository implements DriverRideCapacity {
     private final JdbcTemplate jdbc;
-    private final ObjectMapper json;
-    public DispatchRepository(JdbcTemplate jdbc,ObjectMapper json) {this.jdbc=jdbc;this.json=json;}
+    public DispatchRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
     /** Transaction-local bound on all dispatch command lock waits; expiry never becomes an automatic retry. */
     public void commandLockTimeout() {jdbc.query("SELECT set_config('lock_timeout','5s',true)",(rs,row)->rs.getString(1));}
     public Instant finishResponseWrites() {
@@ -51,8 +49,8 @@ public class DispatchRepository implements DriverRideCapacity {
                 +") ORDER BY released_at DESC,booking_id DESC LIMIT ?",(r,n)->r.getObject(1,UUID.class),driver,limit);
     }
     public void insert(DispatchOffer o) {
-        jdbc.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category,automatic) VALUES (?,?,?,?,?,'OFFERED',?,?,CAST(? AS jsonb),?,?)",
-                o.id(),o.bookingId(),o.driverId(),o.vehicleId(),o.assignmentId(),Timestamp.from(o.createdAt()),Timestamp.from(o.expiresAt()),json.writeValueAsString(o.routePreview()),o.vehicleCategory(),o.automatic());
+        jdbc.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,vehicle_category,automatic) VALUES (?,?,?,?,?,'OFFERED',?,?,?,?)",
+                o.id(),o.bookingId(),o.driverId(),o.vehicleId(),o.assignmentId(),Timestamp.from(o.createdAt()),Timestamp.from(o.expiresAt()),o.vehicleCategory(),o.automatic());
     }
     public List<DispatchOffer> lockBatch(Instant now,int limit) {
         return jdbc.query("SELECT * FROM taxido.dispatch_offer WHERE status='OFFERED' AND id IN "
@@ -177,9 +175,8 @@ public class DispatchRepository implements DriverRideCapacity {
     }
     private boolean driverResponse(String target) {return target.equals("DECLINED") || target.equals("ACCEPTED");}
     private DispatchOffer map(ResultSet rs,int row) throws SQLException {
-        var points=json.readValue(rs.getString("route_preview"),DispatchOffer.AreaPoint[].class);
         return new DispatchOffer(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getObject("driver_id",UUID.class),rs.getObject("vehicle_id",UUID.class),rs.getObject("assignment_id",UUID.class),
-                rs.getString("status"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),instant(rs,"responded_at"),instant(rs,"closed_at"),rs.getString("reason_code"),rs.getString("vehicle_category"),List.of(points),rs.getBoolean("automatic"));
+                rs.getString("status"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),instant(rs,"responded_at"),instant(rs,"closed_at"),rs.getString("reason_code"),rs.getString("vehicle_category"),rs.getBoolean("automatic"));
     }
     private Instant instant(ResultSet rs,String column) throws SQLException {var value=rs.getTimestamp(column);return value==null?null:value.toInstant();}
 }

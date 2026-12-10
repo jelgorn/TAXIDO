@@ -11,8 +11,8 @@ import {PendingRide} from "../src/features/route/pending-ride.ts";
 import {WebSession} from "../src/lib/api/session.ts";
 import {rideOptionsFixture} from "./fixtures/ride-options.ts";
 
-test("persisted labels survive detail/list validation; legacy and map points have honest fallbacks",()=>{
- const b=bookingFixture();const labels=b.stops.map(s=>({...s,name:null,formattedAddress:"Hodžovo námestie",placeId:"test-place",source:"PLACES",verification:"UNVERIFIED"}));
+test("persisted labels survive detail/list validation and missing addresses are explicit",()=>{
+ const b=bookingFixture();const labels=b.stops.map(s=>({...s,name:null,formattedAddress:"Hodžovo námestie",placeId:null,source:"MAP",verification:"UNVERIFIED"}));
  assert.equal(stopLabel(bookingFrom({...b,stops:labels}).stops[0]),"Hodžovo námestie");
  const item={bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,paymentMethod:b.paymentMethod,...b.price,stops:labels};
  assert.equal(stopLabel(bookingPageFrom({items:[item],nextCursor:null}).items[0].stops?.[0]),"Hodžovo námestie");
@@ -30,6 +30,8 @@ test("expired stops keep their positions and the booking keeps its financial fac
  assert.equal(expired.bookingId,b.bookingId);
  assert.equal(stopLabel(expired.stops[0]),"Adresa nie je dostupná");
  assert.throws(()=>bookingFrom({...b,stops:[{...stops[0],latitude:48},stops[1]]}));
+ assert.throws(()=>bookingFrom({...b,stops:b.stops.map(s=>({...s,routeExpiresAt:null}))}));
+ assert.throws(()=>bookingFrom({...b,stops:[b.stops[0],{...b.stops[1],routeExpiresAt:null}]}));
 });
 test("driver data requires a paired actual vehicle, real rating aggregates and an owner image path",()=>{
  const id=bookingFixture().bookingId;

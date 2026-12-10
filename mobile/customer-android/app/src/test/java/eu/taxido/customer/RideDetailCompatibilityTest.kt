@@ -9,11 +9,15 @@ class RideDetailCompatibilityTest {
     @Test fun expiredStopsPreserveHistoryAndPrice() {
         val original = Json.parseToJsonElement(customerDetailBody()).jsonObject
         val stops = JsonArray(original.getValue("stops").jsonArray.map {
-            JsonObject(it.jsonObject + mapOf("latitude" to JsonNull, "longitude" to JsonNull))
+            JsonObject(it.jsonObject + mapOf("latitude" to JsonNull, "longitude" to JsonNull, "routeExpiresAt" to JsonNull))
         })
         val ride = BookingJson.view(JsonObject(original + ("stops" to stops)).toString())
         assertEquals(BookingJson.view(original.toString()).price, ride.price)
         assertTrue(ride.stops.all { it.coordinates == null })
+        val missingDeadline = JsonArray(original.getValue("stops").jsonArray.map { JsonObject(it.jsonObject - "routeExpiresAt") })
+        assertThrows(eu.taxido.customer.core.network.AuthException::class.java) {
+            BookingJson.view(JsonObject(original + ("stops" to missingDeadline)).toString())
+        }
     }
 
     @Test fun terminalSnapshotAndRatingAreTypedAndThePhotoIsBoundToTheBooking() {
@@ -37,7 +41,7 @@ class RideDetailCompatibilityTest {
         val original = Json.parseToJsonElement(bookingBody()).jsonObject
         val labels = buildJsonObject {
             put("name", "Miesto nástupu"); put("formattedAddress", "Adresa vybraná zákazníkom")
-            put("placeId", "fixture-place"); put("source", "PLACES"); put("verification", "UNVERIFIED")
+            put("placeId", JsonNull); put("source", "MAP"); put("verification", "UNVERIFIED")
         }
         val enriched = JsonObject(original + mapOf(
             "paymentMethod" to JsonPrimitive("CARD"),

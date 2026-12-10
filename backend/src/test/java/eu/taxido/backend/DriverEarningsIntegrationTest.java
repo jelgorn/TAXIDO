@@ -139,7 +139,7 @@ class DriverEarningsIntegrationTest {
             }
         }finally{restart(Map.of("taxido.earnings.demo.policy-version","SYNTHETIC_TEST_V1","taxido.earnings.demo.commission-rate","0.12345678","taxido.earnings.demo.enabled","true"));}
         assertThat(historical.fingerprint(env.sql)).isEqualTo(historical.beforeUpgrade);
-        var flyway=Flyway.configure().dataSource(env.sql.getDataSource()).defaultSchema("taxido").createSchemas(false).load();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("61");
+        var flyway=Flyway.configure().dataSource(env.sql.getDataSource()).defaultSchema("taxido").createSchemas(false).load();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("62");
     }
     private eu.taxido.backend.payments.application.GoPayLifecycle worker(){return env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);}
     private Driver historicalDriver(HistoricalEarningsFixture.Driver d) throws Exception {

@@ -20,11 +20,15 @@ class ActiveRideJsonTest {
         ActiveRideJson.ride(r.ride("IN_PROGRESS"), f.driver, r.intent(DriverOperation.START))
     }
     @Test fun expiredRouteKeepsIdentityAndActiveStatus() {
-        val body = r.ride("IN_PROGRESS").replace(Regex("""("(latitude|longitude)":)-?[0-9.]+""")) { "${it.groupValues[1]}null" }
+        val body = r.ride("IN_PROGRESS")
+            .replace(",\"routeExpiresAt\":\"${r.routeExpiresAt}\"", "")
+            .replace(Regex("""("(latitude|longitude)":)-?[0-9.]+""")) { "${it.groupValues[1]}null" }
         val ride = ActiveRideJson.ride(body, f.driver)
         assertEquals(RideStatus.IN_PROGRESS, ride.status)
         assertEquals(f.booking, ride.bookingId)
         assertTrue(ride.stops.isEmpty())
+        val missingDeadline = r.ride().replace(",\"routeExpiresAt\":\"${r.routeExpiresAt}\"", "")
+        protocol { ActiveRideJson.ride(missingDeadline, f.driver) }
     }
 
     @Test fun invalidStopOrderPositionsTypesAndCoordinateRangesAreRejected() {

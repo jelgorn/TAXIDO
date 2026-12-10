@@ -45,7 +45,7 @@ class HistoricalClosureIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(61);
+        flyway=migration(POSTGRES.getJdbcUrl(),"61");assertThat(flyway.migrate().migrationsExecuted).isEqualTo(61);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -257,7 +257,7 @@ class HistoricalClosureIntegrityIntegrationTest {
         for(String table:INTERVALS)end(table,interval(table));
         withV18Copy(state,(url,old)->{
             migration(url,"19").migrate();String before=history(old);
-            var upgrade=migration(url,null);assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(42);
+            var upgrade=migration(url,"61");assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(42);
             assertThat(upgrade.info().current().getVersion().toString()).isEqualTo("61");assertThat(upgrade.validateWithResult().validationSuccessful).isTrue();
             for(String table:List.of("dispatch_ride_snapshot","driver_profile_image","booking_driver_rating"))assertThat(old.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class)).isZero();
             assertThat(history(old)).isEqualTo(before);assertThat(old.queryForObject("SELECT count(*) FROM taxido.booking WHERE payment_intent_id IS NOT NULL",Integer.class)).isZero();assertThat(upgrade.migrate().migrationsExecuted).isZero();

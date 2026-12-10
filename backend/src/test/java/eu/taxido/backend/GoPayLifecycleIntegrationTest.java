@@ -407,11 +407,16 @@ class GoPayLifecycleIntegrationTest {
         UUID id=UUID.randomUUID();
         assertThat(env.sql.update("""
                 INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
-                    net_total,vat_total,gross_total,snapshot,snapshot_schema_version)
+                    net_total,vat_total,gross_total,snapshot)
                 SELECT ?,owner_account_id,tariff_version_id,created_at,?,currency,net_total,vat_total,gross_total,
-                    jsonb_set(jsonb_set(snapshot,'{quoteId}',to_jsonb(?::text)),'{expiresAt}',to_jsonb(?::text)),snapshot_schema_version
+                    jsonb_set(jsonb_set(snapshot,'{quoteId}',to_jsonb(?::text)),'{expiresAt}',to_jsonb(?::text))
                 FROM taxido.pricing_quote WHERE id=?
                 """,id,Timestamp.from(deadline),id.toString(),deadline.toString(),source)).isOne();
+        assertThat(env.sql.update("""
+                INSERT INTO taxido.pricing_quote_route(quote_id,acquired_at,expires_at,retention_class,provider,route,point_labels)
+                SELECT ?,acquired_at,expires_at,retention_class,provider,route,point_labels
+                FROM taxido.pricing_quote_route WHERE quote_id=?
+                """,id,source)).isOne();
         return id;
     }
 

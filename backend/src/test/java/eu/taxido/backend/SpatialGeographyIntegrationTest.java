@@ -51,7 +51,7 @@ class SpatialGeographyIntegrationTest {
         core(POSTGRES.getJdbcUrl(),"32").migrate();
         owner=migrationJdbc(POSTGRES.getJdbcUrl());seed(200);originalSamples=samples(owner);
         command("pg_dump","-U","bootstrap","-d",POSTGRES.getDatabaseName(),"-Fc","-f","/tmp/before-postgis.dump");
-        assertThat(core(POSTGRES.getJdbcUrl(),null).migrate().migrationsExecuted).isEqualTo(29);
+        assertThat(core(POSTGRES.getJdbcUrl(),null).migrate().migrationsExecuted).isEqualTo(30);
         assertThat(samples(owner)).isEqualTo(originalSamples);
         var config=new HikariConfig();config.setJdbcUrl(POSTGRES.getJdbcUrl());config.setUsername("taxido_app");config.setPassword(APP);
         config.setSchema("taxido");config.setMaximumPoolSize(8);pool=new HikariDataSource(config);runtime=new JdbcTemplate(pool);
@@ -89,7 +89,7 @@ class SpatialGeographyIntegrationTest {
             String before=samples(db);
             assertThat(before).isEqualTo(originalSamples);
             String history=db.queryForObject("SELECT md5(string_agg(version||':'||checksum,',' ORDER BY installed_rank)) FROM taxido.flyway_schema_history",String.class);
-            int expected=variant.equals("core32")?29:28;
+            int expected=variant.equals("core32")?30:29;
             assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(expected);
             assertThat(samples(db)).isEqualTo(before);
             assertThat(core(url,null).validateWithResult().validationSuccessful).isTrue();
@@ -107,7 +107,7 @@ class SpatialGeographyIntegrationTest {
                 "CREATE SCHEMA taxido AUTHORIZATION taxido_migration; GRANT USAGE ON SCHEMA taxido TO taxido_app;");
         command("psql","-U","bootstrap","-d","geo_fresh_isolated","-v","ON_ERROR_STOP=1","-f","/opt/taxido/provision-postgis.sql");
         String url=POSTGRES.getJdbcUrl().replace(POSTGRES.getDatabaseName(),"geo_fresh_isolated");
-        assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(61);
+        assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(62);
         assertThat(core(url,null).validateWithResult().validationSuccessful).isTrue();
         assertThat(migrationJdbc(url).queryForObject("SELECT count(*) FROM taxido.dispatch_operating_zone",Integer.class)).isZero();
         var app=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",APP));

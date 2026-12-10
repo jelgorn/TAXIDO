@@ -11,11 +11,9 @@ final class HistoricalRideFixture {
     private HistoricalRideFixture() { }
     static UUID offer(JdbcTemplate migration,UUID booking,eu.taxido.backend.drivers.application.DriverService.DispatchCandidate candidate,java.time.Instant created) {
         UUID id=UUID.randomUUID();
-        var pickup=new eu.taxido.backend.dispatch.domain.DispatchOffer.AreaPoint(0,"PICKUP",java.math.BigDecimal.valueOf(48.1),java.math.BigDecimal.valueOf(17.1));
-        var dropoff=new eu.taxido.backend.dispatch.domain.DispatchOffer.AreaPoint(1,"DROPOFF",java.math.BigDecimal.valueOf(48.2),java.math.BigDecimal.valueOf(17.2));
         var offer=new eu.taxido.backend.dispatch.domain.DispatchOffer(id,booking,candidate.driverId(),candidate.vehicleId(),candidate.assignmentId(),
-                "OFFERED",created,created.plusSeconds(120),null,null,null,candidate.category(),java.util.List.of(pickup,dropoff),false);
-        var repository=new eu.taxido.backend.dispatch.repository.DispatchRepository(migration,new tools.jackson.databind.ObjectMapper());
+                "OFFERED",created,created.plusSeconds(120),null,null,null,candidate.category(),false);
+        var repository=new eu.taxido.backend.dispatch.repository.DispatchRepository(migration);
         new TransactionTemplate(new DataSourceTransactionManager(migration.getDataSource())).executeWithoutResult(tx->{
             repository.insert(offer);
             repository.audit(offer,"OFFERED","OFFER_CREATED",created);

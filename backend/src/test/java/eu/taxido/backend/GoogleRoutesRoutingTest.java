@@ -65,7 +65,7 @@ class GoogleRoutesRoutingTest {
             var stops=new ArrayList<RouteRequest.Point>();for(int i=0;i<count;i++) stops.add(point("48."+(20+i),"17.2"));
             var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"),stops);
             var route=provider.route(request);assertThat(route.validFor(request)).isTrue();assertThat(route.distanceMeters()).isEqualByComparingTo(BigDecimal.valueOf(1000L*(count+1)));
-            assertThat(route.encodedPolyline()).isNotBlank();assertThat(route.provider()).startsWith("google_");assertThat(coverage().providerTag()).startsWith("osrm_");
+            assertThat(route.encodedPolyline()).isNotBlank();assertThat(route.provider()).startsWith("fixture_google_");assertThat(coverage().providerTag()).startsWith("osrm_");
             var body=mock.requests.getFirst();assertThat(body.get("travelMode").asString()).isEqualTo("DRIVE");
             assertThat(body.get("routingPreference").asString()).isEqualTo("TRAFFIC_UNAWARE");
             assertThat(body.get("computeAlternativeRoutes").asBoolean()).isFalse();assertThat(body.get("optimizeWaypointOrder").asBoolean()).isFalse();

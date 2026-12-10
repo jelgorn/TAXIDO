@@ -90,9 +90,12 @@ class BookingStateIntegrationTest {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("10").load().migrate();
         var upgradeJdbc=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         UUID historical=seedV10(upgradeJdbc);historicalBefore=history(upgradeJdbc,historical,false);
-        flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
+        var upgrade=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false);
+        assertThat(upgrade.target("61").load().migrate().migrationsExecuted).isEqualTo(51);
         historicalAfter=history(upgradeJdbc,historical,true);
+        V2SyntheticHistory.prepare(upgradeJdbc);
+        flyway=upgrade.target("62").load();
+        assertThat(flyway.migrate().migrationsExecuted).isOne();
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
         historicalClassification=upgradeJdbc.queryForMap("SELECT actor_type,reason_code FROM taxido.booking_transition_audit WHERE booking_id=?",historical);
@@ -278,7 +281,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("61");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("62");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }
@@ -315,8 +318,8 @@ class BookingStateIntegrationTest {
         jdbc.update("INSERT INTO taxido.booking VALUES (?,?,?,?,'SEARCHING','CASH',?,'Historical Customer','+421900123456',?,'ECONOMY','EUR',?,?,?,CAST(? AS jsonb))",
                 id,profile,owner,quote.quoteId(),ts,tariff.id(),price.netTotal(),price.vatTotal(),price.grossTotal(),json.writeValueAsString(quote));
         var bookings=new BookingRepository(jdbc,json);
-        bookings.insertStop(id,new BookingStop(UUID.randomUUID(),0,"PICKUP",route.request().pickup().latitude(),route.request().pickup().longitude()));
-        bookings.insertStop(id,new BookingStop(UUID.randomUUID(),1,"DROPOFF",route.request().dropoff().latitude(),route.request().dropoff().longitude()));bookings.audit(id,owner,now);
+        jdbc.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",UUID.randomUUID(),id,0,"PICKUP",route.request().pickup().latitude(),route.request().pickup().longitude());
+        jdbc.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",UUID.randomUUID(),id,1,"DROPOFF",route.request().dropoff().latitude(),route.request().dropoff().longitude());bookings.audit(id,owner,now);
         var response=new eu.taxido.backend.bookings.application.BookingView(id,profile,quote.quoteId(),"SEARCHING","CASH",now,null,null,null,null,
                 new eu.taxido.backend.bookings.application.BookingView.Contact("Historical Customer","+421900123456"),
                 new eu.taxido.backend.bookings.application.BookingView.Price(tariff.id(),"ECONOMY","EUR",price.netTotal(),price.vatTotal(),price.grossTotal()),List.of());

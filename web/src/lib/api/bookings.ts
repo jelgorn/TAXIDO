@@ -9,7 +9,7 @@ export type Booking = {
   bookingId: string; customerId: string; quoteId: string; status: BookingStatus; paymentMethod: "CASH" | "CARD"; createdAt: string;
   driver?: RideDriver; vehicle?: RideVehicle; rating?: number;
   arrivedAt?: string; startedAt?: string; completedAt?: string; abortedAt?: string;
-  price: { tariffVersionId: string; vehicleCategory: PriceQuote["tariff"]["vehicleCategory"]; currency: "EUR"; netTotal: number; vatTotal: number; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
+  price: { tariffVersionId: string; vehicleCategory: PriceQuote["tariff"]["vehicleCategory"]; currency: "EUR"; netTotal: number; vatTotal: number; grossTotal: number };
   stops: { position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; latitude: number | null; longitude: number | null; routeExpiresAt?: string; name?: string | null; formattedAddress?: string | null; placeId?: string | null; source?: string; verification?: PlaceLabel["verification"] }[];
 };
 export type BookingItem = { bookingId: string; quoteId: string; status: BookingStatus; createdAt: string; paymentMethod: "CASH" | "CARD"; vehicleCategory: Booking["price"]["vehicleCategory"]; currency: "EUR"; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
@@ -38,7 +38,9 @@ export function bookingFrom(value: unknown): Booking {
       return { position: i, kind, latitude: s.latitude as number ?? null, longitude: s.longitude as number ?? null,
         ...(s.routeExpiresAt == null ? {} : {routeExpiresAt: s.routeExpiresAt as string}), ...label };
     });
+    const expiresAt = stops[0].routeExpiresAt;
     const coordinates = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] : [{latitude: s.latitude, longitude: s.longitude}]);
+    if (stops.some(stop => stop.routeExpiresAt !== expiresAt) || (coordinates.length > 0) !== (expiresAt !== undefined)) throw invalid();
     if (coordinates.length) {
       if (coordinates.length !== stops.length) throw invalid();
       rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)!, stops: coordinates.slice(1,-1) });

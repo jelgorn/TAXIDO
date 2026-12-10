@@ -34,6 +34,6 @@ public final class AutomaticOfferFixture {
         app.getBean(DispatchService.class).createAutomaticOffer(AutomaticOfferDecision.ranked(eta));
         var o=app.getBean(DispatchRepository.class).pair(booking,driver).orElseThrow();
         return new OfferView(o.id(),booking,o.vehicleId(),o.status(),o.status(),o.status().equals("OFFERED"),o.createdAt(),o.expiresAt(),o.respondedAt(),o.reasonCode(),
-                null,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",o.routePreview(),app.getBean(AutomaticDispatchRepository.class).now());
+                null,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",java.util.List.of(),app.getBean(AutomaticDispatchRepository.class).now());
     }
 }

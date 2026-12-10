@@ -27,16 +27,14 @@ public class QuoteService {
     private final PublicAvailability availability;
     private final Clock clock;
     private final Duration ttl;
-    private final boolean retainedWrites;
     private final TransactionTemplate transactions;
     private final PriceCalculator calculator=new PriceCalculator();
     public QuoteService(PricingRepository repository,IdentityAccountAccess accounts,RoutingProvider routing,PublicAvailability availability,Clock clock,
-                        TransactionTemplate transactions,@Value("${taxido.pricing.quote-ttl:PT5M}") Duration ttl,
-                        @Value("${taxido.pricing.retained-snapshot-writes:false}") boolean retainedWrites) {
+                        TransactionTemplate transactions,@Value("${taxido.pricing.quote-ttl:PT5M}") Duration ttl) {
         if(ttl.isNegative() || ttl.isZero() || ttl.compareTo(Duration.ofDays(1))>0 || ttl.toNanosPart()%1000!=0) {
             throw new IllegalArgumentException("Quote TTL must be positive, at most one day and use microsecond precision");
         }
-        this.repository=repository;this.accounts=accounts;this.routing=routing;this.availability=availability;this.clock=clock;this.ttl=ttl;this.transactions=transactions;this.retainedWrites=retainedWrites;
+        this.repository=repository;this.accounts=accounts;this.routing=routing;this.availability=availability;this.clock=clock;this.ttl=ttl;this.transactions=transactions;
     }
     // Prevent routing from holding a caller's DB transaction open.
     @Transactional(propagation=Propagation.NEVER)
@@ -58,7 +56,7 @@ public class QuoteService {
         catch(PricingException unavailable) {throw unavailable;}
         catch(RuntimeException unavailable) {throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");}
         if(route==null || !route.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");
-        if(retainedWrites && route.provider().regionMatches(true,0,"google",0,"google".length())) {
+        if(route.provider().regionMatches(true,0,"google",0,"google".length())) {
             throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");
         }
         var sampledAvailability=sampleAvailability(request,category);
@@ -73,13 +71,8 @@ public class QuoteService {
             var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
             var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name());
-            if(retainedWrites) {
-                repository.insertRetainedQuote(quote,acquiredAt,labels.isEmpty()
-                        ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels);
-            } else {
-                repository.insertQuote(quote);
-                for(int i=0;i<labels.size();i++)repository.insertPlace(quote.quoteId(),i,labels.get(i));
-            }
+            repository.insertQuote(quote,acquiredAt,labels.isEmpty()
+                    ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels);
             return quote;
         });
     }
@@ -112,11 +105,9 @@ public class QuoteService {
         var stored=repository.ownStoredQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
         var quote=stored.quote();
         if(!clock.instant().isBefore(quote.expiresAt()) || quote.route()==null)throw expired();
-        var routePoints=quote.route().request().orderedPoints();
-        var points=java.util.stream.IntStream.range(0,routePoints.size()).mapToObj(i->new BookingQuoteSnapshot.Point(routePoints.get(i).latitude(),routePoints.get(i).longitude(),stored.schemaVersion()==2?null:repository.place(id,i))).toList();
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
-                quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),points,
-                stored.json(),stored.schemaVersion(),quote.expiresAt());
+                quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
+                quote.route().request().orderedPoints().size(),stored.json(),quote.expiresAt());
     }
     private PriceQuote validate(PriceQuote quote,Expectation expected) {
         if(!clock.instant().isBefore(quote.expiresAt())) throw expired();

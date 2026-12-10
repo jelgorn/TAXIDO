@@ -18,12 +18,10 @@ import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import static java.util.Objects.requireNonNull;
 
-/** Stored quote contract. Keep the field names stable for SQL checks and V50 runtime readers. */
-record PriceQuoteSnapshotV1(UUID quoteId, UUID ownerAccountId, @JsonInclude(JsonInclude.Include.NON_NULL) Route route, Tariff tariff, String currency,
+/** Stored quote contract. Financial facts and operational routing are decoded separately. */
+record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, String currency,
                             Breakdown breakdown, Instant createdAt, Instant expiresAt,
                             @JsonInclude(JsonInclude.Include.NON_NULL) String availability) {
-    static final int VERSION = 1;
-    static final int FINANCIAL_VERSION = 2;
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
@@ -32,53 +30,26 @@ record PriceQuoteSnapshotV1(UUID quoteId, UUID ownerAccountId, @JsonInclude(Json
             .build();
 
     static String write(PriceQuote quote) {
-        return write(quote,Route.capture(quote.route()));
-    }
-
-    static String writeFinancial(PriceQuote quote) {
-        return write(quote,null);
-    }
-
-    private static String write(PriceQuote quote,Route route) {
-        return JSON.writeValueAsString(new PriceQuoteSnapshotV1(quote.quoteId(), quote.ownerAccountId(),
-                route, Tariff.capture(quote.tariff()), quote.currency(),
-                Breakdown.capture(quote.breakdown()), quote.createdAt(), quote.expiresAt(), quote.availability()));
+        return JSON.writeValueAsString(new PriceQuoteSnapshotV2(quote.quoteId(), quote.ownerAccountId(),
+                Tariff.capture(quote.tariff()), quote.currency(), Breakdown.capture(quote.breakdown()),
+                quote.createdAt(), quote.expiresAt(), quote.availability()));
     }
 
     static String writeRoute(PriceQuote quote) {
         return JSON.writeValueAsString(Route.capture(quote.route()));
     }
 
-    static PriceQuote read(int version, String json, String routeJson) {
-        if (version != FINANCIAL_VERSION) return read(version, json);
+    static PriceQuote read(String json, String routeJson) {
         try {
-            var facts = (tools.jackson.databind.node.ObjectNode) JSON.readTree(json);
-            if (facts.has("route")) throw new IllegalArgumentException("Unexpected operational payload.");
-            if (routeJson != null) facts.set("route", JSON.readTree(routeJson));
-            return JSON.treeToValue(facts, PriceQuoteSnapshotV1.class).restore(version);
-        } catch (JacksonException | IllegalArgumentException | NullPointerException | ClassCastException invalid) {
-            throw new DataRetrievalFailureException("Invalid stored quote snapshot.");
-        }
-    }
-
-    static PriceQuote read(int version, String json) {
-        if (version != 0 && version != VERSION) {
-            throw new DataRetrievalFailureException("Unsupported stored quote snapshot schema.");
-        }
-        try {
-            // Legacy quotes may omit availability, encodedPolyline and the list of intermediate stops.
-            return JSON.readValue(json, PriceQuoteSnapshotV1.class).restore(version);
+            var facts = JSON.readValue(json, PriceQuoteSnapshotV2.class);
+            var route = routeJson == null ? null : JSON.readValue(routeJson, Route.class).restore();
+            return facts.restore(route);
         } catch (JacksonException | IllegalArgumentException | NullPointerException invalid) {
             throw new DataRetrievalFailureException("Invalid stored quote snapshot.");
         }
     }
 
-    private PriceQuote restore(int version) {
-        if (version != FINANCIAL_VERSION || route != null) {
-            requireNonNull(route);
-            if (version != 0) requireNonNull(route.request().stops());
-        }
-        var storedRoute = route == null ? null : route.restore();
+    private PriceQuote restore(VerifiedRoute storedRoute) {
         var storedTariff = tariff.restore();
         var storedBreakdown = breakdown.restore();
         if (storedRoute != null && !storedRoute.validFor(storedRoute.request()) || !currency.equals(storedTariff.currency())
@@ -108,7 +79,7 @@ record PriceQuoteSnapshotV1(UUID quoteId, UUID ownerAccountId, @JsonInclude(Json
     record Request(Point pickup, Point dropoff, List<Point> stops) {
         RouteRequest restore() {
             return new RouteRequest(pickup.restore(), dropoff.restore(),
-                    stops == null ? List.of() : stops.stream().map(Point::restore).toList());
+                    stops.stream().map(Point::restore).toList());
         }
     }
 
@@ -167,5 +138,5 @@ record PriceQuoteSnapshotV1(UUID quoteId, UUID ownerAccountId, @JsonInclude(Json
         }
     }
 
-    @Override public String toString() { return "PriceQuoteSnapshotV1[redacted]"; }
+    @Override public String toString() { return "PriceQuoteSnapshotV2[redacted]"; }
 }

@@ -76,33 +76,19 @@ Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve
 <a id="persistent-json"></a>
 ### Perzistentné JSONB kontrakty
 
-| Tabuľka a stĺpec | Pôvodný formát a účel | Writer a reader po DATA-FIX-02 |
-|---|---|---|
-| `pricing_quote.snapshot` | Historická cena a jej vstupy. Pôvodne priama Jackson serializácia doménového a API `PriceQuote`. | `PricingRepository.insertQuote` / `ownStoredQuote` cez `PriceQuoteSnapshotV1`. Cenový a tarifný kontrakt je typovaný. |
-| `booking.quote_snapshot` | Kópia quote JSON pri vytvorení. Stĺpce bookingu a existujúce CHECK chránia dohodnuté sumy. | `BookingRepository.insert` zachová JSON aj verziu z Pricing. `quoteMetrics` číta iba pôvodnú vzdialenosť a trvanie. |
-| `booking_creation_idempotency.response_snapshot` | Nemenný výsledok pôvodného vytvorenia. Pôvodne priama serializácia `BookingView`. Obsahuje historický kontakt a zastávky potrebné na presný replay. | `BookingRepository.complete` / `completed` cez `BookingCreationReceiptV1`. |
-| `dispatch_offer.route_preview` | Technický náhľad ponuky. JSON pole obmedzených bodov oblasti (`DispatchOffer.AreaPoint[]`). | `DispatchRepository` zapisuje a číta náhľad cez existujúce mapovanie. Vlastný životný cyklus ponuky, bez V51. |
-| `identity_oauth_transaction.authorization_request` | Krátkodobý objekt technickej autorizácie. Lokálny záznam `Stored` uchováva polia Spring OAuth požiadavky na obnovu pri callbacku. | `GoogleOAuthTransactionRepository.save` / `request`. `completed` objekt vynuluje. Bez V51. |
+| Tabuľka a stĺpec | Aktuálny obsah |
+|---|---|
+| `pricing_quote.snapshot` | `PriceQuoteSnapshotV2` uchováva cenu, tarifu, účelový čas a vlastníctvo. |
+| `booking.quote_snapshot` | Nemenná kópia finančného quote V2. Metre a trvanie pochádzajú z dostupného payloadu trasy. |
+| `booking_creation_idempotency.response_snapshot` | `BookingCreationReceiptV2` uchová pôvodnú cenu, identitu a kontakt. Replay číta dostupné zastávky z DB projekcie. |
+| `pricing_quote_route` | Jediný payload dočasnej trasy. Obsahuje body, pôvod, metriky a schválenú geometriu. |
+| `dispatch_offer.route_preview` | Stĺpec garantuje prázdne pole. Náhľad otvorenej ponuky vzniká pri čítaní z retenčnej projekcie. |
+| `identity_oauth_transaction.authorization_request` | Existujúci krátkodobý objekt obnovy OAuth požiadavky pri callbacku. |
 
-JSON zostavený SQL projekciou zastávok je prechodný výsledok dotazu. Payment intent, payment record,
-udalosti intentu a platieb, GoPay pozorovania a historický earnings ledger uchovávajú finančné fakty
-relačne. V51 k nim nepridáva ďalšiu finančnú autoritu. Existujúce cenové JSON obsahuje súradnice
-a môže obsahovať overenú geometriu a identifikátor routing providera. Potvrdenie zachováva iba doterajšie
-polia replay. Rozsah uchovávaných osobných údajov sa nemení a retencia ostáva samostatná úloha.
+V62 vyžaduje formát 2 vo všetkých troch finančných a idempotentných snapshotoch. Migrácia odmietne
+databázu s V0/V1 ešte pred zmenou záznamov. Ilustračné migrácie finančného ledgeru na predchádzajúcich
+schémach zostávajú v testoch. Verzie taríf, provízií, realtime a endpointov majú vlastné kontrakty.
 
-[V51](../../backend/src/main/resources/db/migration/V51__version_persistent_snapshots.sql) pridá tri
-`smallint NOT NULL DEFAULT 0 CHECK (… IN (0,1))` stĺpce. Pôvodný JSON, FK, CHECK, UNIQUE, triggery
-a granty V1–V50 zostávajú. `0` je pôvodný záznam alebo zápis starého runtime. `1` označuje zápis
-verzionovaným kodekom. Nový booking kopíruje verziu zdrojového quote aj pri `0`. Pri runtime rollbacku
-V50 môže ďalej čítať pôvodné JSON kľúče a zapisovať so schema defaultom. Na migráciu a validáciu
-schémy s V51 treba nový Flyway balík. Staging automatický rollback naďalej vyžaduje rovnaký súbor migrácií.
-
-Izolovaný [DATA-FIX-02-REVIEW](../STATUS.md#data-fix-02-review) overil V50 runtime na schéme V51.
-[DATA-FIX-02-FINAL](../STATUS.md#data-fix-02-final) kompatibilitu platných snapshotov potvrdil
-aj s prísnym čítaním celočíselných polí v oboch perzistentných kodekoch.
-Prvý staging prechod na V51 vyžaduje schválený prevádzkový postup obnovy. Runtime kompatibilita
-nenahrádza guard automatického rollbacku. V51 počas transakcie drží `AccessExclusiveLock` na všetkých
-troch tabuľkách. Prevádzkové okno musí uvoľniť aplikačné spojenia a rozpracované jazdy a platby.
 
 Pri budúcej verzii `2` rozšíri ďalšia migrácia príslušný CHECK. Všetky aktívne čítačky musia najprv
 podporovať `0`, `1` aj `2`. Zápis `2` je možný po prechode všetkých čítačiek a po prehodnotení
@@ -530,7 +516,7 @@ Interná hranica je najviac 30 po sebe idúcich dní od získania poľa.
 | Google Routes `computeRouteMatrix` | ETA, vzdialenosť, stav prvku a súradnice origin/destination | Výsledok je iba v pamäti Dispatch v existujúcom krátkom ETA okne. SQL uchováva rezervácie rozpočtu a počty, nie hodnoty ETA. Live flow ostáva OFF. §5 sa týka samostatného legacy Distance Matrix API. |
 | Oprávnené nezávislé smerovanie | Žiadosť, metriky, polyline, provider tag a tarifné geografické kódy | Jeden V2 payload `OPERATIONAL_ROUTE` s pôvodom jednotlivých bodov, provider tagom, `acquired_at` a `expires_at`. Lehota 29 × 24 hodín. Google výsledok do tejto triedy nepatrí. |
 | TAXIDO finančné a obchodné fakty | ID, verzia tarify, cenový rozpis, EUR, DPH, provízia, earnings, payment/intent references, refund a reconciliation | Existujúce nemenné finančné a auditné pravidlá. V61 nepredpisuje finančným záznamom TTL. |
-| V0/V1 a ostatné osobné údaje | Staré snapshoty, stops, kópie preview a receipts. Kontaktné údaje | Zachované pre kompatibilitu. Pôvod a prvotná akvizícia historických dát môžu byť neznáme. Ich autorizovanú inventarizáciu, redakciu a zálohy riešia D03/D06/D12. |
+| Kontaktné údaje | Kontakt v objednávke a idempotentnom receipte | Existujúce pravidlá. Redakciu a zálohy riešia D03/D06/D12. |
 
 `pricing_quote_route` vzniká v transakcii vytvorenia quote. Quote a Booking V2 používajú rovnaký
 finančný snapshot bez route objektu. Booking zachováva kind/position jednotlivých zastávok
@@ -544,18 +530,16 @@ priame čítanie, UPDATE ani DELETE payload tabuľky. Existujúci Spring schedul
 Po výpadku sa zásoba dočisťuje dávkovo. Merajú sa počty odstránených riadkov a nedostupnosť čistenia
 bez identifikátorov. Rezerva 24 hodín je prevádzková. Dlhší výpadok môže oddialiť fyzické mazanie.
 Pred povolením akéhokoľvek Google cache musí prevádzkovateľ overiť plán mazania aj pre zálohy a WAL.
-Obnova s prístupom k dátam musí používať V61 čítačky a zachovať pôvodné časy.
+Obnova aktuálnej schémy používa V62 a zachováva pôvodné časy expirácie.
 
 Platnosť quote pre checkout ostáva štandardne päť minút. Po expirácii trasy nemožno založiť novú
 ponuku ani spustiť navigáciu z daných bodov. Už prijatá jazda zostáva v serverovom stave, môže použiť
 existujúci autorizovaný kontakt a jej lifecycle, platba a ukončenie ostávajú dostupné. Prevádzka môže
 využiť existujúci support/abort tok v povolených stavoch. Expirácia sama nemení stav jazdy.
 
-V61 a čítačky V0/V1/V2 sa nasadia pred povolením `TAXIDO_RETAINED_SNAPSHOT_WRITES`. Po aktivácii
-sa vypnutím premennej zastavia nové V2 zápisy. Čítačky V2 a worker musia ostať dostupné pre už
-vytvorené záznamy. Staré klienty čítajú doterajšie neexpirované odpovede. Pri expirovaných V2
-detailoch sú null súradnice nový kompatibilný vstup pre aktualizovaných klientov. Staršie striktné
-klienty ho môžu odmietnuť. Pred zapnutím V2 sa overí minimálna verzia klientov a rollout.
+V2 je jediný zapisovaný a čítaný snapshot. API vracia platné body s rovnakým `routeExpiresAt` pre
+všetky zastávky. Po expirácii zachováva poradie a typ zastávok s prázdnymi údajmi polohy aj termínu. Nový systém sa inicializuje na čistej schéme V1–V62.
+Existujúca databáza s V0/V1 zostane zachovaná a V62 jej upgrade odmietne.
 
 ### Pokrytie a Places
 

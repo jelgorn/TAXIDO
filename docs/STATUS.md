@@ -6883,3 +6883,13 @@ PR heade `687bdcd2afc4777794c74339a253c61f5b5abc9e`, base
 Backend vykonal 2 258 testov s jedným zlyhaním a štyrmi preskočenými. Fixture obnovy V59
 zahrnul tabuľku V61 zo zdrojovej schémy. Oprava fixture vynecháva túto tabuľku z exportu určeného
 výlučne pre V59, overuje aplikáciu V60 aj V61 a ponecháva porovnanie finančných záznamov.
+Opravený pôvodný head `5011c23` prešiel všetkými siedmimi hosted kontrolami. [CI 48438031928](https://github.com/jelgorn/TAXIDO/actions/runs/48438031928).
+
+## D04-FIX-01
+
+Predprodukčné rozhodnutie vlastníka dovoľuje ukončiť podporu V0/V1. V62 zavádza povinný V2,
+vyraďuje duálny kodek a konfiguráciu pre prechodný zápis a odmietne migráciu databázy s V0/V1.
+V2 začína na čistej lokálnej databáze. Produkcia a živí Google provideri zostávajú mimo
+aktivácie. [Model a retencia](architecture/data-model.md#retencia-prevádzkových-údajov-trasy-data-fix-03i-d04) ·
+[Čistá databáza a seed](demo/README.md#čistá-lokálna-databáza-a-syntetický-seed-v2) ·
+[Kontroly kandidáta](https://github.com/jelgorn/TAXIDO/pull/124/checks).

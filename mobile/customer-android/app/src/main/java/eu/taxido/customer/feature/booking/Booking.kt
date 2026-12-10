@@ -111,7 +111,8 @@ object BookingJson {
             require(coordinates != null || name == null && address == null)
             BookingStop(index, kind, coordinates, name, address, stop.optionalInstant("routeExpiresAt"))
         }
-        require(stops.all { it.coordinates == null } || stops.all { it.coordinates != null })
+        val routeExpiresAt = stops.first().routeExpiresAt
+        require(stops.all { it.routeExpiresAt == routeExpiresAt && (it.coordinates != null) == (routeExpiresAt != null) })
         val status = root.status(); val created = root.instant("createdAt")
         val arrived = root.optionalInstant("arrivedAt"); val started = root.optionalInstant("startedAt")
         val completed = root.optionalInstant("completedAt"); val aborted = root.optionalInstant("abortedAt")

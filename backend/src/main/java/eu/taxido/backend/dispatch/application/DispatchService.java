@@ -98,13 +98,11 @@ public class DispatchService {
         var existing=repository.pair(bookingId,driverId);
         if(existing.isPresent()) return new OfferCreation(existing.get(),false);
         if(repository.occupied(driverId,candidate.vehicleId())) throw conflict("CAPACITY_UNAVAILABLE","Driver or vehicle is already reserved.");
-        var preview=context.stops().stream().anyMatch(s->s.routeExpiresAt()!=null)
-                ? List.<DispatchOffer.AreaPoint>of() : approximate(context.stops());
         if(repository.pendingAutomaticCapacity(driverId,candidate.vehicleId())) throw conflict("CAPACITY_UNAVAILABLE","Driver or vehicle already has a pending automatic offer.");
         Instant now=coordination.now();
         Instant expiresAt=now.plus(DispatchPolicy.AUTOMATIC_RESPONSE_WINDOW);
         if(context.searchDeadline()==null || expiresAt.isAfter(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Insufficient response window.");
-        var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,expiresAt,null,null,null,context.vehicleCategory(),preview,true);
+        var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,expiresAt,null,null,null,context.vehicleCategory(),true);
         repository.insert(offer);
         pushEvents.offerCreated(offer.id(),offer.driverId(),offer.expiresAt());
         repository.audit(offer,"OFFERED","OFFER_CREATED",now);
@@ -426,11 +424,10 @@ public class DispatchService {
     private OfferView view(DispatchOffer o,Instant serverNow) {
         String reason=o.status().equals("OFFERED")?validity(o,serverNow):null;
         String effective=reason==null?o.status():reason.equals("OFFER_TTL_ELAPSED")?"EXPIRED":"REVOKED";
-        var preview=o.routePreview();
-        if(preview.isEmpty() && effective.equals("OFFERED")) {
-            preview=bookings.dispatchContext(o.bookingId()).filter(BookingService.DispatchContext::ready)
-                    .map(context->approximate(context.stops())).orElse(List.of());
-        }
+        var preview=effective.equals("OFFERED")
+                ? bookings.dispatchContext(o.bookingId()).filter(BookingService.DispatchContext::ready)
+                    .map(context->approximate(context.stops())).orElse(List.of())
+                : List.<DispatchOffer.AreaPoint>of();
         return new OfferView(o.id(),o.bookingId(),o.vehicleId(),o.status(),effective,effective.equals("OFFERED"),o.createdAt(),o.expiresAt(),o.respondedAt(),o.reasonCode(),reason,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",preview,serverNow);
     }
     private List<DispatchOffer.AreaPoint> approximate(List<eu.taxido.backend.bookings.application.BookingView.Stop> stops) {
