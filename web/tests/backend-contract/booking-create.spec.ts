@@ -82,7 +82,6 @@ for (const mapEnabled of [false, true]) {
     for (const colorScheme of ["light", "dark"] as const) {
       test(`Checkout route metrics attribution fits with ${mapEnabled ? "enabled" : "disabled"} map, ${googleRoute ? "Google" : "synthetic"} metrics and ${colorScheme} theme`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
-        await page.addInitScript(scheme => document.documentElement.classList.toggle("dark", scheme === "dark"), colorScheme);
         const remoteRequests: string[] = [];
         await page.route(url => url.origin !== "http://127.0.0.1:3001", route => {
           remoteRequests.push(new URL(route.request().url()).origin);
@@ -106,6 +105,10 @@ for (const mapEnabled of [false, true]) {
         });
         await page.setViewportSize({ width: 320, height: 844 });
         await accept(page);
+        await page.evaluate(scheme => document.documentElement.classList.toggle("dark", scheme === "dark"), colorScheme);
+        await expect(page.locator("html")).toHaveCSS("--background", colorScheme === "dark"
+          ? /^(?:lab\(2\.75\d*% 0 0\)|oklch\(0\.145 0 0\))$/
+          : /^(?:lab\(100% 0 0\)|oklch\(1 0 0\))$/);
         expect(mapBootstraps).toBe(mapEnabled ? 1 : 0);
         const metrics = page.locator(".checkout-distance");
         await expect(metrics).toContainText("96,783 km");

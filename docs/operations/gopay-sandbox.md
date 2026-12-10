@@ -176,6 +176,23 @@ ExecStartPre=+/usr/bin/python3 -B /srv/taxido-staging/ops/preflight.py --env-fil
    reconciliation remain available. Retain approval evidence and keep the worker up until the
    accepted work is resolved.
 
+### Full CARD journey in the isolated Matrix window
+
+Use the [V62 Matrix CARD runbook](../demo/README.md#úplný-card-tok-v-schválenom-izolovanom-okne)
+with the applicable approved Sandbox admission and recovery procedures above. Prepare both
+eligible Driver sessions and fresh GPS before hosted authorization. Poll both Drivers' private
+offer APIs as the intent becomes `BOOKING_CREATED`. Accept the addressed offer before its
+existing 15-second deadline. Keep the backend and financial worker available through Driver
+completion, provider `PAID`, the owned `CAPTURED` receipt and the final admission drain.
+With separately approved V43 Sandbox earnings activation, verify the winning Driver's
+`GET /api/v1/drivers/me/earnings/sandbox/{bookingId}` receipt against the approved policy.
+
+A failed Matrix request or expired offer ends the successful journey attempt. Close intake,
+use the existing owner cancellation while the Booking is cancellable, and verify CANCELED/VOIDED.
+For ambiguous financial outcomes, follow [uncertain operations](#uncertain-operations-and-monitoring)
+on the original intent. Preserve the Matrix accounting and all recovery access until obligations
+are resolved. The controlled regression requires no live Google or GoPay traffic.
+
 ## Present result — historical V40 Sandbox A closure
 
 GOPAY-04C is closed as **AUTH_CANCEL_VOID_VERIFIED** for the owner-approved final Sandbox A.

@@ -139,6 +139,33 @@ schválenie rozsahu 1 HTTP / 2 elementy / 0 retry. Atribúcia Routes má vizuál
 [#69](https://github.com/jelgorn/TAXIDO/issues/69) · [#83](https://github.com/jelgorn/TAXIDO/issues/83).
 
 
+### GOOGLE-DEMO-LIVE-03-FIX-02
+
+**2026-12-10 · [PR #125](https://github.com/jelgorn/TAXIDO/pull/125).** Lokálny testovací strom
+vychádzal z headu `17685c2d5df411e0103e58820c729c62b266ffb2`, base PR
+`6fe5d1dba6add3064b0bc438e19d6ab678e63959`. Zmenené testy identifikujú bloby
+`76888a20801fa5b0ef932c6e3d52ab6ed3097ba1` (backend) a `dfeee4bf28d28947e5084433437e0bf5369304f8`
+(Playwright).
+
+- **Backend, 26 PASS, 0 failures/errors/skips.** Java 21.0.10+7, V62 PostGIS
+  Testcontainers, nezávislý loopback routing, loopback Matrix a kontrolovaný CARD provider.
+  Ponuka SYSTEM bola prijatá pred koncom 15-sekundového okna. Jazda dosiahla
+  COMPLETED, jeden CAPTURE dal PAID/CAPTURED a vznikol jeden potvrdený zárobok podľa
+  5 % politiky. Účet Matrix po finančnom dobehu zostal na 1 aplikačnom odoslaní,
+  1 HTTP/1.1 POST, 2 rezervovaných elementoch a 0 retry. Expirovaná ponuka odmietla
+  ACCEPT, nedala druhý POST a zrušenie uvoľnilo autorizáciu. Vyčerpaný rozpočet
+  odmietol ďalšiu kontrolovanú rezerváciu pred HTTP.
+  Z `backend/` spustite `.\mvnw.cmd --batch-mode --no-transfer-progress "-Dtest=AutomaticDispatchConfigurationTest,GoogleMatrixDemoIntegrationTest,OsrmDispatchCaptureIntegrationTest" test`.
+- **Web, 12 PASS.** Produkčný build Next a Chrome s Node 24.15.0. Pôvodný tmavý
+  variant po navigácii používal svetlú hodnotu CSS. Opravený test overí efektívnu
+  tému pred zachovanými meraniami atribúcie a overflow pri 320/360/390/1280 px.
+  Z `web/` nad produkčným buildom s `NEXT_PUBLIC_BACKEND_ENABLED=true` použite
+  `npx --no-install playwright test --config=playwright.spring.config.ts --grep "route metrics attribution"`.
+- **Živé Google/GoPay požiadavky 0/0.** Aktivácia, fyzické zariadenia a vizuálny súhlas
+  majú vlastné brány. Finálny hosted checkout a gate sú v evidencii PR.
+  [CARD runbook](demo/README.md#úplný-card-tok-v-schválenom-izolovanom-okne) ·
+  [Sandbox drain](operations/gopay-sandbox.md#close-admission-and-drain-the-accepted-work)
+
 ### GOOGLE-DEMO-LIVE-03-FIX-01
 
 **2026-12-10 · PR #125, base `6fe5d1dba6add3064b0bc438e19d6ab678e63959`.** R01 RED
