@@ -9,6 +9,7 @@ import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
 import eu.taxido.backend.pricing.application.GoogleCallBudget;
 import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
+import eu.taxido.backend.pricing.application.RoutingEnvironment;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.MATRIX_ELEMENT;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.context.annotation.Bean;
@@ -25,10 +26,20 @@ public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
             GoogleCallBudget budget,MeterRegistry metrics,OsrmDispatchSettings osrm,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
         if(settings.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test"))) throw new IllegalArgumentException("Matrix stub requires the test profile");
-        if(settings.enabled() && settings.provider().equals("OSRM")) return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
-        if(settings.enabled() && settings.provider().equals("GOOGLE") && settings.isolatedTest()
-                && !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint()) && usage.matrixConfigured()) {
-            return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics,usage,telemetry);
+        if(settings.enabled() && settings.provider().equals("OSRM")) {
+            RoutingEnvironment.requireIsolatedOsrm(environment);
+            return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
+        }
+        if(settings.enabled() && settings.provider().equals("GOOGLE")) {
+            boolean enabled = settings.isolatedTest()
+                    ? !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint())
+                    : RoutingEnvironment.liveGoogleScopeApproved(environment,"matrix-transient");
+            if(enabled && usage.matrixConfigured()) {
+                if(!settings.isolatedTest() && !settings.routingPreference().equals("TRAFFIC_AWARE")) {
+                    throw new IllegalArgumentException("Live Google Matrix requires the approved Pro SKU.");
+                }
+                return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics,usage,telemetry);
+            }
         }
         return new DriverPickupEtaProvider() {
             @Override public boolean dispatchEnabled() {return false;}

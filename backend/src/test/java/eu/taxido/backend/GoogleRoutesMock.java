@@ -42,6 +42,9 @@ final class GoogleRoutesMock implements AutoCloseable {
                         case "HTTP400"->{status=400;body="{}";}
                         case "REDIRECT"->{status=302;exchange.getResponseHeaders().set("Location","http://169.254.169.254/latest/meta-data/");body="{}";}
                         case "JSON"->body="{malformed";
+                        case "DUPLICATE"->body=success(input).replaceFirst("\\{\"routes\"", "{\"routes\":[],\"routes\"");
+                        case "TRAILING"->body=success(input)+"{}";
+                        case "FALLBACK"->body=success(input).replaceFirst("\\{\"routes\"", "{\"fallbackInfo\":{},\"routes\"");
                         case "OVERSIZE"->body="x".repeat(300000);
                         case "EMPTY"->body="{}";
                         case "NO_ROUTE"->body="{\"routes\":[]}";

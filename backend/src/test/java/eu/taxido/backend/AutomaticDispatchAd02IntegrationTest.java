@@ -80,13 +80,19 @@ class AutomaticDispatchAd02IntegrationTest {
         gps(near,48.1235,17.1235,10);gps(far,48.13,17.13,10);
     }
     @Test void roadEtaSelectsFartherDriverCreatesSystemOfferThenRealDriverAccepts() throws Exception {
-        UUID booking=booking();var pickup=bookings.pickupForDispatch(booking).orElseThrow();
+        // The loopback Matrix fixture models a bridge detour for the closer south-bank driver.
+        env.sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id IN (?,?)",near.id(),far.id());
+        gps(near,48.1362,17.1060,10);gps(far,48.1452,17.1080,10);
+        UUID booking=booking(48.1397,17.1049);var pickup=bookings.pickupForDispatch(booking).orElseThrow();
         assertThat(geo.nearest(pickup,5000,List.of()).stream().map(LocationSnapshot::driverId)).containsExactly(near.id(),far.id());
         long before=matrixDailyUnits();
         int calls=matrix.calls.get();
         var result=evaluateClaimed(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.CREATED);
         assertThat(matrix.calls.get()).isEqualTo(calls+1);
         assertThat(matrixDailyUnits()).isEqualTo(before+2);
+        var origins=matrix.requests.getLast().get("origins");
+        assertThat(origins.get(0).at("/waypoint/location/latLng/latitude").asDouble()).isEqualTo(48.1362);
+        assertThat(origins.get(1).at("/waypoint/location/latLng/latitude").asDouble()).isEqualTo(48.1452);
         var receipt=result.receipt();assertThat(receipt.driverId()).isEqualTo(far.id());assertThat(receipt.vehicleId()).isEqualTo(far.vehicle());
         assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE offer_id=? AND actor_type='SYSTEM' AND actor_account_id IS NULL AND actor_driver_id IS NULL AND reason_code='OFFER_CREATED'",Integer.class,receipt.offerId())).isEqualTo(1);
@@ -330,7 +336,10 @@ class AutomaticDispatchAd02IntegrationTest {
         return evaluation.evaluate(claim);
     }
     UUID booking() throws Exception {
-        var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.123456,"longitude",17.123456),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
+        return booking(48.123456,17.123456);
+    }
+    UUID booking(double latitude,double longitude) throws Exception {
+        var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",latitude,"longitude",longitude),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
         return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
     }
     void complete(Driver driver,UUID booking) throws Exception {

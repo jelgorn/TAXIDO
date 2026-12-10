@@ -37,7 +37,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
     try {
       map = new maps.Map(element, { mapId: config.mapId, center: { lat: 48.1486, lng: 17.1077 }, zoom: 13, keyboardShortcuts: true, gestureHandling: "cooperative", streetViewControl: false });
       instance.current = map;
-    } catch { element.replaceChildren(); queueMicrotask(() => setMessage("Mapu sa nepodarilo zobraziť. Súradnice môžete zadať vo formulári.")); return; }
+    } catch { element.replaceChildren(); queueMicrotask(() => setMessage("Mapu sa nepodarilo zobraziť. Vyhľadajte adresu alebo použite polohu zariadenia.")); return; }
     const timeout = setTimeout(() => { failed.current = true; setMessage("Mapa nie je dostupná. Vyhľadajte adresu alebo použite polohu zariadenia."); }, 15_000);
     const tiles = map.addListener("tilesloaded", () => { clearTimeout(timeout); if (!failed.current) setMessage(""); });
     const capabilities = map.addListener("mapcapabilities_changed", () => {

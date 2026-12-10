@@ -156,6 +156,9 @@ for (const failure of ["network", "map", "map-id", "places", "widget"]) test(`RO
   const message = failure === "map" ? "Mapu sa nepodarilo zobraziť" : failure === "map-id" ? "Značky mapy nie sú dostupné" : failure === "widget" ? "Vyhľadávanie nie je dostupné" : failure === "places" ? "Vyhľadávanie adries nie je dostupné" : "Google mapa nie je dostupná";
   await expect(page.getByText(message, { exact: false }).first()).toBeVisible();
   if (failure === "map") {
+    await expect(page.getByRole("status").filter({ hasText: "Mapu sa nepodarilo zobraziť" }))
+      .toHaveText("Mapu sa nepodarilo zobraziť. Vyhľadajte adresu alebo použite polohu zariadenia.");
+    await expect(page.getByRole("textbox", { name: /súradnic|šírka|dĺžka/i })).toHaveCount(0);
     const mapBox = await page.locator(".real-route-map").boundingBox(), feedback = await page.locator(".map-feedback").boundingBox();
     expect(feedback!.y + feedback!.height).toBeLessThanOrEqual(mapBox!.y + mapBox!.height);
   }

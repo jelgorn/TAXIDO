@@ -898,7 +898,7 @@ Aktuálny postup, validácia odpovede, bezpečnostné/EHP hranice, web a testy:
 [google-routes-pricing.md](../docs/product/google-routes-pricing.md).
 
 `TAXIDO_ROUTING_PROVIDER` povoľuje iba **DISABLED** (default), **GOOGLE** alebo **OSRM**.
-V bežnej konfigurácii vzniká jediný RoutingProvider. OSRM je iba explicitný kompatibilný režim;
+V bežnej konfigurácii vzniká jediný RoutingProvider. OSRM je explicitný režim izolovaného vývoja a testov;
 chyba Google nikdy neaktivuje OSRM, Haversine ani syntetickú cenu. PriceCalculator, schválené
 tarifné verzie, krátka quote transakcia a historické immutable snapshoty zostávajú zachované.
 
@@ -1645,8 +1645,13 @@ Výsledky a rozsah overenia vlastní [STATUS](../docs/STATUS.md#postgis-only).
 Google kľúče ani finančné limity. FINOPS-01C pridáva PostgreSQL account admission pre Google
 owned quote cez V49. Kľúče `taxido.google.usage.owned-quote.max-requests` a
 `taxido.google.usage.owned-quote.window` majú predvolené hodnoty 5 a PT60S.
-Povolený je výslovne izolovaný loopback stub v testovacom profile. Živá aktivácia vyžaduje
-FINOPS-02, CLOUD-01 a samostatný súhlas. [Free-tier profil a diagnostika](../docs/product/d2-staging-architecture.md#google-free-tier)
+Izolovaný loopback stub má vlastný testovací režim. Živé lokálne DEMO vyžaduje profil `local`,
+bind `127.0.0.1`, `TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo` a schválený rozpočet.
+Operátor po overení oprávnenia potvrdí jediný účel v `TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE`.
+`matrix-transient` povoľuje krátkodobé Matrix ETA a `routes-transient` dočasné výpočty Routes.
+Pri chýbajúcej alebo nesprávnej hodnote ostáva poskytovateľ vypnutý. Živé V2 quote sú blokované.
+Staging a production ostávajú OFF. [Lokálny postup a aktivačné brány](../docs/demo/README.md#google-routing-01) ·
+[Free-tier profil a diagnostika](../docs/product/d2-staging-architecture.md#google-free-tier)
 
 Všetky repliky jedného logického rozpočtu potrebujú rovnakú zapisovateľnú PostgreSQL a
 `taxido.google.usage.billing-scope`. Konfigurácia pre Routes obsahuje denný a mesačný limit

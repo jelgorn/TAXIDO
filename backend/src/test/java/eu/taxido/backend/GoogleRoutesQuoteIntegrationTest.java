@@ -132,6 +132,8 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(GOOGLE.calls.get()).isEqualTo(1);
         assertThat(usage()).containsExactly(1L,1L);
         String id=q.get("quoteId").asString();assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
+        assertThat(GOOGLE.calls.get()).isEqualTo(1);
+        assertThat(usage()).containsExactly(1L,1L);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
