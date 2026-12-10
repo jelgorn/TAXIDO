@@ -185,14 +185,26 @@ java '-Djdk.httpclient.disableRetryConnect=true' '-Djdk.httpclient.enableAllMeth
   --spring.config.additional-location=file:./config/google-matrix-demo.properties
 ```
 
-Použite oficiálny Matrix endpoint a iba profil `local`. Pred oknom pripravte quote cez
-schválený nezávislý routing, napríklad existujúci lokálny OSRM, a kontrolovanú CARD autorizáciu
-v tej istej V62 DB s dispatch workerom OFF. Po schválení spustite Matrix konfiguráciu na
-vyhradenej DB bez iného SEARCHING bookingu. Zapíšte čerstvé GPS oboch vodičov a až potom pošlite
-jediný autorizovaný V2 booking request zo stále platnej ponuky. Po prvom výsledku alebo chybe
-zastavte proces a zatvorte
-jeho prostredie s dočasnými premennými. Bežný runtime spustite bez prídavného súboru,
-s centrálnym Google usage, automatickým dispatchom a oboma Google routing adaptérmi OFF.
+Použite oficiálny Matrix endpoint a iba profil `local`. Dodržte poradie kontrolovaného CARD toku:
+
+1. Pripravte platný syntetický V2 quote s nezávislým schváleným routingom, napríklad lokálnym OSRM.
+   Použite cenu uloženej ponuky a overte jej platnosť.
+2. Pripravte presne dvoch oprávnených vodičov s čerstvým syntetickým GPS v tej istej V62 DB.
+3. Potvrďte schválené izolované prostredie pre aktiváciu a limity uvedené nižšie. V DB nesmie
+   byť iný SEARCHING booking. Overte aj samostatné [GoPay Sandbox brány](../operations/gopay-sandbox.md#first-payment-and-independent-scenarios).
+4. Vytvorte presne jeden payment intent cez `POST /api/v1/payment-intents` s platným `quoteId`,
+   stabilným `intentId` a idempotency key.
+5. Dokončite výslovne povolený Sandbox CARD tok cez overenú GoPay bránu.
+6. Počkajte, kým server potvrdí `BOOKING_CREATED` na intente a `SEARCHING` na jeho bookingu.
+   Overená autorizácia založí booking automaticky. `POST /api/v1/bookings` vynechajte.
+7. Nechajte existujúci automatický dispatch worker spracovať tento booking. Po prvom výsledku
+   alebo chybe ukončite proces a zatvorte jeho prostredie s dočasnými premennými.
+
+Matrix klient používa HTTP/1.1 cez HTTPS. Pri schválenom spustení zachovajte oba JVM príznaky z
+príkazu a aplikačnú konfiguráciu s nulovým retry. Pri prerušení alebo timeoute po odoslaní evidujte
+rezervované elementy ako potenciálne čerpanie a pokus neopakujte. HTTP/1.1 samo osebe nezaručuje
+doručenie práve raz. Bežný runtime spustite bez prídavného súboru, s centrálnym Google usage,
+automatickým dispatchom a oboma Google routing adaptérmi OFF.
 [Nastavenia HTTP klienta JDK 21](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/module-summary.html).
 
 #### Ohraničený živý smoke

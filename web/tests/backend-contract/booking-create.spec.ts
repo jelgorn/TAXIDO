@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
@@ -76,6 +77,70 @@ async function selection(page: Page) {
 async function accept(page: Page) {
   await selection(page); await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click(); await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click();
 }
+for (const mapEnabled of [false, true]) {
+  for (const googleRoute of [false, true]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`Checkout route metrics attribution fits with ${mapEnabled ? "enabled" : "disabled"} map, ${googleRoute ? "Google" : "synthetic"} metrics and ${colorScheme} theme`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.addInitScript(scheme => document.documentElement.classList.toggle("dark", scheme === "dark"), colorScheme);
+        const remoteRequests: string[] = [];
+        await page.route(url => url.origin !== "http://127.0.0.1:3001", route => {
+          remoteRequests.push(new URL(route.request().url()).origin);
+          return route.abort("blockedbyclient");
+        });
+        await fixture(page);
+        await page.route("**/map-config.json", route => route.fulfill({ json: mapEnabled
+          ? { enabled: true, provider: "google", browserApiKey: "synthetic-browser-key-for-tests", mapId: "1234567890abcdef", language: "sk", region: "SK" }
+          : { enabled: false } }));
+        const googleScript = readFileSync(new URL("../fixtures/google-provider.js", import.meta.url), "utf8");
+        let mapBootstraps = 0;
+        await page.route("https://maps.googleapis.com/maps/api/js?*", route => {
+          mapBootstraps++;
+          return route.fulfill({ contentType: "text/javascript", body: googleScript });
+        });
+        await page.route("**/api/v1/quotes", route => {
+          const quote = quoteFixture(route.request().postDataJSON());
+          Object.assign(quote.route, { distanceMeters: 96783, durationSeconds: 7740,
+            ...(googleRoute ? { provider: "google_test", encodedPolyline: "????" } : {}) });
+          return route.fulfill({ status: 201, json: quote });
+        });
+        await page.setViewportSize({ width: 320, height: 844 });
+        await accept(page);
+        expect(mapBootstraps).toBe(mapEnabled ? 1 : 0);
+        const metrics = page.locator(".checkout-distance");
+        await expect(metrics).toContainText("96,783 km");
+        await expect(metrics).toContainText("129 min");
+        const logo = metrics.getByRole("img", { name: "Google Maps", exact: true });
+        if (googleRoute) {
+          await expect(logo).toBeVisible();
+          await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(196);
+        } else {
+          await expect(logo).toHaveCount(0);
+        }
+        for (const width of [320, 360, 390, 1280]) {
+          await test.step(`${width} px`, async () => {
+            await page.setViewportSize({ width, height: 844 });
+            expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            if (googleRoute) {
+              const bounds = await logo.evaluate(image => {
+                const rect = image.getBoundingClientRect();
+                const row = image.parentElement!.getBoundingClientRect();
+                const css = getComputedStyle(image);
+                return { fits: rect.left >= row.left && rect.right <= row.right && rect.top >= row.top && rect.bottom <= row.bottom,
+                  width: css.width, height: css.height, outerWidth: rect.width, outerHeight: rect.height,
+                  padding: [css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft] };
+              });
+              expect.soft(bounds).toEqual({ fits: true, width: "98px", height: "18px", outerWidth: 118, outerHeight: 33,
+                padding: ["10px", "10px", "5px", "10px"] });
+            }
+          });
+        }
+        expect(remoteRequests).toEqual([]);
+      });
+    }
+  }
+}
+
 const create = (page: Page) => page.getByRole("button",{name:"Pokračovať k platbe",exact:true});
 async function focusAndOnline(page: Page) {
   const verified=page.waitForResponse(response=>response.url().endsWith("/api/v1/web/auth/me") && response.ok());

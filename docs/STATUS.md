@@ -138,6 +138,53 @@ schválenie rozsahu 1 HTTP / 2 elementy / 0 retry. Atribúcia Routes má vizuál
 [Povolenia a návrh otázky](product/google-routes-pricing.md#najmenší-navrhovaný-tok-v2) ·
 [#69](https://github.com/jelgorn/TAXIDO/issues/69) · [#83](https://github.com/jelgorn/TAXIDO/issues/83).
 
+
+### GOOGLE-DEMO-LIVE-03-FIX-01
+
+**2026-12-10 · PR #125, base `6fe5d1dba6add3064b0bc438e19d6ab678e63959`.** R01 RED
+bol reprodukovaný na predošlom head-e `3950ba9dbcd989f7227df5ad8989b8c83e895b40`.
+Cielené R02 ostáva otvorené. [PR a hosted CI](https://github.com/jelgorn/TAXIDO/pull/125).
+
+**Lokálny TLS beh (Temurin 21.0.10+7, Node 24.15.0).** Izolovaný server na loopbacke
+ponúkal oba protokoly a prijímal výhradne syntetické dáta. Testovacia JVM dôverovala iba
+dočasnému certifikátu fixture. Oba behy mali `disableRetryConnect=true`,
+`enableAllMethodRetry=false` a 0 aplikačných retry. Použil sa skutočný Matrix adaptér
+s lokálnym endpointom a simulovaným persistentným prijatím alebo zamietnutím rezervácie.
+Samostatný V62 integračný test pokrýva skutočnú databázovú rezerváciu a dispatch worker.
+
+| Scenár | Aplikačné send | POST na serveri | Rezervované elementy | Aplikačné retry | Výsledok |
+|---|---:|---:|---:|---:|---|
+| RED: HTTP/2 po `REFUSED_STREAM` (2 × 1) | 1 | 2 | 2 | 0 | `SUCCESS` po internom opakovaní |
+| GREEN: HTTP/1.1 pri prerušení v reprodukčnom scenári (2 × 1) | 1 | 1 | 2 | 0 | `TRANSPORT_FAILURE` |
+| GREEN: úspešná odpoveď (1 × 1) | 1 | 1 | 1 | 0 | `SUCCESS` |
+| GREEN: prerušenie po prijatí POST (2 × 1) | 1 | 1 | 2 | 0 | `TRANSPORT_FAILURE` |
+| GREEN: timeout po prijatí POST (2 × 1) | 1 | 1 | 2 | 0 | `TIMEOUT` |
+| GREEN: HTTP 503 (2 × 1) | 1 | 1 | 2 | 0 | `PROVIDER_FAILURE` |
+| GREEN: vyčerpaný rozpočet (2 × 1) | 0 | 0 | 0 | 0 | `BUDGET_EXHAUSTED` |
+| GREEN: dva originy, jeden cieľ | 1 | 1 | 2 | 0 | `SUCCESS` |
+
+Identita samostatného TLS testu `GoogleMatrixLocalTlsProbeTest`: Git bloby JUnit
+`b5fc4f91c7f2683b9a9268c0e3df0a2ca07d3ae4` a servera `4642e2e07fcaa054c1a7d9e071212121e463793c`.
+GREEN menil na základnom head-e blob Matrix adaptéra na `4ae33935bd701b8a67a7b6edb125d7cae50b2ad6`.
+Pri nejednoznačnom výsledku ostáva rezervácia čerpaná. HTTP/1.1 netvrdí doručenie práve raz.
+
+**Chrome 158, Node 24.15.0.** RED s testom v blobe `39931b3660c1092f88f605c4de2dab502e2b043d`
+nameral dokument široký 327 px pri viewporte 320 px vo všetkých štyroch variantoch s
+Google metrikami (96,783 km a 129 min). GREEN prešiel všetkými 8 Checkout kombináciami pri
+320/360/390/1280 px a ďalšími 4 regresiami odhadu. Oficiálne logo ostalo v kontajneri,
+98 × 18 px s odsadením 10/10/5/10 px a prístupným názvom. Syntetické metriky sú bez atribúcie.
+
+Cielený Maven `test` pre `GoogleRouteMatrixEtaTest,AutomaticDispatchConfigurationTest,GoogleMatrixDemoIntegrationTest`:
+71 PASS, 0 zlyhaní a 0 skipov. Web production build, typecheck a lint PASS.
+Lokálne behy vychádzali z predošlého head-u s opravami. Testovaný backendový strom
+`c6f0d6cd27b6bf7ec88ba380920724d560c934eb` a webový strom `b430c3d2fd293f8f015148cd23cbf128a3e95789`
+identifikujú rozsah lokálneho GREEN.
+
+Runbook používa jediný payment intent a čaká na `BOOKING_CREATED` a `SEARCHING`
+pred automatickým dispatchom. Google a GoPay aktivácia v tomto behu: **0 živých volaní**.
+Vizuálny súhlas ostáva PENDING. Otvorené aktivačné brány vedú [#7](https://github.com/jelgorn/TAXIDO/issues/7),
+[#69](https://github.com/jelgorn/TAXIDO/issues/69) a [#83](https://github.com/jelgorn/TAXIDO/issues/83).
+
 ## PLACES-OPT-01
 
 **2026-12-10 · lokálny checkout nad origin/main `c8980364e69f9e0b8292edcf52c276f8e50b9c89`.**

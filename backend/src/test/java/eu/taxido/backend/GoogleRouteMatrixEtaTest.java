@@ -2,6 +2,7 @@ package eu.taxido.backend;
 
 import java.math.BigDecimal;
 import java.time.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import eu.taxido.backend.pricing.application.GoogleCallBudget;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
@@ -59,6 +61,43 @@ class GoogleRouteMatrixEtaTest {
             assertThat(batch.results().getFirst().validUntil()).isBeforeOrEqualTo(batch.results().getFirst().computedAt().plusSeconds(5));
         }
     }
+    @ParameterizedTest
+    @EnumSource(value=Outcome.class,names={"SUCCESS","TRANSPORT_FAILURE","TIMEOUT","PROVIDER_FAILURE","BUDGET_EXHAUSTED"})
+    void controlledMatrixDoesNotReplayPost(Outcome expected) {
+        var meters=new SimpleMeterRegistry();
+        try(var stub=new MatrixHttpStub();
+                var provider=new GoogleRouteMatrixEtaProvider(Ad02Settings.settings(Map.of(
+                        "endpoint",stub.endpoint(),"retries","0","candidates","2","minimum-candidates","2","booking-elements","2",
+                        "response-timeout","PT1S")),clock,new ObjectMapper(),new GoogleCallBudget(120,20),
+                        meters,usage(),new GoogleUsageTelemetry(meters))) {
+            stub.disconnect=expected==Outcome.TRANSPORT_FAILURE;
+            if(expected==Outcome.TIMEOUT) stub.delayMillis=2000;
+            if(expected==Outcome.PROVIDER_FAILURE) stub.status=503;
+            boolean allowed=expected!=Outcome.BUDGET_EXHAUSTED;
+            var reservations=new ArrayList<Integer>();
+            var result=estimate(provider,pickup(),List.of(location(),location()),clock.instant().plusSeconds(4),(elements,initial)->{
+                assertThat(initial).isTrue();
+                assertThat(stub.calls.get()).isZero();
+                reservations.add(elements);
+                return allowed;
+            });
+
+            assertThat(result.outcome()).isEqualTo(expected);
+            assertThat(reservations).containsExactly(2);
+            assertThat(stub.calls.get()).isEqualTo(allowed?1:0);
+            assertThat(stub.upgradeRequests.get()).isZero();
+            assertThat(meters.find("taxido.google.provider.attempts").tag("attempt","retry").counters()).isEmpty();
+            int sends=meters.find("taxido.google.provider.attempts").tag("attempt","initial").counters()
+                    .stream().mapToInt(counter->(int)counter.count()).sum();
+            assertThat(sends).isEqualTo(allowed?1:0);
+            if(allowed) {
+                assertThat(stub.requestLines).containsExactly("POST HTTP/1.1");
+                assertThat(stub.requests.getFirst().get("origins")).hasSize(2);
+                assertThat(stub.requests.getFirst().get("destinations")).hasSize(1);
+            }
+        }
+    }
+
     @Test void slowPersistentReservationCannotExtendTheHttpRoundDeadline() {
         try(var stub=new MatrixHttpStub();var provider=provider(stub,Map.of("connect-timeout","PT0.05S","response-timeout","PT0.1S","round-deadline","PT0.2S"),new GoogleCallBudget(120,20))) {
             var reservations=new java.util.concurrent.atomic.AtomicInteger();

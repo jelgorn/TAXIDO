@@ -62,7 +62,9 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
         endpoint=endpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Matrix key is required");
         permits=new Semaphore(settings.concurrentRequests());guard=new EtaProviderGuard(settings,budget,clock);
-        client=HttpClient.newBuilder().connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
+        // Avoid the JDK HTTP/2 REFUSED_STREAM replay outside the Matrix reservation.
+        client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
                 .proxy(new ProxySelector() {
                     public List<Proxy> select(URI uri) {return List.of(Proxy.NO_PROXY);}
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }

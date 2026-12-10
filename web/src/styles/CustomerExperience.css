@@ -75,6 +75,8 @@
 .tax.customer-experience .checkout-vehicle { gap:16px;grid-template-columns:120px minmax(0,1fr); }
 .tax.customer-experience .checkout-vehicle img { width:120px;height:80px;object-fit:contain; }
 .tax.customer-experience .checkout-vehicle h3 { font-size:16px; }
+.tax.customer-experience .checkout-distance { flex-wrap:wrap;row-gap:12px; }
+.tax.customer-experience .checkout-distance .google-route-attribution { flex:none; }
 .tax.customer-experience .payment-panel h2 { font-size:22px;line-height:1.3; }
 .tax.customer-experience .payment-grand strong { font-size:32px;font-variant-numeric:tabular-nums; }
 .tax.customer-experience .quote-verified { margin-top:12px; }
