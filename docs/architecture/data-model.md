@@ -76,37 +76,21 @@ Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve
 <a id="persistent-json"></a>
 ### Perzistentné JSONB kontrakty
 
-| Tabuľka a stĺpec | Pôvodný formát a účel | Writer a reader po DATA-FIX-02 |
-|---|---|---|
-| `pricing_quote.snapshot` | Historická cena a jej vstupy. Pôvodne priama Jackson serializácia doménového a API `PriceQuote`. | `PricingRepository.insertQuote` / `ownStoredQuote` cez `PriceQuoteSnapshotV1`. Cenový a tarifný kontrakt je typovaný. |
-| `booking.quote_snapshot` | Kópia quote JSON pri vytvorení. Stĺpce bookingu a existujúce CHECK chránia dohodnuté sumy. | `BookingRepository.insert` zachová JSON aj verziu z Pricing. `quoteMetrics` číta iba pôvodnú vzdialenosť a trvanie. |
-| `booking_creation_idempotency.response_snapshot` | Nemenný výsledok pôvodného vytvorenia. Pôvodne priama serializácia `BookingView`. Obsahuje historický kontakt a zastávky potrebné na presný replay. | `BookingRepository.complete` / `completed` cez `BookingCreationReceiptV1`. |
-| `dispatch_offer.route_preview` | Technický náhľad ponuky. JSON pole obmedzených bodov oblasti (`DispatchOffer.AreaPoint[]`). | `DispatchRepository` zapisuje a číta náhľad cez existujúce mapovanie. Vlastný životný cyklus ponuky, bez V51. |
-| `identity_oauth_transaction.authorization_request` | Krátkodobý objekt technickej autorizácie. Lokálny záznam `Stored` uchováva polia Spring OAuth požiadavky na obnovu pri callbacku. | `GoogleOAuthTransactionRepository.save` / `request`. `completed` objekt vynuluje. Bez V51. |
+| Tabuľka a stĺpec | Aktuálny obsah |
+|---|---|
+| `pricing_quote.snapshot` | `PriceQuoteSnapshotV2` uchováva cenu, tarifu, účelový čas a vlastníctvo. |
+| `booking.quote_snapshot` | Nemenná kópia finančného quote V2. Metre a trvanie pochádzajú z dostupného payloadu trasy. |
+| `booking_creation_idempotency.response_snapshot` | `BookingCreationReceiptV2` uchová pôvodnú cenu, identitu a kontakt. Replay číta dostupné zastávky z DB projekcie. |
+| `pricing_quote_route` | Oprávnené údaje trasy uložené oddelene od finančných faktov. Obsahuje body, pôvod, metriky a schválenú geometriu. |
+| `dispatch_offer.route_preview` | Stĺpec garantuje prázdne pole. Náhľad otvorenej ponuky vzniká pri čítaní z oprávnených údajov trasy. |
+| `identity_oauth_transaction.authorization_request` | Existujúci krátkodobý objekt obnovy OAuth požiadavky pri callbacku. |
 
-JSON zostavený SQL projekciou zastávok je prechodný výsledok dotazu. Payment intent, payment record,
-udalosti intentu a platieb, GoPay pozorovania a historický earnings ledger uchovávajú finančné fakty
-relačne. V51 k nim nepridáva ďalšiu finančnú autoritu. Existujúce cenové JSON obsahuje súradnice
-a môže obsahovať overenú geometriu a identifikátor routing providera. Potvrdenie zachováva iba doterajšie
-polia replay. Rozsah uchovávaných osobných údajov sa nemení a retencia ostáva samostatná úloha.
+V62 vyžaduje formát 2 vo všetkých troch finančných a idempotentných snapshotoch. Migrácia odmietne
+databázu s V0/V1 ešte pred zmenou záznamov. Ilustračné migrácie finančného ledgeru na predchádzajúcich
+schémach zostávajú v testoch. Verzie taríf, provízií, realtime a endpointov majú vlastné kontrakty.
 
-[V51](../../backend/src/main/resources/db/migration/V51__version_persistent_snapshots.sql) pridá tri
-`smallint NOT NULL DEFAULT 0 CHECK (… IN (0,1))` stĺpce. Pôvodný JSON, FK, CHECK, UNIQUE, triggery
-a granty V1–V50 zostávajú. `0` je pôvodný záznam alebo zápis starého runtime. `1` označuje zápis
-verzionovaným kodekom. Nový booking kopíruje verziu zdrojového quote aj pri `0`. Pri runtime rollbacku
-V50 môže ďalej čítať pôvodné JSON kľúče a zapisovať so schema defaultom. Na migráciu a validáciu
-schémy s V51 treba nový Flyway balík. Staging automatický rollback naďalej vyžaduje rovnaký súbor migrácií.
 
-Izolovaný [DATA-FIX-02-REVIEW](../STATUS.md#data-fix-02-review) overil V50 runtime na schéme V51.
-[DATA-FIX-02-FINAL](../STATUS.md#data-fix-02-final) kompatibilitu platných snapshotov potvrdil
-aj s prísnym čítaním celočíselných polí v oboch perzistentných kodekoch.
-Prvý staging prechod na V51 vyžaduje schválený prevádzkový postup obnovy. Runtime kompatibilita
-nenahrádza guard automatického rollbacku. V51 počas transakcie drží `AccessExclusiveLock` na všetkých
-troch tabuľkách. Prevádzkové okno musí uvoľniť aplikačné spojenia a rozpracované jazdy a platby.
-
-Pri budúcej verzii `2` rozšíri ďalšia migrácia príslušný CHECK. Všetky aktívne čítačky musia najprv
-podporovať `0`, `1` aj `2`. Zápis `2` je možný po prechode všetkých čítačiek a po prehodnotení
-rollbacku. Pri zmene JSON tvaru treba overiť aj kľúče používané v databázových CHECK a triggeroch.
+Pri budúcej zmene JSON tvaru treba overiť aj kľúče používané v databázových CHECK a triggeroch.
 
 ## 3. Inventár dátových domén
 
@@ -506,3 +490,28 @@ súbežný nový assignment bez odmazania fotografie a zachovať booking/payment
 ## AUTH-UX-01 — Identity V42 (2026-11-25)
 
 Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](../product/android-customer-authentication.md), [overenie](../STATUS.md#auth-ux-01).
+
+## História jázd a súkromie D04-FIX-02
+
+Rozhodnutie vlastníka ruší 29/30-dňovú politiku pôvodného draftu. V1–V60 zostávajú v
+histórii Flyway. V61 oddeľuje oprávnené údaje trasy do `pricing_quote_route` a V62 vyžaduje V2
+pre quote, booking a idempotentné potvrdenie vytvorenia. V62 zastaví upgrade nad V0/V1.
+Čisté dev prostredie sa inicializuje na novej PostgreSQL/PostGIS databáze.
+[Postup a syntetický seed](../demo/README.md#čistá-lokálna-databáza-a-syntetický-seed-v2).
+
+| Pôvod a účel | Uloženie a prístup |
+|---|---|
+| Oprávnené body z GPS, nezávislý výber, syntetické dáta | Jeden záznam `pricing_quote_route` s provider tagom a označením pôvodu bodov. Runtime má SELECT a INSERT. `booking_route_stop` spája body s poradím zastávok. |
+| Finančné a obchodné fakty | V2 finančný snapshot, tarifa, DPH, platba, refund, účtovné korekcie a zárobky používajú existujúce kontrakty. Replay obnovuje pôvodnú cenu a identitu a pripája zastávky z oprávneného zdroja. |
+| Zákazník | Vlastník jazdy vidí vlastnú históriu, dostupné zastávky, plánovanú trasu s pôvodom, cenu a platobné potvrdenie. Päťminútová platnosť quote riadi checkout. |
+| Vodič | Akceptovaná aktívna jazda sprístupňuje presné podklady pre navigáciu a autorizovaný kontakt. Po ukončení sa vracia identifikátor, čas, stav, kategória, povolený odhad metrov a trvania a finančný prehľad. Zárobky sa naďalej čítajú z ledgera. Presné body, adresy, kontakty a geometria do výstupu histórie nevstupujú. Schválený zdroj popisných približných oblastí aktuálne chýba. |
+| Places a Places UI Kit | Vyhľadávací náhľad ostáva v klientovi. Zákazník pre odhad a quote nezávisle zvolí bod na mape alebo získa polohu zariadenia. Server odmieta deklarované Places polia a Place ID pred volaním routera. |
+| Google Routes a Matrix | Živá aktivácia zostáva vypnutá. Živé výsledky Google Routes nepatria do V2 úložiska. Testovací server na loopback používa syntetické odpovede s vlastným označením. Existujúce krátke ETA okno a rozpočtové počítadlá majú samostatný účel. |
+| GPS vodiča a sledovanie jazdy | Existujúca kontrola čerstvosti a krátke technické TTL zostávajú účinné. |
+
+Produkčné oprávnenia poskytovateľov, GDPR retencia a mazanie, životný cyklus záloh a konečná lehota
+histórie ostávajú otvorené v [issue #69](https://github.com/jelgorn/TAXIDO/issues/69). Verejné podmienky
+opisujú rozsah služieb. Aktivačné rozhodnutie vyžaduje konkrétnu zmluvu, billing a povolenia pre dané polia.
+[Google EEA podmienky](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms).
+[História a potvrdenia Uber](https://help.uber.com/en-GB/riders/article/how-do-i-get-a-copy-of-this-trips-receipt?nodeId=9728e3dc-cbe6-4e91-aac2-203d8a8e4461).
+[Súkromie cestujúcich Uber](https://help.uber.com/en/riders/article/privacy-protection-for-riders?nodeId=74ecf382-9922-40d9-b4f6-6e5b6f30bea4).

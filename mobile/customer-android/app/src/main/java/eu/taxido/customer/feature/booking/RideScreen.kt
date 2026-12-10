@@ -108,13 +108,17 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                     }
                     TaxidoFormFeedback(androidx.compose.ui.res.stringResource(message))
                 }
-                if (map.configured) {
+                if (map.configured && detail.stops.all { it.coordinates != null }) {
                     val draft = remember(detail) {
-                        fun BookingStop.point() = RoutePoint(coordinates, displayTitle())
+                        fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
                         RouteDraft(detail.stops.first().point(), detail.stops.last().point(),
                             detail.stops.drop(1).dropLast(1).map { Via(it.position.toString(), it.point()) }, detail.price.category)
                     }
-                    map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, Modifier.fillMaxWidth().height(220.dp))
+                    val viewport = Modifier.fillMaxWidth().height(220.dp)
+                    if (detail.status == BookingStatus.COMPLETED) {
+                        map.QuoteViewport(draft, detail.routeGeometry?.road, viewport)
+                        detail.routeGeometry?.let { Text("Zdroj trasy: ${it.provider}", fontSize = 12.sp) }
+                    } else map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, viewport)
                 }
                 if (detail.status.assigned()) {
                     val status = if (point == null && tracking.status in setOf(TrackingStatus.CONFIRMED, TrackingStatus.STALE))

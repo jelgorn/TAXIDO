@@ -14,9 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
 import static java.util.Objects.requireNonNull;
 
 /** Original creation response for replay. Later ride state and payment projections are separate. */
-record BookingCreationReceiptV1(UUID bookingId, UUID customerId, UUID quoteId, String status, String paymentMethod,
-                                Instant createdAt, Contact contact, Price price, List<Stop> stops) {
-    static final int VERSION = 1;
+record BookingCreationReceiptV2(UUID bookingId, UUID customerId, UUID quoteId, String status, String paymentMethod,
+                                Instant createdAt, Contact contact, Price price, List<Object> stops) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
@@ -26,40 +25,40 @@ record BookingCreationReceiptV1(UUID bookingId, UUID customerId, UUID quoteId, S
 
     static String write(BookingView view) {
         var price = view.price();
-        return JSON.writeValueAsString(new BookingCreationReceiptV1(view.bookingId(), view.customerId(), view.quoteId(),
+        return JSON.writeValueAsString(new BookingCreationReceiptV2(view.bookingId(), view.customerId(), view.quoteId(),
                 view.status(), view.paymentMethod(), view.createdAt(), new Contact(view.contact().name(), view.contact().phoneNumber()),
                 new Price(price.tariffVersionId(), price.vehicleCategory(), price.currency(), price.netTotal(), price.vatTotal(), price.grossTotal()),
-                view.stops().stream().map(Stop::capture).toList()));
+                List.of()));
     }
 
-    static BookingView read(int version, String json) {
-        if (version != 0 && version != VERSION) {
-            throw new DataRetrievalFailureException("Unsupported stored booking creation receipt schema.");
-        }
+    static BookingCreationReceiptV2 read(String json) {
         try {
-            return JSON.readValue(json, BookingCreationReceiptV1.class).restore(version);
+            var receipt=JSON.readValue(json,BookingCreationReceiptV2.class);
+            receipt.validate();
+            return receipt;
         } catch (JacksonException | IllegalArgumentException | NullPointerException invalid) {
             throw new DataRetrievalFailureException("Invalid stored booking creation receipt.");
         }
     }
 
-    private BookingView restore(int version) {
-        if (!"SEARCHING".equals(status) || !("CARD".equals(paymentMethod) || "CASH".equals(paymentMethod))) {
-            throw new IllegalArgumentException("Invalid original booking state.");
+    private void validate() {
+        if (!"SEARCHING".equals(status) || !"CARD".equals(paymentMethod) || !stops.isEmpty()) {
+            throw new IllegalArgumentException("Invalid creation receipt.");
         }
-        if (version == VERSION) {
-            if (stops.size() < 2 || stops.size() > 10) throw new IllegalArgumentException("Invalid route size.");
-            for (int i = 0; i < stops.size(); i++) {
-                var expectedKind = i == 0 ? "PICKUP" : i == stops.size() - 1 ? "DROPOFF" : "VIA";
-                if (stops.get(i).position() != i || !expectedKind.equals(stops.get(i).kind())) {
-                    throw new IllegalArgumentException("Invalid stop order.");
-                }
-            }
-        }
+        requireNonNull(bookingId);
+        requireNonNull(customerId);
+        requireNonNull(quoteId);
+        requireNonNull(createdAt);
+        requireNonNull(contact.name());
+        requireNonNull(contact.phoneNumber());
+        price.restore();
+    }
+
+    BookingView response(List<BookingView.Stop> currentStops) {
         return new BookingView(requireNonNull(bookingId), requireNonNull(customerId), requireNonNull(quoteId),
                 status, paymentMethod, requireNonNull(createdAt), null, null, null, null,
                 new BookingView.Contact(requireNonNull(contact.name()), requireNonNull(contact.phoneNumber())),
-                price.restore(), stops.stream().map(Stop::restore).toList());
+                price.restore(), currentStops);
     }
 
     record Contact(String name, String phoneNumber) {
@@ -78,20 +77,5 @@ record BookingCreationReceiptV1(UUID bookingId, UUID customerId, UUID quoteId, S
         }
     }
 
-    record Stop(Integer position, String kind, BigDecimal latitude, BigDecimal longitude, String name,
-                String formattedAddress, String placeId, String source, String verification) {
-        static Stop capture(BookingView.Stop stop) {
-            return new Stop(stop.position(), stop.kind(), stop.latitude(), stop.longitude(), stop.name(),
-                    stop.formattedAddress(), stop.placeId(), stop.source(), stop.verification());
-        }
-
-        BookingView.Stop restore() {
-            return new BookingView.Stop(position, requireNonNull(kind), requireNonNull(latitude), requireNonNull(longitude),
-                    name, formattedAddress, placeId, source, verification);
-        }
-
-        @Override public String toString() { return "Stop[position=" + position + "]"; }
-    }
-
-    @Override public String toString() { return "BookingCreationReceiptV1[redacted]"; }
+    @Override public String toString() { return "BookingCreationReceiptV2[redacted]"; }
 }

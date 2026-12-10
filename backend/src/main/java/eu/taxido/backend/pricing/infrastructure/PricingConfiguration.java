@@ -43,7 +43,7 @@ public class PricingConfiguration {
                 }
                 boolean enabled = google.isolatedTest()
                         ? !GoogleRoutesRoutingProvider.ENDPOINT.equals(google.endpoint())
-                        : RoutingEnvironment.liveGoogleLocalDemo(environment);
+                        : RoutingEnvironment.liveGoogleScopeApproved(environment,"routes-transient");
                 if(!enabled || !usage.routesConfigured()) {
                     yield request->{telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");return disabled.route(request);};
                 }

@@ -33,7 +33,7 @@ public class AutomaticDispatchConfiguration {
         if(settings.enabled() && settings.provider().equals("GOOGLE")) {
             boolean enabled = settings.isolatedTest()
                     ? !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint())
-                    : RoutingEnvironment.liveGoogleLocalDemo(environment);
+                    : RoutingEnvironment.liveGoogleScopeApproved(environment,"matrix-transient");
             if(enabled && usage.matrixConfigured()) {
                 if(!settings.isolatedTest() && !settings.routingPreference().equals("TRAFFIC_AWARE")) {
                     throw new IllegalArgumentException("Live Google Matrix requires the approved Pro SKU.");

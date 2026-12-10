@@ -62,13 +62,15 @@ export function BookingDetailScreen({ id }: { id: string }) {
       {profile && b.driver && b.vehicle && <RideParticipants key={authSession.generation+":"+b.bookingId} driver={b.driver} vehicle={b.vehicle} />}
       {b.status === "COMPLETED" && b.driver && b.vehicle && <RideRating key={authSession.generation+":"+b.bookingId} rating={b.rating} status={state.ratingState} busy={state.busy} stale={state.stale} onSubmit={stars=>flow.rate(stars)} />}
       {flow.canTrack && (state.assignment && !state.stale || state.tracking) && <button className="btn outline" aria-pressed={state.tracking} disabled={state.busy && !state.tracking} onClick={()=>flow.setTracking(!state.tracking)}>{state.tracking?"Vypnúť sledovanie":"Sledovať vodiča"}</button>}
+      {b.status === "COMPLETED" && b.stops.every(stop => stop.latitude !== null) &&
+        <DriverTrackingMap key={authSession.generation+":"+b.bookingId+":completed"} stops={b.stops} location={null} history geometry={b.routeGeometry} />}
       {state.tracking && <section className="note" aria-label="Sledovanie vodiča"><p role="status">{state.locationMessage}</p>{point && state.assignment && !state.busy && !state.stale && <><h3>Poloha vodiča</h3><details><summary>Podrobnosti polohy</summary><p>Čas vzorky: <time dateTime={point.observedAt}>{new Date(point.observedAt).toLocaleString("sk-SK")}</time></p><p>Presnosť: {point.accuracyMeters} m</p></details></>}
         {assigned(b.status) && <DriverTrackingMap key={authSession.generation+":"+b.bookingId} stops={state.assignment && !state.stale ? b.stops : []} location={state.assignment && !state.stale && !state.busy ? point : null} />}
       </section>}
       <Link className="textbtn ride-detail-help" href="/pomoc">Pomoc s touto jazdou <span aria-hidden="true">→</span></Link>
       <details className="ride-technical"><summary>Údaje objednávky</summary>
       <section className="ride-timeline"><h2>Priebeh jazdy</h2><ol>{(["createdAt","arrivedAt","startedAt","completedAt","abortedAt"] as const).map(k=>b[k] && <li key={k}><strong>{{createdAt:"Objednávka vytvorená",arrivedAt:"Vodič dorazil",startedAt:"Začiatok jazdy",completedAt:"Jazda dokončená",abortedAt:"Jazda ukončená"}[k]}</strong><time dateTime={b[k]}>{new Date(b[k]!).toLocaleString("sk-SK")}</time></li>)}</ol></section>
-      <dl><dt>Číslo objednávky</dt><dd>{b.bookingId}</dd><dt>Stav objednávky</dt><dd>{statusLabels[b.status]}</dd></dl><ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stop.latitude}, {stop.longitude}</li>)}</ol>
+      <dl><dt>Číslo objednávky</dt><dd>{b.bookingId}</dd><dt>Stav objednávky</dt><dd>{statusLabels[b.status]}</dd></dl><ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stopLabel(stop)}</li>)}</ol>
       {b.stops.some(stop=>stop.formattedAddress && stop.verification === "UNVERIFIED") && <p>Adresy z výberu zákazníka nie sú serverom overené.</p>}
       {state.loadedAt !== null && <p className="small">Aktualizované <time dateTime={new Date(state.loadedAt).toISOString()}>{new Date(state.loadedAt).toLocaleString("sk-SK")}</time></p>}
       </details>

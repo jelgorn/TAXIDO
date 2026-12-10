@@ -43,6 +43,12 @@ public final class StagingDbRestoreFixture {
                         """)).isPositive();
             }
             case "reject-checksum" -> rejectChangedMigration(source, migrations);
+            case "reject-v62" -> {
+                flyway.target("61").load().migrate();
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->flyway.target("62").load().migrate())
+                        .hasMessageContaining("V62 requires V2 snapshots");
+                System.out.println("V2_ONLY_REJECTION=PASS");
+            }
             case "verify" -> { }
             default -> throw new IllegalArgumentException("Unknown drill action");
         }

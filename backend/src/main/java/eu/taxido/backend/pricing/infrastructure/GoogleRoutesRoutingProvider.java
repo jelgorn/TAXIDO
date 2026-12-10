@@ -76,6 +76,11 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     @Override public VerifiedRoute publicRoute(RouteRequest request) {return route(request,RoutePurpose.PUBLIC,null);}
     @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner) {return route(request,RoutePurpose.OWNED,owner);}
     private VerifiedRoute route(RouteRequest request,RoutePurpose purpose,UUID owner) {
+        // V2 quote storage of live Google metrics and geometry is blocked pending #69.
+        if(purpose==RoutePurpose.OWNED && !settings.isolatedTest()) {
+            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"quote_storage_unapproved");
+            throw unavailable("ROUTING_UNAVAILABLE");
+        }
         if(!usage.routesConfigured()) {
             telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");
             throw unavailable("ROUTING_UNAVAILABLE");
@@ -179,7 +184,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             var polyline=result.path("polyline").path("encodedPolyline");
             if(!polyline.isString()) throw invalid();
             validatePolyline(polyline.asString(),request,cells);
-            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),coverage.providerTag("google"),polyline.asString());
+            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),("127.0.0.1".equals(endpoint.getHost())?"fixture_":"")+coverage.providerTag("google"),polyline.asString());
             if(!verified.validFor(request)) throw invalid();return verified;
         } catch(PricingException expected) {throw expected;}
         catch(RuntimeException malformed) {throw invalid();}

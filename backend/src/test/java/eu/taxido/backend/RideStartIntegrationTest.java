@@ -82,7 +82,7 @@ class RideStartIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("14").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(46);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(48);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -240,7 +240,7 @@ class RideStartIntegrationTest {
         invalidate("offline");migration.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?",driver.id());assertThat(start(driver).statusCode()).isEqualTo(401);assertStarted();
     }
     @Test void v15PrivilegesAndTimeConstraintsProtectTheLifecycleWithoutBroadeningCapacityWrites() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("62");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='IN_PROGRESS'","UPDATE taxido.booking SET status='IN_PROGRESS',started_at='infinity'","UPDATE taxido.booking SET status='IN_PROGRESS',started_at=arrived_at-interval '1 second'","UPDATE taxido.booking SET started_at=arrived_at","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET gross_total=gross_total","UPDATE taxido.booking SET contact_name=contact_name","UPDATE taxido.booking_transition_audit SET reason_code=reason_code","DELETE FROM taxido.booking_transition_audit","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","DELETE FROM taxido.dispatch_capacity_reservation","ALTER TABLE taxido.booking ADD bad integer"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(start(driver).statusCode()).isEqualTo(200);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET started_at=NULL")).isInstanceOf(DataAccessException.class);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET status='ARRIVED'")).isInstanceOf(DataAccessException.class);assertStarted();
     }
@@ -344,7 +344,7 @@ class RideStartIntegrationTest {
             var old=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_migration",MIGRATION_PASSWORD));old.execute("CREATE SCHEMA taxido AUTHORIZATION taxido_migration");old.execute("GRANT USAGE ON SCHEMA taxido TO taxido_app");
             Flyway.configure().dataSource(url,"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("14").load().migrate();
             for(String table:List.of("identity_account","identity_account_role","identity_credentials","identity_session","customer_profile","driver_profile","vehicle","driver_vehicle_assignment","pricing_tariff_version","pricing_quote","booking","booking_stop","dispatch_offer","dispatch_offer_audit","dispatch_capacity_reservation","booking_transition_audit","booking_creation_idempotency")) {
-                String rows=migration.queryForObject("SELECT json_agg(t)::text FROM taxido."+table+" t",String.class);
+                String rows=HistoricalRideFixture.copyRowsToHistoricalSchema(migration,table);
                 // Build a pre-card historical fixture; preserve the source CARD records verbatim.
                 if(rows!=null)rows=rows.replaceAll("(\"(?:payment_method|paymentMethod)\"\\s*:\\s*)\"CARD\"","$1\"CASH\"");
                 if(rows!=null){String columns=String.join(",",old.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema='taxido' AND table_name=? AND is_generated='NEVER' ORDER BY ordinal_position",String.class,table));old.update("INSERT INTO taxido."+table+"("+columns+") SELECT "+columns+" FROM json_populate_recordset(NULL::taxido."+table+",CAST(? AS json))",rows);}

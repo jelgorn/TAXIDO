@@ -73,7 +73,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
-        val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
+        val positions = (draft.entries().mapNotNull { it.point?.takeUnless { point -> point.googlePlace }?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
             listOfNotNull(location?.let { LatLng(it.latitude, it.longitude) }) + line).distinct()
         fun fit() {
             if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return
@@ -98,7 +98,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
                     onMapLoaded = { loaded = true },
-                    onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape")) } }) {
+                    onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
                     if (line.isNotEmpty()) Polyline(points = line, color = lineColor, width = 8f)
                     location?.let { driver ->
                         Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),

@@ -37,8 +37,8 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
     try {
       map = new maps.Map(element, { mapId: config.mapId, center: { lat: 48.1486, lng: 17.1077 }, zoom: 13, keyboardShortcuts: true, gestureHandling: "cooperative", streetViewControl: false });
       instance.current = map;
-    } catch { element.replaceChildren(); queueMicrotask(() => setMessage("Mapu sa nepodarilo zobraziť. Súradnice môžete zadať vo formulári.")); return; }
-    const timeout = setTimeout(() => { failed.current = true; setMessage("Mapa nie je dostupná. Použite súradnice alebo GPS."); }, 15_000);
+    } catch { element.replaceChildren(); queueMicrotask(() => setMessage("Mapu sa nepodarilo zobraziť. Vyhľadajte adresu alebo použite polohu zariadenia.")); return; }
+    const timeout = setTimeout(() => { failed.current = true; setMessage("Mapa nie je dostupná. Vyhľadajte adresu alebo použite polohu zariadenia."); }, 15_000);
     const tiles = map.addListener("tilesloaded", () => { clearTimeout(timeout); if (!failed.current) setMessage(""); });
     const capabilities = map.addListener("mapcapabilities_changed", () => {
       if (!map.getMapCapabilities().isAdvancedMarkersAvailable) { failed.current = true; setMessage("Značky mapy nie sú dostupné. Overené body zostávajú vo formulári."); }
@@ -57,6 +57,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
     const map = instance.current;
     if (!map || !marker) return;
     const points = [pending?.field === "pickup" ? pending.point : draft.pickup.coordinates, pending?.field === "dest" ? pending.point : draft.dest.coordinates];
+    const preview = [draft.pickup.source === "places" && pending?.field !== "pickup", draft.dest.source === "places" && pending?.field !== "dest"];
     const markers: google.maps.marker.AdvancedMarkerElement[] = [];
     const drags: (() => void)[] = [];
     const bounds = new google.maps.LatLngBounds();
@@ -69,12 +70,13 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
       }
       points.forEach((point, index) => {
         if (!point) return;
-        const position = { lat: point.latitude, lng: point.longitude }; bounds.extend(position);
-        const item = new marker.AdvancedMarkerElement({ map, position, gmpDraggable: editable, title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
+        const position = { lat: point.latitude, lng: point.longitude };
+        if (!preview[index]) bounds.extend(position);
+        const item = new marker.AdvancedMarkerElement({ map, position, gmpDraggable: editable && !preview[index], title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
         const pin = new marker.PinElement({ glyphText: index === 0 ? "A" : "B", background: index === 0 ? "#664B68" : "#28232B", borderColor: "#FFFFFF", glyphColor: "#FFFFFF" });
         item.append(pin);
         const drag = () => {
-          if (failed.current || !item.position || !current.current.editable) return;
+          if (preview[index] || failed.current || !item.position || !current.current.editable) return;
           const point = item.position;
           const { draft, dispatch, expanded } = current.current;
           const field = index === 0 ? "pickup" : "dest";
@@ -86,7 +88,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
         drags.push(() => item.removeEventListener("gmp-dragend", drag));
         markers.push(item);
       });
-      const visible = points.filter(point => point !== null);
+      const visible = points.filter((point, index) => point !== null && !preview[index]);
       fit.current = () => {
         if (visible.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
         else if (visible.length > 1) map.fitBounds(bounds, { top: 48, right: 28, bottom: 48, left: 28 });
@@ -95,7 +97,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, edit
       fit.current();
     } catch { failed.current = true; queueMicrotask(() => setMessage("Značky sa nepodarilo zobraziť. Overené body zostávajú vo formulári.")); }
     return () => { line?.setMap(null); drags.forEach(remove => remove()); markers.forEach(item => { google.maps.event.clearInstanceListeners(item); item.map = null; item.remove(); }); fit.current = () => {}; };
-  }, [draft.pickup.coordinates, draft.dest.coordinates, maps, marker, config, encodedPolyline, pending, editable]);
+  }, [draft.pickup.coordinates, draft.pickup.source, draft.dest.coordinates, draft.dest.source, maps, marker, config, encodedPolyline, pending, editable]);
   return <div ref={dialog} className={"map real-route-map" + (expanded ? " map-expanded" : "")} role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label={expanded ? editable ? "Výber miesta na mape" : "Mapa trasy" : undefined}>
     <div className="map-view-actions">{expanded ? <>
       <button type="button" className="textbtn" data-close onClick={() => { setPending(null); setExpanded(false); }}>{editable ? "Zrušiť výber" : "Zavrieť mapu"}</button>

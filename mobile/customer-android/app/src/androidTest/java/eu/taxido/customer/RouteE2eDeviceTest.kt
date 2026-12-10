@@ -19,7 +19,6 @@ import org.junit.Test
 
 /** Requires the opt-in isolated Spring/PostgreSQL/Mailpit/Routes fixture; no Google key. */
 class RouteE2eDeviceTest {
-    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = RouteE2ePrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -41,19 +40,22 @@ class RouteE2eDeviceTest {
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(text: String) { waitText(text); compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick() }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(value) }
-    private fun coordinate(lat: String, lon: String) {
-        if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
-        fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon); click("Potvrdiť testovací bod")
+    private fun fixturePoint(lat: String, lon: String) {
+        compose.runOnIdle {
+            val model = ViewModelProvider(compose.activity)[RouteViewModel::class.java]
+            model.point(syntheticPoint(lat, lon))
+        }
     }
     private fun quote() { click("Potvrdiť výpočet ceny"); compose.waitUntil(30000) { !model().state.value.busy } }
     @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
         val config = fixture(); privacy.stage = "i24-login"
         waitText("Prihlásenie"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
         waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil"); click("Späť na účet"); click("Domov"); click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); waitText("Mapa teraz nie je dostupná")
-        coordinate("91", "17.1"); waitText("Neplatné súradnice.")
+        compose.onNodeWithText("Diagnostika / test súradníc").assertDoesNotExist()
+        click("Pokračovať ku kategórii"); waitText("Vyberte a potvrďte všetky body trasy.")
         assertEquals(0, control(config, "/counts").getInt("posts"))
-        coordinate("48.1", "17.1"); click("Cieľ jazdy"); coordinate("48.2", "17.2")
-        click("Pridať zastávku (0/8)"); coordinate("48.15", "17.15")
+        fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
+        click("Pridať zastávku (0/8)"); fixturePoint("48.15", "17.15")
         // Rotation recreates Activity while the memory-only ViewModel retains confirmed points.
         compose.activityRule.scenario.recreate(); waitText("Kam cestujete?")
         assertNotNull(model().state.value.draft.pickup); assertEquals(1, model().state.value.draft.stops.size)
@@ -83,12 +85,12 @@ class RouteE2eDeviceTest {
         assertEquals(3, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-no-route"; control(config, "/no-route"); click("Vyžiadať novú cenu"); waitText("nenašla cestná trasa")
         privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vyžiadať novú cenu"); waitText("Cestnú trasu teraz nemožno overiť.")
-        control(config, "/ok"); click("Upraviť body trasy"); click("Miesto nástupu"); coordinate("47.1", "17.1")
+        control(config, "/ok"); click("Upraviť body trasy"); click("Miesto nástupu"); fixturePoint("47.1", "17.1")
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote(); waitText("mimo schváleného pokrytia")
         privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitText("Kam to bude?")
         click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
-        coordinate("48.1", "17.1") // A new private draft must disappear on true process death.
+        fixturePoint("48.1", "17.1") // A new private draft must disappear on true process death.
         assertEquals(0, control(config, "/counts").getInt("bookings"))
         File(context.noBackupFilesDir, "i24-stage-one.json").writeText("""{"realSpring":true,"serverPricing":true,"quoteLossNoRetry":true,"accountSwitch":true,"invalidRoute":true,"rotation":true,"processIdBefore":${android.os.Process.myPid()}}""")
     }

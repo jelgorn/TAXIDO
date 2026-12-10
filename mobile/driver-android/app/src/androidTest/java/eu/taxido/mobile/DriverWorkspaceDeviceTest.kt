@@ -575,6 +575,11 @@ class DriverWorkspaceDeviceTest {
         fun car()="""{"vehicleId":"$vehicle","registrationNumber":"TEST01","brand":"Test","model":"Native","passengerCapacity":4,"category":"ECONOMY","approvalStatus":"APPROVED","active":true,"createdAt":"$time","updatedAt":"$time"}"""
         fun offered()="""{"offerId":"$offer","bookingId":"$booking","vehicleId":"$vehicle","status":"${if(phase.isEmpty()) "OFFERED" else "ACCEPTED"}","effectiveStatus":"${if(phase.isEmpty()) "OFFERED" else "ACCEPTED"}","actionable":${phase.isEmpty()},"createdAt":"$time","expiresAt":"${time.plusSeconds(300)}","respondedAt":${if(phase.isEmpty()) "null" else "\"$time\""},"reasonCode":null,"unavailabilityReason":null,"vehicleCategory":"ECONOMY","routePrecision":"APPROXIMATE_0_01_DEGREE","routePreview":[{"position":0,"kind":"PICKUP","latitude":48.12,"longitude":17.12},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
         fun ride()="""{"bookingId":"$booking","status":"$phase","arrivedAt":${if(phase=="ASSIGNED") "null" else "\"$time\""},"startedAt":${if(phase=="IN_PROGRESS") "\"$time\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[{"position":0,"kind":"PICKUP","latitude":48.123456,"longitude":17.123456},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
+        private suspend fun activeBooking(): String? {
+            activeReadGate?.let { waitingForActive=true;try { it.await() } finally { waitingForActive=false } }
+            activeReadFailure?.let { throw AuthException(it) }
+            return if(phase in setOf("ASSIGNED","ARRIVED","IN_PROGRESS")) ride() else null
+        }
         override suspend fun request(method:String,path:String,body:String?,access:String,epoch:Long,query:OfferQuery?):String {
             val op=path.substringAfterLast('/')
             if(method!="GET") calls.add("$method $op")
@@ -590,6 +595,12 @@ class DriverWorkspaceDeviceTest {
                 else -> error("Unexpected test command")
             }
             return when {
+                path.endsWith("/readiness") -> {
+                    profileReads.incrementAndGet()
+                    profileGate?.await()
+                    val active = activeBooking() ?: "null"
+                    """{"profile":${profile()},"activeVehicle":${car()},"activeBooking":$active}"""
+                }
                 path.endsWith("/me") -> {
                     profileReads.incrementAndGet()
                     profileGate?.await()
@@ -597,11 +608,7 @@ class DriverWorkspaceDeviceTest {
                 }
                 path.endsWith("/vehicles") -> """[{"assignmentId":"$offer","vehicle":${car()},"assignedAt":"$time","endedAt":null}]"""
                 path.endsWith("/active-vehicle") -> car()
-                path.endsWith("/active-booking") -> {
-                    activeReadGate?.let { waitingForActive=true;try { it.await() } finally { waitingForActive=false } }
-                    activeReadFailure?.let { throw AuthException(it) }
-                    if(phase in setOf("ASSIGNED","ARRIVED","IN_PROGRESS")) ride() else throw AuthException(Failure.NOT_FOUND)
-                }
+                path.endsWith("/active-booking") -> activeBooking() ?: throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/customer-contact") -> """{"bookingId":"$booking","customer":{"name":"Test customer","phoneNumber":"+421900000000"}}"""
                 path.endsWith("/offers") -> """{"items":[${if(offerVisible) offered() else ""}],"page":0,"size":20,"hasNext":false}"""
                 path.endsWith("/$offer") -> {

@@ -35,7 +35,6 @@ class CustomerRouteDeviceTest {
     private var home = mutableStateOf(false)
     private val dark = mutableStateOf(false)
     private val font = mutableFloatStateOf(1f)
-    private val diagnostics = mutableStateOf(true)
     private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = GoogleCustomerMapAdapter(false)) {
         auth = AuthRepository(api, RouteTestStore())
         runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
@@ -47,7 +46,7 @@ class CustomerRouteDeviceTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-                        if (!home.value) RouteScreen(model, map, allowDiagnostics = diagnostics.value, book = { home.value = true }) { home.value = true }
+                        if (!home.value) RouteScreen(model, map, book = { home.value = true }) { home.value = true }
                         else eu.taxido.customer.core.ui.design.TaxidoButton("Znovu otvoriť trasu", { home.value = false })
                     }
                 }
@@ -71,7 +70,6 @@ class CustomerRouteDeviceTest {
             InstrumentationRegistry.getArguments().getString("polishCapture") != "true") return
         // Opt-in evidence shows the normal app, while assertions can still use fixture inputs.
         val polishCapture = InstrumentationRegistry.getArguments().getString("polishCapture") == "true"
-        if (polishCapture) compose.runOnIdle { diagnostics.value = false }
         compose.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val config = context.resources.configuration
@@ -80,7 +78,6 @@ class CustomerRouteDeviceTest {
                 else compose.onRoot().captureToImage().asAndroidBitmap()
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
-        if (polishCapture) compose.runOnIdle { diagnostics.value = true }
     }
     @Test fun routeStatesAndQuoteMatrix() {
         val api = RouteDeviceApi(); open(api)

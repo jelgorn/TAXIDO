@@ -1,6 +1,8 @@
 package eu.taxido.mobile
 
 import eu.taxido.mobile.feature.offers.DriverOperation
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 object RideFixtures {

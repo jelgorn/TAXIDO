@@ -22,7 +22,6 @@ import org.junit.Rule
 import org.junit.Test
 
 class CrossAppE2eDeviceTest {
-    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -162,25 +161,18 @@ class CrossAppE2eDeviceTest {
         waitText("Server je dočasne nedostupný")
         compose.onNodeWithText("Prihlásenie").assertDoesNotExist()
     }
-    private fun coordinate(target: String, lat: String, lon: String) {
-        if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty())
-            click("Diagnostika / test súradníc", invokeSemantics = true)
-        privacy.stage = "i25-c-verify-route-target"
-        compose.runOnIdle { assertTrue(route.state.value.target == target) }
-        fill("Zemepisná šírka", lat); fill("Zemepisná dĺžka", lon)
-        click("Potvrdiť testovací bod", invokeSemantics = true)
-        privacy.stage = "i25-c-verify-route-point"
+    private fun fixturePoint(target: String, lat: String, lon: String) {
         compose.runOnIdle {
-            val point = route.state.value.draft.entries().single { it.id == target }.point
-            assertTrue(point?.coordinates?.let { it.latitude.compareTo(lat.toBigDecimal()) == 0 &&
-                it.longitude.compareTo(lon.toBigDecimal()) == 0 } == true)
+            val model = route
+            check(model.state.value.target == target)
+            model.point(syntheticPoint(lat, lon))
         }
     }
     private fun create(second: Boolean = false, pickupLatitude: String? = null): String {
         click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
         click("Miesto nástupu", invokeSemantics = true)
-        coordinate("pickup", pickupLatitude ?: if (customerRoutes && second) "48.145678" else "48.123456", "17.123456")
-        click("Cieľ jazdy", invokeSemantics = true); coordinate("dropoff", "48.4", "17.4")
+        fixturePoint("pickup", pickupLatitude ?: if (customerRoutes && second) "48.145678" else "48.123456", "17.123456")
+        click("Cieľ jazdy", invokeSemantics = true); fixturePoint("dropoff", "48.4", "17.4")
         val savedVia = compose.runOnIdle { route.state.value.draft.stops.singleOrNull()?.id }
         val via = if (savedVia == null) {
             click("Pridať zastávku (0/8)", invokeSemantics = true)
@@ -189,7 +181,7 @@ class CrossAppE2eDeviceTest {
             compose.runOnIdle { route.target(savedVia) }
             savedVia
         }
-        coordinate(via, "48.234567", "17.234567")
+        fixturePoint(via, "48.234567", "17.234567")
         if (customerRoutes) compose.runOnIdle {
             val addresses = mapOf("pickup" to "Testovacia ulica nástupu", via to "Testovacia ulica zastávky",
                 "dropoff" to "Testovacia ulica cieľa")

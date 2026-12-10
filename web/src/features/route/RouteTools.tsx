@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch } from "react";
-import { manualPoint, type RouteAction, type RouteDraft, type RouteField } from "./draft";
+import { type RouteAction, type RouteDraft, type RouteField } from "./draft";
 import { devicePoint, gpsMessage } from "./geolocation";
 import type { GoogleRuntime } from "./useGoogleMaps";
 type Props = { draft: RouteDraft; dispatch: Dispatch<RouteAction>; runtime: GoogleRuntime };
@@ -17,30 +17,17 @@ function PointTools({ draft, dispatch, runtime, field }: Props & { field: RouteF
     navigator.geolocation.getCurrentPosition(position => {
       if (request.current !== current) return;
       const selected = devicePoint(position.coords);
-      if (!selected) { setFeedback({ revision, pending: false, message: "Poloha nie je dostatočne presná (vyžaduje sa najviac 100 m). Zadajte súradnice alebo skúste znova." }); return; }
+      if (!selected) { setFeedback({ revision, pending: false, message: "Poloha nie je dostatočne presná (vyžaduje sa najviac 100 m). Skúste znova, vyhľadajte adresu alebo použite mapu." }); return; }
       setFeedback({ revision, pending: false, message: "" });
       dispatch({ type: "select", field, point: selected, source: "gps", revision });
     }, error => { if (request.current === current) setFeedback({ revision, pending: false, message: gpsMessage(error.code) }); }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 });
   }
   return <div className="route-point-tools">
-    <p className="small" role="status">{point.coordinates ? `Poloha ${label} je overená (${point.source === "map" ? "bod na mape, nie overená poštová adresa" : point.source === "manual" ? "súradnice" : point.source === "gps" ? "GPS" : "Google"}): ${point.coordinates.latitude}, ${point.coordinates.longitude}.` : `Poloha ${label} nie je overená. Samotný text nestačí.`}</p>
+    <p className="small" role="status">{point.source === "places" ? "Miesto je vybrané z vyhľadávania." : point.coordinates ? 'Poloha ' + label + ' je potvrdená.' : 'Poloha ' + label + ' nie je potvrdená. Vyberte bod alebo použite polohu zariadenia.'}</p>
     {runtime.status === "ready" && <button type="button" className="textbtn" aria-pressed={draft.mapTarget === field}
       onClick={() => dispatch({ type: "map-target", field })}>Vybrať {field === "pickup" ? "nástup" : "cieľ"} na mape</button>}
     <button type="button" className="textbtn" disabled={!point.text && !point.coordinates}
       onClick={() => dispatch({ type: "clear", field })}>Odstrániť {field === "pickup" ? "nástup" : "cieľ"}</button>
-    <details>
-      <summary>Zadať súradnice {label}</summary>
-      <div className="formgrid">
-        <label className="field"><span>Šírka {label}</span><input inputMode="decimal" autoComplete="off" value={point.input.latitude} onChange={e => dispatch({ type: "manual", field, axis: "latitude", value: e.target.value })} /></label>
-        <label className="field"><span>Dĺžka {label}</span><input inputMode="decimal" autoComplete="off" value={point.input.longitude} onChange={e => dispatch({ type: "manual", field, axis: "longitude", value: e.target.value })} /></label>
-      </div>
-      <p className="small">Desatinná bodka, najviac 7 desatinných miest. Šírka −90 až 90, dĺžka −180 až 180.</p>
-      <button type="button" className="textbtn" onClick={() => {
-        const selected = manualPoint(point.input);
-        if (!selected) { setFeedback({ revision: draft.revision, pending: false, message: "Zadajte platnú šírku a dĺžku s najviac 7 desatinnými miestami." }); return; }
-        dispatch({ type: "select", field, point: selected, source: "manual", revision: draft.revision });
-      }}>Overiť súradnice {label}</button>
-    </details>
     <button type="button" className="textbtn" disabled={pending} onClick={gps}>Použiť polohu zariadenia ako {field === "pickup" ? "vyzdvihnutie" : "cieľ"}</button>
     {message && <p className="small" role="status">{message}</p>}
   </div>;

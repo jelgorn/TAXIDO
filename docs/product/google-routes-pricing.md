@@ -14,7 +14,17 @@
 | checked_at | 2026-11-07 |
 | checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01 |
 
-## TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)
+## Aktuálny kontrakt V2
+
+Cenové a booking snapshoty používajú výlučne V2 na V62. Údaje povolenej trasy majú vlastný
+zdroj a úložisko. Živý Google Routes pre ukladanú ponuku je zablokovaný pred rezerváciou
+a HTTP pokusom do rozhodnutia #69. Označený loopback stub overuje kompletný V2 tok.
+Opätovné čítanie quote podľa ID používa existujúci snapshot bez ďalšieho routingu.
+Samostatný POST vytvorí novú ponuku, preto klient pri neistom výsledku neopakuje POST automaticky.
+[História a V2](../architecture/data-model.md#história-jázd-a-súkromie-d04-fix-02) ·
+[Lokálny smoke](../demo/README.md#google-routing-01)
+
+## Historický TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)
 
 GoogleRoutesRoutingProvider dopĺňa `routes.polyline.encodedPolyline` k existujúcemu field masku
 pre metriky a legs; žiada HIGH_QUALITY encoded polyline bez traffic extras. Zostáva jediný

@@ -189,7 +189,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }
     val location by model.location.state.collectAsStateWithLifecycle()
     val mapRide = state.ride?.takeIf { it.scope == state.active?.scope }
-    val routeScope = mapRide?.scope
+    val routeScope = mapRide?.takeIf { it.stops.isNotEmpty() }?.scope
     var roadLine by remember(epoch, routeScope) { mutableStateOf<String?>(null) }
     var roadUnavailable by remember(epoch, routeScope) { mutableStateOf(false) }
     LaunchedEffect(demoMap, epoch, routeScope) {

@@ -2,6 +2,7 @@ package eu.taxido.customer.feature.booking
 
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.feature.quote.decodeRoutePolyline
 import eu.taxido.customer.feature.route.Coordinates
 import eu.taxido.customer.feature.route.VehicleCategory
 import java.math.BigDecimal
@@ -11,7 +12,7 @@ import kotlinx.serialization.json.*
 
 enum class BookingStatus { SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED, EXPIRED, ABORTED, WAITING_PAYMENT, UNKNOWN }
 data class BookingPrice(val tariffVersionId: UUID, val category: VehicleCategory, val net: BigDecimal, val vat: BigDecimal, val gross: BigDecimal)
-data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates, val name: String? = null, val formattedAddress: String? = null) { override fun toString() = "BookingStop[redacted]" }
+data class BookingStop(val position: Int, val kind: String, val coordinates: Coordinates?, val name: String? = null, val formattedAddress: String? = null) { override fun toString() = "BookingStop[redacted]" }
 data class BookingRouteLabel(val position: Int, val kind: String, val name: String?, val formattedAddress: String?) {
     override fun toString() = "BookingRouteLabel[redacted]"
 }
@@ -20,9 +21,12 @@ data class BookingView(val id: UUID, val customerId: UUID, val quoteId: UUID, va
     val contact: BookingContact, val price: BookingPrice, val stops: List<BookingStop>, val arrivedAt: Instant? = null,
     val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val paymentMethod: String = "CASH", val payment: BookingPayment? = null,
     val driver: BookingDriver? = null, val vehicle: BookingVehicle? = null, val rating: Int? = null,
-    val abortedByDriver: Boolean = false) {
+    val abortedByDriver: Boolean = false, val routeGeometry: BookingRouteGeometry? = null) {
     override fun toString() = "BookingView[redacted]"
     fun canRate() = status == BookingStatus.COMPLETED && driver != null && rating == null
+}
+data class BookingRouteGeometry(val provider: String, val road: List<Coordinates>) {
+    override fun toString() = "BookingRouteGeometry[redacted]"
 }
 data class BookingDriver(val id: UUID, val name: String?, val hasPhoto: Boolean, val average: BigDecimal?, val count: Long) {
     override fun toString() = "BookingDriver[redacted]"
@@ -97,14 +101,20 @@ object BookingJson {
             val stop = item.jsonObject; val position = stop.getValue("position") as JsonPrimitive
             require(!position.isString && position.int == index)
             val kind = stop.text("kind"); require(kind == if (index == 0) "PICKUP" else if (index == points.lastIndex) "DROPOFF" else "VIA")
-            fun coordinate(key: String): String {
-                val p = stop.getValue(key) as JsonPrimitive; require(!p.isString && p.content.length <= 32)
+            fun coordinate(key: String): String? {
+                val p = stop.present(key) as JsonPrimitive? ?: return null; require(!p.isString && p.content.length <= 32)
                 val number = p.content.toBigDecimal(); require(number.precision() <= 18 && number.stripTrailingZeros().scale() <= 7)
                 require(number.abs() <= (if (key == "latitude") 90 else 180).toBigDecimal())
                 return number.stripTrailingZeros().toPlainString()
             }
-            BookingStop(index, kind, requireNotNull(Coordinates.parse(coordinate("latitude"), coordinate("longitude"))), stop.placeText("name"), stop.placeText("formattedAddress"))
+            val lat = coordinate("latitude"); val lng = coordinate("longitude")
+            require((lat == null) == (lng == null))
+            val coordinates = if (lat == null) null else requireNotNull(Coordinates.parse(lat, requireNotNull(lng)))
+            val name = stop.placeText("name"); val address = stop.placeText("formattedAddress")
+            require(coordinates != null || name == null && address == null)
+            BookingStop(index, kind, coordinates, name, address)
         }
+        require(stops.all { (it.coordinates == null) == (stops.first().coordinates == null) })
         val status = root.status(); val created = root.instant("createdAt")
         val arrived = root.optionalInstant("arrivedAt"); val started = root.optionalInstant("startedAt")
         val completed = root.optionalInstant("completedAt"); val aborted = root.optionalInstant("abortedAt")
@@ -133,6 +143,10 @@ object BookingJson {
             }
             BookingPayment(mode, paymentStatus, environment, reconciliation)
         }
+        val geometry = root.present("routeGeometry")?.takeIf { status == BookingStatus.COMPLETED }?.jsonObject?.let {
+            val provider = it.text("provider").also { tag -> require(tag.matches(Regex("[A-Za-z0-9_-]{1,64}"))) }
+            BookingRouteGeometry(provider, requireNotNull(decodeRoutePolyline(it.text("encodedPolyline"))))
+        }
         val id = root.uuid("bookingId")
         val assigned = status.assigned() || status in setOf(BookingStatus.COMPLETED, BookingStatus.ABORTED)
         val driver = root.present("driver")?.takeIf { assigned }?.jsonObject?.let {
@@ -158,7 +172,7 @@ object BookingJson {
         } ?: false
         BookingView(id, root.uuid("customerId"), root.uuid("quoteId"), status, created,
             BookingContact(name, phone), money, stops, arrived, started, completed, aborted, root.text("paymentMethod"), payment, driver, vehicle, rating,
-            abortedByDriver)
+            abortedByDriver, geometry)
     }
     fun page(body: String): BookingPage = parsed {
         val root = Json.parseToJsonElement(body).jsonObject

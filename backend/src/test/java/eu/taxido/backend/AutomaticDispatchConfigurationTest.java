@@ -42,17 +42,21 @@ class AutomaticDispatchConfigurationTest {
             assertThat(c).hasNotFailed();assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(eu.taxido.backend.dispatch.infrastructure.OsrmTableEtaProvider.class);
         });
     }
-    @Test void localDemoWiresGoogleMatrixOnlyWithCentralBudget() {
+    @Test void localDemoWiresGoogleMatrixOnlyWithApprovedScopeAndCentralBudget() {
         var local=runner.withPropertyValues("spring.profiles.active=local","server.address=127.0.0.1",
                 "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","taxido.dispatch.automatic.enabled=true",
                 "taxido.dispatch.automatic.api-key=isolated-test-no-access");
-        local.run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
+        var approved=local.withPropertyValues("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=matrix-transient");
+        approved.run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
         when(usage.matrixConfigured()).thenReturn(true);
-        local.run(c->{
+        local.run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
+        local.withPropertyValues("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=routes-transient")
+                .run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
+        approved.run(c->{
             assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(GoogleRouteMatrixEtaProvider.class);
             assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isTrue();
         });
-        local.withPropertyValues("taxido.dispatch.automatic.routing-preference=TRAFFIC_UNAWARE")
+        approved.withPropertyValues("taxido.dispatch.automatic.routing-preference=TRAFFIC_UNAWARE")
                 .run(c->assertThat(c).getFailure().hasRootCauseMessage("Live Google Matrix requires the approved Pro SKU."));
         local.withPropertyValues("taxido.dispatch.automatic.provider=OSRM")
                 .run(c->assertThat(c).getFailure().hasRootCauseMessage("OSRM requires an isolated local or test runtime."));

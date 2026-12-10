@@ -1,4 +1,4 @@
-import { openRouteOptions, rideStatus } from "../fixtures/route-ui";
+import { rideStatus, selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,9 +37,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   expect(route).toHaveLength(2);
   for (const [index, label] of ["vyzdvihnutia", "cieľa"].entries()) {
     const lat = String(route[index].latitude), lon = String(route[index].longitude);
-    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
-    await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lon);
-    await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
+    await selectFixtureLocation(page, label, lat, lon);
   }
   const options = page.waitForResponse(r => r.url().endsWith("/public/ride-options") && r.request().method() === "POST");
   await page.getByRole("button", { name: /^Zobraziť jazdy/ }).click(); expect((await options).status()).toBe(200);

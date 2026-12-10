@@ -44,8 +44,9 @@ android {
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
-            buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("debug")}\"")
-            manifestPlaceholders["customerGoogleKey"] = googleKey("debug")
+            val debugGoogleKey = if (gradle.startParameter.projectProperties["taxido.uat.liveGoogle"] == "true") googleKey("debug") else ""
+            buildConfigField("String", "GOOGLE_KEY", "\"$debugGoogleKey\"")
+            manifestPlaceholders["customerGoogleKey"] = debugGoogleKey
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }

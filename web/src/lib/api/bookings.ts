@@ -2,15 +2,17 @@ import { placeLabelFrom, rideDetailsFrom, type PlaceLabel, type RideDriver, type
 import { ApiError, spring, type ResourceReadGuard } from "./client.ts";
 import type { WebSession } from "./session.ts";
 import type { PriceQuote } from "./quotes.ts";
+import { decodePolyline } from "../../features/route/polyline.ts";
 import { categories, rideOptionsRequest } from "./ride-options.ts";
 export const bookingStatuses = ["WAITING_PAYMENT", "SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "EXPIRED", "ABORTED"] as const;
 export type BookingStatus = typeof bookingStatuses[number];
 export type Booking = {
   bookingId: string; customerId: string; quoteId: string; status: BookingStatus; paymentMethod: "CASH" | "CARD"; createdAt: string;
   driver?: RideDriver; vehicle?: RideVehicle; rating?: number;
+  routeGeometry?: { provider: string; encodedPolyline: string };
   arrivedAt?: string; startedAt?: string; completedAt?: string; abortedAt?: string;
-  price: { tariffVersionId: string; vehicleCategory: PriceQuote["tariff"]["vehicleCategory"]; currency: "EUR"; netTotal: number; vatTotal: number; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
-  stops: { position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; latitude: number; longitude: number; name?: string | null; formattedAddress?: string | null; placeId?: string | null; source?: string; verification?: PlaceLabel["verification"] }[];
+  price: { tariffVersionId: string; vehicleCategory: PriceQuote["tariff"]["vehicleCategory"]; currency: "EUR"; netTotal: number; vatTotal: number; grossTotal: number };
+  stops: { position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; latitude: number | null; longitude: number | null; name?: string | null; formattedAddress?: string | null; placeId?: string | null; source?: string; verification?: PlaceLabel["verification"] }[];
 };
 export type BookingItem = { bookingId: string; quoteId: string; status: BookingStatus; createdAt: string; paymentMethod: "CASH" | "CARD"; vehicleCategory: Booking["price"]["vehicleCategory"]; currency: "EUR"; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
 export const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -31,9 +33,17 @@ export function bookingFrom(value: unknown): Booking {
     const stops = d.stops.map((raw, i) => {
       const s = object(raw), kind = i === 0 ? "PICKUP" : i === (d.stops as unknown[]).length - 1 ? "DROPOFF" : "VIA";
       if (s.position !== i || s.kind !== kind) throw invalid();
-      return { position: i, kind, latitude: s.latitude as number, longitude: s.longitude as number, ...placeLabelFrom(s) };
+      if (!(s.latitude == null && s.longitude == null) &&
+          !(typeof s.latitude === "number" && typeof s.longitude === "number")) throw invalid();
+      const label = placeLabelFrom(s);
+      if (s.latitude == null && (label.name || label.formattedAddress || label.placeId)) throw invalid();
+      return { position: i, kind, latitude: s.latitude as number ?? null, longitude: s.longitude as number ?? null, ...label };
     });
-    rideOptionsRequest({ pickup: stops[0], dropoff: stops.at(-1)!, stops: stops.slice(1,-1) });
+    const coordinates = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] : [{latitude: s.latitude, longitude: s.longitude}]);
+    if (coordinates.length) {
+      if (coordinates.length !== stops.length) throw invalid();
+      rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)!, stops: coordinates.slice(1,-1) });
+    }
     const times: Partial<Pick<Booking,"arrivedAt" | "startedAt" | "completedAt" | "abortedAt">> = {};
     let latest = Date.parse(d.createdAt);
     for (const key of ["arrivedAt", "startedAt", "completedAt", "abortedAt"] as const) {
@@ -45,7 +55,15 @@ export function bookingFrom(value: unknown): Booking {
       || times.completedAt && d.status !== "COMPLETED" || times.abortedAt && d.status !== "ABORTED"
       || times.arrivedAt && !["ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"].includes(d.status as string)
       || times.startedAt && (!times.arrivedAt || !["IN_PROGRESS","COMPLETED","ABORTED"].includes(d.status as string))) throw invalid();
-    return { bookingId: d.bookingId, customerId: d.customerId, quoteId: d.quoteId, status: d.status as BookingStatus, paymentMethod: d.paymentMethod as "CASH" | "CARD", createdAt: d.createdAt, ...times, ...rideDetailsFrom(d,d.bookingId,p.vehicleCategory as string,d.status as string),
+    let routeGeometry: Booking["routeGeometry"];
+    if (d.status === "COMPLETED" && d.routeGeometry != null) {
+      const geometry = object(d.routeGeometry);
+      if (typeof geometry.provider !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(geometry.provider)
+        || typeof geometry.encodedPolyline !== "string") throw invalid();
+      decodePolyline(geometry.encodedPolyline);
+      routeGeometry = { provider: geometry.provider, encodedPolyline: geometry.encodedPolyline };
+    }
+    return { bookingId: d.bookingId, customerId: d.customerId, quoteId: d.quoteId, status: d.status as BookingStatus, paymentMethod: d.paymentMethod as "CASH" | "CARD", createdAt: d.createdAt, ...times, ...(routeGeometry ? {routeGeometry} : {}), ...rideDetailsFrom(d,d.bookingId,p.vehicleCategory as string,d.status as string),
       price: { tariffVersionId: p.tariffVersionId, vehicleCategory: p.vehicleCategory as Booking["price"]["vehicleCategory"], currency: "EUR", netTotal: p.netTotal, vatTotal: p.vatTotal, grossTotal: p.grossTotal }, stops: stops as Booking["stops"] };
   } catch { throw invalid(); }
 }

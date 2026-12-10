@@ -92,7 +92,10 @@ final class FullRideTestEnvironment implements AutoCloseable {
             postgres.start();mailpit.start();
             if(historicalSeed!=null) {
                 Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).target("35").load().migrate();
-                historicalSeed.accept(new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword)));
+                var history=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
+                historicalSeed.accept(history);
+                Flyway.configure().dataSource(history.getDataSource()).defaultSchema("taxido").createSchemas(false).target("61").load().migrate();
+                V2SyntheticHistory.prepare(history);
             }
             Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();
             Files.writeString(coverage,"""

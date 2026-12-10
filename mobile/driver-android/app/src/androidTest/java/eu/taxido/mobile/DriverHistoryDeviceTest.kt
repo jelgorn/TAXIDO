@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.ride.RideTrip
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -24,10 +25,8 @@ class DriverHistoryDeviceTest {
     @get:Rule val compose = createComposeRule()
     private val id = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val now = Instant.parse("2026-11-26T08:10:00Z")
-    private val longLabel = "Dlhá testovacia ulica s názvom zastávky a ďalším orientačným bodom ".repeat(5).trimEnd()
     private val ride = DriverHistoryRide(id, "COMPLETED", now, null, null, now, "ECONOMY", BigDecimal("12.70"),
-        "EUR", "CARD", listOf(DriverHistoryStop(0, "PICKUP", null, longLabel),
-            DriverHistoryStop(2, "DROPOFF", null, null)))
+        "EUR", "CARD", RideTrip(BigDecimal("2500"), BigDecimal("600")))
     private val page = DriverHistoryPage(listOf(ride), 0, 10, true)
 
     @Test fun loadingEmptyRetryAndPagingUseTheSameHistoryScreen() {
@@ -51,7 +50,7 @@ class DriverHistoryDeviceTest {
         compose.runOnIdle { assertEquals(1, more) }
     }
 
-    @Test fun longAddressesAtTwoHundredPercentAndPaymentRemainIndependentOfRideState() {
+    @Test fun tripMetricsAtTwoHundredPercentAndPaymentRemainIndependentOfRideState() {
         val state = mutableStateOf(DriverHistoryState(page = page, selected = id,
             detail = DriverHistoryDetail(ride.copy(status = "ABORTED"), null,
                 DriverHistoryPayment("VOIDED", "GOPAY", "SANDBOX", "REVIEW"))))
@@ -65,8 +64,8 @@ class DriverHistoryDeviceTest {
             }
         }
         compose.onNodeWithText("Jazda ukončená").reveal().assertIsDisplayed()
-        compose.onNodeWithTag("driver-history").performScrollToNode(hasText(longLabel))
-        compose.onNodeWithText(longLabel).assertTextEquals(longLabel)
+        compose.onNodeWithTag("driver-history").performScrollToNode(hasText("Vzdialenosť · 2,5 km"))
+        compose.onNodeWithText("Vzdialenosť · 2,5 km").assertExists()
         compose.onNodeWithTag("driver-history").performScrollToNode(hasTestTag("history-payment-status"))
         compose.onNodeWithTag("history-payment-status").assertTextEquals("Autorizácia uvoľnená")
         compose.onNodeWithText("Platobná operácia vyžaduje kontrolu.").assertExists()

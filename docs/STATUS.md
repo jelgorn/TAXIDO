@@ -98,6 +98,38 @@ Plánovaný horný limit je 1 Routes Essentials pokus a 2 Matrix Pro elementy. �
 v tomto overení: 0. [Lokálny runbook](demo/README.md#google-routing-01) ·
 [Google Routes podmienky](https://developers.google.com/maps/documentation/routes/policies)
 
+### GOOGLE-ROUTING-01-FIX-01
+
+Kandidát PR #121 integruje V62 a V2 z `b452701f98088e7f28e38b45d95935b1bac07639`.
+Živý Google Routes pre ukladaný quote je zablokovaný pred rozpočtom a sieťou.
+Loopback stuby pokrývajú V2 quote a cestné ETA. Matrix používa existujúci PostGIS shortlist,
+fencing a FINOPS rezervácie. Živý transport vyžaduje potvrdenie konkrétneho účelu podľa runbooku.
+Miesto z Places ostáva náhľadom a po zlyhaní inicializácie mapy
+je k dispozícii poloha zariadenia.
+
+Technické kontroly kandidáta sú naviazané na [PR #121](https://github.com/jelgorn/TAXIDO/pull/121)
+a jeho [CI](https://github.com/jelgorn/TAXIDO/pull/121/checks). Live Google ostáva BLOCKED.
+Rozsah a podmienky smoke vlastní [lokálny runbook](demo/README.md#google-routing-01).
+Oprávnenia obsahu, produkčná retencia a zálohy ostávajú v [#69](https://github.com/jelgorn/TAXIDO/issues/69).
+
+## PLACES-OPT-01
+
+**2026-12-10 · lokálny checkout nad origin/main `c8980364e69f9e0b8292edcf52c276f8e50b9c89`.**
+Zákaznícky Web a Android používajú adresný výber, mapu a polohu zariadenia. Ručný editor a jeho
+fallback boli odstránené. Web Basic UI Kit používa jeden kompaktný detail po výbere bez
+`Place.fetchFields()`. Android v rovnakom offline scenári štyroch editácií vrátane duplicitných
+normalizovaných dotazov znížil počet volaní fake autocomplete **4 → 2**. Test falošných hodín
+overuje 400 ms trailing-edge a jeden detail pri dvojitom potvrdení. Android AOSP API 37
+overil sedem testov Route UI a SDK-OFF adaptéra. Pri simulovanom lokálne nakonfigurovanom kľúči
+obyčajný debug build ponechal `GOOGLE_KEY` prázdny. Web prešiel 309 unit testami a 261
+prípadmi browser kontraktu po cielenom opakovaní 20 opravených fixture scenárov. Fixture
+jedného výberu namerala 1 detail UI Kit a 0 `fetchFields()` oproti 1 pôvodnému `fetchFields()`.
+
+Google live a zmluvná brána coverage/uchovania ostávajú otvorené. Náhľad z Places je len v pamäti.
+Bežný Web a Android zostávajú Google OFF. [Úloha #122](https://github.com/jelgorn/TAXIDO/issues/122) ·
+[Historický rozsah #7](https://github.com/jelgorn/TAXIDO/issues/7) ·
+[Rozhodnutie #69](https://github.com/jelgorn/TAXIDO/issues/69).
+
 ## PRICING-STATIC-01
 
 Kandidát používa V60 nad základom `aca280085e5c9175185638fc1881ef6168372790` (V59).
@@ -6899,3 +6931,55 @@ zvýšila počet zlyhaní. Koordinátor po zahodenom výsledku ponechá počet z
   [#107](https://github.com/jelgorn/TAXIDO/issues/107) čaká na nezávislé RT-03A-R03 a
   schválený merge. Driver SSE je predvolene OFF. Prevádzkové brány
   [#54](https://github.com/jelgorn/TAXIDO/issues/54) zostávajú otvorené. DEMO aj produkcia **NO-GO**.
+
+## DATA-FIX-03I-D04 · historický kandidát
+
+Pôvodnú 29/30-dňovú politiku nahradilo rozhodnutie [D04-FIX-02](#d04-fix-02). Výsledky v tejto časti patria pôvodným revíziám.
+
+Kandidát V61 oddeľuje prevádzkový obsah trasy od finančných snapshotov. V2 zápisy majú
+východiskovo vypnutú bránu. Pokrytie používa serverovú autoritu a deklarované body Places
+sú vyradené z výpočtu ceny a vytvorenia quote. V0/V1 história si vyžaduje samostatné rozhodnutie
+o pôvode a redakcii. Pred aktiváciou Google zostávajú otvorené konkrétna EEA zmluva, billing,
+spracovanie výsledkov vyhľadávania, trvalé odvodené finančné údaje a zálohy.
+
+[Aktuálny dátový kontrakt](architecture/data-model.md#história-jázd-a-súkromie-d04-fix-02) ·
+[Issue #69](https://github.com/jelgorn/TAXIDO/issues/69).
+
+Lokálny checkout `67af9165c34d8f2ead22badd4d5f8eaab97b040c` na Windows, Java 21,
+PostgreSQL 17/PostGIS v Testcontainers. Cielený Maven beh pre expiráciu, zákaz vstupu Places,
+oprávnenia runtime a čítačky quote/receipt prešiel 111/111. Pred expiráciou bol dostupný
+pôvodný detail. Po expirácii zostali cena, replay a potvrdenie ukončenia aktívnej jazdy funkčné.
+Súbežné čistenie a opakovaný prázdny beh prešli. Customer a Driver Android prešli lokálne
+`testDebugUnitTest`, `lintDebug`, `assembleDebug` a `assembleDebugAndroidTest`.
+Živé API providera a produkčné nasadenie neboli súčasťou overenia.
+Hosted [CI 48433392286](https://github.com/jelgorn/TAXIDO/actions/runs/48433392286) na
+PR heade `687bdcd2afc4777794c74339a253c61f5b5abc9e`, base
+`c8980364e69f9e0b8292edcf52c276f8e50b9c89` a skutočnom checkoute
+`5daba34111778ab3c004b010f06e43b8fad5422e`: Web, Customer Android, Driver Android a Infra PASS.
+Backend vykonal 2 258 testov s jedným zlyhaním a štyrmi preskočenými. Fixture obnovy V59
+zahrnul tabuľku V61 zo zdrojovej schémy. Oprava fixture vynecháva túto tabuľku z exportu určeného
+výlučne pre V59, overuje aplikáciu V60 aj V61 a ponecháva porovnanie finančných záznamov.
+Opravený pôvodný head `5011c23` prešiel všetkými siedmimi hosted kontrolami. [CI 48438031928](https://github.com/jelgorn/TAXIDO/actions/runs/48438031928).
+
+## D04-FIX-01
+
+Predprodukčné rozhodnutie vlastníka dovoľuje ukončiť podporu V0/V1. V62 zavádza povinný V2,
+vyraďuje duálny kodek a konfiguráciu pre prechodný zápis a odmietne migráciu databázy s V0/V1.
+V2 začína na čistej lokálnej databáze. Produkcia a živí Google provideri zostávajú mimo
+aktivácie. [Aktuálny dátový kontrakt](architecture/data-model.md#história-jázd-a-súkromie-d04-fix-02) ·
+[Čistá databáza a seed](demo/README.md#čistá-lokálna-databáza-a-syntetický-seed-v2) ·
+[Kontroly kandidáta](https://github.com/jelgorn/TAXIDO/pull/124/checks).
+
+## D04-FIX-02
+
+Vlastník zrušil automatickú 29/30-dňovú retenciu trás. V61/V62 v drafte #124
+oddeľujú oprávnené body, štítky a trasu od jedinej verzie V2 cenových a idempotentných snapshotov.
+Backend pri terminálnom čítaní vodičovi sprístupňuje povolené metriky a finančný prehľad.
+Príkazy pre aktívnu jazdu používajú existujúce oprávnenia. Krátke technické TTL zostávajú v platnosti. Dátový kontrakt
+opisuje hranice Google a chýbajúci schválený zdroj približných oblastí.
+
+Overenia kandidáta patria revízii uvedenej v draft PR #124. Zmluvné oprávnenia poskytovateľov,
+GDPR lehoty a mazanie, životný cyklus záloh a produkčná lehota histórie sú otvorené pred spracovaním
+reálnych údajov. [Draft PR #124](https://github.com/jelgorn/TAXIDO/pull/124) ·
+[Issue #69](https://github.com/jelgorn/TAXIDO/issues/69) ·
+[Dátový kontrakt](architecture/data-model.md#história-jázd-a-súkromie-d04-fix-02).

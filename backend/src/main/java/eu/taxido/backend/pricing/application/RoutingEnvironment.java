@@ -13,6 +13,11 @@ public final class RoutingEnvironment {
                 && "confirm-local-google-demo".equals(environment.getProperty("TAXIDO_LOCAL_GOOGLE_DEMO"));
     }
 
+    public static boolean liveGoogleScopeApproved(Environment environment, String scope) {
+        return liveGoogleLocalDemo(environment)
+                && scope.equals(environment.getProperty("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE"));
+    }
+
     public static void requireIsolatedOsrm(Environment environment) {
         var profiles = List.of(environment.getActiveProfiles());
         if (profiles.isEmpty() || !List.of("local", "test", "demo", "routes-stub").containsAll(profiles)

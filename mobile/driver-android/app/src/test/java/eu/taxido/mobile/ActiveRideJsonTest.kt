@@ -19,6 +19,15 @@ class ActiveRideJsonTest {
         ActiveRideJson.ride(r.ride("ARRIVED"), f.driver, r.intent(DriverOperation.ARRIVE))
         ActiveRideJson.ride(r.ride("IN_PROGRESS"), f.driver, r.intent(DriverOperation.START))
     }
+    @Test fun unavailableRouteKeepsIdentityAndActiveStatus() {
+        val body = r.ride("IN_PROGRESS")
+            .replace(Regex("""("(latitude|longitude)":)-?[0-9.]+""")) { "${it.groupValues[1]}null" }
+        val ride = ActiveRideJson.ride(body, f.driver)
+        assertEquals(RideStatus.IN_PROGRESS, ride.status)
+        assertEquals(f.booking, ride.bookingId)
+        assertTrue(ride.stops.isEmpty())
+    }
+
     @Test fun invalidStopOrderPositionsTypesAndCoordinateRangesAreRejected() {
         for ((old, replacement) in listOf("\"position\":1" to "\"position\":0", "\"position\":2" to "\"position\":3",
             "\"PICKUP\"" to "\"VIA\"", "\"DROPOFF\"" to "\"PICKUP\"", "\"VIA\"" to "\"PICKUP\"",

@@ -64,7 +64,7 @@ object DriverJson {
         AssignedVehicleView(v.id("assignmentId"), vehicle(v.getValue("vehicle").jsonObject), v.time("assignedAt"), v.nullTime("endedAt"))
     } } }
     private fun offer(v: JsonObject, requestStartedNanos: Long): OfferView {
-        val points = v.getValue("routePreview").jsonArray.also { require(it.size in 2..10) }.mapIndexed { index, item ->
+        val points = v.getValue("routePreview").jsonArray.also { require(it.isEmpty() || it.size in 2..10) }.mapIndexed { index, item ->
             val p = item.jsonObject
             AreaPoint(p.int("position"), p.text("kind"), p.number("latitude"), p.number("longitude")).also {
                 require(it.position == index && it.kind == when (index) { 0 -> "PICKUP"; v.getValue("routePreview").jsonArray.lastIndex -> "DROPOFF"; else -> "VIA" })

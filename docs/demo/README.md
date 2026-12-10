@@ -25,9 +25,24 @@ Staršie CASH/DEMO launch recipes nižšie nie sú návodom na dnešný CARD-onl
 Aktuálny izolovaný tok opisuje [web README](../../web/README.md) a výsledky [STATUS](../STATUS.md#cleanup-15).
 Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie resetovať perzistentnú DB.
 
+## Čistá lokálna databáza a syntetický seed V2
+
+Z priečinka `backend` spustite izolovaný smoke s Java 21 a lokálnym Dockerom:
+
+```powershell
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days' test
+```
+
+Testcontainers vytvorí novú databázu PostgreSQL 17/PostGIS, spustí Flyway do V62, nasadí syntetické účty
+a tarify, vytvorí quote a objednávku cez Spring API a overí finančné väzby. Používa loopback OSRM fixture
+a kontrolované CARD odpovede. Databáza patrí testu. Existujúci lokálny projekt a jeho konfigurácia
+ostávajú dostupné. Ak perzistentné demo obsahuje V0/V1, V62 preruší upgrade. Pri lokálnej databáze zo staršieho neintegrovaného draftu #124 vytvorte novú databázu s iným názvom a samostatným volume. Flyway validuje aktuálny názov a checksum V61/V62. Na nový perzistentný beh
+pripravte samostatnú prázdnu lokálnu databázu podľa návodu na PostGIS a použite účty a tarify z
+existujúceho demo seedu. [Backend runbook](../../backend/README.md#postgis-only)
+
 ## Perzistentné lokálne demo
 
-Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V41. Historické demo artifacty nižšie môžu byť viazané na staršiu schému; pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
+Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V62. Historické demo artifacty nižšie môžu byť viazané na staršiu schému; pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
 je potrebná samostatne schválená obnova do nového volume. Postup vlastní [PostGIS runbook](../../backend/README.md#postgis-only).
 
 TAXIDO-LOCAL-DEMO-DB-01 používa samostatný Compose projekt `taxido-persistent-demo`, PostgreSQL
@@ -105,14 +120,18 @@ Pôvodné CASH/CARD synthetic settlement scenáre sú zachované ako historické
 
 ### GOOGLE-ROUTING-01
 
-Živý backendový routing v lokálnom DEMO zostáva **BLOCKED** do schválenia nasledujúcich brán.
-Použite aktuálny Spring backend a vyhradenú lokálnu PostgreSQL/PostGIS DB so všetkými migráciami.
+Živý backendový routing v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
+ukladaný quote V2 vracia `503 ROUTING_UNAVAILABLE` pred rezerváciou a HTTP pokusom aj pri
+lokálnom opt-in. Povolenie pre metriky a geometriu musí doložiť [#69](https://github.com/jelgorn/TAXIDO/issues/69)
+a zavedenie povoleného toku vyžaduje samostatnú zmenu. Matrix vyžaduje vlastné potvrdenie
+povoleného prenosu syntetických bodov a krátkodobého použitia ETA pred zapnutím.
+Podkladom pre prípadný smoke je vyhradená lokálna PostgreSQL/PostGIS DB na V62.
 Nižšie uvedený historický launcher je viazaný na V35 a syntetický Matrix. Pre tento smoke použite
 [bežný štart backendu s profilom local](../../backend/README.md#spustenie-backendu-runtime-účtom).
 
-1. Vlastník schváli presný build, syntetické body a coverage vrátane možného snapu, platné tarify
-   a rozhodnutie [#69 D04](https://github.com/jelgorn/TAXIDO/issues/69) o ukladaní metrov,
-   trvania a polyline. Historická `LOCAL_DEMO_` geometria a draft coverage sú iba vstupy na posúdenie.
+1. Vlastník potvrdí presný build, použitie už schváleného coverage vrátane snapu a platných taríf,
+   syntetické body a zmluvné oprávnenia na zvolené operácie. K účtu a rozsahu uveďte doklad
+   bez súkromných údajov. Historická `LOCAL_DEMO_` geometria a draft coverage sú podklady.
 2. V Google Cloud overte, že `taxido-backend-demo` má iba Routes API a IP restriction
    na skutočnú verejnú egress IP. Overte aktivované Routes API, billing account a jeho jurisdikciu,
    všetky pripojené projekty, spotrebu a rezervu na oneskorené účtovanie v aktuálnom pacifickom mesiaci.
@@ -142,16 +161,15 @@ $env:TAXIDO_GOOGLE_ROUTES_API_KEY = Read-Host -MaskInput 'taxido-backend-demo'
 $env:TAXIDO_GOOGLE_ROUTES_API_KEY = (ConvertFrom-StringData (Get-Content -Raw -LiteralPath .env.local)).TAXIDO_GOOGLE_ROUTES_API_KEY
 ```
 
-Serverový kľúč sprístupnite iba Spring procesu. V rovnakom okne po schválení brán a zadaní
-schválených FINOPS hodnôt nastavte nasledovné a spustite backend s jediným profilom `local`
-a argumentom `--server.address=127.0.0.1`. Zadajte skutočnú cestu k schválenému coverage JSON.
+Serverový kľúč sprístupnite iba Spring procesu. Po schválení samostatného Matrix okna
+a nastavení existujúcich FINOPS limitov použite profil `local` a adresu `127.0.0.1`.
+Compute Routes ostáva v tomto Matrix okne vypnutý.
 
 ```powershell
 $env:TAXIDO_LOCAL_GOOGLE_DEMO = 'confirm-local-google-demo'
-$env:TAXIDO_ROUTING_PROVIDER = 'GOOGLE'
-$env:TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE = (Resolve-Path -LiteralPath (Read-Host 'Approved coverage JSON path')).Path
+$env:TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE = 'matrix-transient'
+$env:TAXIDO_ROUTING_PROVIDER = 'DISABLED'
 $env:TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED = 'true'
-$env:TAXIDO_GOOGLE_ROUTES_RETRIES = '0'
 $env:TAXIDO_DISPATCH_AUTOMATIC_ENABLED = 'true'
 $env:TAXIDO_DISPATCH_AUTOMATIC_PROVIDER = 'GOOGLE'
 $env:TAXIDO_DISPATCH_AUTOMATIC_APIKEY = $env:TAXIDO_GOOGLE_ROUTES_API_KEY
@@ -169,15 +187,16 @@ odstráňte dočasné premenné zatvorením okna a pri návrate k bežnému runt
 
 #### Ohraničený živý smoke
 
-- **Max. 1 Compute Routes Essentials pokus**. Jeden autorizovaný Customer POST quote s pickup
+- **Max. 1 Compute Routes Essentials pokus, odložený** do povolenia a zavedenia V2 toku.
+  Pôvodný návrh počíta s jedným autorizovaným Customer POST quote s pickup
   pri Rybnom námestí (48.1397, 17.1049), VIA (48.1430, 17.1080) a dropoff (48.1460, 17.1120).
   Všetky body musia prejsť schválením pokrytia. Overte poradie, dôveryhodné kladné metriky, účtovanie
   jedného pokusu, cenu a GET pôvodného snapshotu. GET nevytvára ďalší pokus.
 - **Max. 2 Compute Route Matrix Pro elementy**. Jeden Matrix request, dva čerstvé syntetické
   driver originy (48.1362, 17.1060 a 48.1452, 17.1080), jedna destinácia (pickup).
   Izolujte presne jeden oprávnený SEARCHING booking s overenou CARD autorizáciou a iba dvoch
-  oprávnených vodičov. Ak samostatná sandbox brána neumožňuje pripraviť booking, Matrix smoke
-  zostáva BLOCKED. Overte mapovanie elementov a poradie podľa vrátenej cestnej ETA. Syntetická
+  oprávnených vodičov. Booking potrebuje povolený syntetický V2 podklad a samostatne overenú
+  sandbox autorizáciu. Pri nesplnení tejto brány ostáva Matrix smoke BLOCKED. Overte mapovanie elementov a poradie podľa vrátenej cestnej ETA. Syntetická
   bridge regresia má samostatný očakávaný výsledok. Živé poradie závisí od cesty a premávky.
 - Pred prvým volaním zaznamenajte schválený zostatok oboch SKU, maximá vyššie a výslovný súhlas
   vlastníka s týmto rozsahom. Vylúčte ostatné traffic sources, vypnite retry a po prvom výsledku

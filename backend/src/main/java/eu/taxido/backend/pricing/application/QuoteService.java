@@ -45,12 +45,19 @@ public class QuoteService {
     public PriceQuote create(RouteRequest request,String service,String category,java.util.List<PlaceLabel> labels) {
         UUID owner=customer();
         if(request==null || labels==null || !labels.isEmpty() && labels.size()!=request.orderedPoints().size())throw invalid();
-        if(request==null || !"TAXI".equals(service) || !TariffService.category(category)) throw invalid();
+        if(!"TAXI".equals(service) || !TariffService.category(category)) throw invalid();
+        if(labels.stream().anyMatch(PlaceLabel::hasGoogleContent)) {
+            throw new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTE_POINT_SOURCE_UNSUPPORTED",
+                    "Choose a map point or device location for the route.");
+        }
         RoutingProvider.VerifiedRoute route;
         try {route=routing.ownedQuoteRoute(request,owner);}
         catch(PricingException unavailable) {throw unavailable;}
         catch(RuntimeException unavailable) {throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");}
         if(route==null || !route.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");
+        if(route.provider().regionMatches(true,0,"google",0,"google".length())) {
+            throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");
+        }
         var sampledAvailability=sampleAvailability(request,category);
         return transactions.execute(status->{
             if(!customer().equals(owner)) throw invalid();accounts.lockActiveCustomerForQuote(owner);
@@ -63,8 +70,8 @@ public class QuoteService {
             var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
             var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name());
-            repository.insertQuote(quote);
-            for(int i=0;i<labels.size();i++)repository.insertPlace(quote.quoteId(),i,labels.get(i));
+            repository.insertQuote(quote,labels.isEmpty()
+                    ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels);
             return quote;
         });
     }
@@ -83,7 +90,7 @@ public class QuoteService {
     /** Joins the future Booking transaction; does not persist a reservation or consumption. */
     @Transactional(propagation=Propagation.MANDATORY)
     public PriceQuote lockAndValidateForBooking(UUID id,Expectation expected) {
-        var quote=get(id);repository.lockQuote(id);return validate(quote,expected);
+        repository.lockQuote(id);return validate(get(id),expected);
     }
     /** Authoritative creation input: Bookings supplies no client price/route expectation. */
     @Transactional(propagation=Propagation.MANDATORY)
@@ -94,15 +101,13 @@ public class QuoteService {
         accounts.requireActiveCustomer(owner);repository.lockQuote(id);
         var stored=repository.ownStoredQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
         var quote=stored.quote();
-        if(!clock.instant().isBefore(quote.expiresAt()))throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");
-        var routePoints=quote.route().request().orderedPoints();
-        var points=java.util.stream.IntStream.range(0,routePoints.size()).mapToObj(i->new BookingQuoteSnapshot.Point(routePoints.get(i).latitude(),routePoints.get(i).longitude(),repository.place(id,i))).toList();
+        if(!clock.instant().isBefore(quote.expiresAt()))throw expired();
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
-                quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),points,
-                stored.json(),stored.schemaVersion(),quote.expiresAt());
+                quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
+                quote.route().request().orderedPoints().size(),stored.json(),quote.expiresAt());
     }
     private PriceQuote validate(PriceQuote quote,Expectation expected) {
-        if(!clock.instant().isBefore(quote.expiresAt())) throw new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");
+        if(!clock.instant().isBefore(quote.expiresAt())) throw expired();
         if(expected==null || !quote.route().request().equals(expected.route()) || !quote.tariff().serviceType().equals(expected.serviceType())
                 || !quote.tariff().vehicleCategory().equals(expected.vehicleCategory()) || !quote.currency().equals(expected.currency())
                 || expected.grossTotal()==null || expected.grossTotal().compareTo(quote.breakdown().grossTotal())!=0) {
@@ -113,6 +118,7 @@ public class QuoteService {
     private UUID customer() {var owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);return owner;}
     private Instant now() {return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private PricingException tariffUnavailable() {return new PricingException(HttpStatus.CONFLICT,"TARIFF_UNAVAILABLE","No active approved tariff is available for this route and category.");}
+    private PricingException expired() {return new PricingException(HttpStatus.CONFLICT,"QUOTE_EXPIRED","Price quote has expired.");}
     private PricingException invalid() {return new PricingException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Quote request is invalid or unsupported.");}
     public record Expectation(RouteRequest route,String serviceType,String vehicleCategory,String currency,BigDecimal grossTotal) { }
 }

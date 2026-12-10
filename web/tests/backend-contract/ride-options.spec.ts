@@ -1,4 +1,4 @@
-import { openRouteOptions } from "../fixtures/route-ui";
+import { selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 import AxeBuilder from "@axe-core/playwright";
@@ -40,16 +40,10 @@ async function fixture(page: Page, logged = false) {
   });
   return state;
 }
-async function manual(page: Page, label: string, latitude: string, longitude: string) {
-  await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
-  await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(latitude);
-  await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(longitude);
-  await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
-}
 async function routeEntry(page: Page) {
   await page.goto("/jazda");
   await expect(page.getByText("Google mapa je vypnutá", { exact: false }).first()).toBeVisible();
-  await manual(page, "vyzdvihnutia", "48.1", "17.1"); await manual(page, "cieľa", "48.2", "17.2");
+  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1"); await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
   await expect(page.getByRole("button", { name: "Zobraziť jazdy", exact: false })).toBeEnabled();
 }
 const calculate = (page: Page) => page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();

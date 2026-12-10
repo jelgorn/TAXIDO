@@ -28,21 +28,21 @@ class RouteUiDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var auth: AuthRepository
     private lateinit var model: RouteViewModel
-    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f, allowDiagnostics: Boolean = true) {
+    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f) {
         auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
         model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider())
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
                 TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) {
-                    RouteScreen(model, map, allowDiagnostics = allowDiagnostics) {}
+                    RouteScreen(model, map) {}
                 } }
             }
         }
         compose.waitUntil(10000) { model.state.value.epoch == auth.state.value.epoch }
     }
     @Test fun normalRouteDoesNotExposeFixtureCoordinateInputs() {
-        open(allowDiagnostics=false)
+        open()
         compose.onNodeWithText("Diagnostika / test súradníc").assertDoesNotExist()
         compose.onNodeWithText("Vyhľadať / zmeniť adresu").assertExists()
     }
@@ -105,15 +105,8 @@ class RouteUiDeviceTest {
         snapshot("i24-route-dark200.png")
         click("Pokračovať ku kategórii")
         compose.onNodeWithText("Vyberte a potvrďte všetky body trasy.").scrollToVisible().assertIsDisplayed()
-        click("Diagnostika / test súradníc")
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).scrollToVisible().performTextInput("91")
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).scrollToVisible().performTextInput("17")
-        click("Potvrdiť testovací bod")
-        compose.onNodeWithText("Šírka −90 až 90", substring = true).scrollToVisible().assertIsDisplayed()
-        val error = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Error, "Neplatné súradnice.")
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).assert(error)
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).assert(
-            SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsProperties.Error))
+        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).assertDoesNotExist()
+        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).assertDoesNotExist()
         assertNull(model.state.value.draft.pickup); model.viewModelScope.cancel()
     }
     @Test fun sessionTimeoutClearsQuoteAndSensitiveDraft() {

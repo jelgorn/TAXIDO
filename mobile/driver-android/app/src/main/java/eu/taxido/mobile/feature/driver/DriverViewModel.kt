@@ -360,10 +360,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val status = try { repository.historyDetail(signal.subject).ride.status } catch (_: AuthException) { return }
             if ("DRIVER_RIDE_$status" != signal.type.name) return
             val current = mutable.value
-            if (visible && coordinator.ownsForeground(this) && current.active?.scope == snapshot.active.scope &&
-                !current.busy && current.pending == null) {
+            if (visible && coordinator.ownsForeground(this) && current.active?.scope == snapshot.active.scope) {
                 navigation?.stop()
-                coordinator.invalidateBooking(signal.subject)
+                coordinator.invalidateBooking(signal.subject, terminal = true)
                 clearContact()
                 mutable.value = mutable.value.copy(active = null, ride = null, rideFresh = false, rideDecision = null)
             }
@@ -583,7 +582,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
         val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: deniedId
         if (terminalId != null) {
-            coordinator.invalidateBooking(terminalId)
+            if (terminalId == mutable.value.ride?.bookingId) navigation?.stop()
+            coordinator.invalidateBooking(terminalId, terminal = deniedId == null)
             shift?.bookingEnded(terminalId)
         } else {
             when (val observation = result.activeRideObservation) {
