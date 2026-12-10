@@ -1,6 +1,8 @@
 package eu.taxido.customer
 
 import androidx.compose.ui.test.*
+import eu.taxido.customer.feature.route.RouteViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.customer.app.*
@@ -16,7 +18,6 @@ import org.junit.Test
 
 /** Runs after the A fault scenario on the same isolated real Spring fixture. */
 class RideE2eDeviceTest {
-    @org.junit.Before fun enableFixtureDiagnostics() { compose.activity.intent.putExtra("taxido.test.routeDiagnostics", true) }
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -37,15 +38,15 @@ class RideE2eDeviceTest {
         compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
     }
-    private fun coordinate(lat: String, lon: String) {
-        if (compose.onAllNodes(hasSetTextAction() and hasText("Zemepisná šírka")).fetchSemanticsNodes().isEmpty()) click("Diagnostika / test súradníc")
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).scrollToVisible().performTextReplacement(lat)
-        compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).scrollToVisible().performTextReplacement(lon)
-        click("Potvrdiť testovací bod")
+    private fun fixturePoint(lat: String, lon: String) {
+        compose.runOnIdle {
+            val model = ViewModelProvider(compose.activity)[RouteViewModel::class.java]
+            model.point(syntheticPoint(lat, lon))
+        }
     }
     private fun quote() {
-        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); coordinate("48.1", "17.1"); click("Cieľ jazdy"); coordinate("48.2", "17.2")
-        click("Pridať zastávku (0/8)"); coordinate("48.15", "17.15")
+        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
+        click("Pridať zastávku (0/8)"); fixturePoint("48.15", "17.15")
         click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
     }

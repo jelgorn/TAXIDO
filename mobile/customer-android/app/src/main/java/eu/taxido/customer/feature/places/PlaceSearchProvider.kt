@@ -1,6 +1,7 @@
 package eu.taxido.customer.feature.places
 
 import eu.taxido.customer.feature.route.RoutePoint
+import java.util.Locale
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,27 +34,51 @@ class PlaceSearchController(private val provider: PlaceSearchProvider, private v
     private var pending: Job? = null
     private var token: PlaceSession? = null
     private var started = 0L
+    private var normalizedQuery = ""
+    private val responses = mutableMapOf<String, PlaceSearchState>()
+    private val whitespace = Regex("\\s+")
     fun close() {
         generation++; pending?.cancel(); pending = null; token = null
+        normalizedQuery = ""; responses.clear()
         mutable.value = PlaceSearchState()
     }
     fun query(value: String) {
-        val ticket = ++generation; pending?.cancel()
-        mutable.value = PlaceSearchState(query = value.take(160))
-        if (!provider.configured) { mutable.value = mutable.value.copy(message = "Vyhľadávanie adries teraz nie je dostupné. Skúste to neskôr alebo vyberte bod na dostupnej mape."); return }
-        if (value.trim().length < 3) return
-        if (token == null || nowMillis() - started >= 180_000) { token = provider.session(); started = nowMillis() }
-        val session = requireNotNull(token)
+        val input = value.take(160)
+        val query = input.trim().replace(whitespace, " ")
+        val key = query.lowercase(Locale.ROOT)
+        if (provider.configured && key == normalizedQuery && (token == null || nowMillis() - started < 180_000)) {
+            mutable.value = mutable.value.copy(query = input)
+            return
+        }
+        normalizedQuery = key
+        val ticket = ++generation
+        pending?.cancel()
+        mutable.value = PlaceSearchState(query = input)
+        if (!provider.configured) { fail(ticket, PlaceFailure.NOT_CONFIGURED); return }
+        if (query.length < 3) return
         pending = scope.launch {
-            delay(350)
-            mutable.value = mutable.value.copy(busy = true)
+            delay(400)
+            if (token == null || nowMillis() - started >= 180_000) {
+                token = provider.session()
+                started = nowMillis()
+                responses.clear()
+            }
+            responses[key]?.let {
+                mutable.value = it.copy(query = mutable.value.query)
+                return@launch
+            }
+            val session = requireNotNull(token)
+            val state = mutable.value.copy(busy = true)
+            responses[key] = PlaceSearchState(message = "Upravte adresu alebo začnite nové vyhľadávanie.")
+            mutable.value = state
             try {
-                val values = withTimeout(10_000) { provider.predictions(value.trim().take(160), session) }
+                val values = withTimeout(10_000) { provider.predictions(query, session) }
                 if (ticket == generation) mutable.value = mutable.value.copy(busy = false, suggestions = values.take(5), noResults = values.isEmpty(),
                     message = if (values.isEmpty()) "Nenašli sa žiadne miesta. Skúste inú adresu." else null)
             } catch (_: TimeoutCancellationException) { fail(ticket, PlaceFailure.TIMEOUT) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: PlaceException) { fail(ticket, error.reason) }
+            if (ticket == generation) responses[key] = mutable.value
         }
     }
     fun select(suggestion: PlaceSuggestion, selected: (RoutePoint) -> Unit) {
@@ -63,6 +88,7 @@ class PlaceSearchController(private val provider: PlaceSearchProvider, private v
         }
         val session = token ?: return
         val ticket = ++generation; pending?.cancel(); token = null // Never reuse a details/completed session.
+        responses.clear(); normalizedQuery = ""
         mutable.value = mutable.value.copy(busy = true, suggestions = emptyList())
         pending = scope.launch {
             try {
@@ -79,7 +105,7 @@ class PlaceSearchController(private val provider: PlaceSearchProvider, private v
             PlaceFailure.NOT_CONFIGURED -> "Vyhľadávanie adries teraz nie je dostupné. Skúste to neskôr alebo vyberte bod na dostupnej mape."
             PlaceFailure.TIMEOUT -> "Vyhľadávanie trvalo príliš dlho. Skúste znovu."
             PlaceFailure.QUOTA -> "Vyhľadávanie dosiahlo limit. Skúste neskôr."
-            PlaceFailure.INVALID_DETAILS -> "Miesto nemá platné súradnice. Vyberte iný výsledok."
+            PlaceFailure.INVALID_DETAILS -> "Miesto sa nepodarilo potvrdiť. Vyberte iný výsledok."
             PlaceFailure.NETWORK -> "Skontrolujte internetové pripojenie."
             PlaceFailure.UNAVAILABLE -> "Google vyhľadávanie teraz nie je dostupné. Použite dostupnú mapu."
         })

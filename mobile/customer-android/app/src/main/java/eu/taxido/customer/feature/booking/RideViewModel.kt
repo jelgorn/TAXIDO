@@ -13,6 +13,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScope.ACTIVE,
     val items: List<BookingListItem> = emptyList(), val cursor: String? = null, val loaded: Boolean = false,

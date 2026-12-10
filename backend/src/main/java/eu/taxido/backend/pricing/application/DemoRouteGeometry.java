@@ -17,7 +17,7 @@ public class DemoRouteGeometry {
         var points=stops.stream().map(p->new RouteRequest.Point(p.latitude(),p.longitude())).toList();
         var request=new RouteRequest(points.getFirst(),points.getLast(),points.subList(1,points.size()-1));
         var result=routing.route(request);
-        if(result==null || !result.validFor(request) || !result.provider().startsWith("google_")) return Optional.empty();
+        if(result==null || !result.validFor(request) || !(result.provider().startsWith("google_") || result.provider().startsWith("fixture_google_"))) return Optional.empty();
         String line=result.encodedPolyline();
         if(line==null || line.length()<2 || line.length()>100000 || !line.chars().allMatch(c->c>='?' && c<='~')) return Optional.empty();
         return Optional.of(new Preview(result.provider(),line));

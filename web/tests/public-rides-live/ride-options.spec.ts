@@ -1,4 +1,4 @@
-import { openRouteOptions } from "../fixtures/route-ui";
+import { selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import type { RideOptions } from "../../src/lib/api/ride-options.ts";
@@ -19,9 +19,7 @@ async function entry(page: Page, pickup = "48.1") {
   await page.goto("/jazda"); await expect(page.getByText("Google mapa je vypnutá", { exact: false }).first()).toBeVisible();
   await page.waitForLoadState("networkidle"); await page.clock.install({ time: new Date(state.fixtureTime) });
   for (const [label, lat, lng] of [["vyzdvihnutia", pickup, "17.1"], ["cieľa", "48.2", "17.2"]]) {
-    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click();
-    await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lng);
-    await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
+    await selectFixtureLocation(page, label, lat, lng);
   }
 
 }

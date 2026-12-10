@@ -212,8 +212,7 @@ class MainActivity : ComponentActivity() {
                             notificationControls = if (push != null) {
                                 { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
                             } else null) },
-                        route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) },
-                            allowDiagnostics = BuildConfig.DEBUG && intent.getBooleanExtra("taxido.test.routeDiagnostics", false)) { shell.open(CustomerDestination.HOME) } },
+                        route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) { shell.open(CustomerDestination.HOME) } },
                         profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
                             { shell.open(CustomerDestination.ACCOUNT) }, model::logout) },
                         account = { AccountScreen(form, state, model) },

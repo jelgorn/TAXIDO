@@ -3,19 +3,17 @@ package eu.taxido.mobile.feature.driver
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.network.parseContractObject
+import eu.taxido.mobile.feature.ride.ActiveRideJson
+import eu.taxido.mobile.feature.ride.RideTrip
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.*
 
-data class DriverHistoryStop(val position: Int, val kind: String, val name: String?, val formattedAddress: String?) {
-    override fun toString() = "DriverHistoryStop[redacted]"
-}
-
 data class DriverHistoryRide(
     val bookingId: UUID, val status: String, val createdAt: Instant, val arrivedAt: Instant?,
     val startedAt: Instant?, val endedAt: Instant, val vehicleCategory: String, val grossTotal: BigDecimal,
-    val currency: String, val paymentMethod: String, val stops: List<DriverHistoryStop>,
+    val currency: String, val paymentMethod: String, val trip: RideTrip?,
 )
 
 data class DriverHistoryPage(val items: List<DriverHistoryRide>, val page: Int, val size: Int, val hasMore: Boolean)
@@ -66,14 +64,8 @@ object DriverHistoryJson {
     }
 
     private fun ride(value: JsonObject): DriverHistoryRide {
-        require("contact" !in value && "phoneNumber" !in value)
+        require(listOf("contact", "phoneNumber", "stops", "route", "latitude", "longitude").none(value::containsKey))
         val status = value.text("status").also { require(it in setOf("COMPLETED", "ABORTED")) }
-        val stops = value.getValue("stops").jsonArray.map { row ->
-            val stop = row.jsonObject
-            DriverHistoryStop(stop.number("position").int, stop.text("kind"), stop.optional("name"), stop.optional("formattedAddress"))
-        }
-        require(stops.size in 2..10 && stops.first().kind == "PICKUP" && stops.last().kind == "DROPOFF")
-        require(stops.drop(1).dropLast(1).all { it.kind == "VIA" } && stops.zipWithNext().all { (a,b) -> a.position < b.position })
         val amount = value.number("grossTotal").content.toBigDecimal().also {
             require(it.signum() > 0 && it.precision() <= 18 && it.scale() in 0..2)
         }
@@ -82,7 +74,7 @@ object DriverHistoryJson {
             DriverJson.instant(value.text("endedAt")),
             VehicleCategory.valueOf(value.text("vehicleCategory")).name, amount,
             value.text("currency").also { require(it == "EUR") },
-            value.text("paymentMethod").also { require(it in setOf("CASH", "CARD")) }, stops)
+            value.text("paymentMethod").also { require(it in setOf("CASH", "CARD")) }, ActiveRideJson.trip(value))
     }
 
     private fun JsonObject.number(key: String) = getValue(key).jsonPrimitive.also { require(!it.isString) }

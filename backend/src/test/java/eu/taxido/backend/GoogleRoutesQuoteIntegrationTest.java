@@ -127,7 +127,7 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(q.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo("1000");
         assertThat(q.get("route").get("durationSeconds").asDecimal()).isEqualByComparingTo("60");
         assertThat(q.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");
-        assertThat(q.get("route").get("provider").asString()).startsWith("google_");
+        assertThat(q.get("route").get("provider").asString()).startsWith("fixture_google_");
         assertThat(q.get("route").get("encodedPolyline").asString()).isNotBlank();
         assertThat(GOOGLE.calls.get()).isEqualTo(1);
         assertThat(usage()).containsExactly(1L,1L);

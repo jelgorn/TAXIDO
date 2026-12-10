@@ -57,8 +57,8 @@ public class LocalDbGate {
         if (flyway.info().pending().length != 0) throw new AssertionError("Unexpected pending migrations");
         System.out.println("D2_FLYWAY_VALIDATION_MS=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-validating));
         var versions = java.util.Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().getVersion()).toList();
-        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 60).mapToObj(Integer::toString).toList()))
-            throw new AssertionError("V1-V60 required");
+        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 62).mapToObj(Integer::toString).toList()))
+            throw new AssertionError("V1-V62 required");
         System.out.println("D2_STAGE=RUNTIME_ACL");
         String file = Files.readString(Path.of("ops/staging/runtime-check.sql"));
         String begin = "BEGIN READ ONLY;";
@@ -84,7 +84,7 @@ public class LocalDbGate {
         }
         if (!runtimeCheck(query)) throw new AssertionError("Restored permissions failed");
         System.out.println("D2_DB_PASS");
-        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V60, runtime grants, elevated-privilege rejection");
+        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V62, runtime grants, elevated-privilege rejection");
         if (args.length == 2) packaged(Path.of(args[0]), Path.of(args[1]));
     }
 

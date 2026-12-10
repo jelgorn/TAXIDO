@@ -9,13 +9,28 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Migration-owner import of a synthetic historical ABORTED receipt; no runtime/admin abort capability. */
 final class HistoricalRideFixture {
     private HistoricalRideFixture() { }
+
+    /** Export synthetic rows for pre-V61 schemas that require embedded stop coordinates and offer previews. */
+    static String copyRowsToHistoricalSchema(JdbcTemplate source,String table) {
+        String sql=switch(table) {
+            case "booking_stop" -> "SELECT json_agg(s)::text FROM taxido.booking_route_stop s";
+            case "dispatch_offer" -> """
+                    SELECT jsonb_agg(to_jsonb(o) || jsonb_build_object('route_preview',(
+                        SELECT jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,
+                            'latitude',round(s.latitude,2),'longitude',round(s.longitude,2)) ORDER BY s.position)
+                        FROM taxido.booking_route_stop s WHERE s.booking_id=o.booking_id
+                    )))::text FROM taxido.dispatch_offer o
+                    """;
+            default -> "SELECT json_agg(t)::text FROM taxido."+table+" t";
+        };
+        return source.queryForObject(sql,String.class);
+    }
+
     static UUID offer(JdbcTemplate migration,UUID booking,eu.taxido.backend.drivers.application.DriverService.DispatchCandidate candidate,java.time.Instant created) {
         UUID id=UUID.randomUUID();
-        var pickup=new eu.taxido.backend.dispatch.domain.DispatchOffer.AreaPoint(0,"PICKUP",java.math.BigDecimal.valueOf(48.1),java.math.BigDecimal.valueOf(17.1));
-        var dropoff=new eu.taxido.backend.dispatch.domain.DispatchOffer.AreaPoint(1,"DROPOFF",java.math.BigDecimal.valueOf(48.2),java.math.BigDecimal.valueOf(17.2));
         var offer=new eu.taxido.backend.dispatch.domain.DispatchOffer(id,booking,candidate.driverId(),candidate.vehicleId(),candidate.assignmentId(),
-                "OFFERED",created,created.plusSeconds(120),null,null,null,candidate.category(),java.util.List.of(pickup,dropoff),false);
-        var repository=new eu.taxido.backend.dispatch.repository.DispatchRepository(migration,new tools.jackson.databind.ObjectMapper());
+                "OFFERED",created,created.plusSeconds(120),null,null,null,candidate.category(),false);
+        var repository=new eu.taxido.backend.dispatch.repository.DispatchRepository(migration);
         new TransactionTemplate(new DataSourceTransactionManager(migration.getDataSource())).executeWithoutResult(tx->{
             repository.insert(offer);
             repository.audit(offer,"OFFERED","OFFER_CREATED",created);

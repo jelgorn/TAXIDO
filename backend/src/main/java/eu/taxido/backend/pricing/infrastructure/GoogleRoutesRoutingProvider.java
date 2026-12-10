@@ -177,7 +177,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             var polyline=result.path("polyline").path("encodedPolyline");
             if(!polyline.isString()) throw invalid();
             validatePolyline(polyline.asString(),request,cells);
-            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),coverage.providerTag("google"),polyline.asString());
+            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),("127.0.0.1".equals(endpoint.getHost())?"fixture_":"")+coverage.providerTag("google"),polyline.asString());
             if(!verified.validFor(request)) throw invalid();return verified;
         } catch(PricingException expected) {throw expected;}
         catch(RuntimeException malformed) {throw invalid();}

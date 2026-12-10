@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 const googleScript=readFileSync(new URL("../fixtures/google-provider.js",import.meta.url),"utf8");
 const id=bookingFixture().bookingId;
 async function fixture(page:Page) {
-  const state={profile:false,assignmentPending:null as Promise<void>|null,account:quoteOwner,driver:quoteOwner,bookingPending:null as Promise<void>|null,gpsTtl:5000,gpsLongitude:0,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,outage:false,denied:0,anonymous:false,canRefresh:false,refreshes:0,lost:false,conflict:false};
+  const state={profile:false,assignmentPending:null as Promise<void>|null,account:quoteOwner,driver:quoteOwner,bookingPending:null as Promise<void>|null,gpsTtl:5000,gpsLongitude:0,gpsPending:null as Promise<void>|null,gps:0,gpsMode:"empty",gpsFail:0,assignments:0,assignmentFail:0,assignmentWrong:false,status:"SEARCHING",reads:0,posts:0,historyAge:0,outage:false,denied:0,anonymous:false,canRefresh:false,refreshes:0,lost:false,conflict:false};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
   await page.route("**/api/v1/**",async r=>{
     const path=new URL(r.request().url()).pathname;
@@ -38,8 +38,9 @@ async function fixture(page:Page) {
     if(state.bookingPending)await state.bookingPending;
     if(state.outage)return r.fulfill({status:503,json:{code:"UNAVAILABLE"}});
     if(state.denied)return r.fulfill({status:state.denied,json:{code:"BOOKING_NOT_FOUND"}});
-    const b=bookingFixture(), time=new Date().toISOString(),s=state.status;
-    return r.fulfill({json:{...b,status:s,...(state.profile?{driver:{driverId:state.driver,displayName:"Priradený testovací profil",profileImageReference:null,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:quoteOwner,registrationNumber:"TEST04D",brand:"Fixture",model:"Reserved",color:null,category:"ECONOMY"}}:{}),...(["ARRIVED","IN_PROGRESS","COMPLETED"].includes(s)?{arrivedAt:time}:{}),...(["IN_PROGRESS","COMPLETED"].includes(s)?{startedAt:time}:{}),...(s==="COMPLETED"?{completedAt:time}:{}),...(s==="ABORTED"?{abortedAt:time}:{})}});
+    const date=Date.now()-state.historyAge*86_400_000;
+    const b=bookingFixture(date), time=new Date(date).toISOString(),s=state.status;
+    return r.fulfill({json:{...b,status:s,...(state.profile?{driver:{driverId:state.driver,displayName:"Priradený testovací profil",profileImageReference:null,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:quoteOwner,registrationNumber:"TEST04D",brand:"Fixture",model:"Reserved",color:null,category:"ECONOMY"}}:{}),...(["ARRIVED","IN_PROGRESS","COMPLETED"].includes(s)?{arrivedAt:time}:{}),...(["IN_PROGRESS","COMPLETED"].includes(s)?{startedAt:time}:{}),...(s==="COMPLETED"?{completedAt:time,...(state.historyAge?{routeGeometry:{provider:"synthetic",encodedPolyline:"????"}}:{})}:{}),...(s==="ABORTED"?{abortedAt:time}:{})}});
   });return state;
 }
 test("canonical direct detail, reload without journal, explicit cancel double-click and truthful result",async({page})=>{
@@ -184,6 +185,18 @@ async function mapState(page:Page) {
   return {maps:c.maps,listeners:c.listeners,libraries:c.libraries,bounds:c.bounds,centers:c.centers.length,driver:c.markers.filter(m=>m.map && m.position && m.title==="Posledná overená poloha vodiča").length,stops:c.markers.filter(m=>m.map && m.position && m.title!=="Posledná overená poloha vodiča").length};
  });
 }
+test("completed trip from a year ago opens the permitted route without tracking",async({page})=>{
+ const state=await fixture(page);state.status="COMPLETED";state.historyAge=365;
+ const provider=await trackingProvider(page);
+ await page.goto("/moje-jazdy/"+id);
+ await expect(rideStatus(page,"COMPLETED")).toBeVisible();
+ expect(provider.bootstrap).toBe(0);
+ await page.getByRole("button",{name:"Zobraziť mapu jazdy",exact:true}).click();
+ await expect.poll(async()=>(await mapState(page)).stops).toBe(2);
+ await expect(page.getByText("Zdroj trasy: synthetic")).toBeVisible();
+ expect(provider.bootstrap).toBe(1);
+ expect(state.gps).toBe(0);
+});
 async function openTracking(page:Page) {
  await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();
  await page.getByRole("button",{name:"Sledovať vodiča",exact:true}).click();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();

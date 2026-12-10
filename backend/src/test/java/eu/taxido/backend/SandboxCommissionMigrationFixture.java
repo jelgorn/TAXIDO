@@ -29,10 +29,23 @@ final class SandboxCommissionMigrationFixture {
                 """,String.class);
         target.execute("TRUNCATE "+String.join(",",tables.stream().map(t->"taxido."+t).toList()));
 
+        // Admit the current synthetic row shapes in this historical schema for the commission replay.
+        target.execute("""
+                ALTER TABLE taxido.pricing_quote DROP CONSTRAINT pricing_quote_snapshot_schema_check,
+                    ADD CONSTRAINT pricing_quote_snapshot_schema_check CHECK (snapshot_schema_version=2);
+                ALTER TABLE taxido.booking DROP CONSTRAINT booking_quote_snapshot_schema_check,
+                    ADD CONSTRAINT booking_quote_snapshot_schema_check CHECK (quote_snapshot_schema_version=2);
+                ALTER TABLE taxido.booking_creation_idempotency DROP CONSTRAINT booking_response_snapshot_schema_check,
+                    ADD CONSTRAINT booking_response_snapshot_schema_check CHECK (response_snapshot_schema_version=2);
+                ALTER TABLE taxido.booking_stop ALTER COLUMN latitude DROP NOT NULL, ALTER COLUMN longitude DROP NOT NULL;
+                ALTER TABLE taxido.dispatch_offer DROP CONSTRAINT dispatch_offer_route_preview_check,
+                    ADD CONSTRAINT dispatch_offer_route_preview_check CHECK (route_preview='[]'::jsonb);
+                """);
         // Restore the common table data, then restore tariffs through the V59 column list.
         command(postgres,"pg_dump","-U",postgres.getUsername(),"-d",sourceName,"--data-only","--schema=taxido",
                 "--exclude-table=taxido.flyway_schema_history","--exclude-table=taxido.sandbox_commission_policy",
-                "--exclude-table=taxido.pricing_tariff_version","--disable-triggers","--file=/tmp/pricing-v59-data.sql");
+                "--exclude-table=taxido.pricing_tariff_version","--exclude-table=taxido.pricing_quote_route",
+                "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
         String columns=String.join(",",target.queryForList("""
@@ -47,7 +60,7 @@ final class SandboxCommissionMigrationFixture {
         String before=fingerprint(target,booking);
         assertThat(before).isNotNull().isEqualTo(fingerprint(env.sql,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isOne();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         var runtime=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",

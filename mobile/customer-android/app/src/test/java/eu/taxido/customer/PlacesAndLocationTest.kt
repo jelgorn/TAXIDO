@@ -28,36 +28,60 @@ internal class FakeLocationProvider : CustomerLocationProvider {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlacesAndLocationTest {
+    @Test fun ordinaryDebugBuildKeepsGoogleOff() {
+        assertTrue("Ordinary tests require a provider-OFF debug build", BuildConfig.GOOGLE_KEY.isEmpty())
+    }
+
+    @Test fun equivalentQueriesAreDispatchedOnceAndOneSelectionFetchesOnce() = runTest {
+        val provider = FakePlacesProvider()
+        val search = PlaceSearchController(provider, backgroundScope)
+        search.query("  Staré   Mesto ")
+        advanceTimeBy(400); runCurrent()
+        search.query("staré mesto")
+        advanceTimeBy(400); runCurrent()
+        assertEquals(listOf("Staré Mesto"), provider.queries)
+        search.query("Bratislava")
+        advanceTimeBy(400); runCurrent()
+        search.query("STARÉ MESTO")
+        advanceTimeBy(400); runCurrent()
+        assertEquals(listOf("Staré Mesto", "Bratislava"), provider.queries)
+        val selected = search.state.value.suggestions.single()
+        search.select(selected) {}
+        search.select(selected) { fail("Duplicate details callback") }
+        runCurrent()
+        assertEquals(1, provider.detailsSessions.size)
+    }
+
     @Test fun emptyPredictionsAreDistinctFromFailureAndNewQuery() = runTest {
         val provider = FakePlacesProvider().apply { respond = { emptyList() } }
         val search = PlaceSearchController(provider, backgroundScope)
-        search.query("nothing"); advanceTimeBy(350); runCurrent()
+        search.query("nothing"); advanceTimeBy(400); runCurrent()
         assertTrue(search.state.value.noResults); assertFalse(search.state.value.busy)
         provider.respond = { throw PlaceException(PlaceFailure.NETWORK) }
         search.query("failure"); assertFalse(search.state.value.noResults)
-        advanceTimeBy(350); runCurrent()
+        advanceTimeBy(400); runCurrent()
         assertFalse(search.state.value.noResults); assertNotNull(search.state.value.message)
     }
     @Test fun minimumLengthBoundedDebounceAndSessionReuse() = runTest {
         val provider = FakePlacesProvider(); val search = PlaceSearchController(provider, backgroundScope)
         search.query("ab"); advanceTimeBy(1000); runCurrent(); assertTrue(provider.queries.isEmpty())
-        search.query("Bra"); advanceTimeBy(200); search.query("Brat"); advanceTimeBy(349); runCurrent()
+        search.query("Bra"); advanceTimeBy(200); search.query("Brat"); advanceTimeBy(399); runCurrent()
         assertTrue(provider.queries.isEmpty()); advanceTimeBy(1); runCurrent(); assertEquals(listOf("Brat"), provider.queries)
-        search.query("Bratis"); advanceTimeBy(350); runCurrent(); assertEquals(1, provider.sessions.size)
+        search.query("Bratis"); advanceTimeBy(400); runCurrent(); assertEquals(1, provider.sessions.size)
     }
     @Test fun completedAndCancelledSessionsNeverReuseToken() = runTest {
         val provider = FakePlacesProvider(); val search = PlaceSearchController(provider, backgroundScope)
-        search.query("test"); advanceTimeBy(350); runCurrent()
+        search.query("test"); advanceTimeBy(400); runCurrent()
         var point: RoutePoint? = null
         search.select(search.state.value.suggestions.single()) { point = it }; runCurrent()
         assertNotNull(point); assertSame(provider.sessions.single(), provider.detailsSessions.single())
-        search.query("other"); advanceTimeBy(350); runCurrent(); assertEquals(2, provider.sessions.size)
-        search.close(); search.query("again"); advanceTimeBy(350); runCurrent(); assertEquals(3, provider.sessions.size)
+        search.query("other"); advanceTimeBy(400); runCurrent(); assertEquals(2, provider.sessions.size)
+        search.close(); search.query("again"); advanceTimeBy(400); runCurrent(); assertEquals(3, provider.sessions.size)
     }
     @Test fun noResultAndNotConfiguredAreHonest() = runTest {
         val provider = FakePlacesProvider(); provider.respond = { emptyList() }
         val search = PlaceSearchController(provider, backgroundScope)
-        search.query("test"); advanceTimeBy(350); runCurrent()
+        search.query("test"); advanceTimeBy(400); runCurrent()
         assertTrue(search.state.value.suggestions.isEmpty()); assertTrue(search.state.value.message!!.contains("Nenašli"))
         provider.configured = false; search.query("test"); runCurrent()
         assertTrue(search.state.value.message!!.contains("Vyhľadávanie adries teraz nie je dostupné")); assertEquals(1, provider.queries.size)
@@ -66,8 +90,8 @@ class PlacesAndLocationTest {
         val provider = FakePlacesProvider(); val deferred = CompletableDeferred<List<PlaceSuggestion>>()
         provider.respond = { if (it == "old") withContext(NonCancellable) { deferred.await() } else listOf(PlaceSuggestion("new", "new synthetic result")) }
         val search = PlaceSearchController(provider, backgroundScope)
-        search.query("old"); advanceTimeBy(350); runCurrent()
-        search.query("new"); advanceTimeBy(350); runCurrent()
+        search.query("old"); advanceTimeBy(400); runCurrent()
+        search.query("new"); advanceTimeBy(400); runCurrent()
         deferred.complete(listOf(PlaceSuggestion("old", "old synthetic result"))); runCurrent()
         assertEquals("new", search.state.value.suggestions.single().id)
         search.close(); assertTrue(search.state.value.suggestions.isEmpty())
@@ -75,14 +99,14 @@ class PlacesAndLocationTest {
     @Test fun invalidDetailsTimeoutAndIdleSessionHaveBoundedRecovery() = runTest {
         var time = 0L; val provider = FakePlacesProvider()
         val search = PlaceSearchController(provider, backgroundScope) { time }
-        search.query("test"); advanceTimeBy(350); runCurrent()
+        search.query("test"); advanceTimeBy(400); runCurrent()
         provider.resolve = { throw PlaceException(PlaceFailure.INVALID_DETAILS) }
         search.select(search.state.value.suggestions.single()) { fail("Invalid details selected") }; runCurrent()
-        assertTrue(search.state.value.message!!.contains("platné súradnice"))
-        search.query("other"); advanceTimeBy(350); runCurrent(); assertEquals(2, provider.sessions.size)
-        time = 180_001; search.query("again"); advanceTimeBy(350); runCurrent(); assertEquals(3, provider.sessions.size)
+        assertTrue(search.state.value.message!!.contains("nepodarilo potvrdiť"))
+        search.query("other"); advanceTimeBy(400); runCurrent(); assertEquals(2, provider.sessions.size)
+        time = 180_001; search.query("again"); advanceTimeBy(400); runCurrent(); assertEquals(3, provider.sessions.size)
         provider.respond = { delay(20_000); emptyList() }
-        search.query("timeout"); advanceTimeBy(10_351); runCurrent()
+        search.query("timeout"); advanceTimeBy(10_401); runCurrent()
         assertFalse(search.state.value.busy); assertTrue(search.state.value.message!!.contains("dlho"))
     }
     @Test fun approximateFreshLocationIsAcceptedButStaleInaccurateAndInvalidFixesAreRejected() {
@@ -96,10 +120,10 @@ class PlacesAndLocationTest {
         val provider = FakePlacesProvider(); val pending = CompletableDeferred<RoutePoint>()
         provider.resolve = { withContext(NonCancellable) { pending.await() } }
         val search = PlaceSearchController(provider, backgroundScope)
-        search.query("test"); advanceTimeBy(350); runCurrent()
+        search.query("test"); advanceTimeBy(400); runCurrent()
         search.select(search.state.value.suggestions.single()) { fail("Cancelled lookup confirmed a point") }; runCurrent()
         search.close(); pending.complete(routePoint()); runCurrent()
         assertFalse(search.state.value.busy); assertTrue(search.state.value.suggestions.isEmpty())
-        search.query("next"); advanceTimeBy(350); runCurrent(); assertEquals(2, provider.sessions.size)
+        search.query("next"); advanceTimeBy(400); runCurrent(); assertEquals(2, provider.sessions.size)
     }
 }

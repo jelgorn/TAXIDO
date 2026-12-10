@@ -85,7 +85,7 @@ class DispatchAcceptanceIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("12").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(48);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(50);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -806,7 +806,7 @@ class DispatchAcceptanceIntegrationTest {
         assertAssigned(o.offerId());assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();
     }
     @Test void runtimeReservationPrivilegesAndV13ValidationProtectHistory() throws Exception {
-        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("62");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET driver_id=driver_id","DELETE FROM taxido.dispatch_capacity_reservation","TRUNCATE taxido.dispatch_capacity_reservation","ALTER TABLE taxido.dispatch_capacity_reservation ADD bad integer","UPDATE taxido.booking_transition_audit SET reservation_id=reservation_id"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertAssigned(o.offerId());
     }
@@ -827,7 +827,7 @@ class DispatchAcceptanceIntegrationTest {
     @Test void reservationCannotCommitWithoutMatchingAcceptedOfferAndCannotReferenceMissingEntities() {
         var o=offer();
         assertThatThrownBy(()->offers.reserve(UUID.randomUUID(),new eu.taxido.backend.dispatch.domain.DispatchOffer(o.offerId(),o.bookingId(),driverId,vehicleId,
-                drivers.dispatchCandidate(driverId).assignmentId(),"OFFERED",o.createdAt(),o.expiresAt(),null,null,null,o.vehicleCategory(),o.routePreview(),false),clock.now)).isInstanceOf(DataAccessException.class);
+                drivers.dispatchCandidate(driverId).assignmentId(),"OFFERED",o.createdAt(),o.expiresAt(),null,null,null,o.vehicleCategory(),false),clock.now)).isInstanceOf(DataAccessException.class);
         assertThat(count("dispatch_capacity_reservation")).isZero();assertUnassigned();
         assertThatThrownBy(()->runtime.update("INSERT INTO taxido.dispatch_capacity_reservation(id,booking_id,driver_id,vehicle_id,accepted_offer_id,status,created_at) VALUES (?,?,?,?,?,'ACTIVE',?)",UUID.randomUUID(),UUID.randomUUID(),driverId,vehicleId,o.offerId(),java.sql.Timestamp.from(clock.now))).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->runtime.update("UPDATE taxido.dispatch_offer SET status='ACCEPTED',responded_at=expires_at,closed_at=expires_at,reason_code='DRIVER_ACCEPTED' WHERE id=?",o.offerId())).isInstanceOf(DataAccessException.class);assertUnassigned();
@@ -849,7 +849,7 @@ class DispatchAcceptanceIntegrationTest {
             var old=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_migration",MIGRATION_PASSWORD));old.execute("CREATE SCHEMA taxido AUTHORIZATION taxido_migration");old.execute("GRANT USAGE ON SCHEMA taxido TO taxido_app");
             Flyway.configure().dataSource(url,"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("12").load().migrate();
             for(String table:List.of("identity_account","identity_account_role","identity_credentials","identity_session","customer_profile","driver_profile","vehicle","driver_vehicle_assignment","pricing_tariff_version","pricing_quote","booking","booking_stop","booking_transition_audit","booking_creation_idempotency","dispatch_offer","dispatch_offer_audit")) {
-                String rows=migration.queryForObject("SELECT json_agg(t)::text FROM taxido."+table+" t",String.class);
+                String rows=HistoricalRideFixture.copyRowsToHistoricalSchema(migration,table);
                 // Build a pre-card historical fixture; preserve the source CARD records verbatim.
                 if(rows!=null)rows=rows.replaceAll("(\"(?:payment_method|paymentMethod)\"\\s*:\\s*)\"CARD\"","$1\"CASH\"");
                 if(rows!=null)old.update("INSERT INTO taxido."+table+" SELECT * FROM json_populate_recordset(NULL::taxido."+table+",CAST(? AS json))",rows);

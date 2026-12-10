@@ -26,13 +26,18 @@ class DriverDemoMapController {
 
     @GetMapping ResponseEntity<DemoRouteGeometry.Preview> route(@PathVariable UUID bookingId) {
         var booking=assigned(bookingId);
+        if(booking.stops().stream().anyMatch(s->s.latitude()==null))throw unavailable();
         var points=booking.stops().stream().map(s->new DemoRouteGeometry.Point(s.latitude(),s.longitude())).toList();
         Optional<DemoRouteGeometry.Preview> result;
         try {result=routing.route(points);}
         catch(PricingException failure) {throw new DispatchException(failure.status(),failure.code(),"Demo route preview is unavailable.");}
-        assigned(bookingId); // The provider request must not outlive the caller's access to the booking.
+        if(!assigned(bookingId).stops().equals(booking.stops()))throw unavailable();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(result.orElseThrow(()->new DispatchException(HttpStatus.SERVICE_UNAVAILABLE,"DEMO_ROUTE_UNAVAILABLE","Google route preview is unavailable.")));
+                .body(result.orElseThrow(this::unavailable));
+    }
+
+    private DispatchException unavailable() {
+        return new DispatchException(HttpStatus.SERVICE_UNAVAILABLE,"DEMO_ROUTE_UNAVAILABLE","Google route preview is unavailable.");
     }
 
     private DriverBookingView assigned(UUID id) {

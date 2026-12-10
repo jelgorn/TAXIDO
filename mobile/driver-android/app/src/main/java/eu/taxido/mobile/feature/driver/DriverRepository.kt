@@ -81,7 +81,7 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         checkSession()
         return try {
             val value = Json.parseToJsonElement(body).jsonObject
-            require(value.getValue("provider").jsonPrimitive.content.startsWith("google_"))
+            require(value.getValue("provider").jsonPrimitive.content.removePrefix("fixture_").startsWith("google_"))
             value.getValue("encodedPolyline").jsonPrimitive.content.also {
                 require(it.length in 2..100_000 && it.all { char -> char in '?'..'~' })
             }

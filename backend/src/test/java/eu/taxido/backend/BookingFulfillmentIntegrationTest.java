@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(49);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -142,7 +142,10 @@ class BookingFulfillmentIntegrationTest {
     private String createOffer()throws Exception {
         return eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(bookingId),driverId).offerId().toString();
     }
-    private void accept(String offer)throws Exception {assertThat(post(OFFERS+"/"+offer+"/accept",Map.of(),driver,null).statusCode()).isEqualTo(200);}
+    private void accept(String offer)throws Exception {
+        var response=post(OFFERS+"/"+offer+"/accept",Map.of(),driver,null);
+        assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200);
+    }
     private void accepted()throws Exception {accept(createOffer());}
     private void arrive()throws Exception {assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/arrive",Map.of(),driver,null).statusCode()).isEqualTo(200);}
     private void start()throws Exception {arrive();assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/start",Map.of(),driver,null).statusCode()).isEqualTo(200);}
@@ -314,18 +317,81 @@ class BookingFulfillmentIntegrationTest {
 
     @Test void persistedAddressLabelsSurviveFreshLoginAndRemainUnverified()throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","placeId","fixture-place","source","PLACES"),Map.of("source","MAP")));
+        input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","source","MAP"),Map.of("source","MAP")));
         var q=post("/api/v1/quotes",input,customer,null);assertThat(q.statusCode()).isEqualTo(201);
         var created=create(tree(q).get("quoteId").asString(),key(),customer);assertThat(created.statusCode()).isEqualTo(201);String id=tree(created).get("bookingId").asString();
         var jar=cookieLogin(customer);
         var detail=request("GET",API+"/"+id,null,null,null,null,jar);assertThat(detail.statusCode()).isEqualTo(200);
         var stop=tree(detail).get("stops").get(0);
         assertThat(stop.get("formattedAddress").asString()).isEqualTo("Adresa vybraná zákazníkom");
-        assertThat(stop.get("placeId").asString()).isEqualTo("fixture-place");assertThat(stop.get("verification").asString()).isEqualTo("UNVERIFIED");
+        assertThat(stop.get("placeId").isNull()).isTrue();assertThat(stop.get("verification").asString()).isEqualTo("UNVERIFIED");
         assertThat(tree(detail).get("stops").get(1).get("formattedAddress").isNull()).isTrue();
         assertThat(ok(API+"?scope=ACTIVE",customer).get("items").toString()).contains("Adresa vybraná zákazníkom");
         assertThat(getPath(API+"/"+bookingId,customer).body()).contains("UNKNOWN");
     }
+    @Test void completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days() throws Exception {
+        var input=new HashMap<String,Object>();
+        input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
+        input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2)));
+        input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
+        input.put("serviceType","TAXI");
+        input.put("vehicleCategory","ECONOMY");
+        input.put("labels",List.of(
+                Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MAP"),
+                Map.of("formattedAddress","Exact stop 23","source","MAP"),
+                Map.of("formattedAddress","Exact destination 38","source","MAP")));
+        var quoted=post("/api/v1/quotes",input,customer,null);
+        assertThat(quoted.statusCode()).isEqualTo(201);
+        var quote=tree(quoted).get("quoteId").asString();
+        bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();
+        var id=UUID.fromString(bookingId);
+        accepted();
+        var active=ok("/api/v1/drivers/me/active-booking",driver);
+        assertThat(active.get("stops").toString()).contains("Exact pickup 14","Exact stop 23","Exact destination 38");
+        assertThat(active.get("stops").get(1).get("latitude").decimalValue()).isEqualByComparingTo("48.2");
+        assertContact(ok(CONTACT,driver),bookingId,"Test Customer","+421900123456");
+        start();
+        assertThat(complete().statusCode()).isEqualTo(200);
+        var completed=clock.now;
+        var before=ok(API+"/"+bookingId,customer);
+        var facts=runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id);
+        assertThat(mapper.readTree(facts).has("route")).isFalse();
+        assertThat(runtime.queryForObject("SELECT response_snapshot->'stops' FROM taxido.booking_creation_idempotency WHERE booking_id=?",String.class,id)).isEqualTo("[]");
+        var history=ok(HISTORY+"/"+bookingId,driver);
+        assertHistoryRideShape(history.get("ride"));
+        assertThat(history.get("ride").get("trip").get("distanceMeters").decimalValue()).isPositive();
+        assertThat(history.get("ride").get("trip").get("durationSeconds").decimalValue()).isPositive();
+        assertThat(history.toString()).doesNotContain("Exact pickup","Exact stop","Exact destination","Synthetic pickup","+421900123456");
+        assertThat(ok(HISTORY,driver).get("items").get(0)).isEqualTo(history.get("ride"));
+        denied(getPath(CONTACT,driver));
+        error(getPath("/api/v1/drivers/me/active-booking",driver),404,"ACTIVE_BOOKING_NOT_FOUND");
+        for (int days:List.of(30,90,365)) {
+            clock.now=completed.plus(Duration.ofDays(days));
+            var jar=cookieLogin(customer);
+            var detail=request("GET",API+"/"+bookingId,null,null,null,null,jar);
+            assertThat(detail.statusCode()).isEqualTo(200);
+            var result=tree(detail);
+            assertThat(result.get("status").asString()).isEqualTo("COMPLETED");
+            for (String field:List.of("stops","price","payment","createdAt","completedAt"))
+                assertThat(result.get(field)).as("day %d, %s",days,field).isEqualTo(before.get(field));
+            var listing=request("GET",API+"?scope=HISTORY",null,null,null,null,jar);
+            assertThat(listing.statusCode()).isEqualTo(200);
+            assertThat(tree(listing).get("items").get(0).get("bookingId").asString()).isEqualTo(bookingId);
+        }
+        assertThat(runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id)).isEqualTo(facts);
+    }
+
+    @Test void placesCoordinatesAreRejectedBeforeRoutingOrCoverage() throws Exception {
+        var input=new HashMap<String,Object>();
+        input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
+        input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
+        input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
+        input.put("labels",List.of(Map.of("source","PLACES"),Map.of("source","GPS")));
+        int before=count("pricing_quote");
+        error(post("/api/v1/quotes",input,customer,null),422,"ROUTE_POINT_SOURCE_UNSUPPORTED");
+        assertThat(count("pricing_quote")).isEqualTo(before);
+    }
+
     @Test void optionalOnboardingNameAndVehicleColorHaveRealAdministrativeSources()throws Exception {
         var actor=seed("named-driver@example.test","CUSTOMER",passwords.encode(PASSWORD));
         var response=post("/api/v1/admin/drivers",Map.of("accountId",actor.id(),"displayName","Skutočné meno"),admin,null);assertThat(response.statusCode()).isEqualTo(201);
@@ -529,13 +595,12 @@ class BookingFulfillmentIntegrationTest {
         assertThat(foreign.body()).isEqualTo(getPath(HISTORY+"/"+UUID.randomUUID(),colleague).body());
         bookingId=tree(create(createQuote(customer,true),key(),customer)).get("bookingId").asString();
         accepted();assertThat(abort().statusCode()).isEqualTo(200);
-        assertThat(ok(HISTORY+"/"+bookingId,driver).get("ride").get("stops").size()).isEqualTo(4);
+        assertHistoryRideShape(ok(HISTORY+"/"+bookingId,driver).get("ride"));
         var first=ok(HISTORY+"?size=1",driver);var second=ok(HISTORY+"?size=1&page=1",driver);
         assertThat(first.propertyNames()).containsExactlyInAnyOrder("items","page","size","hasMore");
         assertHistoryRideShape(first.get("items").get(0));
         assertThat(first.get("items").get(0).get("bookingId").asString()).isEqualTo(bookingId);
         assertThat(first.get("items").get(0).get("status").asString()).isEqualTo("ABORTED");
-        assertThat(first.get("items").get(0).get("stops").size()).isEqualTo(2);
         assertThat(first.get("hasMore").asBoolean()).isTrue();
         assertThat(second.get("items").get(0).get("bookingId").asString()).isEqualTo(completed);
         assertThat(second.get("hasMore").asBoolean()).isFalse();
@@ -544,10 +609,8 @@ class BookingFulfillmentIntegrationTest {
     }
     private static void assertHistoryRideShape(JsonNode ride) {
         assertThat(ride.propertyNames()).containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
-                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","stops");
-        for(var stop:ride.get("stops")) {
-            assertThat(stop.propertyNames()).containsExactlyInAnyOrder("position","kind","name","formattedAddress");
-        }
+                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
+        assertThat(ride.get("trip").propertyNames()).containsExactlyInAnyOrder("distanceMeters","durationSeconds");
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
         accepted();var customerJar=cookieLogin(customer);var driverJar=cookieLogin(driver);

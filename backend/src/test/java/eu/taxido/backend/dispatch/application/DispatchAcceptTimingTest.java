@@ -33,7 +33,7 @@ class DispatchAcceptTimingTest {
     final DriverLocationRepository samples=mock(DriverLocationRepository.class);
     final DriverLocationPolicy policy=new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5));
     final DriverLocationService locations=new DriverLocationService(drivers,samples,policy,clock);
-    final DispatchOffer offer=new DispatchOffer(offerId,booking,driver,vehicle,assignment,"OFFERED",now,now.plusSeconds(15),null,null,null,"ECONOMY",List.of(),true);
+    final DispatchOffer offer=new DispatchOffer(offerId,booking,driver,vehicle,assignment,"OFFERED",now,now.plusSeconds(15),null,null,null,"ECONOMY",true);
     final BookingService.DispatchContext ready=new BookingService.DispatchContext(booking,owner,"SEARCHING","ECONOMY",List.of(new BookingView.Stop(0,"PICKUP",BigDecimal.valueOf(48),BigDecimal.valueOf(17))),now.plusSeconds(600),true);
     DispatchService command;
     @BeforeEach void setup() {
@@ -90,7 +90,7 @@ class DispatchAcceptTimingTest {
         }),"OFFER_NOT_ACTIONABLE");assertNoAssignment();
     }
     @Test void offerStateIsRevalidatedAfterLock() throws Exception {
-        assertDenied(waitOnOffers(now.plusMillis(500),()->List.of(new DispatchOffer(offerId,booking,driver,vehicle,assignment,"REVOKED",now,offer.expiresAt(),null,clock.instant(),"BOOKING_NOT_READY","ECONOMY",List.of(),true))),"OFFER_NOT_ACTIONABLE");
+        assertDenied(waitOnOffers(now.plusMillis(500),()->List.of(new DispatchOffer(offerId,booking,driver,vehicle,assignment,"REVOKED",now,offer.expiresAt(),null,clock.instant(),"BOOKING_NOT_READY","ECONOMY",true))),"OFFER_NOT_ACTIONABLE");
         assertNoAssignment();
     }
     @Test void occupiedCapacityStillRejectsWithoutAssignment() {
@@ -98,7 +98,7 @@ class DispatchAcceptTimingTest {
     }
     @Test void committedAcceptanceReplaySurvivesStaleGpsWithoutAnotherReservation() {
         var receipt=new AcceptanceView(booking,offerId,"ASSIGNED",driver,vehicle,now);
-        when(repository.own(offerId,driver)).thenReturn(Optional.of(new DispatchOffer(offerId,booking,driver,vehicle,assignment,"ACCEPTED",now,offer.expiresAt(),now,now,"DRIVER_ACCEPTED","ECONOMY",List.of(),true)));
+        when(repository.own(offerId,driver)).thenReturn(Optional.of(new DispatchOffer(offerId,booking,driver,vehicle,assignment,"ACCEPTED",now,offer.expiresAt(),now,now,"DRIVER_ACCEPTED","ECONOMY",true)));
         when(repository.accepted(offerId,driver)).thenReturn(Optional.of(receipt));clock.time=now.plusSeconds(60);
         assertThat(command.accept(offerId)).isEqualTo(receipt);assertNoAssignment();verifyNoInteractions(samples);
     }

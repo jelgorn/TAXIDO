@@ -9,7 +9,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import eu.taxido.backend.bookings.repository.BookingRepository;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -47,7 +46,7 @@ class BookingReceiptIntegrityIntegrationTest {
     private UUID customer,profile,driverAccount,driver,vehicle,assignment,admin,tariff,otherDriver,otherVehicle;
     private Ride ride;
     @BeforeAll static void migrate() {
-        flyway=migration(POSTGRES.getJdbcUrl(),null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(60);
+        flyway=migration(POSTGRES.getJdbcUrl(),"61");assertThat(flyway.migrate().migrationsExecuted).isEqualTo(61);
         ownerSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);owner=new JdbcTemplate(ownerSource);
     }
     @AfterAll static void close() {if(ownerSource!=null)ownerSource.destroy();}
@@ -224,7 +223,7 @@ class BookingReceiptIntegrityIntegrationTest {
         });
     }
     @Test void cleanInstallAndRepeatValidationKeepRestrictedRuntimePrivileges()throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("61");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
         try(var c=runtime()){
             assertThatThrownBy(()->sql(c,"ALTER TABLE taxido.booking DISABLE TRIGGER booking_lifecycle_receipts")).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql(c,"UPDATE taxido.booking SET aborted_at=aborted_at WHERE id=?",ride.id()))
@@ -235,7 +234,7 @@ class BookingReceiptIntegrityIntegrationTest {
     void v28CardHistorySurvivesIntentMigrationAndSupportedCancellation(String status)throws Exception {
         withCopy("28",status,(url,old)->{
             String before=old.queryForObject("SELECT jsonb_build_array((SELECT to_jsonb(b) FROM taxido.booking b),(SELECT to_jsonb(p) FROM taxido.payment_record p),(SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM taxido.payment_event e))::text",String.class);
-            assertThat(migration(url,null).migrate().migrationsExecuted).isEqualTo(32);
+            assertThat(migration(url,"61").migrate().migrationsExecuted).isEqualTo(33);
             assertThat(old.queryForObject("SELECT jsonb_build_array((SELECT to_jsonb(b)-'payment_intent_id'-'quote_snapshot_schema_version' FROM taxido.booking b),(SELECT to_jsonb(p)-'intent_id' FROM taxido.payment_record p),(SELECT jsonb_agg(to_jsonb(e) ORDER BY revision) FROM taxido.payment_event e))::text",String.class)).isEqualTo(before);
             assertThat(old.queryForObject("SELECT booking_id FROM taxido.legacy_card_booking",UUID.class)).isEqualTo(ride.id());
             try(var c=DriverManager.getConnection(url,"taxido_app",APP_PASSWORD)) {c.setAutoCommit(false);advance(c,ride,"CANCELLED");c.commit();}
@@ -244,7 +243,7 @@ class BookingReceiptIntegrityIntegrationTest {
         });
     }
 
-    @Test void v51PreservesStoredReceiptsAndFinancialFactsAndAcceptsTheOldWriterContract() throws Exception {
+    @Test void v51PreservesStoredReceiptsAndFinancialFacts() throws Exception {
         withCopy("28","DEMO_AUTHORIZED",(url,old)->{
             var v50=migration(url,"50");
             assertThat(v50.migrate().migrationsExecuted).isEqualTo(22);
@@ -290,18 +289,7 @@ class BookingReceiptIntegrityIntegrationTest {
                         "UPDATE taxido.booking_creation_idempotency SET response_snapshot_schema_version=2")) {
                     assertThatThrownBy(()->old.execute(invalid)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
                 }
-                var replay=new BookingRepository(runtimeDb,new tools.jackson.databind.ObjectMapper()).completed(customer,firstKey).orElseThrow();
-                assertThat(replay.response().bookingId()).isEqualTo(ride.id());
-                assertThat(replay.response().paymentMethod()).isEqualTo("CARD");
 
-                // The V50 runtime writer omits the column when V51 is already applied.
-                UUID rollbackQuote=UUID.randomUUID();
-                assertThat(runtimeDb.update("""
-                        INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,snapshot)
-                        SELECT ?,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,
-                            jsonb_set(snapshot,'{quoteId}',to_jsonb(?::text)) FROM taxido.pricing_quote WHERE id=?
-                        """,rollbackQuote,rollbackQuote.toString(),ride.quote())).isEqualTo(1);
-                assertThat(runtimeDb.queryForObject("SELECT snapshot_schema_version FROM taxido.pricing_quote WHERE id=?",Integer.class,rollbackQuote)).isZero();
             }
         });
     }

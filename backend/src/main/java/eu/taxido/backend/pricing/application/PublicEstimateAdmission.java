@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-/** Single-instance public budget, independent of authenticated provider budgets. No route retention. */
+/** Single-instance public budget, independent of authenticated provider budgets. */
 @Component
 public class PublicEstimateAdmission {
     private final boolean enabled;

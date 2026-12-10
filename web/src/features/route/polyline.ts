@@ -24,10 +24,10 @@ export function decodePolyline(encoded: string) {
 export function routeGeometry(route: Record<string, unknown>): { encodedPolyline?: string; provider?: string } {
   if (route.provider != null && (typeof route.provider !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(route.provider))) throw new Error("Invalid route provider");
   if (route.encodedPolyline == null) {
-    if (typeof route.provider === "string" && route.provider.startsWith("google_")) throw new Error("Missing Google route geometry");
+    if (typeof route.provider === "string" && /^(?:fixture_)?google_/.test(route.provider)) throw new Error("Missing Google route geometry");
     return route.provider == null ? {} : { provider: route.provider as string };
   }
-  if (typeof route.encodedPolyline !== "string" || typeof route.provider !== "string" || !route.provider.startsWith("google_")) throw new Error("Invalid route geometry");
+  if (typeof route.encodedPolyline !== "string" || typeof route.provider !== "string" || !/^(?:fixture_)?google_/.test(route.provider)) throw new Error("Invalid route geometry");
   decodePolyline(route.encodedPolyline);
   return { provider: route.provider, encodedPolyline: route.encodedPolyline };
 }

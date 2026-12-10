@@ -10,30 +10,43 @@
 | checked_at | 2026-11-07 |
 | checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01 |
 
-## TAXIDO-GOOGLE-01 — aktuálny Next.js editor (2026-11-07, WIP)
+## Aktuálny Web — PLACES-OPT-01
 
-`web/src/features/route/PlaceSearch.tsx` teraz tvorí primárne vstupy existujúcich RouteFields;
-nejde o druhý route editor. Podporovaný `PlaceAutocompleteElement` používa slovenský jazyk,
-SK výsledky a 30 km bias okolo Bratislavy. `placePrediction.toPlace().fetchFields()` žiada
-iba id, formattedAddress a location, pričom zachová widgetom spravovanú autocomplete session.
-[Google kontrakt](https://developers.google.com/maps/documentation/javascript/place-autocomplete-new)
-a [session token](https://developers.google.com/maps/documentation/javascript/reference/autocomplete-data).
+Route editor používa dva stabilné prvky `BasicPlaceAutocompleteElement` pre nástup a cieľ.
+Widget spravuje predikcie a vlastnú reláciu. Nastavujeme slovenčinu, filter SK, 30 km bias okolo
+Bratislavy a maximálne 160 znakov cez dokumentované `maxlength`. Aplikácia nepoužíva vlastný
+debounce ani nečíta interné vstupy widgetu.
 
-RouteDraft uchová adresu, Place ID, súradnice a pôvod výberu. Editácia odstráni overenie;
-swap prenesie celý bod. Existujúce revision/session/request guards rušia stale odhady a
-quotes. Súradnice sú v pokročilom details; GPS a výber na mape zostávajú. Bez výsledku Google
-sa voľný text nepovažuje za polohu. Widgety sa pri písaní nereinicializujú; odstránia listeners
-pri unmount. Zachovaný je jeden loader @googlemaps/js-api-loader 2.1.3.
+Výslovný `gmp-select` vracia ID. Vytvorí jeden `PlaceDetailsCompactElement` s názvom a adresou.
+Po `gmp-load` sa čítajú ID a poloha zo zverejneného API detailu. Aplikácia neposiela
+`Place.fetchFields()`. Obsahové prvky pre fotografie, recenzie, hodnotenia, hodiny, telefóny
+a web nie sú pridané. UI Kit zobrazuje vlastnú atribúciu. Opakovaná udalosť rovnakého výberu
+nevytvára druhý detail, timeout je 10 s a revízia draftu odmieta neskorý výsledok.
 
-GoogleRouteMap začína v Bratislave, používa existujúce markery, bounds a recenter. Polyline
-pochádza z aktuálneho serverového odhadu, bez druhého browser Routes requestu. Neplatná
-geometria sa odmietne pred mapou; zmena revision/path/session či expiry ju skryje spolu s cenami.
-Samotné body neznamenajú overenú cestnú trasu. Autentifikovaná ponuka nesie vlastnú geometriu
-z rovnakého routingu ako svoje metriky a cena; nie je prebratá zo staršieho odhadu.
+| Použitie | SKU |
+|---|---|
+| Načítanie mapy | Dynamic Maps |
+| Basic Autocomplete s dopytom | Places UI Kit – Autocomplete per Session, `924B-2797-26F1` |
+| Potvrdený výber | Places UI Kit Query, `0678-4F72-DA7C` |
 
-Live aktivácia je OFF v commitnutom map-config.json. Bezpečný pracovný config a tri samostatné
-kľúče opisuje [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01).
-Overenie a CONFIGURATION_REQUIRED: [STATUS](../STATUS.md#google01). Vizuálny súhlas PENDING.
+Predchádzajúci widget pri úspešnej relácii končil v Place Details Enterprise + Atmosphere
+kvôli `displayName`. Nový tok používa jeden detail Essentials UI Kit bez samostatného dopytu
+Places API. [Basic Autocomplete](https://developers.google.com/maps/documentation/javascript/places-ui-kit/basic-autocomplete) ·
+[Detail a obsah](https://developers.google.com/maps/documentation/javascript/places-ui-kit/place-details) ·
+[SKU](https://developers.google.com/maps/billing-and-pricing/sku-details/places).
+
+Výber Places je klientsky náhľad v pamäti. Pri ukážke sa neposiela do odhadu, cenovej ponuky
+ani rezervácie. Mapový bod a poloha zariadenia zostávajú samostatným potvrdeným vstupom.
+Náhľad Places sa nedá zmeniť na mapový vstup pretiahnutím značky ani automatickým zacielením kamery.
+Voľný text bod nepotvrdí. [#122](https://github.com/jelgorn/TAXIDO/issues/122) nahrádza ručný
+fallback z historickej požiadavky [#7](https://github.com/jelgorn/TAXIDO/issues/7). Web editor má
+existujúci dvojbodový tok. VIA zostávajú v Customer Android a v serverovom kontrakte.
+
+Google OFF platí pre commitnutý config a bežné testy. Po potvrdení zostatku a licencie
+otvorte jediný lokálny opt-in, vyhľadajte a vyberte jednu verejnú testovaciu adresu.
+Potvrďte jeden Basic autocomplete a jeden detail bez odoslania cenovej ponuky alebo rezervácie.
+Zavrite opt-in po jednej relácii. [EEA §15–16](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) ·
+[Brána #69](https://github.com/jelgorn/TAXIDO/issues/69).
 
 ## Historický checkpoint I05.1
 
