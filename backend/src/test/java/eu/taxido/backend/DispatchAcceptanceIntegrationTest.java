@@ -849,7 +849,7 @@ class DispatchAcceptanceIntegrationTest {
             var old=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_migration",MIGRATION_PASSWORD));old.execute("CREATE SCHEMA taxido AUTHORIZATION taxido_migration");old.execute("GRANT USAGE ON SCHEMA taxido TO taxido_app");
             Flyway.configure().dataSource(url,"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("12").load().migrate();
             for(String table:List.of("identity_account","identity_account_role","identity_credentials","identity_session","customer_profile","driver_profile","vehicle","driver_vehicle_assignment","pricing_tariff_version","pricing_quote","booking","booking_stop","booking_transition_audit","booking_creation_idempotency","dispatch_offer","dispatch_offer_audit")) {
-                String rows=migration.queryForObject("SELECT json_agg(t)::text FROM taxido."+table+" t",String.class);
+                String rows=HistoricalRideFixture.copyRowsToHistoricalSchema(migration,table);
                 // Build a pre-card historical fixture; preserve the source CARD records verbatim.
                 if(rows!=null)rows=rows.replaceAll("(\"(?:payment_method|paymentMethod)\"\\s*:\\s*)\"CARD\"","$1\"CASH\"");
                 if(rows!=null)old.update("INSERT INTO taxido."+table+" SELECT * FROM json_populate_recordset(NULL::taxido."+table+",CAST(? AS json))",rows);

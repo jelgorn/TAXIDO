@@ -9,6 +9,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Migration-owner import of a synthetic historical ABORTED receipt; no runtime/admin abort capability. */
 final class HistoricalRideFixture {
     private HistoricalRideFixture() { }
+
+    /** Export synthetic rows for pre-V61 schemas that require embedded stop coordinates and offer previews. */
+    static String copyRowsToHistoricalSchema(JdbcTemplate source,String table) {
+        String sql=switch(table) {
+            case "booking_stop" -> "SELECT json_agg(s)::text FROM taxido.current_booking_stop s";
+            case "dispatch_offer" -> """
+                    SELECT jsonb_agg(to_jsonb(o) || jsonb_build_object('route_preview',(
+                        SELECT jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,
+                            'latitude',round(s.latitude,2),'longitude',round(s.longitude,2)) ORDER BY s.position)
+                        FROM taxido.current_booking_stop s WHERE s.booking_id=o.booking_id
+                    )))::text FROM taxido.dispatch_offer o
+                    """;
+            default -> "SELECT json_agg(t)::text FROM taxido."+table+" t";
+        };
+        return source.queryForObject(sql,String.class);
+    }
+
     static UUID offer(JdbcTemplate migration,UUID booking,eu.taxido.backend.drivers.application.DriverService.DispatchCandidate candidate,java.time.Instant created) {
         UUID id=UUID.randomUUID();
         var offer=new eu.taxido.backend.dispatch.domain.DispatchOffer(id,booking,candidate.driverId(),candidate.vehicleId(),candidate.assignmentId(),
