@@ -217,6 +217,38 @@ na cache Matrix ETA po decline. [#69 D04](https://github.com/jelgorn/TAXIDO/issu
 pred prvým live použitím dotknutého obsahu, aj v DEMO. Posúdenie zahŕňa použitie mapy a atribúciu.
 [Podmienky EHP](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) · [Globálne podmienky](https://cloud.google.com/maps-platform/terms/maps-service-terms)
 
+### Najmenší navrhovaný tok V2
+
+| Účel | Hranica aktivácie |
+|---|---|
+| Dočasné spracovanie | Na jeden autorizovaný dopyt z nezávisle získaných bodov si vyžiadať cestné metre. Trvanie žiadať len pre schválené zobrazenie. Prípadné ďalšie polia odôvodniť existujúcimi kontrolami trasy. Odpoveď a odvodené metriky držať len počas povoleného spracovania. |
+| Zobrazenie | Metriky z Google Maps zobrazovať vždy s atribúciou pri údajoch mimo mapy. Pri zobrazení obsahu na mape zachovať atribúciu mapy a relevantné obmedzenia služby. |
+| Uloženie | Google ID sa môže uchovať v rámci výslovnej výnimky. Výnimka pre dočasné cache lat/lng nerozširuje práva na raw response, metre, trvanie, konce legs, polyline ani Matrix ETA. V navrhovanom V2 sa Google obsah do trvalého snapshotu neukladá. |
+| Finančné údaje | Po písomnom potvrdení môže TAXIDO prepočítať metre existujúcim statickým cenníkom. V povolenom snapshot-e zachovať vlastníka, vlastnú tarifnú verziu, menu, schválený rozpis a nemennú finálnu sumu. Samostatne potvrdiť, ktoré odvodené položky sa môžu trvalo uchovať, najmä distance charge, z ktorého sa dá približne spätne odvodiť vzdialenosť. |
+
+Praktická zmena po potvrdení je oddeliť krátkodobý výpočet a zobrazenie od trvalej finančnej
+časti V2. Zachovať transakčné overenie tarify, immutable sumu, platnosť, idempotenciu a čítanie
+existujúcich V2 snapshotov. Prevádzkové body a prípadná trvalá geometria musia mať povolený
+nezávislý zdroj. Súčasný quote zapisuje cestné metriky a schéma V62 vyžaduje route snapshot,
+preto jednoduché odstránenie geometrie nestačí. Kým nie je potvrdený finančný rozsah a
+implementovaný povolený snapshot, Google-gate musí ďalej odmietnuť ukladaný quote pred HTTP.
+[EEA ToS §3.3.2](https://cloud.google.com/terms/maps-platform/eea#3-license) ·
+[EEA Service Terms §3 a §20](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) ·
+[Routes policies](https://developers.google.com/maps/documentation/routes/policies).
+
+**Návrh otázky pre Google Maps Platform Support/Licensing, pripravený na odoslanie**
+
+> Podľa zmluvy a billing jurisdikcie nášho Google Maps Platform účtu, ktoré z nasledujúcich
+> použití sú povolené v internej taxi DEMO aplikácii a za akých podmienok? Compute Route Matrix
+> Pro použijeme raz s dvoma syntetickými originmi a jedným pickupom. Vrátenú ETA a vzdialenosť
+> použijeme dočasne na výber vodiča. Trvalo vznikne len záznam ponuky vybranému vodičovi bez
+> Matrix metrík. Pri samostatnom Compute Routes plánujeme z nezávisle získaných bodov prečítať
+> metre a prípadne trvanie, krátko zobraziť atribútované metriky a použiť metre s našou vlastnou
+> statickou tarifou. V trvalej ponuke, objednávke a finančnom zázname by boli iba naša tarifa, mena,
+> finálna suma a podľa povolenia cena za vzdialenosť, minimum, netto a DPH. Provider metre, trvanie,
+> legs, geometria ani raw response sa neuchovajú. Prosíme označiť použiteľné ustanovenia alebo
+> potrebné licenčné dodatky a osobitne potvrdiť, či možno uložiť finálnu sumu a uvedený rozpis.
+
 ## Testy, evidencia a reprodukcia
 
 Aktuálne výsledky, desktop/mobile light/dark obrázky a zoznam zmien sú v [I06 evidencii](google-routes-evidence/README.md). Finálne počty sa zapisujú až po dokončení kontrol.

@@ -52,6 +52,7 @@
 .tax.customer-experience .route-stop { min-width:0;gap:10px; }
 .tax.customer-experience .route-stop b { font-size:14px;white-space:normal;overflow-wrap:anywhere; }
 .tax.customer-experience .route-recap-meta { display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;line-height:1.5; }
+.tax.customer-experience .google-route-attribution { display:block;box-sizing:content-box;width:98px;height:18px;padding:10px 10px 5px;background:#fff; }
 .tax.customer-experience .price-refresh { min-height:44px;padding-left:0; }
 .tax.customer-experience .ride-panel p.small { line-height:1.5;font-size:12px; }
 .tax.customer-experience .vehicle-options { display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:16px 0; }

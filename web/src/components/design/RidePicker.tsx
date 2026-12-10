@@ -2,6 +2,7 @@ import Image from "next/image";
 import { RouteFields, RouteStops } from "./RouteControls";
 import { useEffect, useRef, useState } from "react";
 import { BookingSteps } from "./BookingSteps";
+import { GoogleRouteAttribution } from "./GoogleRouteAttribution";
 import { availabilityLabel, rideOptionsMessage, type RideCategory } from "@/lib/api/ride-options";
 import { initialEstimate, type EstimateState } from "@/features/route/ride-options";
 export const vehicles = [
@@ -173,6 +174,7 @@ export function RidePicker({
                 <div className="route-recap-meta">
                   <span>{backendEnabled ? result ? `Trasa · ${(result.route.distanceMeters / 1000).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} km` : "Vzdialenosť nie je overená" : "Odhad trasy · 3,2 km"}</span>
                   <span>{backendEnabled ? result ? `Dĺžka jazdy · ${(result.route.durationSeconds / 60).toLocaleString("sk-SK", { maximumFractionDigits: 1 })} min` : "Čas jazdy nie je overený" : "Odhad času · 12 min"}</span>
+                  {backendEnabled && <GoogleRouteAttribution provider={result?.route.provider} />}
                 </div>
               </div>
               {backendEnabled && <div>

@@ -135,7 +135,7 @@ Nižšie uvedený historický launcher je viazaný na V35 a syntetický Matrix. 
 2. V Google Cloud overte, že `taxido-backend-demo` má iba Routes API a IP restriction
    na skutočnú verejnú egress IP. Overte aktivované Routes API, billing account a jeho jurisdikciu,
    všetky pripojené projekty, spotrebu a rezervu na oneskorené účtovanie v aktuálnom pacifickom mesiaci.
-   Nastavte schválené kvóty pre Compute Routes a Matrix elements a overte, kto ešte môže používať
+   Skontrolujte schválené kvóty pre Compute Routes a Matrix elements a overte, kto ešte môže používať
    rovnakú alokáciu. Browser/Android Maps, Places a Navigation SDK majú vlastné kľúče, obmedzenia
    a Cloud monitoring. [Google Cloud ceny](https://developers.google.com/maps/billing-and-pricing/pricing) · [Účtovanie Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices)
 3. Použite [V50 FINOPS runbook](../product/d2-staging-architecture.md#google-free-tier) na správu
@@ -161,29 +161,39 @@ $env:TAXIDO_GOOGLE_ROUTES_API_KEY = Read-Host -MaskInput 'taxido-backend-demo'
 $env:TAXIDO_GOOGLE_ROUTES_API_KEY = (ConvertFrom-StringData (Get-Content -Raw -LiteralPath .env.local)).TAXIDO_GOOGLE_ROUTES_API_KEY
 ```
 
-Serverový kľúč sprístupnite iba Spring procesu. Po schválení samostatného Matrix okna
-a nastavení existujúcich FINOPS limitov použite profil `local` a adresu `127.0.0.1`.
-Compute Routes ostáva v tomto Matrix okne vypnutý.
+Serverový kľúč sprístupnite iba Spring procesu. Na Matrix okno načítajte
+[`config/google-matrix-demo.properties`](../../backend/config/google-matrix-demo.properties) z `backend/`.
+Súbor drží Compute Routes a verejné odhady vypnuté. Naraz zapína automatický dispatch,
+expiráciu vyhľadávania a zosúladenie ponúk. Samostatný dispatch worker bez závislých workerov
+pri štarte správne zlyhá.
+
+Príkaz je určený pre výslovne schválené okno. Pripravte jediný izolovaný proces a vyhradenú V62 DB
+bez predchádzajúceho Matrix čerpania v schválenom billing scope. Pre toto okno použite denný
+aj mesačný Matrix strop 2. Pri kolízii s pripnutou politikou zastavte prípravu. Zamedzte
+súbežným požiadavkám ďalších aplikácií a kľúčov na tej istej alokácii.
 
 ```powershell
 $env:TAXIDO_LOCAL_GOOGLE_DEMO = 'confirm-local-google-demo'
 $env:TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE = 'matrix-transient'
-$env:TAXIDO_ROUTING_PROVIDER = 'DISABLED'
 $env:TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED = 'true'
-$env:TAXIDO_DISPATCH_AUTOMATIC_ENABLED = 'true'
-$env:TAXIDO_DISPATCH_AUTOMATIC_PROVIDER = 'GOOGLE'
+$env:TAXIDO_GOOGLE_USAGE_MATRIX_DAILY_ELEMENT_LIMIT = '2'
+$env:TAXIDO_GOOGLE_USAGE_MATRIX_MONTHLY_ELEMENT_LIMIT = '2'
 $env:TAXIDO_DISPATCH_AUTOMATIC_APIKEY = $env:TAXIDO_GOOGLE_ROUTES_API_KEY
-$env:TAXIDO_DISPATCH_OFFERS_ENABLED = 'true'
-$env:TAXIDO_BOOKING_SEARCH_ENABLED = 'true'
-$env:TAXIDO_BOOKING_SEARCH_TIMEOUT = 'PT5M'
-java -jar target/taxido-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local --server.address=127.0.0.1 --taxido.pricing.public.enabled=false --taxido.dispatch.automatic.retries=0 --taxido.dispatch.automatic.candidates=2 --taxido.dispatch.automatic.radii-meters=5000 --taxido.dispatch.automatic.max-rounds=1 --taxido.dispatch.automatic.booking-elements=2 --taxido.dispatch.automatic.max-booking-attempts=1 --taxido.dispatch.automatic.worker-enabled=false
+# TAXIDO_GOOGLE_USAGE_BILLING_SCOPE dodá schválená lokálna konfigurácia.
+java '-Djdk.httpclient.disableRetryConnect=true' '-Djdk.httpclient.enableAllMethodRetry=false' `
+  -jar target/taxido-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local `
+  --spring.config.additional-location=file:./config/google-matrix-demo.properties
 ```
 
-Použite predvolené oficiálne HTTPS endpointy, `TRAFFIC_AWARE` pre Matrix a izolované stub
-flagy ponechajte vypnuté. V tejto konfigurácii je plánovaný dispatch worker vypnutý. Pre Matrix
-krok sa smie zapnúť iba v oddelenom okne s jediným schváleným searchom. Po smoke zastavte proces,
-odstráňte dočasné premenné zatvorením okna a pri návrate k bežnému runtime spustite
-`TAXIDO_ROUTING_PROVIDER=DISABLED` s centrálnym Google usage a automatickým dispatchom OFF.
+Použite oficiálny Matrix endpoint a iba profil `local`. Pred oknom pripravte quote cez
+schválený nezávislý routing, napríklad existujúci lokálny OSRM, a kontrolovanú CARD autorizáciu
+v tej istej V62 DB s dispatch workerom OFF. Po schválení spustite Matrix konfiguráciu na
+vyhradenej DB bez iného SEARCHING bookingu. Zapíšte čerstvé GPS oboch vodičov a až potom pošlite
+jediný autorizovaný V2 booking request zo stále platnej ponuky. Po prvom výsledku alebo chybe
+zastavte proces a zatvorte
+jeho prostredie s dočasnými premennými. Bežný runtime spustite bez prídavného súboru,
+s centrálnym Google usage, automatickým dispatchom a oboma Google routing adaptérmi OFF.
+[Nastavenia HTTP klienta JDK 21](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/module-summary.html).
 
 #### Ohraničený živý smoke
 
@@ -192,8 +202,12 @@ odstráňte dočasné premenné zatvorením okna a pri návrate k bežnému runt
   pri Rybnom námestí (48.1397, 17.1049), VIA (48.1430, 17.1080) a dropoff (48.1460, 17.1120).
   Všetky body musia prejsť schválením pokrytia. Overte poradie, dôveryhodné kladné metriky, účtovanie
   jedného pokusu, cenu a GET pôvodného snapshotu. GET nevytvára ďalší pokus.
-- **Max. 2 Compute Route Matrix Pro elementy**. Jeden Matrix request, dva čerstvé syntetické
-  driver originy (48.1362, 17.1060 a 48.1452, 17.1080), jedna destinácia (pickup).
+- **Max. 1 HTTP pokus, 0 retry, 2 Compute Route Matrix Pro elementy.**
+  `POST https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix`, `DRIVE`, `TRAFFIC_AWARE`.
+  Presne dva čerstvé syntetické driver originy (48.1362, 17.1060 a 48.1452, 17.1080) a jediná
+  destinácia, pickup (48.1397, 17.1049). Field mask je
+  `originIndex,destinationIndex,status,condition,distanceMeters,duration,fallbackInfo`.
+  Backend rezervuje oba elementy v jednom scope pred odoslaním.
   Izolujte presne jeden oprávnený SEARCHING booking s overenou CARD autorizáciou a iba dvoch
   oprávnených vodičov. Booking potrebuje povolený syntetický V2 podklad a samostatne overenú
   sandbox autorizáciu. Pri nesplnení tejto brány ostáva Matrix smoke BLOCKED. Overte mapovanie elementov a poradie podľa vrátenej cestnej ETA. Syntetická
@@ -202,6 +216,17 @@ odstráňte dočasné premenné zatvorením okna a pri návrate k bežnému runt
   vlastníka s týmto rozsahom. Vylúčte ostatné traffic sources, vypnite retry a po prvom výsledku
   alebo chybe ukončite okno. Evidujte checkout, rezervácie a odoslania podľa SKU, výsledok a následné
   Cloud účtovanie. Sanitizovaná evidencia obsahuje iba agregáty a výsledky kontrol.
+
+#### Offline reprodukcia
+
+Z `backend/` spustite
+`./mvnw.cmd --batch-mode --no-transfer-progress "-Dtest=AutomaticDispatchConfigurationTest,GoogleMatrixDemoIntegrationTest" test`.
+Regresia štartu načíta ten istý súbor v konfigurácii s lokálnym príznakom. Integračný test
+vytvorí novú V62 databázu s izolovanými fixture tarifou a pokrytím, V2 SEARCHING a kontrolovanou
+CARD autorizáciou. Reálny worker odošle na loopback Matrix stub jeden request pre dvoch vodičov,
+vyberie vodiča podľa cestnej ETA a pri ďalšom kontrolnom bookingu zamietne čerpanie pred HTTP.
+Živé okno použije už schválenú DEMO tarifu a coverage. Pred živým oknom treba pripraviť jediný V2
+booking z povoleného nezávislého routingu a platnej kontrolovanej CARD autorizácie cez existujúce API.
 
 <a id="voliteľný-google-režim-taxido-google-01"></a>
 ### Historický Google režim (TAXIDO-GOOGLE-01)
