@@ -39,7 +39,8 @@ class AutomaticDispatchConfigurationTest {
     @Test void defaultIsDisabledAndHasNoAutomaticScheduler() {runner.run(c->{assertThat(c).hasNotFailed();assertThat(c.getBean(AutomaticDispatchSettings.class).enabled()).isFalse();
         assertThat(c.getBean(DriverPickupEtaProvider.class).estimate(null,null,null).outcome()).isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);});}
     @ParameterizedTest @ValueSource(strings={"candidates=21","candidates=0","max-rounds=4","booking-elements=61","elements-per-minute=121","concurrent-requests=3",
-            "connect-timeout=PT0.501S","response-timeout=PT2.501S","round-deadline=PT4.001S","retries=2","eta-ttl=PT5.001S","radii-meters=10000,5000","routing-preference=TRAFFIC_AWARE_OPTIMAL"})
+            "connect-timeout=PT0.501S","response-timeout=PT2.501S","round-deadline=PT4.001S","retries=2","eta-ttl=PT5.001S","radii-meters=10000,5000","routing-preference=TRAFFIC_AWARE_OPTIMAL",
+            "minimum-candidates=0","minimum-candidates=21"})
     void invalidLimitsFailStartup(String setting) {runner.withPropertyValues("taxido.dispatch.automatic."+setting).run(c->assertThat(c).hasFailed());}
     @Test void selectedGoogleWithoutUsagePolicyStaysDisabled() {
         runner.withPropertyValues("taxido.dispatch.automatic.enabled=true").run(c->{
@@ -111,6 +112,7 @@ class AutomaticDispatchConfigurationTest {
             assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(GoogleRouteMatrixEtaProvider.class);
             assertThat(c.getEnvironment().getProperty("taxido.pricing.routing.provider")).isEqualTo("DISABLED");
             assertThat(c.getBean(AutomaticDispatchSettings.class).retries()).isZero();
+            assertThat(c.getBean(AutomaticDispatchSettings.class).minimumCandidates()).isEqualTo(2);
             verify(c.getBean(AutomaticDispatchCoordination.class)).requireStorage();
         });
         for (String worker : new String[]{"taxido.bookings.search.worker-enabled", "taxido.dispatch.offers.worker-enabled"}) {

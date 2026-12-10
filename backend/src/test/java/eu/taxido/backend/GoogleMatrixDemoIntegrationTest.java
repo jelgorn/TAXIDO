@@ -1,9 +1,11 @@
 package eu.taxido.backend;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import eu.taxido.backend.dispatch.infrastructure.GoogleRouteMatrixEtaProvider;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -16,10 +18,21 @@ class GoogleMatrixDemoIntegrationTest {
                     "--taxido.google.usage.matrix.daily-element-limit=2",
                     "--taxido.google.usage.matrix.monthly-element-limit=2");
             fixture.restore();
-            fixture.bridgePositions();
             var sql = fixture.env.sql;
             assertThat(sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",
                     Integer.class)).isEqualTo(62);
+
+            fixture.far.client().call("PATCH", "/drivers/me/presence", Map.of("online", false), 200);
+            UUID shortBatch = fixture.booking(48.1397, 17.1049, 48.1460, 17.1120);
+            assertOutcome(sql, shortBatch, "NO_MATCHABLE_DRIVERS");
+            assertThat(fixture.matrix.calls.get()).isZero();
+            assertThat(sql.queryForObject("""
+                    SELECT eta_requests FROM taxido.automatic_dispatch_state WHERE booking_id=?
+                    """, Integer.class, shortBatch)).isZero();
+            fixture.customer.call("POST", "/bookings/" + shortBatch + "/cancel", null, 200);
+            fixture.far.client().call("PATCH", "/drivers/me/presence", Map.of("online", true), 200);
+            fixture.bridgePositions();
+
             var reservedAtRequest = new AtomicLong();
             fixture.matrix.beforeResponse = () -> reservedAtRequest.set(sql.queryForObject("""
                     SELECT coalesce(sum(reserved_units),0) FROM taxido.google_usage_counter
@@ -54,13 +67,17 @@ class GoogleMatrixDemoIntegrationTest {
 
             fixture.customer.call("POST", "/bookings/" + booking + "/cancel", null, 200);
             UUID rejected = fixture.booking(48.1397, 17.1049, 48.1460, 17.1120);
-            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(sql.queryForList("""
-                    SELECT last_outcome FROM taxido.automatic_dispatch_state WHERE booking_id=?
-                    """, String.class, rejected)).containsExactly("BUDGET_EXHAUSTED"));
+            assertOutcome(sql, rejected, "BUDGET_EXHAUSTED");
             assertThat(fixture.matrix.calls.get()).isEqualTo(1);
             assertThat(fixture.count("dispatch_offer", rejected, "true")).isZero();
         } finally {
             fixture.stop();
         }
+    }
+
+    private static void assertOutcome(JdbcTemplate sql, UUID booking, String outcome) {
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(sql.queryForList("""
+                SELECT last_outcome FROM taxido.automatic_dispatch_state WHERE booking_id=?
+                """, String.class, booking)).containsExactly(outcome));
     }
 }

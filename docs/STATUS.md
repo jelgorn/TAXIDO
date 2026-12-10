@@ -116,19 +116,22 @@ Oprávnenia obsahu, produkčná retencia a zálohy ostávajú v [#69](https://gi
 
 **2026-12-10 · základ `6fe5d1dba6add3064b0bc438e19d6ab678e63959`.** Explicitná Matrix
 konfigurácia načíta tri potrebné workery. Integračný scenár použije V62, syntetickú Bratislavu,
-V2 SEARCHING a kontrolovanú CARD autorizáciu. Prvý pokus rezervuje dva elementy pred odoslaním
-na loopback a podľa cestnej ETA vytvorí ponuku. Vyčerpaný limit zamietne ďalší kontrolný booking
+V2 SEARCHING a kontrolovanú CARD autorizáciu. Pri jedinom vhodnom vodičovi odmietne worker request
+pred rezerváciou. Pri dvoch rezervuje dva elementy pred odoslaním na loopback a podľa cestnej ETA
+vytvorí ponuku. Vyčerpaný limit zamietne ďalší kontrolný booking
 bez odoslania. Browser fixture zahŕňa zapnutú a vypnutú mapu, Google a ne-Google metriky.
 [Reprodukcia a limity](demo/README.md#google-routing-01).
 
 **Cloud preflight, read-only.** Konzola potvrdila štyri existujúce obmedzené kľúče, Routes API,
 Maps JavaScript, Maps SDK for Android, Navigation SDK, Places API (New) a Places UI Kit. Matrix
 má limit 3 000 elementov za minútu, Compute Routes 3 000 požiadaviek za minútu. Denné kvóty oboch
-sú Unlimited. Zobrazený bol pripojený fakturačný účet a aktívny trial. Report 1.–10. decembra 2026
+sú Unlimited. Priama IPv4 lokálneho hosta zodpovedala allowlistu. Obe obmedzenia SHA-1 súhlasia
+s lokálnym debug signing reportom. Pripojený platobný profil je slovenský a trial aktívny.
+Report 1.–10. decembra 2026
 vykázal 0 EUR a žiadny riadok SKU. Presný zostatok bezplatnej alokácie zostáva UNKNOWN pre
 oneskorenú/nezobrazenú spotrebu a potrebné zosúladenie fakturačného scope.
 
-**Live Matrix BLOCKED, 0 Google požiadaviek.** Otvorené sú zhoda egress pre konkrétny proces,
+**Live Matrix BLOCKED, 0 Google požiadaviek.** Otvorené sú
 zmluvné potvrdenie dočasného spracovania a trvalého výsledku výberu, disponibilná bezplatná
 alokácia, pripravený V2 booking s platnou kontrolovanou CARD autorizáciou a výslovné
 schválenie rozsahu 1 HTTP / 2 elementy / 0 retry. Atribúcia Routes má vizuálny súhlas PENDING.

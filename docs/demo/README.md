@@ -207,6 +207,7 @@ s centrálnym Google usage, automatickým dispatchom a oboma Google routing adap
   Presne dva čerstvé syntetické driver originy (48.1362, 17.1060 a 48.1452, 17.1080) a jediná
   destinácia, pickup (48.1397, 17.1049). Field mask je
   `originIndex,destinationIndex,status,condition,distanceMeters,duration,fallbackInfo`.
+  Ak po kontrole oprávnenosti ostane jediný vodič, worker Matrix adaptér nezavolá.
   Backend rezervuje oba elementy v jednom scope pred odoslaním.
   Izolujte presne jeden oprávnený SEARCHING booking s overenou CARD autorizáciou a iba dvoch
   oprávnených vodičov. Booking potrebuje povolený syntetický V2 podklad a samostatne overenú
@@ -223,8 +224,9 @@ Z `backend/` spustite
 `./mvnw.cmd --batch-mode --no-transfer-progress "-Dtest=AutomaticDispatchConfigurationTest,GoogleMatrixDemoIntegrationTest" test`.
 Regresia štartu načíta ten istý súbor v konfigurácii s lokálnym príznakom. Integračný test
 vytvorí novú V62 databázu s izolovanými fixture tarifou a pokrytím, V2 SEARCHING a kontrolovanou
-CARD autorizáciou. Reálny worker odošle na loopback Matrix stub jeden request pre dvoch vodičov,
-vyberie vodiča podľa cestnej ETA a pri ďalšom kontrolnom bookingu zamietne čerpanie pred HTTP.
+CARD autorizáciou. Reálny worker preskočí scenár s jedným vodičom bez rezervácie a HTTP.
+Pre dvoch vodičov odošle jeden request na loopback Matrix stub, vyberie vodiča podľa cestnej ETA
+a pri ďalšom kontrolnom bookingu zamietne čerpanie pred HTTP.
 Živé okno použije už schválenú DEMO tarifu a coverage. Pred živým oknom treba pripraviť jediný V2
 booking z povoleného nezávislého routingu a platnej kontrolovanej CARD autorizácie cez existujúce API.
 

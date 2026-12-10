@@ -7,7 +7,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties("taxido.dispatch.automatic")
 public record AutomaticDispatchSettings(@DefaultValue("false") boolean enabled,
-        @DefaultValue("20") int candidates,@DefaultValue({"5000","10000","20000"}) List<Integer> radiiMeters,
+        @DefaultValue("20") int candidates,@DefaultValue("1") int minimumCandidates,
+        @DefaultValue({"5000","10000","20000"}) List<Integer> radiiMeters,
         @DefaultValue("3") int maxRounds,@DefaultValue("60") int bookingElements,
         @DefaultValue("120") int elementsPerMinute,@DefaultValue("60") int callsPerMinute,
         @DefaultValue("2") int concurrentRequests,@DefaultValue("PT0.5S") Duration connectTimeout,
@@ -19,7 +20,7 @@ public record AutomaticDispatchSettings(@DefaultValue("false") boolean enabled,
         @DefaultValue("") String apiKey,@DefaultValue("https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix") String endpoint,
         @DefaultValue("false") boolean isolatedTest,@DefaultValue("TRAFFIC_AWARE") String routingPreference) {
     public AutomaticDispatchSettings {
-        if(candidates<1 || candidates>20 || maxRounds<1 || maxRounds>3 || radiiMeters==null || radiiMeters.isEmpty()
+        if(minimumCandidates<1 || candidates<minimumCandidates || candidates>20 || maxRounds<1 || maxRounds>3 || radiiMeters==null || radiiMeters.isEmpty()
                 || radiiMeters.size()>maxRounds || bookingElements<1 || bookingElements>60 || elementsPerMinute<1 || elementsPerMinute>120
                 || callsPerMinute<1 || callsPerMinute>120 || concurrentRequests<1 || concurrentRequests>2
                 || !duration(connectTimeout,Duration.ofMillis(50),Duration.ofMillis(500))
