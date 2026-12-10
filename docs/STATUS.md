@@ -6876,3 +6876,10 @@ pôvodný detail. Po expirácii zostali cena, replay a potvrdenie ukončenia akt
 Súbežné čistenie a opakovaný prázdny beh prešli. Customer a Driver Android prešli lokálne
 `testDebugUnitTest`, `lintDebug`, `assembleDebug` a `assembleDebugAndroidTest`.
 Živé API providera a produkčné nasadenie neboli súčasťou overenia.
+Hosted [CI 48433392286](https://github.com/jelgorn/TAXIDO/actions/runs/48433392286) na
+PR heade `687bdcd2afc4777794c74339a253c61f5b5abc9e`, base
+`c8980364e69f9e0b8292edcf52c276f8e50b9c89` a skutočnom checkoute
+`5daba34111778ab3c004b010f06e43b8fad5422e`: Web, Customer Android, Driver Android a Infra PASS.
+Backend vykonal 2 258 testov s jedným zlyhaním a štyrmi preskočenými. Fixture obnovy V59
+zahrnul tabuľku V61 zo zdrojovej schémy. Oprava fixture vynecháva túto tabuľku z exportu určeného
+výlučne pre V59, overuje aplikáciu V60 aj V61 a ponecháva porovnanie finančných záznamov.

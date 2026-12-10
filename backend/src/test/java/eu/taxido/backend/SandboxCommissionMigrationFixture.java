@@ -32,7 +32,8 @@ final class SandboxCommissionMigrationFixture {
         // Restore the common table data, then restore tariffs through the V59 column list.
         command(postgres,"pg_dump","-U",postgres.getUsername(),"-d",sourceName,"--data-only","--schema=taxido",
                 "--exclude-table=taxido.flyway_schema_history","--exclude-table=taxido.sandbox_commission_policy",
-                "--exclude-table=taxido.pricing_tariff_version","--disable-triggers","--file=/tmp/pricing-v59-data.sql");
+                "--exclude-table=taxido.pricing_tariff_version","--exclude-table=taxido.pricing_quote_route",
+                "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
         String columns=String.join(",",target.queryForList("""
@@ -47,7 +48,7 @@ final class SandboxCommissionMigrationFixture {
         String before=fingerprint(target,booking);
         assertThat(before).isNotNull().isEqualTo(fingerprint(env.sql,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isOne();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         var runtime=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",
