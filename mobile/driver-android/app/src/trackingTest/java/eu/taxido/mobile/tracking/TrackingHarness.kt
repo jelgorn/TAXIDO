@@ -25,6 +25,7 @@ class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
         override fun elapsedNanos() = elapsed
     }
     val clock = Clock()
+    private val routeExpiresAt = clock.now().plusSeconds(29 * 86_400L)
     val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 10)
     var listeners = 0
     var maximumListeners = 0
@@ -74,7 +75,7 @@ class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
                 gets++
                 onGet?.invoke()
                 val profile = """{"driverId":"$driver","accountId":"$account","approvalStatus":"APPROVED","online":true,"approvedAt":"${clock.now()}","createdAt":"${clock.now()}","updatedAt":"${clock.now()}"}"""
-                val ride = """{"bookingId":"$booking","status":"$status","arrivedAt":${if (status == "ASSIGNED") "null" else "\"2026-10-31T12:00:01Z\""},"startedAt":${if (status == "IN_PROGRESS") "\"2026-10-31T12:00:02Z\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[{"position":0,"kind":"PICKUP","latitude":48,"longitude":17},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2}]}"""
+                val ride = """{"bookingId":"$booking","status":"$status","arrivedAt":${if (status == "ASSIGNED") "null" else "\"2026-10-31T12:00:01Z\""},"startedAt":${if (status == "IN_PROGRESS") "\"2026-10-31T12:00:02Z\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[{"position":0,"kind":"PICKUP","latitude":48,"longitude":17,"routeExpiresAt":"$routeExpiresAt"},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2,"routeExpiresAt":"$routeExpiresAt"}]}"""
                 return when {
                     path.endsWith("/readiness") -> {
                         readinessFailure?.let { throw AuthException(it) }
