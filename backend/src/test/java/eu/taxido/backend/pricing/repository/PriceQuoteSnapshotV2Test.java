@@ -22,15 +22,14 @@ class PriceQuoteSnapshotV2Test {
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 
-    @Test void financialCodecRejectsEmbeddedRoutesAndReadsAfterExpiration() {
+    @Test void financialCodecRejectsEmbeddedOrMissingRoutes() {
         var initial=quote();
         String financial=PriceQuoteSnapshotV2.write(initial);
-        var expired=PriceQuoteSnapshotV2.read(financial,null);
-        assertThat(expired.route()).isNull();
-        assertThat(PriceQuoteSnapshotV2.write(expired)).isEqualTo(financial);
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(financial,null))
+                .isInstanceOf(DataRetrievalFailureException.class).hasNoCause();
         var stored=(ObjectNode)JSON.readTree(financial);
         stored.set("route",JSON.readTree(PriceQuoteSnapshotV2.writeRoute(initial)));
-        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),null))
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),PriceQuoteSnapshotV2.writeRoute(quote())))
                 .isInstanceOf(DataRetrievalFailureException.class).hasNoCause();
     }
 
@@ -39,7 +38,7 @@ class PriceQuoteSnapshotV2Test {
     void rejectsNonIntegerOrOutOfRangeTariffVersion(String value) {
         var stored=(ObjectNode)JSON.readTree(PriceQuoteSnapshotV2.write(quote()));
         ((ObjectNode)stored.get("tariff")).set("versionNumber",JSON.readTree(value));
-        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),null))
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),PriceQuoteSnapshotV2.writeRoute(quote())))
                 .isInstanceOf(DataRetrievalFailureException.class)
                 .hasMessage("Invalid stored quote snapshot.").hasNoCause();
     }

@@ -425,7 +425,7 @@ class PricingIntegrationTest {
         if(change.equals("reset")) migration.update("INSERT INTO taxido.identity_password_reset(id,account_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?)",
                 UUID.randomUUID(),customer.id(),tokens.hash(resetToken),java.sql.Timestamp.from(clock.now),java.sql.Timestamp.from(clock.now.plusSeconds(900)));
         var quoteGate=new TransactionGate();var identityGate=new TransactionGate();
-        if(first.equals("quote")) doAnswer(i->{i.callRealMethod();quoteGate.hold(runtime);return null;}).when(repository).insertQuote(any(),any(),any());
+        if(first.equals("quote")) doAnswer(i->{i.callRealMethod();quoteGate.hold(runtime);return null;}).when(repository).insertQuote(any(),any());
         try(var connection=observerConnection();var pool=Executors.newFixedThreadPool(2)) {
             var observer=observer(connection);
             if(first.equals("identity")) {
@@ -508,7 +508,7 @@ class PricingIntegrationTest {
 
     @Test void sameCustomerQuotesWaitOnAccountAndBothCommitConsistentSnapshots() throws Exception {
         var gate=new TransactionGate();var once=new AtomicBoolean();
-        doAnswer(i->{i.callRealMethod();if(once.compareAndSet(false,true))gate.hold(runtime);return null;}).when(repository).insertQuote(any(),any(),any());
+        doAnswer(i->{i.callRealMethod();if(once.compareAndSet(false,true))gate.hold(runtime);return null;}).when(repository).insertQuote(any(),any());
         try(var connection=observerConnection();var pool=Executors.newFixedThreadPool(2)) {
             var first=pool.submit(()->post(body(),customer));assertThat(gate.entered.await(8,TimeUnit.SECONDS)).isTrue();
             var second=pool.submit(()->post(body(),customer));awaitBlockedBy(observer(connection),gate.pid.get());gate.release.countDown();
@@ -542,7 +542,7 @@ class PricingIntegrationTest {
 
     @Test void failureAfterRealQuoteInsertRollsBackAndNextRequestCanAcquireLocks() throws Exception {
         var once=new AtomicBoolean();doAnswer(i->{i.callRealMethod();if(once.compareAndSet(false,true))throw new DataAccessResourceFailureException("Injected after quote insert");return null;})
-                .when(repository).insertQuote(any(),any(),any());
+                .when(repository).insertQuote(any(),any());
         assertThat(post(body(),customer).statusCode()).isEqualTo(503);assertThat(count()).isZero();
         assertThat(post(body(),customer).statusCode()).isEqualTo(201);assertThat(count()).isEqualTo(1);
     }
@@ -555,10 +555,19 @@ class PricingIntegrationTest {
         assertThat(post(body(),customer).statusCode()).isEqualTo(409);assertThat(count()).isEqualTo(1);
     }
 
+    @Test void restrictedProviderResultCannotEnterQuoteStorage() throws Exception {
+        routing.mode="GOOGLE_TAG";
+        var response=post(body(),customer);
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(tree(response).get("code").asString()).isEqualTo("ROUTING_UNAVAILABLE");
+        assertThat(count()).isZero();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route",Integer.class)).isZero();
+    }
+
     private JsonNode storedQuote() {
         return mapper.readTree(runtime.queryForObject("""
                 SELECT (q.snapshot || jsonb_build_object('route',r.route))::text
-                FROM taxido.pricing_quote q JOIN taxido.current_pricing_quote_route r ON r.quote_id=q.id
+                FROM taxido.pricing_quote q JOIN taxido.pricing_quote_route r ON r.quote_id=q.id
                 """,String.class));
     }
 
@@ -746,7 +755,7 @@ class PricingIntegrationTest {
     }
 
     @Test void quotePersistenceFailureRollsBackWithoutExposingRouteOrSecrets() throws Exception {
-        doThrow(new DataAccessResourceFailureException("sensitive pricing SQL")).when(repository).insertQuote(any(),any(),any());
+        doThrow(new DataAccessResourceFailureException("sensitive pricing SQL")).when(repository).insertQuote(any(),any());
         var r=post(body(),customer);assertThat(r.statusCode()).isEqualTo(503);assertThat(r.body()).doesNotContain("sensitive",customer.token(),"48.1234567");assertThat(count()).isZero();
     }
 
@@ -865,7 +874,7 @@ class PricingIntegrationTest {
             if(mode.equals("INVALID")) return null;
             if(mode.equals("BLOCK")) {entered.countDown();try {if(!release.await(8,TimeUnit.SECONDS)) throw new IllegalStateException("Timeout");} catch(InterruptedException e) {Thread.currentThread().interrupt();throw new IllegalStateException(e);}}
             return new VerifiedRoute(mode.equals("MISMATCH")?new RouteRequest(input.dropoff(),input.pickup()):input,
-                    mode.equals("BAD_METRIC")?new BigDecimal("-1"):distance,duration,mode.equals("UNKNOWN_REGION")?null:region,"SAME",dropoffMunicipality,"deterministic_test");
+                    mode.equals("BAD_METRIC")?new BigDecimal("-1"):distance,duration,mode.equals("UNKNOWN_REGION")?null:region,"SAME",dropoffMunicipality,mode.equals("GOOGLE_TAG")?"Google_restricted":"deterministic_test");
         }
     }
 }

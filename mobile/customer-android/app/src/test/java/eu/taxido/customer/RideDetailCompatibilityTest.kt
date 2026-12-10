@@ -6,17 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RideDetailCompatibilityTest {
-    @Test fun expiredStopsPreserveHistoryAndPrice() {
+    @Test fun missingStopsPreserveHistoryAndPrice() {
         val original = Json.parseToJsonElement(customerDetailBody()).jsonObject
         val stops = JsonArray(original.getValue("stops").jsonArray.map {
-            JsonObject(it.jsonObject + mapOf("latitude" to JsonNull, "longitude" to JsonNull, "routeExpiresAt" to JsonNull))
+            JsonObject(it.jsonObject + mapOf("latitude" to JsonNull, "longitude" to JsonNull))
         })
         val ride = BookingJson.view(JsonObject(original + ("stops" to stops)).toString())
         assertEquals(BookingJson.view(original.toString()).price, ride.price)
         assertTrue(ride.stops.all { it.coordinates == null })
-        val missingDeadline = JsonArray(original.getValue("stops").jsonArray.map { JsonObject(it.jsonObject - "routeExpiresAt") })
+        val partial = JsonArray(listOf(stops.first()) + original.getValue("stops").jsonArray.drop(1))
         assertThrows(eu.taxido.customer.core.network.AuthException::class.java) {
-            BookingJson.view(JsonObject(original + ("stops" to missingDeadline)).toString())
+            BookingJson.view(JsonObject(original + ("stops" to partial)).toString())
         }
     }
 

@@ -45,8 +45,7 @@ data class RouteDraft(
         RouteEntry("dropoff", "Cieľ jazdy", dropoff)
     fun error(): String? {
         if (stops.size > 8) return "Povolených je najviac 8 zastávok."
-        if (entries().any { it.point?.googlePlace == true })
-            return "Pre výpočet ceny vyberte miesto priamo na mape alebo použite polohu zariadenia."
+        if (entries().any { it.point?.googlePlace == true }) return "Pre výpočet ceny vyberte bod na mape alebo použite polohu zariadenia."
         val points = entries().map { it.point?.coordinates ?: return "Vyberte a potvrďte všetky body trasy." }
         if (points.zipWithNext().any { (a, b) -> a == b }) return "Dva susedné body musia byť odlišné."
         return null

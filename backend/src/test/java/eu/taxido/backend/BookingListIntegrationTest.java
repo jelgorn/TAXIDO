@@ -167,7 +167,7 @@ class BookingListIntegrationTest {
         // Count RowMapper query entries; JdbcTemplate internally delegates to another query overload.
         var reads=mockingDetails(runtime).getInvocations().stream().filter(i->i.getArguments().length>1 && i.getArgument(1) instanceof org.springframework.jdbc.core.RowMapper<?> && i.getArgument(0) instanceof String sql && sql.contains("taxido.booking")).toList();
         assertThat(reads).hasSize(1);String sql=reads.getFirst().getArgument(0);
-        assertThat(sql).contains("owner_account_id=?","ORDER BY created_at DESC,id DESC LIMIT ?").contains("booking_stop","formattedAddress").doesNotContain("SELECT *","JOIN","latitude","longitude","idempotency","snapshot","FOR UPDATE","OFFSET");
+        assertThat(sql).contains("owner_account_id=?","ORDER BY created_at DESC,id DESC LIMIT ?").contains("booking_route_stop","formattedAddress").doesNotContain("SELECT *","JOIN","latitude","longitude","idempotency","snapshot","FOR UPDATE","OFFSET");
         assertThat((Object[])reads.getFirst().getRawArguments()[2]).containsExactly(a.id(),3);
         assertThat(databaseSnapshot()).isEqualTo(before);
     }

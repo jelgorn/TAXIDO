@@ -1,4 +1,4 @@
-import { openRouteOptions } from "../fixtures/route-ui";
+import { selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 import { quoteFixture, quoteOwner, quoteRequest } from "../fixtures/quote.ts";
@@ -20,7 +20,7 @@ async function fixture(page: Page, logged = false) {
     if (path.endsWith("/verify-email")) return route.fulfill({ status: 204 });
     if (path === "/api/v1/public/ride-options") return route.fulfill({ json: rideOptionsFixture() });
     if (path === "/api/v1/quotes") {
-      state.quotePosts++; const headers = await r.allHeaders(); expect(headers["x-xsrf-token"]).toBe("fixture"); expect(headers.authorization).toBeUndefined(); expect(r.postDataJSON()).toEqual({...quoteRequest,labels:[0,1].map(()=>({name:null,formattedAddress:null,placeId:null,source:"MANUAL"}))});
+      state.quotePosts++; const headers = await r.allHeaders(); expect(headers["x-xsrf-token"]).toBe("fixture"); expect(headers.authorization).toBeUndefined(); expect(r.postDataJSON()).toEqual({...quoteRequest,labels:[0,1].map(()=>({name:null,formattedAddress:null,placeId:null,source:"GPS"}))});
       if (state.pending) await state.pending;
       if (state.network) return route.abort("failed");
       const q = quoteFixture(quoteRequest, state.wrongOwner ? "99999999-9999-4999-8999-999999999999" : state.account, Date.now(), state.price);
@@ -35,7 +35,7 @@ async function fixture(page: Page, logged = false) {
 async function choose(page: Page, logged = false, holdFonts = false) {
   await page.goto("/jazda",{waitUntil:holdFonts?"domcontentloaded":"load"}); if(!holdFonts)await page.waitForLoadState("networkidle");
   for (const [label, lat, lon] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
-    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click(); await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lon); await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
+    await selectFixtureLocation(page, label, lat, lon);
   }
   await page.getByRole("button", { name: "Zobraziť jazdy" }).click(); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
   await page.getByRole("button", { name: logged ? "Pokračovať" : "Pokračovať na prihlásenie", exact: false }).click();
@@ -83,7 +83,7 @@ test("QUOTE FIXTURE unchanged price still requires explicit acceptance", async (
 test("QUOTE FIXTURE registration and verification return to login without authenticating or creating a quote", async ({ page }) => {
   const state = await fixture(page); await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   for (const [label, lat, lon] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
-    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`, { exact: true }).click(); await page.getByLabel(`Šírka ${label}`, { exact: true }).fill(lat); await page.getByLabel(`Dĺžka ${label}`, { exact: true }).fill(lon); await page.getByRole("button", { name: `Overiť súradnice ${label}`, exact: true }).click();
+    await selectFixtureLocation(page, label, lat, lon);
   }
   await page.getByRole("button", { name: "Zobraziť jazdy" }).click(); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click(); await page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false }).click();
   await page.getByRole("tab", { name: "Registrácia", exact: true }).click();

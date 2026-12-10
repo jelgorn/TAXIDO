@@ -58,18 +58,16 @@ AND has_table_privilege('taxido.tracking_current_location','INSERT')
 AND NOT has_table_privilege('taxido.tracking_authority','DELETE')
 AND has_function_privilege('taxido.remove_expired_tracking_points(timestamptz)','EXECUTE')
 AND has_table_privilege('taxido.pricing_quote_route','INSERT')
-AND NOT has_table_privilege('taxido.pricing_quote_route','SELECT,UPDATE,DELETE')
-AND has_table_privilege('taxido.current_pricing_quote_route','SELECT')
-AND has_table_privilege('taxido.current_booking_stop','SELECT')
-AND has_function_privilege('taxido.remove_expired_operational_routes()','EXECUTE')
+AND NOT has_table_privilege('taxido.pricing_quote_route','UPDATE,DELETE')
+AND has_table_privilege('taxido.pricing_quote_route','SELECT')
+AND has_table_privilege('taxido.booking_route_stop','SELECT')
 AND NOT has_function_privilege('taxido.clear_tracking_point()','EXECUTE')
 AND NOT has_function_privilege('taxido.invalidate_tracking_source()','EXECUTE')
 AND NOT EXISTS (
     SELECT FROM pg_proc p
     WHERE p.oid IN ('taxido.clear_tracking_point()'::regprocedure,
                     'taxido.invalidate_tracking_source()'::regprocedure,
-                    'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure,
-                    'taxido.remove_expired_operational_routes()'::regprocedure)
+                    'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure)
       AND (NOT p.prosecdef OR pg_get_userbyid(p.proowner)<>'taxido_migration'
            OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, pg_temp']
            OR EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a

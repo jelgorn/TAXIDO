@@ -57,6 +57,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     private val mutation = MutableStateFlow<Any?>(null)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var generation = 0L
+    private val endedBookings = mutableSetOf<UUID>()
     private var expiry: Job? = null
     private var inFlight: Deferred<Result<VerifiedReadiness>>? = null
     private class OfferTiming(var deadline: Long, var due: Long)
@@ -463,7 +464,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         currentCoroutineContext().ensureActive()
         current(revision)
         val old = state.value
-        if (!allowsOffers(read, recoverySnapshot) || fence.command != commandRevision ||
+        if (point.readiness.ride?.bookingId in endedBookings || !allowsOffers(read, recoverySnapshot) || fence.command != commandRevision ||
             fence.readiness != readinessObservation && old.display != point.readiness ||
             conflictsWithOffers(point.offers, fence.offers) || !reserveOffers(point.offers))
             throw ProjectionChanged()
@@ -702,8 +703,12 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     fun invalidate() = invalidateBooking(null)
 
-    fun invalidateBooking(bookingId: UUID?) {
-        val display = state.value.display
+    fun invalidateBooking(bookingId: UUID?, terminal: Boolean = false) {
+        if (terminal && bookingId != null) endedBookings.add(bookingId)
+        val reads = state.value
+        val display = reads.display
+        if (bookingId != null && reads.checkpoint?.readiness?.ride?.bookingId == bookingId)
+            mutable.update { it.copy(checkpoint = null) }
         invalidateDisplay(if (bookingId != null && display?.ride?.bookingId == bookingId) display.copy(ride = null) else display)
     }
 
@@ -718,7 +723,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     internal fun projectRideObservation(owner: Any, driverId: UUID, observed: ActiveRide?, fence: RideObservationFence) {
         repository.checkSession()
-        if (!lifetime.isActive || !ownsForeground(owner) || fence.owner !== owner ||
+        if (observed?.bookingId in endedBookings || !lifetime.isActive || !ownsForeground(owner) || fence.owner !== owner ||
             fence.accountId != repository.identity.accountId || fence.epoch != repository.epoch ||
             fence.credentials != repository.auth.state.value.revision) return
         val reads = state.value
@@ -748,7 +753,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         val current = display.ride ?: return
         if (display.profile.driverId != intent.driverId || current.driverId != intent.driverId ||
             current.bookingId != intent.bookingId || current.vehicleId != intent.vehicleId) return
-        if (observed.scope != current.scope || observed.regresses(current)) return
+        if (observed.bookingId in endedBookings || observed.scope != current.scope || observed.regresses(current)) return
         if (observed != current) invalidateDisplay(display.copy(ride = observed))
     }
 
@@ -836,7 +841,8 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             } finally { fetching = false }
             currentCoroutineContext().ensureActive()
             repository.checkSession()
-            if (expected != generation || !allowed(VerifiedReadiness(snapshot, started, credentials, expected))) {
+            if (snapshot.ride?.bookingId in endedBookings || expected != generation ||
+                !allowed(VerifiedReadiness(snapshot, started, credentials, expected))) {
                 if (expected == generation) mutable.update { it.copy(verified = null, offers = null) }
                 return Result.failure(AuthException(Failure.STALE))
             }
@@ -846,6 +852,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                 previous.profile.approvalStatus != snapshot.profile.approvalStatus) generation++
             val verified = VerifiedReadiness(snapshot, started, credentials, generation)
             mutable.update { it.copy(display = snapshot, verified = verified, failure = null,
+                checkpoint = it.checkpoint?.takeUnless { point ->
+                    point.readiness.ride != null && point.readiness.ride.scope != snapshot.ride?.scope
+                },
                 offers = it.offers.takeIf { snapshot.offerEligible },
                 offerFailure = it.offerFailure.takeIf { snapshot.offerEligible },
                 observationRevision = it.observationRevision + 1) }

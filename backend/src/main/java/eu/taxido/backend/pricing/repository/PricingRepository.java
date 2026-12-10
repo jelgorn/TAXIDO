@@ -97,7 +97,7 @@ public class PricingRepository {
                      AND t.currency=anchor.currency)
                 """,actor,ts(now),id);
     }
-    public void insertQuote(PriceQuote quote,Instant acquiredAt,List<PlaceLabel> labels) {
+    public void insertQuote(PriceQuote quote,List<PlaceLabel> labels) {
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
                     net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb))
@@ -105,9 +105,9 @@ public class PricingRepository {
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
                 PriceQuoteSnapshotV2.write(quote));
         jdbc.update("""
-                INSERT INTO taxido.pricing_quote_route(quote_id,acquired_at,expires_at,retention_class,provider,route,point_labels)
-                VALUES (?,?,?,'OPERATIONAL_ROUTE',?,CAST(? AS jsonb),CAST(? AS jsonb))
-                """,quote.quoteId(),ts(acquiredAt),ts(acquiredAt.plus(java.time.Duration.ofDays(29))),quote.route().provider(),
+                INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,point_labels)
+                VALUES (?,?,CAST(? AS jsonb),CAST(? AS jsonb))
+                """,quote.quoteId(),quote.route().provider(),
                 PriceQuoteSnapshotV2.writeRoute(quote),mapper.writeValueAsString(labels));
     }
     public Optional<PriceQuote> ownQuote(UUID id,UUID account) {
@@ -119,7 +119,7 @@ public class PricingRepository {
     public Optional<StoredQuote> ownStoredQuote(UUID id,UUID account) {
         return jdbc.query("""
                 SELECT q.snapshot::text,r.route::text FROM taxido.pricing_quote q
-                LEFT JOIN taxido.current_pricing_quote_route r ON r.quote_id=q.id
+                JOIN taxido.pricing_quote_route r ON r.quote_id=q.id
                 WHERE q.id=? AND q.owner_account_id=?
                 """,(rs,row)->{
                     String json=rs.getString(1);

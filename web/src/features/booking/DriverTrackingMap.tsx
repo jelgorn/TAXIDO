@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { Booking } from "../../lib/api/bookings";
 import type { DriverLocation } from "../../lib/api/driver-location";
+import { decodePolyline } from "../route/polyline";
 import { useGoogleMaps, type GoogleRuntime } from "../route/useGoogleMaps";
 
-type Points = { stops: Booking["stops"]; location: DriverLocation | null };
-export function DriverTrackingMap({ stops, location }: Points) {
+type Points = { stops: Booking["stops"]; location: DriverLocation | null; history?: boolean; geometry?: Booking["routeGeometry"] };
+export function DriverTrackingMap({ stops, location, history, geometry }: Points) {
   const [open, setOpen] = useState(false);
   return <div className="driver-tracking-map">
     <p>Mapa Google je externá služba. Jej otvorením sa jej sprístupní zobrazená oblasť a body jazdy.</p>
-    <button type="button" className="btn outline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Zavrieť mapu" : "Zobraziť vodiča na mape"}</button>
-    {open && <TrackingProvider stops={stops} location={location} />}
+    <button type="button" className="btn outline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Zavrieť mapu" : history ? "Zobraziť mapu jazdy" : "Zobraziť vodiča na mape"}</button>
+    {open && <TrackingProvider stops={stops} location={location} history={history} geometry={geometry} />}
   </div>;
 }
 function TrackingProvider(props: Points) {
@@ -17,7 +18,7 @@ function TrackingProvider(props: Points) {
   if (runtime.status !== "ready") return <p role="status">{runtime.status === "loading" ? "Načítavame mapu Google…" : runtime.status === "disabled" ? "Mapa Google nie je nakonfigurovaná. Textové sledovanie zostáva dostupné." : "Mapu Google sa nepodarilo načítať. Overte konfiguráciu, oprávnenia a kvótu poskytovateľa. Textové sledovanie zostáva dostupné."}</p>;
   return <TrackingCanvas {...props} runtime={runtime} />;
 }
-function TrackingCanvas({ runtime, stops, location }: Points & { runtime: GoogleRuntime }) {
+function TrackingCanvas({ runtime, stops, location, history, geometry }: Points & { runtime: GoogleRuntime }) {
   const container = useRef<HTMLDivElement>(null), map = useRef<google.maps.Map | null>(null);
   const driver = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
   const route = useRef<google.maps.marker.AdvancedMarkerElement[]>([]);
@@ -53,10 +54,13 @@ function TrackingCanvas({ runtime, stops, location }: Points & { runtime: Google
     const instance = map.current;
     if (!instance || !marker || failed.current) return;
     route.current.forEach(item => { item.map = null; item.position = null; item.remove(); }); route.current = [];
+    let line: google.maps.Polyline | undefined;
     try {
       const precise = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] :
         [{...s, latitude: s.latitude, longitude: s.longitude}]);
       for (const stop of precise) route.current.push(new marker.AdvancedMarkerElement({ map: instance, position: { lat: stop.latitude, lng: stop.longitude }, title: stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka" }));
+      const path = geometry ? decodePolyline(geometry.encodedPolyline) : [];
+      if (path.length && maps) line = new maps.Polyline({ map: instance, path, clickable: false, strokeColor: "#18a878", strokeWeight: 5 });
       const point = location && Date.parse(location.expiresAt) > Date.now() ? location : null;
       if (point) {
         if (!driver.current) driver.current = new marker.AdvancedMarkerElement({ title: "Posledná overená poloha vodiča", zIndex: 10 });
@@ -64,6 +68,7 @@ function TrackingCanvas({ runtime, stops, location }: Points & { runtime: Google
       } else if (driver.current) { driver.current.map = null; driver.current.position = null; }
       if (!fitted.current && precise.length) {
         const bounds = new google.maps.LatLngBounds(); precise.forEach(p => bounds.extend({ lat: p.latitude, lng: p.longitude }));
+        path.forEach(position => bounds.extend(position));
         if (point) bounds.extend({ lat: point.latitude, lng: point.longitude });
         instance.fitBounds(bounds, 50); fitted.current = true;
       }
@@ -73,14 +78,16 @@ function TrackingCanvas({ runtime, stops, location }: Points & { runtime: Google
       route.current.forEach(item => { item.map = null; item.position = null; item.remove(); }); route.current = [];
       queueMicrotask(() => setMessage("Značky mapy nie sú dostupné. Textový detail je naďalej dostupný."));
     }
-  }, [stops, location, maps, marker, config]);
-  return <section aria-label="Mapa sledovania vodiča">
-    <button type="button" className="textbtn" disabled={!!message || !location} onClick={() => {
+    return () => line?.setMap(null);
+  }, [stops, location, maps, marker, config, geometry]);
+  return <section aria-label={history ? "Mapa dokončenej jazdy" : "Mapa sledovania vodiča"}>
+    {!history && <button type="button" className="textbtn" disabled={!!message || !location} onClick={() => {
       if (!map.current || !location || failed.current || Date.parse(location.expiresAt) <= Date.now()) return;
       map.current.setCenter({ lat: location.latitude, lng: location.longitude }); map.current.setZoom(15);
-    }}>Vycentrovať vodiča</button>
-    <div ref={container} className="driver-map-canvas" role="region" aria-label="Google mapa poslednej overenej polohy vodiča" />
+    }}>Vycentrovať vodiča</button>}
+    <div ref={container} className="driver-map-canvas" role="region" aria-label={history ? "Google mapa jazdy" : "Google mapa poslednej overenej polohy vodiča"} />
     {message && <p role="status">{message}</p>}
-    <p>Poloha môže byť oneskorená.</p>
+    {history && geometry && <p>Zdroj trasy: {geometry.provider}</p>}
+    {!history && <p>Poloha môže byť oneskorená.</p>}
   </section>;
 }

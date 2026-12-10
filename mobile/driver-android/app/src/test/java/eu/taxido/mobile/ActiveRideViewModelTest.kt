@@ -698,6 +698,10 @@ class ActiveRideViewModelTest {
             release.complete(Unit); runCurrent()
             assertEquals(f.booking, m.state.value.completion!!.bookingId); assertEquals(r.nextBooking, m.state.value.ride!!.bookingId)
             assertEquals(r.nextBooking, m.state.value.contact!!.bookingId); assertEquals(1, api.calls.count { it.method == "POST" })
+            api.activeBody = r.ride("IN_PROGRESS")
+            m.refresh(); runCurrent()
+            assertFalse(m.state.value.ride?.bookingId == f.booking)
+            assertFalse(m.state.value.contact?.bookingId == f.booking)
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }

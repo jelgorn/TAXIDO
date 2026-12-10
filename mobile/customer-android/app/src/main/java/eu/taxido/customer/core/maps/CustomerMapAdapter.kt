@@ -73,7 +73,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
-        val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
+        val positions = (draft.entries().mapNotNull { it.point?.takeUnless { point -> point.googlePlace }?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
             listOfNotNull(location?.let { LatLng(it.latitude, it.longitude) }) + line).distinct()
         fun fit() {
             if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return

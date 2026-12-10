@@ -113,9 +113,6 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, re
                         .clickable(role = Role.Button) { open(ride.bookingId) }) {
                         RideHeader(ride)
                         Spacer(Modifier.height(8.dp))
-                        HistoryStop(ride.stops.first())
-                        HistoryStop(ride.stops.last())
-                        Spacer(Modifier.height(8.dp))
                         DriverText("Cena jazdy · ${formatEarnings(ride.grossTotal)}", 16, true)
                     }
                 }
@@ -131,18 +128,6 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, re
 @Composable private fun RideHeader(ride: DriverHistoryRide) {
     DriverHeading(if (ride.status == "COMPLETED") "Jazda dokončená" else "Jazda ukončená", 18, bold = true)
     DriverText(historyDate.format(ride.endedAt), 14, color = DriverStyle.muted)
-}
-
-@Composable private fun HistoryStop(stop: DriverHistoryStop) {
-    val label = when (stop.kind) {
-        "PICKUP" -> "Miesto nástupu"
-        "DROPOFF" -> "Cieľ jazdy"
-        else -> "Zastávka ${stop.position}"
-    }
-    DriverText(label, 14, color = DriverStyle.muted)
-    DriverText(stop.name ?: stop.formattedAddress ?: "Adresa nie je v histórii dostupná.", 16)
-    if (stop.name != null && stop.formattedAddress != null && stop.name != stop.formattedAddress)
-        DriverText(stop.formattedAddress, 14, color = DriverStyle.muted)
 }
 
 @Composable private fun HistoryDetails(detail: DriverHistoryDetail) {
@@ -161,12 +146,13 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, re
             HistoryTime("Príchod", ride.arrivedAt)
             HistoryTime("Začiatok", ride.startedAt)
         }
-        DriverPanel {
-            DriverHeading("Trasa", 18, bold = true)
-            for (stop in ride.stops) {
-                Spacer(Modifier.height(8.dp))
-                HistoryStop(stop)
-            }
+        val distance = ride.trip?.distanceMeters
+        val duration = ride.trip?.durationSeconds
+        if (distance != null || duration != null) DriverPanel {
+            DriverHeading("Odhad trasy", 18, bold = true)
+            val numbers = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("sk-SK"))
+            distance?.let { DriverText("Vzdialenosť · ${numbers.format(it.movePointLeft(3))} km", 16) }
+            duration?.let { DriverText("Trvanie · ${numbers.format(it.divide(java.math.BigDecimal(60), 1, java.math.RoundingMode.HALF_UP))} min", 16) }
         }
         DriverPanel {
             DriverHeading("Platba", 18, bold = true)

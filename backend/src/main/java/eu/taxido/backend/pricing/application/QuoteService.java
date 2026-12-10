@@ -50,7 +50,6 @@ public class QuoteService {
             throw new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTE_POINT_SOURCE_UNSUPPORTED",
                     "Choose a map point or device location for the route.");
         }
-        var acquiredAt=now();
         RoutingProvider.VerifiedRoute route;
         try {route=routing.ownedQuoteRoute(request,owner);}
         catch(PricingException unavailable) {throw unavailable;}
@@ -71,7 +70,7 @@ public class QuoteService {
             var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
             var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name());
-            repository.insertQuote(quote,acquiredAt,labels.isEmpty()
+            repository.insertQuote(quote,labels.isEmpty()
                     ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels);
             return quote;
         });
@@ -84,9 +83,7 @@ public class QuoteService {
     @Transactional(readOnly=true)
     public PriceQuote get(UUID id) {
         UUID owner=customer();
-        var quote=repository.ownQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
-        if(quote.route()==null)throw expired();
-        return quote;
+        return repository.ownQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
     }
     @Transactional(readOnly=true)
     public PriceQuote validateForBooking(UUID id,Expectation expected) {return validate(get(id),expected);}
@@ -104,7 +101,7 @@ public class QuoteService {
         accounts.requireActiveCustomer(owner);repository.lockQuote(id);
         var stored=repository.ownStoredQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
         var quote=stored.quote();
-        if(!clock.instant().isBefore(quote.expiresAt()) || quote.route()==null)throw expired();
+        if(!clock.instant().isBefore(quote.expiresAt()))throw expired();
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
                 quote.route().request().orderedPoints().size(),stored.json(),quote.expiresAt());

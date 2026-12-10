@@ -21,7 +21,7 @@ internal val bookingQuote = UUID.fromString("43e4567e-e89b-12d3-a456-42661417400
 internal fun bookingBody(status: String = "SEARCHING") = """{"bookingId":"$bookingId","customerId":"33e4567e-e89b-12d3-a456-426614174000","quoteId":"$bookingQuote",
  "status":"$status","paymentMethod":"CASH","createdAt":"2026-10-29T12:00:00Z","contact":{"name":"Žofia Šťastná","phoneNumber":"+421900000001"},
  "price":{"tariffVersionId":"53e4567e-e89b-12d3-a456-426614174000","vehicleCategory":"ECONOMY","currency":"EUR","netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
- "stops":[{"position":0,"kind":"PICKUP","latitude":48.1,"longitude":17.1,"routeExpiresAt":"2026-02-01T00:00:00Z"},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2,"routeExpiresAt":"2026-02-01T00:00:00Z"}]}"""
+ "stops":[{"position":0,"kind":"PICKUP","latitude":48.1,"longitude":17.1},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2}]}"""
 internal fun bookingPage(hasBooking: Boolean = true) = """{"items":[${if (hasBooking) """{"bookingId":"$bookingId","quoteId":"$bookingQuote","status":"SEARCHING","createdAt":"2026-10-29T12:00:00Z","paymentMethod":"CASH","vehicleCategory":"ECONOMY","currency":"EUR","grossTotal":2.46}""" else ""}],"nextCursor":null}"""
 
 internal class BookingMemoryStore : PendingBookingStore {

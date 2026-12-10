@@ -1,4 +1,4 @@
-import { openRouteOptions } from "../fixtures/route-ui";
+import { selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 import { quoteFixture, quoteOwner } from "../fixtures/quote.ts";
@@ -69,7 +69,7 @@ async function fixture(page: Page) {
 async function selection(page: Page) {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   for(const [label,lat,lon] of [["vyzdvihnutia","48.1","17.1"],["cieľa","48.2","17.2"]]) {
-    await openRouteOptions(page); await page.getByText(`Zadať súradnice ${label}`,{exact:true}).click(); await page.getByLabel(`Šírka ${label}`,{exact:true}).fill(lat); await page.getByLabel(`Dĺžka ${label}`,{exact:true}).fill(lon); await page.getByRole("button",{name:`Overiť súradnice ${label}`,exact:true}).click();
+    await selectFixtureLocation(page, label, lat, lon);
   }
   await page.getByRole("button",{name:"Zobraziť jazdy"}).click(); await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }

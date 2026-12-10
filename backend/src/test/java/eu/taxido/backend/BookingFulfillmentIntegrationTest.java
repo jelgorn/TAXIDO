@@ -329,53 +329,56 @@ class BookingFulfillmentIntegrationTest {
         assertThat(ok(API+"?scope=ACTIVE",customer).get("items").toString()).contains("Adresa vybraná zákazníkom");
         assertThat(getPath(API+"/"+bookingId,customer).body()).contains("UNKNOWN");
     }
-    @Test void expiredRouteCannotReturnThroughDetailReplayOrActiveRideAndCleanupPreservesPrice() throws Exception {
-        clock.now=runtime.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
+    @Test void completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days() throws Exception {
+        var input=new HashMap<String,Object>();
+        input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
+        input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2)));
+        input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
+        input.put("serviceType","TAXI");
+        input.put("vehicleCategory","ECONOMY");
+        input.put("labels",List.of(
+                Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MAP"),
+                Map.of("formattedAddress","Exact stop 23","source","MAP"),
+                Map.of("formattedAddress","Exact destination 38","source","MAP")));
+        var quoted=post("/api/v1/quotes",input,customer,null);
+        assertThat(quoted.statusCode()).isEqualTo(201);
+        var quote=tree(quoted).get("quoteId").asString();
+        bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();
+        var id=UUID.fromString(bookingId);
         accepted();
-        start();
-        UUID id=UUID.fromString(bookingId);
-        var before=ok(API+"/"+bookingId,customer);
-        UUID quote=UUID.fromString(before.get("quoteId").asString());
-        UUID intent=runtime.queryForObject("SELECT payment_intent_id FROM taxido.booking WHERE id=?",UUID.class,id);
-        String facts=runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id);
-        assertThat(mapper.readTree(facts).has("route")).isFalse();
-        assertThat(before.get("stops").get(0).get("latitude").isNumber()).isTrue();
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND latitude IS NOT NULL",Integer.class,id)).isZero();
-        assertThat(runtime.queryForObject("SELECT response_snapshot->'stops' FROM taxido.booking_creation_idempotency WHERE booking_id=?",String.class,id)).isEqualTo("[]");
-        assertThatThrownBy(()->runtime.update("UPDATE taxido.pricing_quote_route SET expires_at=now() WHERE quote_id=?",quote))
-                .isInstanceOf(org.springframework.dao.DataAccessException.class);
-        assertThatThrownBy(()->runtime.queryForObject("SELECT route::text FROM taxido.pricing_quote_route WHERE quote_id=?",String.class,quote))
-                .isInstanceOf(org.springframework.dao.DataAccessException.class);
-
-        // Migration owner simulates a backup whose original deadline has already passed.
-        migration.update("""
-                UPDATE taxido.pricing_quote_route
-                SET acquired_at=statement_timestamp()-interval '30 days',expires_at=statement_timestamp()-interval '24 hours'
-                WHERE quote_id=?
-                """,quote);
-        error(getPath("/api/v1/quotes/"+quote,customer),409,"QUOTE_EXPIRED");
-        var expired=ok(API+"/"+bookingId,customer);
-        assertThat(expired.get("price")).isEqualTo(before.get("price"));
-        assertThat(expired.get("stops").size()).isEqualTo(before.get("stops").size());
-        assertThat(expired.get("stops").get(0).get("latitude").isNull()).isTrue();
         var active=ok("/api/v1/drivers/me/active-booking",driver);
-        assertThat(active.get("status").asString()).isEqualTo("IN_PROGRESS");
-        assertThat(active.get("stops").get(0).get("latitude").isNull()).isTrue();
-        assertThat(active.has("trip")).isFalse();
-        var replay=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,intent.toString());
-        assertThat(replay.statusCode()).isEqualTo(201);
-        assertThat(tree(replay).get("price")).isEqualTo(before.get("price"));
-        assertThat(tree(replay).get("stops").get(0).get("latitude").isNull()).isTrue();
-        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var a=pool.submit(()->runtime.queryForObject("SELECT taxido.remove_expired_operational_routes()",Integer.class));
-            var b=pool.submit(()->runtime.queryForObject("SELECT taxido.remove_expired_operational_routes()",Integer.class));
-            assertThat(a.get()+b.get()).isBetween(0,1);
-        }
-        assertThat(migration.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route WHERE quote_id=?",Integer.class,quote)).isZero();
-        assertThat(runtime.queryForObject("SELECT taxido.remove_expired_operational_routes()",Integer.class)).isZero();
-        assertThat(runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id)).isEqualTo(facts);
+        assertThat(active.get("stops").toString()).contains("Exact pickup 14","Exact stop 23","Exact destination 38");
+        assertThat(active.get("stops").get(1).get("latitude").decimalValue()).isEqualByComparingTo("48.2");
+        assertContact(ok(CONTACT,driver),bookingId,"Test Customer","+421900123456");
+        start();
         assertThat(complete().statusCode()).isEqualTo(200);
-        assertThat(ok(API+"/"+bookingId,customer).get("price")).isEqualTo(before.get("price"));
+        var completed=clock.now;
+        var before=ok(API+"/"+bookingId,customer);
+        var facts=runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id);
+        assertThat(mapper.readTree(facts).has("route")).isFalse();
+        assertThat(runtime.queryForObject("SELECT response_snapshot->'stops' FROM taxido.booking_creation_idempotency WHERE booking_id=?",String.class,id)).isEqualTo("[]");
+        var history=ok(HISTORY+"/"+bookingId,driver);
+        assertHistoryRideShape(history.get("ride"));
+        assertThat(history.get("ride").get("trip").get("distanceMeters").decimalValue()).isPositive();
+        assertThat(history.get("ride").get("trip").get("durationSeconds").decimalValue()).isPositive();
+        assertThat(history.toString()).doesNotContain("Exact pickup","Exact stop","Exact destination","Synthetic pickup","+421900123456");
+        assertThat(ok(HISTORY,driver).get("items").get(0)).isEqualTo(history.get("ride"));
+        denied(getPath(CONTACT,driver));
+        error(getPath("/api/v1/drivers/me/active-booking",driver),404,"ACTIVE_BOOKING_NOT_FOUND");
+        for (int days:List.of(30,90,365)) {
+            clock.now=completed.plus(Duration.ofDays(days));
+            var jar=cookieLogin(customer);
+            var detail=request("GET",API+"/"+bookingId,null,null,null,null,jar);
+            assertThat(detail.statusCode()).isEqualTo(200);
+            var result=tree(detail);
+            assertThat(result.get("status").asString()).isEqualTo("COMPLETED");
+            for (String field:List.of("stops","price","payment","createdAt","completedAt"))
+                assertThat(result.get(field)).as("day %d, %s",days,field).isEqualTo(before.get(field));
+            var listing=request("GET",API+"?scope=HISTORY",null,null,null,null,jar);
+            assertThat(listing.statusCode()).isEqualTo(200);
+            assertThat(tree(listing).get("items").get(0).get("bookingId").asString()).isEqualTo(bookingId);
+        }
+        assertThat(runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id)).isEqualTo(facts);
     }
 
     @Test void placesCoordinatesAreRejectedBeforeRoutingOrCoverage() throws Exception {
@@ -592,13 +595,12 @@ class BookingFulfillmentIntegrationTest {
         assertThat(foreign.body()).isEqualTo(getPath(HISTORY+"/"+UUID.randomUUID(),colleague).body());
         bookingId=tree(create(createQuote(customer,true),key(),customer)).get("bookingId").asString();
         accepted();assertThat(abort().statusCode()).isEqualTo(200);
-        assertThat(ok(HISTORY+"/"+bookingId,driver).get("ride").get("stops").size()).isEqualTo(4);
+        assertHistoryRideShape(ok(HISTORY+"/"+bookingId,driver).get("ride"));
         var first=ok(HISTORY+"?size=1",driver);var second=ok(HISTORY+"?size=1&page=1",driver);
         assertThat(first.propertyNames()).containsExactlyInAnyOrder("items","page","size","hasMore");
         assertHistoryRideShape(first.get("items").get(0));
         assertThat(first.get("items").get(0).get("bookingId").asString()).isEqualTo(bookingId);
         assertThat(first.get("items").get(0).get("status").asString()).isEqualTo("ABORTED");
-        assertThat(first.get("items").get(0).get("stops").size()).isEqualTo(2);
         assertThat(first.get("hasMore").asBoolean()).isTrue();
         assertThat(second.get("items").get(0).get("bookingId").asString()).isEqualTo(completed);
         assertThat(second.get("hasMore").asBoolean()).isFalse();
@@ -607,10 +609,8 @@ class BookingFulfillmentIntegrationTest {
     }
     private static void assertHistoryRideShape(JsonNode ride) {
         assertThat(ride.propertyNames()).containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
-                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","stops");
-        for(var stop:ride.get("stops")) {
-            assertThat(stop.propertyNames()).containsExactlyInAnyOrder("position","kind","name","formattedAddress");
-        }
+                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
+        assertThat(ride.get("trip").propertyNames()).containsExactlyInAnyOrder("distanceMeters","durationSeconds");
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
         accepted();var customerJar=cookieLogin(customer);var driverJar=cookieLogin(driver);

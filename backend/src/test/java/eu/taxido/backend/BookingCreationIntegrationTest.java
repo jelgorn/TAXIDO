@@ -184,7 +184,7 @@ class BookingCreationIntegrationTest {
         String receiptJson=runtime.queryForObject("SELECT response_snapshot::text FROM taxido.booking_creation_idempotency",String.class);
         assertThat(mapper.readTree(quoteJson).has("route")).isFalse();
         assertThat(mapper.readTree(receiptJson).get("stops").size()).isZero();
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.current_pricing_quote_route",Integer.class)).isOne();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route",Integer.class)).isOne();
     }
 
     @Test void databaseRejectsObsoleteSnapshotVersions() {

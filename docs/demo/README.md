@@ -30,13 +30,13 @@ Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie r
 Z priečinka `backend` spustite izolovaný smoke s Java 21 a lokálnym Dockerom:
 
 ```powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#expiredRouteCannotReturnThroughDetailReplayOrActiveRideAndCleanupPreservesPrice' test
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days' test
 ```
 
 Testcontainers vytvorí novú databázu PostgreSQL 17/PostGIS, spustí Flyway do V62, nasadí syntetické účty
 a tarify, vytvorí quote a objednávku cez Spring API a overí finančné väzby. Používa loopback OSRM fixture
 a kontrolované CARD odpovede. Databáza patrí testu. Existujúci lokálny projekt a jeho konfigurácia
-ostávajú dostupné. Ak perzistentné demo obsahuje V0/V1, V62 preruší upgrade. Na nový perzistentný beh
+ostávajú dostupné. Ak perzistentné demo obsahuje V0/V1, V62 preruší upgrade. Pri lokálnej databáze zo staršieho neintegrovaného draftu #124 vytvorte novú databázu s iným názvom a samostatným volume. Flyway validuje aktuálny názov a checksum V61/V62. Na nový perzistentný beh
 pripravte samostatnú prázdnu lokálnu databázu podľa návodu na PostGIS a použite účty a tarify z
 existujúceho demo seedu. [Backend runbook](../../backend/README.md#postgis-only)
 

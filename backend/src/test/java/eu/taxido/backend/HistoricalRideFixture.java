@@ -13,12 +13,12 @@ final class HistoricalRideFixture {
     /** Export synthetic rows for pre-V61 schemas that require embedded stop coordinates and offer previews. */
     static String copyRowsToHistoricalSchema(JdbcTemplate source,String table) {
         String sql=switch(table) {
-            case "booking_stop" -> "SELECT json_agg(s)::text FROM taxido.current_booking_stop s";
+            case "booking_stop" -> "SELECT json_agg(s)::text FROM taxido.booking_route_stop s";
             case "dispatch_offer" -> """
                     SELECT jsonb_agg(to_jsonb(o) || jsonb_build_object('route_preview',(
                         SELECT jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,
                             'latitude',round(s.latitude,2),'longitude',round(s.longitude,2)) ORDER BY s.position)
-                        FROM taxido.current_booking_stop s WHERE s.booking_id=o.booking_id
+                        FROM taxido.booking_route_stop s WHERE s.booking_id=o.booking_id
                     )))::text FROM taxido.dispatch_offer o
                     """;
             default -> "SELECT json_agg(t)::text FROM taxido."+table+" t";

@@ -16,9 +16,7 @@ class DriverHistoryTest {
     private fun ride(id: UUID) = """
         {"bookingId":"$id","status":"COMPLETED","createdAt":"2026-11-26T10:00:00Z",
         "arrivedAt":"2026-11-26T10:01:00Z","startedAt":"2026-11-26T10:02:00Z","endedAt":"2026-11-26T10:10:00Z",
-        "vehicleCategory":"ECONOMY","grossTotal":12.70,"currency":"EUR","paymentMethod":"CARD","stops":[
-        {"position":0,"kind":"PICKUP","name":"Test pickup","formattedAddress":null},
-        {"position":2,"kind":"DROPOFF","name":null,"formattedAddress":null}]}
+        "vehicleCategory":"ECONOMY","grossTotal":12.70,"currency":"EUR","paymentMethod":"CARD","trip":{"distanceMeters":2200,"durationSeconds":600}}
     """.trimIndent()
     private fun page(items: String, number: Int, more: Boolean) =
         DriverHistoryJson.page("""{"items":[$items],"page":$number,"size":10,"hasMore":$more}""", number, 10)
@@ -29,14 +27,16 @@ class DriverHistoryTest {
         assertEquals(listOf(second, first), page("${ride(second)},${ride(first)}", 0, false).items.map { it.bookingId })
         val baseline = DriverHistoryJson.detail(detail(ride(first)), first)
         assertEquals("AUTHORIZED", baseline.payment.status)
+        assertEquals(2200.toBigDecimal(), baseline.ride.trip?.distanceMeters)
         assertEquals(baseline, DriverHistoryJson.detail(detail(ride(first))
             .replaceFirst("{", """{"metadata":true,""")
-            .replaceFirst("\"position\":0", """"metadata":{"hint":true},"position":0"""), first))
+, first))
         for (parse in listOf<() -> Unit>(
             { page("${ride(first)},${ride(second)}", 0, false) },
             { page("${ride(first)},${ride(first)}", 0, false) },
             { DriverHistoryJson.detail(detail(ride(first)), second) },
             { DriverHistoryJson.detail(detail(ride(first).replace("\"status\":", "\"contact\":{},\"status\":")), first) },
+            { DriverHistoryJson.detail(detail(ride(first).replace("\"trip\":", "\"stops\":[],\"trip\":")), first) },
             { DriverHistoryJson.detail(detail(ride(first)).replace("AUTHORIZED", "PAID"), first) },
             { DriverHistoryJson.detail(detail(ride(first)).replace("\"vehicle\":null", "\"metadata\":null"), first) },
             { DriverHistoryJson.detail(detail(ride(first)).replace("2026-11-26", "2026-11-31"), first) },

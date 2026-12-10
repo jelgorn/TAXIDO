@@ -68,12 +68,13 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
             mutable.value = mutable.value.copy(pendingVia = null, target = "pickup")
         }
     }
-    private fun change(draft: RouteDraft) {
+    private fun change(draft: RouteDraft, keepSearch: Boolean = false) {
         if (draft == mutable.value.draft) return
-        generation++; quoteJob?.cancel(); expiryJob?.cancel(); cancelInput()
+        generation++; quoteJob?.cancel(); expiryJob?.cancel()
+        if (!keepSearch) cancelInput()
         val target = mutable.value.target.takeIf { candidate -> draft.entries().any { it.id == candidate } } ?: "pickup"
         mutable.value = mutable.value.copy(draft = draft, target = target, quote = null, knownQuoteId = null, expired = false,
-            busy = false, message = null, quoteFailure = null, quoteFailureCode = null, pendingVia = null)
+            busy = false, message = null, quoteFailure = null, quoteFailureCode = null, pendingVia = if (keepSearch) mutable.value.pendingVia else null)
     }
     fun target(id: String) {
         val current = mutable.value
@@ -120,6 +121,12 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         cancelInput()
         mutable.value = mutable.value.copy(searching = true)
         search.query("")
+    }
+    fun queryAddress(value: String) {
+        val current = mutable.value
+        if (!current.searching) return
+        if (search.state.value.query != value) change(current.draft.point(current.target, null), keepSearch = true)
+        search.query(value)
     }
     fun suggestion(value: PlaceSuggestion) {
         val target = mutable.value.target; val epoch = mutable.value.epoch

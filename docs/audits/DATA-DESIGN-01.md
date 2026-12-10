@@ -544,6 +544,8 @@ Všetky balíky sú **WAITING_FOR_OWNER_APPROVAL**. Číslo nasledujúcej Flyway
 
 ## 15. Register rozhodnutí pre vlastníka projektu
 
+**D04-FIX-02 · rozhodnutie vlastníka.** Pôvodná 29/30-dňová politika trás je nahradená históriou podľa roly a jediným formátom V2. O produkčných lehotách, GDPR, zálohách a zmluvných právach sa rozhodne v [issue #69](https://github.com/jelgorn/TAXIDO/issues/69). [Aktuálny stav](../STATUS.md#d04-fix-02).
+
 **D02 / WP01 schválené 2026-12-01.** Vlastník schválil technickú retenciu siedmich dní po expirácii pre bezpečne odstrániteľné neúspešné legacy DEMO payment intents, s existujúcim schvaľovaním a politikou predvolene OFF. Rozhodnutie sa vzťahuje iba na WP01/DD-05. Zvyšok D02 a všetky ostatné rozhodnutia ostávajú otvorené. Pôvodný inventár a nálezy nižšie a vyššie zachovávajú stav V51. [Implementácia a overenie](../STATUS.md#data-fix-03a).
 
 Pri uzavretí pôvodného návrhu bolo všetkých 12 rozhodnutí **OPEN**. D02 má teraz uvedené čiastkové schválenie. Produktový vlastník môže zastávať viac rolí, ale právnu a účtovnú kvalifikáciu nemožno odvodiť z technického súhlasu.

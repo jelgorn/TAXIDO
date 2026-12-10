@@ -17,7 +17,6 @@ export class BookingDetail {
   private state = emptyDetail;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private routeTimer: ReturnType<typeof setTimeout> | undefined;
   private controller: AbortController | null = null;
   private mounted = false; private visible = false; private flight = false; private epoch = 0;
   private needsDetail = false;
@@ -61,7 +60,7 @@ export class BookingDetail {
     const sync = () => {
       const s = this.owner.snapshot(), key = s.generation+":"+s.status+":"+s.identity?.accountId;
       if (key === this.ownerKey) return;
-      this.ownerKey = key; this.stop();clearTimeout(this.routeTimer);this.locationBinding="";
+      this.ownerKey = key; this.stop();this.locationBinding="";
       if (s.status === "authenticated" && s.identity && s.identity.accountId !== this.accountId) {
         this.accountId = s.identity.accountId; this.failures = 0; this.notBefore = 0;this.gpsFailures=0;this.gpsNotBefore=0;
       }
@@ -89,16 +88,15 @@ export class BookingDetail {
       this.publish({ stale:true, confirming:false });
       if (!this.flight) void this.refresh();
     });
-    return () => { this.mounted = false; this.needsDetail = false; this.stop(); clearTimeout(this.routeTimer); offLocation?.(); offRealtime?.(); off(); this.ownerKey=""; this.state = emptyDetail; };
+    return () => { this.mounted = false; this.needsDetail = false; this.stop(); offLocation?.(); offRealtime?.(); off(); this.ownerKey=""; this.state = emptyDetail; };
   }
   foreground(visible: boolean) {
     if (visible === this.visible) return;
-    this.visible = visible; this.expireRoute(); this.stop(); this.publish({ assignment: null, stale: true, confirming: false });
+    this.visible = visible; this.stop(); this.publish({ assignment: null, stale: true, confirming: false });
     if (!visible && this.realtime?.trackingEnabled) this.publish({tracking:false});
     if (visible && (!this.state.booking || !terminal(this.state.booking.status))) void this.refresh();
   }
   focus() {
-    this.expireRoute();
     if (this.state.booking && terminal(this.state.booking.status)) return;
     if (!this.realtime?.snapshot().healthy && (this.state.loadedAt === null || this.now() - this.state.loadedAt >= 10_000)) void this.refresh();
   }
@@ -108,19 +106,6 @@ export class BookingDetail {
     const delay = Math.max(10_000, Math.max(this.notBefore, this.realtime?.retryAt ?? 0) - this.now());
     if (delay > 2_147_483_647) return;
     this.timer = setTimeout(()=>{ this.timer = undefined; void this.refresh(); },delay);
-  }
-  private expireRoute = () => {
-    clearTimeout(this.routeTimer);
-    const booking = this.state.booking;
-    if (!booking) return;
-    const expires = booking.stops[0]?.routeExpiresAt;
-    if (!expires) return;
-    const remaining = Date.parse(expires) - this.now();
-    if (remaining > 0) this.routeTimer = setTimeout(this.expireRoute, Math.min(remaining, 2_147_483_647));
-    else this.publish({booking: this.withoutRoute(booking)});
-  };
-  private withoutRoute(booking: Booking): Booking {
-    return {...booking, stops: booking.stops.map(({position, kind})=>({position, kind, latitude: null, longitude: null}))};
   }
   private acceptSnapshot(booking: Booking) {
     const previous = this.state.booking;
@@ -133,14 +118,12 @@ export class BookingDetail {
       this.locationBinding = "";
     }
     if (!assigned(booking.status)) this.realtime?.track?.(this, null);
-    const expires = booking.stops[0]?.routeExpiresAt;
     this.publish({
-      booking: expires && Date.parse(expires) <= this.now() ? this.withoutRoute(booking) : booking, loadedAt: this.now(), stale: this.state.stale && !!this.state.assignment && !!sameAssignment,
+      booking, loadedAt: this.now(), stale: this.state.stale && !!this.state.assignment && !!sameAssignment,
       ...(!sameAssignment ? { assignment: null } : {}),
       ...(!assigned(booking.status) ? { tracking: false } : {}),
       ...(booking.status !== "SEARCHING" ? { confirming: false } : {}),
     });
-    this.expireRoute();
     return true;
   }
   async refresh() {

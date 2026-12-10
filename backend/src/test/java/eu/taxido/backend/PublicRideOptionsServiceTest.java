@@ -37,7 +37,7 @@ class PublicRideOptionsServiceTest {
         when(availability.inspect(any(),any(),any())).thenReturn(PublicAvailability.State.SERVICE_NOT_READY);
         var result=service.estimate(request);assertThat(result.expiresAt()).isEqualTo(now.plusSeconds(2));assertThat(result.calculatedAt()).isEqualTo(now);
         assertThat(result.categories()).hasSize(4).allSatisfy(option->{assertThat(option.grossTotal()).isEqualByComparingTo("15.19");assertThat(option.currency()).isEqualTo("EUR");});
-        verify(routing,times(1)).publicRoute(request);verify(repository,never()).insertQuote(any(),any(),any());
+        verify(routing,times(1)).publicRoute(request);verify(repository,never()).insertQuote(any(),any());
     }
     @Test void missingTariffTakesPrecedenceAndSkipsAvailability() {
         var result=service(Clock.fixed(now,ZoneOffset.UTC)).estimate(request);

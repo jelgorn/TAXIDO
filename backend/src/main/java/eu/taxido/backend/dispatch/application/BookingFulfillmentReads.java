@@ -46,12 +46,12 @@ public class BookingFulfillmentReads {
         if(page<0 || page>10000 || size<1 || size>10)
             throw new DispatchException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Ride history pagination is invalid.");
         var rows=dispatch.history(historyDriver(),page*size,size+1);
-        var rides=rows.stream().limit(size).map(row->historicalRide(row,false)).flatMap(Optional::stream).toList();
+        var rides=rows.stream().limit(size).map(this::historicalRide).flatMap(Optional::stream).toList();
         return new History(rides,page,size,page<10000 && rows.size()>size);
     }
     public HistoryDetail historyDetail(UUID booking) {
         var reservation=dispatch.history(historyDriver(),booking).orElseThrow(this::missingHistory);
-        var ride=historicalRide(reservation,true).orElseThrow(this::missingHistory);
+        var ride=historicalRide(reservation).orElseThrow(this::missingHistory);
         return new HistoryDetail(ride,dispatch.rideSnapshot(reservation).map(BookingRideData.Snapshot::vehicle).orElse(null),
                 payments.historyReceipt(booking));
     }
@@ -67,7 +67,7 @@ public class BookingFulfillmentReads {
                 .filter(dispatch::acceptedReceipt)
                 .filter(r->bookings.confirmedAssignment(booking,r.driverId(),r.id(),r.createdAt())).isPresent()) return true;
         return drivers.currentApprovedDriver().flatMap(driver->dispatch.history(driver,booking))
-                .flatMap(r->historicalRide(r,false)).isPresent();
+                .flatMap(this::historicalRide).isPresent();
     }
     List<UUID> recoveryRides(int limit) {
         return drivers.currentApprovedDriver().map(driver->dispatch.recoveryRides(driver,limit)).orElseGet(List::of);
@@ -77,11 +77,11 @@ public class BookingFulfillmentReads {
         return drivers.currentApprovedDriver().orElseThrow(()->new DispatchException(HttpStatus.FORBIDDEN,
                 "DRIVER_NOT_ELIGIBLE","An approved driver is required."));
     }
-    private Optional<BookingService.HistoricalRide> historicalRide(DispatchRepository.Reservation reservation,boolean detail) {
+    private Optional<BookingService.HistoricalRide> historicalRide(DispatchRepository.Reservation reservation) {
         if(!dispatch.acceptedReceipt(reservation)) return Optional.empty();
         String status=reservation.releaseReason().equals("RIDE_COMPLETED")?"COMPLETED":"ABORTED";
         return bookings.historicalRide(reservation.bookingId(),reservation.driverId(),reservation.id(),reservation.createdAt(),
-                status,reservation.releasedAt(),detail);
+                status,reservation.releasedAt());
     }
     private DispatchException missingHistory() {
         return new DispatchException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Historical ride was not found.");

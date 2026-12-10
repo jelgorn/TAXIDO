@@ -300,14 +300,14 @@ public class BookingService {
     }
     /** Dispatch supplies its authenticated, accepted terminal reservation. */
     public Optional<HistoricalRide> historicalRide(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt,
-            String status,java.time.Instant endedAt,boolean detail) {
+            String status,java.time.Instant endedAt) {
         if(!List.of("COMPLETED","ABORTED").contains(status) || !confirmedAssignment(id,driver,reservation,acceptedAt))
             return Optional.empty();
-        return repository.historicalRide(id,status,endedAt,detail);
+        return repository.historicalRide(id,status,endedAt);
     }
     public record HistoricalRide(UUID bookingId,String status,java.time.Instant createdAt,java.time.Instant arrivedAt,
             java.time.Instant startedAt,java.time.Instant endedAt,String vehicleCategory,java.math.BigDecimal grossTotal,
-            String currency,String paymentMethod,List<BookingListItem.Stop> stops) {
+            String currency,String paymentMethod,BookingRepository.QuoteMetrics trip) {
         @Override public String toString() {return "HistoricalRide[redacted]";}
     }
     /** Trusted Dispatch boundary, after live DRIVER ownership and ACTIVE accepted-capacity verification. */
@@ -345,7 +345,8 @@ public class BookingService {
         var ratings=snapshot==null?null:repository.ratingSummary(snapshot.driverId());
         var driver=snapshot==null?null:new BookingView.Driver(snapshot.driverId(),snapshot.displayName(),snapshot.imageId()==null?null:"/api/v1/bookings/"+b.id()+"/driver-image",ratings.average(),ratings.count());
         return new BookingView(v.bookingId(),v.customerId(),v.quoteId(),v.status(),v.paymentMethod(),v.createdAt(),v.arrivedAt(),v.startedAt(),v.completedAt(),v.abortedAt(),v.contact(),v.price(),v.stops(),driver,snapshot==null?null:snapshot.vehicle(),payments.own(b.id()),repository.rating(b.id()),
-                b.status()==BookingStatus.ABORTED && repository.abortedByDriver(b.id())?Boolean.TRUE:null);
+                b.status()==BookingStatus.ABORTED && repository.abortedByDriver(b.id())?Boolean.TRUE:null,
+                b.status()==BookingStatus.COMPLETED?repository.routeGeometry(b.quoteId()):null);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView rate(UUID id,int stars){

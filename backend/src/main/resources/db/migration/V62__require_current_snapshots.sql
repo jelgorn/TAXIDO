@@ -27,28 +27,24 @@ ALTER TABLE taxido.booking_creation_idempotency
     ADD CONSTRAINT booking_response_snapshot_schema_check CHECK (
         response_snapshot_schema_version=2 AND (response_snapshot->'stops') IS NOT DISTINCT FROM '[]'::jsonb);
 
-DROP VIEW taxido.current_booking_stop;
-CREATE VIEW taxido.current_booking_stop AS
+CREATE VIEW taxido.booking_route_stop AS
     SELECT s.id,s.booking_id,s.position,s.kind,
         (p.point->>'latitude')::numeric AS latitude,
         (p.point->>'longitude')::numeric AS longitude,
         p.label->>'name' AS name,
         p.label->>'formattedAddress' AS formatted_address,
         NULL::text AS place_id,
-        coalesce(p.label->>'source','UNKNOWN') AS source,s.verification,r.expires_at AS route_expires_at
+        coalesce(p.label->>'source','UNKNOWN') AS source,s.verification
     FROM taxido.booking_stop s JOIN taxido.booking b ON b.id=s.booking_id
-    LEFT JOIN taxido.current_pricing_quote_route r ON r.quote_id=b.quote_id
+    LEFT JOIN taxido.pricing_quote_route r ON r.quote_id=b.quote_id
     LEFT JOIN LATERAL (
         SELECT CASE s.kind WHEN 'PICKUP' THEN r.route#>'{request,pickup}'
             WHEN 'DROPOFF' THEN r.route#>'{request,dropoff}'
             ELSE r.route->'request'->'stops'->(s.position-1) END AS point,
             r.point_labels->s.position AS label
     ) p ON true;
-GRANT SELECT ON taxido.current_booking_stop TO taxido_app;
+GRANT SELECT ON taxido.booking_route_stop TO taxido_app;
 
-DROP TRIGGER booking_stop_route_copy ON taxido.booking_stop;
-DROP TRIGGER dispatch_offer_route_copy ON taxido.dispatch_offer;
-DROP FUNCTION taxido.guard_operational_route_copies();
 ALTER TABLE taxido.booking_stop DROP CONSTRAINT booking_stop_location_pair,
     ADD CONSTRAINT booking_stop_without_location CHECK (
         latitude IS NULL AND longitude IS NULL AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL

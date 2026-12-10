@@ -42,7 +42,7 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
     static PriceQuote read(String json, String routeJson) {
         try {
             var facts = JSON.readValue(json, PriceQuoteSnapshotV2.class);
-            var route = routeJson == null ? null : JSON.readValue(routeJson, Route.class).restore();
+            var route = JSON.readValue(requireNonNull(routeJson), Route.class).restore();
             return facts.restore(route);
         } catch (JacksonException | IllegalArgumentException | NullPointerException invalid) {
             throw new DataRetrievalFailureException("Invalid stored quote snapshot.");
@@ -52,7 +52,7 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
     private PriceQuote restore(VerifiedRoute storedRoute) {
         var storedTariff = tariff.restore();
         var storedBreakdown = breakdown.restore();
-        if (storedRoute != null && !storedRoute.validFor(storedRoute.request()) || !currency.equals(storedTariff.currency())
+        if (!storedRoute.validFor(storedRoute.request()) || !currency.equals(storedTariff.currency())
                 || !expiresAt.isAfter(createdAt)) {
             throw new IllegalArgumentException("Invalid quote facts.");
         }

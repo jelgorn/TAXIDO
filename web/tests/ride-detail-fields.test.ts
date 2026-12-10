@@ -19,19 +19,17 @@ test("persisted labels survive detail/list validation and missing addresses are 
  assert.equal(stopLabel(bookingFrom(b).stops[0]),"Adresa nie je dostupná");
  assert.equal(placeLabelFrom({source:null,verification:null}).source,"UNKNOWN");
  assert.throws(()=>placeLabelFrom({formattedAddress:"bad\naddress"}));assert.throws(()=>placeLabelFrom({verification:"VERIFIED"}));
- const draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"map",revision:0,address:"Untrusted map text"});
+ const draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"map",revision:0});
  assert.equal(routeLabels(draft)[0].formattedAddress,null);
 });
-test("expired stops keep their positions and the booking keeps its financial facts",()=>{
+test("unavailable stops keep their positions and the booking keeps its financial facts",()=>{
  const b=bookingFixture();
  const stops=b.stops.map(({position,kind})=>({position,kind,latitude:null,longitude:null}));
- const expired=bookingFrom({...b,stops});
- assert.equal(expired.price.grossTotal,b.price.grossTotal);
- assert.equal(expired.bookingId,b.bookingId);
- assert.equal(stopLabel(expired.stops[0]),"Adresa nie je dostupná");
+ const detail=bookingFrom({...b,stops});
+ assert.equal(detail.price.grossTotal,b.price.grossTotal);
+ assert.equal(detail.bookingId,b.bookingId);
+ assert.equal(stopLabel(detail.stops[0]),"Adresa nie je dostupná");
  assert.throws(()=>bookingFrom({...b,stops:[{...stops[0],latitude:48},stops[1]]}));
- assert.throws(()=>bookingFrom({...b,stops:b.stops.map(s=>({...s,routeExpiresAt:null}))}));
- assert.throws(()=>bookingFrom({...b,stops:[b.stops[0],{...b.stops[1],routeExpiresAt:null}]}));
 });
 test("driver data requires a paired actual vehicle, real rating aggregates and an owner image path",()=>{
  const id=bookingFixture().bookingId;
@@ -68,8 +66,8 @@ test("login handoff preserves a detached copy of place labels until the owned qu
 });
 
 test("all route sources and swap preserve only selected descriptive identities",()=>{
- let draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"places",revision:0,address:"Výber zákazníka",name:"Miesto",placeId:"fixture"});
- for(const source of ["map","gps","manual"] as const){
+ let draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"places",revision:0,placeId:"fixture"});
+ for(const source of ["map","gps"] as const){
   const selected=routeReducer(draft,{type:"select",field:"pickup",point:{latitude:48.1,longitude:17.1},source,revision:draft.revision});
   assert.deepEqual(routeLabels(selected)[0],{name:null,formattedAddress:null,placeId:null,source:source.toUpperCase()});
  }

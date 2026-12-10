@@ -131,16 +131,16 @@ pri odlišnosti má prednosť táto aktuálna hranica a sekcia 19. Nejde o nový
 ### Perzistentné snapshoty ceny a potvrdenia vytvorenia objednávky
 
 `PriceQuoteSnapshotV2` a `BookingCreationReceiptV2` definujú jediný perzistentný formát.
-Cenové a tarifné údaje sú oddelené od prevádzkového payloadu trasy. Čítačka obnoví uloženú cenu a
-pripojí dostupnú trasu z retenčnej projekcie. Chýbajúca expirovaná trasa sa spracuje bez odhadu.
+Cenové a tarifné údaje sú oddelené od údajov trasy s doloženým pôvodom. Čítačka quote
+obnoví uloženú cenu a pripojí trasu z `pricing_quote_route`.
 Kodek odmieta poškodené finančné polia a desatinný JSON zápis v celočíselných poliach.
 
 Pricing pri tvorbe bookingu odovzdáva Bookings cenový JSON a počet zastávok cez `BookingQuoteSnapshot`.
 Bookings uloží cenu, identitu a poradie zastávok v rovnakej transakcii ako väzbu platby a audit.
-Replay zachová pôvodný výsledok, kontakt a cenu. Zastávky skladá z aktuálnej retenčnej projekcie.
+Replay zachová pôvodný výsledok, kontakt a cenu. Zastávky skladá z projekcie `booking_route_stop`.
 
 Formát úložiska (`2`), poradová verzia tarify a algoritmus `LEGACY_KM_MIN_V1` majú samostatné významy.
-Dočasný payload trasy obsahuje verifikované body, metre, trvanie, región a obce. Tarifa a breakdown uchovávajú
+Oprávnené údaje trasy obsahujú body, metre, trvanie, región a obce. Tarifa a breakdown uchovávajú
 použitú sadzbu, minimum, komponenty a DPH. Existujúci algoritmus počíta z kilometrov a minima,
 DPH aplikuje na nezaokrúhlený základ, net a gross zaokrúhľuje na centy `HALF_UP` a VAT ukladá ako
 `gross − net`. Čítačka obnovuje uložené hodnoty bez výpočtu podľa dnešnej tarify.

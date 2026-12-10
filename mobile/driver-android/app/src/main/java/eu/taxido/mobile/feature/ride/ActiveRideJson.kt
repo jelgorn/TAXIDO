@@ -38,23 +38,9 @@ object ActiveRideJson {
                 require(it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0)
             }
         }
-        val trip = v["trip"]?.takeUnless { it == JsonNull }?.jsonObject?.let { quote ->
-            fun metric(key: String, maximum: String, scale: Int) =
-                quote[key]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let {
-                    require(!it.isString && it.content.length <= 40)
-                    it.content.toBigDecimal().also { number ->
-                        require(number.signum() > 0 && number <= maximum.toBigDecimal() && number.stripTrailingZeros().scale() <= scale)
-                    }
-                }
-            RideTrip(metric("distanceMeters", "10000000", 3), metric("durationSeconds", "604800", 3))
-        }
-        val firstStop = points.first().jsonObject
-        val expiryField = firstStop["routeExpiresAt"]?.takeUnless { it == JsonNull }
-        require((located != 0) == (expiryField != null))
-        require(points.all { point -> point.jsonObject["routeExpiresAt"]?.takeUnless { it == JsonNull } == expiryField })
-        val routeExpiresAt = expiryField?.let { firstStop.time("routeExpiresAt") }
+        val trip = trip(v)
         ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
-            v.id("driverId"), v.id("vehicleId"), stops, trip, routeExpiresAt).also {
+            v.id("driverId"), v.id("vehicleId"), stops, trip).also {
             require(it.driverId == driverId)
             when (it.status) {
                 RideStatus.ASSIGNED -> require(it.arrivedAt == null && it.startedAt == null)
@@ -67,6 +53,17 @@ object ActiveRideJson {
             }
         }
     }
+    internal fun trip(value: JsonObject): RideTrip? =
+        value["trip"]?.takeUnless { it == JsonNull }?.jsonObject?.let { route ->
+            fun metric(key: String, maximum: String) = route[key]?.takeUnless { it == JsonNull }?.jsonPrimitive?.let {
+                require(!it.isString && it.content.length <= 40)
+                it.content.toBigDecimal().also { number ->
+                    require(number.signum() > 0 && number <= maximum.toBigDecimal() && number.stripTrailingZeros().scale() <= 3)
+                }
+            }
+            RideTrip(metric("distanceMeters", "10000000"), metric("durationSeconds", "604800"))
+        }
+
     fun contact(body: String, snapshot: ActiveRide): CustomerContact = parse(body) { v ->
         val customer = v.getValue("customer").jsonObject
         val id = v.id("bookingId"); require(id == snapshot.bookingId)

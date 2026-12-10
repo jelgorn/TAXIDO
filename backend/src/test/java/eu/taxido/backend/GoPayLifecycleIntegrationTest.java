@@ -413,8 +413,8 @@ class GoPayLifecycleIntegrationTest {
                 FROM taxido.pricing_quote WHERE id=?
                 """,id,Timestamp.from(deadline),id.toString(),deadline.toString(),source)).isOne();
         assertThat(env.sql.update("""
-                INSERT INTO taxido.pricing_quote_route(quote_id,acquired_at,expires_at,retention_class,provider,route,point_labels)
-                SELECT ?,acquired_at,expires_at,retention_class,provider,route,point_labels
+                INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,point_labels)
+                SELECT ?,provider,route,point_labels
                 FROM taxido.pricing_quote_route WHERE quote_id=?
                 """,id,source)).isOne();
         return id;
