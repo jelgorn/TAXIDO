@@ -77,3 +77,6 @@ jobs:
 
       - name: Browser preview tests
         run: npm run test:browser
+
+      - name: Routes attribution with isolated browser fixtures
+        run: npx --no-install playwright test --config=playwright.spring.config.ts --grep 'route metrics attribution'

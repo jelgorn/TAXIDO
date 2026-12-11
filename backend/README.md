@@ -895,7 +895,8 @@ Rozdiely web/API legacy a staticky odvodené regresie sú v [Pricing reporte](..
 ## Google Routes a explicitný výber routingu (I06)
 
 Aktuálny postup, validácia odpovede, bezpečnostné/EHP hranice, web a testy:
-[google-routes-pricing.md](../docs/product/google-routes-pricing.md).
+[google-routes-pricing.md](../docs/product/google-routes-pricing.md) a
+[spoločný Routes + Matrix DEMO preset](../docs/demo/README.md#google-routing-02).
 
 `TAXIDO_ROUTING_PROVIDER` povoľuje iba **DISABLED** (default), **GOOGLE** alebo **OSRM**.
 V bežnej konfigurácii vzniká jediný RoutingProvider. OSRM je explicitný režim izolovaného vývoja a testov;
@@ -911,7 +912,7 @@ Rovnaký checkout a všetky testy zostávajú; výstupný adresár sa izoluje be
 | TAXIDO_GOOGLE_ROUTES_API_KEY | Prázdny; povinný pri GOOGLE. Samostatný serverový key s Routes API a IP/egress restrictions; nikdy nie browser/OAuth key |
 | TAXIDO_GOOGLE_ROUTES_ENDPOINT | `https://routes.googleapis.com/directions/v2:computeRoutes`; produkčne povolená iba táto presná HTTPS URL |
 | TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE | Schválený serverový PilotCoverage JSON; prázdna template neumožní aktiváciu |
-| TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST | false; true iba s explicitným `test` alebo `routes-stub` Spring profilom a presným loopback stub endpointom |
+| TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST | false; true iba v izolovanej kombinácii profilov s `test` alebo `routes-stub` a presným loopback stub endpointom |
 | TAXIDO_GOOGLE_ROUTES_CONNECT_TIMEOUT | PT1S; 50 ms–5 s |
 | TAXIDO_GOOGLE_ROUTES_RESPONSE_TIMEOUT | PT3S; aspoň connect timeout, najviac 10 s, celé telo |
 | TAXIDO_GOOGLE_ROUTES_RETRIES | 1; rozsah 0–1, iba transport/timeout alebo 502/503/504, 50 ms pauza; nikdy 429/4xx/invalid response |

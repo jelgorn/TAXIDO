@@ -1222,9 +1222,10 @@ class RealtimeDeliveryIntegrationTest {
         try (var env=trackingEnvironment("PT45S","PT15S")) {
             var ride=protectedRide(env);
             var baseline=prepare(env,ride);
-            grantCommand(env,ride,"/confirm",Map.of("ticket",baseline),200);
+            var lease=grantCommand(env,ride,"/confirm",Map.of("ticket",baseline),200);
+            // Use the grant's database clock for the fixture sample, independent of host clock skew.
             var sample=Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
-                    "observedAt",Instant.now(),"trackingGrant",baseline);
+                    "observedAt",Instant.parse(lease.get("serverNow").asString()),"trackingGrant",baseline);
             locationPut(env,ride,sample,200);
             long previous=generation(env,ride);
             var reservation=env.sql.queryForObject("SELECT reservation_id FROM taxido.tracking_authority WHERE booking_id=?",

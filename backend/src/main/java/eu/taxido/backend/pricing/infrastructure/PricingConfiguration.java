@@ -19,7 +19,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 
 @Configuration(proxyBeanMethods=false)
 @EnableConfigurationProperties({OsrmSettings.class,GoogleRoutesSettings.class,RoutingSettings.class,GoogleUsageSettings.class})
@@ -29,6 +28,10 @@ public class PricingConfiguration {
     RoutingProvider unavailableRouting(RoutingSettings routing,OsrmSettings osrm,GoogleRoutesSettings google,Environment environment,
             GoogleCallBudget sharedBudget,GoogleUsageBudget usage,GoogleQuoteAdmission admission,GoogleUsageTelemetry telemetry,
             ObjectProvider<MeterRegistry> metrics) {
+        if(google.isolatedTest() && !RoutingEnvironment.isolatedGoogleFixture(environment,"test")
+                && !RoutingEnvironment.isolatedGoogleFixture(environment,"routes-stub")) {
+            throw new IllegalArgumentException("Isolated Google Routes endpoints require an isolated test profile.");
+        }
         RoutingProvider disabled=request->{throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is not configured.");};
         var mapper=new ObjectMapper();
         return switch(routing.provider()) {
@@ -38,9 +41,6 @@ public class PricingConfiguration {
                 yield new OsrmRoutingProvider(osrm,new PilotCoverage(Path.of(osrm.coverageFile()),mapper),mapper,metrics.getObject());
             }
             case GOOGLE -> {
-                if(google.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test","routes-stub"))) {
-                    throw new IllegalArgumentException("Isolated Google Routes endpoints require an explicit test profile.");
-                }
                 boolean enabled = google.isolatedTest()
                         ? !GoogleRoutesRoutingProvider.ENDPOINT.equals(google.endpoint())
                         : RoutingEnvironment.liveGoogleScopeApproved(environment,"routes-transient");

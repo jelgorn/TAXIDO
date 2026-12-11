@@ -110,6 +110,11 @@ class GoogleRouteMatrixEtaTest {
             stub.response=element("0","\"0s\"","{}");var now=clock.instant();
             var same=new LocationSnapshot(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),48,17,10,now,now,now.plusSeconds(30));
             assertThat(estimate(provider,pickup(),List.of(same),clock.instant().plusSeconds(4)).outcome()).isEqualTo(Outcome.SUCCESS);
+            stub.response=stub.response.replace("\"distanceMeters\":0,","");
+            var zero=estimate(provider,pickup(),List.of(same),clock.instant().plusSeconds(4));
+            assertThat(zero.outcome()).isEqualTo(Outcome.SUCCESS);
+            assertThat(zero.results().getFirst().distanceMeters()).isZero();
+            assertThat(estimate(provider,pickup(),List.of(location()),clock.instant().plusSeconds(4)).outcome()).isEqualTo(Outcome.PROVIDER_FAILURE);
         }
     }
     @ParameterizedTest @ValueSource(ints={429,500,502,503,302,403})

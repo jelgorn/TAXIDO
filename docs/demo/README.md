@@ -122,6 +122,55 @@ chránené konfiguračné súbory. Na nasledujúcom štarte vznikne prázdna DB 
 `-VerifyFullJourney` je voliteľná automatizovaná kontrola pre nepoužitú perzistentnú DB.
 Pôvodné CASH/CARD synthetic settlement scenáre sú zachované ako historické testy; aktuálny runner ich odmietne do doplnenia GoPay lifecycle.
 
+### GOOGLE-ROUTING-02
+
+[Spoločný DEMO preset](../../backend/config/google-routing-demo.properties) zapája Compute Routes pre
+prechodný odhad a Compute Route Matrix pre existujúce automatické SYSTEM ponuky. Stačí jeden
+backend a V63 PostgreSQL/PostGIS. Pre tento tok netreba OSRM. Predvolené spustenie má Google
+providery OFF. Výsledky patria [STATUS](../STATUS.md#google-routing-02).
+
+**Reprodukcia bez živých providerov.** Z `backend/` s Java 21 a Dockerom spustite tento test.
+
+```powershell
+./mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=GoogleRoutingDemoConfigurationTest,GoogleRoutingDemoIntegrationTest,GoogleRoutesQuoteIntegrationTest,GoogleRouteMatrixEtaTest,GoogleUsageBudgetIntegrationTest' test
+```
+
+Composition test načíta uvedený preset a vyhradenú V63 databázu. Profil `test`, existujúce
+`isolated-test` prepínače a presné HTTP endpointy na `127.0.0.1` smerujú produkčné adaptéry na
+syntetické odpovede. Fixture používa vlastné tarify, účty, lokálny Mailpit, oba denné/mesačné
+limity a syntetický GoPay gateway. Nasadenie ani prístup k plateným API tento postup nevyžaduje.
+
+**Kontrakt pre budúce schválené hosted okno.**
+
+| Oblasť | Podmienky |
+|---|---|
+| Spring a ingress | Načítať preset explicitne ako dodatočný Spring config. Presne profil `staging`, bind `127.0.0.1` za HTTPS ingressom, jeden overený proces a `TAXIDO_HOSTED_GOOGLE_APPROVED_SCOPE=routes-matrix-transient`. Oba `isolated-test` prepínače ostávajú false. Release preflight stále blokuje centrálnu Google aktiváciu. Pre schválené okno treba samostatne zladiť a overiť nasadzovací preflight. |
+| Routes | Presný HTTPS `computeRoutes` endpoint, serverový `TAXIDO_GOOGLE_ROUTES_API_KEY`, schválený `TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE`, tarifa a obmedzenie verejného odhadu. `TRAFFIC_UNAWARE` s najviac 8 VIA zodpovedá Compute Routes Essentials. Jedna odpoveď prepočítava štyri kategórie. Aktuálny živý režim umožňuje prechodný odhad. Uložená ponuka vyžaduje podmienky #69 a následnú zmenu Java/DB ochrany. |
+| Matrix | Presný HTTPS `computeRouteMatrix` endpoint, samostatný serverový `TAXIDO_DISPATCH_AUTOMATIC_APIKEY`, `TRAFFIC_AWARE` (Compute Route Matrix Pro). Jedno kolo a pokus na booking, najviac dvaja vhodní kandidáti a jeden cieľ. Existujúci worker pridá SYSTEM ponuku iba pri platnom ETA a splnenej admission. Platnosť ponuky je 15 sekúnd. |
+| FinOps | Zapnúť `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED` len po schválení; `TAXIDO_GOOGLE_USAGE_BILLING_SCOPE` musí zodpovedať schválenej DB politike. Zadať Routes denné a mesačné limity a owned rezervy, samostatne Matrix denné a mesačné elementy. Pozri [V50 postup](../product/d2-staging-architecture.md#google-free-tier). Oba adaptéry používajú HTTP/1.1. Na JVM nastaviť `-Djdk.httpclient.disableRetryConnect=true` a `-Djdk.httpclient.enableAllMethodRetry=false`. Preset má 0 aplikačných retry. Pred otvorením okna overiť kvóty, povolenia a skutočný egress. |
+
+| Priame volanie klienta | Vlastné obmedzenia a sledovanie v Google Cloud |
+|---|---|
+| Web Maps JavaScript a Places UI Kit | Browser kľúč obmedzený na schválené HTTPS origins a používané API. Sledovať map loads a Places požiadavky podľa aktívnych funkcií. |
+| Customer Android Maps SDK a Places | Kľúče obmedziť podľa package a SHA podpisu daného buildu a povoleného SDK/API. Sledovať mapy a Places výber samostatne. |
+| Driver Android Maps a Navigation SDK | Kľúč obmedziť na Driver package, podpis a povolené SDK. Sledovať mapy, navigačné destinations a rerouting podľa konkrétneho účtu. |
+
+Nastavenie HTTP/1.1 odstraňuje retry odmietnutého HTTP/2 streamu. Vlastnosti JDK v tabuľke
+riadia opakovanie spojenia a neidempotentných metód v klientovi `java.net.http.HttpClient`.
+Lokálne fixtures overujú počet prijatých POST-ov pri konkrétnych simulovaných výpadkoch.
+[Vlastnosti HTTP klienta Java 21](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/module-summary.html)
+
+Backendové čítače pokrývajú iba serverové HTTP pokusy a Matrix elementy. Cloud kvóty a billing
+sledovať pre každý aktívny produkt. Podmienky a spotrebu overiť pre schválený účet a jurisdikciu.
+[Účtovanie Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) ·
+[Obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices)
+
+Places zostáva náhľadom aj po potvrdení výberu. Pre objednateľnosť treba povolený zdroj bodov,
+atribúciu a retenciu konkrétnych polí v [#69](https://github.com/jelgorn/TAXIDO/issues/69).
+Pri ukončení schváleného okna zavrieť nové vstupy a dobehnúť existujúce záväzky pred vypnutím
+workerov. Úplný CARD finančný tok vlastní [#83](https://github.com/jelgorn/TAXIDO/issues/83).
+Port ďalších fixtures a odstránenie zostávajúceho OSRM vlastní [#127](https://github.com/jelgorn/TAXIDO/issues/127).
+
 ### GOOGLE-ROUTING-01
 
 Živý backendový routing v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
@@ -180,7 +229,7 @@ $env:TAXIDO_DISPATCH_AUTOMATIC_APIKEY = $env:TAXIDO_GOOGLE_ROUTES_API_KEY
 $env:TAXIDO_DISPATCH_OFFERS_ENABLED = 'true'
 $env:TAXIDO_BOOKING_SEARCH_ENABLED = 'true'
 $env:TAXIDO_BOOKING_SEARCH_TIMEOUT = 'PT5M'
-java -jar target/taxido-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local --server.address=127.0.0.1 --taxido.pricing.public.enabled=false --taxido.dispatch.automatic.retries=0 --taxido.dispatch.automatic.candidates=2 --taxido.dispatch.automatic.radii-meters=5000 --taxido.dispatch.automatic.max-rounds=1 --taxido.dispatch.automatic.booking-elements=2 --taxido.dispatch.automatic.max-booking-attempts=1 --taxido.dispatch.automatic.worker-enabled=false
+java '-Djdk.httpclient.disableRetryConnect=true' '-Djdk.httpclient.enableAllMethodRetry=false' -jar target/taxido-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local --server.address=127.0.0.1 --taxido.pricing.public.enabled=false --taxido.dispatch.automatic.retries=0 --taxido.dispatch.automatic.candidates=2 --taxido.dispatch.automatic.radii-meters=5000 --taxido.dispatch.automatic.max-rounds=1 --taxido.dispatch.automatic.booking-elements=2 --taxido.dispatch.automatic.max-booking-attempts=1 --taxido.dispatch.automatic.worker-enabled=false
 ```
 
 Použite predvolené oficiálne HTTPS endpointy, `TRAFFIC_AWARE` pre Matrix a izolované stub

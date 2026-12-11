@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_google_routing_02 | 2026-12-11 · `1771a1dba76fbae238084c57811e5326c1d41331` + [lokálny kandidát #7](#google-routing-02). |
 | checked_ref_pricing_static_01 | 2026-12-07 · V60 kandidát nad `aca280085e5c9175185638fc1881ef6168372790`. [Implementácia a overenie](#pricing-static-01). |
 | checked_ref_client_fix_01 | 2026-12-06 · základ `02f819e65492de297784c26938cb681c66b3e9a2`, Customer strom `46bd8ae32010bebe57e431b8a37f58820f5891fb`. [Obnova platby a dôkazy](#client-fix-01). |
 | checked_ref_rt_05 | 2026-12-06 · `6ae91498225d6659550af0309ce09689d00a5e90` + dokumentačný WIP. [GPS policy a dôkazy](#rt-05-fix-02). |
@@ -55,6 +56,72 @@
 
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
+
+## GOOGLE-ROUTING-02
+
+**2026-12-11 · [#7](https://github.com/jelgorn/TAXIDO/issues/7).** Lokálny kandidát
+`codex/7-google-routing-integration` nad `1771a1dba76fbae238084c57811e5326c1d41331`.
+[PR #132](https://github.com/jelgorn/TAXIDO/pull/132) je integrovaný v tomto commite. Jeho head aj
+squash majú zhodný Git tree `f5b5499d4be78f663e533a334177a1422e9f94af`.
+SHA-256 pracovnej zmeny pred opravou realtime fixture mimo dokumentácie je
+`1bac1961058c71f30faaca4a4ac897b569839ea1f9290c24053e74f5f7453a40`.
+Odtlačok je SHA-256 zoradených riadkov `SHA-256 obsahu␠␠relatívna cesta\n`
+pre 25 zmenených a nových súborov mimo `docs/` a `backend/README.md`.
+
+- **A–D, F, I, K.** Spring načíta spoločný preset. Obe produkčné Google HTTP implementácie
+  trafia lokálne fixture servery. Jedno volanie odhadu pokryje štyri kategórie. Druhé Routes
+  volanie uloží V63 quote so samostatnými vstupmi a výsledkom, booking prevezme tri potvrdené
+  zastávky. PostgreSQL/PostGIS vyberie dvoch vodičov, Matrix použije jeden cieľ a existujúci
+  worker vytvorí SYSTEM ponuku na 15 s. Driver HTTP vidí pickup, VIA a dropoff v poradí.
+  Syntetický GoPay prejde autorizáciou a capture. História a platba sa čítajú bez ďalšieho
+  Routes/Matrix POST-u. Druhý booking zastaví Matrix limit a štvrtý Routes pokus zastaví Routes
+  limit pred HTTP. Nulové ETA vyžaduje potvrdený výsledok pri zhodných bodoch.
+- **E.** Fixtures pozorujú commitnutú dennú a mesačnú rezerváciu pred odpoveďou na každý
+  HTTP/1.1 POST. Pri výpadku odpovede alebo timeoute v retry teste Routes vidí 2 POST-y
+  a 2 jednotky, Matrix 2 POST-y po 2 elementoch a 4 jednotky v každom okne. Matrix má
+  rovnaký výsledok rozpočtu pri HTTP 503. Spoločný preset používa 0 retry.
+- **G, H, J.** OFF režim nevykoná POST. Stage wiring odmieta loopback endpointy aj testovací
+  flag, vrátane kombinácie so staging profilom. Release preflight ich odmieta tiež. Pokus
+  uložiť živý quote končí pred rezerváciou. Places quote končí `ROUTE_POINT_SOURCE_UNSUPPORTED`
+  pred routingom. V63 a obmedzenia zápisu ostávajú účinné.
+- **Backend pred opravou realtime fixture.** `mvnw.cmd --batch-mode --no-transfer-progress verify` na Temurin
+  21.0.10+7 s PostgreSQL 17.11/PostGIS Testcontainers. 2 279 testov, 2 274 PASS, 1
+  zlyhanie, 0 chýb a 4 existujúce opt-in skipy. Všetky #7 sady prešli vrátane
+  `GoogleRoutingDemoConfigurationTest` 10/10 a `GoogleRoutingDemoIntegrationTest` 4/4.
+  `RealtimeDeliveryIntegrationTest.independentReservationLossAndMvccSnapshotPreserveTheGenerationBoundary`
+  dostal pri prvom GPS zápise 409 namiesto 200. Testovací predpoklad pochádza z RT-02B.
+  Izolovaný diagnostický beh rovnakej metódy prešiel 1/1. Celá trieda chybu zopakovala na
+  pôvodnom riadku 1228 (assertion na 1492), s kódom `RIDE_TRACKING_INACTIVE`. Booking bol
+  `ASSIGNED`, rezervácia `ACTIVE` a ticket patril potvrdenej generácii 1. Čas vzorky z hosta
+  `16:46:30.976944300Z` bol o 141 µs skorší než začiatok grantu `16:46:30.977085Z`.
+  Deadline `16:47:15.964013Z` bol ešte otvorený. Prvý PUT prebieha pred MVCC
+  transakciou a revokáciou. Test teraz skladá vzorku z `serverNow` potvrdenia grantu.
+  Ide o časový predpoklad testu v prostredí Windows/Docker; odmietnutie starej vzorky je
+  očakávané podľa [RT-02B kontraktu](https://github.com/jelgorn/TAXIDO/issues/108).
+  Samostatné `jar:jar spring-boot:repackage` a `package_backend.py` overili zhodu V1–V63
+  so základným commitom. SHA-256 JAR-u je
+  `d671b31cf03c16748587958047066de41208d26b19ce0589c72c4044cfc2aa1d`.
+- **Záverečný backend.** Po oprave prešiel cielený realtime test aj trieda v úplnom Windows behu.
+  Windows `clean verify` vykázal 0 assertion zlyhaní a 2 chyby JDBC pri `RideCompletionIntegrationTest`
+  ešte pred telom testu. `BindException` a Windows TCP/IP Event 4227 (18:20:12 CET) potvrdili
+  kolíziu pri opätovnom použití lokálneho portu. V Linux runneri prešla dotknutá trieda 93/93
+  aj následný úplný `clean verify` s Temurin 21.0.12.1+1 a PostgreSQL 17.11/PostGIS.
+  Výsledok 2 279 testov, 2 275 PASS, 0 zlyhaní, 0 chýb a 4 existujúce opt-in skipy (benchmark,
+  dve záťažové sady a legacy JAR). Oba príznaky HTTP klienta z runbooku platili v testovacom JVM.
+  Lokálny checkout mal HEAD `1771a1dba76fbae238084c57811e5326c1d41331`, testovaný index
+  tree `537e933b1c098cf3f3fdcc3e91cbc1a148019b4a` a backend tree
+  `386a95db56142d5b796547e177d57f50d1e44a1c`. Po behu pribudla táto evidencia v STATUS.
+  Zabalený V1–V63 inventory je bajtovo zhodný s testovaným stromom aj base.
+  SHA-256 JAR-u `d3efe2f998f6b58bfe4ceaa424919bb59ce12f109c458d56e77323a57822bf96`.
+- **Klienti a infra.** Web Node 24.15.0 · typecheck, lint, build a 311/311 unit. Chrome
+  77/77 Route/Checkout kontraktov vrátane 12 atribučných scenárov nad produkčným buildom a
+  9/9 preview. Customer JVM 271/271 a Driver JVM 514/514, lint a build debug APK aj debug test
+  APK oboch aplikácií. `apksigner verify` PASS pre všetky štyri APK. Lokálne CI policy 40/40
+  a actionlint PASS. Staging 108 PASS, 2 existujúce skipy pri Windows, s lokálnym nginx/OpenSSL.
+
+Živé Google, GoPay, FCM a SMTP volania 0. Syntetické služby bežali izolovane. Hosted
+aktivácia, #69 doklad podľa účtu a polí, fyzické zariadenia a vizuálny súhlas zostávajú otvorené.
+Release preflight Google serverovú aktiváciu blokuje. [Runbook a kritériá konfigurácie](demo/README.md#google-routing-02)
 
 ## DATA-FIX-03I
 

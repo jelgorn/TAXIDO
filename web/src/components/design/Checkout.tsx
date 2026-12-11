@@ -5,6 +5,7 @@ import Image from "next/image";
 import { RouteStops } from "./RouteControls";
 import { CardPaymentMethod } from "./CardPaymentMethod";
 import { BookingSteps } from "./BookingSteps";
+import { GoogleRouteAttribution } from "./GoogleRouteAttribution";
 import { vehicles, publicVehicles } from "./RidePicker";
 import type { PendingRide } from "@/features/route/pending-ride";
 import { quoteMessage } from "@/lib/api/quotes";
@@ -49,6 +50,7 @@ export function QuoteCheckout({ pickup, dest, state, onCalculate, onAccept, onCa
       {quote && <div className="checkout-distance">
         <span>Trasa <b>{new Intl.NumberFormat("sk-SK").format(quote.route.distanceMeters / 1000)} km</b></span>
         <span>Dĺžka jazdy <b>{new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 1 }).format(quote.route.durationSeconds / 60)} min</b></span>
+        <GoogleRouteAttribution provider={quote.route.provider} />
       </div>}
       <button className="textbtn" onClick={onCancel}>Zrušiť výber</button>
     </section>

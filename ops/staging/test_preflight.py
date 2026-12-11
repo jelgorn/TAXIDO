@@ -55,6 +55,13 @@ class PreflightTest(unittest.TestCase):
         self.env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] = "true"
         self.blocked("GOOGLE_SERVER_USAGE_OFF", allow_live=True)
 
+    def test_release_preflight_rejects_google_fixture_transport(self):
+        self.env.update(TAXIDO_GOOGLE_ROUTES_ENDPOINT="http://127.0.0.1:12345/directions/v2:computeRoutes",
+                        TAXIDO_DISPATCH_AUTOMATIC_ENDPOINT="http://127.0.0.1:12345/distanceMatrix/v2:computeRouteMatrix",
+                        TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST="true", TAXIDO_DISPATCH_AUTOMATIC_ISOLATEDTEST="true")
+        self.blocked("REVIEWED_SMOKE_LIMITS", allow_live=True)
+        self.blocked("NO_TEST_OR_OIDC_BYPASS", allow_live=True)
+
     def test_missing_secrets_fail_closed(self):
         self.env["TAXIDO_DB_APP_PASSWORD"] = ""
         self.env["TAXIDO_VERIFICATION_HMAC_SECRET"] = "malformed+key"

@@ -36,7 +36,20 @@ kontrakt. Koordinovať treba nasadenie databázy V63 a nového backendu, pretož
 odstránený stĺpec. Nový backend očakáva V63.
 
 [Dátový tok V63](../architecture/data-model.md#data-fix-03i--miesta-výsledok-routingu-a-finančný-dôkaz) ·
-[Lokálny smoke](../demo/README.md#google-routing-01)
+[Spoločný Routes + Matrix preset](../demo/README.md#google-routing-02)
+
+V spoločnom DEMO presete dáva Compute Routes cestné metre, čas a voliteľnú plánovanú geometriu.
+Pricing pri verejnom odhade použije rovnakú overenú cestu pre všetky štyri kategórie a každú ocení
+podľa jej tarify. Uložená ponuka vlastní cenu a oprávnené body na vytvorenie zastávok. Samostatný
+Compute Route Matrix odhaduje čas príjazdu vhodných vodičov na potvrdený pickup. Cenu určuje Pricing.
+Oba adaptéry používajú HTTP/1.1 a účtujú trvalú rezerváciu pred odoslaním. Routes rezervuje jeden
+pokus, Matrix počet originov × počet cieľov. Každý povolený retry má vlastnú rezerváciu v dvoch
+oknách, UTC deň a pacifický mesiac. Prerušená odpoveď rezerváciu ponechá.
+
+Web pri verejnom odhade aj overenej ponuke a Customer Android pri prehľade ponuky ukazujú
+atribúciu Google Maps vedľa skutočných Google Routes metrík aj pri vypnutej mape. Syntetický
+provider tag zachováva pôvod testovacích metrík. Driver naviguje podľa zoradených potvrdených
+zastávok bookingu. [Pravidlá atribúcie](https://developers.google.com/maps/documentation/routes/policies)
 
 ## Historický TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)
 
@@ -80,7 +93,7 @@ Overené existujúce `RouteRequest`, `RoutingProvider.VerifiedRoute`, `PilotCove
 | Hodnota | Správanie |
 |---|---|
 | DISABLED | Default. Bez HTTP volania; `503 ROUTING_UNAVAILABLE` |
-| GOOGLE | `GoogleRoutesRoutingProvider` s explicitným režimom izolovaného stubu alebo schváleného lokálneho DEMO |
+| GOOGLE | `GoogleRoutesRoutingProvider` s izolovaným stubom alebo explicitne schváleným prechodným režimom podľa DEMO runbooku |
 | OSRM | Existujúci adaptér pre izolovaný lokálny vývoj a testy |
 
 Bežná Spring konfigurácia vytvorí jeden bean. Existujúce test-only overrides cez `ConditionalOnMissingBean` zostávajú podporované. Staré `TAXIDO_OSRM_ENABLED=true` už samo neaktivuje adaptér; všetky existujúce OSRM integračné fixtures teraz explicitne volia OSRM. OSRM implementácia a jej testy zostávajú. **Neexistuje Google → OSRM, Haversine, syntetická cena ani automatická zmena providera.** Neplatná aktívna konfigurácia zlyhá pri štarte.
@@ -144,7 +157,8 @@ Serverový key je iba v `X-Goog-Api-Key`. Explicitný minimálny `X-Goog-FieldMa
 routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.distanceMeters,routes.legs.duration,routes.legs.startLocation,routes.legs.endLocation,fallbackInfo
 ```
 
-Polyline sa validuje proti pickup, VIA a dropoff a je súčasťou nového snapshotu. Steps,
+Ak odpoveď obsahuje polyline, validuje sa proti pickup, VIA a dropoff a uloží sa do výsledku routingu.
+Pri chýbajúcej polyline zostávajú dostupné overené metre a čas. Steps,
 descriptions, viewport a turn-by-turn pokyny sa nežiadajú. Prítomný `fallbackInfo`, duplicitné
 JSON kľúče alebo ďalšie JSON hodnoty za očakávaným objektom znamenajú `ROUTING_INVALID`.
 [Field masks](https://developers.google.com/maps/documentation/routes/choose_fields).

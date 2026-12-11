@@ -27,6 +27,36 @@ async function fixture(page: Page, enabled = false) {
 const pickup = (page: Page) => page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true });
 const dest = (page: Page) => page.getByRole("textbox", { name: "Cieľ cesty", exact: true });
 async function broadcast(page: Page, kind: string) { await page.evaluate(kind => { const channel = new BroadcastChannel("taxido-web-session"); channel.postMessage(kind); channel.close(); }, kind); }
+for (const mapEnabled of [false, true]) {
+  for (const googleRoute of [false, true]) {
+    test(`route metrics attribution with map ${mapEnabled ? "enabled" : "disabled"} and ${googleRoute ? "Google" : "synthetic"} metrics`, async ({ page }) => {
+      const state = await fixture(page, mapEnabled);
+      await page.route("**/api/v1/public/ride-options", route => {
+        const options = rideOptionsFixture();
+        if (googleRoute) Object.assign(options.route, { provider: "google_test", encodedPolyline: "????" });
+        return route.fulfill({ json: options });
+      });
+      await page.goto("/jazda");
+      await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
+      await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
+      await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
+      const metrics = page.locator(".route-recap-meta");
+      await expect(metrics).toContainText("4,87 km");
+      await expect(metrics).toContainText("14,1 min");
+      const attribution = metrics.getByRole("img", { name: "Google Maps", exact: true });
+      if (googleRoute) {
+        await expect(attribution).toBeVisible();
+        await expect.poll(() => attribution.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(196);
+      } else {
+        await expect(attribution).toHaveCount(0);
+      }
+      if (mapEnabled) await expect(page.getByText("GOOGLE API FIXTURE — bez geografického podkladu")).toBeVisible();
+      else await expect(page.locator("#route-map")).toContainText("Google mapa je vypnutá");
+      expect(state.bootstrap).toBe(mapEnabled ? 1 : 0);
+      expect(state.external).toEqual([]);
+    });
+  }
+}
 test("ROUTE disabled provider, text-only rejection, GPS 0,0, full swap and no fabricated offer", async ({ page }) => {
   const state = await fixture(page); await page.goto("/jazda"); await expect(page.getByText("Google mapa je vypnutá", { exact: false }).first()).toBeVisible();
   await expect(pickup(page)).toHaveValue(""); await expect(dest(page)).toHaveValue("");
