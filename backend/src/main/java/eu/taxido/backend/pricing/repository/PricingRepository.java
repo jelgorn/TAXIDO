@@ -10,7 +10,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import eu.taxido.backend.pricing.application.PlaceLabel;
 import eu.taxido.backend.pricing.domain.PriceQuote;
-import tools.jackson.databind.ObjectMapper;
 import eu.taxido.backend.pricing.domain.TariffVersion;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -18,8 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class PricingRepository {
     private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
-    public PricingRepository(JdbcTemplate jdbc,ObjectMapper mapper) {this.jdbc=jdbc;this.mapper=mapper;}
+    public PricingRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
     public void lockTariffs() {jdbc.query("SELECT pg_advisory_xact_lock(?)",(rs,row)->0,912774382015L);}
     public Optional<TariffVersion> tariff(UUID id) {
         return jdbc.query("SELECT * FROM taxido.pricing_tariff_version WHERE id=?",this::mapTariff,id).stream().findFirst();
@@ -97,18 +95,18 @@ public class PricingRepository {
                      AND t.currency=anchor.currency)
                 """,actor,ts(now),id);
     }
-    public void insertQuote(PriceQuote quote,List<PlaceLabel> labels) {
+    public void insertQuote(PriceQuote quote,List<PlaceLabel> labels,Instant routeAcquiredAt) {
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
-                    net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb))
+                    net_total,vat_total,gross_total,snapshot,confirmed_inputs) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb))
                 """,quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),ts(quote.createdAt()),ts(quote.expiresAt()),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
-                PriceQuoteSnapshotV2.write(quote));
+                PriceQuoteSnapshotV2.write(quote),PriceQuoteSnapshotV2.writeInputs(quote.route().request(),labels));
         jdbc.update("""
-                INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,point_labels)
-                VALUES (?,?,CAST(? AS jsonb),CAST(? AS jsonb))
+                INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,acquired_at)
+                VALUES (?,?,CAST(? AS jsonb),?)
                 """,quote.quoteId(),quote.route().provider(),
-                PriceQuoteSnapshotV2.writeRoute(quote),mapper.writeValueAsString(labels));
+                PriceQuoteSnapshotV2.writeRoute(quote),ts(routeAcquiredAt));
     }
     public Optional<PriceQuote> ownQuote(UUID id,UUID account) {
         return ownStoredQuote(id,account).map(StoredQuote::quote);
@@ -118,15 +116,16 @@ public class PricingRepository {
     }
     public Optional<StoredQuote> ownStoredQuote(UUID id,UUID account) {
         return jdbc.query("""
-                SELECT q.snapshot::text,r.route::text FROM taxido.pricing_quote q
+                SELECT q.snapshot::text,r.route::text,q.confirmed_inputs::text FROM taxido.pricing_quote q
                 JOIN taxido.pricing_quote_route r ON r.quote_id=q.id
-                WHERE q.id=? AND q.owner_account_id=?
+                WHERE q.id=? AND q.owner_account_id=? AND q.confirmed_inputs IS NOT NULL
                 """,(rs,row)->{
                     String json=rs.getString(1);
-                    return new StoredQuote(PriceQuoteSnapshotV2.read(json,rs.getString(2)),json);
+                    var inputs=PriceQuoteSnapshotV2.readInputs(rs.getString(3));
+                    return new StoredQuote(PriceQuoteSnapshotV2.read(json,rs.getString(2),inputs.request()),json,inputs.labels());
                 },id,account).stream().findFirst();
     }
-    public record StoredQuote(PriceQuote quote,String json) {
+    public record StoredQuote(PriceQuote quote,String json,List<PlaceLabel> labels) {
         @Override public String toString() {return "StoredQuote[quoteId="+quote.quoteId()+"]";}
     }
     private TariffVersion mapTariff(ResultSet rs,int row) throws SQLException {

@@ -21,7 +21,13 @@ for(const width of [320,375,390,768,1280,1440])for(const scenario of cases)test(
   else if(scenario==="before-rating"){await stars.nth(3).click();expect(state.posts).toBe(0);await expect(page.getByRole("button",{name:"Odoslať hodnotenie",exact:true})).toBeEnabled();}
   if(scenario==="no-ratings"){await expect(page.getByText("Zatiaľ bez hodnotení",{exact:true})).toBeVisible();await expect(page.locator(".ride-driver-rating")).toHaveCount(0);}
  }
- if(scenario==="legacy"){await expect(page.locator(".ride-detail-grid")).toHaveCSS("border-bottom-width","0px");await expect(page.locator(".ride-people")).toHaveCount(0);await expect(page.getByRole("radio")).toHaveCount(0);await expect(page.getByText("Adresa nie je dostupná",{exact:true})).toHaveCount(2);}
+ if(scenario==="legacy"){
+  await expect(page.locator(".ride-detail-grid")).toHaveCSS("border-bottom-width","0px");
+  await expect(page.locator(".ride-people")).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByText("Adresa nie je dostupná",{exact:true})).toHaveCount(2);
+  await expect(page.getByRole("button",{name:"Zobraziť mapu jazdy",exact:true})).toHaveCount(0);
+ }
  if(scenario==="active")await expect(page.getByRole("radio")).toHaveCount(0);
  if(!list&&scenario!=="legacy"){const parts=await page.locator(".detail-driver,.ride-driver-vehicle").evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));expect(Math.abs(parts[0]-parts[1])).toBeLessThan(80);}
  await page.evaluate(()=>document.fonts.ready);

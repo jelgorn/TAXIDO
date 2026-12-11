@@ -31,6 +31,14 @@ test("unavailable stops keep their positions and the booking keeps its financial
  assert.equal(stopLabel(detail.stops[0]),"Adresa nie je dostupná");
  assert.throws(()=>bookingFrom({...b,stops:[{...stops[0],latitude:48},stops[1]]}));
 });
+test("completed booking keeps its confirmed places and price without planned geometry",()=>{
+ const b=bookingFixture(),time=b.createdAt;
+ const returned={...b,status:"COMPLETED",arrivedAt:time,startedAt:time,completedAt:time};
+ const routeGeometry={provider:"fixture_google_routes",encodedPolyline:"_p~iF~ps|U_ulLnnqC_mqNvxq`@"};
+ const {routeGeometry:withGeometry,...detail}=bookingFrom({...returned,routeGeometry});
+ assert.deepEqual(withGeometry,routeGeometry);
+ assert.deepEqual(bookingFrom(returned),detail);
+});
 test("driver data requires a paired actual vehicle, real rating aggregates and an owner image path",()=>{
  const id=bookingFixture().bookingId;
  const d={driver:{driverId:id,displayName:"Vodič",profileImageReference:`/api/v1/bookings/${id}/driver-image`,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:id,brand:"Škoda",model:"Octavia",color:null,registrationNumber:"BA123AB",category:"ECONOMY"}};

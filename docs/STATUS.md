@@ -56,6 +56,60 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## DATA-FIX-03I
+
+**2026-12-11 · [#69](https://github.com/jelgorn/TAXIDO/issues/69).** Lokálny kandidát
+`codex/69-data-architecture` nad `c5221e0072bc66e6969f72df5e50bb3c8eb0c81b`.
+SHA-256 zmenených súborov mimo `docs/` je
+`e52b2a60558601845c473742be75b64eb8f834222fd99aa442287b3974ae5b09`.
+Samostatný odtlačok pre zmenené súbory v `backend/` je
+`69c85f53ddd22a26cca5503722b7b3b1ed364727a8ca012aee05988724c6f444`.
+Zoradené repo-relatívne UTF-8 cesty, NUL a binárny SHA-256 obsahu každého súboru tvoria vstup do odtlačku.
+
+- **Backend/PostgreSQL 17.11 s PostGIS · izolované Testcontainers.** Čistá schéma V1–V63 a
+  upgrade s aktívnou CARD a dokončenou historickou jazdou prešli. Test upgrade overil aj rollback
+  pri nekonzistentných zastávkach, rovnaké finančné riadky a zachované poradie. Syntetický HTTP Routes,
+  checkout, aktívne Driver stops, CAPTURED receipt, zárobok a creation replay boli overené aj po
+  odstránení geometrie a celého routing resultu, bez nového Routes výpočtu.
+- **Úplný Maven verify.** `mvn.cmd --batch-mode --no-transfer-progress clean verify` na
+  Windows, Temurin 21.0.10 a Docker Desktop 29.9.2 prešiel nad backendovým odtlačkom vyššie.
+  Surefire vykázal **2 263 testov, 2 259 PASS, 0 zlyhaní, 0 chýb a 4 existujúce opt-in skipy**
+  (geografický benchmark, dva realtime load testy a test so starým backend JAR-om).
+  V predchádzajúcom pracovnom behu sa príprava `GoPayFoundationIntegrationTest` zastavila
+  na počte migrácií pri zámerne pripnutej V61. Pôvodné očakávanie V61 je obnovené a všetkých
+  šesť testov tejto triedy prešlo v úplnom behu.
+  Štruktúra JAR a bajty všetkých 63 migrácií sa zhodujú so zdrojom. V1–V62 zodpovedajú
+  `c5221e0072bc66e6969f72df5e50bb3c8eb0c81b`. SHA-256 JAR-u je
+  `8941d6c3b18de509c690b52765eb8161c7c2da9b5c89da5d7a42ba0b23ef4692`.
+- **Klienti.** Web typecheck, lint, 311/311 unit testov, production build a 9/9 Chrome preview.
+  Finálne Chrome HTTP kontrakty nad production buildom **262/262 PASS**. Prípady
+  `RIDE PARITY legacy` pri šírkach 320, 375, 390, 768, 1280 a 1440 px sa pred opravou zhodne
+  reprodukovali nad Web stromom `main` aj pracovnej vetvy. Každý očakával spodný okraj 0 px
+  a dostal 1 px. Fixture jazdy bez mapových údajov posielal platné súradnice, čím zapol mapové
+  ovládanie medzi mriežkou a odkazom Pomoc. Fixture teraz posiela obe súradnice `null`.
+  Asercie ostali zachované a pribudla kontrola neprítomnosti mapového ovládania v legacy detaile.
+  Pôvodný Web build z `main` prešiel všetkými 59 parity testami s finálnymi V63 HTTP fixture.
+  Customer Android 270/270 a Driver Android 514/514 JVM testov, lint a oba debug APK buildy
+  vrátane instrumentačných APK. Overené podpisy všetkých štyroch debug APK.
+  Android beh použil existujúci ASCII prístup k tomu istému checkoutu a Gradle cache,
+  s `-Dfile.encoding=COMPAT` pre lokálny Windows Gradle test worker.
+- **Lokálne CI a infra.** Manifest vybral backend, Web, Customer, Driver aj infra. CI policy a
+  packaging unit testy 40/40 a testy Driver runnera 37/37. Staging testy 106 PASS a 2 existujúce
+  POSIX-only skipy na Windows, vrátane overenia blokovaného rollbacku na V62 JAR. Sada kandidáta
+  prešla samostatne po chybe Git setupu v spoločnom behu. Izolovaný OSRM graf prešiel.
+  Staging DB gate prešiel nad čerstvou V63 vrátane TLS, runtime ACL a inventára rolí.
+  Syntetický restore drill V52 a V58 prešiel s kontrolami legacy upgrade. Ten istý drill
+  overil štart baleného V63 JAR-u a lokálny HTTP health nad čerstvou V63.
+- **Aktivácia.** Live stored Google quote je blokovaný, Places ostáva náhľad a OSRM je dostupný.
+  Otvorené sú práva a atribúcia pre konkrétne polia, lehoty, schválený hosted Routes + Matrix preset
+  a jeho infra, runtime a live dôkaz v [#7](https://github.com/jelgorn/TAXIDO/issues/7). Po úspešnej
+  V63 automatika V62 JAR nespustí. Návrat na V62 vyžaduje obnovu kompatibilnej V62 databázy.
+  Fyzické zariadenia a nasadenie zostávajú samostatné brány.
+  [Cutover a rollback](operations/staging-database.md#cutover-v62--v63-69).
+
+[Dátový tok](architecture/data-model.md#data-fix-03i--miesta-výsledok-routingu-a-finančný-dôkaz) ·
+[API a kompatibilita](product/google-routes-pricing.md#aktuálny-kontrakt-v2).
+
 ## TXD-002
 
 **2026-12-11 · [#27](https://github.com/jelgorn/TAXIDO/issues/27).** Pôvodný plný lokálny beh mal HEAD

@@ -33,7 +33,7 @@ Z priečinka `backend` spustite izolovaný smoke s Java 21 a lokálnym Dockerom:
 .\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days' test
 ```
 
-Testcontainers vytvorí novú databázu PostgreSQL 17/PostGIS, spustí Flyway do V62, nasadí syntetické účty
+Testcontainers vytvorí novú databázu PostgreSQL 17/PostGIS, spustí Flyway do V63, nasadí syntetické účty
 a tarify, vytvorí quote a objednávku cez Spring API a overí finančné väzby. Používa loopback OSRM fixture
 a kontrolované CARD odpovede. Databáza patrí testu. Existujúci lokálny projekt a jeho konfigurácia
 ostávajú dostupné. Ak perzistentné demo obsahuje V0/V1, V62 preruší upgrade. Pri lokálnej databáze zo staršieho neintegrovaného draftu #124 vytvorte novú databázu s iným názvom a samostatným volume. Flyway validuje aktuálny názov a checksum V61/V62. Na nový perzistentný beh
@@ -42,7 +42,11 @@ existujúceho demo seedu. [Backend runbook](../../backend/README.md#postgis-only
 
 ## Perzistentné lokálne demo
 
-Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V62. Historické demo artifacty nižšie môžu byť viazané na staršiu schému; pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
+Aktuálny backend zdroj vyžaduje PostgreSQL 17 s PostGIS a migrácie V1–V63. V63 a nový backend
+patria do spoločného cutoveru. Po V63 sa V62 JAR môže použiť iba s obnovenou kompatibilnou V62
+databázou. [Cutover a obnova](../operations/staging-database.md#cutover-v62--v63-69).
+Historické demo artefakty nižšie môžu byť viazané na staršiu schému.
+Pred použitím musia mať samostatne overenú kompatibilitu. Pre existujúce Alpine demo
 je potrebná samostatne schválená obnova do nového volume. Postup vlastní [PostGIS runbook](../../backend/README.md#postgis-only).
 
 TAXIDO-LOCAL-DEMO-DB-01 používa samostatný Compose projekt `taxido-persistent-demo`, PostgreSQL
@@ -125,7 +129,7 @@ ukladaný quote V2 vracia `503 ROUTING_UNAVAILABLE` pred rezerváciou a HTTP pok
 lokálnom opt-in. Povolenie pre metriky a geometriu musí doložiť [#69](https://github.com/jelgorn/TAXIDO/issues/69)
 a zavedenie povoleného toku vyžaduje samostatnú zmenu. Matrix vyžaduje vlastné potvrdenie
 povoleného prenosu syntetických bodov a krátkodobého použitia ETA pred zapnutím.
-Podkladom pre prípadný smoke je vyhradená lokálna PostgreSQL/PostGIS DB na V62.
+Podkladom pre prípadný smoke je vyhradená lokálna PostgreSQL/PostGIS DB na V63.
 Nižšie uvedený historický launcher je viazaný na V35 a syntetický Matrix. Pre tento smoke použite
 [bežný štart backendu s profilom local](../../backend/README.md#spustenie-backendu-runtime-účtom).
 

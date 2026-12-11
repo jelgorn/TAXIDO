@@ -117,7 +117,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                     val viewport = Modifier.fillMaxWidth().height(220.dp)
                     if (detail.status == BookingStatus.COMPLETED) {
                         map.QuoteViewport(draft, detail.routeGeometry?.road, viewport)
-                        detail.routeGeometry?.let { Text("Zdroj trasy: ${it.provider}", fontSize = 12.sp) }
+                        detail.routeGeometry?.let { Text("Plánovaná trasa · zdroj ${it.provider}", fontSize = 12.sp) }
                     } else map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, viewport)
                 }
                 if (detail.status.assigned()) {

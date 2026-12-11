@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.UUID;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
@@ -58,6 +59,7 @@ public class QuoteService {
         if(route.provider().regionMatches(true,0,"google",0,"google".length())) {
             throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");
         }
+        var routeAcquiredAt=now();
         var sampledAvailability=sampleAvailability(request,category);
         return transactions.execute(status->{
             if(!customer().equals(owner)) throw invalid();accounts.lockActiveCustomerForQuote(owner);
@@ -71,7 +73,7 @@ public class QuoteService {
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
             var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name());
             repository.insertQuote(quote,labels.isEmpty()
-                    ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels);
+                    ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels,routeAcquiredAt);
             return quote;
         });
     }
@@ -102,9 +104,15 @@ public class QuoteService {
         var stored=repository.ownStoredQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
         var quote=stored.quote();
         if(!clock.instant().isBefore(quote.expiresAt()))throw expired();
+        var points=quote.route().request().orderedPoints();
+        var stops=new ArrayList<BookingQuoteSnapshot.Stop>(points.size());
+        for(int i=0;i<points.size();i++) {
+            var point=points.get(i);
+            stops.add(new BookingQuoteSnapshot.Stop(point.latitude(),point.longitude(),stored.labels().get(i)));
+        }
         return new BookingQuoteSnapshot(quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),quote.tariff().serviceType(),quote.tariff().vehicleCategory(),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
-                quote.route().request().orderedPoints().size(),stored.json(),quote.expiresAt());
+                stops,stored.json(),quote.expiresAt());
     }
     private PriceQuote validate(PriceQuote quote,Expectation expected) {
         if(!clock.instant().isBefore(quote.expiresAt())) throw expired();

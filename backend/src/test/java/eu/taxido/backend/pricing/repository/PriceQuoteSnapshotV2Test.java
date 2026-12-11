@@ -2,7 +2,9 @@ package eu.taxido.backend.pricing.repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import eu.taxido.backend.pricing.application.PlaceLabel;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
@@ -25,11 +27,12 @@ class PriceQuoteSnapshotV2Test {
     @Test void financialCodecRejectsEmbeddedOrMissingRoutes() {
         var initial=quote();
         String financial=PriceQuoteSnapshotV2.write(initial);
-        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(financial,null))
+        var inputs=PriceQuoteSnapshotV2.Request.capture(initial.route().request());
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(financial,null,inputs))
                 .isInstanceOf(DataRetrievalFailureException.class).hasNoCause();
         var stored=(ObjectNode)JSON.readTree(financial);
         stored.set("route",JSON.readTree(PriceQuoteSnapshotV2.writeRoute(initial)));
-        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),PriceQuoteSnapshotV2.writeRoute(quote())))
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),PriceQuoteSnapshotV2.writeRoute(initial),inputs))
                 .isInstanceOf(DataRetrievalFailureException.class).hasNoCause();
     }
 
@@ -38,14 +41,21 @@ class PriceQuoteSnapshotV2Test {
     void rejectsNonIntegerOrOutOfRangeTariffVersion(String value) {
         var stored=(ObjectNode)JSON.readTree(PriceQuoteSnapshotV2.write(quote()));
         ((ObjectNode)stored.get("tariff")).set("versionNumber",JSON.readTree(value));
-        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),PriceQuoteSnapshotV2.writeRoute(quote())))
+        var initial=quote();
+        var inputs=PriceQuoteSnapshotV2.Request.capture(initial.route().request());
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.read(stored.toString(),PriceQuoteSnapshotV2.writeRoute(initial),inputs))
                 .isInstanceOf(DataRetrievalFailureException.class)
                 .hasMessage("Invalid stored quote snapshot.").hasNoCause();
     }
 
     @Test void readsOperationalRouteAndKeepsDecimalFacts() {
         var initial=quote();
-        var read=PriceQuoteSnapshotV2.read(PriceQuoteSnapshotV2.write(initial),PriceQuoteSnapshotV2.writeRoute(initial));
+        var labels=List.of(new PlaceLabel(null,null,null,"GPS"),new PlaceLabel("Cieľ",null,null,"MAP"));
+        var inputs=PriceQuoteSnapshotV2.readInputs(PriceQuoteSnapshotV2.writeInputs(initial.route().request(),labels));
+        var routeJson=PriceQuoteSnapshotV2.writeRoute(initial);
+        assertThat(JSON.readTree(routeJson).has("request")).isFalse();
+        assertThat(inputs.labels()).isEqualTo(labels);
+        var read=PriceQuoteSnapshotV2.read(PriceQuoteSnapshotV2.write(initial),routeJson,inputs.request());
         assertThat(read.quoteId()).isEqualTo(initial.quoteId());
         assertThat(read.tariff().id()).isEqualTo(initial.tariff().id());
         assertThat(read.createdAt()).isEqualTo(initial.createdAt());

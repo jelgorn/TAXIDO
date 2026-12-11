@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_data_fix_03i | 2026-12-11 · V63 v lokálnom kandidátovi nad `c5221e0072bc66e6969f72df5e50bb3c8eb0c81b`. [Overenie](../STATUS.md#data-fix-03i). |
 | checked_ref_data_fix_03a | 2026-12-01 · baseline `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Overenie](../STATUS.md#data-fix-03a). |
 | checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
 | checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
@@ -81,7 +82,8 @@ Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve
 | `pricing_quote.snapshot` | `PriceQuoteSnapshotV2` uchováva cenu, tarifu, účelový čas a vlastníctvo. |
 | `booking.quote_snapshot` | Nemenná kópia finančného quote V2. Metre a trvanie pochádzajú z dostupného payloadu trasy. |
 | `booking_creation_idempotency.response_snapshot` | `BookingCreationReceiptV2` uchová pôvodnú cenu, identitu a kontakt. Replay číta dostupné zastávky z DB projekcie. |
-| `pricing_quote_route` | Oprávnené údaje trasy uložené oddelene od finančných faktov. Obsahuje body, pôvod, metriky a schválenú geometriu. |
+| `pricing_quote.confirmed_inputs` | Body v poradí pickup, VIA, dropoff a voliteľné opisy s klientom deklarovaným pôvodom. |
+| `pricing_quote_route.route` | Metriky, geografická klasifikácia pre nacenenie a voliteľná plánovaná geometria. Tag poskytovateľa, služba a čas získania sú na riadku výsledku. |
 | `dispatch_offer.route_preview` | Stĺpec garantuje prázdne pole. Náhľad otvorenej ponuky vzniká pri čítaní z oprávnených údajov trasy. |
 | `identity_oauth_transaction.authorization_request` | Existujúci krátkodobý objekt obnovy OAuth požiadavky pri callbacku. |
 
@@ -491,9 +493,41 @@ súbežný nový assignment bez odmazania fotografie a zachovať booking/payment
 
 Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](../product/android-customer-authentication.md), [overenie](../STATUS.md#auth-ux-01).
 
+## DATA-FIX-03I — miesta, výsledok routingu a finančný dôkaz
+
+V62 držala vstupné body, opisy aj výsledok routingu v `pricing_quote_route`. Zastávky uložené
+pri vytvorení jazdy mali len poradie a druh. Ich čítanie, vrátane replayu, záviselo od payloadu trasy.
+V63 používa existujúci `booking_stop` pre potvrdené miesta a jeden stĺpec na `pricing_quote` pred
+checkoutom. Alternatíva so samostatnou tabuľkou by duplikovala alebo nahradila existujúce väzby na zastávky
+a rozšírila zápis aj migráciu. V63 ponecháva projekciu `booking_route_stop` s rovnakými stĺpcami, priamo nad `booking_stop`.
+
+| Údaj a vlastník | Zápis a pôvod | Čítanie a životný cyklus |
+|---|---|---|
+| Potvrdené vstupy · Pricing | `POST /quotes` validuje body, poradie a zodpovedajúce opisy. Uloží ich pod tým istým quote ID v `confirmed_inputs` v transakcii s cenou a výsledkom routingu. | Nový checkout vyžaduje platný vlastnený quote s kompletnými vstupmi a metrikami. Zmena bodu alebo poradia vyžaduje nový quote. Expirácia ukončí možnosť vytvorenia, údaje môže ponechať. |
+| Miesta jazdy · Bookings | Vytvorenie kopíruje presné potvrdené vstupy z uzamknutého quote do `booking_stop`. `source` je deklarovaný spôsob výberu/súradníc. Prítomný `name` alebo `formatted_address` je samostatný neoverený klientsky opis. `verification=UNVERIFIED` je stav overenia oboch. Place ID je v existujúcom wire kontrakte, uloženie je blokované. | Dispatch, aktívna navigácia, detail, zoznam a creation replay čítajú booking stop podľa svojich oprávnení. Historické zastávky bez dostupného V62 zdroja zachovajú poradie a neznámu polohu. |
+| Výsledok routingu · Pricing | `pricing_quote_route` uchová dôveryhodné metre, sekundy, voliteľnú plánovanú polyline, klasifikáciu pokrytia, provider tag a odvodenú službu. `acquired_at` je čas prijatia výsledku backendom, pri existujúcom V62 výsledku ostáva neznámy. | Nový checkout vyžaduje výsledok s platnými metrikami. Existujúca jazda používa potvrdené miesta. Customer detail môže zobraziť geometriu, Driver história voliteľné metriky, podľa dostupnosti. |
+| Dohodnutá cena · Pricing a Bookings | V2 `pricing_quote.snapshot` a `booking.quote_snapshot`, relačná suma, mena a verzia tarify, s existujúcim zaokrúhľovaním. | Stabilná cena a rozpis pre booking a účtenku. Odstránenie metrík môže znemožniť reprodukovať výpočet. Prijatá cena ostáva čitateľná. |
+| Platba, replay a zárobky · Payments, Bookings a Earnings | Existujúci autorizovaný intent, payment record, V2 creation receipt a ledgery vrátane verzie provízie. | Recovery a finančné čítania pracujú s uloženými identitami a finančnými faktami. Zastávky replay pridáva z `booking_stop`. |
+
+V63 presúva vstupy z V62 v jednej migrácii. Ak dostupný V62 výsledok nepasuje k uloženému počtu
+a poradiu zastávok, migrácia zlyhá bez čiastočného presunu. Chýbajúce zdroje, ktoré už vo V62
+viedli k neznámej polohe, sa nedopočítavajú. Finančné riadky a V2 formát sa nemenia.
+Správca po schválení môže samostatne odstrániť geometriu alebo výsledok routingu. Prípadný postup
+musí vylúčiť platné ponuky, rozpracovaný checkout a aktívne jazdy a posúdiť kópie rovnakého obsahu
+v oboch úložiskách miest. Runtime má naďalej SELECT/INSERT. V63 nezavádza automatické vyradenie ani novú retenčnú lehotu.
+Historické výsledky v `pricing_quote_route` naďalej môžu obsahovať metriky a plánovanú geometriu
+od poskytovateľa. Finančné V2 snapshoty zachovávajú sumy odvodené z výpočtu, pričom trasa a
+súradnice zostávajú v príslušných prevádzkových úložiskách. Staršie zálohy môžu obsahovať pôvodný
+V62 formát. Ich životnosť a povolené použitie riešia D04 a pravidlá záloh.
+
+[Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
+[API a kompatibilita](../product/google-routes-pricing.md#aktuálny-kontrakt-v2) · [Overenie](../STATUS.md#data-fix-03i).
+
 ## História jázd a súkromie D04-FIX-02
 
-Rozhodnutie vlastníka ruší 29/30-dňovú politiku pôvodného draftu. V1–V60 zostávajú v
+Rozhodnutie vlastníka ruší 29/30-dňovú politiku pôvodného draftu. Nasledujúca tabuľka opisuje
+historický stav V62. Aktuálne uloženie vlastní [DATA-FIX-03I](#data-fix-03i--miesta-výsledok-routingu-a-finančný-dôkaz).
+V1–V60 zostávajú v
 histórii Flyway. V61 oddeľuje oprávnené údaje trasy do `pricing_quote_route` a V62 vyžaduje V2
 pre quote, booking a idempotentné potvrdenie vytvorenia. V62 zastaví upgrade nad V0/V1.
 Čisté dev prostredie sa inicializuje na novej PostgreSQL/PostGIS databáze.

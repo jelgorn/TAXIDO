@@ -41,26 +41,23 @@ final class SandboxCommissionMigrationFixture {
                 ALTER TABLE taxido.dispatch_offer DROP CONSTRAINT dispatch_offer_route_preview_check,
                     ADD CONSTRAINT dispatch_offer_route_preview_check CHECK (route_preview='[]'::jsonb);
                 """);
-        // Restore the common table data, then restore tariffs through the V59 column list.
+        // Restore matching table shapes, then copy only the columns V59 knew.
         command(postgres,"pg_dump","-U",postgres.getUsername(),"-d",sourceName,"--data-only","--schema=taxido",
                 "--exclude-table=taxido.flyway_schema_history","--exclude-table=taxido.sandbox_commission_policy",
-                "--exclude-table=taxido.pricing_tariff_version","--exclude-table=taxido.pricing_quote_route",
+                "--exclude-table=taxido.pricing_tariff_version","--exclude-table=taxido.pricing_quote",
+                "--exclude-table=taxido.pricing_quote_route",
                 "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
-        String columns=String.join(",",target.queryForList("""
-                SELECT quote_ident(column_name) FROM information_schema.columns
-                WHERE table_schema='taxido' AND table_name='pricing_tariff_version' ORDER BY ordinal_position
-                """,String.class));
-        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",sourceName,"-v","ON_ERROR_STOP=1",
-                "-c","\\copy taxido.pricing_tariff_version("+columns+") TO '/tmp/pricing-v59-tariffs'");
-        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
-                "-c","\\copy taxido.pricing_tariff_version("+columns+") FROM '/tmp/pricing-v59-tariffs'");
+        copyV59Columns(postgres,sourceName,target,"pricing_tariff_version");
+        copyV59Columns(postgres,sourceName,target,"pricing_quote");
+        // This finance-only restore excludes the matching route and models V62's unavailable stops.
+        target.update("UPDATE taxido.booking_stop SET latitude=NULL,longitude=NULL,name=NULL,formatted_address=NULL,place_id=NULL,source='UNKNOWN'");
 
         String before=fingerprint(target,booking);
         assertThat(before).isNotNull().isEqualTo(fingerprint(env.sql,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         var runtime=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",
@@ -74,6 +71,18 @@ final class SandboxCommissionMigrationFixture {
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->target.update("UPDATE taxido.sandbox_earning_terms SET policy_version=2 WHERE booking_id=?",booking))
                 .isInstanceOf(DataAccessException.class);
+    }
+
+    private static void copyV59Columns(org.testcontainers.postgresql.PostgreSQLContainer postgres,String sourceName,
+                                       JdbcTemplate target,String table) throws Exception {
+        String columns=String.join(",",target.queryForList("""
+                SELECT quote_ident(column_name) FROM information_schema.columns
+                WHERE table_schema='taxido' AND table_name=? ORDER BY ordinal_position
+                """,String.class,table));
+        String copy="\\copy taxido."+table+"("+columns+")";
+        String file="'/tmp/v59-"+table+"'";
+        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",sourceName,"-v","ON_ERROR_STOP=1","-c",copy+" TO "+file);
+        command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1","-c",copy+" FROM "+file);
     }
 
     private static String fingerprint(JdbcTemplate db,UUID booking) {

@@ -87,7 +87,7 @@ function TrackingCanvas({ runtime, stops, location, history, geometry }: Points 
     }}>Vycentrovať vodiča</button>}
     <div ref={container} className="driver-map-canvas" role="region" aria-label={history ? "Google mapa jazdy" : "Google mapa poslednej overenej polohy vodiča"} />
     {message && <p role="status">{message}</p>}
-    {history && geometry && <p>Zdroj trasy: {geometry.provider}</p>}
+    {history && geometry && <p>Plánovaná trasa · zdroj {geometry.provider}</p>}
     {!history && <p>Poloha môže byť oneskorená.</p>}
   </section>;
 }

@@ -5,7 +5,9 @@ export async function rideParityFixture(page:Page,scenario="driver-vehicle"){
  const b=bookingFixture(),time=new Date().toISOString();
  const state={scenario,ratingCount:scenario==="no-ratings"?0:2,rating:scenario==="saved-rating"?4:undefined as number|undefined,posts:0,fail:0,lost:false,readFailure:false,pending:null as Promise<void>|null};
  const detail=()=>({...b,status:state.scenario==="active"?"ASSIGNED":"COMPLETED",...(state.scenario==="active"?{}:{arrivedAt:time,startedAt:time,completedAt:time}),rating:state.rating,
-  stops:b.stops.map((s,i)=>({...s,...(state.scenario==="legacy"?{}:{name:i?"Testovací cieľ":"Testovací nástup",formattedAddress:i?"Adresa testovacieho cieľa":"Adresa testovacieho nástupu",source:"PLACES",verification:"UNVERIFIED"})})),
+  stops:b.stops.map((s,i)=>({...s,...(state.scenario==="legacy"
+   ? {latitude:null,longitude:null}
+   : {name:i?"Testovací cieľ":"Testovací nástup",formattedAddress:i?"Adresa testovacieho cieľa":"Adresa testovacieho nástupu",source:"PLACES",verification:"UNVERIFIED"})})),
   ...(state.scenario==="legacy"?{}:{driver:{driverId:quoteOwner,displayName:"Testovací vodič",profileImageReference:null,ratingAverage:state.ratingCount===0?null:4.5,ratingCount:state.ratingCount},vehicle:{vehicleId:quoteOwner,brand:"Testovacia značka",model:"Testovací model",color:"Biela",registrationNumber:"TEST003",category:"ECONOMY"}})});
  await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
  await page.route("**/*",async r=>{
