@@ -564,6 +564,26 @@ existujúcej politiky Next RSC.
 kapacity po FIN/RST/timeoute zostávajú v schválenom aktivačnom okne. Zber a SSE OFF,
 ingress INACTIVE, provideri OFF. Kapacitná akceptácia patrí do #36.
 
+### DEMO-INGRESS
+
+2026-12-11 · [#30](https://github.com/jelgorn/TAXIDO/issues/30) · **IMPLEMENTED**, lokálne **VERIFIED**.
+Testovaný základ `6fe5d1dba6add3064b0bc438e19d6ab678e63959` s necommitnutou zmenou v Android nginx
+šablóne a `test_android_ingress.py`. SHA-256 výstupu `git diff --binary --full-index --no-ext-diff --no-color`
+pre tieto dva súbory je `66d51132f9e984c103d776614d156f536fd10c32c90d7d2960536eae4f393fe3`.
+JVM testy použili nezmenené Java zdroje z uvedeného základu.
+
+| Kontrola | Výsledok a rozsah |
+|---|---|
+| HTTPS Android a Web | **13/13 PASS** na Windows loopback s nginx 1.28.3 vrátane `nginx -t` oboch renderovaných vhostov. Presný readiness GET posunie bearer a odstráni cookie. Nesprávne metódy, URI varianty a query ostávajú 404. Syntetický upstream overil aj priebežný flush SSE, heartbeat, prenos kurzora a zatvorenie upstreamu. |
+| Spring readiness a SSE | **1/1 PASS** pre existujúcu readiness metódu v `DispatchAcceptanceIntegrationTest` so syntetickým PostGIS V62, vrátane 401 bez session, 403 pre Customer/Admin a Driver owner odpovede. `RealtimeTransportTest` **21/21 PASS** pre Tomcat transport s kontrolovanými aplikačnými čítaniami. |
+| Staging regresie | **71 PASS**, 2 existujúce POSIX-only skipy v cielenej sade preflight, deploy a ingress na Windows. CI policy skripty **40/40 PASS**. Sada release kandidáta samostatne **34/34 PASS**. V úvodnom spoločnom behu sa jej setup zastavil na návratovom kóde 128 z Git. |
+| Cieľový host a fyzický Android | **NEEDS_VERIFICATION**. Smoke cez origin dodanej APK, 30 min SSE, reštart jednej JVM, návrat kapacity a namerané latencie čakajú na release a host z #94/#66. [Hostový runbook](product/d2-live-validation.md#demo-ingress--hostový-smoke-a-30-minútový-sse-beh). |
+
+Pri záverečnej kontrole sa Git 128 zopakoval na Windows s Pythonom 3.12. Po vyčistení a obnovení
+prostredia v `test_preflight` nezdedil Git v príprave `test_candidate` prázdnu hodnotu
+`GIT_CONFIG_VALUE_0`. `git rev-parse HEAD` uspel pred zásahom aj s explicitne odovzdaným prostredím
+po obnove. Ide o lokálny problém testovacieho prostredia nezávislý od ingressu.
+
 <a id="rt-02"></a>
 ## RT-02B
 

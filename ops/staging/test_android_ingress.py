@@ -231,6 +231,15 @@ class AndroidIngressTest(IngressTestCase):
             with self.subTest(method=method, path=path):
                 self.assertEqual(200, self.request(method, prefix+path)[0])
 
+    def test_driver_readiness_forwards_bearer(self):
+        status, _, body = self.request("GET", "/api/v1/drivers/me/readiness", {
+            "Authorization": "Bearer fixture", "Cookie": "fixture=session",
+        })
+        self.assertEqual(200, status)
+        received = json.loads(body)
+        self.assertEqual("Bearer fixture", received["Authorization"])
+        self.assertIsNone(received["Cookie"])
+
     def test_denies_admin_internal_provider_and_normalized_paths(self):
         for method, path in [
             ("GET", "/actuator/health"), ("GET", "/actuator/env"), ("GET", "/api/v1/admin/drivers"),
@@ -244,6 +253,9 @@ class AndroidIngressTest(IngressTestCase):
             ("GET", "/api/v1/auth/me/"), ("HEAD", "/api/v1/auth/me"),
             ("POST", f"/api/v1/bookings/{ID}/driver-image"), ("GET", f"/api/v1/bookings/{ID}/rating"),
             ("GET", f"/api/v1/bookings/{ID}/driver-image?imageId={ID}"), ("GET", f"/api/v1/bookings/{ID}/driver-contact"),
+            ("POST", "/api/v1/drivers/me/readiness"), ("HEAD", "/api/v1/drivers/me/readiness"),
+            ("GET", "/api/v1/drivers/me/readiness/"), ("GET", "/api/v1/drivers/me/%72eadiness"),
+            ("GET", "/api/v1/drivers/me/readiness?driverId=other"),
             ("POST", "/api/v1/drivers/me/profile-image"), ("GET", f"/api/v1/drivers/me/profile-image?driverId={ID}"),
             ("POST", "/api/v1/drivers/me/profile"), ("GET", f"/api/v1/drivers/me/profile?driverId={ID}"),
             ("POST", "/api/v1/drivers/me/earnings/sandbox"),
