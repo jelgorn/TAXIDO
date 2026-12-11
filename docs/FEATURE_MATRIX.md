@@ -76,6 +76,7 @@ V1 CASH ostáva iba kompatibilitou starého pending záznamu/receiptov. Driver n
 | Schopnosť | Implementácia | Aktivácia | Overenie |
 | --- | --- | --- | --- |
 | Google Compute Routes a Compute Route Matrix | Existujúce adaptéry s explicitným režimom lokálneho DEMO, oddelenými SKU a V50 admission. Loopback Routes stub overuje V2, road metriky a statickú tarifu. Dispatch filtruje v PostGIS a zoradí platné Matrix ETA. | Default OFF. Živá V2 quote sa blokuje pred HTTP. Matrix live vyžaduje samostatné schválenie spracovania, Cloud a FINOPS. | [GOOGLE-ROUTING-01](STATUS.md#google-routing-01) · [Runbook](demo/README.md#google-routing-01) |
+| Matrix DEMO štart a atribúcia Routes | Výslovná lokálna konfigurácia spúšťa dispatch, expiráciu a zosúladenie ponúk spolu. Web a Customer Android označujú Google metriky aj v samostatných prehľadoch. | Default OFF. Živé okno čaká na presné schválenie a zvyšné Cloud, FINOPS a zmluvné brány. | [Runbook](demo/README.md#google-routing-01) · [Overenie](STATUS.md#google-demo-live-03) |
 | OSRM Route a Table | Samostatný výber providera pre izolované local/test použitie. | Vylúčený v živom Google DEMO a v deployment profiloch. | [Izolovaná kontrola](operations/sandbox-candidate.md#izolovaná-kontrola-osrm) |
 
 <a id="android-demo-baseline"></a>

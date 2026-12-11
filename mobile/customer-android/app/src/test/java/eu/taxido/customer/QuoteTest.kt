@@ -33,6 +33,13 @@ class QuoteTest {
         assertEquals("2.46", quote.grossTotal.toPlainString()); assertEquals("0.46", quote.vatTotal.toPlainString())
         assertFalse(quote.expired(quoteNow)); assertTrue(quote.expired(quoteNow.plusSeconds(300)))
     }
+    @Test fun routeAttributionFollowsProviderEvenWithoutGeometry() {
+        fun parse(provider: String) = QuoteJson.parse(
+            quoteBody().replace("google_test", provider), routeDraft(), customer.accountId, quoteNow)
+        assertTrue(parse("google_test").googleRoute)
+        assertTrue(parse("fixture_google_test").googleRoute)
+        assertFalse(parse("osrm_test").googleRoute)
+    }
     @Test fun rejectsForeignAccountRouteCategoryCurrencyAndMalformedUuid() {
         val body = quoteBody()
         rejected(body, owner = UUID.randomUUID())

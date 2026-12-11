@@ -50,7 +50,7 @@ public class AutomaticDispatchEvaluation {
             var candidates=metrics.timer("taxido.dispatch.discovery").record(()->discovery.nearest(pickup.get(),radius,visited));
             metrics.summary("taxido.dispatch.discovery.candidates").record(candidates.size());
             if(!clock.instant().isBefore(deadline) || System.nanoTime()>=hardEnd) return result(Status.STALE_SNAPSHOT);
-            if(candidates.isEmpty()) continue;
+            if(candidates.size()<settings.minimumCandidates()) continue;
             if(elements+candidates.size()>settings.bookingElements()) return result(Status.BUDGET_EXHAUSTED);
             elements+=candidates.size();candidates.forEach(c->visited.add(c.driverId()));
             var providerDeadline=clock.instant().plusNanos(Math.min(java.time.Duration.between(clock.instant(),deadline).toNanos(),hardEnd-System.nanoTime()));

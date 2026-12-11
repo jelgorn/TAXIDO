@@ -15,7 +15,7 @@ class QuoteView(val quoteId: UUID, val owner: UUID, val category: VehicleCategor
     val distanceMeters: BigDecimal, val durationSeconds: BigDecimal, val grossTotal: BigDecimal,
     val netTotal: BigDecimal, val vatTotal: BigDecimal, val vatPercent: BigDecimal,
     val createdAt: Instant, val expiresAt: Instant, val road: List<Coordinates>? = null,
-    val availability: QuoteAvailability? = null) {
+    val availability: QuoteAvailability? = null, val googleRoute: Boolean = false) {
     fun expired(now: Instant) = !now.isBefore(expiresAt)
     override fun toString() = "QuoteView[redacted]"
 }
@@ -58,7 +58,8 @@ object QuoteJson {
         val distance = route.decimal("distanceMeters", "10000000", 3, true)
         val duration = route.decimal("durationSeconds", "604800", 3, true)
         for (code in listOf("pickupRegionCode", "pickupMunicipalityCode", "dropoffMunicipalityCode")) require(route.text(code).matches(Regex("[A-Z0-9_-]{1,32}")))
-        require(route.text("provider").matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        val provider = route.text("provider")
+        require(provider.matches(Regex("[A-Za-z0-9_-]{1,64}")))
         // V9: quote money numeric(18,2), tariff rates numeric(12,4), VAT numeric(7,4).
         val moneyMaximum = "9999999999999999.99"
         for (field in listOf("entryFeeNet", "fixedFeeNet", "timeChargeNet", "surchargeNet", "distanceChargeNet", "minimumAdjustmentNet")) amounts.decimal(field, moneyMaximum, 2)
@@ -74,7 +75,8 @@ object QuoteJson {
         val road = (route["encodedPolyline"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::decodeRoutePolyline)
         val availability = (root["availability"] as? JsonPrimitive)?.takeIf { it.isString }
             ?.let { value -> QuoteAvailability.entries.firstOrNull { it.name == value.content } }
-        QuoteView(id, owner, draft.vehicleCategory, distance, duration, gross, net, vat, percent, created, expires, road, availability)
+        QuoteView(id, owner, draft.vehicleCategory, distance, duration, gross, net, vat, percent, created, expires, road, availability,
+            googleRoute = provider.startsWith("google_") || provider.startsWith("fixture_google_"))
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 }
 

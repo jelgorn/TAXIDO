@@ -212,6 +212,106 @@ a jeho [CI](https://github.com/jelgorn/TAXIDO/pull/121/checks). Live Google ost�
 Rozsah a podmienky smoke vlastní [lokálny runbook](demo/README.md#google-routing-01).
 Oprávnenia obsahu, produkčná retencia a zálohy ostávajú v [#69](https://github.com/jelgorn/TAXIDO/issues/69).
 
+## GOOGLE-DEMO-LIVE-03
+
+**2026-12-10 · základ `6fe5d1dba6add3064b0bc438e19d6ab678e63959`.** Explicitná Matrix
+konfigurácia načíta tri potrebné workery. Integračný scenár použije V62, syntetickú Bratislavu,
+V2 SEARCHING a kontrolovanú CARD autorizáciu. Pri jedinom vhodnom vodičovi odmietne worker request
+pred rezerváciou. Pri dvoch rezervuje dva elementy pred odoslaním na loopback a podľa cestnej ETA
+vytvorí ponuku. Vyčerpaný limit zamietne ďalší kontrolný booking
+bez odoslania. Browser fixture zahŕňa zapnutú a vypnutú mapu, Google a ne-Google metriky.
+[Reprodukcia a limity](demo/README.md#google-routing-01).
+
+**Cloud preflight, read-only.** Konzola potvrdila štyri existujúce obmedzené kľúče, Routes API,
+Maps JavaScript, Maps SDK for Android, Navigation SDK, Places API (New) a Places UI Kit. Matrix
+má limit 3 000 elementov za minútu, Compute Routes 3 000 požiadaviek za minútu. Denné kvóty oboch
+sú Unlimited. Priama IPv4 lokálneho hosta zodpovedala allowlistu. Obe obmedzenia SHA-1 súhlasia
+s lokálnym debug signing reportom. Pripojený platobný profil je slovenský a trial aktívny.
+Report 1.–10. decembra 2026
+vykázal 0 EUR a žiadny riadok SKU. Presný zostatok bezplatnej alokácie zostáva UNKNOWN pre
+oneskorenú/nezobrazenú spotrebu a potrebné zosúladenie fakturačného scope.
+
+**Live Matrix BLOCKED, 0 Google požiadaviek.** Otvorené sú
+zmluvné potvrdenie dočasného spracovania a trvalého výsledku výberu, disponibilná bezplatná
+alokácia, pripravený V2 booking s platnou kontrolovanou CARD autorizáciou a výslovné
+schválenie rozsahu 1 HTTP / 2 elementy / 0 retry. Atribúcia Routes má vizuálny súhlas PENDING.
+[Povolenia a návrh otázky](product/google-routes-pricing.md#najmenší-navrhovaný-tok-v2) ·
+[#69](https://github.com/jelgorn/TAXIDO/issues/69) · [#83](https://github.com/jelgorn/TAXIDO/issues/83).
+
+
+### GOOGLE-DEMO-LIVE-03-FIX-02
+
+**2026-12-10 · [PR #125](https://github.com/jelgorn/TAXIDO/pull/125).** Lokálny testovací strom
+vychádzal z headu `17685c2d5df411e0103e58820c729c62b266ffb2`, base PR
+`6fe5d1dba6add3064b0bc438e19d6ab678e63959`. Zmenené testy identifikujú bloby
+`76888a20801fa5b0ef932c6e3d52ab6ed3097ba1` (backend) a `dfeee4bf28d28947e5084433437e0bf5369304f8`
+(Playwright).
+
+- **Backend, 26 PASS, 0 failures/errors/skips.** Java 21.0.10+7, V62 PostGIS
+  Testcontainers, nezávislý loopback routing, loopback Matrix a kontrolovaný CARD provider.
+  Ponuka SYSTEM bola prijatá pred koncom 15-sekundového okna. Jazda dosiahla
+  COMPLETED, jeden CAPTURE dal PAID/CAPTURED a vznikol jeden potvrdený zárobok podľa
+  5 % politiky. Účet Matrix po finančnom dobehu zostal na 1 aplikačnom odoslaní,
+  1 HTTP/1.1 POST, 2 rezervovaných elementoch a 0 retry. Expirovaná ponuka odmietla
+  ACCEPT, nedala druhý POST a zrušenie uvoľnilo autorizáciu. Vyčerpaný rozpočet
+  odmietol ďalšiu kontrolovanú rezerváciu pred HTTP.
+  Z `backend/` spustite `.\mvnw.cmd --batch-mode --no-transfer-progress "-Dtest=AutomaticDispatchConfigurationTest,GoogleMatrixDemoIntegrationTest,OsrmDispatchCaptureIntegrationTest" test`.
+- **Web, 12 PASS.** Produkčný build Next a Chrome s Node 24.15.0. Pôvodný tmavý
+  variant po navigácii používal svetlú hodnotu CSS. Opravený test overí efektívnu
+  tému pred zachovanými meraniami atribúcie a overflow pri 320/360/390/1280 px.
+  Z `web/` nad produkčným buildom s `NEXT_PUBLIC_BACKEND_ENABLED=true` použite
+  `npx --no-install playwright test --config=playwright.spring.config.ts --grep "route metrics attribution"`.
+- **Živé Google/GoPay požiadavky 0/0.** Aktivácia, fyzické zariadenia a vizuálny súhlas
+  majú vlastné brány. Finálny hosted checkout a gate sú v evidencii PR.
+  [CARD runbook](demo/README.md#úplný-card-tok-v-schválenom-izolovanom-okne) ·
+  [Sandbox drain](operations/gopay-sandbox.md#close-admission-and-drain-the-accepted-work)
+
+### GOOGLE-DEMO-LIVE-03-FIX-01
+
+**2026-12-10 · PR #125, base `6fe5d1dba6add3064b0bc438e19d6ab678e63959`.** R01 RED
+bol reprodukovaný na predošlom head-e `3950ba9dbcd989f7227df5ad8989b8c83e895b40`.
+Cielené R02 ostáva otvorené. [PR a hosted CI](https://github.com/jelgorn/TAXIDO/pull/125).
+
+**Lokálny TLS beh (Temurin 21.0.10+7, Node 24.15.0).** Izolovaný server na loopbacke
+ponúkal oba protokoly a prijímal výhradne syntetické dáta. Testovacia JVM dôverovala iba
+dočasnému certifikátu fixture. Oba behy mali `disableRetryConnect=true`,
+`enableAllMethodRetry=false` a 0 aplikačných retry. Použil sa skutočný Matrix adaptér
+s lokálnym endpointom a simulovaným persistentným prijatím alebo zamietnutím rezervácie.
+Samostatný V62 integračný test pokrýva skutočnú databázovú rezerváciu a dispatch worker.
+
+| Scenár | Aplikačné send | POST na serveri | Rezervované elementy | Aplikačné retry | Výsledok |
+|---|---:|---:|---:|---:|---|
+| RED: HTTP/2 po `REFUSED_STREAM` (2 × 1) | 1 | 2 | 2 | 0 | `SUCCESS` po internom opakovaní |
+| GREEN: HTTP/1.1 pri prerušení v reprodukčnom scenári (2 × 1) | 1 | 1 | 2 | 0 | `TRANSPORT_FAILURE` |
+| GREEN: úspešná odpoveď (1 × 1) | 1 | 1 | 1 | 0 | `SUCCESS` |
+| GREEN: prerušenie po prijatí POST (2 × 1) | 1 | 1 | 2 | 0 | `TRANSPORT_FAILURE` |
+| GREEN: timeout po prijatí POST (2 × 1) | 1 | 1 | 2 | 0 | `TIMEOUT` |
+| GREEN: HTTP 503 (2 × 1) | 1 | 1 | 2 | 0 | `PROVIDER_FAILURE` |
+| GREEN: vyčerpaný rozpočet (2 × 1) | 0 | 0 | 0 | 0 | `BUDGET_EXHAUSTED` |
+| GREEN: dva originy, jeden cieľ | 1 | 1 | 2 | 0 | `SUCCESS` |
+
+Identita samostatného TLS testu `GoogleMatrixLocalTlsProbeTest`: Git bloby JUnit
+`b5fc4f91c7f2683b9a9268c0e3df0a2ca07d3ae4` a servera `4642e2e07fcaa054c1a7d9e071212121e463793c`.
+GREEN menil na základnom head-e blob Matrix adaptéra na `4ae33935bd701b8a67a7b6edb125d7cae50b2ad6`.
+Pri nejednoznačnom výsledku ostáva rezervácia čerpaná. HTTP/1.1 netvrdí doručenie práve raz.
+
+**Chrome 158, Node 24.15.0.** RED s testom v blobe `39931b3660c1092f88f605c4de2dab502e2b043d`
+nameral dokument široký 327 px pri viewporte 320 px vo všetkých štyroch variantoch s
+Google metrikami (96,783 km a 129 min). GREEN prešiel všetkými 8 Checkout kombináciami pri
+320/360/390/1280 px a ďalšími 4 regresiami odhadu. Oficiálne logo ostalo v kontajneri,
+98 × 18 px s odsadením 10/10/5/10 px a prístupným názvom. Syntetické metriky sú bez atribúcie.
+
+Cielený Maven `test` pre `GoogleRouteMatrixEtaTest,AutomaticDispatchConfigurationTest,GoogleMatrixDemoIntegrationTest`:
+71 PASS, 0 zlyhaní a 0 skipov. Web production build, typecheck a lint PASS.
+Lokálne behy vychádzali z predošlého head-u s opravami. Testovaný backendový strom
+`c6f0d6cd27b6bf7ec88ba380920724d560c934eb` a webový strom `b430c3d2fd293f8f015148cd23cbf128a3e95789`
+identifikujú rozsah lokálneho GREEN.
+
+Runbook používa jediný payment intent a čaká na `BOOKING_CREATED` a `SEARCHING`
+pred automatickým dispatchom. Google a GoPay aktivácia v tomto behu: **0 živých volaní**.
+Vizuálny súhlas ostáva PENDING. Otvorené aktivačné brány vedú [#7](https://github.com/jelgorn/TAXIDO/issues/7),
+[#69](https://github.com/jelgorn/TAXIDO/issues/69) a [#83](https://github.com/jelgorn/TAXIDO/issues/83).
+
 ## PLACES-OPT-01
 
 **2026-12-10 · lokálny checkout nad origin/main `c8980364e69f9e0b8292edcf52c276f8e50b9c89`.**
@@ -226,6 +326,9 @@ prípadmi browser kontraktu po cielenom opakovaní 20 opravených fixture scená
 jedného výberu namerala 1 detail UI Kit a 0 `fetchFields()` oproti 1 pôvodnému `fetchFields()`.
 
 Google live a zmluvná brána coverage/uchovania ostávajú otvorené. Náhľad z Places je len v pamäti.
+Kým sa vyberie samostatný bookable bod, Places výsledok nepokračuje do PostGIS coverage ani checkoutu.
+Pre najmenší DEMO tok použite odber z GPS a schválený bod cieľa z nezávislého zdroja.
+Pre bežný výber adresy treba povolený nezávislý zdroj bodu aj pre cieľ mimo aktuálnej polohy.
 Bežný Web a Android zostávajú Google OFF. [Úloha #122](https://github.com/jelgorn/TAXIDO/issues/122) ·
 [Historický rozsah #7](https://github.com/jelgorn/TAXIDO/issues/7) ·
 [Rozhodnutie #69](https://github.com/jelgorn/TAXIDO/issues/69).

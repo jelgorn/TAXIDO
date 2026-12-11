@@ -79,10 +79,13 @@ class AutomaticDispatchAd02IntegrationTest {
         env.sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id IN (?,?)",near.id(),far.id());
         gps(near,48.1235,17.1235,10);gps(far,48.13,17.13,10);
     }
-    @Test void roadEtaSelectsFartherDriverCreatesSystemOfferThenRealDriverAccepts() throws Exception {
-        // The loopback Matrix fixture models a bridge detour for the closer south-bank driver.
+    void bridgePositions() throws Exception {
         env.sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id IN (?,?)",near.id(),far.id());
         gps(near,48.1362,17.1060,10);gps(far,48.1452,17.1080,10);
+    }
+    @Test void roadEtaSelectsFartherDriverCreatesSystemOfferThenRealDriverAccepts() throws Exception {
+        // The loopback Matrix fixture models a bridge detour for the closer south-bank driver.
+        bridgePositions();
         UUID booking=booking(48.1397,17.1049);var pickup=bookings.pickupForDispatch(booking).orElseThrow();
         assertThat(geo.nearest(pickup,5000,List.of()).stream().map(LocationSnapshot::driverId)).containsExactly(near.id(),far.id());
         long before=matrixDailyUnits();
@@ -339,7 +342,10 @@ class AutomaticDispatchAd02IntegrationTest {
         return booking(48.123456,17.123456);
     }
     UUID booking(double latitude,double longitude) throws Exception {
-        var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",latitude,"longitude",longitude),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
+        return booking(latitude,longitude,48.4,17.4);
+    }
+    UUID booking(double latitude,double longitude,double dropoffLatitude,double dropoffLongitude) throws Exception {
+        var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",latitude,"longitude",longitude),"dropoff",Map.of("latitude",dropoffLatitude,"longitude",dropoffLongitude)),201);
         return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
     }
     void complete(Driver driver,UUID booking) throws Exception {
