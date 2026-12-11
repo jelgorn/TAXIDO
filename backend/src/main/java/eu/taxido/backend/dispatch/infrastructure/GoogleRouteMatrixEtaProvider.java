@@ -62,7 +62,9 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
         endpoint=endpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Matrix key is required");
         permits=new Semaphore(settings.concurrentRequests());guard=new EtaProviderGuard(settings,budget,clock);
-        client=HttpClient.newBuilder().connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
+        // HTTP/2 can replay a refused stream outside the per-attempt reservation.
+        client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
                 .proxy(new ProxySelector() {
                     public List<Proxy> select(URI uri) {return List.of(Proxy.NO_PROXY);}
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }
@@ -181,19 +183,21 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 Outcome outcome=code!=null && code.intValue()!=0?Outcome.PROVIDER_FAILURE:
                         condition.equals("ROUTE_NOT_FOUND")?Outcome.NO_ROUTE:condition.equals("ROUTE_EXISTS")?Outcome.SUCCESS:Outcome.PROVIDER_FAILURE;
                 BigDecimal seconds=null;long meters=-1;
+                var location=origins.get(origin);
                 if(outcome==Outcome.SUCCESS) {
                     if(element.has("fallbackInfo")) throw new InvalidResponse();
                     var distance=element.get("distanceMeters");var duration=element.get("duration");
-                    if(distance==null || !distance.isIntegralNumber() || !distance.canConvertToLong() || distance.longValue()<0 || distance.longValue()>10000000
+                    if((distance!=null && (!distance.isIntegralNumber() || !distance.canConvertToLong() || distance.longValue()<0 || distance.longValue()>10000000))
                             || duration==null || !duration.isString() || !duration.asString().matches("[0-9]{1,6}(?:\\.[0-9]{1,9})?s")) throw new InvalidResponse();
-                    meters=distance.longValue();String raw=duration.asString();seconds=new BigDecimal(raw.substring(0,raw.length()-1));
+                    // Google can omit a default-valued distance; the zero route checks still apply.
+                    meters=distance==null?0:distance.longValue();
+                    String raw=duration.asString();seconds=new BigDecimal(raw.substring(0,raw.length()-1));
                     if(seconds.compareTo(new BigDecimal("604800"))>0) throw new InvalidResponse();
                     // ROUTE_EXISTS plus exact identical coordinates is the only permitted zero route.
-                    var location=origins.get(origin);
                     boolean same=Double.compare(location.latitude(),pickup.latitude().doubleValue())==0 && Double.compare(location.longitude(),pickup.longitude().doubleValue())==0;
                     if((meters==0 || seconds.signum()==0) && !(same && meters==0 && seconds.signum()==0)) throw new InvalidResponse();
                 }
-                var location=origins.get(origin);Instant valid=min(location.expiresAt(),computed.plus(settings.etaTtl()));
+                Instant valid=min(location.expiresAt(),computed.plus(settings.etaTtl()));
                 if(pickup.searchDeadline()!=null) valid=min(valid,pickup.searchDeadline());
                 results[origin]=new Eta(pickup,location,"GOOGLE_MATRIX_"+settings.routingPreference(),outcome,seconds,meters,computed,valid);
             }

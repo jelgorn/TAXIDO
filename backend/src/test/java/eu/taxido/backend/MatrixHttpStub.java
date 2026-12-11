@@ -17,11 +17,14 @@ public final class MatrixHttpStub implements AutoCloseable {
     private final java.util.concurrent.ExecutorService executor=Executors.newVirtualThreadPerTaskExecutor();
     private final ObjectMapper mapper=new ObjectMapper();
     public final AtomicInteger calls=new AtomicInteger();
+    public final AtomicInteger upgrades=new AtomicInteger();
     public final List<JsonNode> requests=new CopyOnWriteArrayList<>();
     public final List<String> masks=new CopyOnWriteArrayList<>();
+    public final List<String> requestLines=new CopyOnWriteArrayList<>();
     public volatile String response;
     public volatile int status=200;
     public volatile long delayMillis;
+    public volatile boolean disconnect;
     public volatile String contentType="application/json",encoding="identity";
     public volatile Runnable beforeResponse=()->{};
     public MatrixHttpStub() {
@@ -30,7 +33,10 @@ public final class MatrixHttpStub implements AutoCloseable {
             server.createContext("/distanceMatrix/v2:computeRouteMatrix",exchange->{
                 try {
                     calls.incrementAndGet();var request=mapper.readTree(exchange.getRequestBody().readAllBytes());requests.add(request);
+                    requestLines.add(exchange.getRequestMethod()+" "+exchange.getProtocol());
+                    if(exchange.getRequestHeaders().containsKey("Upgrade")) upgrades.incrementAndGet();
                     masks.add(exchange.getRequestHeaders().getFirst("X-Goog-FieldMask"));beforeResponse.run();
+                    if(disconnect) return;
                     if(delayMillis>0) Thread.sleep(delayMillis);
                     String body=response;
                     if(body==null) {

@@ -172,6 +172,7 @@ private fun PriceSummary(quote: QuoteView) {
         Spacer(Modifier.height(TaxidoSpacing.base))
         Text("Cestná vzdialenosť: ${quote.distanceMeters.movePointLeft(3).stripTrailingZeros().toPlainString()} km")
         Text("Čas jazdy: ${quote.durationSeconds.divide(60.toBigDecimal(), 1, RoundingMode.HALF_UP).toPlainString()} min")
+        if (quote.googleRoute) GoogleAttribution()
         Text("Bez DPH: ${quote.netTotal.toPlainString()} €")
         Text("DPH ${quote.vatPercent.toPlainString()} %: ${quote.vatTotal.toPlainString()} €")
         Text("Platí do: ${DateTimeFormatter.ofPattern("d. M. yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(quote.expiresAt)}", style = MaterialTheme.typography.bodyMedium)

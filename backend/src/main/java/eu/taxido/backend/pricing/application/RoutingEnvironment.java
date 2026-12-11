@@ -14,8 +14,18 @@ public final class RoutingEnvironment {
     }
 
     public static boolean liveGoogleScopeApproved(Environment environment, String scope) {
-        return liveGoogleLocalDemo(environment)
-                && scope.equals(environment.getProperty("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE"));
+        return (liveGoogleLocalDemo(environment)
+                && scope.equals(environment.getProperty("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE")))
+                || (List.of("routes-transient", "matrix-transient").contains(scope)
+                && Arrays.equals(environment.getActiveProfiles(), new String[]{"staging"})
+                && "127.0.0.1".equals(environment.getProperty("server.address"))
+                && "routes-matrix-transient".equals(environment.getProperty("TAXIDO_HOSTED_GOOGLE_APPROVED_SCOPE")));
+    }
+
+    public static boolean isolatedGoogleFixture(Environment environment, String requiredProfile) {
+        var profiles = List.of(environment.getActiveProfiles());
+        return profiles.contains(requiredProfile)
+                && List.of("local", "test", "demo", "routes-stub").containsAll(profiles);
     }
 
     public static void requireIsolatedOsrm(Environment environment) {

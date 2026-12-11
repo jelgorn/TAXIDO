@@ -86,6 +86,8 @@ class GoogleRoutesQuoteIntegrationTest {
         registry.add("taxido.pricing.google-routes.endpoint",GOOGLE::endpoint);
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);
         registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
+        registry.add("taxido.pricing.google-routes.connect-timeout",()->"PT0.5S");
+        registry.add("taxido.pricing.google-routes.response-timeout",()->"PT1S");
         registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
         registry.add("taxido.google.usage.routes.daily-limit",()->4);
         registry.add("taxido.google.usage.routes.monthly-limit",()->4);
@@ -257,6 +259,20 @@ class GoogleRoutesQuoteIntegrationTest {
         } finally {
             migration.execute("GRANT EXECUTE ON FUNCTION "+function+" TO taxido_app");
         }
+    }
+
+    @ParameterizedTest @ValueSource(strings={"DISCONNECT","TIMEOUT"})
+    void everyWirePostHasItsOwnCommittedDailyAndMonthlyReservation(String failure) throws Exception {
+        var observed=new java.util.concurrent.CopyOnWriteArrayList<List<Long>>();
+        GOOGLE.beforeResponse=()->observed.add(usage());
+        if(failure.equals("TIMEOUT")) GOOGLE.delayMillis=2000;
+        else GOOGLE.mode=failure;
+
+        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(503);
+        assertThat(GOOGLE.requestLines).containsExactly("POST HTTP/1.1","POST HTTP/1.1");
+        assertThat(GOOGLE.upgrades.get()).isZero();
+        assertThat(observed).containsExactly(List.of(1L,1L),List.of(2L,2L));
+        assertThat(usage()).containsExactly(2L,2L);
     }
 
     private List<Long> usage() {

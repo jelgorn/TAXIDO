@@ -20,8 +20,11 @@ final class GoogleRoutesMock implements AutoCloseable {
     private final java.util.concurrent.ExecutorService executor=Executors.newCachedThreadPool();
     private final ObjectMapper mapper=new ObjectMapper();
     final AtomicInteger calls=new AtomicInteger();
+    final AtomicInteger upgrades=new AtomicInteger();
     final CopyOnWriteArrayList<JsonNode> requests=new CopyOnWriteArrayList<>();
     final CopyOnWriteArrayList<String> masks=new CopyOnWriteArrayList<>(),keys=new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<String> requestLines=new CopyOnWriteArrayList<>();
+    volatile Runnable beforeResponse=()->{};
     volatile String mode="OK";
     volatile long delayMillis;
     GoogleRoutesMock() {
@@ -31,7 +34,11 @@ final class GoogleRoutesMock implements AutoCloseable {
                 int attempt=calls.incrementAndGet();
                 try {
                     var input=mapper.readTree(exchange.getRequestBody().readAllBytes());requests.add(input);
+                    requestLines.add(exchange.getRequestMethod()+" "+exchange.getProtocol());
+                    if(exchange.getRequestHeaders().containsKey("Upgrade")) upgrades.incrementAndGet();
                     masks.add(exchange.getRequestHeaders().getFirst("X-Goog-FieldMask"));keys.add(exchange.getRequestHeaders().getFirst("X-Goog-Api-Key"));
+                    beforeResponse.run();
+                    if(mode.equals("DISCONNECT")) return;
                     if(delayMillis>0) Thread.sleep(delayMillis);
                     int status=200;String body;
                     switch(mode) {
@@ -62,7 +69,7 @@ final class GoogleRoutesMock implements AutoCloseable {
         } catch(IOException failure) {throw new IllegalStateException(failure);}
     }
     String endpoint() {return "http://127.0.0.1:"+server.getAddress().getPort()+"/directions/v2:computeRoutes";}
-    void reset() {calls.set(0);requests.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;}
+    void reset() {calls.set(0);upgrades.set(0);requests.clear();requestLines.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;beforeResponse=()->{};}
     private String success(JsonNode input) {
         var points=new ArrayList<JsonNode>();points.add(input.get("origin").get("location"));
         input.get("intermediates").forEach(p->points.add(p.get("location")));points.add(input.get("destination").get("location"));

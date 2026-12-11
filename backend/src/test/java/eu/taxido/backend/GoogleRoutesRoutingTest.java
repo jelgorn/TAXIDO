@@ -74,7 +74,15 @@ class GoogleRoutesRoutingTest {
             assertThat(body.has("routeModifiers")).isFalse();assertThat(mock.masks).containsExactly(GoogleRoutesRoutingProvider.FIELD_MASK);assertThat(mock.keys).containsExactly(KEY);
         }
     }
-    @ParameterizedTest @ValueSource(strings={"POLYLINE_MISSING","POLYLINE_INVALID","POLYLINE_WRONG_ROUTE","ZERO","NEGATIVE","STRING_METRIC","DISTANCE_LIMIT","DURATION_LIMIT","DURATION_FORMAT","DURATION_ZERO","TOTAL","TIME_TOTAL","LEGS","MULTIPLE","SNAP","STOP_SNAP","ORDER","INVALID_LOCATION","MISSING_LOCATION","MISSING_METRIC","ZERO_LEG","JSON","DUPLICATE","TRAILING","FALLBACK","OVERSIZE","HTML","ENCODING"})
+    @Test void absentGeometryRetainsVerifiedRoadMetrics() throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),0,60,4),coverage(),mapper)) {
+            mock.mode="POLYLINE_MISSING";
+            var route=provider.route(request());
+            assertThat(route.validFor(request())).isTrue();
+            assertThat(route.encodedPolyline()).isNull();
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"POLYLINE_INVALID","POLYLINE_WRONG_ROUTE","ZERO","NEGATIVE","STRING_METRIC","DISTANCE_LIMIT","DURATION_LIMIT","DURATION_FORMAT","DURATION_ZERO","TOTAL","TIME_TOTAL","LEGS","MULTIPLE","SNAP","STOP_SNAP","ORDER","INVALID_LOCATION","MISSING_LOCATION","MISSING_METRIC","ZERO_LEG","JSON","DUPLICATE","TRAILING","FALLBACK","OVERSIZE","HTML","ENCODING"})
     void rejectsInvalidProviderResponsesWithoutFallback(String mode) throws Exception {
         try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),1,60,4),coverage(),mapper)) {
             mock.mode=mode;

@@ -64,7 +64,9 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         endpoint=validateEndpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Google Routes key is required.");
         permits=new Semaphore(settings.maxConcurrent());
-        client=HttpClient.newBuilder().connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
+        // HTTP/2 can replay a refused stream outside the per-attempt reservation.
+        client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
                 .proxy(new ProxySelector() {
                     public List<Proxy> select(URI uri) {return List.of(Proxy.NO_PROXY);}
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }
@@ -181,10 +183,14 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             }
             if(distance.subtract(legDistance).abs().compareTo(BigDecimal.ONE)>0 || duration.subtract(legDuration).abs().compareTo(BigDecimal.ONE)>0) throw invalid();
             var first=cells.getFirst();var last=cells.getLast();
-            var polyline=result.path("polyline").path("encodedPolyline");
-            if(!polyline.isString()) throw invalid();
-            validatePolyline(polyline.asString(),request,cells);
-            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),("127.0.0.1".equals(endpoint.getHost())?"fixture_":"")+coverage.providerTag("google"),polyline.asString());
+            String geometry=null;
+            if(result.has("polyline")) {
+                var polyline=result.path("polyline").path("encodedPolyline");
+                if(!polyline.isString()) throw invalid();
+                geometry=polyline.asString();
+                validatePolyline(geometry,request,cells);
+            }
+            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),("127.0.0.1".equals(endpoint.getHost())?"fixture_":"")+coverage.providerTag("google"),geometry);
             if(!verified.validFor(request)) throw invalid();return verified;
         } catch(PricingException expected) {throw expected;}
         catch(RuntimeException malformed) {throw invalid();}

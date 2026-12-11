@@ -50,3 +50,8 @@ CLEANUP-15 spresnenie následných rozhodnutí (2026-11-21): zmienka o DEMO sett
 patrí rozhodnutiu zo 7. novembra. Nové syntetické platby/earnings neskôr vyradilo
 [ADR-004](adr-004-card-only-gopay.md); súčasný [CARD-only lifecycle](web-payment-intent-lifecycle.md)
 a [STATUS](../STATUS.md#cleanup-15) neobnovujú manuálny dispatch ani nové CASH.
+
+GOOGLE-ROUTING-02 (2026-12-11) zapája existujúci Matrix adaptér do spoločného DEMO presetu s
+Compute Routes. PostGIS naďalej vyberá vhodných kandidátov pred volaním Matrixu a potvrdený pickup
+z V63 je jediný cieľ Matrix requestu. Výsledok vstupuje do existujúceho poradia kandidátov a
+tvorby SYSTEM ponúk s 15-sekundovým oknom. [Konfigurácia a brány](../demo/README.md#google-routing-02)

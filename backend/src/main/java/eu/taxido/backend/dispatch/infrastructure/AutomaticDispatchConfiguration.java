@@ -16,7 +16,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods=false)
@@ -25,7 +24,8 @@ import tools.jackson.databind.ObjectMapper;
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
             GoogleCallBudget budget,MeterRegistry metrics,OsrmDispatchSettings osrm,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
-        if(settings.isolatedTest() && !environment.acceptsProfiles(Profiles.of("test"))) throw new IllegalArgumentException("Matrix stub requires the test profile");
+        if(settings.isolatedTest() && !RoutingEnvironment.isolatedGoogleFixture(environment,"test"))
+            throw new IllegalArgumentException("Matrix stub requires an isolated test profile");
         if(settings.enabled() && settings.provider().equals("OSRM")) {
             RoutingEnvironment.requireIsolatedOsrm(environment);
             return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
