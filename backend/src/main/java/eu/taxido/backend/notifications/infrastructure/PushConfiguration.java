@@ -21,9 +21,4 @@ public class PushConfiguration {
         var scheduler=new ThreadPoolTaskScheduler();scheduler.setPoolSize(1);scheduler.setThreadNamePrefix("push-worker-");
         scheduler.setWaitForTasksToCompleteOnShutdown(true);scheduler.setAwaitTerminationSeconds(25);return scheduler;
     }
-    @Bean(name="taskScheduler") @ConditionalOnMissingBean(name="taskScheduler")
-    ThreadPoolTaskScheduler applicationScheduler() {
-        // A sole push TaskScheduler would also become the default for existing unqualified AD03/Identity jobs.
-        var scheduler=new ThreadPoolTaskScheduler();scheduler.setPoolSize(1);scheduler.setThreadNamePrefix("scheduling-");return scheduler;
-    }
 }

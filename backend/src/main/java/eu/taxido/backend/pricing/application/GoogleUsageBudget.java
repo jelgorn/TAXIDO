@@ -91,7 +91,7 @@ public class GoogleUsageBudget {
         return month;
     }
 
-    @Scheduled(fixedDelay=30_000,initialDelay=30_000)
+    @Scheduled(fixedDelay=30_000,initialDelay=30_000,scheduler="taskScheduler")
     public void refreshCapacity() {
         if (!routesConfigured() && !matrixConfigured()) return;
         try {

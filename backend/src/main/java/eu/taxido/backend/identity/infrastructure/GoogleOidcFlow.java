@@ -157,5 +157,5 @@ public class GoogleOidcFlow implements AuthorizationRequestRepository<OAuth2Auth
         return values != null && values.length == 1 ? values[0] : null;
     }
     private static OAuth2AuthenticationException invalid() { return new OAuth2AuthenticationException(new OAuth2Error("invalid_oauth_transaction")); }
-    @Scheduled(fixedDelay = 60000) public void purgeExpired() { repository.purge(clock.instant()); }
+    @Scheduled(fixedDelay = 60000, scheduler = "taskScheduler") public void purgeExpired() { repository.purge(clock.instant()); }
 }

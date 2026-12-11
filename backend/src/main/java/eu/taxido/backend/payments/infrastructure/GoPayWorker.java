@@ -19,10 +19,12 @@ public class GoPayWorker {
         metrics.gauge("taxido.gopay.unknown.creates",unknownCreates);metrics.gauge("taxido.gopay.pending.mutations",pendingMutations);metrics.gauge("taxido.gopay.expiring.holds",expiringHolds);
         metrics.gauge("taxido.gopay.oldest.pending.seconds",oldestPending);metrics.gauge("taxido.gopay.stuck.authorizations",stuckAuthorizations);
     }
-    @Scheduled(fixedDelayString="${taxido.payments.gopay.poll-delay:PT1S}")
+    @Scheduled(fixedDelayString="${taxido.payments.gopay.poll-delay:PT1S}",scheduler="goPayScheduler")
     public void tick() {
         try {
-            lifecycle.runBatch();var backlog=operations.backlog();
+            lifecycle.runBatch();
+            if(Thread.currentThread().isInterrupted())return;
+            var backlog=operations.backlog();
             unknownCreates.set(backlog.stream().filter(b->b.operation().equals("CREATE") && b.state().equals("UNKNOWN")).mapToLong(GoPayOperationRepository.Backlog::count).sum());
             pendingMutations.set(backlog.stream().filter(b->java.util.Set.of("CAPTURE","VOID","REFUND").contains(b.operation()) && !java.util.Set.of("FINISHED","FAILED").contains(b.state())).mapToLong(GoPayOperationRepository.Backlog::count).sum());
             expiringHolds.set(operations.expiringHolds());

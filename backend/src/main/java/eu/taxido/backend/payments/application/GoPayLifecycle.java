@@ -13,6 +13,8 @@ import eu.taxido.backend.payments.repository.GoPayOperationRepository.Operation;
 import eu.taxido.backend.payments.repository.GoPayOperationRepository.Provider;
 import eu.taxido.backend.payments.repository.PaymentIntentRepository;
 import eu.taxido.backend.payments.repository.PaymentIntentRepository.Intent;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class GoPayLifecycle {
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
     private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final eu.taxido.backend.payments.repository.PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
     private final PushEvents push;
+    private volatile boolean stopping;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
             GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,eu.taxido.backend.payments.repository.PaymentRepository records,TransactionTemplate transactions,Clock clock,PushEvents push) {
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
@@ -36,22 +39,36 @@ public class GoPayLifecycle {
     private record Work(Intent intent,Provider provider,Operation operation,String email) {
         @Override public String toString() {return "GoPayWork[redacted]";}
     }
+    @EventListener(ContextClosedEvent.class)
+    void stopPolling() {stopping=true;}
+
+    private boolean pollingStopped() {return stopping || Thread.currentThread().isInterrupted();}
+
     @Transactional(propagation=Propagation.NEVER)
     public int runBatch() {
-        if(!config.enabled())return 0;
-        for(var candidate:operations.expiredLeases(16))transactions.executeWithoutResult(tx->{
-            accounts.lockExistingAccount(candidate.owner());lockBooking(candidate.intent());
-            var i=intents.own(candidate.intent(),candidate.owner(),true).orElseThrow();
-            operations.provider(i.id(),true);
-            if(operations.expireLease(candidate.operation())) {
-                var p=operations.provider(i.id(),false);
-                if(p.paymentId()!=null)operations.status(i.id(),now());
-                else operations.disposition(i.id(),"REVIEW");
-            }
-        });
-        for(UUID id:intents.bindingCandidates())transactions.executeWithoutResult(tx->{var i=intents.byId(id).orElseThrow();accounts.lockExistingAccount(i.owner());lockBooking(id);intents.own(id,i.owner(),true);operations.provider(id,true);operations.status(id,now());});
+        if(!config.enabled() || pollingStopped())return 0;
+        for(var candidate:operations.expiredLeases(16)) {
+            if(pollingStopped())return 0;
+            transactions.executeWithoutResult(tx->{
+                accounts.lockExistingAccount(candidate.owner());lockBooking(candidate.intent());
+                var i=intents.own(candidate.intent(),candidate.owner(),true).orElseThrow();
+                operations.provider(i.id(),true);
+                if(operations.expireLease(candidate.operation())) {
+                    var p=operations.provider(i.id(),false);
+                    if(p.paymentId()!=null)operations.status(i.id(),now());
+                    else operations.disposition(i.id(),"REVIEW");
+                }
+            });
+        }
+        if(pollingStopped())return 0;
+        for(UUID id:intents.bindingCandidates()) {
+            if(pollingStopped())return 0;
+            transactions.executeWithoutResult(tx->{var i=intents.byId(id).orElseThrow();accounts.lockExistingAccount(i.owner());lockBooking(id);intents.own(id,i.owner(),true);operations.provider(id,true);operations.status(id,now());});
+        }
+        if(pollingStopped())return 0;
         int count=0;
         for(var candidate:operations.candidates(16)) {
+            if(pollingStopped())break;
             Work work=transactions.execute(tx->{
                 accounts.lockExistingAccount(candidate.owner());lockBooking(candidate.intent());
                 var i=intents.own(candidate.intent(),candidate.owner(),true).orElseThrow();
@@ -59,6 +76,7 @@ public class GoPayLifecycle {
                 var selected=operations.operation(candidate.operation(),true);
                 if(selected.isEmpty() || !selected.get().state().equals("READY"))return null;
                 if(!p.environment().equals(config.environment()) || p.merchant()!=config.merchantGoId())return null;
+                if(pollingStopped())return null;
                 var op=operations.claim(selected.get());
                 if(config.strictStagingSandbox() && !op.kind().equals("STATUS")
                         && !operations.stagingOperationApproved(i.id(),op.kind(),op.cents())) {
@@ -94,6 +112,8 @@ public class GoPayLifecycle {
                 if(!kind.equals("STATUS"))result=gateway.status(work.provider().paymentId(),work.provider().order(),work.provider().cents());
             }
         } catch(RuntimeException unavailable) {
+            // An interrupted exchange leaves the durable lease for the existing restart recovery.
+            if(Thread.currentThread().isInterrupted())return;
             if(unavailable instanceof GoPayPaymentGateway.BoundaryFailure failure)
                 logBoundary(work,failure.boundary().name(),failure.providerHttpStatus(),failure.code());
             transactions.executeWithoutResult(tx->{

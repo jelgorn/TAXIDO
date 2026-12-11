@@ -1,3 +1,4 @@
+from configparser import ConfigParser
 import hashlib
 from pathlib import Path
 import tempfile
@@ -52,6 +53,10 @@ class DeployBackendTest(unittest.TestCase):
 
     def test_matching_approval_drains_and_validates_on_both_sides_of_stop(self):
         self.install()
+        unit = ConfigParser(interpolation=None)
+        unit.read(Path(__file__).with_name('taxido-staging.service.example'))
+        stop = self.calls.run.call_args_list[0]
+        self.assertGreater(stop.kwargs['timeout'], int(unit['Service']['TimeoutStopSec'].removesuffix('s')))
         self.assertEqual(deploy.digest(self.active), self.new_hash)
         self.assertEqual(self.marker.read_text().strip(), self.new_hash)
         self.assertFalse(self.approval.exists())
@@ -94,7 +99,8 @@ class DeployBackendTest(unittest.TestCase):
         self.calls.validate_database.side_effect = [None, deploy.Blocked('DB_VALIDATE')]
         with self.assertRaisesRegex(deploy.Blocked, 'DB_VALIDATE'):
             self.install()
-        self.calls.run.assert_called_once_with('SERVICE_STOP', 'systemctl', 'stop', deploy.SERVICE)
+        self.calls.run.assert_called_once_with('SERVICE_STOP', 'systemctl', 'stop', deploy.SERVICE,
+                                               timeout=deploy.SERVICE_STOP_TIMEOUT)
         self.assertEqual(deploy.digest(self.active), self.previous_hash)
 
     def test_failed_health_rolls_back_only_identical_schema(self):

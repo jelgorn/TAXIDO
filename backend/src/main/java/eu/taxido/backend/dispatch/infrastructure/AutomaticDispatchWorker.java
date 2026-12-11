@@ -28,7 +28,7 @@ public class AutomaticDispatchWorker {
         this.coordination=coordination;this.orchestrator=orchestrator;coordination.requireStorage();
         permits=new Semaphore(policy.maxConcurrentEvaluations());executor=Executors.newFixedThreadPool(policy.maxConcurrentEvaluations());
     }
-    @Scheduled(fixedDelayString="${taxido.dispatch.automatic.poll-delay:PT1S}")
+    @Scheduled(fixedDelayString="${taxido.dispatch.automatic.poll-delay:PT1S}",scheduler="taskScheduler")
     public void tick() {
         if(!orchestrator.dispatchEnabled()) return;
         try {
