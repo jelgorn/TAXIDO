@@ -164,6 +164,33 @@ Fyzický gate vykonať **presne podľa [D1 protokolu, kroky1–10](d1-pilot-gate
 sieťové výpadky/process death/restart; force-stop/reboot/revoke; logout/account switch a cleanup.
 Bez schváleného fyzického telefónu/podmienok test nespustiť. Emulator synthetic GPS/battery nie je OEM PASS.
 
+### DEMO-INGRESS · hostový smoke a 30-minútový SSE beh
+
+Po príprave schválenej release sady a hostu zaznamenať release SHA, identitu APK, jeho HTTPS origin,
+verziu nginx a SHA-256 účinnej konfigurácie vrátane include súborov. Na hoste spustiť `nginx -t`
+a z telefónu overiť DNS, TLS reťaz a dôveru APK v certifikát servera. [#94](https://github.com/jelgorn/TAXIDO/issues/94) · [#66](https://github.com/jelgorn/TAXIDO/issues/66)
+
+1. Cez HTTPS origin dodanej Driver APK overiť `GET /api/v1/drivers/me/readiness`. Pripravený vlastný
+   Driver účet má dostať 200, chýbajúci alebo neplatný bearer 401 a Customer/Admin 403.
+   HEAD, POST, prípona, zakódovaná cesta a query variant majú dostať 404 z mobilného ingressu.
+   Samostatne na webovom origine overiť Customer session, cookie/CSRF a čítanie cez Next → Spring.
+2. V spoločnom 30-minútovom behu pre #54/#55/#108 použiť syntetické udalosti a session platné
+   počas merania. Obnovu bežnej session overiť samostatne. Overiť Driver a Customer SSE cez
+   Android bearer ingress a Customer SSE cez webový cookie ingress.
+   Zachytiť čas vzniku udalostí a prijatia rámcov klientom počas otvoreného streamu.
+   Porovnať odstupy heartbeatov s účinným timeoutom nginx. Predvolené hodnoty sú 15 s a 45 s.
+3. Po prerušení pripojenia a potom po schválenom reštarte jedinej backend JVM so zachovanou DB
+   overiť reconnect s posledným aplikovaným kurzorom. Pri resync alebo obnove session overiť
+   nový snapshot, doručenie udalostí po obnove a stav jazdy z autoritatívneho čítania.
+4. Z privátneho monitoringu zaznamenať čas od FIN, RST a timeoutu po návrat `taxido.realtime.connections`
+   na východiskovú hodnotu, uvoľnenie zdrojov po reštarte a prijatie nového streamu. Uviesť počty
+   vzoriek, skutočné latencie doručenia a reconnectu, maximálny odstup heartbeatov, počet spojení
+   a účinné limity. Evidencia má obsahovať iba identitu zostavy, stavy a časy bez tokenov,
+   surových kurzorov a polohy. Meranie 200 vodičov patrí do [#36](https://github.com/jelgorn/TAXIDO/issues/36).
+
+[Transport a rollback](../architecture/adr-005-transactional-realtime.md#staging-ingress-pre-rt-ingress) ·
+[Stav overenia](../STATUS.md#demo-ingress)
+
 ## Otvorené gates a ďalší krok
 
 | ID | Aktuálny stav / presná prekážka | Nasledujúci krok / zodpovednosť |

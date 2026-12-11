@@ -17,6 +17,7 @@ map "$request_method:$request_uri" $taxido_android_route {
     "~^GET:/api/v1/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/driver-image$" 1;
     "~^POST:/api/v1/bookings/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/rating$" 1;
     "~^GET:/api/v1/drivers/me(/(vehicles|active-vehicle|active-booking(/customer-contact)?))?$" 1;
+    "~^GET:/api/v1/drivers/me/readiness$" 1;
     "~^GET:/api/v1/drivers/me/(profile|profile-image)$" 1;
     "~^GET:/api/v1/drivers/me/offers(\\?[^#]*)?$" 1;
     "~^GET:/api/v1/drivers/me/bookings/history(\\?page=[0-9]+&size=[0-9]+)?$" 1;
