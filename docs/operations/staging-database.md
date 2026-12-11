@@ -5,12 +5,12 @@
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | Backend/DB a staging maintainer |
-| scope | #66 · PostgreSQL/PostGIS, prechod na V60, obnova a rollback |
+| scope | #66 · historický PostgreSQL/PostGIS restore drill a #69 · V63 cutover a rollback |
 | sources | [V60](../../backend/src/main/resources/db/migration/V60__tariff_sets_and_sandbox_commission.sql), [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
 | checked_at | 2026-12-07 |
 | checked_ref | FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
 
-## Kontrakt
+## Referenčný kontrakt #66
 
 `SOURCE_SCHEMA_INVENTORY` je V1–V60. `PACKAGED_SCHEMA_INVENTORY` je inventár z overeného JAR-u.
 `TARGET_SCHEMA_VERSION` je 60. `ACTUAL_STAGING_SCHEMA` vyžaduje autorizovaný inventár konkrétnej DB.
@@ -177,3 +177,22 @@ DELETE pri cleanup, preto návrat na V58 JAR pri V59 vyžaduje presnú verifiká
 zachovaj pôvodnú DB a urči rozdiel po recovery pointe a jeho dopad vrátane externých finančných
 faktov. Owner musí schváliť reconciliation plán, cieľ, artefakt a cutover. Flyway história ostáva
 v pôvodnom stave snapshotu, bez ručných úprav, `repair` alebo down migrácií.
+
+### Cutover V62 → V63 (#69)
+
+Použi kroky 1–7 s V62 zálohou a kandidátom obsahujúcim V1–V63. V63 vyžaduje uzavretý ingress,
+dobeh rozpracovaných jázd a platieb a zastavených writerov. Na obnovenej kópii over presun zastávok
+v pôvodnom poradí, nemenné ceny a payment väzby, replay a čítanie histórie. Host release command
+migráciu nevykonáva. Pred výmenou JAR-u vyžaduje úspešnú históriu V1–V63, zhodné Flyway checksumy,
+TLS a runtime ACL.
+
+Ak V63 zlyhá, transakčná migrácia zanechá V62 bez čiastočného presunu. Ingress nechaj zatvorený
+a over stav a checksumy V62, údaje a zdravie schváleného V62 artefaktu pred obnovením služby.
+Po úspešnej V63 je V62 JAR nekompatibilný. Jeho quote writer používa odstránený stĺpec
+`pricing_quote_route.point_labels`. Automatický rollback vyžaduje rovnaký balený inventár
+migrácií, preto ho pri prvom V63 cutovere nemožno použiť. Pri probléme nechaj ingress zatvorený
+a zvoľ kompatibilný V63 forward fix alebo schválenú obnovu pre-upgrade V62 snapshotu s V62 JAR-om
+podľa postupu vyššie.
+
+[Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
+[Overenie a otvorené podmienky](../STATUS.md#data-fix-03i).

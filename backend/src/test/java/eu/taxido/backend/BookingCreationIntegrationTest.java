@@ -94,7 +94,7 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(53);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(54);
         // Fixture setup runs on the test thread. Reuse its connection across JDBC statements.
         migrationSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
@@ -265,6 +265,17 @@ class BookingCreationIntegrationTest {
         var q=tree(getPath("/api/v1/quotes/"+quote,customer));clock.now=Instant.parse(q.get("expiresAt").asString());
         var response=create(quote,key(),customer);assertThat(response.statusCode()).isEqualTo(409);assertThat(tree(response).get("code").asString()).isEqualTo("QUOTE_EXPIRED");assertCounts(0,0,0,0);
     }
+    @ParameterizedTest @ValueSource(booleans={true,false})
+    void incompleteQuoteCannotCreateAnIntentOrBooking(boolean missingInputs) throws Exception {
+        UUID quoteId=UUID.fromString(quote);
+        if(missingInputs) migration.update("UPDATE taxido.pricing_quote SET confirmed_inputs=NULL WHERE id=?",quoteId);
+        else migration.update("DELETE FROM taxido.pricing_quote_route WHERE quote_id=?",quoteId);
+        var response=create(quote,key(),customer);
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(tree(response).get("code").asString()).isEqualTo("QUOTE_NOT_FOUND");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.payment_intent WHERE quote_id=?",Integer.class,quoteId)).isZero();
+        assertCounts(0,0,0,0);
+    }
     @ParameterizedTest @ValueSource(strings={"CASH","CARD","ONLINE","cash",""})
     void unsupportedPaymentNeverSimulatesSuccessfulPayment(String method) throws Exception {
         assertThat(post(API,Map.of("quoteId",quote,"paymentMethod",method),customer,key()).statusCode()).isEqualTo(java.util.Set.of("CASH","CARD").contains(method)?409:400);assertCounts(0,0,0,0);
@@ -378,7 +389,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("62");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("63");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }

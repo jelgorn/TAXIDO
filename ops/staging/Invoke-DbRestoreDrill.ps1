@@ -187,7 +187,7 @@ foreach ($version in @(52,58)) {
     Write-Output "DB66 restore, integrity and upgrade PASS at V$version"
 }
 
-$fresh = "taxido-d2-$runId-fresh-v62"
+$fresh = "taxido-d2-$runId-fresh-v63"
 Start-DisposableDatabase $fresh $dbName
 Use-DisposableDatabase $fresh
-Invoke-LocalGate 'fresh-v62'
+Invoke-LocalGate 'fresh-v63'

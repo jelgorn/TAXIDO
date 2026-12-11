@@ -37,6 +37,10 @@ AUTHORIZED čaká na inkaso, CAPTURED potvrdzuje inkaso, VOIDED označuje zruše
 a REFUNDED vrátenú platbu. Pri UNKNOWN, REVIEW alebo prebiehajúcej reconciliácii úhrada
 zostáva nepotvrdená. Sandbox a historické DEMO majú vlastné označenia.
 
+Dokončený detail môže dostať voliteľné `routeGeometry` s plánovanou cestnou geometriou.
+Pri jej neprítomnosti používa potvrdené body a dostupný textový detail. Potvrdené body a cena
+prichádzajú z bookingu. [Kontrakt V63](google-routes-pricing.md#aktuálny-kontrakt-v2).
+
 `POST /api/v1/bookings/{bookingId}/rating` prijíma `{"stars":1}` až `{"stars":5}`.
 Backend overuje rolu, vlastníctvo, COMPLETED, priradeného vodiča a jedinečnosť. Zákazník
 vyberie počet hviezdičiek a výslovne ho potvrdí. Preskočenie platí v otvorenom detaile.

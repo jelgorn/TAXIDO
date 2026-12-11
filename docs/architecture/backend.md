@@ -131,16 +131,17 @@ pri odlišnosti má prednosť táto aktuálna hranica a sekcia 19. Nejde o nový
 ### Perzistentné snapshoty ceny a potvrdenia vytvorenia objednávky
 
 `PriceQuoteSnapshotV2` a `BookingCreationReceiptV2` definujú jediný perzistentný formát.
-Cenové a tarifné údaje sú oddelené od údajov trasy s doloženým pôvodom. Čítačka quote
-obnoví uloženú cenu a pripojí trasu z `pricing_quote_route`.
+Cenové a tarifné údaje sú oddelené od potvrdených miest a výsledku routingu. Čítačka quote
+obnoví uloženú cenu, vstupy z `pricing_quote.confirmed_inputs` a výsledok z `pricing_quote_route`.
 Kodek odmieta poškodené finančné polia a desatinný JSON zápis v celočíselných poliach.
 
-Pricing pri tvorbe bookingu odovzdáva Bookings cenový JSON a počet zastávok cez `BookingQuoteSnapshot`.
-Bookings uloží cenu, identitu a poradie zastávok v rovnakej transakcii ako väzbu platby a audit.
-Replay zachová pôvodný výsledok, kontakt a cenu. Zastávky skladá z projekcie `booking_route_stop`.
+Pricing pri tvorbe bookingu odovzdáva Bookings cenový JSON a zoradené miesta cez `BookingQuoteSnapshot`.
+Bookings uloží cenu a zastávky v rovnakej transakcii ako väzbu platby a audit. Payment intent aj nový
+booking vyžadujú kompletný vlastnený a platný quote. Replay sa vyhodnotí pred čítaním quote.
+Obnoví pôvodný výsledok, kontakt a cenu. Zastávky skladá cez `booking_route_stop` z uložených booking stopov.
 
 Formát úložiska (`2`), poradová verzia tarify a algoritmus `LEGACY_KM_MIN_V1` majú samostatné významy.
-Oprávnené údaje trasy obsahujú body, metre, trvanie, región a obce. Tarifa a breakdown uchovávajú
+Výsledok routingu obsahuje odhad metrov a trvania, región, obce a voliteľnú plánovanú geometriu. Tarifa a breakdown uchovávajú
 použitú sadzbu, minimum, komponenty a DPH. Existujúci algoritmus počíta z kilometrov a minima,
 DPH aplikuje na nezaokrúhlený základ, net a gross zaokrúhľuje na centy `HALF_UP` a VAT ukladá ako
 `gross − net`. Čítačka obnovuje uložené hodnoty bez výpočtu podľa dnešnej tarify.
@@ -668,9 +669,10 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
 - `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, via, dropoff: `name` (200),
   `formattedAddress` (500), `placeId` (300), `source` (`PLACES|MAP|GPS|MANUAL|UNKNOWN`). Počet
   musí zodpovedať bodom. Text je neoverený klientsky opis, nikdy cenová/geografická autorita.
-  Vo V2 Pricing ukladá prípustné opisy a súradnice do spoločného payloadu trasy s expiráciou.
-  Booking číta zastávky z tejto projekcie. `verification=UNVERIFIED` označuje neoverený klientsky
-  opis. Výsledok Google Places zostáva vo vyhľadávaní. [Retencia a povolené zdroje](data-model.md#retencia-prevádzkových-údajov-trasy-data-fix-03i-d04).
+  Vo V63 Pricing ukladá prípustné opisy a súradnice pod ID ponuky mimo výsledku routingu.
+  Booking číta vlastné potvrdené zastávky. `verification=UNVERIFIED` označuje neoverenú klientsku
+  deklaráciu. Výsledok Google Places zostáva vo vyhľadávaní.
+  [Uloženie a povolené zdroje](data-model.md#data-fix-03i--miesta-výsledok-routingu-a-finančný-dôkaz).
 - V41 trigger v existujúcej transakcii `dispatch_capacity_reservation` zmrazí vodiča, identitu
   fotografie a konkrétne vozidlo (ID, značka, model, farba, EČV, kategória). Dispatch vlastní čítanie
   cez interný port `BookingRideData`, bez cudzieho repository alebo reverznej závislosti Bookings → Dispatch.
@@ -685,6 +687,8 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
   Detail stopov poskytuje perzistentný opis, súradnice, pôvod a verification; history list `stops`
   obsahuje iba position/kind/name/formattedAddress. Zostáva jedným ohraničeným SQL čítaním
   bez súradníc, kontaktov, profilov, idempotency alebo finančných snapshotov.
+  `routeGeometry` je voliteľná plánovaná geometria pre dokončenú jazdu. Bez nej zostáva dostupný
+  detail, zastávky a finančný receipt.
 - `POST /api/v1/bookings/{id}/rating` prijíma `{stars:1..5}`. Len vlastná COMPLETED jazda
   so známym snapshotom; jedna nemenná hodnota na booking. Booking lock, unikátny PK, FK na
   snapshot aj ownera a DB trigger na COMPLETE audit bránia cudziemu/duplicitnému hodnoteniu.

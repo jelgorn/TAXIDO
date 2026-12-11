@@ -147,8 +147,11 @@ public class BookingRepository {
         return jdbc.query("SELECT * FROM taxido.booking_route_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification")),booking);
     }
     public void insertStop(UUID booking,BookingStop stop) {
-        jdbc.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind) VALUES (?,?,?,?)",
-                stop.id(),booking,stop.position(),stop.kind());
+        jdbc.update("""
+                INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude,name,formatted_address,source)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                """,stop.id(),booking,stop.position(),stop.kind(),stop.latitude(),stop.longitude(),
+                stop.name(),stop.formattedAddress(),stop.source());
     }
     public Optional<eu.taxido.backend.bookings.application.BookingService.HistoricalRide> historicalRide(
             UUID booking,String status,Instant endedAt) {

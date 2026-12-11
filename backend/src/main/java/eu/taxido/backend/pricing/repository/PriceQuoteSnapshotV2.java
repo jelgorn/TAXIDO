@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import eu.taxido.backend.pricing.application.PlaceLabel;
 import eu.taxido.backend.pricing.domain.PriceBreakdown;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
@@ -39,10 +41,22 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
         return JSON.writeValueAsString(Route.capture(quote.route()));
     }
 
-    static PriceQuote read(String json, String routeJson) {
+    static String writeInputs(RouteRequest request, List<PlaceLabel> labels) {
+        return JSON.writeValueAsString(new Inputs(Request.capture(request), labels));
+    }
+
+    static Inputs readInputs(String json) {
+        try {
+            return requireNonNull(JSON.readValue(json, Inputs.class));
+        } catch (JacksonException | NullPointerException invalid) {
+            throw new DataRetrievalFailureException("Invalid stored quote inputs.");
+        }
+    }
+
+    static PriceQuote read(String json, String routeJson, Request request) {
         try {
             var facts = JSON.readValue(json, PriceQuoteSnapshotV2.class);
-            var route = JSON.readValue(requireNonNull(routeJson), Route.class).restore();
+            var route = JSON.readValue(requireNonNull(routeJson), Route.class).restore(request.restore());
             return facts.restore(route);
         } catch (JacksonException | IllegalArgumentException | NullPointerException invalid) {
             throw new DataRetrievalFailureException("Invalid stored quote snapshot.");
@@ -60,23 +74,38 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
                 storedTariff, currency, storedBreakdown, createdAt, expiresAt, availability);
     }
 
-    record Route(Request request, BigDecimal distanceMeters, BigDecimal durationSeconds, String pickupRegionCode,
+    record Route(BigDecimal distanceMeters, BigDecimal durationSeconds, String pickupRegionCode,
                  String pickupMunicipalityCode, String dropoffMunicipalityCode, String provider, String encodedPolyline) {
         static Route capture(VerifiedRoute route) {
-            var points = route.request();
-            return new Route(new Request(Point.capture(points.pickup()), Point.capture(points.dropoff()),
-                    points.stops().stream().map(Point::capture).toList()), route.distanceMeters(), route.durationSeconds(),
+            return new Route(route.distanceMeters(), route.durationSeconds(),
                     route.pickupRegionCode(), route.pickupMunicipalityCode(), route.dropoffMunicipalityCode(),
                     route.provider(), route.encodedPolyline());
         }
 
-        VerifiedRoute restore() {
-            return new VerifiedRoute(request.restore(), distanceMeters, durationSeconds, pickupRegionCode,
+        VerifiedRoute restore(RouteRequest request) {
+            return new VerifiedRoute(request, distanceMeters, durationSeconds, pickupRegionCode,
                     pickupMunicipalityCode, dropoffMunicipalityCode, provider, encodedPolyline);
         }
     }
 
+    record Inputs(Request request, List<PlaceLabel> labels) {
+        Inputs {
+            if (request == null || request.stops() == null || labels == null || labels.size() != request.stops().size() + 2
+                    || labels.stream().anyMatch(Objects::isNull) || labels.stream().anyMatch(PlaceLabel::hasGoogleContent)) {
+                throw new IllegalArgumentException("Invalid stored quote inputs.");
+            }
+            labels=List.copyOf(labels);
+        }
+
+        @Override public String toString() { return "Inputs[redacted]"; }
+    }
+
     record Request(Point pickup, Point dropoff, List<Point> stops) {
+        static Request capture(RouteRequest request) {
+            return new Request(Point.capture(request.pickup()), Point.capture(request.dropoff()),
+                    request.stops().stream().map(Point::capture).toList());
+        }
+
         RouteRequest restore() {
             return new RouteRequest(pickup.restore(), dropoff.restore(),
                     stops.stream().map(Point::restore).toList());

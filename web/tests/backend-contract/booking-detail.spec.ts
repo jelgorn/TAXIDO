@@ -193,7 +193,7 @@ test("completed trip from a year ago opens the permitted route without tracking"
  expect(provider.bootstrap).toBe(0);
  await page.getByRole("button",{name:"Zobraziť mapu jazdy",exact:true}).click();
  await expect.poll(async()=>(await mapState(page)).stops).toBe(2);
- await expect(page.getByText("Zdroj trasy: synthetic")).toBeVisible();
+ await expect(page.getByText("Plánovaná trasa · zdroj synthetic",{exact:true})).toBeVisible();
  expect(provider.bootstrap).toBe(1);
  expect(state.gps).toBe(0);
 });

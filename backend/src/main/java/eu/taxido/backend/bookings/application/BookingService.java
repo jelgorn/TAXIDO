@@ -71,9 +71,11 @@ public class BookingService {
         if(!owner.equals(quote.ownerAccountId()) || !"TAXI".equals(quote.serviceType())) throw invalid();
         if(repository.quoteUsed(quoteId)) throw conflict("QUOTE_ALREADY_USED","Price quote was already used by a booking.");
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);var stops=new ArrayList<BookingStop>();
-        for(int i=0;i<quote.stopCount();i++) {
-            String kind=i==0?"PICKUP":i==quote.stopCount()-1?"DROPOFF":"VIA";
-            stops.add(new BookingStop(UUID.randomUUID(),i,kind));
+        for(int i=0;i<quote.stops().size();i++) {
+            String kind=i==0?"PICKUP":i==quote.stops().size()-1?"DROPOFF":"VIA";
+            var point=quote.stops().get(i);
+            stops.add(new BookingStop(UUID.randomUUID(),i,kind,point.latitude(),point.longitude(),
+                    point.label().name(),point.label().formattedAddress(),point.label().source()));
         }
         var price=new BookingPriceSnapshot(quote.tariffVersionId(),quote.vehicleCategory(),quote.currency(),quote.netTotal(),quote.vatTotal(),quote.grossTotal(),quote.quoteJson());
         var booking=new Booking(UUID.randomUUID(),contact.customerId(),owner,quoteId,BookingStatus.SEARCHING,paymentMethod,now,

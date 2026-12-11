@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RideDetailCompatibilityTest {
+    @Test fun completedBookingRetainsStopsAndPriceWithoutPlannedGeometry() {
+        val original = Json.parseToJsonElement(customerDetailBody()).jsonObject
+        val withGeometry = BookingJson.view(JsonObject(original + ("routeGeometry" to buildJsonObject {
+            put("provider", "fixture_google_routes")
+            put("encodedPolyline", "_p~iF~ps|U_ulLnnqC_mqNvxq`@")
+        })).toString())
+        assertNotNull(withGeometry.routeGeometry)
+        assertEquals(withGeometry.copy(routeGeometry = null), BookingJson.view(original.toString()))
+    }
+
     @Test fun missingStopsPreserveHistoryAndPrice() {
         val original = Json.parseToJsonElement(customerDetailBody()).jsonObject
         val stops = JsonArray(original.getValue("stops").jsonArray.map {

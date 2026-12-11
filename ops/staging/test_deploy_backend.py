@@ -41,11 +41,11 @@ class DeployBackendTest(unittest.TestCase):
         self.enterContext(patch.object(deploy, 'healthy', self.calls.healthy))
         self.calls.healthy.return_value = True
 
-    def write_fixture(self, path, label, last_sql='select 1;'):
+    def write_fixture(self, path, label, last_sql='select 1;', version=deploy.SCHEMA_VERSION):
         with zipfile.ZipFile(path, 'w') as archive:
             archive.writestr('fixture-application', label)
-            for n in range(1, deploy.SCHEMA_VERSION + 1):
-                archive.writestr(f'BOOT-INF/classes/db/migration/V{n}__fixture.sql', last_sql if n == deploy.SCHEMA_VERSION else 'select 1;')
+            for n in range(1, version + 1):
+                archive.writestr(f'BOOT-INF/classes/db/migration/V{n}__fixture.sql', last_sql if n == version else 'select 1;')
             archive.writestr('BOOT-INF/classes/db/migration/../../outside.sql', 'skip')
 
     def install(self):
@@ -118,6 +118,17 @@ class DeployBackendTest(unittest.TestCase):
         with self.assertRaisesRegex(deploy.Blocked, 'SERVICE_HEALTH'):
             self.install()
         self.assertEqual([c.args[0] for c in self.calls.run.call_args_list], ['SERVICE_STOP', 'SERVICE_START', 'SERVICE_STOP'])
+
+    def test_v63_cutover_does_not_restart_the_managed_v62_jar_after_failed_health(self):
+        self.write_fixture(self.active, 'V62 application', version=62)
+        previous_hash = deploy.digest(self.active)
+        self.marker.write_text(previous_hash + '\n')
+        self.calls.healthy.return_value = False
+        with self.assertRaisesRegex(deploy.Blocked, 'SERVICE_HEALTH'):
+            self.install()
+        self.assertEqual([c.args[0] for c in self.calls.run.call_args_list], ['SERVICE_STOP', 'SERVICE_START', 'SERVICE_STOP'])
+        self.assertEqual(deploy.digest(self.active), self.new_hash)
+        self.assertEqual(self.marker.read_text().strip(), previous_hash)
 
     def test_digest_mismatch_rejects_artifact(self):
         from io import BytesIO

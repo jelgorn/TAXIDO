@@ -23,6 +23,16 @@ class DriverHistoryTest {
     private fun detail(body: String) =
         """{"ride":$body,"vehicle":null,"payment":{"status":"AUTHORIZED","mode":"GOPAY","environment":"SANDBOX","reconciliation":null}}"""
 
+    @Test fun unavailableProviderMetricsPreserveTheHistoricalFinancialProjection() {
+        val baseline = DriverHistoryJson.detail(detail(ride(first)), first)
+        val withoutMetrics = DriverHistoryJson.detail(detail(ride(first)
+            .replace("\"distanceMeters\":2200,\"durationSeconds\":600", "\"distanceMeters\":null,\"durationSeconds\":null")), first)
+        assertNull(withoutMetrics.ride.trip?.distanceMeters)
+        assertNull(withoutMetrics.ride.trip?.durationSeconds)
+        assertEquals(baseline.ride.copy(trip = withoutMetrics.ride.trip), withoutMetrics.ride)
+        assertEquals(baseline.payment, withoutMetrics.payment)
+    }
+
     @Test fun additiveProjectionStillRejectsContactForeignDetailAndInvalidAuthority() {
         assertEquals(listOf(second, first), page("${ride(second)},${ride(first)}", 0, false).items.map { it.bookingId })
         val baseline = DriverHistoryJson.detail(detail(ride(first)), first)

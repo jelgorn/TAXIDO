@@ -16,12 +16,26 @@
 
 ## Aktuálny kontrakt V2
 
-Cenové a booking snapshoty používajú výlučne V2 na V62. Údaje povolenej trasy majú vlastný
-zdroj a úložisko. Živý Google Routes pre ukladanú ponuku je zablokovaný pred rezerváciou
+Cenové a booking snapshoty vo V63 používajú výlučne V2. Potvrdené vstupy uložené pod ID
+ponuky a skopírované do bookingu majú životný cyklus oddelený od výsledku routingu.
+Živý Google Routes pre ukladanú ponuku je zablokovaný pred rezerváciou
 a HTTP pokusom do rozhodnutia #69. Označený loopback stub overuje kompletný V2 tok.
 Opätovné čítanie quote podľa ID používa existujúci snapshot bez ďalšieho routingu.
 Samostatný POST vytvorí novú ponuku, preto klient pri neistom výsledku neopakuje POST automaticky.
-[História a V2](../architecture/data-model.md#história-jázd-a-súkromie-d04-fix-02) ·
+
+Vstupné `pickup`, `stops`, `dropoff` a voliteľné `labels` majú rovnaký význam pre Web aj Customer
+Android. GPS a samostatne zvolený bod ostávajú prípustné. `source` je klientom deklarovaný pôvod
+a prípadný opis ostáva neoverený. Places/Places UI Kit a Place ID ostávajú v náhľade.
+Checkout potrebuje úplnú platnú ponuku a chýbajúce uložené vstupy alebo výsledok končia
+existujúcim `QUOTE_NOT_FOUND`. Opakovanie už vykonanej operácie používa pôvodný výsledok.
+
+Pre [#31](https://github.com/jelgorn/TAXIDO/issues/31) sa nemení tvar, jednotky ani poradie polí.
+Customer detail toleruje neprítomnú plánovanú `routeGeometry`. Driver aktívna navigácia používa
+zoradené stop body, história môže dostať null metriky. Starší podporovaný klient môže použiť ten istý API
+kontrakt. Koordinovať treba nasadenie databázy V63 a nového backendu, pretože writer V62 používa
+odstránený stĺpec. Nový backend očakáva V63.
+
+[Dátový tok V63](../architecture/data-model.md#data-fix-03i--miesta-výsledok-routingu-a-finančný-dôkaz) ·
 [Lokálny smoke](../demo/README.md#google-routing-01)
 
 ## Historický TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)

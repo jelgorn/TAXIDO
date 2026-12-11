@@ -15,7 +15,9 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
     record Driver(FullRideTestEnvironment.Client client,String id,String vehicle,UUID account) { }
 
     @Test void registrationThroughCompletionWithLiveSecurityAndImmutableReceipts() throws Exception {
-        try(var env=new FullRideTestEnvironment()) {
+        try(var env=new FullRideTestEnvironment("i19","--taxido.earnings.sandbox.enabled=true",
+                "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z",
+                "--taxido.earnings.sandbox.policy-version=2","--taxido.earnings.sandbox.activation-reference=CONTROLLED_ROUTE_HISTORY_TEST")) {
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             var admin=env.client();admin.login(env.adminEmail);
             var customer=env.client();UUID owner=customer.register("i19-owner-"+env.suffix+"@example.test");
@@ -28,6 +30,27 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             String quoteId=quote.get("quoteId").asString();
             var booking=customer.cardBooking(quoteId,key);String id=booking.get("bookingId").asString();
             assertThat(booking.get("status").asString()).isEqualTo("SEARCHING");
+            var stops=booking.get("stops");
+            assertThat(stops.size()).isEqualTo(3);
+            assertThat(stops.get(0).get("kind").asString()).isEqualTo("PICKUP");
+            assertThat(stops.get(1).get("kind").asString()).isEqualTo("VIA");
+            assertThat(stops.get(2).get("kind").asString()).isEqualTo("DROPOFF");
+            var request=quote.get("route").get("request");
+            var points=List.of(request.get("pickup"),request.get("stops").get(0),request.get("dropoff"));
+            for(int position=0;position<points.size();position++) {
+                var stop=stops.get(position);var point=points.get(position);
+                assertThat(stop.get("position").asInt()).isEqualTo(position);
+                assertThat(stop.get("latitude").decimalValue()).isEqualByComparingTo(point.get("latitude").decimalValue());
+                assertThat(stop.get("longitude").decimalValue()).isEqualByComparingTo(point.get("longitude").decimalValue());
+                assertThat(stop.get("source").asString()).isEqualTo(List.of("GPS","MANUAL","MAP").get(position));
+                assertThat(stop.get("verification").asString()).isEqualTo("UNVERIFIED");
+            }
+            assertThat(stops.get(1).get("name").asString()).isEqualTo("Synthetic VIA");
+            assertThat(booking.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo(quote.get("breakdown").get("grossTotal").decimalValue());
+            assertThat(env.sql.queryForObject("""
+                    SELECT routing_service='GOOGLE_ROUTES' AND acquired_at<=q.created_at AND NOT jsonb_exists(route,'request')
+                    FROM taxido.pricing_quote_route r JOIN taxido.pricing_quote q ON q.id=r.quote_id WHERE q.id=?
+                    """,Boolean.class,UUID.fromString(quoteId))).isTrue();
             assertThat(customer.cardBooking(quoteId,key)).isEqualTo(booking);
             admin.call("GET","/admin/dispatch/queue",null,404);
             var fixture=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,UUID.fromString(id),UUID.fromString(driver.id()));
@@ -82,6 +105,25 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             assertThat(customer.call("GET","/bookings/"+id+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
             assertThat(driver.client().call("GET","/drivers/me/bookings/history/"+id,null,200)
                     .get("payment").get("status").asString()).isEqualTo("CAPTURED");
+            int calls=env.routing.calls.get();
+            var detail=customer.call("GET","/bookings/"+id,null,200);
+            assertThat(detail.get("routeGeometry").get("encodedPolyline")).isEqualTo(quote.get("route").get("encodedPolyline"));
+            var payment=customer.call("GET","/bookings/"+id+"/payment",null,200);
+            var earning=driver.client().call("GET","/drivers/me/earnings/sandbox/"+id,null,200);
+            assertThat(env.sql.update("UPDATE taxido.pricing_quote_route SET route=route-'encodedPolyline' WHERE quote_id=?",UUID.fromString(quoteId))).isOne();
+            assertThat(customer.call("GET","/bookings/"+id,null,200).has("routeGeometry")).isFalse();
+            assertThat(env.sql.update("DELETE FROM taxido.pricing_quote_route WHERE quote_id=?",UUID.fromString(quoteId))).isOne();
+            var withoutRoute=customer.call("GET","/bookings/"+id,null,200);
+            assertThat(withoutRoute.get("stops")).isEqualTo(stops);
+            assertThat(withoutRoute.get("price")).isEqualTo(booking.get("price"));
+            assertThat(customer.cardBooking(quoteId,key)).isEqualTo(booking);
+            assertThat(customer.call("GET","/bookings/"+id+"/payment",null,200)).isEqualTo(payment);
+            assertThat(driver.client().call("GET","/drivers/me/earnings/sandbox/"+id,null,200)).isEqualTo(earning);
+            var driverHistory=driver.client().call("GET","/drivers/me/bookings/history/"+id,null,200);
+            assertThat(driverHistory.get("payment").get("status").asString()).isEqualTo("CAPTURED");
+            assertThat(count(env,"payment_record",id,"true")).isOne();
+            assertThat(count(env,"sandbox_earning_terms",id,"policy_version=2")).isOne();
+            assertThat(env.routing.calls.get()).isEqualTo(calls);
             foreign.client().call("GET","/drivers/me/bookings/history/"+id,null,404);
             completedInvariants(env,id,owner,driver);
             assertThat(env.sql.queryForList("""
@@ -121,7 +163,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
                     WHERE aggregate_id=? AND account_id NOT IN (?,?)
                     """,Integer.class,UUID.fromString(id),owner,driver.account())).isZero();
             assertThat(env.routing.calls.get()).isGreaterThan(0);
-            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(62);
+            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(63);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'",Integer.class)).isPositive();
         }
     }
@@ -187,7 +229,8 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
     static JsonNode quote(FullRideTestEnvironment.Client customer) throws Exception {
         return customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
                 "pickup",Map.of("latitude",48.123456,"longitude",17.123456),"stops",List.of(Map.of("latitude",48.2234567,"longitude",17.2234567)),
-                "dropoff",Map.of("latitude",48.423456,"longitude",17.423456)),201);
+                "dropoff",Map.of("latitude",48.423456,"longitude",17.423456),
+                "labels",List.of(Map.of("source","GPS"),Map.of("source","MANUAL","name","Synthetic VIA"),Map.of("source","MAP"))),201);
     }
     private void privateProjection(JsonNode value) {
         assertThat(value.toString()).doesNotContain("Synthetic","+421","latitude","longitude","phoneNumber","firstName","lastName","customerContact","stops");

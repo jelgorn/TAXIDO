@@ -46,6 +46,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -61,6 +62,8 @@ class BookingListIntegrationTest {
     private static final Instant CREATED=Instant.now().minusSeconds(1800).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     private static final UUID LEGACY_OWNER=UUID.randomUUID(),TARIFF=UUID.randomUUID();
     private static JdbcTemplate owner;
+    private static UUID v62Active,v62Completed;
+    private static List<java.util.Map<String,Object>> v62Financial;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_i08_discovery_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -80,7 +83,25 @@ class BookingListIntegrationTest {
         }
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("61").load().migrate();
         V2SyntheticHistory.prepare(owner);
-        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load().migrate();
+        var upgrade=Flyway.configure().dataSource(owner.getDataSource()).defaultSchema("taxido").createSchemas(false);
+        assertThat(upgrade.target("62").load().migrate().migrationsExecuted).isOne();
+        v62Completed=owner.queryForObject("SELECT id FROM taxido.booking WHERE owner_account_id=? AND status='COMPLETED'",UUID.class,LEGACY_OWNER);
+        UUID activeOwner=UUID.randomUUID();
+        owner.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",activeOwner,"synthetic-v62@example.test",ts(CREATED),ts(CREATED));
+        owner.update("INSERT INTO taxido.identity_account_role VALUES (?,'CUSTOMER')",activeOwner);
+        profile(activeOwner);
+        v62Active=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(owner.getDataSource()))
+                .execute(tx->insert(activeOwner,CREATED));
+        seedV62Routes();
+        v62Financial=financialRows();
+        var latest=upgrade.target("63").load();
+        // A declared VIA point without a matching stop cannot be silently reattached.
+        owner.update("UPDATE taxido.booking_stop SET position=3 WHERE booking_id=? AND kind='DROPOFF'",v62Active);
+        assertThatThrownBy(latest::migrate).hasMessageContaining("V63: routed V62 booking has inconsistent confirmed stops");
+        assertThat(latest.info().current().getVersion().toString()).isEqualTo("62");
+        owner.update("UPDATE taxido.booking_stop SET position=2 WHERE booking_id=? AND kind='DROPOFF'",v62Active);
+        assertThat(latest.migrate().migrationsExecuted).isOne();
+        latest.validate();
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.pricing.routing.provider",()->"DISABLED");registry.add("taxido.identity.delivery-enabled",()->false);
     }
@@ -96,6 +117,43 @@ class BookingListIntegrationTest {
     @BeforeEach void accounts() {
         String hash=passwords.encode(PASSWORD);a=actor("CUSTOMER",hash);b=actor("CUSTOMER",hash);
         owner.update("INSERT INTO taxido.identity_credentials VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET password_hash=EXCLUDED.password_hash",LEGACY_OWNER,hash);
+    }
+    @Test void v62UpgradePreservesCardBindingAndOrderedActiveAndCompletedStops() {
+        assertThat(financialRows()).isEqualTo(v62Financial);
+        assertThat(v62Financial).hasSize(2).anySatisfy(row->assertThat(row.get("intent")).isNotNull());
+        for(UUID booking:List.of(v62Active,v62Completed)) {
+            assertThat(owner.queryForList("""
+                    SELECT kind||':'||source||':'||latitude||':'||name FROM taxido.booking_route_stop
+                    WHERE booking_id=? ORDER BY position
+                    """,String.class,booking)).containsExactly("PICKUP:GPS:48.1234567:Pickup","VIA:MANUAL:48.2000000:Via","DROPOFF:MAP:48.3000000:Destination");
+        }
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM taxido.pricing_quote_route r JOIN taxido.booking b ON b.quote_id=r.quote_id
+                WHERE b.id IN (?,?) AND r.acquired_at IS NULL AND NOT jsonb_exists(route,'request')
+                """,Integer.class,v62Active,v62Completed)).isEqualTo(2);
+    }
+
+    private static void seedV62Routes() {
+        for(UUID booking:List.of(v62Active,v62Completed)) {
+            owner.update("UPDATE taxido.booking_stop SET position=2 WHERE booking_id=? AND kind='DROPOFF'",booking);
+            owner.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind) VALUES (?,?,1,'VIA')",UUID.randomUUID(),booking);
+            owner.update("""
+                    INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,point_labels)
+                    SELECT quote_id,'fixture_google_v62',
+                    '{"request":{"pickup":{"latitude":48.1234567,"longitude":17.1},"stops":[{"latitude":48.2,"longitude":17.2}],
+                    "dropoff":{"latitude":48.3,"longitude":17.3}},"provider":"fixture_google_v62","distanceMeters":4200,"durationSeconds":700}',
+                    '[{"source":"GPS","name":"Pickup"},{"source":"MANUAL","name":"Via"},{"source":"MAP","name":"Destination"}]'
+                    FROM taxido.booking WHERE id=?
+                    """,booking);
+        }
+    }
+
+    private static List<java.util.Map<String,Object>> financialRows() {
+        return owner.queryForList("""
+                SELECT to_jsonb(b)::text AS booking,to_jsonb(i)::text AS intent,to_jsonb(p)::text AS payment
+                FROM taxido.booking b LEFT JOIN taxido.payment_intent i ON i.id=b.payment_intent_id
+                LEFT JOIN taxido.payment_record p ON p.booking_id=b.id WHERE b.id IN (?,?) ORDER BY b.id
+                """,v62Active,v62Completed);
     }
     @Test void emptyAndSingleActiveAreCompactAndNoStore() throws Exception {
         var empty=list("",a);assertThat(tree(empty).get("items").size()).isZero();assertThat(tree(empty).get("nextCursor").isNull()).isTrue();
