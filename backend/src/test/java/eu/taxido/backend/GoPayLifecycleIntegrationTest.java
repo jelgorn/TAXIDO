@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -40,6 +41,7 @@ class GoPayLifecycleIntegrationTest {
     static final AtomicLong IDS=new AtomicLong(3000000000L);
     static volatile GoPayPaymentGateway.State state;static volatile boolean loseCreate,deferCapture;
     static volatile String loseMutation;
+    static volatile CapturePause capturePause;
     static java.nio.file.Path approvalFile;
     UUID budget;
     @TestConfiguration(proxyBeanMethods=false) static class Configuration {
@@ -71,7 +73,13 @@ class GoPayLifecycleIntegrationTest {
                 assertThat((UUID)call.getArgument(1)).isEqualTo(created.order());assertThat((Long)call.getArgument(2)).isEqualTo(created.amountCents());
                 return new GoPayPaymentGateway.Payment(created.id(),created.order(),created.amountCents(),"EUR",state,created.checkoutUrl());
             });
-            when(gateway.capture(anyString())).thenAnswer(call->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();if(!deferCapture)state=GoPayPaymentGateway.State.PAID;return mutationReceipt("CAPTURE",call.getArgument(0));});
+            when(gateway.capture(anyString())).thenAnswer(call->{
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                if(!deferCapture)state=GoPayPaymentGateway.State.PAID;
+                var pause=capturePause;
+                if(pause!=null)pause.awaitShutdown();
+                return mutationReceipt("CAPTURE",call.getArgument(0));
+            });
             when(gateway.voidAuthorization(anyString())).thenAnswer(call->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();state=GoPayPaymentGateway.State.CANCELED;return mutationReceipt("VOID",call.getArgument(0));});
             when(gateway.refund(anyString(),anyLong())).thenAnswer(call->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();state=GoPayPaymentGateway.State.REFUNDED;return mutationReceipt("REFUND",call.getArgument(0));});return gateway;
         }
@@ -79,6 +87,18 @@ class GoPayLifecycleIntegrationTest {
     static GoPayPaymentGateway.Receipt mutationReceipt(String kind,String id) {
         if(kind.equals(loseMutation))throw new PaymentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_OUTCOME_UNKNOWN","Test-only lost mutation response");
         return new GoPayPaymentGateway.Receipt(id,GoPayPaymentGateway.Result.ACCEPTED);
+    }
+    record CapturePause(CountDownLatch entered,CountDownLatch release,CountDownLatch interrupted) {
+        void awaitShutdown() {
+            entered.countDown();
+            try {assertThat(release.await(15,TimeUnit.SECONDS)).isTrue();}
+            catch(InterruptedException stopped) {
+                interrupted.countDown();
+                Thread.currentThread().interrupt();
+                throw new PaymentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                        "GOPAY_OUTCOME_UNKNOWN","Test-only interrupted capture response");
+            }
+        }
     }
     static class MutableClock extends Clock {
         Instant time=Instant.now();public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return this;}public Instant instant(){return time;}
@@ -807,6 +827,49 @@ class GoPayLifecycleIntegrationTest {
         verify(recoveredGateway,atLeastOnce()).status(anyString(),any(),anyLong());
         verify(recoveredGateway,never()).create(any(),anyLong(),anyString());verify(recoveredGateway,never()).capture(anyString());
         verify(recoveredGateway,never()).voidAuthorization(anyString());verify(recoveredGateway,never()).refund(anyString(),anyLong());
+    }
+
+    @Test void shutdownDuringScheduledCaptureRecoversFromTheDurableLease() throws Exception {
+        UUID booking=authorizedBooking();
+        completeRide(booking);
+        UUID intent=env.sql.queryForObject("SELECT payment_intent_id FROM taxido.booking WHERE id=?",UUID.class,booking);
+        String operation=" FROM taxido.gopay_operation WHERE intent_id=? AND kind='CAPTURE'";
+        var pause=new CapturePause(new CountDownLatch(1),new CountDownLatch(1),new CountDownLatch(1));
+        var originalArguments=env.runtimeArguments;
+        capturePause=pause;
+        try {
+            env.runtimeArguments=java.util.stream.Stream.concat(java.util.Arrays.stream(originalArguments),
+                    java.util.stream.Stream.of("--taxido.payments.gopay.worker-enabled=true",
+                            "--spring.lifecycle.timeout-per-shutdown-phase=200ms")).toArray(String[]::new);
+            restartApplication();
+            var originalGateway=env.app.getBean(GoPayPaymentGateway.class);
+            var scheduler=env.app.getBean("goPayScheduler",org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler.class);
+            assertThat(pause.entered().await(5,TimeUnit.SECONDS)).isTrue();
+            assertThat(env.sql.queryForObject("SELECT state"+operation,String.class,intent)).isEqualTo("IN_FLIGHT");
+            env.app.close();
+            assertThat(pause.interrupted().getCount()).isZero();
+            assertThat(scheduler.getScheduledThreadPoolExecutor().isTerminated()).isTrue();
+            verify(originalGateway,times(1)).capture(anyString());
+            assertThat(env.sql.queryForObject("SELECT state"+operation,String.class,intent)).isEqualTo("IN_FLIGHT");
+            assertThat(env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking))
+                    .isEqualTo("AUTHORIZED");
+
+            capturePause=null;
+            restartApplication();
+            org.awaitility.Awaitility.await().pollInterval(Duration.ofMillis(200)).atMost(Duration.ofSeconds(95))
+                    .until(()->"FINISHED".equals(env.sql.queryForObject("SELECT state"+operation,String.class,intent)));
+            verify(env.app.getBean(GoPayPaymentGateway.class),never()).capture(anyString());
+            assertThat(env.sql.queryForObject("SELECT attempts"+operation,Integer.class,intent)).isOne();
+            assertThat(env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking))
+                    .isEqualTo("CAPTURED");
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_event e JOIN taxido.payment_record p"
+                    +" ON p.id=e.payment_id WHERE p.booking_id=? AND e.status='CAPTURED'",Integer.class,booking)).isOne();
+        } finally {
+            pause.release().countDown();
+            capturePause=null;
+            env.runtimeArguments=originalArguments;
+            restartApplication();
+        }
     }
     @Test void acceptedCaptureDoesNotSettleUntilStatusConfirmsPaidAndNeverRepeatsPost() throws Exception {
         UUID booking=authorizedBooking();var driver=completeAsDriver(booking);

@@ -14,6 +14,6 @@ public class BookingExpirationWorker {
         if(!policy.enabled()) throw new IllegalArgumentException("Booking expiration worker requires enabled search policy");
         this.bookings=bookings;
     }
-    @Scheduled(fixedDelayString="${taxido.bookings.search.poll-delay:PT30S}")
+    @Scheduled(fixedDelayString="${taxido.bookings.search.poll-delay:PT30S}",scheduler="taskScheduler")
     public void expire() {bookings.expireDueBatch();}
 }

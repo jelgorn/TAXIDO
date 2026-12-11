@@ -8,5 +8,5 @@ import org.springframework.stereotype.Component;
 public class DispatchReconciliationWorker {
     private final DispatchService dispatch;
     public DispatchReconciliationWorker(DispatchService dispatch) {this.dispatch=dispatch;}
-    @Scheduled(fixedDelayString="${taxido.dispatch.offers.poll-delay:PT30S}") public void reconcile() {dispatch.reconcileBatch();}
+    @Scheduled(fixedDelayString="${taxido.dispatch.offers.poll-delay:PT30S}",scheduler="taskScheduler") public void reconcile() {dispatch.reconcileBatch();}
 }

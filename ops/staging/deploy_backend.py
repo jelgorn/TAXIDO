@@ -18,6 +18,8 @@ from preflight import SCHEMA_VERSION, InvalidConfig, check_database, jdbc_parts,
 ROOT = Path('/srv/taxido-staging')
 CONFIG = Path('/etc/taxido-staging')
 SERVICE = 'taxido-staging.service'
+# Allow systemd to finish the 120 s stop from taxido-staging.service.example.
+SERVICE_STOP_TIMEOUT = 130
 VERSIONS = ','.join(map(str, range(1, SCHEMA_VERSION + 1)))
 MIGRATION = re.compile(r'BOOT-INF/classes/db/migration/(V[1-9][0-9]*__[A-Za-z0-9_]+\.sql)')
 SHA256 = re.compile(r'[a-f0-9]{64}')
@@ -170,7 +172,7 @@ def deploy(candidate, expected, work, private):
     drain()
     validate_database()
     ready.unlink()
-    run('SERVICE_STOP', 'systemctl', 'stop', SERVICE)
+    run('SERVICE_STOP', 'systemctl', 'stop', SERVICE, timeout=SERVICE_STOP_TIMEOUT)
     drain(stopped=True)
     validate_database()
 
@@ -186,7 +188,7 @@ def deploy(candidate, expected, work, private):
         marker_next.write_text(expected + '\n', encoding='ascii')
         os.replace(marker_next, marker)
     except (Blocked, OSError):
-        run('SERVICE_STOP', 'systemctl', 'stop', SERVICE)
+        run('SERVICE_STOP', 'systemctl', 'stop', SERVICE, timeout=SERVICE_STOP_TIMEOUT)
         if can_rollback:
             os.replace(previous, active)
             try:
@@ -194,7 +196,7 @@ def deploy(candidate, expected, work, private):
                 if not healthy():
                     raise Blocked('ROLLBACK_HEALTH')
             except Blocked:
-                run('ROLLBACK_STOP', 'systemctl', 'stop', SERVICE)
+                run('ROLLBACK_STOP', 'systemctl', 'stop', SERVICE, timeout=SERVICE_STOP_TIMEOUT)
                 raise
             print('PASS COMPATIBLE_JAR_ROLLBACK', flush=True)
         raise

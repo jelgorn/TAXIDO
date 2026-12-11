@@ -5,8 +5,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import jakarta.annotation.PreDestroy;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -43,7 +48,10 @@ public class GoPayPaymentGateway {
     record Response(int status,String body) {
         @Override public String toString() {return "GoPayResponse[redacted]";}
     }
-    @FunctionalInterface interface Transport {Response send(HttpRequest request) throws IOException,InterruptedException;}
+    @FunctionalInterface interface Transport extends AutoCloseable {
+        Response send(HttpRequest request) throws IOException,InterruptedException;
+        @Override default void close() { }
+    }
     private final GoPayConfiguration config;
     private final ObjectMapper json;
     private final Transport transport;
@@ -56,10 +64,28 @@ public class GoPayPaymentGateway {
     GoPayPaymentGateway(GoPayConfiguration config,ObjectMapper json,Transport transport) {
         this.config=config;this.json=json;this.transport=transport;
     }
-    private static Transport liveTransport() {
+    static Transport liveTransport() {
         var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build();
-        return request->{var response=client.send(request,info->boundedBody());return new Response(response.statusCode(),response.body());};
+        return new Transport() {
+            @Override public Response send(HttpRequest request) throws IOException,InterruptedException {
+                var response=client.sendAsync(request,info->boundedBody());
+                try {
+                    // Bound receipt of the body as well as the headers on Java 21.
+                    var completed=response.get(request.timeout().orElseThrow().toNanos(),TimeUnit.NANOSECONDS);
+                    return new Response(completed.statusCode(),completed.body());
+                } catch(TimeoutException timeout) {
+                    throw new HttpTimeoutException("GoPay HTTP exchange timed out");
+                } catch(ExecutionException failure) {
+                    throw new IOException("GoPay HTTP exchange failed",failure.getCause());
+                } finally {
+                    if(!response.isDone())response.cancel(true);
+                }
+            }
+            @Override public void close() {client.shutdownNow();}
+        };
     }
+    @PreDestroy void close() {transport.close();}
+
     static HttpResponse.BodySubscriber<String> boundedBody() {
         return new HttpResponse.BodySubscriber<>() {
             private final java.util.concurrent.CompletableFuture<String> result=new java.util.concurrent.CompletableFuture<>();

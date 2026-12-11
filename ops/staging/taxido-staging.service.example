@@ -11,6 +11,8 @@ WorkingDirectory=/srv/taxido-staging
 EnvironmentFile=/etc/taxido-staging/backend.env
 ExecStartPre=+/usr/bin/python3 -B /srv/taxido-staging/ops/preflight.py --env-file /etc/taxido-staging/backend.env --jar /srv/taxido-staging/backend.jar
 ExecStart=/usr/bin/java -Xmx512m -jar /srv/taxido-staging/backend.jar
+# Allow for the sequential Spring shutdown phases and scheduler termination waits.
+TimeoutStopSec=120s
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true

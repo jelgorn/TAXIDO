@@ -1,15 +1,22 @@
 package eu.taxido.backend.payments.infrastructure;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -95,6 +102,33 @@ class GoPayPaymentGatewayTest {
         var small=GoPayPaymentGateway.boundedBody();small.onSubscribe(org.mockito.Mockito.mock(Flow.Subscription.class));
         small.onNext(List.of(ByteBuffer.wrap("{}".getBytes(StandardCharsets.UTF_8))));small.onComplete();
         assertThat(small.getBody().toCompletableFuture().join()).isEqualTo("{}");
+    }
+    @Test void responseBodyMustFinishWithinTheRequestTimeout() throws Exception {
+        var partialBody = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 8);
+                exchange.getResponseBody().write('{');
+                exchange.getResponseBody().flush();
+                partialBody.countDown();
+                try { release.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+            }
+        });
+        server.start();
+        try (var transport = GoPayPaymentGateway.liveTransport();
+                var caller = Executors.newSingleThreadExecutor()) {
+            var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+            var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(1)).build();
+            var exchange = caller.submit(() -> transport.send(request));
+            assertThat(partialBody.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> exchange.get(2, TimeUnit.SECONDS)).hasCauseInstanceOf(HttpTimeoutException.class);
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
     }
     @Test void createsOnlyCardPreauthorizationAtTheFixedV3SandboxWithExactCents() {
         reply(200,TOKEN);reply(200,payment("CREATED"));

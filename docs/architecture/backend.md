@@ -412,21 +412,53 @@ a [BookingFulfillmentIntegrationTest](../../backend/src/test/java/eu/taxido/back
 
 ## 11. Background workers, recovery a tok I
 
-[PushConfiguration](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushConfiguration.java) oddeľuje jednovláknový pushScheduler
-od jednovláknového default taskScheduler. AutomaticDispatchWorker používa navyše vlastný executor a semaphore.
-Nasledujúce kľúče identifikujú podmienky v kóde, nie stav produkcie; autorita aktivácie zostáva FEATURE_MATRIX.
+TXD-002 oddeľuje GoPay a SMTP od doterajšieho spoločného `taskScheduler`. Každý z troch
+schedulerov v [SchedulingConfiguration](../../backend/src/main/java/eu/taxido/backend/configuration/SchedulingConfiguration.java)
+má jedno vlákno. Spring pre každý fixed-delay job registruje jednu opakovanú úlohu, ktorá sa
+preplánuje až po skončení ticku. Backlog GoPay a e-mailov zostáva v PostgreSQL. Workery ho
+spracúvajú priamo na svojich scheduleroch bez ďalšej fronty pre položky.
+[PushConfiguration](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushConfiguration.java)
+spravuje samostatný jednovláknový `pushScheduler` a FCM má vlastný executor s jedným vláknom a
+jedným slotom pri odovzdaní. SSE vlastní poslucháča, 50 ms časovač kontroly spojení a scheduler
+obnovy (predvolene 250 ms, s koalescovaným zobudením cez PostgreSQL LISTEN). Pool SSE zápisov má
+predvolene 4 vlákna a frontu 640.
 
-| Worker / trigger | Podmienka a koordinácia | Recovery / limit |
+| Worker | Scheduler a predvolený fixed delay | Práca a kapacita |
 |---|---|---|
-| [IdentityEmailDispatcher](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/IdentityEmailDispatcher.java), fixed delay 1 s | taxido.identity.delivery-enabled; claim email/reset/notice v krátkej DB transakcii, SMTP mimo nej | Claim zaznamená bounded retry; potvrdenie až po SMTP. Nie exactly-once doručenie |
-| Identity cleanup, každú hodinu; [GoogleOidcFlow](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcFlow.java) purge každú minútu | Cleanup schedulery nie sú pod email delivery flagom | Expiry okná/retention podľa data-model; OAuth ledger sa aj priebežne purguje |
-| [BookingExpirationWorker](../../backend/src/main/java/eu/taxido/backend/bookings/infrastructure/BookingExpirationWorker.java) | search.worker-enabled a platná search policy; bounded batch pod BookingService | Due SEARCHING → EXPIRED s auditom; row locks/SKIP LOCKED |
-| [DispatchReconciliationWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/DispatchReconciliationWorker.java) | offers.worker-enabled; bounded offer batch | TTL/eligibility revalidácia, EXPIRED/REVOKED; nemení prijatú jazdu na novú ponuku |
-| [AutomaticDispatchWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/AutomaticDispatchWorker.java) | automatic.worker-enabled; overuje search, offers, Google ETA, expiry/reconciliation a časové budgety pri štarte | Semaphore obmedzuje rozpracované lokálne evaluácie; DB claim/lease/generation, backoff a rolling-minute quota medzi JVM |
-| [PushWorker](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushWorker.java) | notifications.push.enabled; named pushScheduler | Sequential processOne, DB claim/generation, pacing; bounded attempts a TTL |
-| [PushRetention](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushRetention.java), každú minútu | Nie je pod send enabled flagom | Bounded DB cleanup; chyba sa počíta metrikou, automaticky nezapína sending |
-| [DriverLocationRetentionWorker](../../backend/src/main/java/eu/taxido/backend/drivers/infrastructure/DriverLocationRetentionWorker.java), [RideLocationRetentionWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/RideLocationRetentionWorker.java) | Príslušné location.cleanup-enabled a cleanup-delay | Krátke transakcie, bounded SKIP LOCKED batch; presná retention v data-model |
-| Payments | GoPayWorker, explicitný opt-in, default OFF | Durable claim/90s lease, status reconciliation a kompenzácie; retired demo endpoints zostávajú odstránené |
+| [AutomaticDispatchWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/AutomaticDispatchWorker.java) | `taskScheduler`, 1 s | `automatic.worker-enabled` vyžaduje search, offers, ETA a oba expiry workery. DB scan max. 20 bookingov predvolene. Vlastný executor a semafor obmedzujú počet rozpracovaných vyhodnotení na 2 predvolene (1–4). ETA HTTP beží mimo transakcie. DB claim/lease/generation, backoff a rolling-minute quota medzi JVM zostávajú v dispatchi. |
+| [BookingExpirationWorker](../../backend/src/main/java/eu/taxido/backend/bookings/infrastructure/BookingExpirationWorker.java) | `taskScheduler`, 30 s | `search.worker-enabled` a platná search policy. Bounded DB dávka pod BookingService (predvolene 100), SEARCHING → EXPIRED s auditom a SKIP LOCKED. |
+| [DispatchReconciliationWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/DispatchReconciliationWorker.java) | `taskScheduler`, 30 s | `offers.worker-enabled`. Bounded DB dávka (predvolene 100), TTL/eligibility revalidácia, EXPIRED/REVOKED. Prijatie ponuky sa riadi 15-sekundovým deadline podľa PostgreSQL. |
+| Identity cleanup a [GoogleOidcFlow](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcFlow.java) purge | `taskScheduler`, 60 min a 1 min | Lokálny DB cleanup nezávislý od SMTP. OAuth ledger sa čistí aj priebežne. |
+| Driver a ride location cleanup | `taskScheduler`, 1 min | Samostatné `location.cleanup-enabled` a `cleanup-delay`. Krátke transakcie a bounded SKIP LOCKED dávky. Retencia je v [dátovom modeli](data-model.md). |
+| [GoogleUsageBudget](../../backend/src/main/java/eu/taxido/backend/pricing/application/GoogleUsageBudget.java) refresh | `taskScheduler`, 30 s | Lokálny DB read a metriky. |
+| [GoPayWorker](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayWorker.java) | `goPayScheduler`, 1 s | Explicitný opt-in, default OFF. Sekvenčne do 16 operácií v batche, plus do 16 expirovaných lease a 16 kandidátov na binding. |
+| [IdentityEmailDispatcher](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/IdentityEmailDispatcher.java) | `identityMailScheduler`, 1 s, prvý tick po 1 s | `taxido.identity.delivery-enabled`, OFF v základnej konfigurácii a v stagingovej šablóne. Najviac jedno overenie, jeden reset a jedno oznámenie za tick. DB claim zaznamená bounded retry, potvrdenie nasleduje po SMTP. |
+| [PushWorker](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushWorker.java) a [PushRetention](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushRetention.java) | `pushScheduler`, 1 s a 1 min | Sekvenčný processOne podľa push flagu, DB claim/generation, pacing, TTL a samostatný DB cleanup. |
+
+GoPay používa connect timeout 3 s a limit 8 s na jeden HTTP pokus vrátane tela (max. 64 KiB).
+Ohraničený retry zostáva pre bezpečný status GET. SMTP má 5 s na connect, read a write.
+FCM používa connect timeout 2 s a send budget najviac 10 s predvolene, ohraničený TTL.
+Dispatch ETA má predvolene 500 ms na connect, 2,5 s na odpoveď a 4 s na celé kolo.
+Pri zatváraní kontextu provider schedulery odmietnu novú prácu a zrušia čakajúce opakovania.
+Workery prestanú claimovať ďalšie položky na hranici operácií. Aktívna práca môže dobehnúť
+počas Spring lifecycle fázy (predvolene 30 s podľa `spring.lifecycle.timeout-per-shutdown-phase`).
+Pri jej vypršaní deštrukcia schedulera preruší aktívny tick a
+počká najviac 10 s na scheduler, kým Spring začne rušiť závislosti daného workera.
+GoPay HTTP klient ukončí pri deštrukcii aj nedokončené výmeny. Prerušený GoPay
+exchange ponechá operáciu pod existujúcim 90 s lease. Po expirácii lease pokračuje recovery
+cez stav UNKNOWN a overený status, prípadne cez REVIEW pre CREATE bez provider ID. SMTP môže
+pri nejednoznačnom výsledku doručiť e-mail znovu podľa existujúcej retry politiky.
+
+Šablóna [backendovej systemd jednotky](../../ops/staging/taxido-staging.service.example) nastavuje
+`TimeoutStopSec=120s`. Pri predvolenom Spring nastavení je súčet limitov čakania 105 s
+(30 s na graceful HTTP shutdown, 30 s na spoločnú scheduler lifecycle fázu, 10 s + 10 s
+na deštrukciu GoPay/SMTP schedulerov a 25 s na existujúci push scheduler).
+Zvyšok je rezerva na uvoľnenie ostatných zdrojov. [Staging nástroj](../../ops/staging/deploy_backend.py)
+čaká na `systemctl stop` 130 s vrátane rezervy na návrat príkazu. Efektívnu hodnotu a čas
+ukončenia overuje hostový smoke.
+
+Spoločný JDBC pool, DB zámky a dlhý DB cleanup môžu naďalej zvyšovať lag core jobov. Lokálne
+meranie izolácie a stav hostového overenia eviduje [STATUS](../STATUS.md#txd-002).
 
 I. [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
 a [GoPayLifecycle](../../backend/src/main/java/eu/taxido/backend/payments/application/GoPayLifecycle.java)

@@ -56,6 +56,52 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## TXD-002
+
+**2026-12-11 · [#27](https://github.com/jelgorn/TAXIDO/issues/27).** Pôvodný plný lokálny beh mal HEAD
+`d2f9f40c0a927a96980f86d63d831187c0cd17f3` a necommitnutý backendový strom
+`58b66e420f7517f277258e30a9977ef3b28487df`. Prostredie je Windows, Temurin 21.0.10,
+Maven 3.9.12 a Docker Desktop 29.9.2 s izolovanými PostgreSQL 17/PostGIS a Mailpit.
+Topológiu, timeouty a shutdown opisuje [architektúra backendu](architecture/backend.md#11-background-workers-recovery-a-tok-i).
+
+`SchedulerIsolationTest` používa skutočné Spring registrácie workerov. Latch drží simulované
+GoPay spracovanie, SMTP odoslanie alebo obe. Dispatch scan a oba expiračné tick-y používajú
+100 ms fixed delay a testovacie DB hranice. Po vstupe providera do blokovania sa zmeria päť
+po sebe idúcich intervalov pre každý tick cez `System.nanoTime()`. Lag je kladný rozdiel
+medzi odstupom štartov a 100 ms vrátane nákladov predchádzajúceho testovacieho ticku.
+Navrhovaný lokálny budget 500 ms predstavuje 3,3 % z 15-sekundového okna ponuky.
+Produkčný budget čaká na schválenie. Reprezentatívne kapacitné meranie patrí do [#36](https://github.com/jelgorn/TAXIDO/issues/36).
+
+| Blokovanie | Dispatch max. | Expirácia hľadania max. | Rekonciliácia ponúk max. |
+|---|---:|---:|---:|
+| GoPay | 9,524 ms | 9,534 ms | 9,514 ms |
+| SMTP | 13,067 ms | 13,065 ms | 13,062 ms |
+| GoPay aj SMTP | 12,438 ms | 12,440 ms | 12,393 ms |
+
+**Shutdown a reštart · PASS.** Po prerušení lokálneho GoPay capture so simulovanou stratou
+odpovede skončilo vlákno schedulera. Operácia zostala `IN_FLIGHT` a platobný záznam
+`AUTHORIZED`. Po reštarte scheduler počkal na uplynutie pôvodného 90 s lease a obnovil stav
+cez provider status fixture. Existuje jediný `CAPTURED` event a jeden pokus capture.
+Test použil 200 ms Spring shutdown fázu na vynútenie scenára s prerušením. Test transportu
+na loopback HTTP overil deadline pri nedokončenom tele odpovede.
+
+**Pôvodný plný lokálny beh · PASS.** Z `backend/` prešlo `.\mvnw.cmd --batch-mode --no-transfer-progress verify`
+s výsledkom 2 256 PASS, 0 failures, 0 errors a 4 existujúce opt-in skipy (geografický benchmark
+a tri realtime scenáre). Kontrola balenia migrácií V1–V62 cez `package_backend.py` prešla.
+Beh použil iba syntetické integrácie.
+
+**Záverečné review · PASS.** Po spresnení poradia deštrukcie a zastavenia ďalších claimov
+prešlo 129 testov bez zlyhaní, chýb a skipov. HEAD bol rovnaký ako pri pôvodnom behu.
+Testovaný necommitnutý backendový strom `3edf93937e59c4c8a390d8e7534f2c4c4f8259e7`
+zodpovedá backendu integračného commitu. Maximálny lag v opakovanom lokálnom meraní bol
+12,494 ms. Spustili sa `SchedulerIsolationTest`, `GoPayPaymentGatewayTest`,
+`GoPayLifecycleIntegrationTest`, `IdentityIntegrationTest` a `StagingConfigurationContractTest`.
+Prešlo aj 8 testov staging inštalátora vrátane overenia jeho timeoutu voči systemd šablóne.
+Úplný beh nad výsledným kandidátom sleduje hosted CI draft pull requestu.
+
+**Hostové overenie · NOT_RUN.** Pred serverovým DEMO pod [#83](https://github.com/jelgorn/TAXIDO/issues/83)/[#41](https://github.com/jelgorn/TAXIDO/issues/41)
+overiť efektívny `TimeoutStopUSec` backendovej jednotky a ukončenie procesu bez SIGKILL aj s obnovou práce po reštarte.
+
 ## GOOGLE-ROUTING-01
 
 **2026-12-09 · základ `c8980364e69f9e0b8292edcf52c276f8e50b9c89`.** Compute Routes a Compute Route

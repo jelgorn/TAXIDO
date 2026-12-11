@@ -7,6 +7,8 @@ import eu.taxido.backend.identity.repository.PasswordResetRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -29,6 +31,7 @@ public class IdentityEmailDispatcher {
     private final VerificationCodes codes;
     private final String sender;
     private final PasswordResetLinks links;
+    private volatile boolean stopping;
 
     public IdentityEmailDispatcher(IdentityRepository repository, TokenSecrets tokens,
             TransactionTemplate transactions, JavaMailSender mail, Clock clock,
@@ -46,12 +49,17 @@ public class IdentityEmailDispatcher {
         this.links=links;
     }
 
-    @Scheduled(fixedDelay = 1000, initialDelay = 1000)
+    @EventListener(ContextClosedEvent.class)
+    void stopDelivery() {
+        stopping = true;
+    }
+
+    @Scheduled(fixedDelay = 1000, initialDelay = 1000, scheduler = "identityMailScheduler")
     public void dispatchScheduled() {
-        if (enabled) {
+        if (enabled && !stopping) {
             deliverNext();
-            deliverPasswordReset();
-            deliverPasswordChangeNotice();
+            if (!stopping) deliverPasswordReset();
+            if (!stopping) deliverPasswordChangeNotice();
         }
     }
 
@@ -88,7 +96,7 @@ public class IdentityEmailDispatcher {
         return true;
     }
 
-    @Scheduled(fixedDelay = 3600000, initialDelay = 3600000)
+    @Scheduled(fixedDelay = 3600000, initialDelay = 3600000, scheduler = "taskScheduler")
     public void cleanupExpiredRecords() {
         transactions.executeWithoutResult(status -> repository.cleanup(clock.instant()));
         transactions.executeWithoutResult(status -> resets.cleanup(clock.instant()));
