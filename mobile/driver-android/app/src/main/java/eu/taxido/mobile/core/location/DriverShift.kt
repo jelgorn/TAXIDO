@@ -1,6 +1,7 @@
 package eu.taxido.mobile.core.location
 
 import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.auth.authorizes
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.driver.*
@@ -29,7 +30,6 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     internal val automaticTracking = rideTrackingEnabled && trackingGrantEnabled
     private var continuousShift = false
     private var legacyCustomerSharing = false
-    private var operationalRevision: Long? = null
     private var boundDriver: UUID? = null
     private var boundBooking: UUID? = null
     private var pendingRideBooking: UUID? = null
@@ -59,11 +59,8 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 close()
             } else if (session.status == SessionStatus.REFRESHING ||
                 (serviceStarted && checked?.credentialRevision != session.revision)) {
-                if (state.value.active) {
-                    if (operationalRevision != null &&
-                        (session.status == SessionStatus.REFRESHING || operationalRevision != session.revision)) {
-                        stopAfterSessionChange()
-                    } else if (keepProviderWarm()) pauseDispatchConfirmation() else unavailable()
+                if (serviceStarted) {
+                    if (keepProviderWarm()) pauseDispatchConfirmation() else unavailable()
                 } else configure()
             }
         }
@@ -93,7 +90,11 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private fun configure() {
         if (closed || rideRequested && state.value.active) return
         if (state.value.active) {
-            val driver = coordinator.authority()?.takeIf { it == checked && it.snapshot.dispatchReady }?.snapshot?.profile?.driverId
+            val session = repository.auth.state.value
+            val driver = checked?.takeIf { read ->
+                read.snapshot.dispatchReady && (coordinator.authority() === read ||
+                    keepProviderWarm() && !session.authorizes(repository.epoch, read.credentialRevision))
+            }?.snapshot?.profile?.driverId
             location.configure(serviceStarted && driver != null, driver, granted, approximate)
         } else location.configure(visible, uiDriver(), granted, approximate)
     }
@@ -105,14 +106,19 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private fun environmentAllows() = !closed && granted && !approximate && environment() == null
     internal fun canAcceptOffer(): Boolean = !automaticTracking ||
         serviceStarted && state.value.status == ShiftStatus.RUNNING && environmentAllows() &&
-            repository.auth.state.value.let { it.status == SessionStatus.AUTHENTICATED && it.revision == operationalRevision } &&
+            coordinator.authority()?.snapshot?.dispatchReady == true && checked?.let { read ->
+                repository.auth.state.value.authorizes(repository.epoch, read.credentialRevision)
+            } == true &&
             location.hasFreshDispatchFix()
     private fun keepProviderWarm() = continuousShift && serviceStarted && !rideRequested && environmentAllows() &&
-        checked?.let { clock.elapsedNanos() - it.startedNanos in 0 until 15_000_000_000L } == true
+        repository.auth.state.value.let { session ->
+            session.epoch == repository.epoch && (session.status == SessionStatus.REFRESHING ||
+                session.status == SessionStatus.AUTHENTICATED && session.identity == repository.identity)
+        } && checked?.let { clock.elapsedNanos() - it.startedNanos in 0 until 15_000_000_000L } == true
 
     private fun refreshRecoveryAllowed(): Boolean {
-        if (!keepProviderWarm()) return false
-        pauseDispatchConfirmation()
+        if (!serviceStarted || !continuousShift || !environmentAllows()) return false
+        if (keepProviderWarm()) pauseDispatchConfirmation() else unavailable()
         return true
     }
 
@@ -149,7 +155,6 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         location.stopConsent()
         continuousShift = true
         legacyCustomerSharing = !automaticTracking && shareWithCustomer && rideTrackingEnabled
-        if (automaticTracking) operationalRevision = repository.auth.state.value.revision
         startTicket()
         return true
     }
@@ -264,30 +269,26 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             stop()
             return
         }
-        if (automaticTracking) {
-            if (operationalRevision != read.credentialRevision) {
-                stopAfterSessionChange()
+        if (automaticTracking && boundBooking != active?.bookingId) endRideSharing()
+        val pending = try { if (continuousShift) commands.pendingIfIdle(repository) else false }
+            catch (error: AuthException) {
+                if (coordinator.gpsAuthority() === read && !error.failure.deniedRead) stop(ShiftStatus.SERVICE_INTERRUPTED)
                 return
             }
-            if (boundBooking != active?.bookingId) endRideSharing()
-        }
-        val pending = try { if (continuousShift) commands.pendingIfIdle(repository) else false }
-            catch (error: AuthException) { if (!error.failure.deniedRead) stop(ShiftStatus.SERVICE_INTERRUPTED); return }
         if (coordinator.gpsAuthority() !== read || !serviceStarted) return
         if (pending == null) { unavailable(); return }
-        val activeService = active != null && active.driverId == profile.driverId &&
-            operationalRevision == read.credentialRevision
+        val activeService = active != null && active.driverId == profile.driverId
         if (profile.approvalStatus != Approval.APPROVED || pending ||
+            boundDriver?.let { it != profile.driverId } == true ||
             continuousShift && active == null && !snapshot.dispatchReady ||
             !continuousShift && (active == null || active.bookingId != boundBooking || active.driverId != boundDriver)) {
             stop(ShiftStatus.SERVICE_INTERRUPTED, "Server nepotvrdil podmienky služby alebo čaká pôvodný príkaz.")
             return
         }
         // A warm provider may deliver a fix acquired during the gap after authority returns.
-        if (adaptiveGpsEnabled && snapshot.dispatchReady &&
-            (state.value.status != ShiftStatus.RUNNING || !keepProviderWarm() ||
-                checked?.credentialRevision != read.credentialRevision || checked?.invalidation != read.invalidation))
-            location.pauseConfirmation()
+        if (snapshot.dispatchReady && (checked?.let { it.credentialRevision != read.credentialRevision } == true ||
+                adaptiveGpsEnabled && (state.value.status != ShiftStatus.RUNNING || !keepProviderWarm() ||
+                    checked?.invalidation != read.invalidation))) location.pauseConfirmation()
         checked = read
         boundDriver = profile.driverId
         val sharesRide = !continuousShift || if (automaticTracking) {
@@ -346,12 +347,9 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         coordinator.invalidate()
     }
 
-    private fun stopAfterSessionChange() =
-        stop(ShiftStatus.SERVICE_INTERRUPTED, "Prihlásenie bolo obnovené. GPS službu môžete zapnúť znova.")
-
     fun stop(status: ShiftStatus = ShiftStatus.STOPPED, reason: String? = null) {
         activationGeneration++
-        continuousShift = false; legacyCustomerSharing = false; operationalRevision = null
+        continuousShift = false; legacyCustomerSharing = false
         startup?.cancel(); startup = null
         serviceJob?.cancel(); serviceJob = null; serviceStarted = false
         coordinator.service(false)

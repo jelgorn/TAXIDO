@@ -560,6 +560,42 @@ opravu. Skutočné zabitie Customer procesu počas kartového checkoutu, fyzick�
 GoPay Sandbox/DEMO payment runtime ostávajú NOT_VERIFIED. Provider konfigurácia a aktivácia OFF
 sa nemenia. Produkčná aktivácia nie je autorizovaná.
 
+## RT-05 — kontinuita Driver smeny #56
+
+2026-12-12 · Kandidát [#56](https://github.com/jelgorn/TAXIDO/issues/56) pre nezávislé
+review. Credential rotácia obnoví existujúci ONLINE úmysel,
+readiness a idle/ride GPS autoritu po potvrdení rovnakej identity. [ADR-005](architecture/adr-005-transactional-realtime.md#kontinuita-driver-smeny-rt-05)
+· [Driver lifecycle](product/android-driver-shift-service.md#rt-05--kontinuita-online-smeny).
+
+Lokálne overenie na checkoute `38c3df0c83e03724599ca992e59478301cfe6429`
+s rozpracovanými Driver zmenami. Testovaný Driver subtree `69933fd8fcfcb2601bb6f711e02135b021b37cb5`
+zodpovedá integračnému kandidátovi. SHA-256 binárneho diffu Driver zdrojov nad týmto základom
+je `5849e7fc54ac1c4839b90d4558d7c0f835825cbfc37f16df7c6ca1ae73a84777`.
+
+- JDK 21 a Gradle wrapper, `:app:testDebugUnitTest` **521/521 PASS** v 44 triedach,
+  0 zlyhaní, chýb a preskočených testov. Cielený beh **89/89 PASS**. `DriverShiftTest` 60/60,
+  `DriverSessionCoordinatorTest` 13/13, `DriverRealtimeCoordinatorTest` 15/15.
+  Deterministické testy pokrývajú dve idle rotácie s jedným ownerom, obnovu jazdy a grantu
+  cez oneskorený PUT, výmenu SSE cursora, 4 s latenciu bez medzery, timeout,
+  429 s Retry-After, expiráciu lease, heartbeat a definitívny stop. Pri 6 s odozve na GET
+  začatý v 10. sekunde sa v 15. sekunde zablokuje upload aj prijatie ponuky. Odpoveď
+  v 16. sekunde obnoví tú istú smenu a nový fix umožní upload. Samostatný test overí
+  odmietnutie uploadu po deadline pri oneskorenom watchdogu. Pri simulácii 30 min
+  zvýšil okamžitý readiness bootstrap po rotácii počet GET z 360 na 361 v online
+  foreground profiloch. Počet offer GET zostal 362.
+- `:app:lintDebug` **PASS**, 0 chýb a 10 upozornení. `:app:assembleDebug` a
+  `:app:assembleDebugAndroidTest` **PASS**. Overenie oboch APK cez `apksigner` **PASS**,
+  jeden zhodný Android Debug podpis v2. Beh použil ASCII alias hlavného checkoutu
+  a samostatný Gradle build adresár. FCM a navigačný API kľúč boli prázdne.
+- CI policy **40/40 PASS**. Lokálny scope vybral Driver Android. Backend a databázová
+  schéma V64 používajú pôvodný kontrakt. Existujúca serverová revokácia access session
+  invaliduje pôvodný tracking grant.
+
+Dva prirodzené access-token refresh cykly na fyzickom Driver zariadení sú **NOT_RUN**.
+Identitu hosted checkoutu a výsledky CI uvádza workflow integračného PR. Schválený host, HTTPS readiness/SSE a spoločný
+fyzický tracking/revocation dôkaz patria do [#30](https://github.com/jelgorn/TAXIDO/issues/30),
+[#108](https://github.com/jelgorn/TAXIDO/issues/108) a release gate [#41](https://github.com/jelgorn/TAXIDO/issues/41).
+
 ## RT-05
 
 [#56](https://github.com/jelgorn/TAXIDO/issues/56) · základ `938c68cfdd07fb2cf4eda9ca916ab2ac51b4af33`.

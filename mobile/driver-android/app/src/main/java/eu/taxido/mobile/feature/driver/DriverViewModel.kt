@@ -328,7 +328,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         if (!visible || !coordinator.ownsForeground(this) || mutable.value.busy) return
         if (mutable.value.contactFailure?.retryableRead == true) clearContact()
         mutable.value = mutable.value.copy(refreshing = true, rideFresh = false)
-        coordinator.requestRefresh()
+        coordinator.requestRefresh(manual = true)
         if (mutable.value.section == DriverSection.VEHICLE) loadAssignments()
     }
 

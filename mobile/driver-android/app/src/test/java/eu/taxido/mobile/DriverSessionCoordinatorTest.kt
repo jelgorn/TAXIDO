@@ -213,6 +213,77 @@ class DriverSessionCoordinatorTest {
         assertNull(coordinator.authority())
     }
 
+    @Test fun scheduledRenewalReservesFiveSecondsEvenWhenResponsesTakeFour() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope, realtimeEnabled = false,
+            polling = eu.taxido.mobile.feature.driver.OfferPollingPolicy(10_000))
+        val starts = mutableListOf<Long>()
+        api.onRequest = {
+            if (it.path == readinessPath) {
+                starts += currentTime
+                delay(4_000)
+            }
+        }
+        coordinator.service(true)
+        advanceTimeBy(4_000)
+        runCurrent()
+        val first = requireNotNull(coordinator.gpsAuthority())
+        advanceTimeBy(9_999)
+        runCurrent()
+        assertSame(first, coordinator.gpsAuthority())
+        advanceTimeBy(1)
+        runCurrent()
+        assertNotSame(first, requireNotNull(coordinator.gpsAuthority()))
+        assertEquals(listOf(0L, 10_000L), starts)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertNotNull(coordinator.gpsAuthority())
+    }
+
+    @Test fun timeoutAndRetryAfterCannotBeBypassedByRefreshSignals() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope, realtimeEnabled = false,
+            polling = eu.taxido.mobile.feature.driver.OfferPollingPolicy(10_000))
+        val starts = mutableListOf<Long>()
+        var concurrent = 0
+        var maximum = 0
+        api.onRequest = {
+            if (it.path == readinessPath) {
+                starts += currentTime
+                maximum = maxOf(maximum, ++concurrent)
+                try {
+                    when (starts.size) {
+                        2 -> awaitCancellation()
+                        3 -> throw AuthException(Failure.RATE_LIMITED, retryAfterMillis = 45_000)
+                    }
+                } finally { concurrent-- }
+            }
+        }
+        coordinator.service(true)
+        runCurrent()
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertNull(coordinator.gpsAuthority())
+        assertEquals(listOf(0L, 10_000L), starts)
+        coordinator.requestRefresh()
+        advanceTimeBy(23_000)
+        runCurrent()
+        assertEquals(listOf(0L, 10_000L, 38_000L), starts)
+        repeat(4) {
+            coordinator.requestRefresh()
+            assertEquals(Failure.RATE_LIMITED, failRead(coordinator))
+            advanceTimeBy(10_000)
+            runCurrent()
+        }
+        assertNull(coordinator.gpsAuthority())
+        assertEquals(3, starts.size)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf(0L, 10_000L, 38_000L, 83_000L), starts)
+        assertEquals(1, maximum)
+        assertNotNull(coordinator.gpsAuthority())
+    }
+
     @Test fun logoutAndAccountSwitchFenceNonCooperativeResponse() = runTest {
         val (repo, api) = fixture.repository()
         val clock = Clock(testScheduler)
