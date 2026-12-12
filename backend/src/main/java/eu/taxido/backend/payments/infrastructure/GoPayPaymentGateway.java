@@ -2,13 +2,11 @@ package eu.taxido.backend.payments.infrastructure;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import jakarta.annotation.PreDestroy;
@@ -16,6 +14,14 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.io.entity.StringEntity;
+import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -30,6 +36,10 @@ public class GoPayPaymentGateway {
     public enum State { CREATED, PAYMENT_METHOD_CHOSEN, AUTHORIZED, PAID, CANCELED, TIMEOUTED, REFUNDED, PARTIALLY_REFUNDED }
     public enum Result { ACCEPTED, FINISHED, FAILED }
     public enum Boundary { PROVIDER_TOKEN, PROVIDER_CREATE, PROVIDER_STATUS, CAPTURE, VOID, REFUND }
+    public enum SendCertainty { NOT_SENT, POSSIBLY_SENT }
+    public static final class PreflightValidation extends IllegalArgumentException {
+        private PreflightValidation(String message) {super(message);}
+    }
     public static final class BoundaryFailure extends PaymentException {
         private final Boundary boundary;
         private final Integer providerHttpStatus;
@@ -40,6 +50,10 @@ public class GoPayPaymentGateway {
         }
         public Boundary boundary() {return boundary;}
         public Integer providerHttpStatus() {return providerHttpStatus;}
+        public SendCertainty sendCertainty() {
+            return boundary==Boundary.PROVIDER_TOKEN || boundary==Boundary.PROVIDER_STATUS
+                    || code().equals("GOPAY_DISABLED")?SendCertainty.NOT_SENT:SendCertainty.POSSIBLY_SENT;
+        }
     }
     public record Payment(String id,UUID order,long amountCents,String currency,State state,URI checkoutUrl) {
         @Override public String toString() {return "GoPayPayment[redacted]";}
@@ -48,8 +62,11 @@ public class GoPayPaymentGateway {
     record Response(int status,String body) {
         @Override public String toString() {return "GoPayResponse[redacted]";}
     }
+    record Request(URI uri,String method,Duration timeout,String contentType,String authorization,String body) {
+        @Override public String toString() {return "GoPayRequest[redacted]";}
+    }
     @FunctionalInterface interface Transport extends AutoCloseable {
-        Response send(HttpRequest request) throws IOException,InterruptedException;
+        Response send(Request request) throws IOException,InterruptedException;
         @Override default void close() { }
     }
     private final GoPayConfiguration config;
@@ -65,58 +82,73 @@ public class GoPayPaymentGateway {
         this.config=config;this.json=json;this.transport=transport;
     }
     static Transport liveTransport() {
-        var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build();
+        var connections=PoolingHttpClientConnectionManagerBuilder.create()
+                .setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(Timeout.ofSeconds(3)).build()).build();
+        var client=HttpClients.custom().setConnectionManager(connections)
+                .disableAutomaticRetries().disableRedirectHandling().disableAuthCaching().disableCookieManagement()
+                .setDefaultRequestConfig(RequestConfig.custom().setAuthenticationEnabled(false)
+                        .setConnectionRequestTimeout(Timeout.ofSeconds(3)).setResponseTimeout(Timeout.ofSeconds(8)).build()).build();
+        var io=Executors.newVirtualThreadPerTaskExecutor();
         return new Transport() {
-            @Override public Response send(HttpRequest request) throws IOException,InterruptedException {
-                var response=client.sendAsync(request,info->boundedBody());
+            @Override public Response send(Request request) throws IOException,InterruptedException {
+                var wire=new HttpUriRequestBase(request.method(),request.uri());
+                wire.setHeader("Accept","application/json");
+                wire.setHeader("Content-Type",request.contentType());
+                wire.setHeader("Authorization",request.authorization());
+                wire.setHeader("User-Agent","TAXIDO-GoPay-v3");
+                if(!request.body().isEmpty())wire.setEntity(new StringEntity(request.body(),ContentType.parse(request.contentType()).withCharset(StandardCharsets.UTF_8)));
+                var response=io.submit(()->{
+                    // Closing an unsuccessful exchange must abort it without draining a slow or oversized body.
+                    try(var received=client.executeOpen(null,wire,null)) {
+                        try {
+                            var entity=received.getEntity();
+                            return new Response(received.getCode(),entity==null?"":boundedBody(entity.getContent()));
+                        } catch(IOException failure) {
+                            wire.cancel();
+                            throw failure;
+                        }
+                    }
+                });
                 try {
-                    // Bound receipt of the body as well as the headers on Java 21.
-                    var completed=response.get(request.timeout().orElseThrow().toNanos(),TimeUnit.NANOSECONDS);
-                    return new Response(completed.statusCode(),completed.body());
+                    return response.get(request.timeout().toNanos(),TimeUnit.NANOSECONDS);
                 } catch(TimeoutException timeout) {
                     throw new HttpTimeoutException("GoPay HTTP exchange timed out");
                 } catch(ExecutionException failure) {
                     throw new IOException("GoPay HTTP exchange failed",failure.getCause());
                 } finally {
-                    if(!response.isDone())response.cancel(true);
+                    if(!response.isDone()) {
+                        wire.cancel();
+                        response.cancel(true);
+                    }
                 }
             }
-            @Override public void close() {client.shutdownNow();}
+            @Override public void close() {io.shutdownNow();client.close(org.apache.hc.core5.io.CloseMode.IMMEDIATE);}
         };
     }
     @PreDestroy void close() {transport.close();}
 
-    static HttpResponse.BodySubscriber<String> boundedBody() {
-        return new HttpResponse.BodySubscriber<>() {
-            private final java.util.concurrent.CompletableFuture<String> result=new java.util.concurrent.CompletableFuture<>();
-            private final java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
-            private java.util.concurrent.Flow.Subscription subscription;
-            public java.util.concurrent.CompletionStage<String> getBody() {return result;}
-            public void onSubscribe(java.util.concurrent.Flow.Subscription value) {subscription=value;value.request(1);}
-            public void onNext(java.util.List<java.nio.ByteBuffer> chunks) {
-                for(var chunk:chunks) {
-                    if(chunk.remaining()>65536-bytes.size()) {subscription.cancel();result.completeExceptionally(new IOException("GoPay response exceeded limit"));return;}
-                    byte[] data=new byte[chunk.remaining()];chunk.get(data);bytes.writeBytes(data);
-                }
-                subscription.request(1);
-            }
-            public void onError(Throwable failure) {result.completeExceptionally(failure);}
-            public void onComplete() {result.complete(bytes.toString(StandardCharsets.UTF_8));}
-        };
+    static String boundedBody(java.io.InputStream stream) throws IOException {
+        byte[] bytes=stream.readNBytes(65537);
+        if(bytes.length>65536)throw new IOException("GoPay response exceeded limit");
+        return new String(bytes,StandardCharsets.UTF_8);
     }
     public Payment create(UUID order,long amountCents,String email) {
-        requireAvailable();if(order==null || amountCents<=0)throw new IllegalArgumentException("Invalid GoPay order");
-        if(email==null || email.length()>128 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new IllegalArgumentException("Invalid GoPay payer contact");
+        requireAvailable(Boundary.PROVIDER_CREATE);
+        if(order==null || amountCents<=0)throw new PreflightValidation("Invalid GoPay order");
+        if(email==null || email.length()>128 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new PreflightValidation("Invalid GoPay payer contact");
         var body=Map.of("payer",Map.of("contact",Map.of("email",email),"default_payment_instrument","PAYMENT_CARD","allowed_payment_instruments",java.util.List.of("PAYMENT_CARD")),
                 "target",Map.of("type","ACCOUNT","goid",Long.parseLong(config.goid)),"amount",amountCents,"currency","EUR",
                 "order_number",order.toString(),"order_description","TAXIDO ride","preauthorization",true,
                 "callback",Map.of("return_url",config.returnUrl.toString(),"notification_url",config.notificationUrl.toString()));
-        return call(Boundary.PROVIDER_CREATE,"POST","/payments/payment",json.writeValueAsString(body),"application/json",
+        String payload;
+        try {payload=json.writeValueAsString(body);}
+        catch(tools.jackson.core.JacksonException invalid) {throw new PreflightValidation("Invalid GoPay create payload");}
+        return call(Boundary.PROVIDER_CREATE,"POST","/payments/payment",payload,"application/json",
                 response->payment(response,null,order,amountCents,true));
     }
     public Payment status(String id,UUID order,long amountCents) {
-        requireAvailable();id=paymentId(id);
-        if(order==null || amountCents<=0)throw new IllegalArgumentException("Invalid GoPay order");
+        requireAvailable(Boundary.PROVIDER_STATUS);id=paymentId(id);
+        if(order==null || amountCents<=0)throw new PreflightValidation("Invalid GoPay order");
         String paymentId=id;
         return call(Boundary.PROVIDER_STATUS,"GET","/payments/payment/"+id,"","application/x-www-form-urlencoded",
                 response->payment(response,paymentId,order,amountCents,false));
@@ -125,11 +157,11 @@ public class GoPayPaymentGateway {
     public Receipt capture(String id) {return operation(id,Boundary.CAPTURE,"capture","");}
     public Receipt voidAuthorization(String id) {return operation(id,Boundary.VOID,"void-authorization","");}
     public Receipt refund(String id,long amountCents) {
-        if(amountCents<=0)throw new IllegalArgumentException("Invalid GoPay refund amount");
+        if(amountCents<=0)throw new PreflightValidation("Invalid GoPay refund amount");
         return operation(id,Boundary.REFUND,"refund","amount="+amountCents);
     }
     private Receipt operation(String id,Boundary boundary,String operation,String body) {
-        requireAvailable();String paymentId=paymentId(id);
+        requireAvailable(boundary);String paymentId=paymentId(id);
         return call(boundary,"POST","/payments/payment/"+paymentId+"/"+operation,body,"application/x-www-form-urlencoded",response->{
             if(!paymentId.equals(identifier(response.get("id"))))throw unavailable("GOPAY_RESPONSE_MISMATCH");
             try {return new Receipt(paymentId,Result.valueOf(text(response,"result")));}
@@ -152,7 +184,7 @@ public class GoPayPaymentGateway {
         } catch(IllegalArgumentException invalid) {throw unavailable("GOPAY_INVALID_RESPONSE");}
     }
     private <T> T call(Boundary boundary,String method,String path,String body,String contentType,Function<JsonNode,T> decode) {
-        requireAvailable();
+        requireAvailable(boundary);
         String basic=Base64.getEncoder().encodeToString((config.clientId+":"+config.clientSecret).getBytes(StandardCharsets.UTF_8));
         String access=exchange(Boundary.PROVIDER_TOKEN,
                 request("POST","/oauth2/token","grant_type=client_credentials&scope=payment-all","application/x-www-form-urlencoded","Basic "+basic),false,token->{
@@ -163,7 +195,7 @@ public class GoPayPaymentGateway {
         });
         return exchange(boundary,request(method,path,body,contentType,"Bearer "+access),method.equals("GET"),decode);
     }
-    private <T> T exchange(Boundary boundary,HttpRequest request,boolean safeRead,Function<JsonNode,T> decode) {
+    private <T> T exchange(Boundary boundary,Request request,boolean safeRead,Function<JsonNode,T> decode) {
         Integer status=null;
         try {
             Response response=send(request,safeRead);
@@ -174,13 +206,10 @@ public class GoPayPaymentGateway {
             throw new BoundaryFailure(boundary,status,failure);
         }
     }
-    private HttpRequest request(String method,String path,String body,String contentType,String authorization) {
-        return HttpRequest.newBuilder(URI.create(config.mode.baseUrl+path)).timeout(Duration.ofSeconds(8))
-                .header("Accept","application/json").header("Content-Type",contentType).header("Authorization",authorization)
-                .header("User-Agent","TAXIDO-GoPay-v3")
-                .method(method,body.isEmpty()?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body,StandardCharsets.UTF_8)).build();
+    private Request request(String method,String path,String body,String contentType,String authorization) {
+        return new Request(URI.create(config.mode.baseUrl+path),method,Duration.ofSeconds(8),contentType,authorization,body);
     }
-    private Response send(HttpRequest request,boolean safeRead) {
+    private Response send(Request request,boolean safeRead) {
         for(int attempt=0;attempt<(safeRead?2:1);attempt++) {
             try {
                 Response response=transport.send(request);
@@ -205,13 +234,13 @@ public class GoPayPaymentGateway {
         return Long.toString(node.asLong());
     }
     private static String paymentId(String id) {
-        if(id==null || !id.matches("[1-9][0-9]{0,18}"))throw new IllegalArgumentException("Invalid GoPay payment ID");
+        if(id==null || !id.matches("[1-9][0-9]{0,18}"))throw new PreflightValidation("Invalid GoPay payment ID");
         try {if(Long.parseLong(id)<=0)throw new NumberFormatException();return id;}
-        catch(NumberFormatException invalid) {throw new IllegalArgumentException("Invalid GoPay payment ID");}
+        catch(NumberFormatException invalid) {throw new PreflightValidation("Invalid GoPay payment ID");}
     }
-    private void requireAvailable() {
+    private void requireAvailable(Boundary boundary) {
         if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("GoPay HTTP must run outside a database transaction");
-        if(!config.enabled)throw unavailable("GOPAY_DISABLED");
+        if(!config.enabled)throw new BoundaryFailure(boundary,null,unavailable("GOPAY_DISABLED"));
     }
     private static PaymentException unavailable(String code) {return new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,code,"GoPay operation requires provider reconciliation; details redacted.");}
 }

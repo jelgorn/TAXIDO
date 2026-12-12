@@ -11,11 +11,13 @@ import eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway;
 import eu.taxido.backend.payments.repository.GoPayOperationRepository;
 import eu.taxido.backend.payments.repository.GoPayOperationRepository.Operation;
 import eu.taxido.backend.payments.repository.GoPayOperationRepository.Provider;
+import eu.taxido.backend.payments.repository.GoPayOperationRepository.ReviewRequest;
 import eu.taxido.backend.payments.repository.PaymentIntentRepository;
 import eu.taxido.backend.payments.repository.PaymentIntentRepository.Intent;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,7 +38,7 @@ public class GoPayLifecycle {
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
         this.push=push;
     }
-    private record Work(Intent intent,Provider provider,Operation operation,String email) {
+    private record Work(Intent intent,Provider provider,Operation operation,String email,ReviewRequest review) {
         @Override public String toString() {return "GoPayWork[redacted]";}
     }
     @EventListener(ContextClosedEvent.class)
@@ -52,18 +54,28 @@ public class GoPayLifecycle {
             transactions.executeWithoutResult(tx->{
                 accounts.lockExistingAccount(candidate.owner());lockBooking(candidate.intent());
                 var i=intents.own(candidate.intent(),candidate.owner(),true).orElseThrow();
-                operations.provider(i.id(),true);
+                var p=operations.provider(i.id(),true);
+                var op=operations.operation(candidate.operation(),true).orElse(null);
+                if(op==null)return;
                 if(operations.expireLease(candidate.operation())) {
-                    var p=operations.provider(i.id(),false);
-                    if(p.paymentId()!=null)operations.status(i.id(),now());
-                    else operations.disposition(i.id(),"REVIEW");
+                    if(op.kind().equals("STATUS")) {
+                        var review=operations.queuedReview(i.id()).orElse(null);
+                        operations.finishReview(review,null);
+                        String reason=reviewReason(op,review);
+                        if(reason!=null)statusReview(op,i,reason);
+                        else operations.status(i.id(),statusBackoff(op));
+                    } else if(p.paymentId()!=null)operations.status(i.id(),0);
+                    else {
+                        operations.review(op,"MISSING_PROVIDER_ID",false);
+                        operations.disposition(i.id(),"REVIEW");
+                    }
                 }
             });
         }
         if(pollingStopped())return 0;
         for(UUID id:intents.bindingCandidates()) {
             if(pollingStopped())return 0;
-            transactions.executeWithoutResult(tx->{var i=intents.byId(id).orElseThrow();accounts.lockExistingAccount(i.owner());lockBooking(id);intents.own(id,i.owner(),true);operations.provider(id,true);operations.status(id,now());});
+            transactions.executeWithoutResult(tx->{var i=intents.byId(id).orElseThrow();accounts.lockExistingAccount(i.owner());lockBooking(id);intents.own(id,i.owner(),true);operations.provider(id,true);operations.status(id,0);});
         }
         if(pollingStopped())return 0;
         int count=0;
@@ -77,21 +89,37 @@ public class GoPayLifecycle {
                 if(selected.isEmpty() || !selected.get().state().equals("READY"))return null;
                 if(!p.environment().equals(config.environment()) || p.merchant()!=config.merchantGoId())return null;
                 if(pollingStopped())return null;
-                var op=operations.claim(selected.get());
+                var ready=selected.get();
+                var review=ready.kind().equals("STATUS")?operations.queuedReview(i.id()).orElse(null):null;
+                if(ready.kind().equals("STATUS") && ready.reviewReason()==null && review==null) {
+                    String reason=budgetExhaustion(ready);
+                    if(reason!=null) {statusReview(ready,i,reason);return null;}
+                }
+                var op=operations.claim(ready);
                 if(config.strictStagingSandbox() && !op.kind().equals("STATUS")
                         && !operations.stagingOperationApproved(i.id(),op.kind(),op.cents())) {
-                    operations.finish(op,"REVIEW");operations.disposition(i.id(),"REVIEW");return null;
+                    operations.review(op,"STAGING_NOT_APPROVED",true);operations.disposition(i.id(),"REVIEW");return null;
                 }
-                if(!java.util.Set.of("CREATE","STATUS").contains(op.kind()) && !eligible(i,p,op)) {operations.finish(op,"REVIEW");return null;}
+                if(!java.util.Set.of("CREATE","STATUS").contains(op.kind()) && !eligible(i,p,op)) {
+                    operations.review(op,"INELIGIBLE",true);return null;
+                }
 
                 if(op.kind().equals("CREATE")) {
-                    if(!i.status().equals("PENDING_AUTHORIZATION") || !now().isBefore(i.expires()) || !accounts.isActiveCustomer(i.owner())) {
-                        operations.finish(op,"FAILED");expire(i);return null;
+                    boolean first=i.status().equals("PENDING_AUTHORIZATION");
+                    boolean retry=i.status().equals("UNKNOWN") && "NOT_SENT".equals(ready.sendCertainty());
+                    if((!first && !retry) || !now().isBefore(i.expires()) || !accounts.isActiveCustomer(i.owner())) {
+                        operations.finishNotSent(op,"FAILED");
+                        if(retry) {
+                            intents.change(i,"EXPIRED",null,null,null,null);intents.event(i,"EXPIRE",null,i.key(),now());
+                        } else expire(i);
+                        return null;
                     }
-                    intents.change(i,"UNKNOWN",null,null,null,null);
-                    intents.event(i,"AUTHORIZE_STARTED",null,i.key(),now());
+                    if(first) {
+                        intents.change(i,"UNKNOWN",null,null,null,null);
+                        intents.event(i,"AUTHORIZE_STARTED",null,i.key(),now());
+                    }
                 }
-                return new Work(i,p,op,op.kind().equals("CREATE")?accounts.paymentEmail(i.owner()):null);
+                return new Work(i,p,op,op.kind().equals("CREATE")?accounts.paymentEmail(i.owner()):null,review);
             });
             if(work==null)continue;
             count++;
@@ -99,33 +127,111 @@ public class GoPayLifecycle {
         }
         return count;
     }
+    public record RecoveryReview(UUID requestId,UUID operationId,String outcome,UUID observationId) { }
+    @Transactional
+    public RecoveryReview review(UUID operation,String key,String reason,String evidence,Long paymentId) {
+        UUID actor=accounts.requireAdministrator();
+        if(key==null || !key.matches("[A-Za-z0-9_-]{16,128}") || reason==null
+                || !java.util.Set.of("LOST_CREATE_RESPONSE","STATUS_RECOVERY_EXHAUSTED","PROVIDER_SUPPORT_UPDATE").contains(reason)
+                || evidence==null || !evidence.matches("[A-Za-z0-9_./:-]{8,150}") || paymentId==null || paymentId<=0)
+            throw new PaymentException(HttpStatus.BAD_REQUEST,"INVALID_RECOVERY_REVIEW","A reason, evidence reference and GoPay payment ID are required.");
+        var target=operations.reviewTarget(operation).orElseThrow(()->new PaymentException(HttpStatus.NOT_FOUND,"OPERATION_NOT_FOUND","GoPay operation was not found."));
+        java.util.stream.Stream.of(actor,target.owner()).distinct().sorted().forEach(accounts::lockExistingAccount);
+        accounts.requireAdministrator();
+        byte[] hash=hash(key);
+        var replay=operations.reviewRequest(actor,hash);
+        if(replay.isPresent()) {
+            var previous=replay.get();
+            if(!previous.operation().equals(operation) || !previous.reason().equals(reason)
+                    || !previous.evidenceReference().equals(evidence) || previous.paymentId()!=paymentId)
+                throw new PaymentException(HttpStatus.CONFLICT,"IDEMPOTENCY_CONFLICT","Recovery review key is already used.");
+            return new RecoveryReview(previous.id(),previous.operation(),previous.outcome(),previous.observation());
+        }
+        if(!config.enabled())throw PaymentService.cardUnavailable();
+        var current=intents.byId(target.intent()).orElseThrow();
+        if(current.booking()!=null)bookingReads.read(current.booking(),null,true);
+        intents.own(current.id(),current.owner(),true).orElseThrow();
+        var p=operations.provider(current.id(),true);
+        var op=operations.operation(operation,true).orElseThrow(GoPayLifecycle::reviewConflict);
+        if(!op.state().equals("REVIEW") || !p.environment().equals(config.environment()) || p.merchant()!=config.merchantGoId()
+                || (p.paymentId()==null
+                    ? !op.kind().equals("CREATE") || !"MISSING_PROVIDER_ID".equals(op.reviewReason())
+                    : !p.paymentId().equals(paymentId.toString()))
+                || paymentIdBoundElsewhere(p,paymentId)
+                || operations.activeStatus(current.id()) || operations.queuedReview(current.id()).isPresent())
+            throw reviewConflict();
+        if(operations.reviewRateLimited(current.id(),actor))
+            throw new PaymentException(HttpStatus.TOO_MANY_REQUESTS,"RECOVERY_REVIEW_RATE_LIMITED","Too many GoPay recovery reviews.");
+        operations.requestReview(op,actor,hash,reason,evidence,paymentId);
+        operations.lateStatus(current.id());
+        var queued=operations.reviewRequest(actor,hash).orElseThrow();
+        return new RecoveryReview(queued.id(),operation,queued.outcome(),null);
+    }
+    private static PaymentException reviewConflict() {
+        return new PaymentException(HttpStatus.CONFLICT,"RECOVERY_REVIEW_CONFLICT","Operation is not available for this GoPay recovery review.");
+    }
+    private boolean paymentIdBoundElsewhere(Provider provider,long paymentId) {
+        return operations.notificationTarget(provider.environment(),provider.merchant(),paymentId)
+                .filter(binding->!binding.intent().equals(provider.intent())).isPresent();
+    }
+
     private void execute(Work work) {
         GoPayPaymentGateway.Payment result;
+        var op=work.operation();
+        boolean mutationInvoked=false,mutationReturned=false;
         try {
-            if(work.operation().kind().equals("CREATE"))result=gateway.create(work.provider().order(),work.provider().cents(),work.email());
+            if(op.kind().equals("CREATE")) {
+                mutationInvoked=true;
+                result=gateway.create(work.provider().order(),work.provider().cents(),work.email());
+            }
             else {
-                result=gateway.status(work.provider().paymentId(),work.provider().order(),work.provider().cents());
-                String kind=work.operation().kind();
-                if(kind.equals("CAPTURE") && result.state()==GoPayPaymentGateway.State.AUTHORIZED)gateway.capture(result.id());
-                else if(kind.equals("VOID") && result.state()==GoPayPaymentGateway.State.AUTHORIZED)gateway.voidAuthorization(result.id());
-                else if(kind.equals("REFUND") && result.state()==GoPayPaymentGateway.State.PAID)gateway.refund(result.id(),work.operation().cents());
-                if(!kind.equals("STATUS"))result=gateway.status(work.provider().paymentId(),work.provider().order(),work.provider().cents());
+                String paymentId=work.review()==null?work.provider().paymentId():Long.toString(work.review().paymentId());
+                result=gateway.status(paymentId,work.provider().order(),work.provider().cents());
+                mutationInvoked=(op.kind().equals("CAPTURE") || op.kind().equals("VOID")) && result.state()==GoPayPaymentGateway.State.AUTHORIZED
+                        || op.kind().equals("REFUND") && result.state()==GoPayPaymentGateway.State.PAID;
+                if(mutationInvoked) {
+                    switch(op.kind()) {
+                        case "CAPTURE" -> gateway.capture(result.id());
+                        case "VOID" -> gateway.voidAuthorization(result.id());
+                        case "REFUND" -> gateway.refund(result.id(),op.cents());
+                        default -> throw new IllegalStateException("Unexpected GoPay mutation");
+                    }
+                    mutationReturned=true;
+                    result=gateway.status(paymentId,work.provider().order(),work.provider().cents());
+                }
             }
         } catch(RuntimeException unavailable) {
             // An interrupted exchange leaves the durable lease for the existing restart recovery.
             if(Thread.currentThread().isInterrupted())return;
             if(unavailable instanceof GoPayPaymentGateway.BoundaryFailure failure)
                 logBoundary(work,failure.boundary().name(),failure.providerHttpStatus(),failure.code());
+            boolean invalidPreflight=unavailable instanceof GoPayPaymentGateway.PreflightValidation;
+            boolean notSent=!mutationInvoked || !mutationReturned
+                    && (invalidPreflight
+                    || unavailable instanceof GoPayPaymentGateway.BoundaryFailure failure
+                        && failure.sendCertainty()==GoPayPaymentGateway.SendCertainty.NOT_SENT);
             transactions.executeWithoutResult(tx->{
                 accounts.lockExistingAccount(work.intent().owner());lockBooking(work.intent().id());
                 var i=intents.own(work.intent().id(),work.intent().owner(),true).orElseThrow();
-                operations.provider(i.id(),true);
-                if(!operations.ownsLease(work.operation()))return;
-                operations.finish(work.operation(),"UNKNOWN");
-                if(work.operation().kind().equals("CREATE"))operations.disposition(i.id(),"REVIEW");
+                var p=operations.provider(i.id(),true);
+                if(!operations.ownsLease(op))return;
+                if(op.kind().equals("STATUS")) {
+                    operations.finishReview(work.review(),null);
+                    if(work.review()!=null || op.reviewReason()!=null || needsRecovery(i))continueStatus(work,i,"EVIDENCE_UNVERIFIED");
+                    else operations.finishStatus(op,false);
+                } else if(op.kind().equals("CAPTURE") && p.captured()!=null || op.kind().equals("VOID") && p.voided()!=null
+                        || op.kind().equals("REFUND") && p.refunded()>0) {
+                    operations.finish(op,"FINISHED");
+                } else if(notSent && !invalidPreflight && op.attempts()<3)operations.retryNotSent(op);
+                else if(notSent || op.kind().equals("CREATE")) {
+                    operations.review(op,notSent?(invalidPreflight?"PREFLIGHT_VALIDATION":"NOT_SENT_EXHAUSTED"):"MISSING_PROVIDER_ID",notSent);
+                    operations.disposition(i.id(),"REVIEW");
+                }
                 else {
-                    if(i.booking()!=null && !work.operation().kind().equals("STATUS"))records.financial(i.booking(),"RECONCILIATION_REQUIRED",i.owner(),work.operation().id(),now());
-                    operations.status(i.id(),now().plusSeconds(10));
+                    operations.finish(op,"UNKNOWN");
+                    if(i.booking()!=null && p.voided()==null && p.refunded()==0 && (p.captured()==null || op.kind().equals("REFUND")))
+                        records.financial(i.booking(),"RECONCILIATION_REQUIRED",i.owner(),op.id(),now());
+                    operations.status(i.id(),10);
                 }
             });
             return;
@@ -135,43 +241,55 @@ public class GoPayLifecycle {
             accounts.lockExistingAccount(work.intent().owner());lockBooking(work.intent().id());
             var i=intents.own(work.intent().id(),work.intent().owner(),true).orElseThrow();
             var p=operations.provider(i.id(),true);
-            if(!operations.ownsLease(work.operation()))return;
-            Instant at=now();UUID observation=operations.observe(work.operation(),p,response,at);
-            if(work.operation().kind().equals("CREATE")) {
-                operations.verified(p,response,observation,at,null,null,null,0,
-                        response.state()==GoPayPaymentGateway.State.PAID?"REVIEW":"OPEN");
-                operations.finish(work.operation(),"FINISHED");
-                operations.status(i.id(),at);
+            if(!operations.ownsLease(op))return;
+            if(work.review()!=null && paymentIdBoundElsewhere(p,work.review().paymentId())) {
+                operations.finishReview(work.review(),null);
+                continueStatus(work,i,"EVIDENCE_UNVERIFIED");
                 return;
             }
-            if((p.captured()!=null && !java.util.Set.of(GoPayPaymentGateway.State.PAID,GoPayPaymentGateway.State.REFUNDED,GoPayPaymentGateway.State.PARTIALLY_REFUNDED).contains(response.state())) || (p.refunded()>0 && response.state()!=GoPayPaymentGateway.State.REFUNDED) || (p.voided()!=null && response.state()==GoPayPaymentGateway.State.AUTHORIZED)) {
-                operations.finish(work.operation(),"FINISHED");return;
+            Instant at=now();UUID observation=operations.observe(op,p,response,at);
+            operations.finishReview(work.review(),observation);
+            if(op.kind().equals("CREATE")) {
+                operations.verified(p,response,observation,at,null,null,null,0,
+                        response.state()==GoPayPaymentGateway.State.PAID?"REVIEW":"OPEN");
+                operations.finish(op,"FINISHED");
+                operations.status(i.id(),0);
+                return;
             }
-            if(!work.operation().kind().equals("STATUS") || i.booking()!=null || p.authorized()!=null && i.status().equals("EXPIRED")) {
-                financialResult(work.operation(),i,p,response,observation,at);return;
+            if(op.kind().equals("STATUS"))operations.resolved(i.id(),"CREATE","FINISHED");
+            if((p.captured()!=null && !java.util.Set.of(GoPayPaymentGateway.State.PAID,GoPayPaymentGateway.State.REFUNDED,GoPayPaymentGateway.State.PARTIALLY_REFUNDED).contains(response.state())) || (p.refunded()>0 && response.state()!=GoPayPaymentGateway.State.REFUNDED) || (p.voided()!=null && response.state()==GoPayPaymentGateway.State.AUTHORIZED)) {
+                if(!op.kind().equals("STATUS"))operations.finish(op,"FINISHED");
+                else if(financialRecoveryPending(i.id()))continueStatus(work,i,"STATUS_INCONCLUSIVE");
+                else operations.finishStatus(op,false);
+                return;
+            }
+            if(!op.kind().equals("STATUS") || i.booking()!=null || p.authorized()!=null && i.status().equals("EXPIRED")) {
+                financialResult(work,i,p,response,observation,at);return;
             }
             if(i.status().equals("AUTHORIZED") && response.state()!=GoPayPaymentGateway.State.AUTHORIZED) {
                 if(response.state()==GoPayPaymentGateway.State.CREATED || response.state()==GoPayPaymentGateway.State.PAYMENT_METHOD_CHOSEN) {
                     operations.verified(p,response,observation,at,p.authorized(),p.captured(),p.voided(),p.refunded(),p.disposition());
-                    operations.finish(work.operation(),"FINISHED");operations.status(i.id(),at.plusSeconds(3));return;
+                    continueStatus(work,i,"STATUS_INCONCLUSIVE");return;
                 }
                 operations.verified(p,response,observation,at,p.authorized(),p.captured(),p.voided(),p.refunded(),response.state()==GoPayPaymentGateway.State.PAID?"REVIEW":"VOID_REQUIRED");
-                expire(i);if(response.state()!=GoPayPaymentGateway.State.PAID)voidRequired(i,p.cents());operations.finish(work.operation(),"FINISHED");return;
+                expire(i);if(response.state()!=GoPayPaymentGateway.State.PAID)voidRequired(i,p.cents());operations.finishStatus(op,false);return;
             }
             Instant authorized=p.authorized();String disposition=p.disposition();
             if(response.state()==GoPayPaymentGateway.State.AUTHORIZED && authorized==null)authorized=at;
             if(response.state()==GoPayPaymentGateway.State.PAID)disposition="REVIEW";
+            else if(disposition.equals("REVIEW") && java.util.Set.of(GoPayPaymentGateway.State.AUTHORIZED,
+                    GoPayPaymentGateway.State.CANCELED,GoPayPaymentGateway.State.TIMEOUTED).contains(response.state()))disposition="OPEN";
             operations.verified(p,response,observation,at,authorized,null,null,0,disposition);
             if(i.status().equals("UNKNOWN")) {
                 String status=response.state()==GoPayPaymentGateway.State.AUTHORIZED?(at.isBefore(i.expires()) && accounts.isActiveCustomer(i.owner())?"AUTHORIZED":"EXPIRED"):
                         response.state()==GoPayPaymentGateway.State.CANCELED || response.state()==GoPayPaymentGateway.State.TIMEOUTED?"REJECTED":"UNKNOWN";
                 intents.change(i,status,authorized,null,null,null);
-                intents.event(i,"RECONCILE_RESULT",authorized!=null?"SUCCESS":status.equals("REJECTED")?"REJECTED":"UNKNOWN",hash(work.operation().lease().toString()),at);
+                intents.event(i,"RECONCILE_RESULT",authorized!=null?"SUCCESS":status.equals("REJECTED")?"REJECTED":"UNKNOWN",hash(op.lease().toString()),at);
                 if(status.equals("EXPIRED") && authorized!=null)voidRequired(i,p.cents());
             }
-            operations.finish(work.operation(),"FINISHED");
             var current=intents.own(i.id(),i.owner(),false).orElseThrow();
-            if(current.status().equals("UNKNOWN"))operations.status(i.id(),at.plusSeconds(3));
+            if(current.status().equals("UNKNOWN"))continueStatus(work,i,"STATUS_INCONCLUSIVE");
+            else operations.finishStatus(op,current.status().equals("AUTHORIZED"));
         });
         if(response.state()==GoPayPaymentGateway.State.AUTHORIZED)bind(work);
     }
@@ -191,7 +309,8 @@ public class GoPayLifecycle {
         if(op.kind().equals("CAPTURE"))return p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
         return op.kind().equals("REFUND") && p.captured()!=null && p.refunded()==0 && op.actor()!=null && op.approval()!=null;
     }
-    private void financialResult(Operation op,Intent i,Provider p,GoPayPaymentGateway.Payment result,UUID observation,Instant at) {
+    private void financialResult(Work work,Intent i,Provider p,GoPayPaymentGateway.Payment result,UUID observation,Instant at) {
+        var op=work.operation();
         Instant captured=p.captured(),voided=p.voided();long refunded=p.refunded();String disposition=p.disposition();String record=null;
         boolean capture=op.kind().equals("CAPTURE") || operations.unresolved(i.id(),"CAPTURE");
         boolean cancel=op.kind().equals("VOID") || operations.unresolved(i.id(),"VOID");
@@ -204,10 +323,42 @@ public class GoPayLifecycle {
         if(record!=null && i.booking()!=null && records.financial(i.booking(),record,i.owner(),op.id(),at)
                 && (record.equals("CAPTURED") || record.equals("VOIDED")))
             push.customerRide(PushEventType.valueOf(record),i.booking(),i.owner(),at);
-        boolean finished=op.kind().equals("STATUS") || record!=null;
-        operations.finish(op,finished?"FINISHED":"UNKNOWN");
+        boolean status=op.kind().equals("STATUS");
+        if(!status)operations.finish(op,record!=null?"FINISHED":"UNKNOWN");
         if(record!=null)operations.resolved(i.id(),record.equals("CAPTURED")?"CAPTURE":record.equals("VOIDED")?"VOID":"REFUND","FINISHED");
-        if(!finished || operations.unresolved(i.id(),"CAPTURE") || operations.unresolved(i.id(),"VOID") || operations.unresolved(i.id(),"REFUND"))operations.status(i.id(),at.plusSeconds(10));
+        if(status) {
+            if(financialRecoveryPending(i.id()))continueStatus(work,i,"STATUS_INCONCLUSIVE");
+            else operations.finishStatus(op,false);
+        } else if(record==null || financialRecoveryPending(i.id()))operations.status(i.id(),10);
+    }
+    private boolean financialRecoveryPending(UUID intent) {
+        return operations.unresolved(intent,"CAPTURE") || operations.unresolved(intent,"VOID") || operations.unresolved(intent,"REFUND");
+    }
+    private boolean needsRecovery(Intent i) {
+        return (i.status().equals("UNKNOWN") || i.status().equals("AUTHORIZED")) || financialRecoveryPending(i.id());
+    }
+    private String budgetExhaustion(Operation op) {
+        if(operations.statusDeadlineReached(op))return "STATUS_DEADLINE";
+        return op.recoveryAttempts()>=GoPayOperationRepository.STATUS_ATTEMPTS?"STATUS_ATTEMPTS":null;
+    }
+    private String reviewReason(Operation op,ReviewRequest review) {
+        if(op.reviewReason()!=null)return op.reviewReason();
+        return review!=null?"EVIDENCE_UNVERIFIED":budgetExhaustion(op);
+    }
+    private long statusBackoff(Operation op) {
+        return Math.min(30,3L << Math.min(4,Math.max(0,op.recoveryAttempts()-1)));
+    }
+    private void continueStatus(Work work,Intent i,String evidenceOutcome) {
+        var op=work.operation();
+        String reason=work.review()!=null && op.reviewReason()==null?evidenceOutcome:reviewReason(op,work.review());
+        if(reason==null)operations.retryStatus(op,statusBackoff(op));
+        else statusReview(op,i,reason);
+    }
+    private void statusReview(Operation op,Intent i,String reason) {
+        operations.review(op,reason,false);
+        if(!needsRecovery(i))return;
+        operations.reviewUncertainMutations(op.intent(),reason);
+        operations.disposition(op.intent(),"REVIEW");
     }
     private void bind(Work work) {
         UUID id=work.intent().id(),owner=work.intent().owner();
@@ -216,19 +367,20 @@ public class GoPayLifecycle {
                 accounts.lockExistingAccount(owner);var i=intents.own(id,owner,true).orElseThrow();
                 if(!i.status().equals("AUTHORIZED"))return;
                 var p=operations.provider(id,true);
-                if(!now().isBefore(i.expires()) || !accounts.isActiveCustomer(owner)) {expire(i);voidRequired(i,p.cents());return;}
+                if(!now().isBefore(i.expires()) || !accounts.isActiveCustomer(owner)) {expire(i);voidRequired(i,p.cents());operations.bindingComplete(id);return;}
                 if(config.strictStagingSandbox() && !operations.stagingOperationApproved(id,"CAPTURE",p.cents())) {
-                    expire(i);voidRequired(i,p.cents());return;
+                    expire(i);voidRequired(i,p.cents());operations.bindingComplete(id);return;
                 }
                 var booking=bookings.createAuthorizedCard(i.quote(),i.id());
                 intents.change(i,"BOOKING_CREATED",i.authorized(),booking.bookingId(),null,null);
                 intents.event(i,"BOOKING_CREATED",null,i.key(),now());
+                operations.bindingComplete(id);
             });
         } catch(eu.taxido.backend.pricing.application.PricingException | eu.taxido.backend.customers.application.CustomerException invalidated) {
             logBoundary(work,"BOOKING_BIND",null,"BOOKING_BIND_REJECTED");
             transactions.executeWithoutResult(tx->{
                 accounts.lockExistingAccount(owner);var i=intents.own(id,owner,true).orElseThrow();
-                var p=operations.provider(id,true);if(i.status().equals("AUTHORIZED")) {expire(i);voidRequired(i,p.cents());}
+                var p=operations.provider(id,true);if(i.status().equals("AUTHORIZED")) {expire(i);voidRequired(i,p.cents());operations.bindingComplete(id);}
             });
         } catch(RuntimeException failure) {
             logBoundary(work,"BOOKING_BIND",null,"BOOKING_BIND_ERROR");

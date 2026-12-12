@@ -202,7 +202,7 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
 | CREATE claimed before HTTP | UNKNOWN committed before POST; stable merchant order UUID |
 | Valid create response | Save numeric provider ID and allowlisted hosted URL; queue authenticated STATUS |
 | STATUS AUTHORIZED, quote/customer eligible | AUTHORIZED proof, then one Booking + GOPAY AUTHORIZED receipt |
-| Pending provider state | UNKNOWN and bounded safe STATUS polling; no Booking |
+| Pending provider state | UNKNOWN and bounded safe STATUS polling. Booking waits for verified AUTHORIZED. |
 | CANCELED / TIMEOUTED before binding | REJECTED; retain request identity and audit |
 | Late AUTHORIZED or eligibility invalidation | EXPIRED + durable VOID; no Booking from expired quote |
 | Persisted COMPLETED | Atomically enqueue full immutable-fare CAPTURE |
@@ -211,15 +211,48 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
 | Terminal booking with a pending CAPTURE or observed PAID | Existing captured receipt stays authoritative. Otherwise payment remains in REVIEW. The enqueue and worker guards prevent a competing VOID. |
 | Approved ADMIN full refund of captured completed fare | Durable REFUND; only verified REFUNDED establishes full refund |
 | ACCEPTED / FINISHED operation reply | Never settlement proof; status inquiry still required |
-| Financial timeout or unresolved reply | UNKNOWN operation and safe status reconciliation; never repeat the POST blindly |
+| Financial timeout or unresolved reply | POSSIBLY_SENT. The original mutation enters UNKNOWN if STATUS can use a bound provider ID, or REVIEW if CREATE has no ID. |
 | Unexpected PAID, partial refund or unresolved CREATE without provider ID | REVIEW; operator reconciliation required |
 
-A lost CREATE response may have reached GoPay. No order-search API or external exactly-once
-property is invented. An unknown CREATE without an ID is never automatically retried. A crash
-before/after sending is conservatively uncertain once its claim was committed. Operator procedure
-uses the stable order reference and GoPay support/dashboard; see the runbook. A failed Booking
-transaction retains authorization and retries only status verification/binding, without a new create.
-A fresh non-AUTHORIZED status blocks binding even if an earlier authorization is retained in audit.
+### TXD-005/006 durable recovery
+
+- The operation retains its ID, intent, key, amount, and audit history. READY acquires a 90-second
+  lease and becomes IN_FLIGHT before provider I/O. Only the leased attempt can commit evidence.
+  The worker keeps account → booking (if any) → intent → provider → operation lock order. HTTP runs after the claim commits.
+- NOT_SENT requires proof that the financial POST was never started. Local validation is final
+  for that attempt. OAuth failure or an unsuccessful prerequisite STATUS permits up to three
+  claims for the same operation, with 3- and 6-second delays. Eligibility and admission are checked
+  afresh. A preflight retry uses the original CREATE consent and records AUTHORIZE_STARTED once.
+- A transport failure once the mutation exchange begins, a malformed or lost reply, an
+  inconclusive receipt, or an expired mutation lease is POSSIBLY_SENT. A failed status read
+  after a completed mutation exchange does not change this certainty. CAPTURE, VOID and the
+  existing full REFUND recover via authenticated reads. A confirmed matching observation closes
+  the original UNKNOWN or REVIEW; duplicate reads do not create a second settlement.
+- STATUS has six automatic claims per recovery episode, with 3, 6, 12, 24 and 30-second delays and
+  a three-minute persisted deadline. PostgreSQL time drives due scheduling, the deadline and the
+  lease. A claim reserves 24 seconds for OAuth and up to two safe GET exchanges. A read already in
+  flight is fenced by its existing lease. A successfully closed
+  episode releases its budget. Failed booking binding retains that budget and a later attempt first
+  requires fresh AUTHORIZED proof. The values suit the 3/8-second transport limits and controlled
+  DEMO. They are local policy values and carry no provider SLA.
+- On exhaustion, REVIEW records a reason and stops due polling. A known-ID notification can
+  schedule a single authenticated read from REVIEW (coalesced by payment and minute). An ADMIN
+  evidence submission can also schedule one read, subject to the private admission policy.
+  Both share the existing STATUS operation, and an inconclusive probe returns to REVIEW with the
+  original automatic budget. A verified late AUTHORIZED after expiry uses the existing VOID path.
+- GoPay v3 STATUS requires a payment ID. The stable UUID order number is verified in the response,
+  along with ID, environment, merchant, amount and EUR. When a CREATE response is lost, the
+  unbound callback ID alone cannot correlate the operation. Authorized reconciliation uses the
+  merchant records or GoPay support to obtain a candidate ID. See the [operator runbook](../operations/gopay-sandbox.md#txd-005006-operator-recovery).
+
+For BE-10/DB-04, the mutation failure branch reacquires the account, booking, intent and provider
+locks and checks the original lease. An existing captured, voided or fully refunded fact for the
+same mutation finishes that claim and preserves the receipt. The wider receipt transition model
+and financial-event identity for the reused STATUS operation remain in
+[#26](https://github.com/jelgorn/TAXIDO/issues/26). Deterministic regressions there should pause
+the old exchange, commit the newer observation through a separate transaction, then release the
+old failure and replay matching and contradictory STATUS observations. Check receipt revisions,
+event uniqueness and earnings in each interleaving.
 
 The capture deadline conservatively uses intent creation + four days, based on the documented
 [preauthorization window](https://help.gopay.com/en/articles/16847057-pre-authorised-payments).
@@ -246,7 +279,8 @@ session rotation boundaries remain; no general public payment mutation is introd
 | GET `/api/v1/bookings/{id}/payment` | Owned historical or GOPAY receipt; real states distinct from DEMO |
 | POST `/api/v1/admin/bookings/{id}/refund` | `{approvalReference}` + Idempotency-Key; 202 operation receipt |
 | GET `/api/v1/admin/payments/gopay/backlog` | ADMIN aggregate operation backlog and expiring holds |
-| GET `/api/v1/admin/payments/gopay/intents/{id}` | ADMIN sanitized state/timestamps/cents and observation/notification counts; no hosted token or raw payload |
+| GET `/api/v1/admin/payments/gopay/intents/{id}` | ADMIN sanitized state, timestamps, cents, observation/notification counts and unresolved operation IDs/reasons |
+| POST `/api/v1/admin/payments/gopay/operations/{id}/review` | ADMIN evidence request using an Idempotency-Key. 202 while queued, 200 on replay after the observation is recorded or verification fails. |
 | GET `/api/v1/payments/gopay/notifications?id=...` | Exact public v3 hint receiver; schedules status and returns 200 without business proof |
 
 Intent/receipt projections include `environment` (SANDBOX/PRODUCTION for GOPAY, null for historical
@@ -270,7 +304,13 @@ proof. Missed/duplicate/delayed callbacks are recovered by durable status work.
 
 `GoPayPaymentGateway` remains the only main-source HTTP provider: fixed v3 Sandbox/production
 base URLs; scoped OAuth; strict payment/receipt validation; 3-second connect/8-second request
-limits; no redirects; no financial POST retries; bounded status GET retries; redacted exceptions.
+limits. Its dedicated Apache HTTP client disables internal retries, redirects and authentication
+challenges. The gateway retries safe STATUS GET once on an I/O failure or 5xx. Financial POST
+replay is governed by the durable NOT_SENT rule. Boundary errors are redacted.
+The packaged transport probe runs under Java 21 with the gateway and Apache client loaded from the
+executable JAR. It counts loopback POSTs after dropped and stalled responses, redirects,
+authentication challenges and 503. It also checks connection refusal. The staging service uses
+`java -jar` and the preflight rejects ambient JVM option overrides.
 No PAN, CVV, OAuth token/secret or raw sensitive provider payload is persisted or logged.
 
 Web uses its existing account-scoped same-tab journal. It saves intent/key before POST, opens only

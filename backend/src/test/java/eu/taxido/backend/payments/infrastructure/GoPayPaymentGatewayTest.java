@@ -4,9 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.http.HttpRequest;
 import java.net.http.HttpTimeoutException;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -15,7 +13,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,7 +27,7 @@ class GoPayPaymentGatewayTest {
     private static final UUID ORDER=UUID.fromString("529f6052-33cc-449b-a608-20a5b7e45b07");
     private static final String TOKEN="{\"access_token\":\"contract-test-token\",\"token_type\":\"bearer\",\"expires_in\":1800}";
     private final ObjectMapper json=new ObjectMapper();
-    private final List<HttpRequest> requests=new ArrayList<>();
+    private final List<GoPayPaymentGateway.Request> requests=new ArrayList<>();
     private final ArrayDeque<Object> replies=new ArrayDeque<>();
     MockEnvironment configured() {
         return new MockEnvironment().withProperty("taxido.payments.gopay.enabled","true")
@@ -52,7 +49,7 @@ class GoPayPaymentGatewayTest {
     GoPayPaymentGateway gateway(MockEnvironment env) {
         return new GoPayPaymentGateway(new GoPayConfiguration(env),json,request->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            assertThat(request.timeout()).hasValue(java.time.Duration.ofSeconds(8));
+            assertThat(request.timeout()).isEqualTo(java.time.Duration.ofSeconds(8));
             requests.add(request);Object reply=replies.remove();
             if(reply instanceof IOException failure)throw failure;
             return (GoPayPaymentGateway.Response)reply;
@@ -94,14 +91,12 @@ class GoPayPaymentGatewayTest {
         env.setProperty("taxido.payments.gopay.environment","PRODUCTION");
         assertThatThrownBy(()->new GoPayConfiguration(env)).isInstanceOf(IllegalArgumentException.class);
     }
-    @Test void responseBodyIsBoundedBeforeAllocatingProviderPayloads() {
-        var body=GoPayPaymentGateway.boundedBody();var subscription=org.mockito.Mockito.mock(Flow.Subscription.class);
-        body.onSubscribe(subscription);body.onNext(List.of(ByteBuffer.wrap(new byte[65537])));
-        assertThatThrownBy(()->body.getBody().toCompletableFuture().join()).hasCauseInstanceOf(IOException.class);
-        org.mockito.Mockito.verify(subscription).cancel();
-        var small=GoPayPaymentGateway.boundedBody();small.onSubscribe(org.mockito.Mockito.mock(Flow.Subscription.class));
-        small.onNext(List.of(ByteBuffer.wrap("{}".getBytes(StandardCharsets.UTF_8))));small.onComplete();
-        assertThat(small.getBody().toCompletableFuture().join()).isEqualTo("{}");
+    @Test void responseBodyIsBoundedBeforeAllocatingProviderPayloads() throws IOException {
+        var oversized=new java.io.ByteArrayInputStream(new byte[100000]);
+        assertThatThrownBy(()->GoPayPaymentGateway.boundedBody(oversized)).isInstanceOf(IOException.class);
+        assertThat(oversized.available()).isEqualTo(100000-65537);
+        var small=new java.io.ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8));
+        assertThat(GoPayPaymentGateway.boundedBody(small)).isEqualTo("{}");
     }
     @Test void responseBodyMustFinishWithinTheRequestTimeout() throws Exception {
         var partialBody = new CountDownLatch(1);
@@ -121,7 +116,7 @@ class GoPayPaymentGatewayTest {
         try (var transport = GoPayPaymentGateway.liveTransport();
                 var caller = Executors.newSingleThreadExecutor()) {
             var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
-            var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(1)).build();
+            var request = new GoPayPaymentGateway.Request(uri,"GET",Duration.ofSeconds(1),"application/json","test","");
             var exchange = caller.submit(() -> transport.send(request));
             assertThat(partialBody.await(2, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> exchange.get(2, TimeUnit.SECONDS)).hasCauseInstanceOf(HttpTimeoutException.class);
@@ -137,9 +132,9 @@ class GoPayPaymentGatewayTest {
         assertThat(result.checkoutUrl().getHost()).isEqualTo("gw.sandbox.gopay.com");
         assertThat(requests).hasSize(2);
         assertThat(requests.getFirst().uri().toString()).isEqualTo("https://gw.sandbox.gopay.com/api/oauth2/token");
-        assertThat(body(requests.getFirst())).isEqualTo("grant_type=client_credentials&scope=payment-all");
+        assertThat(requests.getFirst().body()).isEqualTo("grant_type=client_credentials&scope=payment-all");
         assertThat(requests.getLast().uri().toString()).isEqualTo("https://gw.sandbox.gopay.com/api/payments/payment");
-        var payload=json.readTree(body(requests.getLast()));
+        var payload=json.readTree(requests.getLast().body());
         assertThat(payload.get("preauthorization").asBoolean()).isTrue();assertThat(payload.get("amount").asLong()).isEqualTo(738);
         assertThat(payload.get("currency").asString()).isEqualTo("EUR");
         assertThat(payload.path("payer").path("contact").path("email").asString()).isEqualTo("payer@example.test");
@@ -162,8 +157,8 @@ class GoPayPaymentGatewayTest {
         assertThat(receipt.result()).isEqualTo(GoPayPaymentGateway.Result.ACCEPTED);
         var request=requests.getLast();assertThat(request.method()).isEqualTo("POST");
         assertThat(request.uri().toString()).isEqualTo("https://gw.sandbox.gopay.com/api/payments/payment/3000000001/"+operation);
-        assertThat(request.headers().firstValue("Content-Type")).hasValue("application/x-www-form-urlencoded");
-        assertThat(body(request)).isEqualTo(operation.equals("refund")?"amount=738":"");
+        assertThat(request.contentType()).isEqualTo("application/x-www-form-urlencoded");
+        assertThat(request.body()).isEqualTo(operation.equals("refund")?"amount=738":"");
     }
     @ParameterizedTest @ValueSource(ints={401,403,429,500,503})
     void neverRetriesFinancialPostsOrLeaksProviderErrors(int status) {
@@ -172,6 +167,7 @@ class GoPayPaymentGatewayTest {
                 .isInstanceOfSatisfying(GoPayPaymentGateway.BoundaryFailure.class,e->{
                     assertThat(e.boundary()).isEqualTo(GoPayPaymentGateway.Boundary.PROVIDER_CREATE);
                     assertThat(e.providerHttpStatus()).isEqualTo(status);
+                    assertThat(e.sendCertainty()).isEqualTo(GoPayPaymentGateway.SendCertainty.POSSIBLY_SENT);
                     assertThat(e.toString()).doesNotContain("contract-test-secret","private provider error");
                 });
         assertThat(requests).hasSize(2);
@@ -182,6 +178,7 @@ class GoPayPaymentGatewayTest {
                 .isInstanceOfSatisfying(GoPayPaymentGateway.BoundaryFailure.class,e->{
                     assertThat(e.boundary()).isEqualTo(GoPayPaymentGateway.Boundary.PROVIDER_TOKEN);
                     assertThat(e.providerHttpStatus()).isEqualTo(401);
+                    assertThat(e.sendCertainty()).isEqualTo(GoPayPaymentGateway.SendCertainty.NOT_SENT);
                     assertThat(e.code()).isEqualTo("GOPAY_CREDENTIALS_REJECTED");
                     assertThat(e.getMessage()).doesNotContain("private response");
                 });
@@ -195,7 +192,7 @@ class GoPayPaymentGatewayTest {
     @Test void retriesOnlySafeStatusReadsOnceAndNeverRefreshesAndReplaysAMutation() {
         reply(200,TOKEN);reply(503,"");reply(200,payment("AUTHORIZED"));
         assertThat(gateway(configured()).status("3000000001",ORDER,738).state()).isEqualTo(GoPayPaymentGateway.State.AUTHORIZED);
-        assertThat(requests.stream().map(HttpRequest::method)).containsExactly("POST","GET","GET");
+        assertThat(requests.stream().map(GoPayPaymentGateway.Request::method)).containsExactly("POST","GET","GET");
     }
     @Test void readTimeoutRetriesAreBoundedAndRemainUnknown() {
         reply(200,TOKEN);replies.add(new IOException("private"));replies.add(new IOException("private"));
@@ -251,15 +248,5 @@ class GoPayPaymentGatewayTest {
         env.setActiveProfiles("production","demo");assertThatThrownBy(()->new GoPayConfiguration(env)).isInstanceOf(IllegalArgumentException.class);
         env.setActiveProfiles("production");env.setProperty("taxido.payments.gopay.environment","SANDBOX");
         assertThatThrownBy(()->new GoPayConfiguration(env)).isInstanceOf(IllegalArgumentException.class);
-    }
-    private static String body(HttpRequest request) {
-        var bytes=new java.io.ByteArrayOutputStream();
-        request.bodyPublisher().orElseThrow().subscribe(new Flow.Subscriber<ByteBuffer>() {
-            public void onSubscribe(Flow.Subscription subscription) {subscription.request(Long.MAX_VALUE);}
-            public void onNext(ByteBuffer item) {byte[] chunk=new byte[item.remaining()];item.get(chunk);bytes.writeBytes(chunk);}
-            public void onError(Throwable failure) {throw new AssertionError(failure);}
-            public void onComplete() { }
-        });
-        return bytes.toString(StandardCharsets.UTF_8);
     }
 }
