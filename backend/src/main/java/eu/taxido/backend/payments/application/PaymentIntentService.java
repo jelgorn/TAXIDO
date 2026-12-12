@@ -120,7 +120,7 @@ public class PaymentIntentService {
             if(repository.recentRequests(owner)>=30)throw new PaymentException(HttpStatus.TOO_MANY_REQUESTS,"PAYMENT_RATE_LIMITED","Too many reconciliation requests.");
             repository.reconciliationRequest(owner,id,hash);
 
-            if(operations.provider(id,true).paymentId()!=null)operations.status(id,clock.instant());
+            if(operations.provider(id,true).paymentId()!=null)operations.status(id,0);
             return i.view();
         });
     }

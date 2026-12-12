@@ -24,6 +24,7 @@ public class GoPayNotifications {
         var hint=target.get();accounts.lockExistingAccount(hint.owner());
         var existing=intents.byId(hint.intent()).orElseThrow();if(existing.booking()!=null)bookings.read(existing.booking(),null,true);
         var i=intents.own(hint.intent(),hint.owner(),true).orElseThrow();operations.provider(i.id(),true);
-        operations.notification(config.environment(),config.merchantGoId(),payment);operations.status(i.id(),java.time.Instant.now());
+        if(operations.notification(config.environment(),config.merchantGoId(),payment))
+            operations.lateStatus(i.id());
     }
 }

@@ -5,7 +5,7 @@
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | Backend/DB a staging maintainer |
-| scope | #66 · historický PostgreSQL/PostGIS restore drill a #69 · V63 cutover a rollback |
+| scope | #66 · historický PostgreSQL/PostGIS restore drill, #69 · V63 cutover a rollback, #25 · hranice V64 |
 | sources | [V60](../../backend/src/main/resources/db/migration/V60__tariff_sets_and_sandbox_commission.sql), [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
 | checked_at | 2026-12-07 |
 | checked_ref | FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
@@ -196,3 +196,17 @@ podľa postupu vyššie.
 
 [Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
 [Overenie a otvorené podmienky](../STATUS.md#data-fix-03i).
+
+### Cutover V63 → V64 (#25)
+
+Kandidát vyžaduje inventár Flyway V1–V64. Host release command naďalej vyžaduje samostatne
+schválenú údržbu schémy, TLS, runtime ACL a neukončené finančné operácie blokujú bežný deploy.
+Pri posúdení obnovenej V63 kópie over zachovanie immutable pozorovaní, účtovných väzieb a V2
+snapshotov. V64 dáva známym UNKNOWN položkám STATUS-only budget a neviazaný CREATE posiela do
+REVIEW. Rozpracované leases zostávajú použiteľné do svojho vypršania. Po úspešnej migrácii vyžaduje
+návrat na starý artefakt schválený recovery postup vyššie, vrátane kontroly finančných faktov od
+zálohy. V izolovanom TLS teste V63 JAR z PR #133 na V64 v režime Provider-OFF naštartoval a
+odpovedal na health. Podporovaný rollback vyžaduje rovnaký inventár a bajty Flyway v oboch
+JAR-och, takže deployment odmietne automatický návrat na V63. Starý worker nemá pravidlá
+V64 pre budget a REVIEW. [Migrácia](../../backend/src/main/resources/db/migration/V64__bounded_gopay_recovery.sql) ·
+[Operátorský postup](gopay-sandbox.md#txd-005006-operator-recovery).

@@ -437,6 +437,16 @@ Spustenie a upgrade opisuje [runbook](../../backend/README.md#postgis-only).
 
 ## GoPay v3 card-only extension (GOPAY-02)
 
+V64 adds durable mutation send certainty, the STATUS budget and a REVIEW reason to the
+existing GoPay operation. The immutable review request links its actor and original operation
+to the candidate payment ID and evidence reference. A terminal verification outcome can be
+written once. VERIFIED references a matching STATUS observation created under the current lease.
+Operation audits and provider observations remain append-only. A reviewed mutation can settle
+only through matching provider evidence and the existing booking, amount, currency and
+authorization constraints. V2 pricing and receipt snapshots are untouched by the upgrade.
+Legacy UNKNOWN CREATE without a provider ID enters REVIEW. Known-ID UNKNOWN work is given a new
+STATUS budget. Existing active leases retain their fencing. [Recovery contract](web-payment-intent-lifecycle.md#txd-005006-durable-recovery)
+
 V36–V39 are append-only changes after the existing V35 head. Existing migration contents remain
 unchanged. New CASH is rejected and existing CASH rows frozen. PaymentIntent retains consent and
 quote ownership, with generated EUR cents and a GOPAY mode. Provider snapshots, fenced operations,

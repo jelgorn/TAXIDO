@@ -103,6 +103,8 @@ class ScenarioAIngressTest(unittest.TestCase):
         for path in ("/api/v1/admin/payments/gopay/backlog", "/api/v1/drivers/me", "/api/v1/control", "/actuator/health", "/swagger-ui", "/v3/api-docs", "/driver-demo-map", "/map-config.json", "/api/v1/auth/register", "/route/v1/driving/1,2;3,4", "/table/v1/driving/1,2;3,4", "/postgresql", "/api/v1/messages"):
             with self.subTest(path=path):
                 self.assertEqual(404, self.request(path)[0])
+        self.assertEqual(404, self.request(
+            "/api/v1/admin/payments/gopay/operations/00000000-0000-0000-0000-000000000001/review", "POST")[0])
         self.assertEqual(403, self.request("/", Origin="https://untrusted.example")[0])
 
     def test_forwarding_and_callback_methods(self):

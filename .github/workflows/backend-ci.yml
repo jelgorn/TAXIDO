@@ -87,6 +87,13 @@ jobs:
           # Exercise JDBC escaping for the mounted CA path.
           pwsh -NoProfile -File ../ops/staging/Run-LocalDbGate.ps1 -OpenSsl "$(command -v openssl)" -Jar target/ci-jar/backend.jar -OutputDirectory "$RUNNER_TEMP/taxido-db+gate"
 
+      - name: Verify packaged GoPay transport on loopback
+        run: |
+          java -Djdk.httpclient.enableAllMethodRetry=true -Djdk.httpclient.disableRetryConnect=false \
+            -Dloader.path=target/test-classes \
+            -Dloader.main=eu.taxido.backend.payments.infrastructure.GoPayPackagedTransportProbe \
+            -cp target/ci-jar/backend.jar org.springframework.boot.loader.launch.PropertiesLauncher
+
       - name: Upload verified backend JAR
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

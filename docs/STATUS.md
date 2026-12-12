@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_txd_005_006 | 2026-12-11 až 2026-12-12 · `83447c7e2c01e9fa78a611237588f5d28dcbcdd3` + lokálny kandidát [TXD-005/006](#txd-005006). |
 | checked_ref_google_routing_02 | 2026-12-11 · `1771a1dba76fbae238084c57811e5326c1d41331` + [lokálny kandidát #7](#google-routing-02). |
 | checked_ref_pricing_static_01 | 2026-12-07 · V60 kandidát nad `aca280085e5c9175185638fc1881ef6168372790`. [Implementácia a overenie](#pricing-static-01). |
 | checked_ref_client_fix_01 | 2026-12-06 · základ `02f819e65492de297784c26938cb681c66b3e9a2`, Customer strom `46bd8ae32010bebe57e431b8a37f58820f5891fb`. [Obnova platby a dôkazy](#client-fix-01). |
@@ -176,6 +177,92 @@ Zoradené repo-relatívne UTF-8 cesty, NUL a binárny SHA-256 obsahu každého s
 
 [Dátový tok](architecture/data-model.md#data-fix-03i--miesta-výsledok-routingu-a-finančný-dôkaz) ·
 [API a kompatibilita](product/google-routes-pricing.md#aktuálny-kontrakt-v2).
+
+## TXD-005/006
+
+**PR #134, NOT_SENT CREATE.** Na pôvodnom head `b58082c408afa448c1cb5ce6be036c8cd0a49f99`
+s pridaným regresným testom zostal intent `UNKNOWN` po troch neodoslaných claimoch aj po trvalej
+preflight validácii. Test v oprave kontroluje lokálne terminálne stavy, audit, replay, checkout recovery,
+finančné predikáty staging drain a rozpočet po reštarte. Hosted overenie follow-upu patrí k vlastnému
+checkoutu v [kontrolách PR #134](https://github.com/jelgorn/TAXIDO/pull/134/checks).
+
+Lokálny kandidát `codex/25-gopay-recovery` nad `83447c7e2c01e9fa78a611237588f5d28dcbcdd3`.
+SHA-256 manifestu zmenených zdrojových, testovacích a prevádzkových súborov
+`fd36ee517f1af10f6ce2dbdbf7ada1be1061379ae455d8fde945553ee27b9193`.
+Manifest používa zoradené cesty (UTF-8), NUL, normalizovanú Git blob identitu a LF pre každý riadok.
+Dokumentácia výsledkov je mimo manifestu. JDK 21.0.10, Maven 3.9.12, Windows a izolovaný PostgreSQL 17/PostGIS.
+
+- `mvnw.cmd --batch-mode --no-transfer-progress verify` · **BUILD SUCCESS**
+  2026-12-12 10:18:39 CET, 2 284 testov, 2 280 PASS, 0 failures, 0 errors, 4 predvolené opt-in
+  skips (geografický benchmark a tri realtime záťažové/historické kontroly). GoPay gateway 32,
+  lifecycle 49, upgrade 1 a scheduler isolation 4 prešli v úplnom behu.
+- Zabalený JAR obsahuje 64 Flyway migrácií so zhodnými názvami a SHA-256. V1–V63 sa zhodujú
+  s baseline commitom a V64 s pracovným stromom. JAR SHA-256
+  `ff26777dc0a6cef894cc9b61780989a189ad82099a7d582830b9c03e8f59f06d`.
+  `Run-LocalDbGate.ps1 -Jar` · PASS pre zabalené migrácie, fresh DB cez TLS, runtime ACL,
+  inventár rolí, štart aplikácie a loopback HTTP.
+- `mvnw.cmd --batch-mode --no-transfer-progress surefire:test` s cielenými selektormi pre
+  `GoPayPaymentGatewayTest`, `GoPayFoundationIntegrationTest` a desať scenárov
+  `GoPayLifecycleIntegrationTest` · **48 PASS**, 0 failures/errors/skips. Druhý selektor
+  `GoPayRecoveryMigrationIntegrationTest,SchedulerIsolationTest` · **5 PASS**.
+  Manifest týchto behov bol `35bd6e96a7a9ae2c2711553a114402cb185c554ca1d1738c5cb9682962ebb5c9`
+  pred zosúladením počtov vo fixtures historických migrácií.
+- Na manifeste `b09d3349fccf05e87c7931e9e2763926028cc304be76d0d4a0254d5de3bb2c15` prešli
+  `BookingCreationIntegrationTest`, `BookingFulfillmentIntegrationTest`, `BookingListIntegrationTest`
+  a `BookingStateIntegrationTest`, spolu **196 PASS** bez chýb a vynechaní. Úplný verify na tom istom
+  manifeste našiel 13 problémov v `RideCompletionIntegrationTest` a `RideStartIntegrationTest`.
+  Pri hodinách aplikácie posunutých pred databázu sa prvý STATUS po CREATE stal due oneskorene.
+  Aktuálny kandidát počíta všetky termíny schedulera na strane PostgreSQL.
+- Na konečnom manifeste `RideCompletionIntegrationTest` (93), `RideStartIntegrationTest` (52)
+  a osem cielených GoPay scenárov · **153 PASS**, 0 failures/errors/skips.
+- Nočný úplný beh bol prerušený po ukončení spojení z izolovaného PostgreSQL
+  (`terminating connection due to administrator command`). Neskončil súhrnom Maven ani balením.
+- `Run-LocalDbGate.ps1` · PASS pre fresh V1–V64, PostgreSQL TLS, runtime ACL a inventár rolí.
+- Lokálna CI policy, izolované host preflight/ingress a Driver fixture provenance · 40 CI testov,
+  107 staging testov PASS (2 POSIX-only vynechané na Windows) a 37 Driver fixture testov PASS.
+
+| Scenár | Mutačné GoPay POST-y prijaté loopback peerom | Stav operácie a finančný výsledok |
+|---|---|---|
+| A · zlyhanie OAuth pred CREATE | 0 pred opakovaním, potom 1 CREATE s pôvodnou identitou | READY/NOT_SENT → FINISHED, jeden AUTHORIZED receipt po STATUS |
+| B · strata CREATE odpovede | 1 CREATE cez reštart a replay | CREATE REVIEW/MISSING_PROVIDER_ID, intent UNKNOWN, bez booking receipt |
+| C · strata CAPTURE odpovede | 1 CREATE + 1 CAPTURE | CAPTURE UNKNOWN → FINISHED po PAID, jeden CAPTURED event |
+| D · strata VOID odpovede | 1 CREATE + 1 VOID | VOID UNKNOWN → FINISHED po CANCELED, jeden VOIDED event |
+| E · strata odpovede existujúceho REFUND | 1 CREATE + 1 CAPTURE + 1 REFUND | REFUND UNKNOWN → FINISHED po REFUNDED, jeden event s plnou pôvodnou sumou |
+| F, G · limit a REVIEW | 1 CREATE + 1 CAPTURE v každom variante | Šesť STATUS claimov alebo bez STATUS pri vyčerpanom deadline. CAPTURE aj STATUS v REVIEW, receipt RECONCILIATION_REQUIRED, žiadny ďalší due poll. |
+| H, I · neskorý PAID a duplicitný callback | Rovnaké 2 POST-y z F/G | Jedno dodatočné STATUS čítanie, CAPTURE FINISHED a presne jeden CAPTURED event |
+| J · reštart a expirácia lease | Počty B–E bez ďalšieho POST-u po reštarte. Expired CREATE lease v samostatnom teste má nula gateway CREATE volaní. | Durabilná identita, neviazaný CREATE v REVIEW, viazané mutácie FINISHED po dôkaze |
+| K, L · korelácia a audit ADMIN | 1 CREATE, nula mutácií pri oboch návrhoch dôkazu | Cudzí order → UNVERIFIED a bez receipt. Zhodný order → VERIFIED s observation ID, CREATE FINISHED, jeden AUTHORIZED receipt. Neoprávnený a súbežný konkurenčný zápis blokovaný. |
+| M · upgrade V63 → V64 | 0, SQL fixture | Neznámy CREATE v REVIEW, viazaný STATUS v READY s rozpočtom a pôvodnou identitou. Existujúca observation a V2 snapshoty zhodné. |
+| N · booking, receipt a zárobky | Počty C–E pre overené mutácie. Ďalšie regresie používajú syntetické provider metódy. | Jedno viazanie booking, immutable účtovné dôkazy, stav autorizácie/settlementu podľa overeného STATUS. |
+| O · scheduler a shutdown | 0 finančných HTTP POST-ov v scheduler fixture. Shutdown test počíta jedno kontrolované gateway volanie CAPTURE. | Sekvenčný worker a izolácia #27, lease prežije prerušenie a STATUS overí PAID. |
+
+Lokálny kandidát · **IMPLEMENTED_AND_LOCALLY_VERIFIED**. V64 pridáva jednorazové opätovné preverenie
+z REVIEW a auditovaný vstup pre ADMIN.
+Testy používajú lokálne HTTP fixtures alebo riadené provider metódy. Aktivácia, živý GoPay sandbox
+a kompletný CARD gate #83/#41 zostávajú NOT_RUN. Externý refund bez lokálnej operácie je [#28](https://github.com/jelgorn/TAXIDO/issues/28).
+Všeobecná monotónnosť projekcie a identita replay udalostí ostávajú v [#26](https://github.com/jelgorn/TAXIDO/issues/26).
+
+### Záverečné review TXD-005/006
+
+Základ je `83447c7e2c01e9fa78a611237588f5d28dcbcdd3`, kandidátsky Git podstrom
+`backend/` je `3f42c5b3b203493c8e4ca1382e0ca5d11efdb68b`. Predchádzajúce výsledky vyššie
+patria svojim manifestom. Pri review pribudlo odmietnutie ID viazaného na iný intent,
+ohraničenie nových ADMIN podaní a runtime skúška transportu z JAR-u v existujúcom Backend CI.
+
+- Päť cielených testov prešlo na tomto backendovom strome. ADMIN cookie vyžaduje CSRF,
+  cudzí zákazník dostal 403, viazané ID 409 s nulou dodatočných STATUS čítaní a tretie nové
+  podanie za minútu 429. Dve povolené neoverené podania v tomto variante spotrebovali dve
+  STATUS čítania a žiaden nový POST. Celý variant mal dva CREATE (pôvodný viazaný a nový so stratenou
+  odpoveďou). Reštart pri treťom automatickom pokuse zachoval počítadlo aj deadline.
+- Upgrade test pokryl V63 READY, IN_FLIGHT, UNKNOWN, REVIEW a FINISHED. Vynútená chyba V64
+  v izolovanej DB vrátila transakčnú migráciu na V63 pred úspešným upgrade. V2 snapshoty a
+  pôvodné pozorovanie sa zhodovali pred a po upgrade.
+- Lokálne prešlo 40 CI policy testov a 25 staging ingress/deploy testov vrátane zamietnutia
+  presnej POST cesty ADMIN review cez verejný GoPay a Android ingress.
+- Archivovaný V63 JAR z [PR #133](https://github.com/jelgorn/TAXIDO/pull/133) má SHA-256
+  `0a75a34273a7ac7c916f7e14509c8f8ca52d7d0675388e32f9f8c409da7a70c0` a 63 migrácií
+  zhodných s baseline. Provider-OFF štart a health na izolovanej V64 cez TLS prešli.
+  Staging porovnáva úplné inventáre a bajty, preto medzi týmito artefaktmi nepovolí automatický rollback.
 
 ## TXD-002
 

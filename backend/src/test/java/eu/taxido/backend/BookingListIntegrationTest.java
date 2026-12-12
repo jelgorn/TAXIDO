@@ -102,6 +102,7 @@ class BookingListIntegrationTest {
         owner.update("UPDATE taxido.booking_stop SET position=2 WHERE booking_id=? AND kind='DROPOFF'",v62Active);
         assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
+        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isOne();
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.pricing.routing.provider",()->"DISABLED");registry.add("taxido.identity.delivery-enabled",()->false);
     }

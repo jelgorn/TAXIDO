@@ -58,6 +58,44 @@ never print credentials, hosted URLs, cookies or raw provider bodies. Review the
 connector identity and secret-free logs before enabling a tunnel. Local preparation does not authorize live GoPay,
 Google, FCM, production PKI, CAPTURE or release. Historical callback sender provenance stays NOT_VERIFIED.
 
+## TXD-005/006 operator recovery
+
+An unbound CREATE that proves NOT_SENT and ends with NOT_SENT_EXHAUSTED or PREFLIGHT_VALIDATION
+closes locally as FAILED with a REJECTED intent. It clears checkout recovery and the financial
+drain gate for that operation. The original operation, audit and consumed reservation are retained.
+
+1. Through the private Spring operator connection, authenticate as ADMIN and inspect
+   `GET /api/v1/admin/payments/gopay/backlog` and
+   `GET /api/v1/admin/payments/gopay/intents/{intentId}`. Record the original operation UUID and its
+   REVIEW reason. The intent UUID is the merchant order reference.
+2. Obtain the numeric payment ID for that order from authorized merchant records or a GoPay support
+   case. If the ID is unknown or multiple IDs are plausible, leave the case in REVIEW and escalate
+   through the existing merchant support process. Preserve the original checkout and operation.
+3. Submit `POST /api/v1/admin/payments/gopay/operations/{operationId}/review` with an
+   `Idempotency-Key` (16–128 letters, digits, underscores or hyphens). The JSON fields are
+   `reason` (`LOST_CREATE_RESPONSE`, `STATUS_RECOVERY_EXHAUSTED` or `PROVIDER_SUPPORT_UPDATE`),
+   `evidenceReference` (an opaque case reference, 8–150 permitted characters
+   `A–Z a–z 0–9 _ . / : -`) and numeric `providerPaymentId`. Use a case reference without
+   customer details or provider credentials. For an already bound payment, the ID must match.
+   An ID already bound to another intent in the same GoPay environment and merchant is rejected
+   before scheduling STATUS. Cookie authentication requires the existing CSRF token. Spring
+   applies the existing verified-bearer rule to a request authenticated with a bearer token.
+4. The response provides `requestId`, `operationId`, `outcome` and optional `observationId`.
+   Repeat the same request and key to read the outcome. QUEUED is HTTP 202. VERIFIED or
+   UNVERIFIED is HTTP 200. A changed submission requires a new key. While another STATUS claim
+   is due or in flight, the endpoint responds with a conflict. The local admission policy allows
+   two new submissions per intent and twelve per ADMIN in a rolling minute. A replay uses the
+   existing audit record and does not count against those limits. A known-ID callback can prompt
+   one verified read per payment and PostgreSQL minute bucket through the same STATUS row.
+5. Check the original operation and receipt after verification. VERIFIED means that GoPay returned
+   a matching authenticated observation. A valid but pending provider state may leave REVIEW open.
+   The submission cannot assert capture, void or refund or send a financial mutation. A late
+   valid authorization follows the existing booking/expired-authorization rules.
+
+Automatic STATUS stops at six claims or when the three-minute budget cannot fit another full read.
+Failed or inconclusive evidence leaves outstanding exposure in REVIEW. The operational admission,
+drain and activation rules below still apply. [Architecture and financial bindings](../architecture/web-payment-intent-lifecycle.md#txd-005006-durable-recovery)
+
 <a id="demo-13-i-native-admission"></a>
 ## Native Sandbox admission — V46 durable financial budget
 

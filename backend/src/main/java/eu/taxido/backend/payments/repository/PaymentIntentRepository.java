@@ -66,7 +66,13 @@ public class PaymentIntentRepository {
                 +" ORDER BY i.created_at DESC,i.id DESC LIMIT ?",(r,n)->map(r,n).view(),args.toArray());
     }
     public Optional<Intent> byKey(UUID owner,byte[] key) {return jdbc.query(SELECT+"WHERE i.owner_account_id=? AND i.key_hash=?",this::map,owner,key).stream().findFirst();}
-    public java.util.List<UUID> bindingCandidates() {return jdbc.query("SELECT id FROM taxido.payment_intent WHERE mode='GOPAY' AND status='AUTHORIZED' ORDER BY authorized_at,id LIMIT 16",(r,n)->r.getObject(1,UUID.class));}
+    public java.util.List<UUID> bindingCandidates() {
+        return jdbc.query("""
+                SELECT i.id FROM taxido.payment_intent i WHERE i.mode='GOPAY' AND i.status='AUTHORIZED'
+                  AND NOT EXISTS(SELECT 1 FROM taxido.gopay_operation o WHERE o.intent_id=i.id AND o.kind='STATUS' AND o.state='REVIEW')
+                ORDER BY i.authorized_at,i.id LIMIT 16
+                """,(r,n)->r.getObject(1,UUID.class));
+    }
     public Optional<Intent> byId(UUID id) {return jdbc.query(SELECT+"WHERE i.id=?",this::map,id).stream().findFirst();}
     public boolean unresolvedCheckout(UUID owner) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id WHERE i.owner_account_id=? AND i.mode='GOPAY' AND i.booking_id IS NULL AND NOT ("+RESOLVED+"))",Boolean.class,owner));}
     public void insert(UUID id,UUID owner,UUID quote,UUID tariff,BigDecimal amount,String currency,Instant now,Instant expires,byte[] key) {

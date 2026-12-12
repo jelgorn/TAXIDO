@@ -119,8 +119,8 @@ class DeployBackendTest(unittest.TestCase):
             self.install()
         self.assertEqual([c.args[0] for c in self.calls.run.call_args_list], ['SERVICE_STOP', 'SERVICE_START', 'SERVICE_STOP'])
 
-    def test_v63_cutover_does_not_restart_the_managed_v62_jar_after_failed_health(self):
-        self.write_fixture(self.active, 'V62 application', version=62)
+    def test_schema_cutover_does_not_restart_the_previous_managed_jar_after_failed_health(self):
+        self.write_fixture(self.active, 'previous application', version=deploy.SCHEMA_VERSION - 1)
         previous_hash = deploy.digest(self.active)
         self.marker.write_text(previous_hash + '\n')
         self.calls.healthy.return_value = False

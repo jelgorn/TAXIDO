@@ -243,6 +243,7 @@ class AndroidIngressTest(IngressTestCase):
     def test_denies_admin_internal_provider_and_normalized_paths(self):
         for method, path in [
             ("GET", "/actuator/health"), ("GET", "/actuator/env"), ("GET", "/api/v1/admin/drivers"),
+            ("POST", f"/api/v1/admin/payments/gopay/operations/{ID}/review"),
             ("POST", "/api/v1/bookings"), ("PUT", "/api/v1/DRIVERS/me/location"),
             ("GET", "/api/v1/quotes"), ("POST", f"/api/v1/bookings/{ID}/payment"),
             ("GET", "/api/v1/web/auth/me"), ("GET", "/api/v1/payments/gopay/notifications?id=123"),
