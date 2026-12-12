@@ -21,6 +21,10 @@ class DriverReceipt internal constructor(
 
 class DriverRealtimeCounters {
     var activeStreams = 0; internal set
+    var streamOpens = 0L; internal set
+    var heartbeats = 0L; internal set
+    var transportStalls = 0L; internal set
+    var projectionTimeouts = 0L; internal set
     var readinessRequests = 0L; internal set
     var fallbackPages = 0L; internal set
     var offerDetails = 0L; internal set

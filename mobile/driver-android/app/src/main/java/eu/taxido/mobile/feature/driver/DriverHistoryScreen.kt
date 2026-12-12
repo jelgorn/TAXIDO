@@ -169,7 +169,7 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, re
     }
 }
 
-private fun paymentLabel(payment: DriverHistoryPayment): String = when (payment.mode) {
+internal fun paymentLabel(payment: DriverHistoryPayment): String = when (payment.mode) {
     "DEMO" -> if (payment.status == "DEMO_SUCCEEDED") "Historická DEMO platba potvrdená" else "Historická DEMO platba nepotvrdená"
     "GOPAY" -> when (payment.status) {
         "AUTHORIZED" -> "Autorizovaná · úhrada nepotvrdená"
