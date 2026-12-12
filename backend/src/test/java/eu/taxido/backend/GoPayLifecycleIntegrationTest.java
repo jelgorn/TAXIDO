@@ -982,6 +982,232 @@ class GoPayLifecycleIntegrationTest {
         restartApplication();
     }
 
+    @Test void delayedCaptureFailureAndStatusReplaysKeepOneSettlement() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);
+        var driver=completeAsDriver(booking);
+        var accepted=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        UUID capture=operationId(intent,"CAPTURE"),status=operationId(intent,"STATUS");
+        var gate=new GoPayRecoveryHttpFixture.StatusGate(new CountDownLatch(1),new CountDownLatch(1));
+        providerHttp.lostResponse="CAPTURE";
+        providerHttp.captureGate=gate;
+        try(var executor=Executors.newSingleThreadExecutor()) {
+            var old=executor.submit(worker::runBatch);
+            try {
+                assertThat(gate.entered().await(5,TimeUnit.SECONDS)).isTrue();
+                assertThat(operationState(capture)).isEqualTo("IN_FLIGHT");
+                assertThat(receiptRevision(booking)).isOne();
+                assertThat(financialEvents(booking)).isEmpty();
+                callback(providerHttp.paymentId());
+                callback(providerHttp.paymentId());
+                assertThat(worker.runBatch()).isOne();
+                assertThat(operationState(capture)).isEqualTo("IN_FLIGHT");
+                assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+capture);
+                assertThat(receiptRevision(booking)).isEqualTo(2);
+                assertThat(providerHttp.mutations()).isEqualTo(2);
+                assertCaptureObservation(status);
+            } finally {gate.release().countDown();}
+            assertThat(old.get(10,TimeUnit.SECONDS)).isOne();
+        }
+        assertThat(operationState(capture)).isEqualTo("FINISHED");
+        assertThat(receiptRevision(booking)).isEqualTo(2);
+        int reads=providerHttp.count("STATUS");
+        dueStatus(intent);
+        assertThat(worker.runBatch()).isOne();
+        for(String observed:new String[]{"PAID","CREATED","AUTHORIZED","PAID"}) {
+            providerHttp.state=observed;
+            replayStatus(intent);
+            var receipt=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+            assertThat(receipt.get("status").asString()).isEqualTo("CAPTURED");
+            assertThat(receipt.has("reconciliation")).isFalse();
+            assertThat(receipt.get("amount")).isEqualTo(accepted.get("amount"));
+            assertThat(receipt.get("currency")).isEqualTo(accepted.get("currency"));
+            assertThat(receiptRevision(booking)).isEqualTo(2);
+            assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+capture);
+            assertThat(driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200).get("status").asString()).isEqualTo("CONFIRMED");
+        }
+        assertThat(providerHttp.count("STATUS")).isEqualTo(reads+5);
+        assertThat(providerHttp.mutations()).isEqualTo(2);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_driver_earning WHERE booking_id=?",Integer.class,booking)).isOne();
+        assertThat(env.sql.queryForObject("""
+                SELECT encode(key_hash,'hex') FROM taxido.payment_event e JOIN taxido.payment_record p ON p.id=e.payment_id
+                WHERE p.booking_id=? AND e.operation='CAPTURE'
+                """,String.class,booking)).isEqualTo(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(("CAPTURE:"+capture).getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+    }
+
+    @Test void expiredStatusCannotCommitEvidenceAfterReplacementClaim() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);
+        completeRide(booking);
+        UUID capture=operationId(intent,"CAPTURE"),status=operationId(intent,"STATUS");
+        providerHttp.lostResponse="CAPTURE";
+        worker.runBatch();
+        providerHttp.state="AUTHORIZED";
+        dueStatus(intent);
+        var gate=new GoPayRecoveryHttpFixture.StatusGate(new CountDownLatch(1),new CountDownLatch(1));
+        providerHttp.statusGate=gate;
+        int observations;
+        int statusRevision;
+        UUID expiredToken;
+        try(var executor=Executors.newSingleThreadExecutor()) {
+            var old=executor.submit(worker::runBatch);
+            try {
+                assertThat(gate.entered().await(5,TimeUnit.SECONDS)).isTrue();
+                expiredToken=env.sql.queryForObject("SELECT lease_token FROM taxido.gopay_operation WHERE id=?",UUID.class,status);
+                expireClaim(status);
+                providerHttp.statusGate=null;
+                providerHttp.state="PAID";
+                assertThat(worker.runBatch()).isZero(); // expired lease schedules bounded retry
+                dueStatus(intent);
+                assertThat(worker.runBatch()).isOne();
+                observations=observationCount(intent);
+                statusRevision=env.sql.queryForObject("SELECT revision FROM taxido.gopay_operation WHERE id=?",Integer.class,status);
+            } finally {gate.release().countDown();}
+            assertThat(old.get(10,TimeUnit.SECONDS)).isOne();
+        }
+        assertThat(observationCount(intent)).isEqualTo(observations);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_observation WHERE lease_token=?",Integer.class,expiredToken)).isZero();
+        assertThat(env.sql.queryForObject("SELECT revision FROM taxido.gopay_operation WHERE id=?",Integer.class,status)).isEqualTo(statusRevision);
+        assertThat(operationState(status)).isEqualTo("FINISHED");
+        assertThat(operationState(capture)).isEqualTo("FINISHED");
+        assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+capture);
+        assertThat(receiptRevision(booking)).isEqualTo(3);
+        assertThat(providerHttp.mutations()).isEqualTo(2);
+    }
+
+    @Test void rejectedFinancialCommitRollsBackEvidenceReceiptAndEarningsTogether() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);
+        var driver=completeAsDriver(booking);
+        UUID capture=operationId(intent,"CAPTURE");
+        int observations=observationCount(intent);
+        env.sql.execute("""
+                CREATE FUNCTION taxido.test_reject_capture() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'fixture financial commit rejected' USING ERRCODE='23514'; END $$;
+                CREATE CONSTRAINT TRIGGER test_reject_capture AFTER INSERT ON taxido.payment_event
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.operation='CAPTURE')
+                EXECUTE FUNCTION taxido.test_reject_capture()
+                """);
+        try {
+            assertThatThrownBy(()->worker.runBatch()).hasStackTraceContaining("fixture financial commit rejected");
+        } finally {
+            env.sql.execute("DROP TRIGGER test_reject_capture ON taxido.payment_event; DROP FUNCTION taxido.test_reject_capture()");
+        }
+        assertThat(operationState(capture)).isEqualTo("IN_FLIGHT");
+        assertThat(observationCount(intent)).isEqualTo(observations);
+        assertThat(env.sql.queryForObject("SELECT captured_at FROM taxido.gopay_payment WHERE intent_id=?",Timestamp.class,intent)).isNull();
+        assertThat(financialEvents(booking)).isEmpty();
+        assertThat(receiptRevision(booking)).isOne();
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200).get("status").asString()).isEqualTo("PENDING");
+        expireClaim(capture);
+        assertThat(worker.runBatch()).isOne();
+        assertThat(operationState(capture)).isEqualTo("FINISHED");
+        assertThat(observationCount(intent)).isEqualTo(observations+1);
+        assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+capture);
+        assertThat(receiptRevision(booking)).isEqualTo(2);
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200).get("status").asString()).isEqualTo("CONFIRMED");
+        assertThat(providerHttp.mutations()).isEqualTo(2);
+    }
+
+    @Test void statusRepairsLegacyCaptureProjectionWithoutInsertingAnotherCapture() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);
+        var driver=completeAsDriver(booking);
+        UUID status=operationId(intent,"STATUS");
+        providerHttp.lostResponse="CAPTURE";
+        worker.runBatch();
+        dueStatus(intent);
+        worker.runBatch();
+        var original=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        // Model the historical STATUS adapter reference and the old refund-failure projection.
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(env.sql.getDataSource()));
+        tx.executeWithoutResult(ignored->{
+            env.sql.execute("ALTER TABLE taxido.payment_event DISABLE TRIGGER payment_event_immutable");
+            env.sql.update("""
+                    UPDATE taxido.payment_event e SET adapter_reference=?,key_hash=sha256(convert_to('CAPTURE:'||?,'UTF8'))
+                    FROM taxido.payment_record p WHERE e.payment_id=p.id AND p.booking_id=? AND e.operation='CAPTURE'
+                    """,status,status.toString(),booking);
+            env.sql.execute("ALTER TABLE taxido.payment_event ENABLE TRIGGER payment_event_immutable");
+            env.sql.update("UPDATE taxido.payment_record SET status='RECONCILIATION_REQUIRED',revision=revision+1 WHERE booking_id=?",booking);
+            env.sql.update("""
+                    INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference)
+                    SELECT ?,p.id,p.revision,'RECONCILE',p.status,g.owner_account_id,'GOPAY',sha256(convert_to('RECONCILE:'||?,'UTF8')),clock_timestamp(),?
+                    FROM taxido.payment_record p JOIN taxido.gopay_payment g ON g.intent_id=p.intent_id WHERE p.booking_id=?
+                    """,UUID.randomUUID(),status.toString(),status,booking);
+        });
+        var oldHistory=env.sql.queryForList("""
+                SELECT e.* FROM taxido.payment_event e JOIN taxido.payment_record p ON p.id=e.payment_id
+                WHERE p.booking_id=? ORDER BY e.revision
+                """,booking);
+        for(int replay=0;replay<2;replay++) {
+            replayStatus(intent);
+            assertThat(receiptRevision(booking)).isEqualTo(5);
+            var receipt=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+            assertThat(receipt.get("status").asString()).isEqualTo("CAPTURED");
+            assertThat(receipt.get("settledAt")).isEqualTo(original.get("settledAt"));
+            assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+status);
+        }
+        assertThat(env.sql.queryForList("""
+                SELECT e.* FROM taxido.payment_event e JOIN taxido.payment_record p ON p.id=e.payment_id
+                WHERE p.booking_id=? AND e.revision<5 ORDER BY e.revision
+                """,booking)).usingRecursiveComparison().isEqualTo(oldHistory);
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200).get("status").asString()).isEqualTo("CONFIRMED");
+        assertThat(providerHttp.mutations()).isEqualTo(2);
+    }
+
+    private UUID boundIntent(UUID booking) {
+        return env.sql.queryForObject("SELECT payment_intent_id FROM taxido.booking WHERE id=?",UUID.class,booking);
+    }
+    private UUID operationId(UUID intent,String kind) {
+        return env.sql.queryForObject("SELECT id FROM taxido.gopay_operation WHERE intent_id=? AND kind=?",UUID.class,intent,kind);
+    }
+    private String operationState(UUID operation) {
+        return env.sql.queryForObject("SELECT state FROM taxido.gopay_operation WHERE id=?",String.class,operation);
+    }
+    private int receiptRevision(UUID booking) {
+        return env.sql.queryForObject("SELECT revision FROM taxido.payment_record WHERE booking_id=?",Integer.class,booking);
+    }
+    private int observationCount(UUID intent) {
+        return env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_observation WHERE intent_id=?",Integer.class,intent);
+    }
+    private java.util.List<String> financialEvents(UUID booking) {
+        return env.sql.queryForList("""
+                SELECT e.operation||':'||e.adapter_reference FROM taxido.payment_event e JOIN taxido.payment_record p ON p.id=e.payment_id
+                WHERE p.booking_id=? AND e.operation IN ('CAPTURE','VOID','REFUND') ORDER BY e.revision
+                """,String.class,booking);
+    }
+    private void assertCaptureObservation(UUID status) {
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_observation WHERE operation_id=? AND provider_state='PAID'",Integer.class,status)).isOne();
+    }
+    private void dueStatus(UUID intent) {
+        assertThat(env.sql.update("""
+                UPDATE taxido.gopay_operation SET next_attempt_at=clock_timestamp(),revision=revision+1
+                WHERE intent_id=? AND kind='STATUS' AND state='READY'
+                """,intent)).isOne();
+    }
+    private void replayStatus(UUID intent) throws Exception {
+        customer.call("POST","/payment-intents/"+intent+"/reconcile",Map.of(),200,UUID.randomUUID().toString());
+        assertThat(worker.runBatch()).isOne();
+    }
+    private void callback(long payment) throws Exception {
+        var request=java.net.http.HttpRequest.newBuilder(URI.create(env.origin+"/api/v1/payments/gopay/notifications?id="+payment)).GET().build();
+        assertThat(env.http.send(request,java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+    }
+    private void expireClaim(UUID operation) {
+        // Advance the deadline in the isolated database while preserving the original state and token.
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(env.sql.getDataSource()));
+        tx.executeWithoutResult(ignored->{
+            env.sql.execute("ALTER TABLE taxido.gopay_operation DISABLE TRIGGER gopay_operation_guard");
+            assertThat(env.sql.update("""
+                    UPDATE taxido.gopay_operation SET lease_until=clock_timestamp()-interval '1 millisecond',revision=revision+1
+                    WHERE id=? AND state='IN_FLIGHT'
+                    """,operation)).isOne();
+            env.sql.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            env.sql.execute("ALTER TABLE taxido.gopay_operation ENABLE TRIGGER gopay_operation_guard");
+        });
+    }
+
     @Test void databaseRejectsMismatchedVersionAndRateOnAnOtherwiseEligibleBooking() throws Exception {
         try {
             configureCommissionPolicy(2,false);
@@ -1050,17 +1276,32 @@ class GoPayLifecycleIntegrationTest {
         }
         var originalGateway=env.app.getBean(GoPayPaymentGateway.class);clearInvocations(originalGateway);
         UUID intent=env.sql.queryForObject("SELECT payment_intent_id FROM taxido.booking WHERE id=?",UUID.class,booking);
+        UUID mutation=operationId(intent,kind),statusOperation=operationId(intent,"STATUS");
+        UUID earlierCapture=kind.equals("REFUND")?operationId(intent,"CAPTURE"):null;
         long cents=env.sql.queryForObject("SELECT amount_cents FROM taxido.gopay_payment WHERE intent_id=?",Long.class,intent);
         int countBeforeLoss=providerHttp.mutations();
         providerHttp.lostResponse=kind;worker.runBatch();
         assertThat(env.sql.queryForObject("SELECT state FROM taxido.gopay_operation WHERE intent_id=? AND kind=?",String.class,intent,kind)).isEqualTo("UNKNOWN");
-        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("RECONCILIATION_REQUIRED");
+        var uncertain=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        assertThat(uncertain.get("status").asString()).isEqualTo(kind.equals("REFUND")?"CAPTURED":"RECONCILIATION_REQUIRED");
+        assertThat(uncertain.get("reconciliation").asString()).isEqualTo("UNKNOWN");
+        assertThat(receiptRevision(booking)).isEqualTo(2);
+        if(earlierCapture==null)assertThat(financialEvents(booking)).isEmpty();
+        else assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+earlierCapture);
         restartApplication();
         String expected=kind.equals("CAPTURE")?"CAPTURED":kind.equals("VOID")?"VOIDED":"REFUNDED";
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(15)).until(()->{
             worker.runBatch();return env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking).equals(expected);
         });
-        worker.runBatch();worker.runBatch();
+        replayStatus(intent);
+        providerHttp.state=kind.equals("VOID")?"PAID":kind.equals("REFUND")?"PAID":"CREATED";
+        replayStatus(intent);
+        assertThat(operationId(intent,kind)).isEqualTo(mutation);
+        assertThat(operationId(intent,"STATUS")).isEqualTo(statusOperation);
+        assertThat(receiptRevision(booking)).isEqualTo(3);
+        if(earlierCapture==null)assertThat(financialEvents(booking)).containsExactly(kind+":"+mutation);
+        else assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+earlierCapture,"REFUND:"+mutation);
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo(expected);
         assertThat(env.sql.queryForObject("SELECT state FROM taxido.gopay_operation WHERE intent_id=? AND kind=?",String.class,intent,kind)).isEqualTo("FINISHED");
         assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.gopay_operation WHERE intent_id=? AND kind=?",Integer.class,intent,kind)).isEqualTo(1);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_event e JOIN taxido.payment_record p ON p.id=e.payment_id WHERE p.booking_id=? AND e.status=?",Integer.class,booking,expected)).isEqualTo(1);

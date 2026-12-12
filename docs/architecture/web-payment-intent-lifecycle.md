@@ -3,6 +3,7 @@
 | Field | Value |
 | --- | --- |
 | type | REFERENCE |
+| checked_ref_pay_08 | 2026-12-12 · branch `codex/26-financial-consistency` over `d3440cc2be9b9c98894f7e6201918e34321e55bf`. [Verification](../STATUS.md#pay-08). |
 | checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; authorization read semantics. [Verification](../STATUS.md#data-fix-01). |
 | status | CURRENT |
 | owner | Backend/payments maintainer; Web and Customer Android maintainers |
@@ -206,7 +207,7 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
 | CANCELED / TIMEOUTED before binding | REJECTED; retain request identity and audit |
 | Late AUTHORIZED or eligibility invalidation | EXPIRED + durable VOID; no Booking from expired quote |
 | Persisted COMPLETED | Atomically enqueue full immutable-fare CAPTURE |
-| Verified PAID after eligible capture | CAPTURED receipt with settledAt; no driver earning or payout |
+| Verified PAID after eligible capture | CAPTURED receipt with settledAt. An existing Sandbox earning snapshot can project CONFIRMED. |
 | CANCELLED / EXPIRED / ABORTED with eligible authorization | Atomically enqueue one logical VOID. A verified CANCELED observation establishes VOIDED. |
 | Terminal booking with a pending CAPTURE or observed PAID | Existing captured receipt stays authoritative. Otherwise payment remains in REVIEW. The enqueue and worker guards prevent a competing VOID. |
 | Approved ADMIN full refund of captured completed fare | Durable REFUND; only verified REFUNDED establishes full refund |
@@ -250,14 +251,39 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
   unbound callback ID alone cannot correlate the operation. Authorized reconciliation uses the
   merchant records or GoPay support to obtain a candidate ID. See the [operator runbook](../operations/gopay-sandbox.md#txd-005006-operator-recovery).
 
-For BE-10/DB-04, the mutation failure branch reacquires the account, booking, intent and provider
-locks and checks the original lease. An existing captured, voided or fully refunded fact for the
-same mutation finishes that claim and preserves the receipt. The wider receipt transition model
-and financial-event identity for the reused STATUS operation remain in
-[#26](https://github.com/jelgorn/TAXIDO/issues/26). Deterministic regressions there should pause
-the old exchange, commit the newer observation through a separate transaction, then release the
-old failure and replay matching and contradictory STATUS observations. Check receipt revisions,
-event uniqueness and earnings in each interleaving.
+### PAY-08 confirmed settlement and STATUS replay
+
+The worker locks account → booking (if any) → intent → provider → current operation → receipt
+when applying a response or technical failure. A live lease and matching token fence finalization.
+An authenticated observation may resolve the original UNKNOWN or eligible REVIEW mutation. An
+IN_FLIGHT mutation retains its own lease. Its worker finishes that claim when the durable fact
+already confirms its effect.
+
+| From | To | Authority |
+| --- | --- | --- |
+| UNSETTLED | AUTHORIZED | Binding to the intent with verified AUTHORIZED proof and unchanged fare |
+| AUTHORIZED | RECONCILIATION_REQUIRED | Initial indeterminate mutation when neither capture nor void is confirmed |
+| AUTHORIZED or RECONCILIATION_REQUIRED without settledAt | CAPTURED | Verified PAID, original CAPTURE and COMPLETED booking |
+| AUTHORIZED or RECONCILIATION_REQUIRED without settledAt | VOIDED | Verified CANCELED, original eligible VOID and no capture |
+| CAPTURED or legacy RECONCILIATION_REQUIRED with settledAt | REFUNDED | Verified REFUNDED for the existing approved full REFUND. The original capture event and settledAt remain. |
+| Legacy RECONCILIATION_REQUIRED with settledAt | CAPTURED | Stored captured fact and original CAPTURE event support a one-time projection repair while processing a fenced result |
+
+CAPTURED keeps its financial status through uncertain REFUND. UNKNOWN and REVIEW remain visible
+through operation state and receipt reconciliation. VOIDED and REFUNDED are terminal receipt
+states. Matching replays can record a new observation without a receipt revision. Older states
+incompatible with confirmed facts are retained as observations while the trusted financial
+projection stays in place. CANCELED after capture, or PAID/refund evidence after void, records
+REVIEW. External refund projection remains [#28](https://github.com/jelgorn/TAXIDO/issues/28).
+
+CAPTURE, VOID and REFUND use the original mutation UUID as `payment_event.adapter_reference`
+and SHA-256 of `operation:mutation UUID` as `key_hash`, even when STATUS delivers the first
+definitive result. The reusable STATUS UUID identifies the read operation, its lease token
+identifies an attempt, and the observation UUID identifies the immutable response. Receipt
+revision orders projection changes. Historical STATUS-keyed financial events retain their UUID,
+key and reference. Repair of a regressed legacy capture appends RECONCILE/CAPTURED with a
+payment-scoped key and the original CAPTURE reference, preserving one logical capture effect.
+Observation, provider fact, receipt revision, payment event and claim completion commit together.
+See the [local acceptance evidence](../STATUS.md#pay-08).
 
 The capture deadline conservatively uses intent creation + four days, based on the documented
 [preauthorization window](https://help.gopay.com/en/articles/16847057-pre-authorised-payments).

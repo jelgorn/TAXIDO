@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_pay_08 | 2026-12-12 · V64, lokálny kandidát nad `d3440cc2be9b9c98894f7e6201918e34321e55bf`. [Overenie](../STATUS.md#pay-08). |
 | checked_ref_data_fix_03i | 2026-12-11 · V63 v lokálnom kandidátovi nad `c5221e0072bc66e6969f72df5e50bb3c8eb0c81b`. [Overenie](../STATUS.md#data-fix-03i). |
 | checked_ref_data_fix_03a | 2026-12-01 · baseline `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Overenie](../STATUS.md#data-fix-03a). |
 | checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
@@ -446,6 +447,16 @@ only through matching provider evidence and the existing booking, amount, curren
 authorization constraints. V2 pricing and receipt snapshots are untouched by the upgrade.
 Legacy UNKNOWN CREATE without a provider ID enters REVIEW. Known-ID UNKNOWN work is given a new
 STATUS budget. Existing active leases retain their fencing. [Recovery contract](web-payment-intent-lifecycle.md#txd-005006-durable-recovery)
+
+PAY-08 uses V64 as shipped. The locked `gopay_payment` facts drive receipt transitions.
+Immutable observations keep `UNIQUE(operation_id,lease_token)`. A financial event references
+the durable mutation, including when a STATUS observation confirms it. The receipt advances
+once per new effect and retains `UNIQUE(payment_id,revision)`, `UNIQUE(actor_account_id,key_hash)`,
+all FKs, and the deferred receipt checks. A historical receipt already regressed by the
+previous implementation can regain CAPTURED with an appended RECONCILE revision. Historical
+events and the original settlement time are preserved. Sandbox earnings still derive their
+status from the existing receipt, provider and operation joins over immutable earning terms.
+[Settlement contract](web-payment-intent-lifecycle.md#pay-08-confirmed-settlement-and-status-replay)
 
 V36–V39 are append-only changes after the existing V35 head. Existing migration contents remain
 unchanged. New CASH is rejected and existing CASH rows frozen. PaymentIntent retains consent and

@@ -117,7 +117,11 @@ public class GoPayOperationRepository {
         return operation(op.id(),false).orElseThrow();
     }
     public boolean ownsLease(Operation op) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.gopay_operation WHERE id=? AND state='IN_FLIGHT' AND lease_token=? AND lease_until>clock_timestamp())",Boolean.class,op.id(),op.lease()));
+        return !jdbc.queryForList("""
+                SELECT id FROM taxido.gopay_operation
+                WHERE id=? AND state='IN_FLIGHT' AND lease_token=? AND lease_until>clock_timestamp()
+                FOR UPDATE
+                """,UUID.class,op.id(),op.lease()).isEmpty();
     }
     public void finish(Operation op,String state) {
         jdbc.update("UPDATE taxido.gopay_operation SET state=?,lease_token=NULL,lease_until=NULL,revision=revision+1 WHERE id=? AND lease_token=? AND state='IN_FLIGHT'",state,op.id(),op.lease());
@@ -192,11 +196,14 @@ public class GoPayOperationRepository {
                 """,operation)>0;
     }
     public boolean unresolved(UUID intent,String kind) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM taxido.gopay_operation WHERE intent_id=? AND kind=?
+        return unresolvedOperation(intent,kind).isPresent();
+    }
+    public Optional<UUID> unresolvedOperation(UUID intent,String kind) {
+        return jdbc.queryForList("""
+                SELECT id FROM taxido.gopay_operation WHERE intent_id=? AND kind=?
                   AND (state IN ('IN_FLIGHT','UNKNOWN') OR state='REVIEW' AND review_reason IS NOT NULL
-                       AND send_certainty IS DISTINCT FROM 'NOT_SENT'))
-                """,Boolean.class,intent,kind));
+                       AND send_certainty IS DISTINCT FROM 'NOT_SENT')
+                """,UUID.class,intent,kind).stream().findFirst();
     }
     public boolean capturePending(UUID intent) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
