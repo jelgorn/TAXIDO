@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.mock.env.MockEnvironment;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 public final class GoPayRecoveryHttpFixture implements AutoCloseable {
     private static final long PAYMENT_ID=3000000001L;
     private final HttpServer server;
+    private final java.util.concurrent.ExecutorService exchanges=Executors.newVirtualThreadPerTaskExecutor();
     private final GoPayPaymentGateway.Transport transport=GoPayPaymentGateway.liveTransport();
     private final ObjectMapper json=new ObjectMapper();
     private final Map<String,AtomicInteger> calls=new ConcurrentHashMap<>();
@@ -28,6 +30,7 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
     public volatile String lostResponse;
     public volatile boolean rejectToken;
     public volatile StatusGate statusGate;
+    public volatile StatusGate captureGate;
     public record StatusGate(CountDownLatch entered,CountDownLatch release) {
         void await() throws IOException {
             entered.countDown();
@@ -43,6 +46,7 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
     public GoPayRecoveryHttpFixture() throws IOException {
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/api/",this::respond);
+        server.setExecutor(exchanges);
         server.start();
         var env=new MockEnvironment().withProperty("taxido.payments.gopay.enabled","true")
                 .withProperty("taxido.payments.gopay.v3-preauthorization-confirmed","true")
@@ -82,14 +86,17 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
                 long id=Long.parseLong(parts[4]);
                 if(exchange.getRequestMethod().equals("GET")) {
                     countCall("STATUS");
+                    String observed=state;
                     var gate=statusGate;
                     if(gate!=null)gate.await();
                     if(id==PAYMENT_ID+1)reply(exchange,200,payment(id,"AUTHORIZED").replace(order,"99999999-9999-9999-9999-999999999999"));
-                    else reply(exchange,id==PAYMENT_ID && order!=null?200:404,payment(id,state));
+                    else reply(exchange,id==PAYMENT_ID && order!=null?200:404,payment(id,observed));
                 } else {
                     String kind=switch(parts[5]) {case "capture"->"CAPTURE";case "void-authorization"->"VOID";case "refund"->"REFUND";default->throw new IllegalArgumentException(path);};
                     countCall(kind);
                     state=switch(kind) {case "CAPTURE"->"PAID";case "VOID"->"CANCELED";default->"REFUNDED";};
+                    var gate=captureGate;
+                    if(kind.equals("CAPTURE") && gate!=null)gate.await();
                     if(!kind.equals(lostResponse))reply(exchange,200,"{\"id\":"+id+",\"result\":\"ACCEPTED\"}");
                 }
             }
@@ -110,6 +117,7 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
 
     @Override public void close() {
         server.stop(0);
+        exchanges.close();
         transport.close();
     }
 }

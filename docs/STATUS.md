@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_pay_08 | 2026-12-12 · `d3440cc2be9b9c98894f7e6201918e34321e55bf` + necommitnutý [PAY-08](#pay-08). |
 | checked_ref_txd_005_006 | 2026-12-11 až 2026-12-12 · `83447c7e2c01e9fa78a611237588f5d28dcbcdd3` + lokálny kandidát [TXD-005/006](#txd-005006). |
 | checked_ref_google_routing_02 | 2026-12-11 · `1771a1dba76fbae238084c57811e5326c1d41331` + [lokálny kandidát #7](#google-routing-02). |
 | checked_ref_pricing_static_01 | 2026-12-07 · V60 kandidát nad `aca280085e5c9175185638fc1881ef6168372790`. [Implementácia a overenie](#pricing-static-01). |
@@ -263,6 +264,68 @@ ohraničenie nových ADMIN podaní a runtime skúška transportu z JAR-u v exist
   `0a75a34273a7ac7c916f7e14509c8f8ca52d7d0675388e32f9f8c409da7a70c0` a 63 migrácií
   zhodných s baseline. Provider-OFF štart a health na izolovanej V64 cez TLS prešli.
   Staging porovnáva úplné inventáre a bajty, preto medzi týmito artefaktmi nepovolí automatický rollback.
+
+## PAY-08
+
+[#26 · BE-10 / DB-04](https://github.com/jelgorn/TAXIDO/issues/26). Lokálny kandidát
+`codex/26-financial-consistency` nad `d3440cc2be9b9c98894f7e6201918e34321e55bf`.
+SHA-256 výstupu `git diff --binary -- backend` je
+`0e6f1a4147e743e937fdd0bb3e8b47345fbf83a8e48b344bd5a3a8005d0208e3`.
+Záverečná integrácia potvrdila tento odtlačok aj po stage. Zodpovedá backendovému
+Git stromu `2e158ac60d23cbf6cff3e58356f56c1162c8183d` nad uvedeným checkout SHA.
+Java 21.0.10, Maven 3.9.12, Windows a izolovaný PostgreSQL 17/PostGIS.
+Použité GoPay požiadavky smerovali na lokálnu HTTP fixture.
+
+PR #134 dodal V64 recovery vrátane NOT_SENT CREATE closure a zachovania faktu pri
+oneskorenej chybe rovnakej mutácie. PAY-08 eliminuje regresiu CAPTURED pri neistom REFUND
+a používa pôvodnú mutáciu ako identitu udalosti aj pri STATUS verifikácii. V64 migrácie,
+integritné obmedzenia a oprávnenia ostávajú zachované. Kontrakt vrátane opravy historickej
+projekcie opisuje [payment lifecycle](architecture/web-payment-intent-lifecycle.md#pay-08-confirmed-settlement-and-status-replay).
+
+Sedem cielených invokácií prešlo v `GoPayLifecycleIntegrationTest`. Latch držal odpoveď
+pôvodného CAPTURE, kým STATUS zapísal PAID. Druhá bariéra držala starý STATUS cez
+expiráciu a nový claim. Odložený DB trigger v samostatnej fixture vynútil rollback až
+pri commite. Databázové fixture upravovali čas lease a vytvorili reprezentatívny historický
+receipt s pôvodným STATUS kľúčom.
+
+```powershell
+cd backend
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=GoPayLifecycleIntegrationTest#delayedCaptureFailureAndStatusReplaysKeepOneSettlement+expiredStatusCannotCommitEvidenceAfterReplacementClaim+rejectedFinancialCommitRollsBackEvidenceReceiptAndEarningsTogether+statusRepairsLegacyCaptureProjectionWithoutInsertingAnotherCapture+lostFinancialResponseRecoversAfterRestartUsingStatusWithoutRepeatingTheMutation' test
+.\mvnw.cmd --batch-mode --no-transfer-progress verify
+```
+
+Úplný Maven verify skončil 2026-12-12 o 13:51:39 CET, 2 291 invokácií, 2 287 PASS, bez chýb,
+4 predvolené opt-in skips (geografický benchmark a 3 realtime scenáre). V tomto behu prešli
+GoPay lifecycle (56), gateway (32), foundations (6), upgrade V63 → V64 (1), notification
+controller (3), staging configuration (2), scheduler isolation (4), booking a integrity receipt
+(250), ride start/completion (145), Sandbox a Driver earnings (25) aj least privilege (87).
+
+| Scenár | Overený výsledok | CAPTURE / VOID / REFUND udalosti | Receipt revízia | Mutačné HTTP POST-y |
+| --- | --- | --- | --- | --- |
+| A–D, K · oneskorená chyba, zhodný a starý STATUS, earnings | CAPTURED po PAID aj po neskorej chybe, CREATED a AUTHORIZED. Päť ďalších STATUS čítaní. Jeden CONFIRMED earning s rovnakou cenou a menou receiptu. | 1 / 0 / 0 | 1 → 2, replay ostal na 2 | 2 · CREATE, CAPTURE |
+| E · expirácia pri čakajúcom STATUS | Náhradný claim potvrdil CAPTURED. Starý claim nepridal pozorovanie ani nezmenil revíziu operácie. | 1 / 0 / 0 | 1 → 2 → 3 | 2 · CREATE, CAPTURE |
+| F, G · REVIEW a opakovaný callback | Po vyčerpaní počtu pokusov alebo termínu sa due polling zastavil. Dva callbacky vyvolali jedno ďalšie čítanie a pôvodný CAPTURE prešiel z REVIEW do FINISHED. | 0 / 0 / 0 → 1 / 0 / 0 | 1 → 2 (neistota) → 3 (capture) | 2 · CREATE, CAPTURE v každom variante |
+| H · rollback a recovery | Commit vrátil observation, provider fakt, receipt, event aj uzatvorenie operácie. Earnings PENDING → CONFIRMED po overenom STATUS. | 0 / 0 / 0 → 1 / 0 / 0 | 1 → 1 po rollbacku → 2 | 2 · CREATE, CAPTURE |
+| I, J, M · stratené odpovede pri CAPTURE, VOID a REFUND | Reštart a replay zachovali pôvodné ID mutácie aj STATUS. Neistý REFUND ponechal CAPTURED s UNKNOWN. Overený plný REFUND zachoval CAPTURE event. | 1 / 0 / 0, 0 / 1 / 0, 1 / 0 / 1 | Koniec 3 v každom variante | 2, 2, 3 |
+| L · V64 recovery a NOT_SENT CREATE | GoPay lifecycle, základy a upgrade prešli s pôvodnými recovery fixture. Preukázateľne neodoslaný CREATE skončil FAILED/NOT_SENT a intent REJECTED. | Closure 0 / 0 / 0 | Closure bez receiptu | Closure 0. Ďalšie vetvy majú lokálne fixture z [TXD-005/006](#txd-005006). |
+| Historický STATUS kľúč | Po RECONCILE/CAPTURED sa zopakoval STATUS s pôvodným kľúčom. Staršie riadky aj settledAt sa zhodujú. Earnings CONFIRMED. | 1 / 0 / 0 a jedna opravná RECONCILE | 4 → 5, replay ostal na 5 | 2 · CREATE, CAPTURE |
+
+Lokálna CI policy prešla 40 testami. Actionlint prešiel a manifest tohto diffu vyberá všetkých
+päť CI lanes. Staging kontroly s loopback nginx a OpenSSL prešli v rozsahu 108 PASS a 2
+POSIX-only skips. Súčet zahŕňa samostatný test kandidáta a izolovaný OSRM graf.
+Fresh DB gate prešiel s V1–V64, PostgreSQL TLS, runtime ACL a inventárom rolí.
+Kontrola `.github/scripts/package_backend.py` potvrdila zhodu názvov a bajtov 64 migrácií
+v JAR-e s Git stromom. SHA-256 JAR-u je
+`3a3981495fc67f149bea5d9b9cf3024602c4198810adb7461b9cfb9b0346df84`.
+`Run-LocalDbGate.ps1 -Jar` prešiel pre zabalené migrácie, Provider-OFF štart a loopback HTTP
+na čistej V64 cez TLS.
+`GoPayPackagedTransportProbe` prešiel cez loopback so zapnutými všeobecnými JDK HTTP retry
+flagmi. Peer prijal po jednom POST-e pri strate odpovede, timeoute, presmerovaní, chybe
+autorizácie a HTTP 503. Pri odmietnutom spojení prijal nula POST-ov.
+
+Lokálny kandidát má verdikt **IMPLEMENTED_AND_LOCALLY_VERIFIED**. Hosted CI patrí ku
+konkrétnemu behu na PR. Živé GoPay, staging aktivácia a kompletný CARD gate #83/#41
+ostávajú NOT_RUN. Externý refund bez lokálnej operácie vlastní [#28](https://github.com/jelgorn/TAXIDO/issues/28).
 
 ## TXD-002
 
