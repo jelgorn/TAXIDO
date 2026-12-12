@@ -34,7 +34,7 @@ class DriverShiftTest {
         }
     }
     private class Harness(val test: TestScope, val repo: DriverRepository, val api: DriverFixtures.Api, immediate: Boolean = false, rideEnabled: Boolean = false,
-        grantEnabled: Boolean = false, adaptiveGps: Boolean = false) {
+        grantEnabled: Boolean = false, adaptiveGps: Boolean = false, revalidationMillis: Long = 5_000) {
         val source = Source()
         val store = DriverFixtures.Store()
         var problem: LocationStatus? = null
@@ -45,7 +45,8 @@ class DriverShiftTest {
         }
         val shift = DriverShift(repo, source, clock, DriverCommands(store, StandardTestDispatcher(test.testScheduler)),
             if (immediate) CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)) else test.backgroundScope,
-            { problem }, rideTrackingEnabled = rideEnabled, trackingGrantEnabled = grantEnabled, adaptiveGpsEnabled = adaptiveGps)
+            { problem }, revalidationMillis = revalidationMillis, rideTrackingEnabled = rideEnabled,
+            trackingGrantEnabled = grantEnabled, adaptiveGpsEnabled = adaptiveGps)
         val ready = DriverState(profile = DriverJson.driver(DriverFixtures.profile, DriverFixtures.account),
             vehicle = DriverJson.vehicle(DriverFixtures.car), assignments = DriverJson.vehicles(DriverFixtures.assignments), fresh = true)
         fun ui(value: DriverState = ready, visible: Boolean = true, permission: Boolean = true, approximate: Boolean = false) =
@@ -264,41 +265,149 @@ class DriverShiftTest {
         }
     }
 
-    @Test fun sessionRotationAndLogoutCannotRestoreOldOperationalAuthority() = runTest {
-        for (assigned in listOf(false, true)) {
-            val h = sharingShift()
-            val booking = UUID.randomUUID()
-            try {
-                if (assigned) h.confirmBooking(booking)
+    @Test fun twoCredentialRotationsKeepOneIdleShiftAndRequireAFreshFixEachTime() = runTest {
+        val h = sharingShift()
+        val owner = h.shift.location
+        var stops = 0
+        h.shift.onStop = { stops++ }
+        try {
+            h.sample()
+            assertTrue(h.shift.canAcceptOffer())
+            h.ui(DriverState(), visible = false)
+            repeat(2) { cycle ->
+                val refresh = CompletableDeferred<Unit>()
+                val readiness = CompletableDeferred<Unit>()
                 var rejectOnce = true
+                h.api.onRefresh = { refresh.await() }
                 h.api.onRequest = {
-                    if (rejectOnce && it.path.endsWith("/readiness")) {
-                        rejectOnce = false
-                        throw AuthException(Failure.UNAUTHORIZED)
+                    if (it.path.endsWith("/readiness")) {
+                        if (rejectOnce) {
+                            rejectOnce = false
+                            throw AuthException(Failure.UNAUTHORIZED)
+                        }
+                        readiness.await()
                     }
                 }
                 val revision = h.repo.auth.state.value.revision
-                try {
-                    h.confirmBooking(if (assigned) booking else null)
-                    fail("Read started under the previous session must be stale")
-                } catch (error: AuthException) {
-                    assertEquals(Failure.STALE, error.failure)
-                }
-                assertTrue(h.repo.auth.state.value.revision > revision)
-                h.confirmBooking(booking)
-                assertEquals(if (assigned) 1 else 0, h.grants(booking))
-                assertFalse(h.shift.location.rideState.value.active)
-                assertFalse(h.shift.state.value.active)
+                h.shift.coordinator.requestRefresh()
+                runCurrent()
+                assertEquals(SessionStatus.REFRESHING, h.repo.auth.state.value.status)
+                h.ui(DriverState(), visible = false) // Auth presentation can tear down the Driver screen.
+                runCurrent()
                 assertFalse(h.shift.canAcceptOffer())
-                h.start()
-                assertTrue(h.shift.location.rideState.value.active)
-                assertEquals(if (assigned) 2 else 1, h.grants(booking))
-                h.repo.auth.logout(); runCurrent()
-                assertEquals(ShiftStatus.SESSION_INVALID, h.shift.state.value.status)
-                assertFalse(h.shift.activate())
-                assertEquals(0, h.source.listeners)
-            } finally { h.shift.stop(); runCurrent() }
-        }
+                assertEquals(1, h.source.listeners)
+                assertNull(owner.state.value.receipt)
+                val oldFix = h.fix()
+                h.sample(oldFix)
+                refresh.complete(Unit)
+                runCurrent()
+                assertTrue(h.repo.auth.state.value.revision > revision)
+                assertNull(h.shift.coordinator.gpsAuthority())
+                assertEquals(cycle + 1, h.uploads())
+                advanceTimeBy(1)
+                readiness.complete(Unit)
+                runCurrent()
+                assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+                assertFalse(h.shift.canAcceptOffer())
+                advanceTimeBy(5_000)
+                runCurrent()
+                h.sample(oldFix)
+                assertEquals(cycle + 1, h.uploads())
+                val fix = h.fix()
+                h.sample(fix)
+                assertEquals(cycle + 2, h.uploads())
+                assertEquals(fix.observedAt, owner.state.value.receipt?.observedAt)
+                assertTrue(h.shift.canAcceptOffer())
+                assertSame(owner, h.shift.location)
+            }
+            assertEquals(1, h.source.starts)
+            assertEquals(1, h.source.maximum)
+            assertEquals(0, stops)
+            assertTrue(h.api.calls.none { it.method == "POST" || it.method == "PATCH" })
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun activeRideRotationDiscardsParkedPutAndUsesNewGrantForTheSameBooking() = runTest {
+        val h = sharingShift()
+        val booking = UUID.randomUUID()
+        val oldWrite = CompletableDeferred<Unit>()
+        var stops = 0
+        h.shift.onStop = { stops++ }
+        try {
+            h.confirmBooking(booking)
+            val oldGrant = h.api.calls.single { it.path.endsWith("/tracking-grant/confirm") }.body
+            h.api.onMutation = { withContext(NonCancellable) { oldWrite.await() } }
+            advanceTimeBy(1)
+            val oldFix = h.fix()
+            h.sample(oldFix)
+            assertEquals(1, h.uploads())
+            val before = h.shift.location.counters.acceptedUploads
+            var rejectOnce = true
+            h.api.onRequest = {
+                if (rejectOnce && it.path.endsWith("/readiness")) {
+                    rejectOnce = false
+                    throw AuthException(Failure.UNAUTHORIZED)
+                }
+            }
+            h.shift.coordinator.requestRefresh()
+            runCurrent()
+            assertEquals(booking, h.shift.coordinator.gpsAuthority()?.snapshot?.ride?.bookingId)
+            assertNull(h.shift.location.rideState.value.receipt)
+            assertEquals(1, h.grants(booking))
+            h.api.onMutation = null
+            oldWrite.complete(Unit)
+            runCurrent()
+            assertEquals(2, h.grants(booking))
+            val newGrant = h.api.calls.last { it.path.endsWith("/tracking-grant/confirm") }.body
+            assertNotEquals(oldGrant, newGrant)
+            assertEquals(before, h.shift.location.counters.acceptedUploads)
+            advanceTimeBy(15_000)
+            runCurrent()
+            h.sample(oldFix)
+            assertEquals(1, h.uploads())
+            h.sample()
+            val put = h.api.calls.last { it.method == "PUT" }
+            assertTrue(put.path.endsWith("/$booking/location"))
+            fun ticket(body: String?) = Json.parseToJsonElement(requireNotNull(body)).jsonObject
+            assertEquals(ticket(newGrant)["ticket"], ticket(put.body)["trackingGrant"])
+            assertEquals(2, h.uploads())
+            assertEquals(1, h.source.maximum)
+            assertEquals(0, stops)
+            assertTrue(h.api.calls.none { it.path.endsWith("/arrive") || it.path.endsWith("/start") ||
+                it.path.endsWith("/complete") || it.path.endsWith("/presence") })
+            h.repo.auth.logout()
+            runCurrent()
+            assertEquals(ShiftStatus.SESSION_INVALID, h.shift.state.value.status)
+            assertFalse(h.shift.activate())
+            assertEquals(0, h.source.listeners)
+        } finally { oldWrite.complete(Unit); h.shift.stop(); runCurrent() }
+    }
+
+    @Test fun stoppingDuringCredentialRotationCannotRestoreTheShift() = runTest {
+        val h = sharingShift()
+        val refresh = CompletableDeferred<Unit>()
+        var denyOnce = true
+        try {
+            h.api.onRefresh = { refresh.await() }
+            h.api.onRequest = {
+                if (denyOnce && it.path.endsWith("/readiness")) {
+                    denyOnce = false
+                    throw AuthException(Failure.UNAUTHORIZED)
+                }
+            }
+            h.shift.coordinator.requestRefresh()
+            runCurrent()
+            assertEquals(SessionStatus.REFRESHING, h.repo.auth.state.value.status)
+            h.shift.stop()
+            refresh.complete(Unit)
+            runCurrent()
+            assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
+            assertEquals(ShiftStatus.STOPPED, h.shift.state.value.status)
+            assertFalse(h.shift.activate())
+            assertEquals(0, h.source.listeners)
+            h.sample()
+            assertEquals(0, h.uploads())
+        } finally { refresh.complete(Unit); h.shift.close(); runCurrent() }
     }
 
     @Test fun freshShiftOwnerCannotRestoreOperationalAuthorityFromTheSession() = runTest {
@@ -786,8 +895,8 @@ class DriverShiftTest {
         }
     }
 
-    @Test fun permissionStopProcessDeathLogoutRotationAndOfflineFenceGrantRecovery() = runTest {
-        for (loss in listOf("permission", "stop", "process", "logout", "rotation", "offline")) {
+    @Test fun permissionStopProcessDeathLogoutAndOfflineFenceGrantRecovery() = runTest {
+        for (loss in listOf("permission", "stop", "process", "logout", "offline")) {
             val h = sharingShift()
             val booking = UUID.randomUUID()
             try {
@@ -802,16 +911,6 @@ class DriverShiftTest {
                     "offline" -> {
                         h.api.profile = f.profile.replace("\"online\":true", "\"online\":false")
                         h.confirmBooking(booking)
-                    }
-                    "rotation" -> {
-                        h.api.onRequest = {
-                            if (it.path.endsWith("/readiness")) {
-                                h.api.onRequest = null
-                                throw AuthException(Failure.UNAUTHORIZED)
-                            }
-                        }
-                        assertEquals(Failure.STALE, runCatching { h.confirmBooking(booking) }.exceptionOrNull()
-                            .let { (it as AuthException).failure })
                     }
                 }
                 runCurrent()
@@ -1268,6 +1367,58 @@ class DriverShiftTest {
         assertEquals(0, h.uploads()); assertEquals(LocationStatus.NOT_READY, h.shift.location.state.value.status)
         h.shift.stop()
     }
+
+    @Test fun sixSecondReadinessResponseRestoresTheSameShiftAfterLeaseExpiry() = runTest {
+        val (repo, api) = f.repository()
+        val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true, revalidationMillis = 10_000)
+        val starts = mutableListOf<Long>()
+        var stops = 0
+        h.shift.onStop = { stops++ }
+        api.onRequest = {
+            if (it.path.endsWith("/readiness")) {
+                starts += currentTime
+                if (starts.size == 2) delay(6_000)
+            }
+        }
+        try {
+            h.start()
+            val first = requireNotNull(h.shift.coordinator.gpsAuthority())
+            h.sample()
+            assertEquals(1, h.uploads())
+            assertTrue(h.shift.canAcceptOffer())
+            advanceTimeBy(14_999)
+            runCurrent()
+            assertNotNull(h.shift.coordinator.gpsAuthority())
+            assertEquals(listOf(0L, 10_000L), starts)
+
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
+            assertNull(h.shift.coordinator.gpsAuthority())
+            assertFalse(h.shift.canAcceptOffer())
+            val gapFix = h.fix()
+            h.sample(gapFix)
+            assertEquals(1, h.uploads())
+
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(first.startedNanos + 10_000_000_000L,
+                requireNotNull(h.shift.coordinator.gpsAuthority()).startedNanos)
+            assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+            assertFalse(h.shift.canAcceptOffer())
+            h.sample(gapFix)
+            assertEquals(1, h.uploads())
+            val freshFix = h.fix()
+            h.sample(freshFix)
+            assertEquals(2, h.uploads())
+            assertEquals(freshFix.observedAt, h.shift.location.state.value.receipt?.observedAt)
+            assertTrue(h.shift.canAcceptOffer())
+            assertEquals(1, h.source.maximum)
+            assertEquals(0, stops)
+            assertTrue(api.calls.none { it.method == "POST" || it.method == "PATCH" })
+        } finally { h.shift.stop(); runCurrent() }
+    }
+
     @Test fun externalActiveRideAlsoErasesForegroundConsentBeforeCompletion() = runTest {
         val h = harness(); runCurrent(); h.ui(); h.shift.consentUi(true); runCurrent()
         assertEquals(1, h.source.listeners)

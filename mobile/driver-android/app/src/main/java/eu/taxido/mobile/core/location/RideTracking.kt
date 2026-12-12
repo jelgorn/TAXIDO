@@ -4,6 +4,7 @@ import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.network.TrackingConflict
 import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.auth.authorizes
 import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.driver.retryableRead
 import java.time.Duration
@@ -116,7 +117,9 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
             retryAfter = 0L
             failures = 0
         }
-        driver = driverId; booking = bookingId; revision = repository.auth.state.value.revision
+        val nextRevision = repository.auth.state.value.revision
+        if (revision != nextRevision) discardCredentialGrant()
+        driver = driverId; booking = bookingId; revision = nextRevision
         if (grantEnabled && grant == Grant.Stopped) grant = Grant.Empty
         counters.beginHttp { repository.auth.httpRequests }
         freshAfter = clock.elapsedNanos() + 1
@@ -138,14 +141,22 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
         if (!state.value.active) return
         generation++; receiptUntil = 0
         if (grantEnabled) policy.discardPoint()
+        if (!repository.auth.state.value.authorizes(repository.epoch, revision)) discardCredentialGrant()
         mutable.value = RideTrackingState(true, LocationStatus.NOT_READY)
     }
+    private fun discardCredentialGrant() {
+        // The server binds the old ticket and attempt to the old access session.
+        grant = Grant.Stopped
+        canReplaceWithoutFix = true
+        grantFailures = 0; grantRetryAt = 0
+    }
+
     private fun current(expected: Long) {
         if (generation != expected || !state.value.active) throw CancellationException()
         val session = repository.auth.state.value
         if (session.epoch == repository.epoch && (session.status == SessionStatus.REFRESHING ||
             (session.status == SessionStatus.AUTHENTICATED && session.identity == repository.identity && session.revision != revision))) {
-            if (grantEnabled) stop() else pauseSource()
+            pauseSource()
             throw CancellationException()
         }
         try { repository.checkSession() } catch (_: AuthException) { stop(); throw CancellationException() }

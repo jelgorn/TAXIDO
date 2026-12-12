@@ -60,6 +60,10 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     private val endedBookings = mutableSetOf<UUID>()
     private var expiry: Job? = null
     private var inFlight: Deferred<Result<VerifiedReadiness>>? = null
+    private var inFlightRevision = 0L
+    private var readinessRetryAt = 0L
+    private val lastSuccessfulRead = MutableStateFlow<VerifiedReadiness?>(null)
+    private val manualReadRequests = MutableStateFlow(0L)
     private class OfferTiming(var deadline: Long, var due: Long)
     private class OfferRead(val started: Long, val epoch: Long, val command: Long)
     private enum class FallbackOutcome { SUCCESS, FAILURE, DISCARDED }
@@ -76,6 +80,8 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     private companion object {
         const val OFFER_OBSERVATION_LIMIT = 1024
+        const val READINESS_LEASE_NANOS = 15_000_000_000L
+        const val READINESS_REFRESH_RESERVE_NANOS = 5_000_000_000L
         const val OFFER_TTL_NANOS = 15_000_000_000L
     }
     private data class DetailKey(val id: UUID, val credential: Long, val projection: Long, val command: Long)
@@ -132,20 +138,41 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             }
         }
         scope.launch {
-            combine(foreground, service, mutation) { ui, fgs, command ->
-                (ui != null || fgs) && command == null
-            }.distinctUntilChanged().collectLatest { needed ->
-                if (!needed) return@collectLatest
+            combine(foreground, service, mutation, repository.auth.state) { ui, fgs, command, session ->
+                session.revision.takeIf { (ui != null || fgs) && command == null &&
+                    session.authorizes(repository.epoch, session.revision) && session.identity == repository.identity }
+            }.distinctUntilChanged().collectLatest { credentials ->
+                if (credentials == null) return@collectLatest
                 var failures = 0
                 while (isActive && mutation.value == null) {
+                    delay(millisUntil(readinessRetryAt))
                     wake.tryReceive()
-                    val failure = read(scheduled = true).exceptionOrNull() as? AuthException
-                    if (failure?.failure?.deniedRead == true && failure.failure != Failure.STALE) {
+                    val previous = lastSuccessfulRead.value
+                    val manual = manualReadRequests.value
+                    val result = read(scheduled = true)
+                    val read = result.getOrNull()
+                    if (read != null) {
+                        failures = 0
+                        awaitReadinessRefresh(read)
+                        continue
+                    }
+                    val failure = (result.exceptionOrNull() as? AuthException)?.failure
+                    if (failure?.deniedRead == true && failure != Failure.STALE) {
                         wake.receive()
                         continue
                     }
-                    failures = if (failure?.failure?.retryableRead == true) failures + 1 else 0
-                    withTimeoutOrNull(if (realtimeEnabled && failures == 0) 10_000 else polling.delayMillis(failures)) { wake.receive() }
+                    failures = if (failure?.retryableRead == true) (failures + 1).coerceAtMost(4) else 0
+                    val retryMillis = if (failure == Failure.STALE) 1_000 else polling.delayMillis(failures)
+                    // Invalidation hints respect backoff; explicit UI refresh can retry transient errors.
+                    val recovered = withTimeoutOrNull(maxOf(retryMillis, millisUntil(readinessRetryAt))) {
+                        combine(lastSuccessfulRead, manualReadRequests) { latest, manualRequests ->
+                            latest?.takeIf { it !== previous && it.credentialRevision == credentials } to manualRequests
+                        }.first { (latest, requests) -> latest != null || requests != manual }.first
+                    }
+                    if (recovered != null) {
+                        failures = 0
+                        awaitReadinessRefresh(recovered)
+                    }
                 }
             }
         }
@@ -695,11 +722,26 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         val session = repository.auth.state.value
         return lifetime.isActive && session.authorizes(repository.epoch, value.credentialRevision) &&
             session.identity == repository.identity &&
-            clock.elapsedNanos() - value.startedNanos in 0 until 15_000_000_000L
+            clock.elapsedNanos() - value.startedNanos in 0 until READINESS_LEASE_NANOS
+    }
+
+    private suspend fun awaitReadinessRefresh(read: VerifiedReadiness) {
+        val cadence = if (realtimeEnabled) 10_000L else polling.intervalMillis
+        val refreshAt = read.startedNanos + minOf(cadence * 1_000_000L,
+            READINESS_LEASE_NANOS - READINESS_REFRESH_RESERVE_NANOS)
+        withTimeoutOrNull(millisUntil(refreshAt)) { wake.receive() }
+    }
+
+    private fun millisUntil(deadline: Long): Long {
+        val remaining = (deadline - clock.elapsedNanos()).coerceAtLeast(0)
+        return remaining / 1_000_000 + if (remaining % 1_000_000 == 0L) 0 else 1
     }
 
     /** Push hints and command receipts revoke authority until the next successful REST read. */
-    fun requestRefresh() { wake.trySend(Unit) }
+    fun requestRefresh(manual: Boolean = false) {
+        if (manual) manualReadRequests.value++
+        wake.trySend(Unit)
+    }
 
     fun invalidate() = invalidateBooking(null)
 
@@ -799,6 +841,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         service.value = false
         mutation.value = null
         inFlight = null
+        lastSuccessfulRead.value = null
         expiry = null
         offerObservations.clear()
         completeOfferRead = CompleteOfferRead(0, emptySet())
@@ -818,7 +861,12 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     private suspend fun read(scheduled: Boolean = false): Result<VerifiedReadiness> {
         if (!lifetime.isActive) return Result.failure(AuthException(Failure.STALE))
+        // Rotation can finish before the request that triggered it unwinds.
+        if (scheduled && inFlightRevision != repository.auth.state.value.revision) inFlight?.join()
         inFlight?.takeUnless { it.isCompleted }?.let { return it.await() }
+        val remaining = millisUntil(readinessRetryAt)
+        if (remaining > 0) return Result.failure(AuthException(Failure.RATE_LIMITED, retryAfterMillis = remaining))
+        inFlightRevision = repository.auth.state.value.revision
         val request = scope.async(start = CoroutineStart.LAZY) {
             if (scheduled && mutation.value != null) Result.failure(AuthException(Failure.STALE)) else fetch()
         }
@@ -831,8 +879,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         val expected = generation
         val started = clock.elapsedNanos()
         val session = repository.auth.state.value
-        if (session.status == SessionStatus.REFRESHING) return Result.failure(AuthException(Failure.STALE))
         val credentials = session.revision
+        if (!session.authorizes(repository.epoch, credentials) || session.identity != repository.identity)
+            return Result.failure(AuthException(Failure.STALE))
         return try {
             if (realtimeEnabled) realtimeCounters.readinessRequests++
             fetching = true
@@ -843,7 +892,6 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             repository.checkSession()
             if (snapshot.ride?.bookingId in endedBookings || expected != generation ||
                 !allowed(VerifiedReadiness(snapshot, started, credentials, expected))) {
-                if (expected == generation) mutable.update { it.copy(verified = null, offers = null) }
                 return Result.failure(AuthException(Failure.STALE))
             }
             val previous = state.value.display
@@ -860,14 +908,21 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                 observationRevision = it.observationRevision + 1) }
             expiry?.cancel()
             expiry = scope.launch {
-                val remaining = (15_000_000_000L - (clock.elapsedNanos() - started)).coerceAtLeast(0)
-                delay((remaining + 999_999) / 1_000_000)
+                delay(millisUntil(started + READINESS_LEASE_NANOS))
                 mutable.update { if (it.verified === verified) it.copy(verified = null, offers = null) else it }
             }
+            lastSuccessfulRead.value = verified
             Result.success(verified)
         } catch (error: AuthException) {
-            if (expected == generation && lifetime.isActive && repository.auth.state.value.epoch == repository.epoch &&
-                credentials == repository.auth.state.value.revision) {
+            val current = repository.auth.state.value
+            if (lifetime.isActive && current.epoch == repository.epoch && current.identity == repository.identity &&
+                error.failure == Failure.RATE_LIMITED) {
+                val now = clock.elapsedNanos()
+                val wait = maxOf(polling.delayMillis(1), error.retryAfterMillis)
+                readinessRetryAt = now + wait.coerceAtMost((Long.MAX_VALUE - now) / 1_000_000) * 1_000_000
+            }
+            if (expected == generation && lifetime.isActive && current.authorizes(repository.epoch, credentials) &&
+                current.identity == repository.identity) {
                 val denied = error.failure.deniedRead || error.failure == Failure.NOT_FOUND
                 if (realtimeEnabled && denied) deniedRevision.value = credentials
                 mutable.update { it.copy(display = it.display.takeUnless { denied },

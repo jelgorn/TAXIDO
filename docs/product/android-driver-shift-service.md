@@ -1,5 +1,39 @@
 # MD02 — služba vodiča a vlastníctvo GPS
 
+## RT-05 — kontinuita ONLINE smeny
+
+DriverShift vlastní vedome spustenú lokálnu smenu. DriverLocationService spravuje
+jednu location FGS a DriverLocationOwner serializuje GPS zdroj a uploader. Stlačenie
+Home alebo odchod z Activity ponechá bežiacu FGS pri platnom systémovom oprávnení.
+Online stav a spôsobilosť na dispatch potvrdzuje server pôvodným kontraktom.
+
+Počas REFRESHING sa zruší lokálna autorita rozpracovaných GPS operácií a skryje sa
+potvrdenie polohy. Dispatch provider môže zostať otvorený do pôvodného deadline.
+Po úspešnej rotácii rovnakého účtu, Driver roly a identity epochy sa existujúci koordinátor
+pripojí cez nový SSE snapshot a používa existujúci REST fallback. Nový readiness GET
+potvrdí stav. Idle vodič po novom fixe obnoví dispatch bez ride grantu. Aktívna jazda
+pokračuje s potvrdeným bookingom a pri zapnutej ochrane trackingu s novým grantom
+a fixom získaným po jeho potvrdení. Vzorky si nesú pôvodný acquire timestamp.
+
+Readiness platí 15 s od začiatku GET podľa monotónnych hodín. SSE režim obnovuje
+readiness na 10 s od začiatku posledného úspešného GET. REST režim služby používa
+existujúcu kadenciu 5–10 s. Pri 10 s zostáva 5 s na prijatie ďalšieho výsledku.
+Timeout je 8 s. Po chybe sa autorita uzavrie a bežný automatický backoff rastie
+do 60 s. HTTP 429 uplatní aj dlhší Retry-After na plánované a ručne vyžiadané
+readiness. Úspešný read môže obnoviť autoritu po výpadku siete. Oneskorené odpovede,
+vzorky a GPS potvrdenia podliehajú kontrole session a generácie. Heartbeat nemení deadline.
+Ak GET začne v 10. sekunde a trvá 6 s, staré oprávnenie vyprší v 15. sekunde.
+GPS upload a prijatie ponuky sa pozastavia aj pri oneskorenom watchdogu. Po odpovedi
+v 16. sekunde môže tá istá smena obnoviť dispatch po získaní nového GPS fixu.
+
+Logout, revokácia, zmena účtu alebo epochy, strata oprávnenia, potvrdený OFFLINE,
+explicitné vypnutie a definitívny service stop rušia lokálne vlastníctvo. Pri obnove
+procesu je potrebná nová vedomá aktivácia zo zobrazenej aplikácie. Navigácia a
+už potvrdené ride príkazy zostávajú v existujúcom lifecycle.
+
+[Architektúra](../architecture/adr-005-transactional-realtime.md#kontinuita-driver-smeny-rt-05)
+· [Overenie](../STATUS.md#rt-05--kontinuita-driver-smeny-56).
+
 ## RT-05 — adaptívny dispatch GPS
 
 Predvolene platí pôvodný sampling aj upload po 5 s. Izolovaný Driver debug build môže použiť

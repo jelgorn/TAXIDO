@@ -25,6 +25,9 @@ class DriverRealtimeCoordinatorTest {
         val cursors = mutableListOf<String>()
         val requests = mutableListOf<DriverRealtimeRequest>()
         var fail = false
+        var watermark = "watermark"
+        var activeStreams = 0
+        var maximumStreams = 0
         var offer: String? = null
         var proofFailure: Failure? = null
         var receiptLoss = false
@@ -34,14 +37,18 @@ class DriverRealtimeCoordinatorTest {
         override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit) {
             cursors += cursor
             if (fail) throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = retryAfter)
-            opened()
-            for (value in frames) frame(value ?: return)
+            activeStreams++
+            maximumStreams = maxOf(maximumStreams, activeStreams)
+            try {
+                opened()
+                for (value in frames) frame(value ?: return)
+            } finally { activeStreams-- }
         }
         override suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String {
             requests += request
             if (failure == Failure.NETWORK) throw AuthException(Failure.NETWORK)
             val projection = active.replace(f.profile, profile).replace("\"offers\":[]", "\"offers\":[${offer.orEmpty()}]")
-            if (request is DriverRealtimeRequest.Snapshot) return snapshot.replace(active, projection)
+            if (request is DriverRealtimeRequest.Snapshot) return snapshot.replace(active, projection).replace("\"watermark\":\"watermark\"", "\"watermark\":\"$watermark\"")
             if (request is DriverRealtimeRequest.Receipt) {
                 onReceipt()
                 if (receiptLoss) { receiptLoss = false; throw AuthException(Failure.NETWORK) }
@@ -113,6 +120,65 @@ class DriverRealtimeCoordinatorTest {
             coordinator.close()
             runCurrent()
         }
+    }
+
+    @Test fun credentialRotationBootstrapsNewStreamAndFencesParkedProof() = runTest {
+        val api = Api()
+        val (repo, _) = f.repository(api)
+        val coordinator = start(api, repo)
+        val parked = CompletableDeferred<Unit>()
+        try {
+            api.frames.send(frame())
+            runCurrent()
+            assertEquals("position-10", coordinator.state.value.checkpoint?.cursor)
+            api.onProof = { withContext(NonCancellable) { parked.await() } }
+            api.frames.send(frame(11, UUID.randomUUID()))
+            runCurrent()
+            assertEquals(2, api.requests.count { it is DriverRealtimeRequest.Proof })
+            var reject = true
+            api.onRequest = {
+                if (reject && it.path.endsWith("/drivers/me")) {
+                    reject = false
+                    throw AuthException(Failure.UNAUTHORIZED)
+                }
+            }
+            val oldRevision = repo.auth.state.value.revision
+            assertEquals(f.driver, repo.profile()?.driverId)
+            api.watermark = "rotated-watermark"
+            api.offer = f.offer(expires = f.time.plusSeconds(15)).dropLast(1) + ""","serverNow":"${f.time}"}"""
+            runCurrent()
+            assertEquals(0, api.activeStreams)
+            parked.complete(Unit)
+            runCurrent()
+            val read = requireNotNull(coordinator.gpsAuthority())
+            assertTrue(read.credentialRevision > oldRevision)
+            assertEquals(listOf("watermark", "rotated-watermark"), api.cursors)
+            assertEquals("rotated-watermark", coordinator.state.value.checkpoint?.cursor)
+            assertEquals(2, api.requests.count { it is DriverRealtimeRequest.Snapshot })
+            assertEquals(f.offer, coordinator.state.value.offers?.items?.single()?.offerId)
+            assertEquals(1, api.maximumStreams)
+        } finally { parked.complete(Unit); coordinator.close(); runCurrent() }
+    }
+
+    @Test fun heartbeatAndAppliedProofCannotExtendReadinessDuringAStalledGet() = runTest {
+        val api = Api()
+        val coordinator = start(api)
+        try {
+            val original = requireNotNull(coordinator.gpsAuthority())
+            api.onRequest = { if (it.path.endsWith("/readiness")) awaitCancellation() }
+            advanceTimeBy(14_000)
+            runCurrent()
+            readDriverFrames(okio.Buffer().writeUtf8(": heartbeat\n\n")) { fail("Unexpected heartbeat frame") }
+            api.frames.send(frame())
+            runCurrent()
+            assertEquals("position-10", coordinator.state.value.checkpoint?.cursor)
+            assertSame(original, coordinator.gpsAuthority())
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+            assertNull(coordinator.gpsAuthority())
+            assertEquals(2, api.calls.count { it.path.endsWith("/readiness") })
+        } finally { coordinator.close(); runCurrent() }
     }
 
     @Test fun lostReceiptRetriesOnlyAckAndCheckpointIsAlreadyCommitted() = runTest {

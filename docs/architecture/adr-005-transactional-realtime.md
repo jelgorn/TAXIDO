@@ -575,8 +575,32 @@ GPS PUT pridáva `trackingGrant` s ticketom z generácie platnej pri odbere. V57
 - Confirm vypočíta prvý deadline od vydania ticketu a oreže ho na koniec access session. Obnova je možná iba pred aktuálnym deadline. Jej nový deadline je najviac skorší z konca session a hodnoty `predchádzajúci deadline + renewal`. Duplicate alebo oneskorený retry nemôže oživiť expirovaný alebo odvolaný ticket.
 - Stop v tej istej lokálnej operácii vyradí generáciu, zruší source a rozpracovaný transport, skryje receipt a naplánuje revoke s pôvodným ticketom. Neskorá odpoveď predchádzajúcej generácie neaktivuje zdroj. Bez siete je hranicou pôvodný databázový deadline plus najviac jedna rozpracovaná obnova. Ticket bol vydaný pred odoslaním confirm a jeho prvý deadline je nejviac `lease` od vydania. Pri jednom obnovení rozpracovanom pred Stop je teda konzervatívna horná hranica `lease + renewal`, pri predvoleniach 60 s podľa priebežného času PostgreSQL. Táto hranica sa týka novej serverovej admission, pri pokračujúcom behu databázových hodín. Sieť môže podržať rámec prijatý pred touto hranicou.
 - Pri ukončení alebo výmene potvrdeného bookingu DriverShift vyradí pôvodnú lokálnu generáciu, zruší rozpracované operácie a odošle revoke známeho ticketu. Terminálna databázová transakcia invaliduje starý grant nezávisle od klienta. Ďalší potvrdený assignment pri platnej ONLINE službe dostane nový ticket, grant a čerstvé vzorky. Autoritatívne OFFLINE vyradí lokálnu prevádzkovú autoritu. Server zamietne prepare, confirm, renew a chránený GPS PUT pre OFFLINE zdroj aj pri oneskorenom requeste. Revoke zostáva dostupný.
-- Strata povolenia alebo zdroja, logout, rotácia session, ukončenie služby či procesu vyradia príslušnú autoritu. Pri systémovom zastavení bez callbacku a bez doručeného revoke rozhoduje serverová expirácia. Po ukončení procesu alebo rotácii session vyžaduje automatický režim nový viditeľný štart služby. Pri výpadku siete existujúca služba pozastaví uploady a obnoví ich až po novom overení. Ak pôvodný lease počas pauzy expiroval, treba nový ticket a vzorku zachytenú po potvrdení. Administratívna deaktivácia pokračuje existujúcim bezpečnostným tokom. Strata GPS alebo siete sama nezruší jazdu.
+- Strata povolenia alebo zdroja, logout, rotácia session, ukončenie služby či procesu vyradia príslušnú autoritu. Po ukončení služby alebo procesu treba nový vedomý štart. Bežná rotácia pri rovnakej identite postupuje podľa [RT-05](#kontinuita-driver-smeny-rt-05). Pri systémovom zastavení bez callbacku a bez doručeného revoke rozhoduje serverová expirácia. Pri výpadku siete existujúca služba pozastaví uploady a obnoví ich až po novom overení. Ak pôvodný lease počas pauzy expiroval, treba nový ticket a vzorku zachytenú po potvrdení. Administratívna deaktivácia pokračuje existujúcim bezpečnostným tokom. Strata GPS alebo siete sama nezruší jazdu.
 - GPS uchováva iba aktuálny bod v príslušnej schéme. Chránený bod sa vymaže pri revokácii a zmene generácie. Fyzický cleanup odstraňuje expirované väzby a zvyšné body po retenčnej hranici v existujúcom workeri. Tombstone s čítačom žije s bookingom, bez vymazaných zdrojových identifikátorov. Expirácia sa uplatňuje aj pri vypnutom cleanupe.
+
+#### Kontinuita Driver smeny RT-05
+
+[#56](https://github.com/jelgorn/TAXIDO/issues/56) oddeľuje in-memory ONLINE úmysel
+v DriverShift, autentifikovanú identitu v AuthRepository a časovo obmedzené readiness
+a tracking oprávnenia. Existujúca location FGS zostáva spustená. DriverShift obnoví
+chránené operácie po overení rovnakej Driver identity a epochy. Počas rotácie je GPS
+publikácia pozastavená. Staré readiness,
+SSE cursor a rozpracované výsledky strácajú autoritu. Existujúci koordinátor otvorí SSE
+z nového snapshotu a zachová REST fallback. Čerstvé API čítanie potvrdí aktuálny profil,
+vozidlo a booking. Obnova nepotrebuje ďalší príkaz ONLINE.
+
+Idle vodič obnoví dispatch po čerstvom readiness a novom GPS fixe. Pri potvrdenej aktívnej
+jazde získa existujúci tracking pipeline nový ticket a grant pre aktuálnu access session,
+ak je tracking vyžadovaný. Revokácia starej access session vyradí serverový grant cez
+existujúci V57 trigger. Nový grant potrebuje čerstvý fix a chráni pôvodný booking a rezerváciu
+bez opakovania ride príkazov. Operácie starej generácie nemôžu publikovať výsledok.
+
+Readiness lease je 15 s od monotónneho začiatku GET. Koordinátor plánuje údržbu o 5 s
+pred deadline alebo skôr podľa kadencie REST. Timeout GET je 8 s. Automatické opakovanie
+je single-flight a rešpektuje backoff aj Retry-After. Pred každým chráneným použitím sa
+overí aktuálna generácia a deadline. SSE heartbeat je transportový signál bez obnovy
+readiness alebo grantu. Offer TTL ostáva 15 s, dispatch GPS freshness 30 s a ride GPS
+freshness 45 s. [Driver lifecycle](../product/android-driver-shift-service.md#rt-05--kontinuita-online-smeny).
 
 #### Obnova grantu RT-02B-FIX-06
 
