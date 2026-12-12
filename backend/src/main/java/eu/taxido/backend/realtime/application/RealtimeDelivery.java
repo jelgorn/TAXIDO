@@ -588,7 +588,9 @@ public class RealtimeDelivery implements SmartLifecycle {
             var frame=pending;
             pending=null;
             blockedSince=0;
-            heartbeatAt=System.nanoTime()+nanos(settings.heartbeatMillis());
+            int interval=settings.heartbeatMillis();
+            if (scope.role()==Role.DRIVER) interval=Math.min(interval,4000);
+            heartbeatAt=System.nanoTime()+nanos(interval);
             if (frame.close()) {
                 close(End.RESYNC);
             } else if (frame.event()!=null) {

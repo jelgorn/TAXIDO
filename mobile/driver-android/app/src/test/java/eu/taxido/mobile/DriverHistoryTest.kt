@@ -2,10 +2,15 @@ package eu.taxido.mobile
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.MobileHttpApi
 import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.earnings.CompletionFinance
+import eu.taxido.mobile.feature.earnings.observeCompletionFinance
+import eu.taxido.mobile.feature.earnings.loadCompletionFinance
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -53,6 +58,142 @@ class DriverHistoryTest {
         )) {
             val error = assertThrows(AuthException::class.java) { parse() }
             assertEquals(Failure.PROTOCOL, error.failure)
+        }
+    }
+
+    @Test fun zeroRetryAfterCannotExceedTheCompletionPanelWireBudget() = runBlocking {
+        mockwebserver3.MockWebServer().use { server ->
+            repeat(12) {
+                server.enqueue(mockwebserver3.MockResponse.Builder().code(503).addHeader("Retry-After", "0").build())
+            }
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val paths = listOf("/api/v1/drivers/me/bookings/history/$first", "/api/v1/drivers/me/earnings/sandbox/$first")
+            val result = loadCompletionFinance(
+                payment = { api.request("GET", paths[0], null, "access", 1); error("unexpected success") },
+                earning = { api.request("GET", paths[1], null, "access", 1); error("unexpected success") }
+            )
+            assertTrue(result.failed)
+            assertEquals(6, server.requestCount)
+            val requests = List(6) { server.takeRequest().url.encodedPath }
+            assertEquals(paths.associateWith { 3 }, requests.groupingBy { it }.eachCount())
+        }
+    }
+
+    @Test fun completionRefreshesConfirmedCaptureAndEarningWithBoundedReads() = runTest {
+        val api = DriverFixtures.Api()
+        val repository = DriverFixtures.repository(api).first
+        val revision = repository.auth.state.value.revision
+        val reads = MutableStateFlow(DriverReadState())
+        val refresh = MutableStateFlow(0L)
+        val history = "/api/v1/drivers/me/bookings/history/$first"
+        val earnings = "/api/v1/drivers/me/earnings/sandbox/$first"
+        val results = mutableListOf<CompletionFinance?>()
+        var captured = false
+        var earningFailures = 0
+        api.responseFor = { request ->
+            when (request.path) {
+                history -> detail(ride(first)).let { if (captured) it.replace("AUTHORIZED", "CAPTURED") else it }
+                earnings -> {
+                    if (!captured) throw AuthException(Failure.NOT_FOUND)
+                    if (earningFailures-- > 0) throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 750)
+                    EarningsFixture.sandboxItem.replace("00000000-0000-4000-8000-000000000002", first.toString())
+                        .replace("\"adjustment\":-2.21", "\"adjustment\":0.00")
+                        .replace("\"netDriverEarning\":0.00", "\"netDriverEarning\":2.21")
+                        .replace("\"paymentStatus\":\"REFUNDED\"", "\"paymentStatus\":\"CAPTURED\"")
+                        .replace("\"status\":\"REFUNDED\"", "\"status\":\"CONFIRMED\"")
+                }
+                else -> null
+            }
+        }
+        fun signal(booking: UUID, version: Long) {
+            val current = reads.value
+            val previous = current.checkpoint?.revisions.orEmpty()
+            val ready = DriverJson.readiness(
+                """{"profile":${DriverFixtures.profile},"activeVehicle":${DriverFixtures.car},"activeBooking":null}""", DriverFixtures.account)
+            val point = DriverCheckpoint("cursor-$version", ready, emptyList(), previous + (("PAYMENT" to booking) to version),
+                emptySet(), null, emptyList(), null, null, false)
+            reads.value = current.copy(checkpoint = point)
+        }
+        val visible = launch { observeCompletionFinance(repository, first, revision, reads, refresh, results::add) }
+        runCurrent()
+        assertEquals("Autorizovaná · úhrada nepotvrdená", paymentLabel(requireNotNull(results.last()?.payment)))
+        assertNull(results.last()?.earning)
+        signal(second, 1)
+        runCurrent()
+        assertEquals(2, api.calls.size)
+        captured = true
+        earningFailures = 2
+        signal(first, 1)
+        runCurrent()
+        advanceTimeBy(1749)
+        runCurrent()
+        assertNull(results.last())
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals("Úhrada potvrdená", paymentLabel(requireNotNull(results.last()?.payment)))
+        assertEquals("CONFIRMED", results.last()?.earning?.status?.name)
+        assertEquals(4, api.calls.count { it.path == earnings })
+        advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals(4, api.calls.count { it.path == earnings })
+        earningFailures = 10
+        refresh.value++
+        runCurrent()
+        advanceTimeBy(1750)
+        runCurrent()
+        assertTrue(results.last()?.failed == true)
+        assertEquals(7, api.calls.count { it.path == earnings })
+        visible.cancel()
+        val stopped = api.calls.size
+        signal(first, 2)
+        runCurrent()
+        assertEquals(stopped, api.calls.size)
+        earningFailures = 0
+        val returned = launch { observeCompletionFinance(repository, first, revision, reads, refresh, results::add) }
+        runCurrent()
+        assertEquals("CAPTURED", results.last()?.payment?.status)
+        returned.cancel()
+    }
+
+    @Test fun completionCannotPublishARequestFromAnOldBookingGenerationOrAccount() = runTest {
+        val api = DriverFixtures.Api()
+        val repository = DriverFixtures.repository(api).first
+        val revision = repository.auth.state.value.revision
+        val reads = MutableStateFlow(DriverReadState())
+        val refresh = MutableStateFlow(0L)
+        val gate = CompletableDeferred<Unit>()
+        var historyRequests = 0
+        api.responseFor = { request ->
+            if (request.path.contains("/earnings/")) throw AuthException(Failure.NOT_FOUND)
+            if (historyRequests++ == 0) {
+                withContext(NonCancellable) { gate.await() }
+                detail(ride(first)).replace("AUTHORIZED", "CAPTURED")
+            } else detail(ride(first))
+        }
+        val results = mutableListOf<CompletionFinance?>()
+        val visible = launch { observeCompletionFinance(repository, first, revision, reads, refresh, results::add) }
+        try {
+            runCurrent()
+            reads.value = reads.value.copy(snapshotGeneration = 1)
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("AUTHORIZED"), results.mapNotNull { it?.payment?.status })
+            val pending = CompletableDeferred<Unit>()
+            api.onRequest = { withContext(NonCancellable) { pending.await() } }
+            refresh.value++
+            runCurrent()
+            api.identity = api.identity.copy(accountId = second)
+            repository.auth.login("different@example.test", "synthetic")
+            runCurrent()
+            pending.complete(Unit)
+            runCurrent()
+            assertNull(results.last())
+            assertEquals(listOf("AUTHORIZED"), results.mapNotNull { it?.payment?.status })
+        } finally {
+            gate.complete(Unit)
+            visible.cancel()
         }
     }
 

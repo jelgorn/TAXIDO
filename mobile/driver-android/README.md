@@ -403,8 +403,9 @@ session načíta active-v2 snapshot, potom otvorí stream od aplikovaného water
 čakajú vo fronte s kapacitou 16. Jeden konzument overuje active-v2 event proof. Publikácia do
 StateFlow súčasne mení aktívnu projekciu, generáciu histórie, revízie a podpísaný cursor.
 Po 409, neplatnom dôkaze alebo prekročení lokálneho limitu 4096 identít sa vykoná nový bootstrap.
-Sieťový výpadok zachová posledný dokončený prefix tej istej access session. Otvorenie spojenia
-mení iba stav transportu. Pri rozpore s novšou REST projekciou sa snapshot alebo dôkaz zopakuje
+Sieťový výpadok zachová posledný dokončený prefix tej istej access session. HTTP open registruje
+otvorené spojenie. Heartbeat alebo úspešne spracovaný platný event potvrdí zdravý transport.
+Pri rozpore s novšou REST projekciou sa snapshot alebo dôkaz zopakuje
 s backoffom. Otvorená história zneplatní staré dáta hneď a zlúči ďalšie obnovy stránky a detailu.
 Medzi dokončením obnovy a štartom nasledujúcej je aspoň 500 ms.
 
@@ -418,8 +419,11 @@ session. Pre rozhodnutie o jazde platia existujúce REST príkazy a ich journal.
 
 Reconnect začína na 1,5 s, pri opakovaných výpadkoch základ rastie dvojnásobne najviac na 48 s.
 Rovnomerný jitter pridá 0 až 25 %, najviac na 60 s. Dlhší serverový Retry-After má prednosť.
-Read timeout streamu je 35 s pri serverovom heartbeate 15 s. Zoznam ponúk v degradovanom režime
-má medzi začiatkami GET aspoň 5 s aj počas revalidácie známej ponuky podľa Variant B.
+Pri nečinnosti posiela server Driver heartbeat najviac každé 4 s. Driver ukončí stream
+po 9 s bez platnej aktivity. Socket má 8 s connect a 12 s read timeout. Snapshot má samostatný
+limit 4 s a proof 3 s. Pri prekročení limitu sa koordinátor vráti k REST a pokračuje od
+aplikovaného kurzora. Zoznam ponúk v degradovanom režime má limit 8 s na GET a odstup aspoň
+5 s medzi začiatkami aj počas revalidácie známej ponuky podľa Variant B.
 Transport plánovaného fallback GET deleguje ďalší pokus na koordinátor aj pri `503 Retry-After: 0`.
 Pri prekročení limitu 1 024 evidovaných ID koordinátor skryje ponuky a zneplatní staršie čítania.
 REST zoznam ani detail nepublikujú ponuky, kým neuplynie 15 s a úspešne sa neaplikuje nový
@@ -432,7 +436,21 @@ Aktuálny úspech vynuluje počet po sebe idúcich zlyhaní. Neaktuálny výsled
 zlyhaní aj platné retry termíny a ďalší GET sa riadi minimálnym odstupom a pauzou obnovy.
 Čerstvosť detailu vychádza zo začiatku zdieľaného GET a najneskôr končí pri pôvodnom TTL.
 Readiness má vlastný 15 s lease a počas realtime režimu typicky 10 s obnovu. GPS a predpríkazové
-overenia používajú pôvodných vlastníkov.
+overenia používajú pôvodných vlastníkov. Čerstvá aplikovaná ponuka pripraví potvrdenie priamo.
+Po potvrdení vodičom prebehnú finálny readiness GET a offer detail GET pred zápisom zámeru a
+serverovým ACCEPT. Opakované doručenie drží najskorší monotónny deadline a pôvodný serverový TTL.
+Expirácia alebo zrušenie vyradia akciu aj po replayi. Pri výpadku môže zvyšok pôvodného TTL
+uplynúť skôr, než sa použiteľná ponuka obnoví. [Časový rozpočet, kompatibilita a rollback](../../docs/architecture/adr-005-transactional-realtime.md#časový-rozpočet-ponuky-pri-výpadku).
+
+Completion panel obnoví vlastnený detail jazdy a sandbox earning po aplikovanej udalosti
+`payment.changed` pre tento booking, po novom snapshote, pri návrate na obrazovku a po stlačení
+**Obnoviť**. Každé čítanie má najviac tri 3 s pokusy, s odstupom 500 ms a 1 s alebo s
+`Retry-After` do 2 s. Finančná obnova pri odchode, rotácii alebo zmene účtu ruší staré čítanie
+a generácia bráni publikácii oneskoreného výsledku. Stav jazdy, potvrdená úhrada, otvorené
+overovanie a evidovaný sandbox zárobok majú samostatné indikácie. Pri vypnutom SSE možno
+otvorený panel obnoviť ručne alebo opätovným otvorením.
+
+Výsledky kontrolovanej časovej fixture, HTTP počty a fyzické brány sú v [STATUS](../../docs/STATUS.md#rt-03-54--driver-sse-liveness-a-finančná-obnova).
 
 Testy `DriverRealtimeCoordinatorTest` a `DriverRt03IndependentTest` používajú virtuálny čas.
 Test `DriverRt03RestParityTest` kontroluje predvolený REST režim na pôvodnom základe aj kandidátovi.

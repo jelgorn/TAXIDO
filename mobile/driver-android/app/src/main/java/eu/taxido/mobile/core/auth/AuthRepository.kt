@@ -232,11 +232,11 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             api.realtime(request, access, current)
         }
 
-    internal suspend fun stream(cursor: String, epoch: Long, revision: Long, opened: () -> Unit,
+    internal suspend fun stream(cursor: String, epoch: Long, revision: Long, opened: () -> Unit, heartbeat: () -> Unit,
         frame: (eu.taxido.mobile.core.network.DriverFrame) -> Unit) =
         authorized("GET", epoch) { access, current ->
             if (!state.value.authorizes(current, revision)) throw AuthException(Failure.STALE)
-            api.stream(cursor, access, current, opened, frame)
+            api.stream(cursor, access, current, opened, heartbeat, frame)
         }
 
     suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, send = api::profileImage)

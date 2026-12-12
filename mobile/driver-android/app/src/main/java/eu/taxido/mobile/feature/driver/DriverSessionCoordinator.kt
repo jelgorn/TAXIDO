@@ -10,11 +10,11 @@ import eu.taxido.mobile.feature.offers.PendingCommand
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
 import eu.taxido.mobile.BuildConfig
-import eu.taxido.mobile.core.network.DriverFrame
 import eu.taxido.mobile.core.network.DriverRealtimeRequest
 import eu.taxido.mobile.feature.offers.OfferView
 import eu.taxido.mobile.feature.offers.OfferStatus
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -31,7 +31,8 @@ class VerifiedReadiness internal constructor(val snapshot: DriverReadiness, inte
 data class DriverReadState(val display: DriverReadiness? = null, val verified: VerifiedReadiness? = null,
     val failure: Failure? = null, val offers: OfferPage? = null, val offerFailure: Failure? = null,
     internal val observationRevision: Long = 0, val transport: DriverTransport = DriverTransport.STOPPED,
-    val historyGeneration: Long = 0, internal val checkpoint: DriverCheckpoint? = null, internal val receipt: DriverReceipt? = null, internal val tracked: List<OfferView> = emptyList())
+    val historyGeneration: Long = 0, internal val snapshotGeneration: Long = 0,
+    internal val checkpoint: DriverCheckpoint? = null, internal val receipt: DriverReceipt? = null, internal val tracked: List<OfferView> = emptyList())
 
 internal class RideObservationFence(val owner: Any, val accountId: UUID, val epoch: Long, val credentials: Long,
     val projection: Long)
@@ -83,6 +84,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         const val READINESS_LEASE_NANOS = 15_000_000_000L
         const val READINESS_REFRESH_RESERVE_NANOS = 5_000_000_000L
         const val OFFER_TTL_NANOS = 15_000_000_000L
+        const val STREAM_IDLE_NANOS = 9_000_000_000L
+        const val PROOF_TIMEOUT_MILLIS = 3_000L
+        const val SNAPSHOT_TIMEOUT_MILLIS = 4_000L
     }
     private data class DetailKey(val id: UUID, val credential: Long, val projection: Long, val command: Long)
     private class DetailRead(val work: Deferred<OfferView>, var waiters: Int = 0)
@@ -90,6 +94,11 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     private val offerTiming = mutableMapOf<UUID, OfferTiming>()
     private data class PublicationFence(val readiness: Long, val offers: Long, val command: Long)
     private class ProjectionChanged : Exception()
+    private sealed interface StreamSignal {
+        data object Opened : StreamSignal
+        data object Heartbeat : StreamSignal
+        data class Frame(val event: Result<DriverRealtime.Event>) : StreamSignal
+    }
     private var readinessObservation = 0L
     private var offerObservation = 0L
     private var commandRevision = 0L
@@ -343,6 +352,12 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         }
     }
 
+    internal fun appliedOffer(id: UUID): OfferView? =
+        state.value.offers?.items?.firstOrNull { it.offerId == id }
+            .takeIf { realtimeEnabled && authority()?.snapshot?.offerEligible == true }
+
+    internal fun offerDeadlineNanos(id: UUID): Long = offerObservations[id]?.deadline ?: Long.MAX_VALUE
+
     internal suspend fun offerDetail(id: UUID): OfferView {
         if (!realtimeEnabled) return repository.offer(id)
         repository.checkSession()
@@ -487,7 +502,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     }
 
     private suspend fun publish(point: DriverCheckpoint, revision: Long, read: OfferRead, fence: PublicationFence,
-        receipt: DriverReceipt? = null, recoverySnapshot: Boolean = false) {
+        receipt: DriverReceipt? = null, recoverySnapshot: Boolean = false, snapshot: Boolean = false) {
         currentCoroutineContext().ensureActive()
         current(revision)
         val old = state.value
@@ -506,6 +521,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             offerRecovery.tryReceive()
         }
         mutable.value = old.copy(checkpoint = point, receipt = receipt ?: old.receipt, tracked = tracked, historyGeneration = old.historyGeneration + 1,
+            snapshotGeneration = old.snapshotGeneration + if (snapshot) 1 else 0,
             display = ready, verified = verified.takeIf { matches }, observationRevision = old.observationRevision + 1,
             offers = OfferPage(visibleOffers(point.offers, tracked), 0, maxOf(20, point.offers.size), false).takeIf { ready.offerEligible },
             offerFailure = null, transport = if (recoverySnapshot) DriverTransport.CONNECTING else old.transport)
@@ -559,37 +575,70 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                         val read = requireNotNull(activeRead)
                         val fence = publicationFence()
                         realtimeCounters.snapshots++
-                        val body = repository.auth.realtime(DriverRealtimeRequest.Snapshot, repository.epoch, revision)
-                        publish(DriverRealtime.checkpoint(body, repository.identity.accountId, read.started), revision, read, fence,
-                            recoverySnapshot = recoverySnapshot)
+                        val point = readProjection(DriverRealtimeRequest.Snapshot, revision, read.started, SNAPSHOT_TIMEOUT_MILLIS) {
+                            DriverRealtime.checkpoint(it, repository.identity.accountId, read.started)
+                        }
+                        publish(point, revision, read, fence, recoverySnapshot = recoverySnapshot, snapshot = true)
                     }
                 }
                 current(revision)
                 if (failures == 0) mutable.update { it.copy(transport = DriverTransport.CONNECTING) }
                 val cursor = state.value.checkpoint?.cursor ?: throw AuthException(Failure.CONFLICT)
                 if (failures > 0) realtimeCounters.reconnects++
-                channelFlow<DriverFrame?> {
+                val lastActivity = AtomicLong(clock.elapsedNanos())
+                channelFlow<StreamSignal> {
                     val recovery = launch {
                         offerRecovery.receive()
                         throw ProjectionChanged()
                     }
-                    fun enqueue(frame: DriverFrame?) {
-                        if (trySend(frame).isFailure) throw AuthException(Failure.NETWORK)
+                    val watchdog = launch {
+                        while (true) {
+                            val observed = lastActivity.get()
+                            val remaining = millisUntil(observed + STREAM_IDLE_NANOS)
+                            if (remaining == 0L) {
+                                if (lastActivity.get() != observed) continue
+                                realtimeCounters.transportStalls++
+                                throw AuthException(Failure.NETWORK)
+                            }
+                            delay(remaining)
+                        }
+                    }
+                    fun enqueue(signal: StreamSignal) {
+                        if (trySend(signal).isFailure) throw AuthException(Failure.NETWORK)
                     }
                     try {
-                        repository.auth.stream(cursor, repository.epoch, revision, { enqueue(null) }, ::enqueue)
+                        repository.auth.stream(cursor, repository.epoch, revision,
+                            { enqueue(StreamSignal.Opened) },
+                            {
+                                lastActivity.accumulateAndGet(clock.elapsedNanos(), ::maxOf)
+                                enqueue(StreamSignal.Heartbeat)
+                            },
+                            { frame ->
+                                val received = clock.elapsedNanos()
+                                val event = runCatching {
+                                    if (frame.event == "resync-required") throw AuthException(Failure.CONFLICT)
+                                    DriverRealtime.event(frame, clock.now())
+                                }
+                                if (event.isSuccess) lastActivity.accumulateAndGet(received, ::maxOf)
+                                enqueue(StreamSignal.Frame(event))
+                            })
                     } finally {
                         recovery.cancel()
+                        watchdog.cancel()
                     }
-                }.buffer(16).collect { frame ->
+                }.buffer(16).collect { signal ->
                     current(revision)
-                    if (frame == null) {
-                        realtimeCounters.activeStreams = 1
-                        mutable.update { it.copy(transport = DriverTransport.HEALTHY) }
-                    } else {
-                        applyFrame(frame, revision, receipts)
-                        failures = 0
+                    when (signal) {
+                        StreamSignal.Opened -> {
+                            realtimeCounters.activeStreams = 1
+                            realtimeCounters.streamOpens++
+                            return@collect
+                        }
+                        StreamSignal.Heartbeat -> realtimeCounters.heartbeats++
+                        is StreamSignal.Frame -> applyFrame(signal.event.getOrThrow(), revision, receipts)
                     }
+                    failures = 0
+                    mutable.update { it.copy(transport = DriverTransport.HEALTHY) }
                 }
             } catch (_: ProjectionChanged) {
                 // Retry from the last applied position after overlapping REST and realtime reads disagree.
@@ -620,9 +669,22 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         }
     }
 
-    private suspend fun applyFrame(frame: DriverFrame, revision: Long, receipts: Channel<DriverReceipt>) {
-        if (frame.event == "resync-required") throw AuthException(Failure.CONFLICT)
-        val event = DriverRealtime.event(frame, clock.now())
+    private suspend fun readProjection(request: DriverRealtimeRequest, revision: Long, started: Long, timeout: Long,
+        decode: (String) -> DriverCheckpoint): DriverCheckpoint {
+        val deadline = started + timeout * 1_000_000
+        val point = withTimeoutOrNull(millisUntil(deadline)) {
+            val body = repository.auth.realtime(request, repository.epoch, revision)
+            currentCoroutineContext().ensureActive()
+            decode(body)
+        }
+        if (point == null || clock.elapsedNanos() >= deadline) {
+            realtimeCounters.projectionTimeouts++
+            throw AuthException(Failure.NETWORK)
+        }
+        return point
+    }
+
+    private suspend fun applyFrame(event: DriverRealtime.Event, revision: Long, receipts: Channel<DriverReceipt>) {
         val prior = state.value.checkpoint ?: throw AuthException(Failure.CONFLICT)
         if (event.id in prior.appliedEvents) {
             realtimeCounters.duplicates++
@@ -635,8 +697,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             val read = requireNotNull(activeRead)
             val fence = publicationFence()
             realtimeCounters.proofs++
-            val body = repository.auth.realtime(DriverRealtimeRequest.Proof(event.id, event.cursor), repository.epoch, revision)
-            val point = DriverRealtime.checkpoint(body, repository.identity.accountId, read.started, prior, event)
+            val point = readProjection(DriverRealtimeRequest.Proof(event.id, event.cursor), revision, read.started, PROOF_TIMEOUT_MILLIS) {
+                DriverRealtime.checkpoint(it, repository.identity.accountId, read.started, prior, event)
+            }
             current(revision)
             if (event.expires <= clock.now()) throw AuthException(Failure.CONFLICT)
             val offer = point.offers.firstOrNull { event.key == ("OFFER" to it.offerId) && it.status == OfferStatus.OFFERED }

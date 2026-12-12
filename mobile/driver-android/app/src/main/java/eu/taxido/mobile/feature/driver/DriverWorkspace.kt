@@ -38,7 +38,7 @@ import eu.taxido.mobile.feature.login.*
 import eu.taxido.mobile.feature.session.*
 import eu.taxido.mobile.feature.settings.*
 import eu.taxido.mobile.feature.earnings.EarningsRoute
-import eu.taxido.mobile.feature.earnings.SandboxBookingEarning
+import eu.taxido.mobile.feature.earnings.CompletionFinancialPanel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import java.time.Duration
@@ -407,7 +407,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             DriverHistoryRoute(repository, model.readState, back)
         }, completionEarning = {
             val repository = remember(auth, identity, epoch) { DriverRepository(auth, identity, epoch) }
-            state.completion?.bookingId?.let { SandboxBookingEarning(repository, it, compact = true) }
+            state.completion?.bookingId?.let { CompletionFinancialPanel(repository, it, model.readState) }
         })
     }
     if (consentOpen) LocationConsentDialog({ customer ->

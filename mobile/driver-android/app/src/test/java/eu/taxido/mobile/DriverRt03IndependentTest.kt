@@ -34,6 +34,7 @@ class DriverRt03IndependentTest {
     private inner class Api : DriverFixtures.Api() {
         var snapshotOffers = ""
         var snapshotFailure: Failure? = null
+        var snapshotRetryAfter = 0L
         var restPage = page()
         var snapshotGate: CompletableDeferred<Unit>? = null
         var beforeSnapshot: suspend () -> Unit = {}
@@ -58,7 +59,7 @@ class DriverRt03IndependentTest {
         private fun projection(offers: String) =
             """{"readiness":{"profile":$profile,"activeVehicle":$readinessVehicle,"activeBooking":null},"profile":{"displayName":null,"profileImageReference":null},"offers":[$offers],"paymentRecovery":[],"activePayment":null}"""
 
-        override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit) {
+        override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, heartbeat: () -> Unit, frame: (DriverFrame) -> Unit) = coroutineScope {
             opens++
             streamCursors += cursor
             if (!streamAvailable) throw AuthException(Failure.UNAVAILABLE)
@@ -66,8 +67,16 @@ class DriverRt03IndependentTest {
             maxStreams = maxOf(maxStreams, activeStreams)
             try {
                 opened()
-                if (disconnectFirstStream && opens == 1) disconnect.await()
-                else for (item in frames) frame(item)
+                val pulses = launch(start = CoroutineStart.UNDISPATCHED) {
+                    while (true) {
+                        heartbeat()
+                        delay(4000)
+                    }
+                }
+                try {
+                    if (disconnectFirstStream && opens == 1) disconnect.await()
+                    else for (item in frames) frame(item)
+                } finally { pulses.cancel() }
             } finally { activeStreams-- }
         }
 
@@ -76,7 +85,7 @@ class DriverRt03IndependentTest {
             if (failure == Failure.NETWORK) throw AuthException(Failure.NETWORK)
             return when (request) {
                 DriverRealtimeRequest.Snapshot -> {
-                    snapshotFailure?.let { throw AuthException(it) }
+                    snapshotFailure?.let { throw AuthException(it, retryAfterMillis = snapshotRetryAfter) }
                     beforeSnapshot()
                     val captured = projection(snapshotOffers)
                     val watermark = snapshotWatermark
@@ -824,18 +833,18 @@ class DriverRt03IndependentTest {
         assertEquals(f.vehicle, coordinator.state.value.checkpoint?.readiness?.vehicle?.vehicleId)
     }
 
-    @Test fun matchingProofSpansSeveralReadinessIntervalsWithoutRestarting() = runTest {
+    @Test fun matchingProofOverlapsReadinessRefreshWithoutRestarting() = runTest {
         val gate = CompletableDeferred<Unit>()
         val api = Api().apply { proofGate = gate }
         val (coordinator, _) = start(api)
+        advanceTimeBy(9000)
         val frame = event(isOffer = false)
-        api.frames.send(DriverFrame(frame.event, frame.cursor,
-            frame.data.replace(f.time.plusSeconds(15).toString(), f.time.plusSeconds(60).toString())))
+        api.frames.send(frame)
         runCurrent()
         val readsBefore = coordinator.realtimeCounters.readinessRequests
-        advanceTimeBy(31_000)
+        advanceTimeBy(1000)
         runCurrent()
-        assertEquals(3L, coordinator.realtimeCounters.readinessRequests - readsBefore)
+        assertEquals(1L, coordinator.realtimeCounters.readinessRequests - readsBefore)
         assertEquals("snapshot", coordinator.state.value.checkpoint?.cursor)
         gate.complete(Unit)
         runCurrent()
@@ -911,10 +920,10 @@ class DriverRt03IndependentTest {
             }
         }
         val (coordinator, _) = start(api)
-        advanceTimeBy(4_000)
+        advanceTimeBy(8_000)
         api.frames.send(event(isOffer = true))
         runCurrent()
-        advanceTimeBy(6_000)
+        advanceTimeBy(2_000)
         runCurrent()
         assertEquals(2, details)
         assertFalse(coordinator.state.value.offers!!.items.single().actionable)
@@ -1039,6 +1048,7 @@ class DriverRt03IndependentTest {
             val terminal = offer(status = status, serverAfterSeconds = if (status == "EXPIRED") 15 else 5)
             val api = Api().apply {
                 snapshotFailure = Failure.UNAVAILABLE
+                snapshotRetryAfter = 7_000
                 restPage = page(offer(), hasNext = true)
                 offerResponse = terminal
                 onRequest = { call -> if (call.path.endsWith("/${f.offer}")) detail.await() }
@@ -1048,14 +1058,12 @@ class DriverRt03IndependentTest {
                 api.snapshotFailure = null
                 api.snapshotGate = snapshot
                 api.snapshotOffers = offer()
-                advanceTimeBy(1_500)
-                runCurrent()
-                assertEquals(status, 2L, coordinator.realtimeCounters.snapshots)
-                advanceTimeBy(2_500)
+                advanceTimeBy(4_000)
                 coordinator.foreground(owner, true, 1)
                 api.restPage = page(offer(UUID(0, 30), status = "REVOKED"), number = 1)
-                advanceTimeBy(1_000)
+                advanceTimeBy(3_000)
                 runCurrent()
+                assertEquals(status, 2L, coordinator.realtimeCounters.snapshots)
                 assertEquals(status, 1, coordinator.state.value.offers?.page)
                 assertEquals(status, listOf(f.offer), coordinator.state.value.tracked.map { it.offerId })
                 assertEquals(status, 1L, coordinator.realtimeCounters.offerDetails)
@@ -1065,7 +1073,7 @@ class DriverRt03IndependentTest {
                 assertTrue(status, coordinator.state.value.tracked.isEmpty())
                 coordinator.foreground(owner, true, 2)
                 api.restPage = page(offer(second, createdAfterSeconds = 10), number = 2)
-                advanceTimeBy(5_000)
+                advanceTimeBy(3_000)
                 runCurrent()
                 assertEquals(status, 2, coordinator.state.value.offers?.page)
                 assertEquals(status, listOf(second), coordinator.state.value.tracked.map { it.offerId })
@@ -1147,6 +1155,7 @@ class DriverRt03IndependentTest {
         val gate = CompletableDeferred<Unit>()
         val api = Api().apply {
             snapshotFailure = Failure.UNAVAILABLE
+            snapshotRetryAfter = 12_000
             restPage = page(offer(), hasNext = true)
             onRequest = { call -> if (call.path.endsWith("/${f.offer}")) throw AuthException(Failure.NETWORK) }
         }
@@ -1155,11 +1164,9 @@ class DriverRt03IndependentTest {
             api.snapshotFailure = null
             api.snapshotOffers = offer()
             api.snapshotGate = gate
-            advanceTimeBy(1_500)
-            runCurrent()
             coordinator.foreground(owner, true, 1)
             api.restPage = page(number = 1)
-            advanceTimeBy(13_500)
+            advanceTimeBy(15_000)
             runCurrent()
             assertEquals(1, coordinator.state.value.offers?.page)
             assertTrue(coordinator.state.value.tracked.isEmpty())
@@ -1390,7 +1397,6 @@ class DriverRt03IndependentTest {
         try {
             beginCapacityRecovery(coordinator, api, snapshot)
             api.restPage = page(api.snapshotOffers)
-            // The held snapshot is older than the detail revalidation interval when it returns.
             api.responseFor = { call -> when {
                 call.path.endsWith("/offers") -> api.restPage
                 call.path.endsWith("/$second") -> api.snapshotOffers
@@ -1410,6 +1416,11 @@ class DriverRt03IndependentTest {
             assertEquals(listOf("snapshot"), api.streamCursors)
 
             snapshot.complete(Unit)
+            runCurrent()
+            assertEquals(1L, coordinator.realtimeCounters.projectionTimeouts)
+            assertNull(coordinator.state.value.offers)
+            api.snapshotOffers = offer(second, createdAfterSeconds = 15, serverAfterSeconds = 24)
+            advanceTimeBy(3000)
             runCurrent()
             assertNull(coordinator.state.value.offerFailure)
             assertEquals(listOf(second), coordinator.state.value.offers?.items?.map { it.offerId })

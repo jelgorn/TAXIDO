@@ -40,7 +40,7 @@ interface AuthApi {
     suspend fun profileImage(access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
     suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String =
         throw AuthException(Failure.PROTOCOL)
-    suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit): Unit =
+    suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, heartbeat: () -> Unit, frame: (DriverFrame) -> Unit): Unit =
         throw AuthException(Failure.PROTOCOL)
     fun cancelBefore(epoch: Long)
 }

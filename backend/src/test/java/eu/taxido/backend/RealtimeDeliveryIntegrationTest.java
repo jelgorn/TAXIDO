@@ -210,9 +210,18 @@ class RealtimeDeliveryIntegrationTest {
                 status(env,eventPath,cookie(device),"X-Realtime-Cursor",eventCursor,409);
 
                 var offer=AutomaticOfferFixture.offer(env.app,UUID.fromString(bookingId),UUID.fromString(driver.id()));
+                long committed=System.nanoTime();
                 JsonNode offerEvent=driverStream.event("offer.changed");
-                String receipt=DRIVER+"/offers/"+offer.offerId()+"/receipts/"+offerEvent.get("eventId").asString();
+                long received=System.nanoTime();
                 String offerCursor=offerEvent.get("cursor").asString();
+                String proofPath=DRIVER+"/active-v2/events/"+offerEvent.get("eventId").asString();
+                var offerProof=env.mapper.readTree(status(env,proofPath,bearer(bearer),"X-Realtime-Cursor",offerCursor,200).body());
+                long proved=System.nanoTime();
+                assertThat(offerProof.get("value").get("present").asBoolean()).isTrue();
+                var provedOffer=offerProof.get("value").get("active").get("offers").get(0);
+                assertThat(provedOffer.get("offerId").asString()).isEqualTo(offer.offerId().toString());
+                assertThat(provedOffer.get("expiresAt").asString()).isEqualTo(offer.expiresAt().toString());
+                String receipt=DRIVER+"/offers/"+offer.offerId()+"/receipts/"+offerEvent.get("eventId").asString();
                 String bookingStatus=env.sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,
                         UUID.fromString(bookingId));
                 var withoutCsrf=env.http.send(request(env,receipt,cookie(driver.client())).header("X-Realtime-Cursor",offerCursor)
@@ -234,7 +243,12 @@ class RealtimeDeliveryIntegrationTest {
                 var offered=driver.client().call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value").get("offers").get(0);
                 assertThat(offered.get("offerId").asString()).isEqualTo(offer.offerId().toString());
                 assertThat(offered.get("status").asString()).isEqualTo("OFFERED");
+                long acceptedRequest=System.nanoTime();
                 assertThat(driver.client().call("POST",offerRest+"/accept",null,200).get("bookingId").asString()).isEqualTo(bookingId);
+                long acceptedResponse=System.nanoTime();
+                System.out.printf("RT03 loopback ms commit-return-to-event=%d event-to-proof=%d proof-to-accept-request=%d accept-response=%d%n",
+                        TimeUnit.NANOSECONDS.toMillis(received-committed),TimeUnit.NANOSECONDS.toMillis(proved-received),
+                        TimeUnit.NANOSECONDS.toMillis(acceptedRequest-proved),TimeUnit.NANOSECONDS.toMillis(acceptedResponse-acceptedRequest));
                 var rideEvent=driverStream.event("ride.changed");
                 assertThat(rideEvent.get("aggregateId").asString()).isEqualTo(bookingId);
                 assertThat(snapshot(env,DRIVER,bearer(bearer)).get("value").get("activePayment").isObject()).isTrue();

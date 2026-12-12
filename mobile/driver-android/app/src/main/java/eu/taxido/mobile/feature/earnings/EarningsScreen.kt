@@ -14,17 +14,24 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.auth.authorizes
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.DriverRepository
+import eu.taxido.mobile.feature.driver.DriverHistoryPayment
+import eu.taxido.mobile.feature.driver.DriverReadState
+import eu.taxido.mobile.feature.driver.deniedRead
+import eu.taxido.mobile.feature.driver.paymentLabel
+import eu.taxido.mobile.feature.driver.retryableRead
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 
 @Composable
 internal fun EarningsRoute(repository: DriverRepository, back: () -> Unit) {
@@ -158,7 +165,7 @@ fun EarningsScreen(state: EarningsState, back: () -> Unit, refresh: () -> Unit, 
 }
 
 @Composable
-internal fun SandboxBookingEarning(repository: DriverRepository, booking: UUID, compact: Boolean = false) {
+internal fun SandboxBookingEarning(repository: DriverRepository, booking: UUID) {
     val session by repository.auth.state.collectAsState()
     if (session.status != SessionStatus.AUTHENTICATED || session.epoch != repository.epoch || session.identity != repository.identity) return
     val scope = rememberCoroutineScope()
@@ -182,21 +189,112 @@ internal fun SandboxBookingEarning(repository: DriverRepository, booking: UUID, 
     }
     val current = earning
     when {
-        current != null -> if (compact) {
-            val terms = requireNotNull(current.sandbox)
-            DriverText("Cena s DPH · ${formatEarnings(current.grossAmount)}", 13, color = DriverStyle.muted)
-            DriverText("Provízia TAXIDO · ${formatRate(terms.rate)} · ${formatEarnings(current.platformCommission)}",
-                13, color = DriverStyle.muted, modifier = Modifier.testTag("completion-commission"))
-            if (terms.adjustment.signum() != 0)
-                DriverText("Korekcia · ${formatEarnings(terms.adjustment)}", 13, color = DriverStyle.muted)
-            DriverText("Demo zárobok · ${formatEarnings(terms.netDriverEarning)}",
-                15, true, modifier = Modifier.testTag("completion-earning"))
-            DriverText(earningStatus(current.status) + " · nevyplatiteľné", 13, color = DriverStyle.muted)
-        } else SandboxBreakdown(current)
+        current != null -> SandboxBreakdown(current)
         loading -> DriverText("Načítavame zárobok…", 13, color = DriverStyle.muted)
         failed -> DriverText("Zárobok sa nepodarilo načítať.", 13, color = DriverStyle.muted)
         else -> DriverText("Evidovaný zárobok nie je dostupný.", 13, color = DriverStyle.muted)
     }
+}
+
+internal data class CompletionFinance(val payment: DriverHistoryPayment?, val earning: DriverEarning?, val failed: Boolean)
+
+internal suspend fun loadCompletionFinance(
+    payment: suspend () -> DriverHistoryPayment,
+    earning: suspend () -> DriverEarning?,
+): CompletionFinance = coroutineScope {
+    suspend fun <T> read(request: suspend () -> T): Result<T> {
+        var attempt = 0
+        while (true) {
+            try {
+                return withTimeoutOrNull(3_000) { Result.success(request()) } ?: throw AuthException(Failure.NETWORK)
+            } catch (error: AuthException) {
+                currentCoroutineContext().ensureActive()
+                if (!error.failure.retryableRead || attempt == 2 || error.retryAfterMillis > 2_000)
+                    return Result.failure(error)
+                delay(maxOf(500L shl attempt++, error.retryAfterMillis))
+            }
+        }
+    }
+    val paymentRead = async { read(payment) }
+    val earningRead = read(earning)
+    val receipt = paymentRead.await()
+    if (listOf(receipt, earningRead).any { (it.exceptionOrNull() as? AuthException)?.failure?.deniedRead == true })
+        CompletionFinance(null, null, true)
+    else CompletionFinance(receipt.getOrNull(), earningRead.getOrNull(), receipt.isFailure || earningRead.isFailure)
+}
+
+internal suspend fun observeCompletionFinance(
+    repository: DriverRepository, booking: UUID, revision: Long, reads: StateFlow<DriverReadState>,
+    refresh: StateFlow<Long>, publish: (CompletionFinance?) -> Unit,
+) {
+    fun generation(state: DriverReadState) =
+        state.snapshotGeneration to state.checkpoint?.revisions?.get("PAYMENT" to booking)
+    val generations = reads.map(::generation).distinctUntilChanged()
+    val authorization = repository.auth.state.map {
+        it.authorizes(repository.epoch, revision) && it.identity == repository.identity
+    }.distinctUntilChanged()
+    combine(generations, refresh, authorization, ::Triple).collectLatest { (expected, request, authorized) ->
+        publish(null)
+        if (!authorized) return@collectLatest
+        val result = loadCompletionFinance(
+            payment = {
+                repository.historyDetail(booking).let {
+                    if (it.ride.status != "COMPLETED") throw AuthException(Failure.PROTOCOL)
+                    it.payment
+                }
+            },
+            earning = { repository.sandboxEarning(booking) },
+        )
+        currentCoroutineContext().ensureActive()
+        val current = repository.auth.state.value
+        if (current.authorizes(repository.epoch, revision) && current.identity == repository.identity &&
+            expected == generation(reads.value) && request == refresh.value) publish(result)
+    }
+}
+
+@Composable
+internal fun CompletionFinancialPanel(repository: DriverRepository, booking: UUID, reads: StateFlow<DriverReadState>) {
+    val session by repository.auth.state.collectAsState()
+    if (!session.authorizes(repository.epoch, session.revision) || session.identity != repository.identity) return
+    val revision = session.revision
+    val scope = rememberCoroutineScope()
+    val refresh = remember(repository, booking, revision) { MutableStateFlow(0L) }
+    var finance by remember(refresh) { mutableStateOf<CompletionFinance?>(null) }
+    LifecycleResumeEffect(refresh, reads) {
+        val work = scope.launch { observeCompletionFinance(repository, booking, revision, reads, refresh) { finance = it } }
+        onPauseOrDispose {
+            work.cancel()
+            finance = null
+        }
+    }
+    val current = finance
+    if (current == null) {
+        DriverText("Načítavame platbu a zárobok…", 13, color = DriverStyle.muted)
+        return
+    }
+    current.payment?.let { payment ->
+        DriverText(paymentLabel(payment), 13, modifier = Modifier.testTag("completion-payment-status"))
+        if (payment.environment == "SANDBOX") DriverText("GoPay Sandbox · testovací platobný stav", 13, color = DriverStyle.muted)
+        if (payment.reconciliation != null || payment.status == "RECONCILIATION_REQUIRED")
+            DriverText("Platobná operácia čaká na overenie.", 13, color = DriverStyle.muted)
+    }
+    current.earning?.let { earning ->
+        val terms = requireNotNull(earning.sandbox)
+        DriverText("Cena s DPH · ${formatEarnings(earning.grossAmount)}", 13, color = DriverStyle.muted)
+        DriverText("Provízia TAXIDO · ${formatRate(terms.rate)} · ${formatEarnings(earning.platformCommission)}",
+            13, color = DriverStyle.muted, modifier = Modifier.testTag("completion-commission"))
+        if (terms.adjustment.signum() != 0)
+            DriverText("Korekcia · ${formatEarnings(terms.adjustment)}", 13, color = DriverStyle.muted)
+        DriverText("Demo zárobok · ${formatEarnings(terms.netDriverEarning)}",
+            15, true, modifier = Modifier.testTag("completion-earning"))
+        DriverText(earningStatus(earning.status) + " · nevyplatiteľné", 13, color = DriverStyle.muted)
+    }
+    if (current.failed) DriverText("Finančné údaje sa nepodarilo načítať celé.", 13, color = DriverStyle.muted)
+    else if (current.earning == null) DriverText("Evidovaný zárobok nie je dostupný.", 13, color = DriverStyle.muted)
+    val pendingPayment = current.payment?.status in setOf(null, "UNSETTLED", "AUTHORIZED", "DEMO_AUTHORIZED", "UNKNOWN", "RECONCILIATION_REQUIRED") ||
+        current.payment?.reconciliation != null
+    val pendingEarning = current.earning?.status in setOf(null, EarningsStatus.PENDING, EarningsStatus.UNKNOWN, EarningsStatus.REVIEW)
+    if (current.failed || pendingPayment || pendingEarning) DriverTextButton("Obnoviť", { refresh.value++ })
 }
 
 @Composable

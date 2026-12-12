@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_rt_03_54 | 2026-12-12 · základ `2fdb335212abdda831e337eb3cfa73668d2edbb8`. [Identita zdrojov a overenie](#rt-03-54--driver-sse-liveness-a-finančná-obnova). |
 | checked_ref_pay_08 | 2026-12-12 · `d3440cc2be9b9c98894f7e6201918e34321e55bf` + necommitnutý [PAY-08](#pay-08). |
 | checked_ref_txd_005_006 | 2026-12-11 až 2026-12-12 · `83447c7e2c01e9fa78a611237588f5d28dcbcdd3` + lokálny kandidát [TXD-005/006](#txd-005006). |
 | checked_ref_google_routing_02 | 2026-12-11 · `1771a1dba76fbae238084c57811e5326c1d41331` + [lokálny kandidát #7](#google-routing-02). |
@@ -7304,6 +7305,69 @@ zvýšila počet zlyhaní. Koordinátor po zahodenom výsledku ponechá počet z
   [#107](https://github.com/jelgorn/TAXIDO/issues/107) čaká na nezávislé RT-03A-R03 a
   schválený merge. Driver SSE je predvolene OFF. Prevádzkové brány
   [#54](https://github.com/jelgorn/TAXIDO/issues/54) zostávajú otvorené. DEMO aj produkcia **NO-GO**.
+
+### RT-03 #54 · Driver SSE liveness a finančná obnova
+
+Kandidát vychádza z `2fdb335212abdda831e337eb3cfa73668d2edbb8`. #136 bol integrovaný
+squashom na tomto základe. Strom sa zhoduje so stromom checkoutu `fabc40fe828a55244aa2662b8d6d97cf4e456f70`
+z [Driver CI](https://github.com/jelgorn/TAXIDO/actions/runs/49025790279).
+Kontrakt časovania, hranice autority a recovery sú v [ADR-005](architecture/adr-005-transactional-realtime.md#driver-watchdog-a-finančná-obnova-54)
+a [Driver README](../mobile/driver-android/README.md#driver-realtime-a-lokálny-kontrakt-rt-03).
+
+Zdrojové stromy lokálneho záverečného overenia nad uvedeným základom majú identitu
+`b96eb2279cc2db6c9591d84824ee740c510e43bc` pre `backend/` a
+`820fd666dcc6045baf512302022daf13d5711831` pre Driver `app/`. Build konfigurácia aj zdieľané
+REST fixtures zostávajú na základe. Hosted CI eviduje vlastný merge checkout v PR.
+
+V riadenej JVM fixture s virtuálnym časom prešiel tok commit → event 250 ms → proof 300 ms →
+výber ponuky a publikovanie stavu ViewModelu 0 ms → ACCEPT POST 2 200 ms od zobrazenia →
+odpoveď 200 ms. Z 2 200 ms tvorí reakcia vodiča 1 800 ms a dva finálne GET 400 ms.
+Celkový modelový čas je 2 950 ms. V stalle sa prvý REST list GET začal v 9. sekunde a obnovil
+ponuku v pôvodnom 15 s TTL. Fixture meria stav ViewModelu vo virtuálnom čase.
+
+Samostatný Spring/PostGIS fixture s reálnym loopback HTTP a syntetickým dispatchom prešiel.
+V jednom behu nameral 50 ms od návratu z fixture po SSE event, 65 ms od eventu po potvrdený
+active-v2 proof, 123 ms od proofu po odoslanie ACCEPT (vrátane testovacích overení a receiptu)
+a 80 ms na odpoveď ACCEPT. Začiatkom je návrat z fixture po commite a kontrolných DB čítaniach.
+Tieto hodnoty patria lokálnemu hostu a kontrolovanému poradiu operácií.
+
+| Počet v kontrolovanom profile | Pred | Po |
+|---|---:|---:|
+| Zdravý 30-min idle po jednej rotácii · pokusy o stream | 2 | 2 |
+| Zdravý 30-min idle · heartbeat bloky | 120 pri 15 s, výpočet | 451 pri 4 s, JVM |
+| Zdravý 30-min idle · readiness GET / offer list GET / proof GET | 182 / 0 / 0 | 182 / 0 / 0 |
+| SSE nedostupné 30 min · pokusy o stream / readiness GET / offer list GET / proof GET | 46 / 181 / 360 / 0 | 46 / 181 / 360 / 0 |
+| Aplikovaný offer event vo vybranom healthy toku · proof GET | 1 podľa pôvodnej cesty | 1 |
+| Aplikovaná ponuka vo vybranom healthy toku · preflight offer detail GET | 2 podľa pôvodnej cesty | 1 |
+
+Staršie idle počty sú z [predchádzajúceho merania](#počet-požiadaviek-za-30-minút-virtuálneho-času).
+Pri 1, 20 a 200 nečinných ONLINE streamoch je teoretická steady-state frekvencia heartbeatov
+0,067 → 0,25, 1,33 → 5 a 13,33 → 50 za sekundu. Pri 200 Driver streamoch sa surový 13-bajtový
+payload zvýši z približne 173 na 650 B/s. Výpočet nezahŕňa TLS, chunk framing ani meranie CPU.
+Pribudne približne 36,7 heartbeat flushov za sekundu pri 200 streamoch. Heartbeaty sú bez
+samostatných SQL čítaní. Pri zdravej SSE pripadá na 200 ONLINE vodičov asi 20 plánovaných
+readiness GET/s. Zdravá prevádzka nevytvára trvalé offer list GET. Spoločný výpadok 200
+streamov môže dať prvú vlnu 200 GET a následne pri plne oprávnených workeroch približne 40 list
+GET/s pred započítaním latencie a backoffu. Kapacitu musí preukázať [#36](https://github.com/jelgorn/TAXIDO/issues/36).
+
+Záverečný lokálny Driver beh prešiel 530 JVM testami s 0 zlyhaniami, 0 chybami a 0 skipmi.
+`:app:lintDebug` prešiel s 0 chybami a 14 upozorneniami. Debug app aj AndroidTest APK prešli
+buildom a overením rovnakého Android Debug podpisu v2. Regresie pokrývajú prijímanie eventu
+počas rozpracovaného dôkazu, ukončenie TCP spojenia, expiráciu ponuky pri oneskorenom REST
+a limit troch finančných pokusov na HTTP vrstve. CI policy prešla 40/40 a actionlint 1.7.12
+prešiel. Produkčný backendový diff vyberá všetkých päť CI lanes.
+
+Predchádzajúci úplný backend `mvnw.cmd --batch-mode --no-transfer-progress verify` vykázal
+2 291 scenárov, 2 287 PASS, 0 zlyhaní a 4 existujúce opt-in skipy (geo
+benchmark, dva realtime load profily a legacy JAR). Realtime transport 21 PASS, delivery
+25 PASS, event contract 1 PASS, replay 20 PASS. Dispatch acceptance 95 PASS, dispatch offers
+70 PASS, dispatch crash recovery 2 PASS, Driver earnings 8 PASS a GoPay lifecycle 56 PASS.
+Rozšírený loopback fixture s meraním bol skompilovaný a overený aj samostatne cez JUnit
+Platform, keď už bežal úplný Maven verify.
+
+Fyzický foreground tok Q je **NOT_RUN**. Skutočný 30-minútový runtime, staging ingress, drain,
+rollback a kapacitné overenie zostávajú fyzickými bránami. Driver SSE je predvolene OFF.
+Pri zapnutí vyžaduje 9 s klientsky watchdog backend s 4 s Driver heartbeat politikou.
 
 ## DATA-FIX-03I-D04 · historický kandidát
 

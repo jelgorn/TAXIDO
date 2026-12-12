@@ -37,18 +37,18 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
 
-    private val streaming = client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS)
-        .readTimeout(35, TimeUnit.SECONDS).build()
-
-    private val fallback = client.newBuilder().addNetworkInterceptor { chain ->
+    private val singleAttempt = client.newBuilder().addNetworkInterceptor { chain ->
         val response = chain.proceed(chain.request())
-        // OkHttp otherwise follows a 503 with zero delay before the coordinator can schedule the next GET.
+        // OkHttp otherwise follows a 503 with zero delay before the caller can apply its retry policy.
         if (response.code == 503 && response.header("Retry-After")?.toLongOrNull() == 0L)
             response.newBuilder().removeHeader("Retry-After").build()
         else response
     }.build()
 
-    override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit) {
+    private val streaming = singleAttempt.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS).build()
+
+    override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, heartbeat: () -> Unit, frame: (DriverFrame) -> Unit) {
         exchange("GET", "/api/v1/realtime/driver/stream", null, access, epoch,
             accept = "text/event-stream", cursor = cursor, stream = true) { response ->
             if (!response.isSuccessful) read(response, 200)
@@ -56,13 +56,14 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             if (response.code != 200 || type?.type != "text" || type.subtype != "event-stream")
                 throw AuthException(Failure.PROTOCOL)
             opened()
-            readDriverFrames(response.body.source(), frame)
+            readDriverFrames(response.body.source(), heartbeat, frame)
         }
     }
 
     override suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String {
         val receipt = request is DriverRealtimeRequest.Receipt
-        return exchange(if (receipt) "POST" else "GET", "/api/v1/realtime/driver/${request.path}", null, access, epoch, cursor = request.cursor) {
+        return exchange(if (receipt) "POST" else "GET", "/api/v1/realtime/driver/${request.path}", null, access, epoch,
+            cursor = request.cursor, transport = singleAttempt) {
             if (receipt || !it.isSuccessful) read(it, if (receipt) 204 else 200)
             else {
                 if (it.code != 200) throw AuthException(Failure.PROTOCOL)
@@ -93,7 +94,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         require(!path.contains("..") && !path.contains('%') && !path.contains('\\') && !path.contains('#') && !path.contains('?'))
         require(Regex("/api/v1/[A-Za-z0-9/_-]+").matches(path))
         query?.validate(method, path)
-        val transport = if (admit != null && method == "GET" && path == "/api/v1/drivers/me/offers") fallback else client
+        val boundedRead = method == "GET" && (admit != null && path == "/api/v1/drivers/me/offers" ||
+            path.substringBeforeLast('/') in setOf("/api/v1/drivers/me/bookings/history", "/api/v1/drivers/me/earnings/sandbox"))
+        val transport = if (boundedRead) singleAttempt else client
         val expected = if (method == "POST" && path.endsWith("/tracking-grant/revoke")) 204 else 200
         return exchange(method, path, body, access, epoch, query, admit = admit ?: {}, transport = transport) { read(it, expected) }
     }

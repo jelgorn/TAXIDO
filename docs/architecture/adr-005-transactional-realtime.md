@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | ADR |
+| checked_ref_rt_03_54 | 2026-12-12 · kandidát nad `2fdb335212abdda831e337eb3cfa73668d2edbb8`. [Rozsah a overenie](../STATUS.md#rt-03-54--driver-sse-liveness-a-finančná-obnova). |
 | status | DRAFT |
 | decision | Cieľová architektúra je zadaná v RT-01. Kandidát V53–V54 po FIX-02 čaká na nezávislé RT-01-R03 review a úspešnú hosted CI. |
 | owner | Backend, databázový a prevádzkový maintainer |
@@ -365,7 +366,7 @@ Nastavenia `taxido.realtime.delivery.*` majú tieto predvolené hranice:
 | `reconnect-millis` | 1500 |
 | `workers` / `executor-queue` / `replay-batch` | 4 / 640 / 16 |
 | `recovery-millis` / `session-check-millis` | 250 / 2000 |
-| `heartbeat-millis` / `write-timeout-millis` / `stream-timeout-millis` | 15000 / 5000 / 1800000 |
+| `heartbeat-millis` / `write-timeout-millis` / `stream-timeout-millis` | 15000 (Driver najviac 4000) / 5000 / 1800000 |
 | `tracking-millis` | 2000 |
 | `snapshot-concurrency` / `snapshot-limit` | 2 / 100 na kolekciu |
 
@@ -454,8 +455,9 @@ bearer session podľa #49.
   hlavičkami. Prístupové tokeny sa posielajú cez cookie alebo bearer hlavičku.
 - Nginx používa HTTP/1.1 do privátneho Tomcatu. Pre SSE vypína buffering, cache, gzip a retry,
   zachováva `X-Accel-Buffering: no` a doručuje `Cache-Control: private, no-store, no-transform`.
-  Čas medzi čítaniami z upstreamu je najviac 45 s pri predvolenom heartbeate 15 s. Pred zmenou
-  heartbeatu overiť rezervu na každom proxy/LB a obnovu po maximálnej dĺžke streamu 30 min.
+  Čas medzi čítaniami z upstreamu je najviac 45 s. Server pri nečinnosti používa heartbeat
+  15 s pre Customer a najviac 4 s pre Driver. Na každom proxy/LB treba overiť rezervu a obnovu
+  po maximálnej dĺžke streamu 30 min.
 
 V schválenom staging okne overiť `nginx -t`, TLS, správny origin, bearer/cookie a vlastníctvo.
 Ak Nginx hlási malý bucket pre mapu webového originu, nastaviť `map_hash_bucket_size 64` v HTTP kontexte.
@@ -523,6 +525,66 @@ Príklad autorizovanej absencie v účte bez ďalšej aktivity:
 Server v jednej proxy transakcii overí aktuálnu session, rolu, policy epochu, podpis a pozíciu kurzora, uložený event na tejto pozícii, UUID, typ, schému, expiráciu, aggregate ID a revíziu. Jeho projekčná funkcia v tej istej transakcii skontroluje vlastníctvo a načíta aktuálnu aktívnu projekciu. `present` označuje dnešnú dostupnosť vlastneného resource. Aj dostupná terminálna jazda môže byť už iba v histórii. Chýbajúci alebo neplatný event vyžaduje `409 RESYNC_REQUIRED`. PostgreSQL čítanie začaté pred cleanupom môže dokázať stav zo svojej snímky. Neskoršie čítanie už odstráneného eventu tento dôkaz nevydá.
 
 Klient spracúva durable rámce sériovo. Pri udalosti pre neznáme ID vrátane historického ID overí dôkaz a aplikuje celý vrátený aktívny stav, invaliduje históriu a uloží preukázanú revíziu pod kľúčom session, rola, typ eventu a aggregate ID. Tieto zmeny uloží spolu s kurzorom konkrétnej spracovanej pozície. Prvý dôkaz môže začínať ľubovoľnou platnou revíziou. Vyššia preukázaná revízia dovoľuje rozpoznať už aplikované zmeny rovnakého kľúča. Jednotlivé ďalšie pozície spracuje v poradí. Duplicita event ID je idempotentná. Medzera nad známou revíziou + 1, neznámy kritický typ, neplatný dôkaz alebo chýbajúci prefix zastavia potvrdenia a vyžiadajú nový bootstrap. GPS rámec a heartbeat nemenia durable kurzor.
+
+### Driver watchdog a finančná obnova (#54)
+
+Driver po HTTP open čaká na úplný `: heartbeat` blok alebo dôveryhodný durable event. Prijatie
+platného eventu je transportová aktivita, jeho projekcia sa uplatní až po autorizovanom proofe.
+Pri obnovovaní je stream `HEALTHY` po heartbeate alebo po úspešnom spracovaní eventu.
+Samostatný monotónny watchdog od otvorenia pokusu alebo od poslednej aktivity vyvolá REST fallback
+po 9 s. Snapshot má 4 s a jednotlivý proof má 3 s vrátane dekódovania. Pri limite sa uložený
+cursor neposunie a rezervácia ani finančný stav sa nemenia. S neplatným kurzorom alebo dôkazom sa
+vykoná autorizovaný bootstrap. Heartbeat nemení readiness lease, GPS, offer TTL ani tracking grant.
+
+Driver socket má 8 s connect a 12 s read timeout. Po stalle koordinátor zruší aktuálny stream,
+hneď povoľuje existujúci REST fallback pri platnej readiness a obnoví stream od posledného
+aplikovaného kurzora. List GET majú odstup aspoň 5 s a limit 8 s. Reconnect začína na 1,5 s,
+rastie po opakovaných chybách a rešpektuje jitter a `Retry-After`. Pri obnove po kapacitnom limite
+po úspešnej aplikácii snapshotu prejde koordinátor do CONNECTING s novým checkpointom.
+Server drží 15 s offer TTL od pôvodného vytvorenia. Konkrétne časovanie je rozpočet lokálneho
+kontraktu a vyžaduje meranie v schválenom prostredí.
+
+Aktívny completion panel číta súbežne vlastnený detail ukončenej jazdy a sandbox earning.
+Aplikovaný `payment.changed` pre jeho booking alebo nový snapshot invaliduje čítanie. Ďalšie
+čítania spúšťa návrat do popredia a ručná obnova. Generácia, booking, credential revision a
+životnosť obrazovky ohraničujú publikovanie. Stav platby a evidovaný zárobok sa zobrazujú z ich
+autorizovaných projekcií. `COMPLETED` potvrdzuje ukončenie jazdy a `CAPTURED` potvrdzuje úhradu.
+
+#### Časový rozpočet ponuky pri výpadku
+
+Ak stall začne pri vytvorení ponuky, po 9 s ostáva z pôvodného TTL najviac 6 s.
+REST fallback môže začať okamžite pri platnej readiness, jeho 8 s timeout však môže presiahnuť
+zvyšok TTL. Reconnect začína najskôr po 1,5 s s jitterom a prípadným `Retry-After`.
+Pri novom spojení už môže byť ponuka expirovaná. Do toho istého TTL sa musí zmestiť reakcia vodiča,
+finálne readiness a offer detail GET, kontrola pri odoslaní aj prijatie príkazu serverom.
+Klient zachová najskorší monotónny deadline, zahodí oneskorenú expirovanú ponuku a vyžaduje
+platný REST readiness lease. Finálne čítania potvrdia pôvodné ID, booking, vozidlo a expiráciu.
+Server má posledné slovo o prijatí. Výpadok môže znemožniť doručenie alebo potvrdenie ponuky.
+
+#### Kompatibilita nasadenia a rollback
+
+Tabuľka posudzuje predchádzajúcu RT-03 zostavu a kandidáta #54 so zapnutým SSE.
+Podpora konkrétnych release artefaktov zostáva predmetom [#31](https://github.com/jelgorn/TAXIDO/issues/31)
+a [#94](https://github.com/jelgorn/TAXIDO/issues/94).
+
+| Driver APK | Backend | Správanie pri zapnutom SSE | Umiestnenie v rolloute |
+|---|---|---|---|
+| Starý | Starý | 15 s heartbeat pri 35 s socket read limite | Pôvodný kontrakt. |
+| Starý | Nový | Rovnaký formát heartbeatov, pri nečinnosti typicky každé 4 s | Kompatibilný prechod podľa kontraktu. |
+| Nový | Nový | 4 s Driver heartbeat pri 9 s watchdog limite | Cieľová dvojica. Aktivácia čaká na schválené overenie artefaktov a runtime. |
+| Nový | Starý | Pri 15 s idle heartbeate klient po 9 s ukončuje stream, obnovuje ho a prechádza medzi pokusmi na REST | Nepodporované ako SSE. Použiť REST s vypnutým SSE. |
+
+Použiť [manifest kandidáta a jeho provider-OFF preflight](../operations/sandbox-candidate.md)
+pre presné SHA, tree, digesty, schému V64, APK identitu a konfiguračný preset. Najprv nasadiť
+nový backend s delivery OFF a overiť REST. Až keď všetky uzly obsluhujúce stream používajú
+kompatibilný backend a prejdú schválené HTTPS a fyzické brány, možno nasadiť kompatibilný
+Driver APK a samostatne schváliť aktiváciu SSE. Driver SSE je pri distribúcii predvolene OFF.
+
+Pri rollbacku pred výmenou backendu vypnúť serverový realtime delivery a ukončiť otvorené
+streamy cez existujúci drain. Klienti majú pokračovať cez REST s platnou readiness.
+Pre dlhší REST režim použiť Driver APK zostavený s vypnutým SSE. SSE znovu povoliť až po
+obnovení kompatibilného backendu pre všetky aktívne Driver APK. Host rollback vyžaduje
+overený predchádzajúci JAR s rovnakým migračným inventárom. Postup nevracia databázovú schému.
 
 ### Stránky histórie a obnovenie obrazovky
 

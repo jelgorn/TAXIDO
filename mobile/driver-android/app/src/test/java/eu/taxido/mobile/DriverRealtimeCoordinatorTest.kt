@@ -1,10 +1,16 @@
 package eu.taxido.mobile
 
+import androidx.lifecycle.viewModelScope
+import eu.taxido.mobile.core.location.ForegroundLocationSource
 import eu.taxido.mobile.core.location.LocationClock
+import eu.taxido.mobile.core.location.LocationEvent
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.offers.DriverCommands
+import eu.taxido.mobile.feature.offers.DriverOperation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,11 +26,17 @@ class DriverRealtimeCoordinatorTest {
     private fun frame(revision: Long = 10, id: UUID = event) = DriverFrame("readiness.changed", "position-$revision",
         """{"eventId":"$id","eventType":"readiness.changed","aggregateType":"DRIVER_READINESS","aggregateId":"${f.driver}","schemaVersion":1,"aggregateRevision":$revision,"cursor":"position-$revision","occurredAt":"${f.time}","expiresAt":"${f.time.plusSeconds(60)}","payload":{"snapshotId":"${f.driver}"}}""")
 
+    private fun offerFrame(): DriverFrame = frame().let {
+        DriverFrame("offer.changed", it.cursor, it.data.replace("readiness.changed", "offer.changed")
+            .replace("DRIVER_READINESS", "OFFER").replace(f.driver.toString(), f.offer.toString()))
+    }
+
     private inner class Api : DriverFixtures.Api() {
         val frames = Channel<DriverFrame?>(16)
         val cursors = mutableListOf<String>()
         val requests = mutableListOf<DriverRealtimeRequest>()
         var fail = false
+        var sendHeartbeats = true
         var watermark = "watermark"
         var activeStreams = 0
         var maximumStreams = 0
@@ -32,23 +44,35 @@ class DriverRealtimeCoordinatorTest {
         var proofFailure: Failure? = null
         var receiptLoss = false
         var onProof: suspend () -> Unit = {}
+        var onSnapshot: suspend () -> Unit = {}
         var onReceipt: suspend () -> Unit = {}
         var retryAfter = 0L
-        override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, frame: (DriverFrame) -> Unit) {
+        override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, heartbeat: () -> Unit, frame: (DriverFrame) -> Unit) = coroutineScope {
             cursors += cursor
             if (fail) throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = retryAfter)
             activeStreams++
             maximumStreams = maxOf(maximumStreams, activeStreams)
             try {
                 opened()
-                for (value in frames) frame(value ?: return)
+                val pulses = launch(start = CoroutineStart.UNDISPATCHED) {
+                    while (true) {
+                        if (sendHeartbeats) heartbeat()
+                        delay(4000)
+                    }
+                }
+                try {
+                    for (value in frames) frame(value ?: return@coroutineScope)
+                } finally { pulses.cancel() }
             } finally { activeStreams-- }
         }
         override suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String {
             requests += request
             if (failure == Failure.NETWORK) throw AuthException(Failure.NETWORK)
             val projection = active.replace(f.profile, profile).replace("\"offers\":[]", "\"offers\":[${offer.orEmpty()}]")
-            if (request is DriverRealtimeRequest.Snapshot) return snapshot.replace(active, projection).replace("\"watermark\":\"watermark\"", "\"watermark\":\"$watermark\"")
+            if (request is DriverRealtimeRequest.Snapshot) {
+                onSnapshot()
+                return snapshot.replace(active, projection).replace("\"watermark\":\"watermark\"", "\"watermark\":\"$watermark\"")
+            }
             if (request is DriverRealtimeRequest.Receipt) {
                 onReceipt()
                 if (receiptLoss) { receiptLoss = false; throw AuthException(Failure.NETWORK) }
@@ -116,7 +140,7 @@ class DriverRealtimeCoordinatorTest {
             if (enabled && scenario.unavailable) assertTrue(offers <= 360)
             if (scenario.online && !scenario.networkDown) assertEquals(1, rotations)
             assertTrue(counts.keys.all { it.endsWith("/readiness") || it.endsWith("/offers") })
-            println("RT03 idle ${scenario.name} enabled=$enabled stream=${api.cursors.size} readiness=${counts["/api/v1/drivers/me/readiness"] ?: 0} offers=$offers snapshot=${api.requests.count { it is DriverRealtimeRequest.Snapshot }} refresh=$rotations")
+            println("RT03 idle ${scenario.name} enabled=$enabled stream=${api.cursors.size} heartbeats=${coordinator.realtimeCounters.heartbeats} proofs=${coordinator.realtimeCounters.proofs} readiness=${counts["/api/v1/drivers/me/readiness"] ?: 0} offers=$offers snapshot=${api.requests.count { it is DriverRealtimeRequest.Snapshot }} refresh=$rotations")
             coordinator.close()
             runCurrent()
         }
@@ -160,6 +184,209 @@ class DriverRealtimeCoordinatorTest {
         } finally { parked.complete(Unit); coordinator.close(); runCurrent() }
     }
 
+    @Test fun silentOpenAndIdleStreamRecoverAnUnexpiredOfferAndResumeTheAppliedCursor() = runTest {
+        for (initialHeartbeat in listOf(false, true)) {
+            val begun = testScheduler.currentTime
+            val api = Api().apply { sendHeartbeats = initialHeartbeat }
+            val repo = f.repository(api).first
+            val clock = object : LocationClock {
+                override fun elapsedNanos() = (testScheduler.currentTime - begun) * 1_000_000L
+                override fun now() = f.time.plusNanos(elapsedNanos())
+            }
+            val repository = DriverRepository(repo.auth, repo.identity, repo.epoch, clock::elapsedNanos)
+            val coordinator = DriverSessionCoordinator(repository, clock, backgroundScope, realtimeEnabled = true, jitter = { 0 })
+            coordinator.foreground(this, true, 0)
+            runCurrent()
+            assertEquals(1L, coordinator.realtimeCounters.streamOpens)
+            assertEquals(if (initialHeartbeat) DriverTransport.HEALTHY else DriverTransport.CONNECTING, coordinator.state.value.transport)
+            if (initialHeartbeat) {
+                api.frames.send(frame())
+                runCurrent()
+            }
+            val cursor = if (initialHeartbeat) "position-10" else "watermark"
+            api.sendHeartbeats = false
+            api.responseFor = { call ->
+                if (!call.path.endsWith("/offers")) null else {
+                    val offer = f.offer(expires = f.time.plusSeconds(15)).dropLast(1) + ""","serverNow":"${clock.now()}"}"""
+                    """{"items":[$offer],"page":0,"size":20,"hasNext":false}"""
+                }
+            }
+            advanceTimeBy(8999)
+            runCurrent()
+            assertEquals(0L, coordinator.realtimeCounters.fallbackPages)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(DriverTransport.REST_FALLBACK, coordinator.state.value.transport)
+            assertEquals(1L, coordinator.realtimeCounters.transportStalls)
+            assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+            assertEquals(0, api.activeStreams)
+            val offer = requireNotNull(coordinator.state.value.offers?.items?.single())
+            assertEquals(f.offer, offer.offerId)
+            assertEquals(f.time.plusSeconds(15), offer.expiresAt)
+            assertTrue(offer.canRespond(clock.now(), clock.elapsedNanos()))
+            api.sendHeartbeats = true
+            advanceTimeBy(1500)
+            runCurrent()
+            assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+            assertEquals(listOf("watermark", cursor), api.cursors)
+            assertEquals(1, api.maximumStreams)
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+            coordinator.close()
+            runCurrent()
+        }
+    }
+
+    @Test fun proofAndSnapshotTimeoutIndependentlyOfStreamActivity() = runTest {
+        val api = Api()
+        val coordinator = start(api)
+        api.onProof = { awaitCancellation() }
+        advanceTimeBy(3500)
+        api.frames.send(frame())
+        runCurrent()
+        advanceTimeBy(2999)
+        runCurrent()
+        assertEquals(DriverTransport.HEALTHY, coordinator.state.value.transport)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(DriverTransport.REST_FALLBACK, coordinator.state.value.transport)
+        assertEquals("watermark", coordinator.state.value.checkpoint?.cursor)
+        assertEquals(1L, coordinator.realtimeCounters.projectionTimeouts)
+        assertEquals(0L, coordinator.realtimeCounters.transportStalls)
+        coordinator.close()
+        runCurrent()
+
+        val hanging = Api().apply { onSnapshot = { awaitCancellation() } }
+        val starting = start(hanging)
+        advanceTimeBy(4000)
+        runCurrent()
+        assertEquals(DriverTransport.REST_FALLBACK, starting.state.value.transport)
+        assertEquals(1L, starting.realtimeCounters.projectionTimeouts)
+        assertEquals(1L, starting.realtimeCounters.fallbackPages)
+        assertTrue(hanging.cursors.isEmpty())
+        starting.close()
+    }
+
+    @Test fun queuedValidEventRefreshesWatchdogWhileEarlierProofIsPending() = runTest {
+        val api = Api().apply { sendHeartbeats = false; onProof = { delay(2500) } }
+        val coordinator = start(api)
+        try {
+            repeat(4) { api.frames.send(frame(id = UUID(0, it.toLong()))) }
+            advanceTimeBy(8000)
+            api.frames.send(frame(id = UUID(0, 4)))
+            advanceTimeBy(1000)
+            runCurrent()
+            assertEquals(4L, coordinator.realtimeCounters.proofs)
+            assertEquals(0L, coordinator.realtimeCounters.transportStalls)
+            assertEquals(1, api.activeStreams)
+            advanceTimeBy(3500)
+            runCurrent()
+            assertEquals(UUID(0, 4), coordinator.state.value.checkpoint?.lastEvent)
+        } finally { coordinator.close() }
+    }
+
+    @Test fun fallbackResponseAfterOfferTtlCannotRestoreAnActionEvenIfReadinessIsFresh() = runTest {
+        for (readinessStalls in listOf(false, true)) {
+            val begun = testScheduler.currentTime
+            val api = Api().apply { sendHeartbeats = false }
+            val repo = f.repository(api).first
+            val coordinator = start(api, DriverRepository(repo.auth, repo.identity, repo.epoch) {
+                testScheduler.currentTime * 1_000_000L
+            })
+            try {
+                api.fail = true
+                api.onRequest = {
+                    if (it.path.endsWith("/readiness") && readinessStalls) awaitCancellation()
+                    if (it.path.endsWith("/offers")) delay(6100)
+                }
+                val offer = f.offer(expires = f.time.plusMillis(begun + 15_000))
+                    .replace("\"createdAt\":\"${f.time}\"", "\"createdAt\":\"${f.time.plusMillis(begun)}\"").dropLast(1) +
+                    ""","serverNow":"${f.time.plusMillis(begun + 9000)}"}"""
+                api.responseFor = { if (it.path.endsWith("/offers")) """{"items":[$offer],"page":0,"size":20,"hasNext":false}""" else null }
+                advanceTimeBy(9000)
+                runCurrent()
+                assertEquals(1L, coordinator.realtimeCounters.fallbackPages)
+                advanceTimeBy(6100)
+                runCurrent()
+                assertEquals(!readinessStalls, coordinator.authority() != null)
+                assertTrue(coordinator.state.value.offers?.items.orEmpty().isEmpty())
+                assertTrue(coordinator.state.value.tracked.isEmpty())
+            } finally { coordinator.close(); runCurrent() }
+        }
+    }
+
+    @Test fun appliedOfferReachesConfirmedAcceptWithinOriginalTtlWithoutPrepareGet() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = Api()
+        val repo = f.repository(api).first
+        val clock = object : LocationClock {
+            override fun elapsedNanos() = testScheduler.currentTime * 1_000_000L
+            override fun now() = f.time.plusNanos(elapsedNanos())
+        }
+        val repository = DriverRepository(repo.auth, repo.identity, repo.epoch, clock::elapsedNanos)
+        val coordinator = DriverSessionCoordinator(repository, clock, backgroundScope, realtimeEnabled = true, jitter = { 0 })
+        val model = DriverViewModel(repository, DriverCommands(DriverFixtures.Store(), Dispatchers.Main),
+            object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, clock,
+            sessionCoordinator = coordinator)
+        try {
+            model.foreground(true, false, false)
+            runCurrent()
+            val commit = testScheduler.currentTime
+            advanceTimeBy(250)
+            val received = testScheduler.currentTime
+            api.offer = f.offer(expires = f.time.plusSeconds(15)).dropLast(1) + ""","serverNow":"${clock.now()}"}"""
+            api.offerResponse = api.offer
+            api.onProof = { delay(300) }
+            api.frames.send(offerFrame())
+            runCurrent()
+            advanceTimeBy(300)
+            runCurrent()
+            val applied = testScheduler.currentTime
+            assertEquals("position-10", coordinator.state.value.checkpoint?.cursor)
+            val incoming = model.state.value.incomingOfferId(DriverDestination.HOME, clock.now(), clock.elapsedNanos())
+                .takeIf { model.state.value.newOffer }
+            assertEquals(f.offer, incoming)
+            model.selectOffer(incoming)
+            runCurrent()
+            assertEquals(f.offer, model.state.value.detail?.offerId)
+            val displayed = testScheduler.currentTime
+            val detail = "/api/v1/drivers/me/offers/${f.offer}"
+            var postAt = -1L
+            api.onRequest = {
+                if (it.path.endsWith("/readiness")) delay(180)
+                if (it.path == detail) {
+                    delay(220)
+                    api.offerResponse = api.offer?.replace(f.time.plusMillis(received).toString(), clock.now().toString())
+                }
+                if (it.method == "POST" && it.path == "$detail/accept") { postAt = testScheduler.currentTime; delay(200) }
+            }
+            advanceTimeBy(1800) // Controlled driver reaction time before preparing and confirming.
+            model.prepare(DriverOperation.ACCEPT)
+            runCurrent()
+            assertNotNull(model.state.value.decision)
+            assertEquals(0, api.calls.count { it.path == detail })
+            model.confirm()
+            advanceTimeBy(600)
+            runCurrent()
+            assertEquals(f.booking, model.state.value.accepted?.bookingId)
+            assertEquals(1, api.calls.count { it.path == detail })
+            assertEquals(1, api.calls.count { it.path == "$detail/accept" })
+            assertEquals(0L, coordinator.realtimeCounters.fallbackPages)
+            assertEquals(1L, coordinator.realtimeCounters.proofs)
+            val accepted = testScheduler.currentTime
+            assertTrue(accepted - commit < 15_000)
+            assertEquals(listOf(250L, 300L, 0L, 2200L, 200L),
+                listOf(received - commit, applied - received, displayed - applied, postAt - displayed, accepted - postAt))
+            println("RT03 fixture milliseconds commit-to-event=${received - commit} event-to-proof=${applied - received} proof-to-display=${displayed - applied} display-to-post=${postAt - displayed} post-to-ack=${accepted - postAt}")
+        } finally {
+            model.viewModelScope.cancel()
+            coordinator.close()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun heartbeatAndAppliedProofCannotExtendReadinessDuringAStalledGet() = runTest {
         val api = Api()
         val coordinator = start(api)
@@ -168,7 +395,7 @@ class DriverRealtimeCoordinatorTest {
             api.onRequest = { if (it.path.endsWith("/readiness")) awaitCancellation() }
             advanceTimeBy(14_000)
             runCurrent()
-            readDriverFrames(okio.Buffer().writeUtf8(": heartbeat\n\n")) { fail("Unexpected heartbeat frame") }
+            assertTrue(coordinator.realtimeCounters.heartbeats >= 4)
             api.frames.send(frame())
             runCurrent()
             assertEquals("position-10", coordinator.state.value.checkpoint?.cursor)
