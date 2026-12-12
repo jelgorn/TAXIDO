@@ -14,6 +14,7 @@ import eu.taxido.backend.payments.repository.GoPayOperationRepository.Provider;
 import eu.taxido.backend.payments.repository.GoPayOperationRepository.ReviewRequest;
 import eu.taxido.backend.payments.repository.PaymentIntentRepository;
 import eu.taxido.backend.payments.repository.PaymentIntentRepository.Intent;
+import eu.taxido.backend.payments.repository.PaymentRepository;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -30,11 +31,11 @@ public class GoPayLifecycle {
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GoPayLifecycle.class);
     private final PaymentIntentRepository intents;private final GoPayOperationRepository operations;
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
-    private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final eu.taxido.backend.payments.repository.PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
+    private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
     private final PushEvents push;
     private volatile boolean stopping;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
-            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,eu.taxido.backend.payments.repository.PaymentRepository records,TransactionTemplate transactions,Clock clock,PushEvents push) {
+            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock,PushEvents push) {
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
         this.push=push;
     }
@@ -215,12 +216,13 @@ public class GoPayLifecycle {
                 var i=intents.own(work.intent().id(),work.intent().owner(),true).orElseThrow();
                 var p=operations.provider(i.id(),true);
                 if(!operations.ownsLease(op))return;
+                var receipt=lockReceipt(i);
+                restoreCapture(i,p,receipt,now());
                 if(op.kind().equals("STATUS")) {
                     operations.finishReview(work.review(),null);
                     if(work.review()!=null || op.reviewReason()!=null || needsRecovery(i))continueStatus(work,i,"EVIDENCE_UNVERIFIED");
                     else operations.finishStatus(op,false);
-                } else if(op.kind().equals("CAPTURE") && p.captured()!=null || op.kind().equals("VOID") && p.voided()!=null
-                        || op.kind().equals("REFUND") && p.refunded()>0) {
+                } else if(confirmed(p,op.kind())) {
                     operations.finish(op,"FINISHED");
                 } else if(notSent && !invalidPreflight && op.attempts()<3)operations.retryNotSent(op);
                 else if(notSent && op.kind().equals("CREATE") && p.paymentId()==null && i.status().equals("UNKNOWN")) {
@@ -233,23 +235,24 @@ public class GoPayLifecycle {
                 }
                 else {
                     operations.finish(op,"UNKNOWN");
-                    if(i.booking()!=null && p.voided()==null && p.refunded()==0 && (p.captured()==null || op.kind().equals("REFUND")))
-                        records.financial(i.booking(),"RECONCILIATION_REQUIRED",i.owner(),op.id(),now());
+                    if(receipt!=null && p.captured()==null && p.voided()==null)
+                        records.financial(receipt,"RECONCILIATION_REQUIRED",i.owner(),op.id(),now());
                     operations.status(i.id(),10);
                 }
             });
             return;
         }
         final var response=result;
-        transactions.executeWithoutResult(tx->{
+        boolean bindAuthorized=Boolean.TRUE.equals(transactions.execute(tx->{
             accounts.lockExistingAccount(work.intent().owner());lockBooking(work.intent().id());
             var i=intents.own(work.intent().id(),work.intent().owner(),true).orElseThrow();
             var p=operations.provider(i.id(),true);
-            if(!operations.ownsLease(op))return;
+            if(!operations.ownsLease(op))return false;
+            var receipt=lockReceipt(i);
             if(work.review()!=null && paymentIdBoundElsewhere(p,work.review().paymentId())) {
                 operations.finishReview(work.review(),null);
                 continueStatus(work,i,"EVIDENCE_UNVERIFIED");
-                return;
+                return false;
             }
             Instant at=now();UUID observation=operations.observe(op,p,response,at);
             operations.finishReview(work.review(),observation);
@@ -258,25 +261,28 @@ public class GoPayLifecycle {
                         response.state()==GoPayPaymentGateway.State.PAID?"REVIEW":"OPEN");
                 operations.finish(op,"FINISHED");
                 operations.status(i.id(),0);
-                return;
+                return false;
             }
             if(op.kind().equals("STATUS"))operations.resolved(i.id(),"CREATE","FINISHED");
-            if((p.captured()!=null && !java.util.Set.of(GoPayPaymentGateway.State.PAID,GoPayPaymentGateway.State.REFUNDED,GoPayPaymentGateway.State.PARTIALLY_REFUNDED).contains(response.state())) || (p.refunded()>0 && response.state()!=GoPayPaymentGateway.State.REFUNDED) || (p.voided()!=null && response.state()==GoPayPaymentGateway.State.AUTHORIZED)) {
-                if(!op.kind().equals("STATUS"))operations.finish(op,"FINISHED");
-                else if(financialRecoveryPending(i.id()))continueStatus(work,i,"STATUS_INCONCLUSIVE");
-                else operations.finishStatus(op,false);
-                return;
+            if(olderOrConflicting(p,response.state())) {
+                if(p.captured()!=null && response.state()==GoPayPaymentGateway.State.CANCELED
+                        || p.voided()!=null && java.util.Set.of(GoPayPaymentGateway.State.PAID,GoPayPaymentGateway.State.REFUNDED,
+                            GoPayPaymentGateway.State.PARTIALLY_REFUNDED).contains(response.state()))
+                    operations.disposition(i.id(),"REVIEW");
+                restoreCapture(i,p,receipt,at);
+                finishFinancialWork(work,i,p,null);
+                return false;
             }
             if(!op.kind().equals("STATUS") || i.booking()!=null || p.authorized()!=null && i.status().equals("EXPIRED")) {
-                financialResult(work,i,p,response,observation,at);return;
+                financialResult(work,i,p,receipt,response,observation,at);return false;
             }
             if(i.status().equals("AUTHORIZED") && response.state()!=GoPayPaymentGateway.State.AUTHORIZED) {
                 if(response.state()==GoPayPaymentGateway.State.CREATED || response.state()==GoPayPaymentGateway.State.PAYMENT_METHOD_CHOSEN) {
                     operations.verified(p,response,observation,at,p.authorized(),p.captured(),p.voided(),p.refunded(),p.disposition());
-                    continueStatus(work,i,"STATUS_INCONCLUSIVE");return;
+                    continueStatus(work,i,"STATUS_INCONCLUSIVE");return false;
                 }
                 operations.verified(p,response,observation,at,p.authorized(),p.captured(),p.voided(),p.refunded(),response.state()==GoPayPaymentGateway.State.PAID?"REVIEW":"VOID_REQUIRED");
-                expire(i);if(response.state()!=GoPayPaymentGateway.State.PAID)voidRequired(i,p.cents());operations.finishStatus(op,false);return;
+                expire(i);if(response.state()!=GoPayPaymentGateway.State.PAID)voidRequired(i,p.cents());operations.finishStatus(op,false);return false;
             }
             Instant authorized=p.authorized();String disposition=p.disposition();
             if(response.state()==GoPayPaymentGateway.State.AUTHORIZED && authorized==null)authorized=at;
@@ -294,8 +300,9 @@ public class GoPayLifecycle {
             var current=intents.own(i.id(),i.owner(),false).orElseThrow();
             if(current.status().equals("UNKNOWN"))continueStatus(work,i,"STATUS_INCONCLUSIVE");
             else operations.finishStatus(op,current.status().equals("AUTHORIZED"));
-        });
-        if(response.state()==GoPayPaymentGateway.State.AUTHORIZED)bind(work);
+            return current.status().equals("AUTHORIZED") && response.state()==GoPayPaymentGateway.State.AUTHORIZED;
+        }));
+        if(bindAuthorized)bind(work);
     }
     private void logBoundary(Work work,String boundary,Integer httpStatus,String code) {
         LOG.warn(
@@ -313,27 +320,68 @@ public class GoPayLifecycle {
         if(op.kind().equals("CAPTURE"))return p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
         return op.kind().equals("REFUND") && p.captured()!=null && p.refunded()==0 && op.actor()!=null && op.approval()!=null;
     }
-    private void financialResult(Work work,Intent i,Provider p,GoPayPaymentGateway.Payment result,UUID observation,Instant at) {
+    private PaymentView lockReceipt(Intent i) {
+        return i.booking()==null?null:records.find(i.booking(),true).orElseThrow();
+    }
+    private void restoreCapture(Intent i,Provider p,PaymentView receipt,Instant at) {
+        if(receipt!=null && receipt.status().equals("RECONCILIATION_REQUIRED") && receipt.settledAt()!=null
+                && p.captured()!=null && p.refunded()==0)
+            records.restoreCapture(receipt,i.owner(),at);
+    }
+    private static boolean confirmed(Provider p,String kind) {
+        return switch(kind) {
+            case "CAPTURE" -> p.captured()!=null;
+            case "VOID" -> p.voided()!=null;
+            case "REFUND" -> p.refunded()>0;
+            default -> false;
+        };
+    }
+    private static boolean olderOrConflicting(Provider p,GoPayPaymentGateway.State state) {
+        if(p.refunded()>0)return state!=GoPayPaymentGateway.State.REFUNDED;
+        if(p.voided()!=null)return state!=GoPayPaymentGateway.State.CANCELED;
+        return p.captured()!=null && state!=GoPayPaymentGateway.State.PAID
+                && state!=GoPayPaymentGateway.State.REFUNDED && state!=GoPayPaymentGateway.State.PARTIALLY_REFUNDED;
+    }
+    private void financialResult(Work work,Intent i,Provider p,PaymentView receipt,GoPayPaymentGateway.Payment result,UUID observation,Instant at) {
         var op=work.operation();
         Instant captured=p.captured(),voided=p.voided();long refunded=p.refunded();String disposition=p.disposition();String record=null;
-        boolean capture=op.kind().equals("CAPTURE") || operations.unresolved(i.id(),"CAPTURE");
-        boolean cancel=op.kind().equals("VOID") || operations.unresolved(i.id(),"VOID");
-        boolean refund=op.kind().equals("REFUND") || operations.unresolved(i.id(),"REFUND");
-        if(result.state()==GoPayPaymentGateway.State.PAID && capture && i.booking()!=null && bookingReads.read(i.booking(),null,false).status().equals("COMPLETED")) {captured=captured==null?at:captured;record="CAPTURED";disposition="OPEN";}
-        else if(result.state()==GoPayPaymentGateway.State.CANCELED && cancel && captured==null) {voided=voided==null?at:voided;record="VOIDED";disposition="OPEN";}
-        else if(result.state()==GoPayPaymentGateway.State.REFUNDED && refund && captured!=null) {refunded=p.cents();record="REFUNDED";disposition="OPEN";}
+        String kind=switch(result.state()) {
+            case PAID -> "CAPTURE";
+            case CANCELED -> "VOID";
+            case REFUNDED -> "REFUND";
+            default -> null;
+        };
+        UUID mutation=kind==null?null:kind.equals(op.kind())?op.id():operations.unresolvedOperation(i.id(),kind).orElse(null);
+        if(mutation!=null && !confirmed(p,kind)) {
+            if(kind.equals("CAPTURE") && receipt!=null && bookingReads.read(i.booking(),null,false).status().equals("COMPLETED")) {
+                captured=at;record="CAPTURED";
+            } else if(kind.equals("VOID") && captured==null) {
+                voided=at;record="VOIDED";
+            } else if(kind.equals("REFUND") && captured!=null) {
+                refunded=p.cents();record="REFUNDED";
+            }
+        }
+        if(record!=null)disposition="OPEN";
         else if(result.state()==GoPayPaymentGateway.State.PARTIALLY_REFUNDED || result.state()==GoPayPaymentGateway.State.PAID && captured==null)disposition="REVIEW";
         operations.verified(p,result,observation,at,p.authorized(),captured,voided,refunded,disposition);
-        if(record!=null && i.booking()!=null && records.financial(i.booking(),record,i.owner(),op.id(),at)
-                && (record.equals("CAPTURED") || record.equals("VOIDED")))
-            push.customerRide(PushEventType.valueOf(record),i.booking(),i.owner(),at);
+        if(record!=null && receipt!=null) {
+            if(!records.financial(receipt,record,i.owner(),mutation,at))
+                throw new IllegalStateException("Verified GoPay effect cannot advance receipt");
+            if(record.equals("CAPTURED") || record.equals("VOIDED"))
+                push.customerRide(PushEventType.valueOf(record),i.booking(),i.owner(),at);
+        } else restoreCapture(i,p,receipt,at);
+        finishFinancialWork(work,i,p,record!=null || kind!=null && confirmed(p,kind)?kind:null);
+    }
+    private void finishFinancialWork(Work work,Intent i,Provider p,String confirmedKind) {
+        var op=work.operation();
         boolean status=op.kind().equals("STATUS");
-        if(!status)operations.finish(op,record!=null?"FINISHED":"UNKNOWN");
-        if(record!=null)operations.resolved(i.id(),record.equals("CAPTURED")?"CAPTURE":record.equals("VOIDED")?"VOID":"REFUND","FINISHED");
+        boolean matched=op.kind().equals(confirmedKind) || confirmed(p,op.kind());
+        if(!status)operations.finish(op,matched?"FINISHED":"UNKNOWN");
+        if(confirmedKind!=null)operations.resolved(i.id(),confirmedKind,"FINISHED");
         if(status) {
             if(financialRecoveryPending(i.id()))continueStatus(work,i,"STATUS_INCONCLUSIVE");
             else operations.finishStatus(op,false);
-        } else if(record==null || financialRecoveryPending(i.id()))operations.status(i.id(),10);
+        } else if(!matched || financialRecoveryPending(i.id()))operations.status(i.id(),10);
     }
     private boolean financialRecoveryPending(UUID intent) {
         return operations.unresolved(intent,"CAPTURE") || operations.unresolved(intent,"VOID") || operations.unresolved(intent,"REFUND");

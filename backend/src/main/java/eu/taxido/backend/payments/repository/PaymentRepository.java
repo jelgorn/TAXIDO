@@ -25,17 +25,40 @@ public class PaymentRepository {
         jdbc.update("UPDATE taxido.payment_record SET status='AUTHORIZED',authorized_at=?,revision=1 WHERE id=?",Timestamp.from(now),payment);
         event(payment,"AUTHORIZE","AUTHORIZED",b.owner(),authorization.reference(),now);
     }
-    public boolean financial(UUID booking,String status,UUID owner,UUID reference,Instant at) {
-        var payment=find(booking,true).orElseThrow();
-        if(payment.status().equals(status))return false;
-        if(jdbc.update("UPDATE taxido.payment_record SET status=?,settled_at=CASE WHEN ?='CAPTURED' AND settled_at IS NULL THEN ? ELSE settled_at END,revision=revision+1 WHERE id=? AND mode='GOPAY'",status,status,Timestamp.from(at),payment.paymentId())!=1)
-            throw new IllegalStateException("Missing verified GoPay payment");
+    /** Projects a verified effect or initial uncertainty onto the receipt already locked by the caller. */
+    public boolean financial(PaymentView payment,String status,UUID owner,UUID reference,Instant at) {
+        boolean allowed=switch(status) {
+            case "CAPTURED","VOIDED" -> payment.status().equals("AUTHORIZED")
+                    || payment.status().equals("RECONCILIATION_REQUIRED") && payment.settledAt()==null;
+            case "REFUNDED" -> payment.status().equals("CAPTURED")
+                    || payment.status().equals("RECONCILIATION_REQUIRED") && payment.settledAt()!=null;
+            case "RECONCILIATION_REQUIRED" -> payment.status().equals("AUTHORIZED");
+            default -> throw new IllegalArgumentException("Invalid GoPay financial status");
+        };
+        if(!allowed)return false;
+        revise(payment,status,at);
         event(payment.paymentId(),status.equals("CAPTURED")?"CAPTURE":status.equals("VOIDED")?"VOID":status.equals("REFUNDED")?"REFUND":"RECONCILE",status,owner,reference,at);
         return true;
     }
+    /** Repairs the legacy CAPTURED -> RECONCILIATION_REQUIRED projection using its original event. */
+    public void restoreCapture(PaymentView payment,UUID owner,Instant at) {
+        UUID reference=jdbc.queryForObject("""
+                SELECT adapter_reference FROM taxido.payment_event
+                WHERE payment_id=? AND source='GOPAY' AND operation='CAPTURE' AND status='CAPTURED'
+                ORDER BY revision LIMIT 1
+                """,UUID.class,payment.paymentId());
+        revise(payment,"CAPTURED",at);
+        event(payment.paymentId(),"RECONCILE","CAPTURED",owner,reference,at);
+    }
+    private void revise(PaymentView payment,String status,Instant at) {
+        if(jdbc.update("UPDATE taxido.payment_record SET status=?,settled_at=CASE WHEN ?='CAPTURED' AND settled_at IS NULL THEN ? ELSE settled_at END,revision=revision+1 WHERE id=? AND mode='GOPAY'",status,status,Timestamp.from(at),payment.paymentId())!=1)
+            throw new IllegalStateException("Missing verified GoPay payment");
+    }
     private void event(UUID payment,String operation,String status,UUID owner,UUID reference,Instant at) {
+        String identity=operation.equals("RECONCILE") && status.equals("CAPTURED")
+                ?"RECONCILE:CAPTURED:"+payment:operation+":"+reference;
         byte[] key;
-        try {key=java.security.MessageDigest.getInstance("SHA-256").digest((operation+":"+reference).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        try {key=java.security.MessageDigest.getInstance("SHA-256").digest(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         catch(java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
         jdbc.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?,'GOPAY',?,?,? FROM taxido.payment_record WHERE id=?",UUID.randomUUID(),operation,status,owner,key,Timestamp.from(at),reference,payment);
     }
