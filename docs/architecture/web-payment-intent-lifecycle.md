@@ -223,6 +223,11 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
   for that attempt. OAuth failure or an unsuccessful prerequisite STATUS permits up to three
   claims for the same operation, with 3- and 6-second delays. Eligibility and admission are checked
   afresh. A preflight retry uses the original CREATE consent and records AUTHORIZE_STARTED once.
+- When the active CREATE claim proves NOT_SENT and local validation fails or three claims are
+  exhausted, an unbound UNKNOWN intent becomes REJECTED and the original operation becomes FAILED
+  with NOT_SENT and the failure reason. The same transaction records the local AUTHORIZE_RESULT
+  and operation audit. Checkout recovery clears and staging drain treats the operation as terminal.
+  The provider binding and observation remain absent, and the financial reservation stays consumed.
 - A transport failure once the mutation exchange begins, a malformed or lost reply, an
   inconclusive receipt, or an expired mutation lease is POSSIBLY_SENT. A failed status read
   after a completed mutation exchange does not change this certainty. CAPTURE, VOID and the
@@ -235,7 +240,7 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
   episode releases its budget. Failed booking binding retains that budget and a later attempt first
   requires fresh AUTHORIZED proof. The values suit the 3/8-second transport limits and controlled
   DEMO. They are local policy values and carry no provider SLA.
-- On exhaustion, REVIEW records a reason and stops due polling. A known-ID notification can
+- On STATUS exhaustion, REVIEW records a reason and stops due polling. A known-ID notification can
   schedule a single authenticated read from REVIEW (coalesced by payment and minute). An ADMIN
   evidence submission can also schedule one read, subject to the private admission policy.
   Both share the existing STATUS operation, and an inconclusive probe returns to REVIEW with the

@@ -180,6 +180,12 @@ Zoradené repo-relatívne UTF-8 cesty, NUL a binárny SHA-256 obsahu každého s
 
 ## TXD-005/006
 
+**PR #134, NOT_SENT CREATE.** Na pôvodnom head `b58082c408afa448c1cb5ce6be036c8cd0a49f99`
+s pridaným regresným testom zostal intent `UNKNOWN` po troch neodoslaných claimoch aj po trvalej
+preflight validácii. Test v oprave kontroluje lokálne terminálne stavy, audit, replay, checkout recovery,
+finančné predikáty staging drain a rozpočet po reštarte. Hosted overenie follow-upu patrí k vlastnému
+checkoutu v [kontrolách PR #134](https://github.com/jelgorn/TAXIDO/pull/134/checks).
+
 Lokálny kandidát `codex/25-gopay-recovery` nad `83447c7e2c01e9fa78a611237588f5d28dcbcdd3`.
 SHA-256 manifestu zmenených zdrojových, testovacích a prevádzkových súborov
 `fd36ee517f1af10f6ce2dbdbf7ada1be1061379ae455d8fde945553ee27b9193`.

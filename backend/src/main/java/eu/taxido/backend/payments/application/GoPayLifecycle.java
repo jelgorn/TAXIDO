@@ -108,7 +108,7 @@ public class GoPayLifecycle {
                     boolean first=i.status().equals("PENDING_AUTHORIZATION");
                     boolean retry=i.status().equals("UNKNOWN") && "NOT_SENT".equals(ready.sendCertainty());
                     if((!first && !retry) || !now().isBefore(i.expires()) || !accounts.isActiveCustomer(i.owner())) {
-                        operations.finishNotSent(op,"FAILED");
+                        operations.failNotSent(op,null);
                         if(retry) {
                             intents.change(i,"EXPIRED",null,null,null,null);intents.event(i,"EXPIRE",null,i.key(),now());
                         } else expire(i);
@@ -223,7 +223,11 @@ public class GoPayLifecycle {
                         || op.kind().equals("REFUND") && p.refunded()>0) {
                     operations.finish(op,"FINISHED");
                 } else if(notSent && !invalidPreflight && op.attempts()<3)operations.retryNotSent(op);
-                else if(notSent || op.kind().equals("CREATE")) {
+                else if(notSent && op.kind().equals("CREATE") && p.paymentId()==null && i.status().equals("UNKNOWN")) {
+                    operations.failNotSent(op,invalidPreflight?"PREFLIGHT_VALIDATION":"NOT_SENT_EXHAUSTED");
+                    intents.change(i,"REJECTED",null,null,null,null);
+                    intents.event(i,"AUTHORIZE_RESULT","REJECTED",i.key(),now());
+                } else if(notSent || op.kind().equals("CREATE")) {
                     operations.review(op,notSent?(invalidPreflight?"PREFLIGHT_VALIDATION":"NOT_SENT_EXHAUSTED"):"MISSING_PROVIDER_ID",notSent);
                     operations.disposition(i.id(),"REVIEW");
                 }

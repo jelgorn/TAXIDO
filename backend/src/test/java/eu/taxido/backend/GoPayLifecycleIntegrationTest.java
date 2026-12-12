@@ -226,6 +226,8 @@ class GoPayLifecycleIntegrationTest {
         assertThat(status(id)).isEqualTo("UNKNOWN");assertThat(env.sql.queryForObject("SELECT provider_payment_id IS NULL FROM taxido.gopay_payment WHERE intent_id=?",Boolean.class,id)).isTrue();
         assertThat(env.sql.queryForObject("SELECT state||':'||send_certainty||':'||review_reason FROM taxido.gopay_operation WHERE intent_id=? AND kind='CREATE'",String.class,id))
                 .isEqualTo("REVIEW:POSSIBLY_SENT:MISSING_PROVIDER_ID");
+        assertThat(customer.call("GET","/payment-intents/"+id,null,200).get("checkoutResolved").asBoolean()).isFalse();
+        assertThat(hasStagingFinancialWork()).isTrue();
         verify(env.app.getBean(GoPayPaymentGateway.class),times(1)).create(eq(id),anyLong(),anyString());
         restartApplication();worker.runBatch();
         customer.call("POST","/payment-intents",Map.of("intentId",id,"quoteId",quote),200,key);worker.runBatch();
@@ -247,6 +249,101 @@ class GoPayLifecycleIntegrationTest {
                 .isEqualTo(operation.get("id"));
         assertThat(providerHttp.mutations()).isOne();
         assertThat(env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE intent_id=?",String.class,id)).isEqualTo("AUTHORIZED");
+    }
+    @ParameterizedTest @ValueSource(strings={"NOT_SENT_EXHAUSTED","PREFLIGHT_VALIDATION"})
+    void provenUnsentCreateClosesWithoutProviderEvidenceAndDrainsAfterBudgetClosure(String reason) throws Exception {
+        boolean exhausted=reason.equals("NOT_SENT_EXHAUSTED");
+        int claims=exhausted?3:1;
+        var config=env.app.getBean(GoPayConfiguration.class);
+        when(config.strictStagingSandbox()).thenReturn(true);
+        UUID quote=quote(),owner=owner(customer);
+        long amount=cents(quote);
+        approveStaging(quote,owner,amount,Instant.now().plusSeconds(60),true);
+        String key=UUID.randomUUID().toString();
+        UUID id=create(quote,key);
+        UUID operation=env.sql.queryForObject("SELECT id FROM taxido.gopay_operation WHERE intent_id=?",UUID.class,id);
+        byte[] operationKey=env.sql.queryForObject("SELECT key_hash FROM taxido.gopay_operation WHERE id=?",byte[].class,operation);
+        closeBudget();
+        when(config.checkoutEnabled()).thenReturn(false);
+        assertThat(hasStagingFinancialWork()).isTrue();
+
+        providerHttp=new GoPayRecoveryHttpFixture();
+        providerHttp.rejectToken=exhausted;
+        if(!exhausted) {
+            // The account column accepts this address, but the actual GoPay gateway rejects it before OAuth.
+            env.sql.update("UPDATE taxido.identity_account SET email_normalized=? WHERE id=?",
+                    "fixture@"+"a".repeat(62)+"."+"b".repeat(62)+".example.test",owner);
+        }
+        try {
+            assertThat(worker.runBatch()).isOne();
+            if(exhausted) {
+                for(int attempt=1;attempt<claims;attempt++) {
+                    assertThat(env.sql.queryForMap("SELECT state,send_certainty,attempts FROM taxido.gopay_operation WHERE id=?",operation))
+                            .containsEntry("state","READY").containsEntry("send_certainty","NOT_SENT").containsEntry("attempts",attempt);
+                    assertThat(status(id)).isEqualTo("UNKNOWN");
+                    assertThat(providerHttp.mutations()).isZero();
+                    org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(8)).until(()->worker.runBatch()==1);
+                }
+            }
+        } finally {
+            if(!exhausted)env.sql.update("UPDATE taxido.identity_account SET email_normalized=? WHERE id=?",
+                    "gopay-customer-"+env.suffix+"@example.test",owner);
+            when(config.checkoutEnabled()).thenReturn(true);
+        }
+
+        var view=customer.call("GET","/payment-intents/"+id,null,200);
+        assertThat(view.get("status").asString()).isEqualTo("REJECTED");
+        assertThat(view.get("checkoutResolved").asBoolean()).isTrue();
+        assertThat(view.path("providerState").asString(null)).isNull();
+        assertThat(view.path("gwUrl").asString(null)).isNull();
+        assertThat(view.path("bookingId").asString(null)).isNull();
+        assertThat(env.sql.queryForMap("SELECT state,send_certainty,review_reason,attempts,amount_cents,lease_token FROM taxido.gopay_operation WHERE id=?",operation))
+                .containsEntry("state","FAILED").containsEntry("send_certainty","NOT_SENT").containsEntry("review_reason",reason)
+                .containsEntry("attempts",claims).containsEntry("amount_cents",amount).containsEntry("lease_token",null);
+        assertThat(env.sql.queryForObject("SELECT key_hash FROM taxido.gopay_operation WHERE id=?",byte[].class,operation)).isEqualTo(operationKey);
+        assertThat(env.sql.queryForObject("""
+                SELECT disposition='OPEN' AND provider_payment_id IS NULL AND provider_state IS NULL AND last_observation_id IS NULL
+                    AND authorized_at IS NULL AND captured_at IS NULL AND voided_at IS NULL AND refunded_cents=0
+                FROM taxido.gopay_payment WHERE intent_id=?
+                """,Boolean.class,id)).isTrue();
+        var intentEvents=env.sql.queryForList("""
+                SELECT operation||':'||status||':'||coalesce(outcome,'') FROM taxido.payment_intent_event WHERE intent_id=? ORDER BY revision
+                """,String.class,id);
+        assertThat(intentEvents).containsExactly("CREATE:PENDING_AUTHORIZATION:","AUTHORIZE_STARTED:UNKNOWN:","AUTHORIZE_RESULT:REJECTED:REJECTED");
+        assertThat(env.sql.queryForList("SELECT state FROM taxido.gopay_audit WHERE operation_id=? ORDER BY revision",String.class,operation))
+                .containsExactlyElementsOf(exhausted
+                        ?java.util.List.of("READY","IN_FLIGHT","READY","IN_FLIGHT","READY","IN_FLIGHT","FAILED")
+                        :java.util.List.of("READY","IN_FLIGHT","FAILED"));
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_observation WHERE intent_id=?",Integer.class,id)).isZero();
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_record WHERE intent_id=?",Integer.class,id)).isZero();
+        var backlog=admin.call("GET","/admin/payments/gopay/backlog",null,200).get("operations");
+        assertThat(backlog.size()).isOne();
+        assertThat(backlog.get(0).get("operation").asString()).isEqualTo("CREATE");
+        assertThat(backlog.get(0).get("state").asString()).isEqualTo("FAILED");
+        assertThat(hasStagingFinancialWork()).isFalse();
+        assertReserved(1,amount);
+
+        restartApplication();
+        assertThat(worker.runBatch()).isZero();
+        assertThat(customer.call("POST","/payment-intents",Map.of("intentId",id,"quoteId",quote),200,key)).isEqualTo(view);
+        assertThat(customer.call("POST","/payment-intents/"+id+"/reconcile",Map.of(),200,UUID.randomUUID().toString())).isEqualTo(view);
+        assertThat(worker.runBatch()).isZero();
+        assertThat(env.app.getBean(eu.taxido.backend.payments.repository.PaymentIntentRepository.class).unresolvedCheckout(owner)).isFalse();
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation WHERE intent_id=?",Integer.class,id)).isOne();
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_intent_event WHERE intent_id=?",Integer.class,id)).isEqualTo(intentEvents.size());
+        assertThat(hasStagingFinancialWork()).isFalse();
+        assertReserved(1,amount);
+        assertThat(providerHttp.count("TOKEN")).isEqualTo(exhausted?3:0);
+        assertThat(providerHttp.count("STATUS")).isZero();
+        assertThat(providerHttp.mutations()).isZero();
+    }
+
+    private boolean hasStagingFinancialWork() {
+        // Same financial predicates as the staging deploy drain.
+        return env.sql.queryForObject("""
+                SELECT EXISTS (SELECT FROM taxido.gopay_operation WHERE state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW'))
+                    OR EXISTS (SELECT FROM taxido.gopay_payment WHERE provider_state IN ('CREATED','PAYMENT_METHOD_CHOSEN','AUTHORIZED'))
+                """,Boolean.class);
     }
     @Test void operatorEvidenceResolvesAnUnboundCreateThroughTheOriginalOperation() throws Exception {
         providerHttp=new GoPayRecoveryHttpFixture();providerHttp.lostResponse="CREATE";

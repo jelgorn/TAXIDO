@@ -122,11 +122,12 @@ public class GoPayOperationRepository {
     public void finish(Operation op,String state) {
         jdbc.update("UPDATE taxido.gopay_operation SET state=?,lease_token=NULL,lease_until=NULL,revision=revision+1 WHERE id=? AND lease_token=? AND state='IN_FLIGHT'",state,op.id(),op.lease());
     }
-    public void finishNotSent(Operation op,String state) {
+    public void failNotSent(Operation op,String reason) {
         jdbc.update("""
-                UPDATE taxido.gopay_operation SET state=?,send_certainty='NOT_SENT',lease_token=NULL,lease_until=NULL,revision=revision+1
+                UPDATE taxido.gopay_operation SET state='FAILED',send_certainty='NOT_SENT',review_reason=?,
+                  lease_token=NULL,lease_until=NULL,revision=revision+1
                 WHERE id=? AND lease_token=? AND state='IN_FLIGHT'
-                """,state,op.id(),op.lease());
+                """,reason,op.id(),op.lease());
     }
     public void retryNotSent(Operation op) {
         jdbc.update("""

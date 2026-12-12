@@ -60,6 +60,10 @@ Google, FCM, production PKI, CAPTURE or release. Historical callback sender prov
 
 ## TXD-005/006 operator recovery
 
+An unbound CREATE that proves NOT_SENT and ends with NOT_SENT_EXHAUSTED or PREFLIGHT_VALIDATION
+closes locally as FAILED with a REJECTED intent. It clears checkout recovery and the financial
+drain gate for that operation. The original operation, audit and consumed reservation are retained.
+
 1. Through the private Spring operator connection, authenticate as ADMIN and inspect
    `GET /api/v1/admin/payments/gopay/backlog` and
    `GET /api/v1/admin/payments/gopay/intents/{intentId}`. Record the original operation UUID and its
