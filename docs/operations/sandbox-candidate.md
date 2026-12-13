@@ -138,3 +138,5 @@ Preflight vracia JSON a exit code `0` pre `PASS`, inak `2`. `FAIL` označuje nez
 - Export overuje slovníky fáz, stavov a kódov, vytvára neexportované náhodné HMAC tajomstvo na aliasovanie v rámci jedného reportu a ignoruje ďalšie polia. Tým sa do verejného reportu nedostane bearer, OAuth, cookie, checkout URL, karta, PII ani provider payload. Hash deklarácie zahŕňa výhradne necitlivé klasifikácie. Report uvádza pozorovaný prvý neúspešný krok. Pri dierach v evidencii môže byť skutočná prvá chyba skoršia.
 
 Reálny GoPay Sandbox, OSRM a staging E2E vyžadujú samostatné gates. Súvisiace závislosti sú #25, #26, #27, #28, #66, #82 a #83-A3. [Sandbox audit](../audits/SANDBOX-AUDIT-01.md) · [GoPay runbook](gopay-sandbox.md).
+
+#83-A používa disposable PostGIS a loopback HTTP fixtures. Pre hosted overenie treba konkrétny artefakt, schválené provider nastavenia a podporovanú klientsku zostavu podľa release kontraktu. [Offline konfigurácia a evidencia](../product/full-ride-integration.md#offline-ride-83a).

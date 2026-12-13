@@ -1,5 +1,26 @@
 # I19 — Kompletný Customer → Dispatch → Driver integračný gate
 
+<a id="offline-ride-83a"></a>
+## #83-A — Offline CARD tok po potvrdený CAPTURE
+
+Spoločný backendový scenár spustí Spring `local,test` s overlayom [`google-routing-demo.properties`](../../backend/config/google-routing-demo.properties),
+disposable PostgreSQL 17/PostGIS a Flyway V1–V64. Google Routes, Google Matrix a GoPay používajú skutočné adaptéry na loopback HTTP fixtures.
+Profil `test` povoľuje účtovanie iba v syntetickom Google scope `taxido-test` a oba Google adaptéry používajú svoje explicitné isolated-test endpointy.
+GoPay má syntetické admission pre jeden účet a jeden intent s limitom 1 000 centov na intent aj celé okno. Test-only transport smeruje všetky jeho požiadavky na loopback a z produkčnej konfigurácie preberá V3 validáciu.
+FCM je vypnuté. Syntetické verification emaily končia vo vlastnom dočasnom Mailpit kontajneri bez SMTP relay. `ad02` používa dynamické
+Testcontainers porty s predvolenou Docker väzbou. Tarify všetkých štyroch kategórií vytvorí a aktivuje existujúce Admin API.
+Test prenesie jedinú Economy jazdu s fixture sadzbou `1,00 EUR/km` bez DPH, sadzbou DPH `23 %` a sandbox commission policy v2 (`5 %`).
+
+Pri tejto jednej jazde je Routes limit jedna požiadavka denne aj mesačne. Matrix má dva dispatch pokusy, najviac tri elementy na booking, deň a mesiac a nula retry.
+Prvý shortlist pošle dva elementy. Po DECLINE môže ďalší shortlist poslať jeden element pre druhého vodiča. TTL každej ponuky je 15 s.
+Spring workery samy autorizujú a zviažu intent, plánujú obe SYSTEM ponuky a overia CAPTURE cez provider STATUS.
+Aktívny grant je viazaný na rezerváciu a terminálny stav ukončí zdieľanie polohy. Customer a Driver SSE invalidácie odkazujú na ten istý booking a finančný výsledok sa načíta cez owner-scoped REST.
+
+Presné spustenie, rozlíšenie backendových a klientskych dôkazov a otvorené podmienky sú v [evidencii #83-A](full-ride-evidence/README.md#offline-ride-83a).
+Termín sandbox earning v tomto behu označuje účtovný záznam v syntetickej fixture. Schválené tarify #82, hosted topológia, live Google a live GoPay Sandbox majú vlastné overenia.
+
+## Historický I19
+
 Základ: I18 `d27f066fd222f47f011296bc11bc59373c1455fa`, checkout `source/repos/TAXIDO1.0`, existujúca vetva `dev`. Git status bol čistý, fetch potvrdil rovnaký HEAD a origin/dev. Bez novej vetvy, worktree, PR alebo spustenia GitHub Actions.
 
 ## Dve nezávislé úrovne dôkazu
