@@ -4,6 +4,13 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      demo_android_origin:
+        description: Approved hosted mobile HTTPS origin for provider-OFF debug APKs
+        type: string
+      demo_web_origin:
+        description: Approved hosted Web HTTPS origin and Customer App Links host
+        type: string
 
 permissions:
   contents: read
@@ -43,6 +50,9 @@ jobs:
     needs: scope
     if: needs.scope.outputs.web == 'true'
     uses: ./.github/workflows/frontend-ci.yml
+    with:
+      demo_android_origin: ${{ inputs.demo_android_origin || '' }}
+      demo_web_origin: ${{ inputs.demo_web_origin || '' }}
 
   customer:
     needs: scope
@@ -50,6 +60,8 @@ jobs:
     uses: ./.github/workflows/android-ci.yml
     with:
       app: customer
+      demo_android_origin: ${{ inputs.demo_android_origin || '' }}
+      demo_web_origin: ${{ inputs.demo_web_origin || '' }}
 
   driver:
     needs: scope
@@ -57,6 +69,8 @@ jobs:
     uses: ./.github/workflows/android-ci.yml
     with:
       app: driver
+      demo_android_origin: ${{ inputs.demo_android_origin || '' }}
+      demo_web_origin: ${{ inputs.demo_web_origin || '' }}
 
   infra:
     name: Infra and policy

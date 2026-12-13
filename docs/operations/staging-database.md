@@ -5,12 +5,77 @@
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | Backend/DB a staging maintainer |
-| scope | #66 · historický PostgreSQL/PostGIS restore drill, #69 · V63 cutover a rollback, #25 · hranice V64 |
+| scope | #66 · hosted DEMO V64 a historický PostgreSQL/PostGIS restore drill, #69 · V63 cutover a rollback, #25 · hranice V64 |
 | sources | [V60](../../backend/src/main/resources/db/migration/V60__tariff_sets_and_sandbox_commission.sql), [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
-| checked_at | 2026-12-07 |
-| checked_ref | FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e`. [Identita kandidáta a behov](https://github.com/jelgorn/TAXIDO/pull/118). |
+| checked_at | 2026-12-14 |
+| checked_ref | Hosted V64 nad `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. Historické FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e` podľa [PR #118](https://github.com/jelgorn/TAXIDO/pull/118). |
 
-## Referenčný kontrakt #66
+## Hosted DEMO V64 · nová syntetická DB #66
+
+1. Vlastník potvrdí `NEW_SYNTHETIC`, cieľový host, dva originy, DNS, certifikáty, privátny PostgreSQL
+   endpoint a CA, jedinečné staging DB meno a nový samostatný volume. Eviduj existujúce DB a volume
+   read-only a zachovaj ich. Na `PRESERVE_UPGRADE` použi osobitne schválený [maintenance postup](#staging-maintenance-a-rollback).
+2. Pripni manifest zo schváleného integrovaného `main` a úspešného full CI pokusu. Zaznamenaj SHA/tree,
+   run/attempt, `candidate_id`, štyri payload SHA-256, V1–V64 inventár z JAR-u, POM a konfiguráciu.
+   Over presné payloady na cieľ a skutočný hostový POM podľa [candidate preflightu](sandbox-candidate.md#hosted-demo-94).
+   Nainštaluj root-owned runtime tooling do `/srv/taxido-staging/ops` a POM pod názvom `backend-pom.xml`
+   z presného zdrojového stromu. Preflight porovná ich digesty a použitý staging overlay s manifestom.
+   Overené `manifest.json` ulož bez úprav ako root-only `/etc/taxido-staging/hosted-release.json`.
+   Použi existujúce [hostové rozloženie a spúšťač](../product/d2-staging-architecture.md).
+3. Na autorizovanom novom cieli priprav PostgreSQL 17/PostGIS podľa [bootstrapu](../../backend/docker/postgres/bootstrap.sql).
+   Použi oddelenú provisioning identitu pre DB, extension, ownerov, roly a privátne secrets, samostatný
+   `taxido_migration` pre Flyway a `taxido_app` pre Spring. `taxido_role_writer` a `taxido_admin_provisioner`
+   ostávajú NOLOGIN. Povoľ DB prístup iba schváleným klientom. Migration a runtime login používajú
+   vlastné heslá a `verify-full` s overenou CA/SAN. Runtime SQL kontroluje neprítomnosť nadbytočných
+   práv, role membership aj efektívne ACL.
+4. Vykonaj explicitné Flyway `migrate` na novom cieli s balenými SQL a overeným Maven POM.
+   Spring má Flyway vypnuté. Vyžaduj presne úspešné V1–V64, Flyway `validate` bez ignorovaných
+   migrácií, `D2_DB_PASS`, správne extension, indexy, constraints a V2 dáta. Urob chránený dump
+   s digestom, obnov ho na ďalšom izolovanom cieli a zopakuj kontrolu verzie, checksumov, ACL,
+   dát a provider-OFF health. Zaznamenaj bod, postup obnovy a výsledok.
+5. Priprav aktuálny Web a mobilný nginx include pre potvrdené originy. Prever `nginx -t`, TLS trust
+   v browseri aj na oboch telefónoch, smer cookie/CSRF a Bearer routov, readiness, ARRIVE/START
+   recovery a ochranu admin/actuator ingressu. Customer App Links asociuj s presným package a
+   overeným podpisom APK. GoPay callback ingress ostáva zatvorený do vlastnej brány.
+6. S ingressom zatvoreným pre novú prácu nechaj dobehnúť existujúce operácie cez autorizovanú recovery.
+   Po overení zálohy a izolovaného restore potvrď bod obnovy pre túto DB a release. Root-only
+   `/etc/taxido-staging/recovery.approved` obsahuje JSON polia `manifest_sha256`, `database`
+   vo formáte `hostname:port/database`, `backup_sha256` a `restore_reference` na existujúci
+   záznam úspešného restore. Preflight kontroluje väzbu záznamu na presný manifest a endpoint.
+   Obsah mimo-hostovej zálohy a výsledok obnovy overuje správca podľa bodu 4.
+
+   ```bash
+   sudo /usr/local/sbin/taxido-stage-backend --preflight --hosted-manifest "$MANIFEST_SHA256" "$JAR_SHA256" < "$CANDIDATE_JAR"
+   ```
+
+   Príkaz skontroluje SHA-256 JAR-u, provider-OFF konfiguráciu, presnú Flyway schému, checksumy,
+   runtime TLS/ACL, aktívne bookingy, pending/unknown/authorized intenty, pending/review operácie
+   a GoPay REVIEW alebo hold. `PASS HOST_PREFLIGHT` nevyužíva ani nespotrebuje stop approval.
+   Potvrď efektívnu jednotku systemd, jej drop-in súbory, env a ingress proti schválenému presetu.
+   Až po owner GO nastav root-only `deployment.approved` na jeden riadok s troma SHA-256 oddelenými
+   jednou medzerou v poradí JAR, manifest, súbor `recovery.approved`. Hosted nasadenie používa rovnakú
+   invokáciu bez `--preflight` a spotrebuje stop approval. Ak je hosted manifest nainštalovaný,
+   pôvodná invokácia iba s JAR digestom sa odmietne. Po stop sa zopakujú DB kontroly vrátane runtime
+   sessions a pred výmenou sa znovu overí JAR v privátnom staging adresári. Pri Webe a APK over
+   nemenný výber payloadov tesne pred prepnutím Web adresára alebo distribúciou APK.
+7. S presným JAR/Web/APK spusti provider-OFF smoke s vypnutou realtime delivery. Over health,
+   cookie/CSRF a Bearer ownership, REST recovery, disabled provider výsledky a schopnosť Spring/DB
+   prežiť reštart s perzistentnými dátami. Priprav výlučne syntetický ADMIN, Customer a dvojicu
+   Driver účtov, vozidiel a assignmentov. Heslá, tokeny ani raw diagnostika nepatria do evidencie.
+8. Pred booking admission nech #82 schváli EUR hodnoty a pokrytie, publikuje úplný verziovaný cenník
+   Economy/Business/First Class/XX7 a zvolí sandbox commission policy 2 (5 %). Google aktivuj až po
+   #7/#69, schválení scope, coverage, provenance a budgetu. GoPay Sandbox aktivuj až po schválení
+   merchant/v3, callback ingressu, finančných limitov, selectoru, okna a recovery podľa
+   [GoPay runbooku](gopay-sandbox.md). Hostové, finančné a fyzické výsledky eviduj v #66/#83/#41.
+
+Rollback má samostatné rozhodnutie o kompatibilite. Pri nezhodnej generácii backendu najprv vypni
+realtime delivery, ukonči streamy, ustáľ tracking autoritu a zastav príjem novej práce. Automatická
+obnova JAR-u pri neúspešnom štarte vyžaduje spravovaný predchádzajúci digest, identické balené SQL
+a opakovaný drain/Flyway/TLS/ACL po zastavení neúspešného kandidáta.
+Nekompatibilnú schému rieši schválená oprava dopredu alebo obnova do izolovaného cieľa s finančným
+reconciliation plánom. Automatický downgrade DB sa nevykonáva.
+
+## Historický referenčný kontrakt V60
 
 `SOURCE_SCHEMA_INVENTORY` je V1–V60. `PACKAGED_SCHEMA_INVENTORY` je inventár z overeného JAR-u.
 `TARGET_SCHEMA_VERSION` je 60. `ACTUAL_STAGING_SCHEMA` vyžaduje autorizovaný inventár konkrétnej DB.

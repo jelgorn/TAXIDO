@@ -6,6 +6,10 @@ on:
       app:
         required: true
         type: string
+      demo_android_origin:
+        type: string
+      demo_web_origin:
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +19,9 @@ jobs:
     name: Android ${{ inputs.app }} verify
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      DEMO_ANDROID_ORIGIN: ${{ inputs.demo_android_origin }}
+      DEMO_WEB_ORIGIN: ${{ inputs.demo_web_origin }}
     defaults:
       run:
         shell: bash
