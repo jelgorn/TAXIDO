@@ -7398,8 +7398,11 @@ Tieto hosted výsledky patria základu. Výsledky #50 patria lokálnemu diffu.
   49/49 na rovnakom diffe. Plný výsledok tým zostáva otvorený.
   Windows System `Tcpip` event 4227 (2026-12-13 00:29:51 CET) k tomuto behu
   uvádza odmietnuté opätovné použitie lokálneho endpointu pre rovnaký vzdialený endpoint.
-  Dve chyby vznikli v seedovaní fixture a jedna pri seedovaní v teste, pred vykonaním
-  príslušnej driver operácie. Fixture otvára pri seedovaní JDBC spojenia
+  `approvedOfflineDriverMayBeAdministrativelyAssignedButIsNotReadyForRide` a
+  `duplicateOrConflictingActiveAssignmentsAreRejected` skončili pri seedovaní fixture.
+  `privilegedOperationsRecheckDatabaseRolesSessionRevocationAndExpiry` skončil pri
+  JDBC príprave revokácie session (riadok 205), pred overením zamietnutia operácie
+  po revokácii. Fixture otvára JDBC spojenia
   cez `DriverManagerDataSource` na dočasný PostGIS Testcontainer s dynamickým portom.
   Záznam ukazuje kolíziu odchádzajúceho TCP spojenia, bez dôkazu o kolízii
   publikovaného portu kontajnera či potvrdeného vyčerpania celého rozsahu portov.
