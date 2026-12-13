@@ -222,6 +222,7 @@ class AndroidIngressTest(IngressTestCase):
             ("PUT", f"/drivers/me/bookings/{ID}/location"), ("GET", f"/bookings/{ID}/driver-location"),
             ("POST", f"/drivers/me/offers/{ID}/accept"), ("POST", f"/drivers/me/bookings/{ID}/complete"),
             ("POST", f"/drivers/me/bookings/{ID}/abort"), ("GET", f"/drivers/me/bookings/{ID}/abort"),
+            ("GET", f"/drivers/me/bookings/{ID}/arrival-start-status"),
             ("PUT", f"/customers/me/devices/{ID}"), ("DELETE", f"/customers/me/devices/{ID}"),
             ("PUT", f"/drivers/me/devices/{ID}"), ("DELETE", f"/drivers/me/devices/{ID}"),
             ("POST", f"/realtime/driver/offers/{ID}/receipts/{ID}"),
@@ -233,6 +234,15 @@ class AndroidIngressTest(IngressTestCase):
 
     def test_driver_readiness_forwards_bearer(self):
         status, _, body = self.request("GET", "/api/v1/drivers/me/readiness", {
+            "Authorization": "Bearer fixture", "Cookie": "fixture=session",
+        })
+        self.assertEqual(200, status)
+        received = json.loads(body)
+        self.assertEqual("Bearer fixture", received["Authorization"])
+        self.assertIsNone(received["Cookie"])
+
+    def test_driver_arrival_start_status_forwards_bearer(self):
+        status, _, body = self.request("GET", f"/api/v1/drivers/me/bookings/{ID}/arrival-start-status", {
             "Authorization": "Bearer fixture", "Cookie": "fixture=session",
         })
         self.assertEqual(200, status)
@@ -263,6 +273,12 @@ class AndroidIngressTest(IngressTestCase):
             ("GET", "/api/v1/drivers/me/earnings/sandbox/internal"),
             ("GET", "/api/v1/drivers/me/bookings/history?driverId=other"),
             ("PATCH", f"/api/v1/drivers/me/bookings/{ID}/abort"), ("GET", f"/api/v1/drivers/me/bookings/{ID}/abort?reason=other"),
+            ("POST", f"/api/v1/drivers/me/bookings/{ID}/arrival-start-status"),
+            ("HEAD", f"/api/v1/drivers/me/bookings/{ID}/arrival-start-status"),
+            ("GET", f"/api/v1/drivers/me/bookings/{ID}/arrival-start-status/"),
+            ("GET", f"/api/v1/drivers/me/bookings/{ID}/%61rrival-start-status"),
+            ("GET", f"/api/v1/drivers/me/bookings/{ID}/arrival-start-status?driverId=other"),
+            ("GET", "/api/v1/drivers/me/bookings/invalid/arrival-start-status"),
             ("GET", "/api/v1/drivers/me/earnings/sandbox/summary?internal=true"),
             ("PUT", f"/api/v1/bookings/{ID}/driver-location"),
             ("GET", f"/api/v1/drivers/me/bookings/{ID}/location"),

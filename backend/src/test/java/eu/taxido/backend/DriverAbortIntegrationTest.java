@@ -49,6 +49,7 @@ class DriverAbortIntegrationTest {
     void originalReceiptReplaysWithoutTouchingTheNextRide(boolean arrived) throws Exception {
         UUID first=booking();var offer=assign(first);
         if(arrived) driver.client().call("POST",path(first)+"/arrive",null,200);
+        driver.client().call("GET",path(first)+"/arrival-start-status",null,404);
         var receipt=abort(first,200);
         assertThat(receipt.get("bookingId").asString()).isEqualTo(first.toString());
         assertThat(receipt.get("driverId").asString()).isEqualTo(driver.id().toString());
@@ -68,11 +69,19 @@ class DriverAbortIntegrationTest {
         var peer=driver();
         peer.client().call("POST",path(first)+"/abort",peer.request(),404);
         peer.client().call("GET",path(first)+"/abort",null,404);
+        peer.client().call("GET",path(first)+"/arrival-start-status",null,404);
+        customer.call("GET",path(first)+"/arrival-start-status",null,403);
+        env.client().call("GET",path(first)+"/arrival-start-status",null,401);
         customer.call("GET",path(first)+"/abort",null,403);
         driver.client().call("POST",path(first)+"/abort",
                 Map.of("driverId",driver.id(),"vehicleId",driver.vehicle(),"reason","SAFETY_INCIDENT"),409);
         if(arrived) restart();
         UUID second=booking();assign(second);
+        assertArrivalStartStatus(first,"ABORTED",arrived,false);
+        assertThat(events(first,"ARRIVE")).isEqualTo(arrived?1:0);
+        assertThat(events(first,"START")).isZero();
+        assertThat(driver.client().call("GET","/drivers/me/active-booking",null,200).get("bookingId").asString())
+                .isEqualTo(second.toString());
         assertThat(driver.client().call("GET",path(first)+"/abort",null,200)).isEqualTo(receipt);
         assertThat(abort(first,200)).isEqualTo(receipt);
         assertAborted(first,true);
@@ -82,6 +91,17 @@ class DriverAbortIntegrationTest {
         abort(second,409);
         driver.client().call("POST",path(second)+"/complete",null,200);
         abort(second,409);
+        admin.call("POST","/admin/drivers/"+peer.id()+"/vehicle-assignments/current/end",null,204);
+        admin.call("POST","/admin/drivers/"+driver.id()+"/vehicle-assignments/current/end",null,204);
+        admin.call("POST","/admin/drivers/"+driver.id()+"/vehicle-assignments",Map.of("vehicleId",peer.vehicle()),201);
+        UUID third=booking();assign(third);
+        var active=driver.client().call("GET","/drivers/me/active-booking",null,200);
+        assertThat(active.get("bookingId").asString()).isEqualTo(third.toString());
+        assertThat(active.get("vehicleId").asString()).isEqualTo(peer.vehicle().toString());
+        assertArrivalStartStatus(second,"COMPLETED",true,true);
+        assertThat(events(second,"ARRIVE")).isEqualTo(1);
+        assertThat(events(second,"START")).isEqualTo(1);
+        assertThat(status(third)).isEqualTo("ASSIGNED");
         worker().runBatch();
         assertThat(payment(first)).isEqualTo("VOIDED");
         assertThat(payment(second)).isEqualTo("CAPTURED");
@@ -90,6 +110,16 @@ class DriverAbortIntegrationTest {
         assertThat(operations(second,"VOID")).isZero();
         assertThat(operations(first,"VOID")).isEqualTo(1);
         assertThat(count(first,"sandbox_driver_earning")).isZero();
+    }
+
+    private void assertArrivalStartStatus(UUID booking,String status,boolean arrival,boolean start) throws Exception {
+        var result=driver.client().call("GET",path(booking)+"/arrival-start-status",null,200);
+        assertThat(result.get("bookingId").asString()).isEqualTo(booking.toString());
+        assertThat(result.get("driverId").asString()).isEqualTo(driver.id().toString());
+        assertThat(result.get("vehicleId").asString()).isEqualTo(driver.vehicle().toString());
+        assertThat(result.get("status").asString()).isEqualTo(status);
+        assertThat(result.get("arrivalConfirmed").asBoolean()).isEqualTo(arrival);
+        assertThat(result.get("startConfirmed").asBoolean()).isEqualTo(start);
     }
 
     @Test void originalCancelWinsAgainstLateAcceptAndHasOneVoid() throws Exception {

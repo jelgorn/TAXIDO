@@ -256,6 +256,25 @@ public class BookingRepository {
         return jdbc.query("SELECT occurred_at FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='START' AND actor_driver_id=? AND reservation_id=?",
                 (rs,row)->rs.getTimestamp(1).toInstant(),id,driver,reservation).stream().findFirst();
     }
+    public Optional<eu.taxido.backend.bookings.application.BookingService.TerminalArrivalStart> terminalArrivalStart(
+            UUID id,UUID actor,UUID driver,UUID reservation,Instant acceptedAt,String status,Instant endedAt) {
+        return jdbc.query("""
+                SELECT arrival.id IS NOT NULL, start.id IS NOT NULL
+                FROM taxido.booking b
+                JOIN taxido.booking_transition_audit assignment ON assignment.booking_id=b.id AND assignment.operation='ASSIGN'
+                LEFT JOIN taxido.booking_transition_audit arrival ON arrival.booking_id=b.id AND arrival.operation='ARRIVE'
+                    AND arrival.actor_account_id=assignment.actor_account_id AND arrival.actor_driver_id=assignment.actor_driver_id
+                    AND arrival.reservation_id=assignment.reservation_id AND arrival.occurred_at=b.arrived_at
+                LEFT JOIN taxido.booking_transition_audit start ON start.booking_id=b.id AND start.operation='START'
+                    AND start.actor_account_id=assignment.actor_account_id AND start.actor_driver_id=assignment.actor_driver_id
+                    AND start.reservation_id=assignment.reservation_id AND start.occurred_at=b.started_at
+                WHERE b.id=? AND b.status=? AND b.capacity_released_at=?
+                    AND assignment.actor_account_id=? AND assignment.actor_driver_id=?
+                    AND assignment.reservation_id=? AND assignment.occurred_at=?
+                """,(rs,row)->new eu.taxido.backend.bookings.application.BookingService.TerminalArrivalStart(
+                        rs.getBoolean(1),rs.getBoolean(2)),id,status,Timestamp.from(endedAt),actor,driver,reservation,
+                Timestamp.from(acceptedAt)).stream().findFirst();
+    }
     public Instant completedAt(UUID id) {
         return jdbc.queryForObject("SELECT completed_at FROM taxido.booking WHERE id=?",(rs,row)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),id);
     }

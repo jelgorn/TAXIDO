@@ -32,7 +32,7 @@ class DriverViewModelTest {
             api.hasActive = true
             api.onRequest = { if (it.path.endsWith("/offers/" + f.offer)) delay(6_000) }
             val model = model(repo, store)
-            model.foreground(true, true, false)
+            model.foreground(true, false, false)
             runCurrent()
             advanceTimeBy(6_001)
             runCurrent()
@@ -41,6 +41,51 @@ class DriverViewModelTest {
             assertNull(store.value)
             assertEquals(1, api.calls.count { it.path.endsWith("/offers/" + f.offer) })
             assertTrue(api.calls.none { it.path.endsWith("/offers") || it.method != "GET" })
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun pendingAcceptCanBeVerifiedWithoutGpsOrNewReadiness() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository()
+            val intent = f.intent()
+            val store = DriverFixtures.Store().apply { value = intent }
+            val model = model(repo, store)
+            model.foreground(true, false, false)
+            runCurrent()
+            assertEquals(intent, model.state.value.pending)
+            assertFalse(model.state.value.canRetryRecovery(f.account))
+            api.readinessProfileFailure = Failure.UNAVAILABLE
+            api.offerResponse = f.offer("EXPIRED")
+            model.reconcile()
+            runCurrent()
+            assertEquals(RecoveryPresentation.NOT_COMMITTED, model.state.value.recoveryPresentation(f.account))
+            assertNull(model.state.value.active)
+            assertNull(store.value)
+            assertTrue(api.calls.all { it.method == "GET" })
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun terminalRecoveryReportsOriginalOperationAndKeepsRideBDisplayed() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository()
+            val intent = RideFixtures.intent(DriverOperation.START)
+            val store = DriverFixtures.Store().apply { value = intent }
+            api.hasActive = true
+            api.activeBody = RideFixtures.ride("IN_PROGRESS", RideFixtures.nextBooking)
+            api.lifecycleBody = """{"bookingId":"${f.booking}","driverId":"${f.driver}","vehicleId":"${f.vehicle}","status":"ABORTED","arrivalConfirmed":true,"startConfirmed":false}"""
+            val model = model(repo, store)
+            model.section(DriverSection.ACTIVE)
+            model.foreground(true, false, false)
+            runCurrent()
+            val result = model.state.value
+            assertEquals(RideFixtures.nextBooking, result.ride?.bookingId)
+            assertEquals(intent, result.recoveredRideCommand)
+            assertEquals(RecoveryPresentation.RIDE_ENDED, result.recoveryPresentation(f.account))
+            assertNull(result.lifecycleReceipt)
+            assertNull(store.value)
+            assertTrue(api.calls.all { it.method == "GET" })
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 

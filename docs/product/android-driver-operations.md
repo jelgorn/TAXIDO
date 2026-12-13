@@ -119,6 +119,32 @@ skryje. Existujúci readiness tok ďalej overuje session a spravuje potrebnú ro
 Projekcia používa doménový snapshot koordinátora. SSE a resync patria do #54. Hardening
 session transportu patrí do #49. [Overenie](../STATUS.md#client-fix-05).
 
+### Obnova pôvodného príkazu (#50)
+
+- **ACCEPT.** Ak odpoveď chýba, klient načíta detail pôvodnej ponuky zo scope
+  prihláseného vodiča. Trvalý stav `ACCEPTED` potvrdí prijatie. Trvalo uložené
+  `EXPIRED`, `REVOKED` alebo `DECLINED` vylúčia jeho účinok. Lokálny countdown
+  a odvodený `effectiveStatus` nad uloženým `OFFERED` nechávajú výsledok otvorený.
+  Bežný automatický dispatch vyžaduje existujúci worker, ktorý zapisuje expiráciu ponuky.
+  Aktívna jazda zodpovedá tomuto prijatiu iba pri zhode bookingu, vodiča a vozidla.
+- **ARRIVE a START.** Pri pôvodnej aktívnej jazde je dôkazom zodpovedajúca fáza.
+  Pri terminále sa overí pôvodný booking na `GET /api/v1/drivers/me/bookings/{bookingId}/arrival-start-status`.
+  Potvrdený audit dokazuje účinok operácie na pôvodnej rezervácii. Autoritatívne ukončená jazda bez dôkazu
+  pôvodného účinku dostane vlastný výsledok. Chýbajúci endpoint, nepriradená jazda,
+  neplatný scope alebo chyba ponechajú intent uložený. Jazda B ostáva v živej projekcii.
+- **Journal a opakovanie.** Obrazovka Obnova príkazu ponúka `Overiť výsledok` aj bez GPS
+  alebo platného readiness lease. Pri ACCEPT má používateľ iba čítanie. Nový ACCEPT
+  potrebuje pôvodnú 15 s ponuku, readiness, čerstvú polohu a serverovú admission.
+  Pri podporovanom explicitnom retry iného príkazu klient viaže potvrdenie na uložený
+  intent. COMPLETE používa existujúci replay voči rovnakému bookingu a jeho receipt.
+- Journal sa zapíše pred odoslaním. Neistotu po reštarte spracuje existujúci owner
+  a pred novým príkazom musí vyriešiť pôvodný intent. Počas čítania vlastní journal
+  ten istý command mutex. Uzavretie ARRIVE, START a ACCEPT vyžaduje rovnaký účet,
+  session epoch a credential revision. Nový proces ani samotná obnova nespustia smenu.
+
+[Serverový kontrakt](../architecture/backend.md#driver-arrival-start-recovery) ·
+[Overenie a fyzická brána](../STATUS.md#client-fix-09).
+
 ### Vlastný profil DEMO-06
 
 `GET /api/v1/drivers/me/profile` dopĺňa `displayName`, `profileImageReference`,

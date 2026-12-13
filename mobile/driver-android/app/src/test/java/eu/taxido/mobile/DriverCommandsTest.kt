@@ -62,8 +62,9 @@ class DriverCommandsTest {
             assertEquals(if (closed) DecisionOutcome.CONFIRMED_NOT_COMMITTED else DecisionOutcome.UNKNOWN, result.decisionOutcome)
             if (closed) assertNull(store.value) else assertEquals(intent, store.value)
             assertNull(result.accepted); assertNull(result.declined)
-            assertEquals(1, api.calls.count { it.method == "POST" })
-            assertTrue(api.calls.single { it.method == "POST" }.path.endsWith("/${f.offer}/${operation.name.lowercase()}"))
+            val posts = api.calls.filter { it.method == "POST" }
+            if (operation == DriverOperation.ACCEPT) assertTrue(posts.isEmpty())
+            else assertTrue(posts.single().path.endsWith("/${f.offer}/decline"))
         }
     }
     @Test fun immutableOppositeDecisionExcludesTheOriginalWithoutClaimingItsSuccess() = runTest {
@@ -172,7 +173,7 @@ class DriverCommandsTest {
         for (missing in listOf(false, true)) {
             val (repo, api) = f.repository(); val store = DriverFixtures.Store()
             api.mutateFailure = Failure.NETWORK
-            api.activeBody = f.active.replace(f.booking.toString(), f.account.toString())
+            api.activeBody = RideFixtures.ride(booking = RideFixtures.nextBooking)
             api.onRequest = { if (missing && it.path.endsWith("/active-booking")) api.hasActive = false }
             val result = DriverCommands(store).execute(repo, f.intent())
             assertNull(result.accepted); assertNull(result.pending); assertNull(store.value)
@@ -232,7 +233,7 @@ class DriverCommandsTest {
             .replace(f.booking.toString(), f.account.toString())
         assertEquals(intent, commands.restore(repo).pending)
         assertEquals(intent, store.value)
-        assertEquals(1, api.calls.count { it.method == "POST" })
+        assertTrue(api.calls.all { it.method == "GET" })
     }
     @Test fun accountSwitchOrCancellationDuringIoPersistenceNeverDispatches() = runTest {
         for (switchAccount in listOf(false, true)) {
@@ -324,7 +325,7 @@ class DriverCommandsTest {
         }
         assertTrue(api.calls.isEmpty())
     }
-    @Test fun processRestartOnlyReadsAndRetryPreservesOriginalOffer() = runTest {
+    @Test fun restartedAcceptAllowsOnlyReadsOfTheOriginalOffer() = runTest {
         val (repo, api) = f.repository(); val store = DriverFixtures.Store().apply { value = f.intent() }
         val restarted = DriverCommands(store)
         val result = restarted.restore(repo)
@@ -332,8 +333,19 @@ class DriverCommandsTest {
         val replacement = f.intent().copy(offerId = f.account)
         assertEquals(f.intent(), restarted.execute(repo, replacement).pending)
         assertEquals(0, api.calls.count { it.method == "POST" })
-        restarted.execute(repo, f.intent(), retryOriginal = true)
-        assertEquals("/api/v1/drivers/me/offers/${f.offer}/accept", api.calls.single { it.method == "POST" }.path)
+        assertEquals(f.intent(), restarted.execute(repo, f.intent(), retryOriginal = true).pending)
+        assertEquals(f.intent(), store.value)
+        assertTrue(api.calls.all { it.method == "GET" })
+        assertEquals(2, api.calls.count { it.path.endsWith("/offers/${f.offer}") })
+    }
+    @Test fun unrecognizedAcceptPostNotFoundDoesNotEraseTheJournal() = runTest {
+        val (repo, api) = f.repository(); val store = DriverFixtures.Store(); val intent = f.intent()
+        api.onRequest = { if (it.method == "POST" || it.path.endsWith("/offers/${f.offer}")) throw AuthException(Failure.NOT_FOUND) }
+        val result = DriverCommands(store).execute(repo, intent)
+        assertEquals(DecisionOutcome.UNKNOWN, result.decisionOutcome)
+        assertEquals(intent, result.pending)
+        assertEquals(intent, store.value)
+        assertEquals(1, api.calls.count { it.method == "POST" })
     }
     @Test fun sharedLockBlocksDoubleTapAndOppositeDecision() = runTest {
         val (repo, api) = f.repository(); val store = DriverFixtures.Store(); val commands = DriverCommands(store)

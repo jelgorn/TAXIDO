@@ -24,6 +24,10 @@ class DriverBookingController {
     @GetMapping("/active-booking") ResponseEntity<DriverBookingView> active() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.activeBooking());
     }
+    @GetMapping("/bookings/{bookingId}/arrival-start-status")
+    ResponseEntity<DispatchService.TerminalArrivalStartStatus> terminalArrivalStartStatus(@PathVariable UUID bookingId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.terminalArrivalStartStatus(bookingId));
+    }
     @PostMapping("/bookings/{bookingId}/arrive") ResponseEntity<DriverBookingView> arrive(@PathVariable UUID bookingId,@Valid @RequestBody(required=false) ArrivalRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.arrive(bookingId));
     }

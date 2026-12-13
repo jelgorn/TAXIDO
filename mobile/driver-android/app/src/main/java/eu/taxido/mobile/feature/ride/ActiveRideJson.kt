@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.ride
 
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.core.network.parseContractObject
 import eu.taxido.mobile.feature.driver.DriverJson
 import eu.taxido.mobile.feature.offers.DriverOperation
 import eu.taxido.mobile.feature.offers.PendingCommand
@@ -80,6 +81,22 @@ object ActiveRideJson {
             require(it.status == "COMPLETED" && it.completed && it.arrivedAt <= it.startedAt && it.startedAt <= it.completedAt)
         }
     }
+    internal fun terminalArrivalStartConfirmed(body: String, intent: PendingCommand): Boolean = try {
+        val v = parseContractObject(body)
+        require(v.id("bookingId") == intent.bookingId && v.id("driverId") == intent.driverId &&
+            v.id("vehicleId") == intent.vehicleId)
+        val status = v.text("status")
+        require(status in setOf("ABORTED", "COMPLETED"))
+        fun confirmed(key: String) = v.getValue(key).jsonPrimitive.also { require(!it.isString) }.boolean
+        val arrival = confirmed("arrivalConfirmed")
+        val start = confirmed("startConfirmed")
+        require((!start || arrival) && (status != "COMPLETED" || start))
+        when (intent.operation) {
+            DriverOperation.ARRIVE -> arrival
+            DriverOperation.START -> start
+            else -> error("Expected ARRIVE or START")
+        }
+    } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
     fun abort(body: String, expected: PendingCommand, originalCommand: Boolean = true): AbortView = parse(body) { v ->
         require(expected.operation == DriverOperation.ABORT && v.text("status") == "ABORTED")
         AbortView(v.id("bookingId"), v.id("driverId"), v.id("vehicleId"),

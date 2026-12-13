@@ -51,7 +51,7 @@ class NavigationRecoveryPresentationTest {
             assertTrue(recoveryOperation(intent).isNotBlank())
             val s = DriverState(pending = intent)
             assertEquals(RecoveryPresentation.PENDING, s.recoveryPresentation(f.account))
-            assertTrue(s.canRetryRecovery(f.account))
+            assertEquals(op != DriverOperation.ACCEPT, s.canRetryRecovery(f.account))
             assertEquals(intent, s.pending)
         }
     }

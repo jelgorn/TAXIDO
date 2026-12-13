@@ -28,7 +28,8 @@ data class DriverState(val section: DriverSection = DriverSection.PROFILE, val p
     val ride: ActiveRide? = null, val rideFresh: Boolean = false, val contact: CustomerContact? = null,
     val contactFailure: Failure? = null, val contactLoading: Boolean = false, val rideDecision: RideDecision? = null,
     val lifecycleReceipt: ActiveBooking? = null, val completion: CompletionView? = null,
-    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null)
+    val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null,
+    val recoveredRideCommand: PendingCommand? = null)
 
 class OfferPollingPolicy(val intervalMillis: Long = 5000) {
     init { require(intervalMillis in 2000..15000) }
@@ -568,7 +569,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 fresh.expiresAt != decision.offer.expiresAt) throw AuthException(Failure.CONFLICT)
             val intent = PendingCommand(repository.identity.accountId, driver.driverId, decision.operation, Instant.now(),
                 fresh.offerId, fresh.bookingId, fresh.vehicleId)
-            applyResult(commands.execute(repository, intent) {
+            applyResult(commands.execute(repository, intent, beginRideObservation = ::beginRideObservation) {
                 requireCommandAuthority(readiness)
                 if (!fresh.canRespond(clock.now(), clock.elapsedNanos()) || !originalOfferOpen() || !hasOfferLocation(intent.operation))
                     throw AuthException(Failure.CONFLICT)
@@ -579,13 +580,12 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
 
     fun retryPending() {
         val intent = mutable.value.pending ?: return
+        if (intent.operation == DriverOperation.ACCEPT) { reconcile(); return }
         command(mutates = true) {
             val read = coordinator.revalidate()
             if (read.snapshot.profile.driverId != intent.driverId) throw AuthException(Failure.STALE)
-            if (!hasOfferLocation(intent.operation)) throw AuthException(Failure.CONFLICT)
             applyResult(commands.execute(repository, intent, retryOriginal = true, beginRideObservation = ::beginRideObservation) {
                 requireCommandAuthority(read)
-                if (!hasOfferLocation(intent.operation)) throw AuthException(Failure.CONFLICT)
             },
                 rideIntent = intent.takeIf { it.operation.isLifecycle })
         }
@@ -598,19 +598,19 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         val deniedId = rideIntent?.bookingId.takeIf {
             result.pending == null && result.failure in setOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.UNAUTHORIZED)
         }
-        val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: deniedId
+        val terminalId = result.aborted?.bookingId ?: result.completion?.bookingId ?: result.terminalBookingId ?: deniedId
+        val observation = result.activeRideObservation
+        if (observation is ActiveRideObservation.Confirmed &&
+            (terminalId == null || observation.ride?.bookingId?.let { it != terminalId } == true)) {
+            observation.fence?.let { coordinator.projectRideObservation(this, observation.driverId, observation.ride, it) }
+        }
         if (terminalId != null) {
             if (terminalId == mutable.value.ride?.bookingId) navigation?.stop()
             coordinator.invalidateBooking(terminalId, terminal = deniedId == null)
             shift?.bookingEnded(terminalId)
         } else {
-            when (val observation = result.activeRideObservation) {
-                is ActiveRideObservation.Confirmed -> observation.fence?.let {
-                    coordinator.projectRideObservation(this, observation.driverId, observation.ride, it)
-                }
-                ActiveRideObservation.Unknown -> if (rideIntent != null && result.rideReceipt != null)
-                    coordinator.projectRideReceipt(this, rideIntent, result.rideReceipt)
-            }
+            if (observation == ActiveRideObservation.Unknown && rideIntent != null && result.rideReceipt != null)
+                coordinator.projectRideReceipt(this, rideIntent, result.rideReceipt)
             if (invalidateReads) coordinator.invalidate()
         }
         val reads = coordinator.state.value
@@ -636,7 +636,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             active = nextActive,
             failure = result.failure, fresh = false, detail = null, decision = null,
             ride = projectedRide, rideFresh = false, rideDecision = null,
-            lifecycleReceipt = result.ride?.summary()?.takeIf { result.pending == null } ?: mutable.value.lifecycleReceipt,
+            lifecycleReceipt = result.ride?.summary()?.takeIf {
+                terminalId == null && result.pending == null && (result.rideReceipt != null || result.recoveredRideCommand != null)
+            } ?: mutable.value.lifecycleReceipt,
+            recoveredRideCommand = result.recoveredRideCommand,
             completion = result.completion ?: mutable.value.completion,
             aborted = result.aborted ?: mutable.value.aborted)
     }
