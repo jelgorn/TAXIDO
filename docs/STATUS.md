@@ -7369,6 +7369,61 @@ Fyzický foreground tok Q je **NOT_RUN**. Skutočný 30-minútový runtime, stag
 rollback a kapacitné overenie zostávajú fyzickými bránami. Driver SSE je predvolene OFF.
 Pri zapnutí vyžaduje 9 s klientsky watchdog backend s 4 s Driver heartbeat politikou.
 
+<a id="client-fix-09"></a>
+## CLIENT-FIX-09 · Driver command recovery (#50)
+
+Lokálny WIP z 2026-12-13. HEAD a základ `0689efa223a7570e4e077e9779f0d532e82ffec8`.
+SHA-256 testovaného diffu (`git diff --binary -- backend mobile/driver-android ops/staging`)
+je `5c784262ece580da483ce37732ee5153dc3be2ba928472e1db53377e9b125043`.
+Hosted [PR #137](https://github.com/jelgorn/TAXIDO/pull/137) má head
+`95b02ad88b2b40c16abafece662417cf68cc2e5a` a base `2fdb335212abdda831e337eb3cfa73668d2edbb8`.
+[CI #137](https://github.com/jelgorn/TAXIDO/actions/runs/49032958550) testovala checkout
+`758af2c52f6a4dbf265f8419c59f60622321c719` so stromom zhodným so squash základom.
+Tieto hosted výsledky patria základu. Výsledky #50 patria lokálnemu diffu.
+
+- **Driver.** Úplná JVM sada 537 PASS, 0 zlyhaní, 0 chýb, 0 skipov. Pokrýva lost
+  response a prechod ponuky do uloženého terminálu, zachovanie neistého journalu,
+  GET obnovu bez GPS, reštart, foreign account, credential refresh, ARRIVE/START pre
+  pôvodnú jazdu pri novej aktívnej jazde, COMPLETE a #54/#56. Pri simulovanej strate
+  odpovede sa zachytí práve jeden pôvodný business POST. Obnova z journalu pridá nula.
+- **Spring/PostGIS.** Cielený `DriverAbortIntegrationTest#originalReceiptReplaysWithoutTouchingTheNextRide`
+  prešiel v oboch variantoch. Overuje ukončený booking pred príchodom, po príchode a po
+  dokončení, novú aktívnu jazdu, počty auditov a odmietnutie cudzieho či neprihláseného klienta.
+  Plný `mvnw.cmd --batch-mode --no-transfer-progress verify` vykonal 2 291 testov.
+  Výsledok je 2 284 PASS, 0 neúspešných assertions, 3 chyby JDBC spojenia a 4 existujúce
+  opt-in skipy (geo benchmark, dva realtime load profily a legacy JAR). Všetky tri chyby
+  patria `DriversVehiclesIntegrationTest` a skončili v otváraní socketu s Windows
+  `BindException: Address already in use: getsockopt`. Plný beh má stav FAIL.
+  Samostatný diagnostický beh `-Dtest=DriversVehiclesIntegrationTest test` prešiel
+  49/49 na rovnakom diffe. Plný výsledok tým zostáva otvorený.
+  Windows System `Tcpip` event 4227 (2026-12-13 00:29:51 CET) k tomuto behu
+  uvádza odmietnuté opätovné použitie lokálneho endpointu pre rovnaký vzdialený endpoint.
+  Dve chyby vznikli v seedovaní fixture a jedna pri seedovaní v teste, pred vykonaním
+  príslušnej driver operácie. Fixture otvára pri seedovaní JDBC spojenia
+  cez `DriverManagerDataSource` na dočasný PostGIS Testcontainer s dynamickým portom.
+  Záznam ukazuje kolíziu odchádzajúceho TCP spojenia, bez dôkazu o kolízii
+  publikovaného portu kontajnera či potvrdeného vyčerpania celého rozsahu portov.
+- **Záverečné lokálne review.** Backendový subtree `69533b6ed90765114569cd7bb7af7ef8b5a6678a`
+  prešiel `DriverAbortIntegrationTest` 8/8 vrátane zmeny vozidla po terminále.
+  Driver subtree `6699bbfead9fcd5ef822ce698729b5fea2a0807f` prešiel úplnou JVM sadou,
+  lintom aj oboma buildmi. Staršia ingress šablóna z `origin/main` v loopback teste
+  zachovala pôvodné cesty a odmietla nový GET. Nová šablóna prešla 14 ingress testami.
+  Driver regresia preverila zachovanie journalu pri `403` aj `404`.
+- **CI policy a loopback.** 40/40 policy testov, actionlint 1.7.12, 105/109 staging testov
+  (4 Windows DACL skipy na Linuxe) vrátane HTTPS ingressu, a 1/1 izolovaný lokálny OSRM test.
+  Diff vyberá všetkých päť CI lanes.
+- **APK.** `:app:lintDebug` prešiel s 0 chybami a 19 upozorneniami. Debug app aj
+  AndroidTest APK prešli buildom a overením rovnakého Android Debug podpisu v2.
+  SHA-256 app `ca67d7a7cd850cf46eefd73884b8f07d595d0ff520e59ccb66267b661368a3c8`,
+  AndroidTest `9f074fee4a60ef636bccedc88c942e105dfdb49d6a2d4ed27d15a93a988bae46`.
+- **Fyzická brána P.** NOT_RUN. Zariadenie ani schválená runtime zostava neboli dostupné.
+  AndroidTest APK sa skompilovala. Nasadený HTTPS ingress a fyzická obnova so zaznamenanou
+  dvojicou APK/server zostávajú v rozsahu [#30](https://github.com/jelgorn/TAXIDO/issues/30)
+  a [#41](https://github.com/jelgorn/TAXIDO/issues/41).
+
+[Klientsky kontrakt](product/android-driver-operations.md#obnova-pôvodného-príkazu-50) ·
+[Serverový kontrakt](architecture/backend.md#driver-arrival-start-recovery).
+
 ## DATA-FIX-03I-D04 · historický kandidát
 
 Pôvodnú 29/30-dňovú politiku nahradilo rozhodnutie [D04-FIX-02](#d04-fix-02). Výsledky v tejto časti patria pôvodným revíziám.

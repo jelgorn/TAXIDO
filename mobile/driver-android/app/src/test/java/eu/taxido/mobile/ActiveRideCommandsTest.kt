@@ -54,6 +54,81 @@ class ActiveRideCommandsTest {
         assertNull(result.pending); assertEquals(RideStatus.IN_PROGRESS, result.ride!!.status)
         assertTrue(api.calls.all { it.method == "GET" })
     }
+    @Test fun lostArrivalAndStartResolveFromOriginalTerminalRideWhileRideBRemainsActive() = runTest {
+        for ((operation, before) in listOf(DriverOperation.ARRIVE to "ASSIGNED", DriverOperation.START to "ARRIVED")) {
+            for (confirmed in listOf(true, false)) {
+                val (repo, api) = repository(before)
+                val intent = r.intent(operation)
+                val store = DriverFixtures.Store()
+                api.onMutation = { assertEquals(intent, store.value) }
+                api.mutateFailure = Failure.NETWORK
+                api.onRequest = { if (it.path.endsWith("/arrival-start-status")) throw AuthException(Failure.NOT_FOUND) }
+                assertEquals(intent, DriverCommands(store).execute(repo, intent).pending)
+                assertEquals(intent, store.value)
+                api.activeBody = r.ride("IN_PROGRESS", r.nextBooking)
+                api.onRequest = null
+                api.lifecycleBody = terminalArrivalStartBody(
+                    arrival = confirmed || operation == DriverOperation.START, start = confirmed && operation == DriverOperation.START)
+                val restored = DriverCommands(store).restore(repo)
+                assertEquals(if (confirmed) DecisionOutcome.CONFIRMED_COMMITTED else DecisionOutcome.TERMINAL_WITHOUT_PROOF,
+                    restored.decisionOutcome)
+                assertEquals(intent, restored.recoveredRideCommand)
+                assertEquals(f.booking, restored.terminalBookingId)
+                assertEquals(r.nextBooking, restored.ride?.bookingId)
+                assertNull(restored.rideReceipt)
+                assertNull(store.value)
+                assertEquals(1, api.calls.count { it.method == "POST" })
+                assertTrue(api.calls.filter { it.path.endsWith("/arrival-start-status") }
+                    .all { it.method == "GET" && it.path.contains("/${f.booking}/") })
+            }
+        }
+    }
+    @Test fun mismatchedTerminalEvidenceOrAnOpaqueNotFoundCannotResolveTheOriginalRide() = runTest {
+        val (repo, api) = repository("IN_PROGRESS")
+        val intent = r.intent(DriverOperation.START)
+        val store = DriverFixtures.Store().apply { value = intent }
+        val commands = DriverCommands(store)
+        api.activeBody = r.ride("IN_PROGRESS", r.nextBooking)
+        val valid = terminalArrivalStartBody(arrival = true, start = true)
+        for (invalid in listOf(valid.replace(f.booking.toString(), r.nextBooking.toString()),
+            valid.replace(f.driver.toString(), f.account.toString()), valid.replace(f.vehicle.toString(), f.account.toString()),
+            terminalArrivalStartBody(arrival = false, start = true))) {
+            api.lifecycleBody = invalid
+            assertEquals(DecisionOutcome.INCONSISTENT, commands.restore(repo).decisionOutcome)
+            assertEquals(intent, store.value)
+        }
+        for (failure in listOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.UNAVAILABLE)) {
+            api.onRequest = { if (it.path.endsWith("/arrival-start-status")) throw AuthException(failure) }
+            assertEquals(DecisionOutcome.UNKNOWN, commands.restore(repo).decisionOutcome)
+            assertEquals(intent, store.value)
+        }
+        assertTrue(api.calls.all { it.method == "GET" })
+    }
+    @Test fun refreshedCredentialsFenceThePreviousRecoveryRead() = runTest {
+        val (repo, api) = repository()
+        val intent = r.intent(DriverOperation.START)
+        val store = DriverFixtures.Store().apply { value = intent }
+        val commands = DriverCommands(store)
+        api.activeBody = r.ride(booking = r.nextBooking)
+        api.lifecycleBody = terminalArrivalStartBody(arrival = true, start = true)
+        var unauthorized = true
+        api.onRequest = {
+            if (unauthorized && it.path.endsWith("/arrival-start-status")) {
+                unauthorized = false
+                throw AuthException(Failure.UNAUTHORIZED)
+            }
+        }
+        val revision = repo.auth.state.value.revision
+        assertEquals(Failure.STALE, commands.restore(repo).failure)
+        assertTrue(repo.auth.state.value.revision > revision)
+        assertEquals(intent, store.value)
+        assertEquals(DecisionOutcome.CONFIRMED_COMMITTED, commands.restore(repo).decisionOutcome)
+        assertNull(store.value)
+        assertTrue(api.calls.all { it.method == "GET" })
+    }
+
+    private fun terminalArrivalStartBody(arrival: Boolean, start: Boolean) =
+        """{"bookingId":"${f.booking}","driverId":"${f.driver}","vehicleId":"${f.vehicle}","status":"ABORTED","arrivalConfirmed":$arrival,"startConfirmed":$start}"""
     @Test fun completeLossWith404OrNewBookingNeverConfirmsCompletion() = runTest {
         for (hasB in listOf(false, true)) {
             val (repo, api) = repository("IN_PROGRESS"); val store = DriverFixtures.Store()

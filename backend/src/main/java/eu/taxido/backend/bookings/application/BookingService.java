@@ -300,6 +300,13 @@ public class BookingService {
     public boolean confirmedAssignment(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
         return repository.assignmentTime(id,driver,reservation).filter(acceptedAt::equals).isPresent();
     }
+    /** Dispatch supplies the authenticated driver's released, accepted reservation. */
+    public Optional<TerminalArrivalStart> terminalArrivalStart(UUID id,UUID actor,UUID driver,UUID reservation,
+            java.time.Instant acceptedAt,String status,java.time.Instant endedAt) {
+        if(!List.of("COMPLETED","ABORTED").contains(status)) return Optional.empty();
+        return repository.terminalArrivalStart(id,actor,driver,reservation,acceptedAt,status,endedAt);
+    }
+    public record TerminalArrivalStart(boolean arrivalConfirmed,boolean startConfirmed) { }
     /** Dispatch supplies its authenticated, accepted terminal reservation. */
     public Optional<HistoricalRide> historicalRide(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt,
             String status,java.time.Instant endedAt) {

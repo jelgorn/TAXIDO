@@ -52,7 +52,7 @@ class NavigationRecoveryUiDeviceTest {
         compose.setContent { TaxidoTheme { Surface(Modifier.fillMaxSize()) {
             DriverRecoveryScreen(value, a, {}, {})
         } } }
-        compose.onNodeWithText("Serverový dôkaz vylúčil", substring = true).reveal().assertIsDisplayed()
+        compose.onNodeWithText(recoveryMessage(RecoveryPresentation.NOT_COMMITTED)).reveal().assertIsDisplayed()
         compose.onNodeWithText("Server potvrdil prijatie ponuky", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
         compose.runOnIdle { value = DriverState(profile = profile, decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED) }
@@ -155,7 +155,7 @@ class NavigationRecoveryUiDeviceTest {
                 capture("$label-recovery-$name-heading")
                 compose.onNodeWithTag("recovery-status").reveal().assertIsDisplayed()
                 capture("$label-recovery-$name")
-                if (value.canShowRecoveryIntent(a)) {
+                if (value.canShowRecoveryIntent(a) && value.pending?.operation != DriverOperation.ACCEPT) {
                     compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                     capture("$label-recovery-$name-actions")
                 } else compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
@@ -178,6 +178,10 @@ class NavigationRecoveryUiDeviceTest {
             compose.runOnIdle { s = state(operation) }
             compose.onNodeWithText("Overiť výsledok").reveal().performClick()
             assertEquals(0, retries)
+            if (operation == DriverOperation.ACCEPT) {
+                compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
+                continue
+            }
             compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick()
             compose.onNode(hasText("Presná referencia pôvodnej operácie: $operation") and hasAnyAncestor(isDialog())).assertExists()
             androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isRoot())

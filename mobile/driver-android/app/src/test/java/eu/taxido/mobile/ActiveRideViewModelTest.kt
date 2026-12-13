@@ -200,13 +200,29 @@ class ActiveRideViewModelTest {
             m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
             m.prepareRide(DriverOperation.ARRIVE); runCurrent()
             assertNotNull(m.state.value.rideDecision)
-            api.mutateFailure = Failure.NOT_FOUND
+            api.mutateFailure = Failure.FORBIDDEN
             api.onMutation = { api.readinessProfileFailure = Failure.NETWORK }
             m.confirmRide(); runCurrent()
             assertEquals(1, api.calls.count { it.method == "POST" })
             assertNull(m.state.value.active)
             assertNull(m.state.value.ride)
             assertNull(m.state.value.contact)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun opaqueArrivalPostNotFoundRetainsTheOriginalPendingRide() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture(); val m = model(testScheduler, repo)
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            m.prepareRide(DriverOperation.ARRIVE); runCurrent()
+            api.mutateFailure = Failure.NOT_FOUND
+            api.onRequest = { if (it.path.endsWith("/arrival-start-status")) throw AuthException(Failure.NOT_FOUND) }
+            m.confirmRide(); runCurrent()
+            assertEquals(DriverOperation.ARRIVE, m.state.value.pending?.operation)
+            assertEquals(f.booking, m.state.value.pending?.bookingId)
+            assertEquals(f.booking, m.state.value.ride?.bookingId)
+            assertEquals(1, api.calls.count { it.method == "POST" })
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 

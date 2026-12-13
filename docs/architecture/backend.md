@@ -401,6 +401,38 @@ Testy: [DriverArrivalIntegrationTest](../../backend/src/test/java/eu/taxido/back
 Pôvodný `RideRecoveryIntegrationTest` dokumentoval historický ADMIN abort kontrakt a v aktuálnom strome už nie je.
 Dnešnú neprístupnosť manuálnych dispatch/recovery endpointov chráni [AdminDispatchOfferIntegrationTest](../../backend/src/test/java/eu/taxido/backend/AdminDispatchOfferIntegrationTest.java).
 
+<a id="driver-arrival-start-recovery"></a>
+**Terminál ARRIVE/START (#50).** `GET /api/v1/drivers/me/bookings/{bookingId}/arrival-start-status`
+vyžaduje bearer session s rolou DRIVER. Odpoveď `200` s `Cache-Control: no-store` obsahuje
+`bookingId`, `driverId`, `vehicleId`, terminálny `status` (`ABORTED` alebo `COMPLETED`),
+`arrivalConfirmed` a `startConfirmed`. Čítanie v jednom read-only MVCC snapshote viaže
+ukončený booking na uvoľnenú vlastnú rezerváciu, prijatú ponuku a ASSIGN audit. Príznaky
+účinku vyžadujú audit ARRIVE alebo START s rovnakým účtom, vodičom, rezerváciou a časom fázy.
+Vozidlo sa číta z pôvodnej rezervácie aj po zmene priradenia vodiča. Doklad potvrdzuje
+historický business prechod pre rezerváciu a operáciu. Konkrétny HTTP pokus nemožno
+z dokladu identifikovať, pretože tieto POST-y nemajú samostatný idempotency key.
+Oprávnený vodič dostane pre cudzí, neznámy alebo stále aktívny booking rovnaké `404`.
+Odpoveď obsahuje iba uvedené identifikátory a stavové polia.
+
+Android ingress povoľuje presný GET s UUID podľa #30. Kompatibilita zmeny podľa #31:
+
+| Driver APK | Backend | Android ingress | Výsledok |
+|---|---|---|---|
+| Staršia | Starší alebo nový | Starší alebo nový | Pôvodné endpointy. Staršia APK nevolá terminálny GET. |
+| Nová | Nový | Nový | Terminálny doklad dostupný pre oprávneného vodiča. |
+| Nová | Nový | Starší | Ingress odmietne novú cestu s `404`. |
+| Nová | Starší | Nový | Požiadavka prejde ingressom a starší backend ju odmietne. Predvolená security konfigurácia vracia `403`. |
+| Nová | Starší | Starší | Ingress odmietne novú cestu s `404`. |
+
+Pri nedostupnej ceste nová APK ponechá neistý intent v journali. Samotné odmietnutie
+nepotvrdí príkaz a čítanie nepridá business POST. Pre release manifest #94 treba pripnúť
+zhodnú sadu Driver APK (variant, podpis, hash a compile-time HTTPS origin), backend JAR
+(checkout SHA, Git tree a inventár V64), ako aj revíziu a hash Android ingress konfigurácie
+s týmto GET pravidlom. Fyzické overenie patrí tejto zostave.
+[API-02 #31](https://github.com/jelgorn/TAXIDO/issues/31) · [Release manifest #94](https://github.com/jelgorn/TAXIDO/issues/94).
+
+[Klientsky kontrakt](../product/android-driver-operations.md#obnova-pôvodného-príkazu-50).
+
 H. [DriverLocationService](../../backend/src/main/java/eu/taxido/backend/drivers/application/DriverLocationService.java) vlastní dispatch GPS, nie Customer GPS.
 [RideLocationService](../../backend/src/main/java/eu/taxido/backend/dispatch/application/RideLocationService.java) prijíma bod od priradeného DRIVER,
 v READ_COMMITTED transakcii zamyká účet, Booking a Driver. Následne číta a validuje aktívnu capacity rezerváciu

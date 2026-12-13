@@ -47,6 +47,12 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
                 RecoveryPresentation.PROTOCOL_FAILURE -> androidx.compose.ui.graphics.Color(0xFFF2B7B1)
                 else -> DriverStyle.accent
             })
+            state.recoveredRideCommand?.takeIf {
+                it.accountId == accountId && presentation in setOf(RecoveryPresentation.CONFIRMED_RESULT, RecoveryPresentation.RIDE_ENDED)
+            }?.let {
+                DriverText(recoveryOperation(it), bold = true)
+                DriverText("Pôvodná jazda: ${it.bookingId}", color = DriverStyle.muted)
+            }
             if (state.busy || state.refreshing) { LinearProgressIndicator(Modifier.fillMaxWidth(),color=DriverStyle.accent); DriverText("Overovanie prebieha…") }
         }
         if (showIntent) state.pending?.let { intent ->
@@ -55,7 +61,7 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
                 DriverText("Pôvodný zámer: ${rideTime(intent.createdAt)}", color = DriverStyle.muted)
                 DriverText(when (intent.operation) {
                     DriverOperation.PRESENCE -> "Overujeme pôvodnú zmenu dostupnosti vodiča."
-                    DriverOperation.ACCEPT -> "Overujeme prijatie pôvodnej ponuky. Ďalšiu ponuku zatiaľ nemožno prijať."
+                    DriverOperation.ACCEPT -> "Overte pôvodnú ponuku po obnovení spojenia. Overenie nepotrebuje GPS. Počas overovania nemožno prijať ďalšiu ponuku."
                     DriverOperation.DECLINE -> "Overujeme odmietnutie pôvodnej ponuky. Expirácia sama odmietnutie nepotvrdzuje."
                     DriverOperation.ARRIVE -> "Overujeme príchod k pôvodnej jazde. Navigačný príchod nie je potvrdením servera."
                     DriverOperation.START -> "Overujeme začatie pôvodnej jazdy. Výsledok neurčuje lokálne tlačidlo."
@@ -71,12 +77,12 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
             DriverButton("Overiť výsledok", onReconcile, enabled = !state.busy && presentation !in setOf(
                 RecoveryPresentation.AUTH_INVALID, RecoveryPresentation.ACCOUNT_MISMATCH), loading = state.busy,
                 modifier = Modifier.fillMaxWidth())
-            if (showIntent) DriverButton("Zopakovať pôvodný príkaz", { confirmation = state.pending },
+            if (showIntent && state.pending?.operation != DriverOperation.ACCEPT) DriverButton("Zopakovať pôvodný príkaz", { confirmation = state.pending },
                 enabled = state.canRetryRecovery(accountId), secondary = true,
                 modifier = Modifier.fillMaxWidth())
         }
         // Receipts remain separate from uncertainty. A previous receipt never resolves a pending intent.
-        if (state.pending == null && presentation == RecoveryPresentation.CONFIRMED_RESULT) {
+        if (state.pending == null && presentation == RecoveryPresentation.CONFIRMED_RESULT && state.recoveredRideCommand == null) {
             state.aborted?.let {
                 DriverPanel(Modifier.fillMaxWidth()) {
                     DriverText("Zrušenie potvrdené", size = 18, bold = true)

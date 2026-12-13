@@ -302,6 +302,18 @@ public class DispatchService {
         var reservation=repository.ownReservation(id,driver).filter(repository::acceptedReceipt).orElseThrow(this::missingAssignedBooking);
         return verifiedAbort(reservation,actor);
     }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public TerminalArrivalStartStatus terminalArrivalStartStatus(UUID id) {
+        UUID actor=accounts.requireAuthenticatedAccount(),driver=drivers.me(actor).driverId();
+        var reservation=repository.history(driver,id).filter(repository::acceptedReceipt).orElseThrow(this::missingAssignedBooking);
+        String status=reservation.releaseReason().equals("RIDE_COMPLETED")?"COMPLETED":"ABORTED";
+        var evidence=bookings.terminalArrivalStart(id,actor,driver,reservation.id(),reservation.createdAt(),status,
+                reservation.releasedAt()).orElseThrow(this::missingAssignedBooking);
+        return new TerminalArrivalStartStatus(id,driver,reservation.vehicleId(),status,
+                evidence.arrivalConfirmed(),evidence.startConfirmed());
+    }
+    public record TerminalArrivalStartStatus(UUID bookingId,UUID driverId,UUID vehicleId,String status,
+            boolean arrivalConfirmed,boolean startConfirmed) { }
     private AbortView verifiedAbort(DispatchRepository.Reservation reservation,UUID actor) {
         var receipt=bookings.driverAbortReceipt(reservation.bookingId(),actor,reservation.driverId(),reservation.id(),reservation.createdAt())
                 .orElseThrow(this::missingAssignedBooking);

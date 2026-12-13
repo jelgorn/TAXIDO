@@ -1,5 +1,6 @@
 package eu.taxido.mobile.feature.offers
 
+import eu.taxido.mobile.core.auth.authorizes
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.driver.*
@@ -13,7 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-enum class DecisionOutcome { CONFIRMED_COMMITTED, CONFIRMED_NOT_COMMITTED, UNKNOWN, INCONSISTENT }
+enum class DecisionOutcome { CONFIRMED_COMMITTED, CONFIRMED_NOT_COMMITTED, UNKNOWN, INCONSISTENT, TERMINAL_WITHOUT_PROOF }
 
 internal sealed interface ActiveRideObservation {
     data object Unknown : ActiveRideObservation
@@ -25,7 +26,8 @@ internal data class CommandResult(val pending: PendingCommand? = null, val profi
     val accepted: AcceptanceView? = null, val active: ActiveBooking? = null, val declined: OfferView? = null,
     val failure: Failure? = null, val rideReceipt: ActiveRide? = null, val completion: CompletionView? = null,
     val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null,
-    val activeRideObservation: ActiveRideObservation = ActiveRideObservation.Unknown) {
+    val activeRideObservation: ActiveRideObservation = ActiveRideObservation.Unknown,
+    val recoveredRideCommand: PendingCommand? = null, val terminalBookingId: UUID? = null) {
     val ride get() = rideReceipt ?: (activeRideObservation as? ActiveRideObservation.Confirmed)?.ride
 }
 
@@ -73,6 +75,8 @@ class DriverCommands(private val store: PendingCommandStore,
         if (previous != null && (!retryOriginal || previous != intent)) return@locked CommandResult(pending = previous,
             decisionOutcome = previous.outcome(DecisionOutcome.UNKNOWN))
         if (retryOriginal && previous != intent) throw AuthException(Failure.STALE)
+        if (retryOriginal && intent.operation == DriverOperation.ACCEPT)
+            return@locked reconcile(repository, intent, beginRideObservation)
         // Mandatory durable preflight; even an exception/cancellation after this point keeps the original intent.
         store.save(intent)
         currentCoroutineContext().ensureActive()
@@ -102,7 +106,8 @@ class DriverCommands(private val store: PendingCommandStore,
         } catch (error: AuthException) {
             repository.checkSession()
             // A first definitive rejection is not an uncertain commit. A prior lost response remains pending.
-            if (!retryOriginal && error.failure in setOf(Failure.BAD_REQUEST, Failure.FORBIDDEN, Failure.NOT_FOUND,
+            if (!retryOriginal && (error.failure != Failure.NOT_FOUND || !intent.usesRecoveryProof) &&
+                error.failure in setOf(Failure.BAD_REQUEST, Failure.FORBIDDEN, Failure.NOT_FOUND,
                     Failure.CONFLICT, Failure.UNPROCESSABLE, Failure.RATE_LIMITED, Failure.UNAUTHORIZED)) {
                 store.clear()
                 return@locked CommandResult(failure = error.failure, decisionOutcome = intent.outcome(DecisionOutcome.CONFIRMED_NOT_COMMITTED))
@@ -117,10 +122,13 @@ class DriverCommands(private val store: PendingCommandStore,
     }
     private suspend fun reconcile(repository: DriverRepository, intent: PendingCommand,
         beginRideObservation: (() -> RideObservationFence)?): CommandResult {
+        val revision = repository.auth.state.value.revision
         var observation: ActiveRideObservation = ActiveRideObservation.Unknown
         suspend fun readCurrentRide(driverId: UUID): ActiveRide? {
             val fence = beginRideObservation?.invoke()
             val ride = repository.recoveryRide(driverId)
+            if (ride != null && ride.bookingId == intent.bookingId && ride.vehicleId != intent.vehicleId)
+                throw AuthException(Failure.PROTOCOL)
             observation = ActiveRideObservation.Confirmed(driverId, ride, fence)
             return ride
         }
@@ -145,30 +153,42 @@ class DriverCommands(private val store: PendingCommandStore,
                         else {
                             // The immutable ACCEPTED row proves the historical decision, not a current ASSIGNED ride.
                             var readFailure: Failure? = null
-                            val active = try { repository.active(intent.driverId) }
+                            val active = try { readCurrentRide(intent.driverId)?.summary() }
                             catch (error: AuthException) {
-                                if (error.failure !in setOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) throw error
+                                if (error.failure !in setOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED, Failure.NOT_FOUND)) throw error
                                 readFailure = error.failure
                                 null
-                            }
-                            if (active != null && active.bookingId == intent.bookingId && active.vehicleId != intent.vehicleId) throw AuthException(Failure.PROTOCOL)
+                            }?.takeIf { it.bookingId == intent.bookingId }
                             CommandResult(profile = profile, active = active,
-                                accepted = active?.takeIf { it.bookingId == intent.bookingId }?.let {
+                                accepted = active?.let {
                                     AcceptanceView(it.bookingId, offer.offerId, "ASSIGNED", it.driverId, it.vehicleId, requireNotNull(offer.respondedAt))
                                 }, failure = readFailure, decisionOutcome = outcome)
                         }
+                        DecisionOutcome.TERMINAL_WITHOUT_PROOF -> error("Expected an offer outcome")
                     }
                 }
-                DriverOperation.ARRIVE, DriverOperation.START, DriverOperation.COMPLETE -> {
-                    val ride = readCurrentRide(profile.driverId)
-                    val same = ride != null && ride.bookingId == intent.bookingId && ride.vehicleId == intent.vehicleId &&
-                        ride.driverId == intent.driverId
-                    val reached = same && when (intent.operation) {
-                        DriverOperation.ARRIVE -> ride.status in setOf(RideStatus.ARRIVED, RideStatus.IN_PROGRESS)
-                        DriverOperation.START -> ride.status == RideStatus.IN_PROGRESS
-                        else -> false // Neither active 404 nor a new B proves COMPLETE A.
+                DriverOperation.ARRIVE, DriverOperation.START -> {
+                    val ride = try { readCurrentRide(profile.driverId) }
+                    catch (error: AuthException) {
+                        if (error.failure != Failure.NOT_FOUND) throw error
+                        null // The terminal read stands on its own even if the active read gave an opaque 404.
                     }
-                    CommandResult(pending = intent.takeUnless { reached }, profile = profile)
+                    val reached = ride?.bookingId == intent.bookingId && when (intent.operation) {
+                        DriverOperation.ARRIVE -> ride?.status in setOf(RideStatus.ARRIVED, RideStatus.IN_PROGRESS)
+                        else -> ride?.status == RideStatus.IN_PROGRESS
+                    }
+                    if (reached) CommandResult(profile = profile, decisionOutcome = DecisionOutcome.CONFIRMED_COMMITTED,
+                        recoveredRideCommand = intent)
+                    else {
+                        val confirmed = repository.terminalArrivalStartConfirmed(intent)
+                        if (confirmed == null) CommandResult(pending = intent, profile = profile, decisionOutcome = DecisionOutcome.UNKNOWN)
+                        else CommandResult(profile = profile, recoveredRideCommand = intent, terminalBookingId = intent.bookingId,
+                            decisionOutcome = if (confirmed) DecisionOutcome.CONFIRMED_COMMITTED else DecisionOutcome.TERMINAL_WITHOUT_PROOF)
+                    }
+                }
+                DriverOperation.COMPLETE -> {
+                    readCurrentRide(profile.driverId)
+                    CommandResult(pending = intent, profile = profile)
                 }
                 DriverOperation.ABORT -> {
                     val receipt = repository.abortReceipt(intent)
@@ -185,18 +205,23 @@ class DriverCommands(private val store: PendingCommandStore,
                     }
                 }
             }
+            currentCoroutineContext().ensureActive()
             repository.checkSession()
+            if (intent.usesRecoveryProof && !repository.auth.state.value.authorizes(repository.epoch, revision))
+                throw AuthException(Failure.STALE)
             if (result.pending == null) store.clear()
             result.copy(activeRideObservation = observation)
         } catch (error: AuthException) { repository.checkSession(); CommandResult(pending = intent, failure = error.failure,
-            activeRideObservation = observation,
+            activeRideObservation = if (error.failure == Failure.STALE) ActiveRideObservation.Unknown else observation,
             decisionOutcome = intent.outcome(if (error.failure == Failure.PROTOCOL) DecisionOutcome.INCONSISTENT else DecisionOutcome.UNKNOWN)) }
     }
     private fun requireOffer(offer: OfferView, intent: PendingCommand) {
         if (offer.bookingId != intent.bookingId || offer.vehicleId != intent.vehicleId) throw AuthException(Failure.PROTOCOL)
     }
+    private val PendingCommand.usesRecoveryProof get() =
+        operation == DriverOperation.ACCEPT || operation == DriverOperation.ARRIVE || operation == DriverOperation.START
     private fun PendingCommand.outcome(value: DecisionOutcome) =
-        value.takeIf { operation in setOf(DriverOperation.ACCEPT, DriverOperation.DECLINE) }
+        value.takeIf { usesRecoveryProof || operation == DriverOperation.DECLINE }
     // V12/V13 bind the single exit to this owned offer; V19 makes that exit immutable even for late POSTs.
     private fun OfferView.outcome(operation: DriverOperation): DecisionOutcome {
         if (status == OfferStatus.OFFERED) return if (respondedAt == null && reasonCode == null)
@@ -216,8 +241,8 @@ class DriverCommands(private val store: PendingCommandStore,
     private fun retryable(intent: PendingCommand, ride: ActiveRide?): Boolean =
         ride != null && ride.bookingId == intent.bookingId && ride.driverId == intent.driverId && ride.vehicleId == intent.vehicleId &&
             when (intent.operation) {
-                DriverOperation.ARRIVE -> ride.status == RideStatus.ASSIGNED || ride.status == RideStatus.ARRIVED
-                DriverOperation.START -> ride.status == RideStatus.ARRIVED || ride.status == RideStatus.IN_PROGRESS
+                DriverOperation.ARRIVE -> ride.status == RideStatus.ASSIGNED
+                DriverOperation.START -> ride.status == RideStatus.ARRIVED
                 else -> false
             }
 }

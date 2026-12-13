@@ -35,6 +35,14 @@ session sama neudeľuje nové overenie. Úspešná bezpečná rotácia naďalej 
 
 `DriverCommands` má predvolený kontext `Dispatchers.IO`; aj aplikačný vlastník ho dodáva explicitne. Čítanie, Keystore/šifrovanie, atómový zápis a čistenie ostávajú pod jediným mutexom mimo Main. Pred HTTP musí úspešne skončiť zápis pôvodného intentu, kontrola zrušenia a kontrola session/epochu. Zrušenie počas blokujúceho zápisu ho nemusí prerušiť: zapísaný intent ostáva na obnovu, bez následného HTTP. Návrat do ViewModelu zachováva jeho dispatcher. JVM fixtures s pamäťovým úložiskom a virtuálnym časom dodávajú svoj testovací dispatcher explicitne.
 
+Pri neistom ACCEPT použite **Obnova príkazu → Overiť výsledok**. Číta pôvodnú ponuku aj
+bez GPS. Ak server ešte neuložil konečný stav alebo je nedostupný, použite overenie neskôr.
+ARRIVE/START po skončení pôvodnej jazdy používa vlastný terminálny doklad a zobrazí,
+či audit príkaz potvrdil. Aktuálna jazda sa zobrazuje samostatne. Pri COMPLETE ostáva
+k dispozícii výslovné zopakovanie pôvodného príkazu.
+[Kontrakt obnovy](../../docs/product/android-driver-operations.md#obnova-pôvodného-príkazu-50) ·
+[Overenie](../../docs/STATUS.md#client-fix-09).
+
 Zápis osobných údajov/dokladov, registrácia vodiča a vlastná zmena priradeného vozidla zatiaľ nemajú podporovaný kontrakt v tomto klientovi. Profil a registračná pomoc preto odkazujú na správcu; nezbierajú údaje do neukladateľného formulára. Prihlásenie a zobrazenie potvrdenej identity/vozidla zostávajú zapojené.
 
 ## Poloha počas ONLINE služby
