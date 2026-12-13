@@ -7427,6 +7427,40 @@ Tieto hosted výsledky patria základu. Výsledky #50 patria lokálnemu diffu.
 [Klientsky kontrakt](product/android-driver-operations.md#obnova-pôvodného-príkazu-50) ·
 [Serverový kontrakt](architecture/backend.md#driver-arrival-start-recovery).
 
+<a id="client-fix-04"></a>
+## CLIENT-FIX-04 · Customer Cancel Recovery (#45)
+
+Lokálny kandidát z 2026-12-13 na vetve `codex/45-customer-cancel-recovery`. Lokálny HEAD aj
+`origin/main` majú `777a0abde43874416bb7e4e2107bd3a2505ea517` (squash #138). Testovaný
+Customer Android podstrom vrátane necommitnutých regresií má Git tree
+`9beb78a5e488e97c55b2160f4355e2ddf17fc805`. [Issue #45](https://github.com/jelgorn/TAXIDO/issues/45) ·
+[Zdrojový draft #87](https://github.com/jelgorn/TAXIDO/pull/87) ·
+[Aktuálny kontrakt](product/android-customer-ride-status.md#obnova-po-storne-client-fix-04).
+
+- **CUS-02 RED.** Na baseline s pridaným regresným testom chýbal GET pre detail B po
+  dokončení storna A. Kandidát obnovuje aktuálny viditeľný výber cez jediný existujúci
+  koordinátor. Súčasťou regresií sú Back/Úvod/zoznam/iný detail, stratená odpoveď,
+  deadline, denial, neskoré odpovede a session/lifecycle hranice. Po admitovanom storne
+  očakávajú jeden POST a ďalšiu obnovu cez GET.
+- **Customer JVM a APK PASS.** Windows, JDK 21, Gradle 9.6.1, existujúci ASCII alias
+  hlavného checkoutu a lokálna offline Gradle cache. `:app:testDebugUnitTest` prešiel
+  301/301 v 27 sadách bez zlyhaní, chýb a skipov. SSE fixture overila invalidáciu a REST
+  fallback počas storna, obnovenie streamu bez trvalého paralelného pollingu a prechod
+  receipt `AUTHORIZED` → `VOIDED` po odpojení trackingu. `:app:lintDebug` prešiel s
+  0 chybami a 11 upozorneniami. `:app:assembleDebug` a `:app:assembleDebugAndroidTest`
+  prešli. `apksigner` potvrdil zhodný Android Debug podpis v2. SHA-256 app APK
+  `a3e080a2d2587217656fb6143e91c9dadd5dc02818216cce7626995944cd3aad`, test APK
+  `9b24359fe21e9e83f9cb1394c27a0321136271d497b3109875e1e4e1699136e5`.
+- **Controlled AndroidTest PASS.** `RideCancelNavigationDeviceTest` 2/2 na offline
+  emulátore API 37 s produkčnou Compose navigáciou a syntetickým AuthApi. Testy overili
+  systémový Back a otvorenie iného detailu. Fyzické zariadenie **NOT_RUN**.
+- **Lokálne CI policy PASS.** 40/40 testov `.github/scripts`, actionlint 1.7.12 a výber
+  lane `customer` z výsledných ciest. Hosted CI patrí budúcemu PR, evidencia integrovaného
+  SHA následnému squash commitu. PR #87 zostáva otvorený.
+
+Spoločný fyzický tok vlastní [#41](https://github.com/jelgorn/TAXIDO/issues/41). Staging,
+živí provideri a nasadenie sú **NOT_RUN**. SSE a tracking zostávajú predvolene OFF.
+
 ## DATA-FIX-03I-D04 · historický kandidát
 
 Pôvodnú 29/30-dňovú politiku nahradilo rozhodnutie [D04-FIX-02](#d04-fix-02). Výsledky v tejto časti patria pôvodným revíziám.
