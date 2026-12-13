@@ -49,7 +49,10 @@ class AutomaticDispatchAd02IntegrationTest {
         startWith();
     }
     void startWith(String... extra) throws Exception {
-        matrix=new MatrixHttpStub();env=new FullRideTestEnvironment("ad02",TimeConfiguration.class,
+        startWith(TimeConfiguration.class,extra);
+    }
+    void startWith(Class<?> configuration,String... extra) throws Exception {
+        matrix=new MatrixHttpStub();env=new FullRideTestEnvironment("ad02",configuration,
                 java.util.stream.Stream.concat(java.util.stream.Stream.of(
                 "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.api-key=isolated-ad02-no-access-key",
                 "--taxido.dispatch.automatic.endpoint="+matrix.endpoint(),"--taxido.dispatch.automatic.isolated-test=true",

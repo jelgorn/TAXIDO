@@ -26,7 +26,8 @@ APK_IDENTITIES = ((APP, 'debug'), (APP + '.test', 'debugAndroidTest'))
 TEST_RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CONFIG_FIELDS = {'DEBUG', 'APPLICATION_ID', 'BUILD_TYPE', 'VERSION_CODE', 'VERSION_NAME', 'API_BASE_URL',
                  'NAVIGATION_API_KEY', 'PUSH_APIKEY', 'PUSH_APPID', 'PUSH_ENVIRONMENT', 'PUSH_PROJECTID',
-                 'PUSH_SENDERID', 'RIDE_TRACKING_ENABLED'}
+                 'PUSH_SENDERID', 'RIDE_TRACKING_ENABLED', 'DRIVER_SSE_ENABLED', 'ADAPTIVE_GPS_ENABLED',
+                 'TRACKING_GRANT_ENABLED'}
 ANDROID_ATTR = '{http://schemas.android.com/apk/res/android}'
 
 
@@ -75,7 +76,8 @@ def config_fields(text, packaged=False):
 def isolated_config(values, navigation_key="", ride_tracking=False):
     expected = dict(DEBUG=True, APPLICATION_ID=APP, BUILD_TYPE='debug', API_BASE_URL=ORIGIN,
                     NAVIGATION_API_KEY=navigation_key, PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
-                    PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=ride_tracking)
+                    PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=ride_tracking,
+                    DRIVER_SSE_ENABLED=False, ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False)
     for field, value in expected.items():
         if type(values[field]) is not type(value) or values[field] != value:
             raise RuntimeError('Unsafe APK configuration field: ' + field)

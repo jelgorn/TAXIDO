@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_offline_ride_83a | 2026-12-13 · základ `1226c28305834394af92bcd4d0cdef3845709d0c` a backendový testovací strom `cfc871e225f0347ad49a231f34357bfb53c8772c`. [Výsledky](#offline-ride-83a). |
 | checked_ref_rt_03_54 | 2026-12-12 · základ `2fdb335212abdda831e337eb3cfa73668d2edbb8`. [Identita zdrojov a overenie](#rt-03-54--driver-sse-liveness-a-finančná-obnova). |
 | checked_ref_pay_08 | 2026-12-12 · `d3440cc2be9b9c98894f7e6201918e34321e55bf` + necommitnutý [PAY-08](#pay-08). |
 | checked_ref_txd_005_006 | 2026-12-11 až 2026-12-12 · `83447c7e2c01e9fa78a611237588f5d28dcbcdd3` + lokálny kandidát [TXD-005/006](#txd-005006). |
@@ -59,6 +60,49 @@
 
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
+
+<a id="offline-ride-83a"></a>
+## #83-A — Offline CARD integrácia
+
+**2026-12-13 · OFFLINE_BACKEND_VERIFIED_CLIENT_GATES_OPEN.** Lokálny Maven beh použil HEAD `1226c28305834394af92bcd4d0cdef3845709d0c`
+a štyri rozpracované backend test súbory. Ich projekcia nad HEAD má koreňový Git strom `cfc871e225f0347ad49a231f34357bfb53c8772c`
+a záznam `backend/` v ňom je `2ad8500a6ba5999b64635c95246e0c17866002b5`.
+Dokumentácia a oprava test-only Driver runnera vznikli mimo testovaného backendového stromu.
+[Konfigurácia, východisková matica a výsledok jednej jazdy](product/full-ride-evidence/README.md#offline-ride-83a).
+
+| Lokálna kontrola | Výsledok a rozsah |
+| --- | --- |
+| Úplný Maven verify | **PASS** `mvnw.cmd --batch-mode --no-transfer-progress clean verify` na Java 21.0.10 a Maven 3.9.12. 2 292 evidovaných prípadov v 114 suites, 2 288 PASS, 0 failures, 0 errors, 4 predvolené opt-in prípady NOT_RUN (geo benchmark, dva realtime load testy a legacy JAR). |
+| `OfflineRideLifecycleIntegrationTest` | **PASS** 1/1, 0 failures/errors/skips. Java 21, Spring HTTP, PostGIS a Mailpit, syntetické Google Routes, Google Matrix a GoPay cez HTTP. |
+| Backend recovery a fixture regresie | **PASS** `GoPayLifecycleIntegrationTest` 56/56, `GoogleRoutingDemoIntegrationTest` 4/4 a `FullAppE2eFixtureProvenanceTest` 10/10 v úplnom Maven behu. |
+| Flyway a JAR | **PASS** · 64 zdrojových migrácií, úspešný V1–V64 startup a bajtová zhoda inventára zabaleného JAR s Git stromom. SHA-256 `ff2696a974c8b006eca1185aed3ca829185eaf9b4e2dec4fd86762de6ea0ecde`. Testovacie provider fixtures v runtime JAR chýbajú. |
+| Driver JVM | **PASS** 537/537, 0 failures/errors/skips, `:app:testDebugUnitTest`, Driver strom `6699bbfead9fcd5ef822ce698729b5fea2a0807f`. |
+| Customer JVM | **PASS** 301/301, 0 failures/errors/skips, `:app:testDebugUnitTest`, Customer strom `9beb78a5e488e97c55b2160f4355e2ddf17fc805`. |
+| Web | **PASS** Node 24.15.0, `npm run typecheck`, `npm run lint`, `npm run test` 311/311, production `npm run build`, Chrome `playwright.spring.config.ts --workers=1` 274/274 s riadenými HTTP kontraktmi. Web strom `633a6d1983362a273adf46bdda673424bafb1c37`. |
+| CI policy a actionlint | **PASS** `python -B -m unittest discover -s .github/scripts` 40/40 a actionlint 1.7.12. |
+| Driver runner | **PASS** 49/49 `python -B -m unittest -q test_integration_gate test_gps_simulator`, Driver strom s test-only opravou `f6ce629033da8dd7cb79267dd869d8be3c605a2c`. |
+| Legacy Web + Driver zostava | **PASS** `Run-NextHttpsGate.ps1 -ConfirmIsolated -FullAppE2e`, Chrome 1/1 a API 37 Driver 2/2. Skutočný lokálny Next/Spring/PostGIS, OSRM a mock GoPay. Výsledok `CONTROLLED_AUTHORIZED_ONLY_CAPTURE_QUEUED_NOT_EXECUTED`. Backend + Driver harness zdrojový strom nad rovnakým HEAD `9c68bc5f2390da7475f7140539144f8f22c79da1`. |
+| Customer Android a Web RT-04 | **PASS** `run_rt04_live.py android emulator-5556 --tracking` 1/1, account-only Android 2/2, `run_rt04_live.py web --tracking` 1/1. Existujúca samostatná fixture, Spring/PostGIS a syntetická platobná gateway. Android overil protected tracking a samostatne session/snapshot/paginated history/cancel. Web prešiel HTTPS SSE tracking, revokáciu a bounded recovery. |
+
+**BLOCKED · Spoločný CAPTURE v UI.** `FullAppE2eFixture` používa Local OSRM, vyžaduje mock gateway, vypína GoPay scheduler a ručne
+vykonáva iba dávky potrebné na vytvorenie bookingu. Finálny verifikátor vyžaduje CAPTURE v stave READY a browser test vyžaduje AUTHORIZED.
+Harness spája Web + Driver, Customer APK v ňom chýba. Párový `AndroidCrossAppFixture` má vlastný Spring backend, syntetickú GoPay gateway,
+zapnutý syntetický FCM adaptér a vlastný scenár. RT-04 začína s vlastnými fixture databázami pre tracking/recovery a cancel.
+Spoločný beh by vyžadoval naraz zmeniť profil a koordináciu fixture, zapojiť obe APK s Webom do jednej autority pre účet a booking
+a overiť finančnú invalidáciu v ich normálnych UI. Samotná zmena príznaku alebo URL tieto závislosti nerieši. Kontrolované prostredia pre
+samostatné behy fungovali. Funkčná chyba pri spoločnom finančnom vyrovnaní sa nepreukázala. [Klientske pokrytie](product/full-ride-evidence/README.md#klientske-pokrytie).
+
+Prvý pokus legacy Web a Driver harnessu na tomto kandidátovi zastavil
+neaktuálny BuildConfig allowlist pred emulátorom. Oprava vyžaduje, aby nové `DRIVER_SSE_ENABLED`, `ADAPTIVE_GPS_ENABLED`
+a `TRACKING_GRANT_ENABLED` boli v tomto legacy režime explicitne vypnuté. Opakovaný beh prešiel vrátane lost ACCEPT a obnovy po ukončení procesu.
+Produkčný APK kód sa nemenil.
+
+Pri záverečnej kontrole ADB neevidovalo zariadenia a nebežal emulátor, integračný runner ani fixture kontajnery. Odstránenie dočasných
+emulátorových dát bolo podľa odovzdanej evidencie zablokované politikou a zostáva nevykonané.
+
+**#83-B · NOT_RUN.** Pred spustením potrebuje konkrétny host a manifest artefaktov #94/#66, schválené štyri tarify #82,
+providerové podmienky #69/#7 a autorizované GoPay Sandbox okno. Na zvolenom hoste zostávajú ingress, klientska zostava, restart/recovery
+a finančný drain. Fyzický #41 má vlastnú bránu. [Akceptácia #83-B](https://github.com/jelgorn/TAXIDO/issues/83).
 
 ## GOOGLE-ROUTING-02
 

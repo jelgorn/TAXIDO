@@ -55,7 +55,11 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
                 .withProperty("taxido.payments.gopay.sandbox.client-secret","fixture")
                 .withProperty("taxido.payments.gopay.return-url","https://taxido.example/return")
                 .withProperty("taxido.payments.gopay.notification-url","https://taxido.example/notify");
-        gateway=new GoPayPaymentGateway(new GoPayConfiguration(env),json,request->transport.send(
+        gateway=gateway(new GoPayConfiguration(env),json);
+    }
+
+    public GoPayPaymentGateway gateway(GoPayConfiguration configuration,ObjectMapper mapper) {
+        return new GoPayPaymentGateway(configuration,mapper,request->transport.send(
                 new GoPayPaymentGateway.Request(URI.create("http://127.0.0.1:"+server.getAddress().getPort()+request.uri().getPath()),
                         request.method(),request.timeout(),request.contentType(),request.authorization(),request.body())));
     }
@@ -94,6 +98,10 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
                 } else {
                     String kind=switch(parts[5]) {case "capture"->"CAPTURE";case "void-authorization"->"VOID";case "refund"->"REFUND";default->throw new IllegalArgumentException(path);};
                     countCall(kind);
+                    if(id!=PAYMENT_ID || order==null) {
+                        reply(exchange,404,"{}");
+                        return;
+                    }
                     state=switch(kind) {case "CAPTURE"->"PAID";case "VOID"->"CANCELED";default->"REFUNDED";};
                     var gate=captureGate;
                     if(kind.equals("CAPTURE") && gate!=null)gate.await();

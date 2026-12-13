@@ -104,7 +104,8 @@ import run_integration_gate as gate
 CONFIG = dict(DEBUG=True, APPLICATION_ID=gate.APP, BUILD_TYPE='debug', VERSION_CODE=1,
               VERSION_NAME='0.1.0', API_BASE_URL='http://127.0.0.1:18130', NAVIGATION_API_KEY='',
               PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test', PUSH_PROJECTID='',
-              PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False)
+              PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False, DRIVER_SSE_ENABLED=False,
+              ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False)
 
 
 def java_config(values):
@@ -440,7 +441,8 @@ class SecureGateRegressionTest(unittest.TestCase):
     def test_generated_and_packaged_configuration_must_agree(self):
         for change in ({'API_BASE_URL':'https://production.invalid'},{'NAVIGATION_API_KEY':'host-test'},
                        {'PUSH_SENDERID':'host-test'},{'PUSH_ENVIRONMENT':'production'},
-                       {'RIDE_TRACKING_ENABLED':True},{'UNEXPECTED_PROVIDER':'host-test'}):
+                       {'RIDE_TRACKING_ENABLED':True},{'DRIVER_SSE_ENABLED':True},{'ADAPTIVE_GPS_ENABLED':True},
+                       {'TRACKING_GRANT_ENABLED':True},{'UNEXPECTED_PROVIDER':'host-test'}):
             with self.subTest(change=next(iter(change))):
                 h=self.host();h.dex.update(change);self.rejected(h)
         h=self.host();h.source['API_BASE_URL']='https://production.invalid';self.rejected(h)

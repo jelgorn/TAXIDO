@@ -78,6 +78,7 @@ V1 CASH ostáva iba kompatibilitou starého pending záznamu/receiptov. Driver n
 | Schopnosť | Implementácia | Aktivácia | Overenie |
 | --- | --- | --- | --- |
 | Google Compute Routes a Compute Route Matrix | Spoločný DEMO preset, samostatné V50 limity, V63 quote → booking v izolovanom HTTP režime. PostGIS filtruje a existujúci SYSTEM dispatch zoradí platné Matrix ETA. Web a Customer Android zobrazujú atribúciu Routes. | Default OFF. Kandidát hosted staging je pre prechodný odhad a Matrix. Release preflight aktiváciu blokuje. Živý uložený quote a bookable Places čakajú na #69. | [GOOGLE-ROUTING-02](STATUS.md#google-routing-02) · [Runbook](demo/README.md#google-routing-02) |
+| #83-A offline CARD kompozícia | Test-only preset spája Routes a Matrix HTTP adaptéry, V2, SYSTEM dispatch, GoPay HTTP adaptér, worker, tracking grant, SSE, platbu a sandbox earnings. | Izolované Spring `local,test`. Hosted, live provideri a fyzické zariadenia majú vlastné podmienky. | [Konfigurácia](product/full-ride-integration.md#offline-ride-83a) · [Výsledky](STATUS.md#offline-ride-83a) |
 | OSRM Route a Table | Samostatný výber providera pre izolované local/test použitie. | Vylúčený v živom Google DEMO a v deployment profiloch. | [Izolovaná kontrola](operations/sandbox-candidate.md#izolovaná-kontrola-osrm) |
 
 <a id="android-demo-baseline"></a>

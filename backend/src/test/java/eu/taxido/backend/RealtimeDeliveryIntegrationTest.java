@@ -1515,20 +1515,20 @@ class RealtimeDeliveryIntegrationTest {
                 "--spring.datasource.hikari.maximum-pool-size=10");
     }
 
-    private static String cookie(FullRideTestEnvironment.Client client) {
+    static String cookie(FullRideTestEnvironment.Client client) {
         return "Cookie\n"+client.cookies.entrySet().stream().map(entry->entry.getKey()+"="+entry.getValue())
                 .collect(Collectors.joining("; "));
     }
 
-    private static String bearer(String token) {return "Authorization\nBearer "+token;}
+    static String bearer(String token) {return "Authorization\nBearer "+token;}
 
-    private static HttpRequest.Builder request(FullRideTestEnvironment env,String path,String credentials) {
+    static HttpRequest.Builder request(FullRideTestEnvironment env,String path,String credentials) {
         String[] parts=credentials.split("\n",2);
         return HttpRequest.newBuilder(URI.create(env.origin+"/api/v1"+path)).timeout(Duration.ofSeconds(8))
                 .header(parts[0],parts[1]);
     }
 
-    private static JsonNode snapshot(FullRideTestEnvironment env,String scope,String credentials) throws Exception {
+    static JsonNode snapshot(FullRideTestEnvironment env,String scope,String credentials) throws Exception {
         var response=env.http.send(request(env,scope+"/snapshot",credentials).GET().build(),HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("snapshot status").isEqualTo(200);
         return env.mapper.readTree(response.body());
@@ -1546,7 +1546,7 @@ class RealtimeDeliveryIntegrationTest {
                 .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
-    private static Stream stream(FullRideTestEnvironment env,String scope,String credentials,String cursor) throws Exception {
+    static Stream stream(FullRideTestEnvironment env,String scope,String credentials,String cursor) throws Exception {
         return streamAt(env,scope+"/stream",credentials,cursor);
     }
 
@@ -1559,7 +1559,7 @@ class RealtimeDeliveryIntegrationTest {
         return new Stream(env,response.body());
     }
 
-    private record Stream(FullRideTestEnvironment env,InputStream body,BufferedReader input) implements AutoCloseable {
+    record Stream(FullRideTestEnvironment env,InputStream body,BufferedReader input) implements AutoCloseable {
         Stream(FullRideTestEnvironment env,InputStream body) {
             this(env,body,new BufferedReader(new InputStreamReader(body,StandardCharsets.UTF_8)));
         }
