@@ -8,10 +8,28 @@ odpovede sa číta serverový detail. CANCELLED, EXPIRED a ABORTED používajú 
 obrazovky a návrat na Úvod. `abortedByDriver=true` označuje predštartové ukončenie vodičom.
 Historický ABORTED bez tohto poľa má všeobecný text.
 
-Terminálny detail skryje marker a ukončí tracking polling. Platobný receipt sa overuje
-osobitne pri obnove detailu. AUTHORIZED pri terminálnej jazde zobrazuje čakajúce uvoľnenie,
+Terminálny detail skryje marker, ukončí čítanie polohy a odpojí jazdu od tracking SSE.
+Účtový stream ďalej prijíma invalidácie, vrátane zmien platby. Platobný receipt sa overuje
+pri obnove detailu. AUTHORIZED pri terminálnej jazde zobrazuje čakajúce uvoľnenie,
 UNKNOWN alebo REVIEW zobrazuje overovanie a VOIDED potvrdené uvoľnenie rezervovanej sumy.
 [Stavový kontrakt](../migration/booking-state-machine.md#storno-a-ukončenie-podľa-dec-04)
+
+## Obnova po storne CLIENT-FIX-04
+
+Potvrdenie v čerstvom `SEARCHING` detaile odošle jeden cancel POST pre pôvodný booking.
+Úspech, business denial aj strata odpovede sa overujú autorizovaným GET detailom.
+Pri vypršaní deadline pokračuje viditeľný výber cez GET. Ak stav zostane neoverený,
+klient zobrazí neistý výsledok a umožní znovu načítať stav. Návrat, retry čítania,
+reconnect ani rotácia poverenia POST automaticky nezopakujú.
+
+Back, Úvod, zoznam a iný detail môžu zmeniť výber aj počas čakania na server. Po skončení
+mutácie načíta existujúci koordinátor iba aktuálny viditeľný výber. Aj návrat k tomu istému
+UUID po medzizastávke má nový výber a vlastný GET. Kým trvá overenie poverení, čítanie
+čaká na platnú reláciu. Logout, zmena účtu a zánik ViewModelu zahodia čakajúce čítanie
+aj výsledok starej mutácie.
+
+[Vlastníctvo v APK](../architecture/customer-android.md#8-detail-história-a-zrušenie) ·
+[Overenie #45](../STATUS.md#client-fix-04).
 
 ## Aktuálny kontrakt DEMO-05 (V43)
 

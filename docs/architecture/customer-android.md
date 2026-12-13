@@ -275,10 +275,12 @@ flowchart TD
 [RideScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/RideScreen.kt) prepína ACTIVE/HISTORY a detail.
 [RideViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/RideViewModel.kt) drží pamäťový zoznam s opaque
 keyset cursorom, odmieta opakované cursory a deduplikuje UUID. Zoznam načíta na vstupe,
-pri návrate do popredia a na vyžiadanie, ďalšie stránky na explicitnú akciu. V detaile
-polluje pri RESUMED a autentifikovanom výbere. Medzi úspešnými cyklami čaká 5 s, pri
-chybách predlžuje odstup najviac na 30 s. Pri známom terminálnom stave, odchode alebo
-zmene relácie/obrazovky sa loop zastaví alebo zruší. Driver a vehicle snapshot číta z
+pri návrate do popredia a na vyžiadanie, ďalšie stránky na explicitnú akciu. Pri zdravej SSE
+vyvoláva čítanie detailu invalidácia alebo explicitný refresh. Bez zdravej SSE detail používa
+existujúci REST fallback pri RESUMED a autentifikovanom výbere. Jeho základný interval je 5 s,
+pri chybe uplatní backoff a serverový `Retry-After`, ak ho poskytne SSE koordinácia.
+Terminálny detail ukončí periodické čítanie a tracking. Účtové invalidácie a ručný GET
+môžu ďalej obnoviť jeho platobný receipt. Driver a vehicle snapshot číta z
 `BookingView`. Doplnkový assignment GET je kompatibilný fallback pri chýbajúcom vozidle
 aktívnej jazdy. Historický snapshot a lifecycle vlastní server.
 
@@ -292,10 +294,19 @@ vykonať explicitný POST rating. Pri strate odpovede sa použije GET, výsledok
 aktívnej session a vybranej jazde. Shell otvára existujúce FAQ s návratom na detail.
 [Aktuálny kontrakt DEMO-05](../product/android-customer-ride-status.md#aktuálny-kontrakt-demo-05-v43).
 
-Cancel je explicitne potvrdený pre čerstvý SEARCHING detail. Model zastaví súbežné čítanie,
-`BookingCommands` vykoná jeden POST cancel a overí stav GET detailom aj pri nejednoznačnej
-odpovedi. Ak stav nemožno potvrdiť, UI označí neistotu a vyžaduje nové čítanie.
-App neodošle automatický cancel replay. Backend rozhoduje aj pri súbehu s pridelením vodiča.
+Shell vlastní výber. `RideViewModel` viaže cancel alebo rating na jedného vlastníka mutácie,
+account ID, epochu relácie, booking ID a generáciu výberu. Zmena výberu ruší rozpracované čítanie.
+Výsledok mutácie sa môže publikovať iba do pôvodného výberu a pri platnej revízii poverenia.
+Pri dočasnej rotácii ostáva vlastník príkazu viazaný na tú istú epochu. Logout, zmena účtu
+a zánik ViewModelu ho zbavia práva publikovať výsledok alebo obnoviť pôvodné čítanie.
+
+Procesový `BookingCommands` vykoná jeden explicitný cancel POST. Pri úspechu, strate odpovede
+aj denial potvrdí stav GET detailom cez existujúci read budget. Počas mutácie si model zapamätá
+refresh aktuálneho viditeľného výberu. Pre pôvodný výber ho môže pokryť GET začatý po poslednej
+požiadavke a pod platnou revíziou poverenia. Novší výber alebo invalidácia počas GET dostane
+po dokončení mutácie vlastné autoritatívne čítanie cez existujúcu SSE/REST koordináciu.
+Timeout odovzdá aktuálny výber tomu istému koordinátoru. Backend rozhoduje aj pri súbehu
+s pridelením vodiča. [Produktový kontrakt #45](../product/android-customer-ride-status.md#obnova-po-storne-client-fix-04).
 
 ## 9. Poloha, mapy a tracking
 

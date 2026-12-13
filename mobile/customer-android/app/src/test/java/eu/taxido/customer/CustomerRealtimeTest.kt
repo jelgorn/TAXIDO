@@ -371,6 +371,169 @@ class CustomerRealtimeTest {
     @Test fun detailRecoveryKeepsTheCurrentBookingAndSession() =
         detailRecovery("switch", "logout", "rotation", "hidden")
 
+    @Test fun cancelReleasesTheTrackingBindingAndAccountInvalidationStillRefreshesPayment() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val frames = Channel<CustomerFrame>(Channel.UNLIMITED)
+        val post = CompletableDeferred<Unit>()
+        val detail = BookingRequest.Detail(bookingId)
+        val cancel = BookingRequest.Cancel(bookingId)
+        val attempts = mutableListOf<UUID?>()
+        var payment = "AUTHORIZED"
+        fun receipt(status: String) = """{"bookingId":"$bookingId","method":"CARD","currency":"EUR","amount":2.46,
+            "mode":"GOPAY","environment":"SANDBOX","status":"$status"}"""
+        fun booking(status: String) = lifecycleBody(status).replace("\"CASH\"", "\"CARD\"")
+        // The account checkpoint can still carry a tracking binding when the detail GET has moved on.
+        val row = """{"booking":${booking("ASSIGNED")},"payment":${receipt("AUTHORIZED")},"assignment":${assignmentBody()}}"""
+        val assigned = active.replace("\"bookings\":[]", "\"bookings\":[$row]")
+        val bookings = BookingApi().apply { reply = { request -> when (request) {
+            cancel -> { post.await(); booking("CANCELLED") }
+            detail -> if (post.isCompleted) booking("CANCELLED").dropLast(1) + ",\"payment\":${receipt(payment)}}" else booking("SEARCHING")
+            else -> error("Unexpected booking request")
+        } } }
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long) = snapshot.replace(active, assigned)
+            override suspend fun activeCustomerChange(eventId: UUID, cursor: String, access: String, epoch: Long): String {
+                val type = if (cursor == next) "BOOKING" else "PAYMENT"
+                val present = type == "BOOKING"
+                return """{"aggregateRevision":1,"value":{"aggregateType":"$type","aggregateId":"$bookingId","present":$present,
+                    "active":${if (present) assigned else active},"historyAction":"INVALIDATE_ALL"}}"""
+            }
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
+                acceptFrame: (CustomerFrame) -> Unit) {
+                attempts += trackingBooking
+                opened()
+                for (frame in frames) acceptFrame(frame)
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        val realtime = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope,
+            elapsed = { testScheduler.currentTime }, trackingEnabled = true, wall = { clock.plusMillis(testScheduler.currentTime) })
+        val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, realtime = realtime)
+        try {
+            auth.login(customer.email, "synthetic-password")
+            model.show(BookingScope.ACTIVE, bookingId, true)
+            realtime.foreground(this, true); runCurrent()
+            advanceTimeBy(2_000); runCurrent()
+            assertEquals(listOf(null, bookingId), attempts)
+            val observed = clock.plusMillis(testScheduler.currentTime)
+            frames.send(CustomerFrame("location.latest", null, """{"latitude":48,"longitude":17,"accuracyMeters":5,
+                "observedAt":"$observed","expiresAt":"${observed.plusSeconds(45)}"}"""))
+            runCurrent()
+            assertNotNull(realtime.location.value.point)
+
+            model.cancel(); runCurrent()
+            val before = bookings.calls.toList()
+            assertEquals(cancel, before.last())
+            frames.send(rideInvalidation("booking.changed", "BOOKING", next)); runCurrent()
+            assertEquals(before, bookings.calls)
+            post.complete(Unit); runCurrent()
+            assertEquals(before + detail, bookings.calls)
+            assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
+            assertEquals("AUTHORIZED", model.state.value.detail?.payment?.status)
+            assertNull(realtime.location.value.point)
+            advanceTimeBy(2_000); runCurrent()
+            assertEquals(listOf(null, bookingId, null), attempts)
+
+            payment = "VOIDED"
+            frames.send(rideInvalidation("payment.changed", "PAYMENT", "C".repeat(66))); runCurrent()
+            assertEquals("VOIDED", model.state.value.detail?.payment?.status)
+            advanceTimeBy(1_800_000); runCurrent()
+            assertEquals(before + listOf(detail, detail), bookings.calls)
+            assertEquals(1, bookings.calls.count { it == cancel })
+            assertTrue(bookings.paymentCalls.isEmpty())
+            assertTrue(realtime.state.value.healthy)
+        } finally {
+            model.viewModelScope.cancel()
+            realtime.foreground(this, false); runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun cancelHandsOffToRestDuringAnOutageAndReconnectStopsPolling() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val disconnect = CompletableDeferred<Unit>()
+        val reopen = CompletableDeferred<Unit>()
+        val post = CompletableDeferred<Unit>()
+        val other = UUID.randomUUID()
+        val detailA = BookingRequest.Detail(bookingId)
+        val detailB = BookingRequest.Detail(other)
+        val cancel = BookingRequest.Cancel(bookingId)
+        val bookings = BookingApi().apply { reply = { request -> when (request) {
+            cancel -> { post.await(); throw AuthException(Failure.NETWORK) }
+            detailA -> lifecycleBody(if (post.isCompleted) "CANCELLED" else "SEARCHING")
+            detailB -> lifecycleBody("SEARCHING").replace(bookingId.toString(), other.toString())
+            else -> error("Unexpected booking request")
+        } } }
+        var connects = 0
+        var open = 0
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long) = snapshot
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
+                acceptFrame: (CustomerFrame) -> Unit) {
+                val first = ++connects == 1
+                if (!first) reopen.await()
+                assertEquals(0, open++)
+                try {
+                    opened()
+                    if (first) {
+                        disconnect.await()
+                        throw AuthException(Failure.UNAVAILABLE, retryAfterMillis = 20_000)
+                    }
+                    awaitCancellation()
+                } finally { open-- }
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        val realtime = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope, elapsed = { testScheduler.currentTime })
+        val model = RideViewModel(auth, BookingCommands(auth, BookingMemoryStore()), dispatcher, realtime = realtime)
+        try {
+            auth.login(customer.email, "synthetic-password")
+            model.show(BookingScope.ACTIVE, bookingId, true)
+            realtime.foreground(this, true); runCurrent()
+            assertTrue(realtime.state.value.healthy)
+            model.cancel(); runCurrent()
+            val before = bookings.calls.toList()
+            assertEquals(cancel, before.last())
+            disconnect.complete(Unit); runCurrent()
+            model.show(BookingScope.ACTIVE, other, true)
+            post.complete(Unit); runCurrent()
+            advanceTimeBy(19_999); runCurrent()
+            assertEquals(before, bookings.calls)
+            assertFalse(realtime.state.value.healthy)
+
+            advanceTimeBy(1); runCurrent()
+            assertEquals(before + listOf(detailA, detailB), bookings.calls)
+            assertEquals(other, model.state.value.detail?.id)
+            assertTrue(model.state.value.fresh)
+            advanceTimeBy(5_001); runCurrent()
+            assertEquals(before + listOf(detailA, detailB, detailB), bookings.calls)
+
+            reopen.complete(Unit); runCurrent()
+            // REST advanced since the reconnect attempt started. The existing owner first repairs its checkpoint.
+            assertFalse(realtime.state.value.healthy)
+            advanceTimeBy(12_000); runCurrent()
+            assertTrue(realtime.state.value.healthy)
+            val recovered = bookings.calls.toList()
+            advanceTimeBy(1_800_000); runCurrent()
+            assertEquals(recovered, bookings.calls)
+            assertEquals(1, bookings.calls.count { it == cancel })
+            assertEquals(1, open)
+        } finally {
+            model.viewModelScope.cancel()
+            realtime.foreground(this, false); runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun rideInvalidation(event: String, aggregate: String, token: String): CustomerFrame {
+        val now = Instant.now()
+        return CustomerFrame(event, token, """{"schemaVersion":1,"eventId":"${UUID.randomUUID()}","eventType":"$event",
+            "aggregateType":"$aggregate","aggregateId":"$bookingId","aggregateRevision":1,"occurredAt":"$now",
+            "expiresAt":"${now.plusSeconds(60)}","cursor":"$token","payload":{"snapshotId":"$bookingId"}}""")
+    }
+
     private fun detailRecovery(vararg scenarios: String) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
