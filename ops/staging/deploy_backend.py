@@ -23,6 +23,13 @@ SERVICE_STOP_TIMEOUT = 130
 VERSIONS = ','.join(map(str, range(1, SCHEMA_VERSION + 1)))
 MIGRATION = re.compile(r'BOOT-INF/classes/db/migration/(V[1-9][0-9]*__[A-Za-z0-9_]+\.sql)')
 SHA256 = re.compile(r'[a-f0-9]{64}')
+HOSTED_TOOLING = {
+    'backend/pom.xml': 'backend-pom.xml',
+    **{f'ops/staging/{name}': name for name in (
+        'deploy_backend.py', 'preflight.py', 'private_config.py', 'runtime-check.sql',
+        'backend.env.example', 'application-staging.properties',
+    )},
+}
 
 
 class Blocked(Exception):
@@ -45,6 +52,71 @@ def digest(path):
 
 def root_private_file(path):
     return not path.is_symlink() and private_external_file(path) and path.stat().st_uid == 0
+
+
+def root_managed_file(path):
+    return (path.resolve() == path and path.is_file() and all(
+        item.stat().st_uid == 0 and not item.stat().st_mode & 0o022 for item in (path, *path.parents)))
+
+
+def hosted_release(manifest_path, manifest_sha, expected, env, candidate_sql):
+    if not root_private_file(manifest_path) or manifest_path.stat().st_size > 128 * 1024:
+        raise Blocked('HOST_RELEASE_IDENTITY')
+    raw = manifest_path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != manifest_sha:
+        raise Blocked('HOST_RELEASE_IDENTITY')
+    try:
+        manifest = json.loads(raw)
+        backend = manifest['artifacts']['backend']
+        requirements = manifest['runtime_requirements']
+        configuration = requirements['configuration']
+        build = manifest['build_provenance']
+        source = manifest['source']
+        if (manifest['schema_version'] != 2 or manifest['runner_contract'] != 'HOSTED_DEMO_PROVIDER_OFF_V2'
+                or manifest['environment'] != 'HOSTED_DEMO' or backend['sha256'] != expected
+                or set(manifest['artifacts']) != {'backend', 'web', 'customer', 'driver'}
+                or source['repository'] != 'jelgorn/TAXIDO'
+                or source['sha'] != backend['source_sha'] or source['sha'] != build['checkout_sha']
+                or not all(re.fullmatch(r'[a-f0-9]{40}', source[key]) for key in ('sha', 'tree'))
+                or build['event'] != 'workflow_dispatch' or build['branch'] != 'main' or build['full_ci'] is not True
+                or not all(type(build[key]) is int and build[key] > 0 for key in ('run_id', 'attempt'))
+                or requirements['schema_version'] != SCHEMA_VERSION or requirements['delivery'] != 'OFF'
+                or {item['name']: item['sha256'] for item in backend['identity']['migration_inventory']} != candidate_sql
+                or configuration['preset'] != 'STAGING_PROVIDER_OFF'
+                or configuration['web_origin'] != env['TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN']):
+            raise Blocked('HOST_RELEASE_IDENTITY')
+        files = requirements['configuration_files']
+        if not all(root_managed_file(ROOT / 'ops' / local) and digest(ROOT / 'ops' / local) == files.get(path)
+                   for path, local in HOSTED_TOOLING.items()):
+            raise Blocked('HOST_RELEASE_TOOLING')
+        overlay = Path(env['SPRING_CONFIG_ADDITIONAL_LOCATION'].removeprefix('file:'))
+        if not root_managed_file(overlay) or digest(overlay) != files['ops/staging/application-staging.properties']:
+            raise Blocked('HOST_RELEASE_TOOLING')
+        preset = read_pairs(ROOT / 'ops/backend.env.example')
+        preset['TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN'] = configuration['web_origin']
+        private_keys = {'SPRING_CONFIG_ADDITIONAL_LOCATION', 'TAXIDO_DB_URL',
+                        'TAXIDO_DB_APP_PASSWORD', 'TAXIDO_VERIFICATION_HMAC_SECRET'}
+        if any(env.get(key) != value for key, value in preset.items() if key not in private_keys):
+            raise Blocked('HOST_PROVIDER_OFF_PREFLIGHT')
+    except (ValueError, KeyError, TypeError) as error:
+        raise Blocked('HOST_RELEASE_IDENTITY') from error
+
+    recovery = CONFIG / 'recovery.approved'
+    if not root_private_file(recovery) or recovery.stat().st_size > 1024:
+        raise Blocked('HOST_RECOVERY_APPROVAL')
+    recovery_bytes = recovery.read_bytes()
+    endpoint, _ = jdbc_parts(env['TAXIDO_DB_URL'])
+    try:
+        proof = json.loads(recovery_bytes)
+        if (set(proof) != {'manifest_sha256', 'database', 'backup_sha256', 'restore_reference'}
+                or proof['manifest_sha256'] != manifest_sha
+                or proof['database'] != f'{endpoint.hostname}:{endpoint.port or 5432}{endpoint.path}'
+                or not SHA256.fullmatch(proof['backup_sha256'])
+                or not re.fullmatch(r'[A-Za-z0-9_./:-]{8,160}', proof['restore_reference'])):
+            raise Blocked('HOST_RECOVERY_APPROVAL')
+    except (ValueError, KeyError, TypeError) as error:
+        raise Blocked('HOST_RECOVERY_APPROVAL') from error
+    return hashlib.sha256(recovery_bytes).hexdigest(), files['backend/pom.xml']
 
 
 def migration_hashes(jar, extract_to=None):
@@ -90,7 +162,7 @@ def receive(candidate, expected):
         raise Blocked('ARTIFACT_HASH')
 
 
-def database(env, password, work):
+def database(env, password, work, *, pom_sha=None):
     url = env['TAXIDO_DB_URL']
     endpoint, query = jdbc_parts(url)
     pg = {k: v for k, v in os.environ.items() if not k.startswith('PG')}
@@ -121,6 +193,8 @@ def database(env, password, work):
         raise Blocked('DB_MAINTENANCE_REQUIRED')
 
     shutil.copyfile(ROOT / 'ops/backend-pom.xml', work / 'pom.xml')
+    if pom_sha is not None and digest(work / 'pom.xml') != pom_sha:
+        raise Blocked('HOST_RELEASE_TOOLING')
     maven = ['mvn', '-B', '-o', '-q', '-f', str(work / 'pom.xml'), '-P', 'migration',
              '-Dflyway.url=' + url]
     migration_env = dict(os.environ, TAXIDO_DB_MIGRATION_PASSWORD=password)
@@ -130,9 +204,10 @@ def database(env, password, work):
         for table, condition in (
             ('booking', "status IN ('WAITING_PAYMENT','SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS')"),
             ('gopay_operation', "state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW')"),
-            ('gopay_payment', "provider_state IN ('CREATED','PAYMENT_METHOD_CHOSEN','AUTHORIZED')"),
+            ('gopay_payment', "disposition='REVIEW' OR provider_state IN ('CREATED','PAYMENT_METHOD_CHOSEN','AUTHORIZED')"),
+            ('payment_intent', "mode='GOPAY' AND status IN ('PENDING_AUTHORIZATION','UNKNOWN','AUTHORIZED')"),
         ):
-            if table_exists(table) and sql(f'SELECT NOT EXISTS (SELECT FROM taxido.{table} WHERE {condition})') != 't':
+            if sql(f'SELECT NOT EXISTS (SELECT FROM taxido.{table} WHERE {condition})') != 't':
                 raise Blocked('DB_UNRESOLVED_WORK')
 
     def validate_database():
@@ -145,7 +220,12 @@ def database(env, password, work):
     return drain, validate_database
 
 
-def deploy(candidate, expected, work, private):
+def deploy(candidate, expected, work, private, *, preflight_only=False, manifest_sha=None):
+    if digest(candidate) != expected:
+        raise Blocked('ARTIFACT_HASH')
+    manifest_path = CONFIG / 'hosted-release.json'
+    if manifest_sha is None and (manifest_path.exists() or manifest_path.is_symlink()):
+        raise Blocked('HOST_RELEASE_IDENTITY')
     env_file, auth_file = CONFIG / 'backend.env', CONFIG / 'migration.env'
     if not all(root_private_file(p) for p in (env_file, auth_file)):
         raise Blocked('HOST_PRIVATE_CONFIG')
@@ -161,20 +241,33 @@ def deploy(candidate, expected, work, private):
     candidate_sql = migration_hashes(candidate, migrations)
     if len(candidate_sql) != SCHEMA_VERSION:
         raise Blocked('ARTIFACT_MIGRATIONS')
+    pom_sha = None
+    approval = expected
+    if manifest_sha is not None:
+        recovery_sha, pom_sha = hosted_release(manifest_path, manifest_sha, expected, env, candidate_sql)
+        approval = f'{expected} {manifest_sha} {recovery_sha}'
     active, marker, previous = ROOT / 'backend.jar', private / 'deployed.sha256', work / 'previous.jar'
-    can_rollback = (marker.is_file() and active.is_file() and digest(active) == marker.read_text().strip()
+    prior_sha = marker.read_text().strip() if marker.is_file() else ''
+    can_rollback = (SHA256.fullmatch(prior_sha) and active.is_file() and digest(active) == prior_sha
                     and migration_hashes(active) == candidate_sql)
     ready = CONFIG / 'deployment.approved'
-    if not root_private_file(ready) or ready.read_text().strip() != expected:
+    if not preflight_only and (not root_private_file(ready) or ready.read_text().strip() != approval):
         raise Blocked('HOST_MAINTENANCE_APPROVAL')
     # Refuse a maintenance stop until the operator has closed ingress and drained this revision.
-    drain, validate_database = database(env, password, work)
+    drain, validate_database = database(env, password, work, pom_sha=pom_sha)
     drain()
     validate_database()
+    if digest(candidate) != expected:
+        raise Blocked('ARTIFACT_HASH')
+    if preflight_only:
+        print('PASS HOST_PREFLIGHT', flush=True)
+        return
     ready.unlink()
     run('SERVICE_STOP', 'systemctl', 'stop', SERVICE, timeout=SERVICE_STOP_TIMEOUT)
     drain(stopped=True)
     validate_database()
+    if digest(candidate) != expected:
+        raise Blocked('ARTIFACT_HASH')
 
     if can_rollback:
         os.link(active, previous)
@@ -190,6 +283,10 @@ def deploy(candidate, expected, work, private):
     except (Blocked, OSError):
         run('SERVICE_STOP', 'systemctl', 'stop', SERVICE, timeout=SERVICE_STOP_TIMEOUT)
         if can_rollback:
+            drain(stopped=True)
+            validate_database()
+            if digest(previous) != prior_sha:
+                raise Blocked('ROLLBACK_ARTIFACT_HASH')
             os.replace(previous, active)
             try:
                 run('ROLLBACK_START', 'systemctl', 'start', SERVICE)
@@ -206,9 +303,17 @@ def deploy(candidate, expected, work, private):
 def main():
     import fcntl
 
-    if os.geteuid() != 0 or len(sys.argv) != 2 or not SHA256.fullmatch(sys.argv[1]):
+    args = sys.argv[1:]
+    preflight_only = args[:1] == ['--preflight']
+    if preflight_only:
+        args.pop(0)
+    manifest_sha = None
+    if len(args) == 3 and args[0] == '--hosted-manifest' and SHA256.fullmatch(args[1]):
+        manifest_sha = args[1]
+        args = args[2:]
+    if os.geteuid() != 0 or len(args) != 1 or not SHA256.fullmatch(args[0]):
         raise Blocked('HOST_INVOCATION')
-    expected = sys.argv[1]
+    expected = args[0]
     os.umask(0o077)
     private = ROOT / 'releases'
     private.mkdir(mode=0o700, exist_ok=True)
@@ -220,7 +325,7 @@ def main():
             work = Path(directory)
             candidate = work / 'candidate.jar'
             receive(candidate, expected)
-            deploy(candidate, expected, work, private)
+            deploy(candidate, expected, work, private, preflight_only=preflight_only, manifest_sha=manifest_sha)
 
 
 if __name__ == '__main__':

@@ -97,6 +97,10 @@ Kontrola DEMO-01: `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + zachovan�
 
 ## Schopnosti
 
+Hosted DEMO #94 používa jeden manifest pre backend V64, Web a oba Android debug buildy z full CI.
+Prvý podporovaný build profil má providerov, delivery, SSE, tracking a FCM vypnuté. Google a
+GoPay Sandbox majú samostatné aktivačné brány. [Manifest a kompatibilita](operations/sandbox-candidate.md#hosted-demo-94) · [Overenie](STATUS.md#hosted-demo-94)
+
 | ID / funkčný rozsah | Komponenty / zodpovedná rola | Implementácia | Aktivácia | Overenie a provider/device gate | Kanonická navigácia / obmedzenie |
 |---|---|---|---|---|---|
 | CUST-UI-02: natívny Customer UI a hlavná navigácia | CA; Customer/Design maintainers | IMPLEMENTED v bezpečnom UI scope; celková integrácia PARTIAL | ON pre existujúce klientské cesty; tracking OFF, provider gates zachované | [Scoped UI PASS / integrácia PARTIAL / visual PENDING](STATUS.md#cust-ui-02) | [Customer architektúra](architecture/customer-android.md#cust-ui-02): 3 hlavné sekcie, server quote/CARD GoPay, 10 fáz jazdy; inbox a bohatší ride DTO chýbajú, žiadne fiktívne dáta alebo provider aktivácia. |

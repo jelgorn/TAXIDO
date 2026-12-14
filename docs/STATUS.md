@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_hosted_demo_94 | 2026-12-14 · checkout `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. [Brány](#hosted-demo-94). |
 | checked_ref_offline_ride_83a | 2026-12-13 · základ `1226c28305834394af92bcd4d0cdef3845709d0c` a backendový testovací strom `cfc871e225f0347ad49a231f34357bfb53c8772c`. [Výsledky](#offline-ride-83a). |
 | checked_ref_rt_03_54 | 2026-12-12 · základ `2fdb335212abdda831e337eb3cfa73668d2edbb8`. [Identita zdrojov a overenie](#rt-03-54--driver-sse-liveness-a-finančná-obnova). |
 | checked_ref_pay_08 | 2026-12-12 · `d3440cc2be9b9c98894f7e6201918e34321e55bf` + necommitnutý [PAY-08](#pay-08). |
@@ -503,6 +504,31 @@ Overenie kandidáta používa iba izolované PostgreSQL/PostGIS, syntetické pla
 routing. Evidencia hosted CI patrí ku konkrétnemu checkoutu a stromu návrhu PR. Staging inventory,
 obnova reálnych staging dát, schválenie obchodných cien, aktivácia V2 a reálne GoPay overenie ostávajú
 otvorené. [Handoff #66](operations/staging-database.md#handoff-pricing-static-01-pre-66).
+
+## Hosted DEMO #94
+
+Tooling na lokálnej pracovnej vetve pripravuje provider-OFF sadu pre dva explicitné HTTPS originy.
+Lokálny dôkaz kontroluje manifest, pôvod, zámenu artefaktov, originy, schema inventár, nepovolený
+provider env, POM, finančný drain a same-schema rollback. Kontrola zabaleného DEX, manifestu a
+podpisu prešla na oboch uzavretých APK z [CI 47719557229/1](https://github.com/jelgorn/TAXIDO/actions/runs/47719557229).
+Tieto APK používajú rezervovaný origin a pri výbere hosted originu boli odmietnuté.
+
+Pred finálnymi opravami DEVOPS-07 prešlo na lokálnom pracovnom strome 41 CI policy/packaging testov, 95 staging testov vrátane POSIX
+kontrol doplnených v Linuxe, 23 loopback HTTPS/GoPay ingress testov a actionlint. Web s Node 24.15.0
+prešiel 311 unit testami, produkčným buildom a kontrolou výsledného TAR. Android JVM prešiel
+85 Customer a 92 Driver testami. Zo 67 vybraných backendových testov prešlo 64. Tri opt-in
+realtime load alebo legacy-JAR scenáre zostali preskočené pri predvolených nastaveniach.
+
+| Brána | Stav |
+|---|---|
+| Schválený integrovaný SHA + full CI pre oba hosted originy | OPEN. Lokálny diff nemá release run ani manifest zo štyroch hosted artefaktov. |
+| Provider-ON release kontrakt | OPEN. Hosted v2 povoľuje Provider-OFF. Pre Google/GoPay a ďalšie zmenené schopnosti treba schválený preset, adekvátne klientské buildy a overiteľnú novú sadu. |
+| DNS, TLS, efektívny ingress a provider-OFF host | NOT_RUN. Potrebné sú schválené originy, host, konfigurácia a prevádzkové okno. |
+| #66 PostgreSQL/PostGIS V64, ACL, backup a izolovaný restore | NOT_RUN na cieľovom hoste. |
+| #31 SSE, tracking, fyzické zariadenia a konkrétne N−1 páry | OPEN pre hosted aktiváciu a pilot. Prvý kandidát má REST a delivery OFF. |
+| #7/#69 Google, #82 tarify a #83 GoPay Sandbox | Samostatné owner approvals, limity, coverage, provenance a hostové dôkazy. |
+
+[Manifest, rollout, kompatibilita](operations/sandbox-candidate.md#hosted-demo-94) · [Host checklist #66](operations/staging-database.md#hosted-demo-v64--nová-syntetická-db-66)
 
 ## SANDBOX-FIX-01-A1
 

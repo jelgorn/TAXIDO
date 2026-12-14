@@ -1,13 +1,13 @@
-# SANDBOX-FIX-01 · Uzavretý kandidát a izolovaný OSRM
+# TAXIDO · Kandidát pre uzavreté a hosted DEMO
 
 | Pole | Hodnota |
 |---|---|
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | TAXIDO maintainer |
-| scope | Spoločný provider-OFF kandidát z GitHub CI, kontrola integrity, diagnostika a opt-in izolovaný OSRM probe |
-| checked_at | 2026-12-07 |
-| checked_ref | Identita kandidáta podľa PR #117. Izolovaný routing check podľa SANDBOX-FIX-01-A3. |
+| scope | Spoločná provider-OFF sada z GitHub CI, hosted príprava #94/#31, integrita, diagnostika a izolovaný OSRM probe |
+| checked_at | 2026-12-14 |
+| checked_ref | `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. Pôvodný kandidát podľa PR #117, izolovaný OSRM check podľa SANDBOX-FIX-01-A3. |
 | sources | [STATUS](../STATUS.md#sandbox-fix-01-a1), [aktuálny staging preflight](../../ops/staging/preflight.py), [CI](../../.github/workflows/ci.yml) |
 
 ## Vytvorenie a kontrola kandidáta
@@ -32,7 +32,113 @@ python -B ops/staging/candidate.py verify --run <RUN_ID> --source <CHECKOUT_SHA>
 
 Provider-OFF klienti používajú `https://taxido-candidate.test`. Pri lokálnom runtime nastav tento rezervovaný názov v izolovanej sieti a použi legitímne dôveryhodný TLS certifikát pre každý klientsky runtime. Zachovaj oddelené úložiská relácií a podpisy. Pre Web zachovaj mapový súbor z verified balíka. Pri vybratí payloadu z overeného ZIPu porovnaj jeho SHA-256 s manifestom pred ďalším použitím.
 
-Aktuálny runner je `CURRENT_CLOSED_V1`. Uzavretý artefaktový režim vyžaduje hodnoty providerov, schedulerov, delivery a checkoutu podľa OFF šablóny. `TAXIDO_ROUTING_PROVIDER=OSRM` priamo v nej vyvolá `BLOCKED / ROUTING_PROVIDER`. Izolovaná kontrola OSRM sa spúšťa samostatným opt-in pri overení toho istého kandidáta. V40 scenáre A/B zostávajú viazané na pôvodné session artefakty a samostatné finančné oprávnenia.
+Uzavretý runner `CURRENT_CLOSED_V1` vyžaduje hodnoty providerov, schedulerov, delivery a checkoutu podľa OFF šablóny. `TAXIDO_ROUTING_PROVIDER=OSRM` priamo v nej vyvolá `BLOCKED / ROUTING_PROVIDER`. Izolovaná kontrola OSRM sa spúšťa samostatným opt-in pri overení toho istého kandidáta. V40 scenáre A/B zostávajú viazané na pôvodné session artefakty a samostatné finančné oprávnenia.
+
+## Hosted DEMO #94
+
+1. Získaj schválenie integračného commitu a dva odlišné kanonické HTTPS originy. Mobilný origin obsluhuje Bearer ingress oboch APK. Web origin obsluhuje Next, cookie/CSRF ingress a Customer App Links. DNS, vlastníctvo a certifikáty sú hostové vstupy. Z čistého integrovaného `main` po schválení buildu spusti existujúci CI dispatch:
+
+   ```powershell
+   gh workflow run ci.yml --ref main -f demo_android_origin=<ANDROID_HTTPS_ORIGIN> -f demo_web_origin=<WEB_HTTPS_ORIGIN>
+   ```
+
+2. Pripni presný checkout, run ID a attempt. Vyžaduj úspešný CI gate a všetkých päť lanes v tom istom pokuse. Kandidát kontroluje pôvod repozitára, workflow, udalosť `workflow_dispatch` na `main`, predka aktuálneho vzdialeného `main`, CI joby a názvy aj digesty všetkých štyroch ZIPov. Na výber hosted sady použi schválený SHA, aj keď `main` medzičasom pokročil. Po zmene attemptu vygeneruj a schváľ novú sadu.
+3. Použi privátny env podľa postupu vyššie a nastav `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` presne na Web origin. Ostatné deklarované hodnoty sa riadia OFF šablónou. Web prepisy v produkčnom balíku mieria na Spring `http://127.0.0.1:8081`, ako vyžaduje [Next service](../../ops/staging/taxido-next.service.example). Obe aplikácie sa kompilujú pre presný mobilný origin. Customer App Links používa Web host. Pred distribúciou postupuj podľa kontroly aktualizácie APK nižšie.
+4. Vygeneruj manifest. Pred povolením údržby over aj skutočné súbory vybraté na inštaláciu a hostový Maven POM. Štyri payloady získaj z pôvodných ZIPov rovnakého pokusu, ulož ich do operátorom kontrolovanej zložky a ponechaj ich bajty až do inštalácie. Po rozbalení Webu použi `npm ci` z jeho lockfile a `next start` s rovnakým BFF upstreamom. Použi presný `web-build.tar.gz` a uložený Build ID.
+
+   ```powershell
+   python -B ops/staging/candidate.py generate --run <RUN_ID> --attempt <ATTEMPT> --source <MAIN_SHA> --android-origin <ANDROID_HTTPS_ORIGIN> --web-origin <WEB_HTTPS_ORIGIN> --bundle <NEW_DIRECTORY> --env-file <PRIVATE_ENV>
+   python -B ops/staging/candidate.py verify --run <RUN_ID> --attempt <ATTEMPT> --source <MAIN_SHA> --android-origin <ANDROID_HTTPS_ORIGIN> --web-origin <WEB_HTTPS_ORIGIN> --bundle <DIRECTORY> --env-file <PRIVATE_ENV> --payload-dir <INSTALL_PAYLOADS> --host-pom <HOST_MIGRATION_POM>
+   ```
+
+5. Hostové schválenie eviduje `candidate_id`, SHA-256 presných bajtov `manifest.json`, overené digesty, originy, bod obnovy DB a schválený čas údržby. Vyžaduj `HOST_PAYLOADS_VERIFIED` a `HOST_MIGRATION_POM`. Na hosťovi použi hosted režim existujúceho release príkazu z [#66](staging-database.md#hosted-demo-v64--nová-syntetická-db-66). Samostatný staging workflow prenáša iba JAR a pokrýva pôvodný staging režim. Hosted výber pri overení znovu vyžaduje stiahnuteľnosť každého archívu v pripnutom pokuse, aj keď má operátor lokálnu kópiu.
+
+### Manifest a prevádzkové režimy
+
+Hosted manifest má `schema_version: 2`, `runner_contract: HOSTED_DEMO_PROVIDER_OFF_V2` a `environment: HOSTED_DEMO`.
+Používa rovnaké štyri artefakty, digesty, CI archívne identity a odvodenie `candidate_id` ako v1.
+Navyše obsahuje skutočný checkout v `build_provenance`, identitu full CI na `main`, V1–V64 s digestom
+každého baleného SQL a Git digesty POM, tooling a konfiguračných súborov v `runtime_requirements.configuration_files`.
+Runtime kontrakt viaže verejné originy, lokálny BFF upstream, preset `STAGING_PROVIDER_OFF` a `delivery: OFF`.
+Android receipt v2 viaže na digest APK package ID, verziu, variant, odtlačok podpisu SHA-256, origin a
+FCM/Google/SSE/tracking flagy. CI číta binárny manifest, DEX a podpis. APK obsahujú existujúce SDK,
+Driver location FGS a Customer location permissions. Adaptívne GPS je vypnuté. Vypnuté funkcie sa
+overujú na obsahu APK. Starší receipt v1 zostáva čitateľný pre uzavretý režim.
+Web receipt v2 uvádza presný upstream, build ID sa číta z balíka a Google mapy aj Customer SSE sú vypnuté.
+
+### Aktualizácia APK na telefóne
+
+Customer `eu.taxido.customer.debug` a Driver `eu.taxido.mobile.debug` majú samostatné identity.
+Pre každý klient porovnaj skutočne nainštalovaný APK s vybraným buildom. In-place update vyžaduje
+rovnaký package, kompatibilný podpis alebo overenú podporovanú signing lineage a `versionCode`,
+ktorý Android prijme ako aktualizáciu. Porovnaj obidva podpísané APK cez `apksigner verify --print-certs`
+a package/verziu cez `aapt dump badging`. Oddelené CI runnery môžu vytvoriť rôzne debug kľúče.
+Rovnakú opakovateľnú identitu možno garantovať až s osobitne schváleným podpisovým procesom.
+
+Pred pilotom preukáž upgrade na fyzickom telefóne cez inštaláciu aktualizácie so zachovaním dát.
+Over prístup k relácii a Keystore, Customer App Links a obnovu rozpracovaných príkazov a GPS vlastníctva.
+Pri nekompatibilnom podpise zastav rollout, dokonči alebo obnov rozpracovanú prácu a dohodni čistú
+inštaláciu s novým prihlásením. Rollback klienta vyžaduje verziu, ktorú Android dovolí nainštalovať,
+alebo povolenú čistú inštaláciu po recovery. [Pravidlá aktualizácie Androidu](https://developer.android.com/google/play/app-updates)
+
+| Režim | Kontrakt pred aktiváciou |
+|---|---|
+| A · CLOSED / PROVIDER_OFF | `CURRENT_CLOSED_V1` s rezervovaným originom alebo hosted v2 s pripnutými originmi a OFF presetom. Samostatný loopback OSRM probe patrí výlučne k closed režimu. |
+| B · Hosted Google | Samostatný owner GO pre account, SKU, scope, coverage, obdobie/limity a každý aktívny SDK. [Serverový overlay](../../backend/config/google-routing-demo.properties) má spoločný staging scope `routes-matrix-transient`, loopback bind, oficiálne endpointy, nulový retry a nezávislé durable budgets pre Routes a Matrix. Maps, Places, Navigation aj atribúcia potrebujú vlastný dôkaz a obmedzené kľúče. Uložený OWNED quote zostáva pod guardom #69 a vyžaduje schválený bookable zdroj, provenance a nezávislý finančný dôkaz. Pre presný overlay archivuj nový runtime config a schválenie. |
+| C · Hosted GoPay Sandbox | Samostatný Sandbox merchant, povolené v3/preauthorization, HTTPS return/callback, privátny admission selector, viazané approvals a otvorený časovo/finačne obmedzený DB budget. Použi existujúce `preflight.py --allow-staging-sandbox --check-db --jar <JAR> --env-file <PRIVATE_ENV>` a [GoPay runbook](gopay-sandbox.md). Aktivácia checkoutu, workerov a earnings vyžaduje vlastné schválenie a drain plán. Produkčný GoID aj kľúče patria mimo staging. |
+| D · Produkcia | Samostatný proces mimo #94 a hosted DEMO. |
+
+Prvá sada používa výlučne A. Pokus vložiť B alebo C do jej env sa odmietne pred artefaktovou či DB
+kontrolou. Samostatná aktivácia zachová existujúce runtime guardy, pôvod a uchovanie dát. Syntetické
+credentials, test-only endpointy a loopback provider fixtures patria do izolovaných testov.
+
+### Zmeny potrebné na funkčné hosted DEMO
+
+| Vrstva | Čo sa mení pri schválenej aktivácii |
+|---|---|
+| Backend runtime a DB | Routes/Matrix, booking/search/dispatch a workery, SMTP doručenie, GoPay Sandbox transport/checkout/worker a earnings, FCM serverová registrácia/doručenie, realtime delivery/cursor a fleet tracking grant používajú existujúce serverové nastavenia. Tarifný cenník, coverage, policy, budget a finančné admission/recovery potrebujú vlastné schválené vstupy. Serverové routing alebo GoPay zmeny môžu použiť existujúcich REST klientov, len ak ich konkrétny pár prejde overením. |
+| Customer APK | Nový build pre iný API origin alebo App Links host, Google Maps/Places kľúč, SSE, tracking SSE, ride tracking alebo iný Firebase projekt/FCM režim. Základná poloha zariadenia už je v APK. Výmena serverového nastavenia nemení tieto konštanty. |
+| Driver APK | Nový build pre iný API origin, Maps/Navigation kľúč, SSE, tracking grant, ride tracking, adaptive GPS alebo iný Firebase projekt/FCM režim. Existujúci location foreground service a vlastníctvo GPS ostávajú základom. |
+| Web | `NEXT_PUBLIC_BACKEND_ENABLED` a Customer SSE/tracking SSE sa viažu pri `next build`. Zmena BFF upstreamu vyžaduje balík s príslušnými prepismi a zhodnú konfiguráciu `next start`. Google Maps/Places číta verejný `public/map-config.json` za behu. Nové hodnoty vyžadujú schválený a hashovaný obsah balíka, aj keď sa JavaScript nemení. DNS/TLS/ingress a odtlačky pre Customer App Links sú runtime vstupy. |
+
+Hosted v2 vie schváliť výlučne Provider-OFF. Súčasný CI/receipt verifier nevie vydávať sady s
+Google SDK kľúčmi, GoPay alebo iným provider-ON backend presetom, zapnutým SSE/tracking či FCM.
+Pred takým rolloutom doplň po schválení ownera do existujúceho toolingu samostatný fail-closed
+kontrakt. Nový manifest musí viazať integrovaný SHA/tree, presný úspešný full CI run/attempt,
+digesty všetkých štyroch výsledných payloadov a schválený allowlist schopností, obmedzení, prostredí
+a verejnej konfigurácie. Súhlas s aktiváciou pripni na jeho `candidate_id` a presný runtime preset.
+Eviduj identifikátory schválení. Privátne kľúče, selektory a hodnoty credentials drž mimo CI dôkazu.
+
+Pri návrate uzavri nový príjem práce, vykonaj finančný drain/reconciliation a vypni delivery.
+Ukonči aktívne streamy a ustáľ tracking granty a GPS generácie. Vráť spolu preukázaný backend
+preset a kompatibilné Web/APK payloady. Ak klienti už prešli na nový build, najprv musí existovať
+overený prechodový pár. Pri neoverenej kombinácii ponechaj ingress uzavretý počas návratu celej
+sady. Zmenu DB schémy rieš podľa #66. [Next.js build a runtime premenné](https://nextjs.org/docs/app/guides/environment-variables)
+
+### Kompatibilita #31
+
+N označuje jednu sadu podľa vyššie uvedeného manifestu. Stav kompatibility uvedených párov je
+návrh na základe zdrojov a izolovaných fixture testov. Hosted, fyzické a konkrétne zmiešané N−1
+páry zostávajú NOT_RUN, kým nevznikne evidencia pre ich SHA, artefakty a topológiu.
+Pre prvé DEMO používaj V2 business payloady na `/api/v1` a REST s delivery OFF.
+
+| Zostava | Rozsah |
+|---|---|
+| N backend + N Web | Next BFF prechádza pripnutým allowlistom. Spring vlastní cookie, CSRF, booking, cenu a platbu. Customer payment/reconcile používa autoritatívne REST čítanie. |
+| N backend + N Customer | REST ownership a mutation recovery #45. Po cancel pokračuje čítanie aktuálnej jazdy a payment detailu aj po zmene výberu. Pri neskoršom povolení Customer SSE rátaj s 15 s heartbeat a účtovou finančnou invalidáciou #55. |
+| N backend + N Driver | REST readiness, offer a príkazový recovery GET. Po rotácii credentialov #56 obnoví koordinátor tú istú ONLINE službu a obnoví GPS/readiness autoritu z aktuálnej generácie. FCM OFF je prípustné pri kontrolovanom foreground scenári. Po samostatnej aktivácii #54 používa Driver 4 s idle heartbeat, 9 s watchdog, bounded REST recovery a finančnú invalidáciu pre completion/earnings. |
+| N backend + aktuálny ingress | Mobilný Bearer ingress musí povoliť presne `GET /api/v1/drivers/me/readiness` (#30) a `GET /api/v1/drivers/me/bookings/{id}/arrival-start-status` (#50). Next cookie/CSRF a mobilné Bearer routy ostávajú oddelené. SSE location má 45 s čítací timeout, vypnuté buffering/cache/gzip a preposiela autorizovaný stream. |
+| Starší Driver + nový backend | Rovnaký heartbeat formát a kratší 4 s interval sú podľa ADR kompatibilné s pôvodným 35 s read limitom. Zmiešaná release sada potrebuje presné buildy a vlastný dôkaz. |
+| Nový Driver + starší backend/ingress | SSE s 15 s serverovým heartbeatom nevyhovuje 9 s watchdogu. REST rollback vyžaduje kompatibilný APK s SSE OFF, dostupné readiness a command recovery GET a zhodnú schému. Starší backend či ingress bez týchto endpointov nespĺňa recovery. |
+| Starší Web/Customer alebo pre-V2 | Podporu N−1 určí samostatné overenie konkrétneho páru pred pilotom. Predchádzajúce V0/V1 cross-pairy nevstupujú do prvého DEMO. |
+
+Pri #108 aktivuj chránený tracking až po preukázaní `X-Tracking-Authorization: lease-v1` na celom
+fleet-e a podporovaného grant/confirm/renew/revoke. Chýbajúca autorita znamená skryť polohu a obnoviť
+account-only stream. Spáruj Driver grant a ride tracking flagy, Customer tracking SSE s Customer SSE
+a chránený REST so serverovým fleet gate iba podľa [ADR-005](../architecture/adr-005-transactional-realtime.md).
+Zachovaj poradie backend s delivery OFF → kompatibilný APK → samostatne schválená aktivácia.
+Pred rollbackom vyžaduj podľa kombinácie delivery OFF, zatvorenie otvorených streamov, kompatibilné
+tracking klientské nastavenia a odobranie neplatnej GPS autority. FCM zmeny #129 sú samostatné.
 
 ## Izolovaná kontrola OSRM
 

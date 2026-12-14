@@ -21,6 +21,9 @@ ROOT = preflight.ROOT
 ORIGIN = "https://taxido-candidate.test"
 PROFILE = "staging"
 RUNNER = "CURRENT_CLOSED_V1"
+HOSTED_RUNNER = "HOSTED_DEMO_PROVIDER_OFF_V2"
+HOSTED_ENVIRONMENT = "HOSTED_DEMO"
+WEB_UPSTREAM = "http://127.0.0.1:8081"
 MIGRATIONS = "backend/src/main/resources/db/migration/"
 APP_IDS = {"customer": "eu.taxido.customer.debug", "driver": "eu.taxido.mobile.debug"}
 PAYLOADS = {"backend": "backend.jar", "customer": "customer-debug.apk",
@@ -34,6 +37,23 @@ SIDECARS = {
 FULL_SHA = re.compile(r"[a-f0-9]{40}")
 SHA256 = re.compile(r"[a-f0-9]{64}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,3}(?:-SNAPSHOT)?")
+ANDROID_OFF_FLAGS = {
+    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED", "RIDE_TRACKING_ENABLED", "CONTROLLED_PUSH"),
+    "driver": ("DRIVER_SSE_ENABLED", "TRACKING_GRANT_ENABLED", "RIDE_TRACKING_ENABLED", "ADAPTIVE_GPS_ENABLED"),
+}
+HOSTED_CONTRACT_FILES = (
+    "backend/pom.xml", "backend/config/google-routing-demo.properties", "backend/src/main/resources/application.yaml",
+    "ops/staging/backend.env.example", "ops/staging/application-staging.properties",
+    "ops/staging/deploy_backend.py", "ops/staging/preflight.py", "ops/staging/runtime-check.sql",
+    "ops/staging/candidate.py", "ops/staging/candidate_archive.py", "ops/staging/candidate_diagnostics.py",
+    "ops/staging/private_config.py", "ops/staging/windows_private_acl.py", "backend/docker/postgres/bootstrap.sql",
+    "ops/staging/nginx-android.conf.example", "ops/staging/nginx-next.conf.example",
+    "ops/staging/nginx-gopay-sandbox.conf.example", "ops/staging/taxido-next.service.example",
+    "ops/staging/taxido-staging.service.example", ".github/workflows/ci.yml",
+    ".github/workflows/backend-ci.yml", ".github/workflows/frontend-ci.yml", ".github/workflows/android-ci.yml",
+    ".github/scripts/candidate_receipt.py", ".github/scripts/ci_scope.py", ".github/scripts/package_backend.py",
+    "mobile/customer-android/app/build.gradle.kts", "mobile/driver-android/app/build.gradle.kts", "web/next.config.ts",
+)
 FLAGS = {
     "payment_transport": "TAXIDO_GOPAY_ENABLED",
     "payment_worker": "TAXIDO_GOPAY_WORKER_ENABLED",
@@ -118,6 +138,38 @@ def source_tree(source):
         raise CheckError("SOURCE_IDENTITY_VERIFIED", "NOT_VERIFIED") from None
 
 
+def hosted_origins(android, web):
+    # Require explicit DNS origins. DNS, certificate and ownership are separate host gates.
+    for origin in (android, web):
+        require(isinstance(origin, str) and len(origin) <= 261 and re.fullmatch(
+            r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", origin)
+            and not origin.endswith((".test", ".example", ".invalid", ".localhost", ".local",
+                                     ".example.com", ".example.net", ".example.org"))
+            and origin not in {"https://example.com", "https://example.net", "https://example.org"},
+            "HOSTED_HTTPS_ORIGINS", "BLOCKED")
+    require(android != web, "HOSTED_HTTPS_ORIGINS", "BLOCKED")
+    return {"android": android, "web": web}
+
+
+def hosted_ci(run, run_id, source, attempt):
+    require(run["event"] == "workflow_dispatch" and run["head_branch"] == "main"
+            and run["head_sha"] == source and type(attempt) is int and attempt > 0
+            and run["run_attempt"] == attempt, "HOSTED_MAIN_DISPATCH", "NOT_VERIFIED")
+    main = gh_json("git/ref/heads/main")["object"]["sha"]
+    require(FULL_SHA.fullmatch(main), "HOSTED_MAIN_SOURCE", "NOT_VERIFIED")
+    comparison = gh_json(f"compare/{source}...{main}")
+    require(comparison["merge_base_commit"]["sha"] == source, "HOSTED_MAIN_SOURCE", "NOT_VERIFIED")
+    jobs = [job for page in gh_json(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
+                                   "--paginate", "--slurp") for job in page["jobs"]]
+    required_jobs = {"CI gate", "CI scope", "Infra and policy"}
+    for lane in ("backend", "web", "customer", "driver"):
+        matching = [job for job in jobs if job["name"].startswith(lane + " / ")]
+        require(len(matching) == 1 and matching[0]["conclusion"] == "success", "HOSTED_FULL_CI", "NOT_VERIFIED")
+    for name in required_jobs:
+        require([job["conclusion"] for job in jobs if job["name"] == name] == ["success"],
+                "HOSTED_FULL_CI", "NOT_VERIFIED")
+
+
 def inventory(entries):
     versions, result = set(), []
     for name, content in entries:
@@ -168,7 +220,7 @@ def gh_json(endpoint, *options):
         stderr=subprocess.DEVNULL, timeout=60))
 
 
-def ci_run(run_id, source):
+def ci_run(run_id, source, origins=None, expected_attempt=None):
     try:
         run = gh_json(f"actions/runs/{run_id}")
         workflow = gh_json("actions/workflows/ci.yml")
@@ -182,6 +234,8 @@ def ci_run(run_id, source):
             require(len(parents) == 2 and parents[1] == run["head_sha"], "SOURCE_IDENTITY_VERIFIED")
         else:
             require(source == run["head_sha"], "SOURCE_IDENTITY_VERIFIED")
+        if origins:
+            hosted_ci(run, run_id, source, expected_attempt)
         attempt = run["run_attempt"]
         rows = [row for page in gh_json(f"actions/runs/{run_id}/artifacts?per_page=100", "--paginate", "--slurp")
                 for row in page["artifacts"]]
@@ -216,7 +270,8 @@ def download_archive(artifact, destination):
                 process.kill()
 
 
-def artifact_identity(component, archive_path, artifact, payload, expected_source, source_tree, run_id, attempt):
+def artifact_identity(component, archive_path, artifact, payload, expected_source, source_tree, run_id, attempt,
+                      origins=None):
     code = component.upper()
     require(archive_path.is_file(), f"{code}_ARTIFACT_MISSING", "NOT_VERIFIED")
     with archive_path.open("rb") as stream:
@@ -233,7 +288,9 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
             archives.require(set(files) == expected and len(archive.infolist()) == len(expected))
             item = files["candidate-build.json"]
             receipt = parse(archives.read(archive.open(item), item.file_size, archives.RECEIPT))
-            require(type(receipt["schema_version"]) is int and receipt["schema_version"] == 1
+            version = receipt["schema_version"]
+            require(type(version) is int and version in (
+                {1} if component == "backend" else {2} if origins else {1, 2})
                     and receipt["component"] == component, f"{code}_ARTIFACT_IDENTITY")
             require(receipt["source"] == {"repository": REPO, "sha": expected_source, "tree": source_tree}
                     and receipt["run"] == {"id": run_id, "attempt": attempt}, "SOURCE_IDENTITY_VERIFIED")
@@ -261,27 +318,43 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
     if component == "backend":
         observed = jar_identity(payload)
         require(observed["migration_inventory"] == source_inventory(expected_source), "PACKAGED_FLYWAY_INVENTORY")
+        require(not origins or (len(observed["migration_inventory"]) == preflight.SCHEMA_VERSION
+                                and preflight.packaged_jar_valid(payload)),
+                "PACKAGED_FLYWAY_INVENTORY")
         pom = ElementTree.fromstring(source_file(expected_source, "backend/pom.xml"))
         require(identity == {"application_version": pom.findtext("{*}version")}
                 and identity["application_version"] == observed["application_version"], f"{code}_ARTIFACT_IDENTITY")
         identity = observed
     elif component in APP_IDS:
         gradle = source_file(expected_source, f"mobile/{component}-android/app/build.gradle.kts").decode("utf-8")
-        require(identity == {"application_id": APP_IDS[component], "variant": "debug",
-                             "version_name": re.search(r'versionName = "([^"]+)"', gradle)[1],
-                             "version_code": int(re.search(r"versionCode = (\d+)", gradle)[1]),
-                             "environment": "CLOSED_STAGING", "providers": "OFF"},
-                f"{code}_ARTIFACT_IDENTITY")
+        expected = {"application_id": APP_IDS[component], "variant": "debug",
+                    "version_name": re.search(r'versionName = "([^"]+)"', gradle)[1],
+                    "version_code": int(re.search(r"versionCode = (\d+)", gradle)[1]),
+                    "environment": HOSTED_ENVIRONMENT if origins else "CLOSED_STAGING", "providers": "OFF"}
+        if version == 2:
+            origin = origins["android"] if origins else ORIGIN
+            require(identity.get("api_origin") == origin, f"{code}_APK_ORIGIN")
+            certificate = identity.get("signing_certificate_sha256", "")
+            require(isinstance(certificate, str) and SHA256.fullmatch(certificate), f"{code}_APK_SIGNER")
+            expected.update(api_origin=origin, signing_certificate_sha256=certificate, fcm="OFF",
+                            google_sdk="OFF", gps="EXISTING_FGS" if component == "driver" else "DEVICE_LOCATION",
+                            flags=dict.fromkeys(ANDROID_OFF_FLAGS[component], "OFF"))
+            if component == "customer":
+                expected["auth_link_host"] = (origins["web"] if origins else ORIGIN).removeprefix("https://")
+        require(identity == expected, f"{code}_ARTIFACT_IDENTITY")
         require(VERSION.fullmatch(identity["version_name"]), f"{code}_ARTIFACT_IDENTITY")
         with payload.open("rb") as stream, archives.checked_zip(stream) as (apk, files):
             require({"AndroidManifest.xml", "classes.dex"} <= files.keys(), f"{code}_ARTIFACT_IDENTITY")
             archives.check_zip_content(apk)
     else:
         package = parse(source_file(expected_source, "web/package.json"))
-        require(identity == {"application_version": package["version"], "next_version": package["dependencies"]["next"],
-                             "environment": "CLOSED_STAGING", "backend_origin": "CLOSED_STAGING_HTTPS",
-                             "format": "NEXT_START_BUNDLE"}
-                and all(VERSION.fullmatch(identity[k]) for k in ("application_version", "next_version")),
+        upstream = WEB_UPSTREAM if origins else ORIGIN
+        expected = {"application_version": package["version"], "next_version": package["dependencies"]["next"],
+                    "environment": HOSTED_ENVIRONMENT if origins else "CLOSED_STAGING",
+                    "backend_origin": upstream if version == 2 else "CLOSED_STAGING_HTTPS", "format": "NEXT_START_BUNDLE"}
+        if version == 2:
+            expected.update(google_sdk="OFF", customer_sse="OFF", customer_tracking_sse="OFF")
+        require(identity == expected and all(VERSION.fullmatch(identity[k]) for k in ("application_version", "next_version")),
                 "WEB_ARTIFACT_IDENTITY")
         with archives.checked_web(payload) as (web, files):
             root_files = {"package.json", "package-lock.json", "next.config.ts", "tsconfig.json"}
@@ -298,18 +371,24 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
             build_id = metadata(".next/BUILD_ID").decode("ascii").strip()
             require(re.fullmatch(r"[A-Za-z0-9_-]{1,80}", build_id), "WEB_ARTIFACT_IDENTITY")
             routes = parse(metadata(".next/routes-manifest.json"))["rewrites"]
-            require(closed_web_rewrites(routes), "WEB_ARTIFACT_IDENTITY")
+            require(web_rewrites_match(routes, upstream), "WEB_ARTIFACT_IDENTITY")
+            if version == 2:
+                maps = parse(metadata("public/map-config.json"))
+                require(maps["enabled"] is False and maps["browserApiKey"] == maps["mapId"] == "",
+                        "WEB_ARTIFACT_IDENTITY")
         identity = identity | {"build_id": build_id}
     return {"file": PAYLOADS[component], "sha256": receipt["sha256"], "size": receipt["size"],
             "source_sha": expected_source, "built_at": built_at, "tools": receipt["tools"], "identity": identity,
             "ci_artifact_id": artifact["id"], "ci_archive_sha256": artifact["digest"][7:]}
 
 
-def closed_configuration(env_file):
+def closed_configuration(env_file, origins=None):
     env = preflight.read_private_pairs(env_file)
     contract = preflight.read_pairs(preflight.HERE / "backend.env.example")
     private = {"SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_DB_URL",
                "TAXIDO_DB_APP_PASSWORD", "TAXIDO_VERIFICATION_HMAC_SECRET"}
+    if origins:
+        contract["TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN"] = origins["web"]
     checks = preflight.validate(env)
     checks += [
         check("PRIVATE_EXTERNAL_ENV_FILE"),
@@ -332,11 +411,14 @@ def closed_configuration(env_file):
         in {"DISABLED", "GOOGLE", "OSRM"} else "INVALID",
         "dispatch_mode": "OFF" if env.get("TAXIDO_DISPATCH_AUTOMATIC_ENABLED") == "false" else "INVALID",
         "flags": flags,
-        "client_environment": "CLOSED_STAGING",
-        "backend_origin": "CLOSED_STAGING_HTTPS",
+        "client_environment": HOSTED_ENVIRONMENT if origins else "CLOSED_STAGING",
+        "backend_origin": origins["android"] if origins else "CLOSED_STAGING_HTTPS",
         "database": "STAGING_NAME_TLS_CONFIGURED" if statuses["DB_TLS_AND_STAGING_NAME"] == "PASS" else "INVALID",
         "dependencies": {"database": "NOT_VERIFIED", "backend_https": "NOT_VERIFIED"},
     }
+    if origins:
+        snapshot.update(preset="STAGING_PROVIDER_OFF", web_origin=origins["web"], web_upstream=WEB_UPSTREAM)
+        flags["tracking_grant"] = "OFF"
     # Never hash secret material or propagate raw values or local paths.
     snapshot["sha256"] = hashlib.sha256(canonical(snapshot)).hexdigest()
     secret_checks = {"db_password": ("TAXIDO_DB_APP_PASSWORD", "DB_RUNTIME_SECRET"),
@@ -346,53 +428,74 @@ def closed_configuration(env_file):
     return snapshot, secrets, [check(row["code"], row["status"]) for row in checks]
 
 
-def closed_web_rewrites(routes):
+def web_rewrites_match(routes, origin):
     rewrites = [row for group in routes.values() for row in group] if isinstance(routes, dict) else routes
-    return bool(rewrites) and all(row["destination"].startswith(ORIGIN + "/api/v1/") for row in rewrites)
+    return bool(rewrites) and all(row["destination"].startswith(origin + "/api/v1/") for row in rewrites)
 
 
 def check(code, status="PASS"):
     return {"code": code, "status": status, "detail": DETAIL.get(code, code.replace("_", " ").capitalize() + ".")}
 
 
-def assemble(bundle, run_id, source, archives, env_file, report):
+def assemble(bundle, run_id, source, archive_dir, env_file, report, origins=None, expected_attempt=None, payload_dir=None):
     tree = source_tree(source)
     require(all((preflight.HERE / name).read_bytes() == source_file(source, "ops/staging/" + name)
                 for name in ("backend.env.example", "application-staging.properties")),
             "SOURCE_CONFIGURATION_CONTRACT", "NOT_VERIFIED")
-    config, secrets, checks = closed_configuration(env_file)
+    config, secrets, checks = closed_configuration(env_file, origins)
     report["configuration"] = config
     report["secret_classifications"] = secrets
     report["filesystem_acl"] = "PASS"
     report["checks"].extend(checks)
     if any(row["status"] != "PASS" for row in checks):
         raise CheckError("CLOSED_CONFIGURATION", "BLOCKED")
-    attempt, evidence = ci_run(run_id, source)
+    attempt, evidence = ci_run(run_id, source, origins, expected_attempt)
     artifacts = {}
     with tempfile.TemporaryDirectory() as work:
         for component, artifact in evidence.items():
-            path = archives / f"{component}.zip"
-            if bundle is None:
+            path = archive_dir / f"{component}.zip"
+            if bundle is None or origins:
+                # Hosted approval depends on the archive still being downloadable in this attempt.
+                remote = path if bundle is None else Path(work) / path.name
                 try:
-                    download_archive(artifact, path)
+                    download_archive(artifact, remote)
                 except (OSError, subprocess.SubprocessError):
                     raise CheckError(f"{component.upper()}_ARTIFACT_DOWNLOAD", "NOT_VERIFIED") from None
+                if remote != path:
+                    require(sha(remote) == artifact["digest"][7:], f"{component.upper()}_CI_ARCHIVE_HASH")
+                    remote.unlink()
             artifacts[component] = artifact_identity(
-                component, path, artifact, Path(work) / PAYLOADS[component], source, tree, run_id, attempt)
+                component, path, artifact, Path(work) / PAYLOADS[component], source, tree, run_id, attempt, origins)
+            if payload_dir is not None:
+                local = payload_dir / PAYLOADS[component]
+                require(local.is_file(), f"{component.upper()}_HOST_PAYLOAD", "NOT_VERIFIED")
+                with local.open("rb") as stream:
+                    size = os.fstat(stream.fileno()).st_size
+                    require(size == artifacts[component]["size"], f"{component.upper()}_HOST_PAYLOAD")
+                    digest = hashlib.sha256()
+                    archives.copy(stream, digest.update, size, size)
+                    require(digest.hexdigest() == artifacts[component]["sha256"], f"{component.upper()}_HOST_PAYLOAD")
             report["checks"].append(check(f"{component.upper()}_ARTIFACT_IDENTITY"))
     report["checks"].extend(check(code) for code in (
         "RUNNER_CONTRACT", "SOURCE_IDENTITY_VERIFIED", "ARCHIVE_VALIDATION", "PACKAGED_FLYWAY_INVENTORY"))
-    manifest = {"schema_version": 1, "runner_contract": RUNNER, "environment": "CLOSED_STAGING",
+    manifest = {"schema_version": 2 if origins else 1, "runner_contract": HOSTED_RUNNER if origins else RUNNER,
+                "environment": HOSTED_ENVIRONMENT if origins else "CLOSED_STAGING",
                 "source": {"repository": REPO, "sha": source, "tree": tree},
                 "build_provenance": {"kind": "GITHUB_ACTIONS", "run_id": run_id, "attempt": attempt},
                 "built_at": max(a["built_at"] for a in artifacts.values()), "artifacts": artifacts,
                 "runtime_requirements": {"configuration": config, "api_contract": "/api/v1",
                                          "schema": "EXACT_SOURCE_AND_PACKAGED_INVENTORY"}}
+    if origins:
+        manifest["build_provenance"].update(event="workflow_dispatch", branch="main", checkout_sha=source, full_ci=True)
+        manifest["runtime_requirements"].update(schema_version=preflight.SCHEMA_VERSION, delivery="OFF",
+                                                configuration_files={path: hashlib.sha256(source_file(source, path)).hexdigest()
+                                                                     for path in HOSTED_CONTRACT_FILES})
     manifest["candidate_id"] = "taxido-" + hashlib.sha256(canonical(manifest)).hexdigest()
     return manifest
 
 
-def run(mode, bundle, run_id, source, env_file, osrm_env_file=None):
+def run(mode, bundle, run_id, source, env_file, osrm_env_file=None, *, origins=None, expected_attempt=None,
+        payload_dir=None, host_pom=None):
     report = {"schema_version": 1, "status": "NOT_VERIFIED", "candidate_id": None, "checks": [],
               "provider_calls": 0, "deployment": "NOT_REQUESTED", "effective_runtime": "NOT_VERIFIED",
               "filesystem_acl": "NOT_VERIFIED"}
@@ -402,6 +505,10 @@ def run(mode, bundle, run_id, source, env_file, osrm_env_file=None):
             "dns": "NOT_APPLICABLE", "unauthorized_google_calls": 0,
         }
     try:
+        if origins:
+            origins = hosted_origins(origins["android"], origins["web"])
+            require(type(expected_attempt) is int and expected_attempt > 0, "BUILD_PROVENANCE", "BLOCKED")
+            require(osrm_env_file is None, "HOSTED_PROVIDER_OFF_ONLY", "BLOCKED")
         if mode == "verify":
             require((bundle / "manifest.json").is_file(), "MANIFEST_SCHEMA", "NOT_VERIFIED")
             with (bundle / "manifest.json").open("rb") as stream:
@@ -409,27 +516,36 @@ def run(mode, bundle, run_id, source, env_file, osrm_env_file=None):
             expected_keys = {"schema_version", "runner_contract", "environment", "source", "build_provenance",
                              "built_at", "artifacts", "runtime_requirements", "candidate_id"}
             require(isinstance(existing, dict) and type(existing.get("schema_version")) is int
-                    and existing["schema_version"] == 1 and set(existing) == expected_keys
+                    and existing["schema_version"] == (2 if origins else 1) and set(existing) == expected_keys
                     and isinstance(existing["artifacts"], dict) and set(existing["artifacts"]) == set(PAYLOADS)
                     and isinstance(existing["build_provenance"], dict)
                     and isinstance(existing["runtime_requirements"], dict), "MANIFEST_SCHEMA")
-            require(existing["runner_contract"] == RUNNER, "RUNNER_CONTRACT", "BLOCKED")
+            require(existing["runner_contract"] == (HOSTED_RUNNER if origins else RUNNER), "RUNNER_CONTRACT", "BLOCKED")
             require(existing["source"] == {"repository": REPO, "sha": source,
                                            "tree": source_tree(source)},
                     "SOURCE_IDENTITY_VERIFIED")
             require(existing["build_provenance"].get("run_id") == run_id, "BUILD_PROVENANCE")
+            if origins:
+                require(existing["build_provenance"].get("attempt") == expected_attempt, "BUILD_PROVENANCE")
             report["checks"].append(check("MANIFEST_SCHEMA"))
-            expected = assemble(bundle, run_id, source, bundle, env_file, report)
+            expected = assemble(bundle, run_id, source, bundle, env_file, report, origins, expected_attempt, payload_dir)
             require(existing["runtime_requirements"] == expected["runtime_requirements"], "CLOSED_CONFIGURATION_DRIFT")
             require(canonical(existing) == canonical(expected), "ARTIFACT_INTEGRITY_VERIFIED")
         else:
             # Exclusive destination; a failed check leaves no selected manifest.
             bundle.mkdir()
-            expected = assemble(None, run_id, source, bundle, env_file, report)
+            expected = assemble(None, run_id, source, bundle, env_file, report, origins, expected_attempt)
             with (bundle / "manifest.json").open("x", encoding="ascii") as output:
                 json.dump(expected, output, indent=2)
             report["checks"].append(check("MANIFEST_SCHEMA"))
         report["checks"].append(check("ARTIFACT_INTEGRITY_VERIFIED"))
+        if payload_dir is not None:
+            report["checks"].append(check("HOST_PAYLOADS_VERIFIED"))
+        if host_pom is not None:
+            versioned_pom = source_file(source, "backend/pom.xml")
+            with host_pom.open("rb") as stream:
+                require(stream.read(len(versioned_pom) + 1) == versioned_pom, "HOST_MIGRATION_POM")
+            report["checks"].append(check("HOST_MIGRATION_POM"))
         report.update(status="PASS", candidate_id=expected["candidate_id"])
         if osrm_env_file is not None and mode == "verify":
             config = osrm.configuration(osrm_env_file)
@@ -470,13 +586,28 @@ def main():
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--osrm-env-file", type=Path, help="Verify-only isolated OSRM overlay, after artifact verification")
     parser.add_argument("--observations", type=Path, help="Private JSONL or selected payment boundary log lines")
+    parser.add_argument("--android-origin", help="Hosted mobile HTTPS origin")
+    parser.add_argument("--web-origin", help="Hosted Web HTTPS origin and Customer App Links host")
+    parser.add_argument("--attempt", type=int, help="Pinned full CI attempt for hosted candidates")
+    parser.add_argument("--payload-dir", type=Path, help="Verify-only directory of actual payloads selected for installation")
+    parser.add_argument("--host-pom", type=Path, help="Verify the installed Flyway Maven POM against the CI source")
     args = parser.parse_args()
     if not FULL_SHA.fullmatch(args.source) or args.run < 1:
         parser.error("A full lowercase Git SHA and positive CI run ID are required")
     if args.osrm_env_file and args.mode != "verify":
         parser.error("--osrm-env-file requires verify")
+    origins = None
+    if args.android_origin is not None or args.web_origin is not None or args.attempt is not None:
+        if not (args.android_origin and args.web_origin and args.attempt and args.attempt > 0) or args.osrm_env_file:
+            parser.error("Hosted mode requires both HTTPS origins, a positive --attempt and provider OFF")
+        origins = {"android": args.android_origin, "web": args.web_origin}
+    if args.payload_dir is not None and args.mode != "verify":
+        parser.error("--payload-dir requires verify")
+    if args.host_pom is not None and (not origins or args.mode != "verify"):
+        parser.error("--host-pom requires hosted verify")
     started_at = utc_now()
-    result = run(args.mode, args.bundle, args.run, args.source, args.env_file, args.osrm_env_file)
+    result = run(args.mode, args.bundle, args.run, args.source, args.env_file, args.osrm_env_file, origins=origins,
+                 expected_attempt=args.attempt, payload_dir=args.payload_dir, host_pom=args.host_pom)
     result["diagnostic"] = diagnostic_report(result, args.observations, started_at)
     print(json.dumps(result, indent=2))
     return 0 if result["status"] == "PASS" and result["diagnostic"]["observations"] != "INVALID" else 2
