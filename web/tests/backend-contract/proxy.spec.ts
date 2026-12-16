@@ -44,6 +44,7 @@ test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and c
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(8081, "127.0.0.1", resolve); });
   try {
     await page.goto("/prihlasenie");
+    await page.getByRole("button", { name: "Rozumiem, pokračovať", exact: false }).click();
     await page.getByRole("textbox", { name: "Emailová adresa" }).fill("proxy@example.test");
     await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!");
     await page.locator(".auth-submit").click();
@@ -66,6 +67,7 @@ test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and c
     await page.goto("/jazda");
     for (const [label, lat, lng] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
       await selectFixtureLocation(page, label, lat, lng);
+      await expect(page.getByText(`Poloha ${label} je potvrdená.`, { exact: true })).toBeVisible();
     }
     await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
     await expect(page.locator(".vehicle-amount").first()).toHaveText("11,37 €"); expect(publicCalls).toBe(1);
