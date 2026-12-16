@@ -4,7 +4,7 @@ export const metadata = { title: process.env.NEXT_PUBLIC_BACKEND_ENABLED === "tr
 export default function Page() {
   return (
     <>
-      <PageHeading page="confirm" rideStep={1} city={true} />
+      <PageHeading page="confirm" rideStep={1} />
       <ConfirmScreen />
     </>
   );

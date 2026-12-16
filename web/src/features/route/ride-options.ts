@@ -1,7 +1,7 @@
 import { requestRideOptions, type RideCategory, type RideOptions, type RideOptionsRequest } from "../../lib/api/ride-options.ts";
 
-export type EstimateState = { scope: string; status: "idle" | "loading" | "ready" | "expired" | "error"; result: RideOptions | null; selected: RideCategory | null; error: unknown };
-export const initialEstimate: EstimateState = { scope: "", status: "idle", result: null, selected: null, error: null };
+export type EstimateState = { scope: string; status: "idle" | "loading" | "ready" | "expired" | "error"; result: RideOptions | null; selected: RideCategory | null; error: unknown; validUntil: number };
+export const initialEstimate: EstimateState = { scope: "", status: "idle", result: null, selected: null, error: null, validUntil: 0 };
 /** In-memory lifecycle owned by ExperienceProvider, following the existing session-store convention. */
 export class RideEstimates {
   private state = initialEstimate;
@@ -9,7 +9,6 @@ export class RideEstimates {
   private controller: AbortController | null = null;
   private generation = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private deadline = 0;
   private request: typeof requestRideOptions;
   private now: () => number;
   constructor(request = requestRideOptions, now = Date.now) { this.request = request; this.now = now; }
@@ -28,16 +27,16 @@ export class RideEstimates {
       const result = await this.request(request, controller.signal);
       if (generation !== this.generation || controller.signal.aborted) return;
       const now = this.now();
-      this.deadline = Math.min(Date.parse(result.expiresAt), now + Date.parse(result.expiresAt) - Date.parse(result.calculatedAt));
-      if (this.deadline <= now) { this.markExpired(); return; }
-      this.publish({ scope, status: "ready", result, selected: null, error: null });
-      this.timer = setTimeout(() => { if (generation === this.generation) this.markExpired(); }, this.deadline - now);
+      const validUntil = Math.min(Date.parse(result.expiresAt), now + Date.parse(result.expiresAt) - Date.parse(result.calculatedAt));
+      if (validUntil <= now) { this.markExpired(); return; }
+      this.publish({ scope, status: "ready", result, selected: null, error: null, validUntil });
+      this.timer = setTimeout(() => { if (generation === this.generation) this.markExpired(); }, validUntil - now);
     } catch (error) {
       if (generation === this.generation && !controller.signal.aborted) this.publish({ ...initialEstimate, scope, status: "error", error });
     }
   }
   expire = () => {
-    if (this.state.status === "ready" && this.now() >= this.deadline) this.markExpired();
+    if (this.state.status === "ready" && this.now() >= this.state.validUntil) this.markExpired();
   };
   private markExpired() { clearTimeout(this.timer); this.publish({ ...initialEstimate, scope: this.state.scope, status: "expired" }); }
   select(scope: string, category: RideCategory) {

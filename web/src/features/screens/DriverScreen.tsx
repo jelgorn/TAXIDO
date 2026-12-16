@@ -8,7 +8,6 @@ export function DriverScreen() {
     <>
       <section className="driverhero">
         <div>
-          <p className="eyebrow">Pre vodičov a flotily</p>
           <h1>
             Jazdite podľa seba.
             <br />
@@ -44,7 +43,6 @@ export function DriverScreen() {
         />
       </section>
       <section className="driver-benefits">
-        <p className="eyebrow">Spolupráca s TAXIDO</p>
         <h2>Za volantom. S jasným plánom.</h2>
         <div className="benefits">
           {[

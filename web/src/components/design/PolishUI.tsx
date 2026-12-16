@@ -209,7 +209,7 @@ export function TripProgress({
     <section className="trip-progress">
       <div className="progress-heading">
         <h2>Priebeh jazdy</h2>
-        <span>Ukážka stavov · {current + 1}/5</span>
+        <span>Ukážka stavov</span>
       </div>
       <ol>
         {tripStates.map(([id, label, description], i) => (

@@ -11,11 +11,11 @@ import { bookingFixture, bookingCustomer } from "./fixtures/booking.ts";
 import { quoteFixture, quoteOwner, quoteRequest } from "./fixtures/quote.ts";
 import { quoteFrom } from "../src/lib/api/quotes.ts";
 const identity={accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER" as const]};
-async function setup(t:{after:(f:()=>void)=>void},status:PaymentIntent["status"],lose: boolean | "invalid" = false) {
+async function setup(t:{after:(f:()=>void)=>void},status:PaymentIntent["status"],lose: boolean | "invalid" = false, resolved = true) {
   const q=quoteFrom(quoteFixture(),quoteOwner,quoteRequest);let raw:string|null=null,posts=0,reads=0,reconciles=0,current=status;
   const owner=new WebSession({restore:async()=>identity,login:async()=>identity,logout:async()=>{},refresh:async()=>identity,get:async()=>({})});
   const journal=new BookingRecovery(()=>({getItem:()=>raw,setItem:(_key,v)=>{raw=v;}}));
-  const intent=(id:string)=>intentFrom({intentId:id,quoteId:q.quoteId,method:"CARD",mode:"GOPAY",environment:"SANDBOX",gwUrl:null,amount:q.breakdown.grossTotal,currency:"EUR",status:current,createdAt:q.createdAt,expiresAt:q.expiresAt,authorizedAt:["AUTHORIZED","BOOKING_CREATED"].includes(current)?q.createdAt:null,bookingId:current==="BOOKING_CREATED"?bookingFixture().bookingId:null,revision:3},id,q.quoteId);
+  const intent=(id:string)=>intentFrom({intentId:id,quoteId:q.quoteId,method:"CARD",mode:"GOPAY",environment:"SANDBOX",gwUrl:null,amount:q.breakdown.grossTotal,currency:"EUR",status:current,createdAt:q.createdAt,expiresAt:q.expiresAt,authorizedAt:["AUTHORIZED","BOOKING_CREATED"].includes(current)?q.createdAt:null,bookingId:current==="BOOKING_CREATED"?bookingFixture().bookingId:null,revision:3,checkoutResolved:resolved && ["REJECTED","EXPIRED"].includes(current)},id,q.quoteId);
   const api={...bookingApi,create:async()=>{throw Error("CARD must never call /bookings");},list:async()=>{throw Error("Intent recovery must not search ride lists");},detail:async()=>bookingFrom({...bookingFixture(),paymentMethod:"CARD"})};
   const intents: typeof intentApi = {...intentApi,create:async(id,_quote,key,_account,_current,_signal,beforeSend)=>{beforeSend?.();posts++;const stored=JSON.parse(raw!).records[0];assert.equal(stored.intentId,id);assert.equal(stored.idempotencyKey,key);
     if(lose==="invalid"){
@@ -25,12 +25,25 @@ async function setup(t:{after:(f:()=>void)=>void},status:PaymentIntent["status"]
     if(lose)throw Error("lost response");return intent(id);},read:async(_o:WebSession,id:string)=>{reads++;return intent(id);},reconcile:async(id:string,_q:string,key:string)=>{reconciles++;assert.equal(JSON.parse(raw!).records[0].reconcileKey,key);current="BOOKING_CREATED";return intent(id);}};
   const profile={customerId:bookingCustomer,accountId:quoteOwner,firstName:"Test",lastName:"Customer",phoneNumber:"+421900123456",preferredLanguage:"sk" as const,createdAt:q.createdAt,updatedAt:q.createdAt};
   const flow=new BookingCreation(owner,journal,api,{...customerApi,get:async()=>profile},Date.now,intents);t.after(flow.connect());await owner.restore();
-  return {flow,owner,journal,q,counts:()=>({posts,reads,reconciles}),raw:()=>raw,setStatus:(v:PaymentIntent["status"])=>{current=v;}};
+  return {flow,owner,journal,q,counts:()=>({posts,reads,reconciles}),raw:()=>raw,setStatus:(v:PaymentIntent["status"])=>{current=v;},resolve:()=>{resolved=true;}};
 }
 for(const [status,expected] of [["REJECTED","rejected"],["UNKNOWN","verifying"],["EXPIRED","expired"],["AUTHORIZED","authorized"],["BOOKING_CREATED","confirmed"]] as const)test(`CARD ${status} keeps correct intent recovery and Booking visibility`,async t=>{
   const s=await setup(t,status);await s.flow.create(s.q,()=>true,"CARD");assert.equal(s.flow.snapshot().status,expected);assert.equal(!!s.flow.snapshot().booking,status==="BOOKING_CREATED");assert.equal(s.counts().posts,1);
   assert.doesNotMatch(s.raw()!,/amount|phoneNumber|latitude|authorization|token/);
   assert.equal(s.flow.finish(),["REJECTED","EXPIRED","BOOKING_CREATED"].includes(status));
+});
+for (const status of ["REJECTED","EXPIRED"] as const) test(`${status} needs server checkout resolution before starting another payment`,async t=>{
+  const s=await setup(t,status,false,false);
+  await s.flow.create(s.q,()=>true);
+  const pending=s.flow.snapshot().record;
+  assert.equal(s.flow.snapshot().status,"verifying");
+  assert.equal(s.flow.finish(),false);
+  await s.flow.create(s.q,()=>true);
+  assert.equal(s.counts().posts,1);
+  s.resolve();
+  await s.flow.recover();
+  assert.equal(s.flow.snapshot().record?.idempotencyKey,pending?.idempotencyKey);
+  assert.equal(s.flow.finish(),true);
 });
 test("lost CARD response recovers known intent by GET without another authorization",async t=>{const s=await setup(t,"BOOKING_CREATED",true);await s.flow.create(s.q,()=>true,"CARD");assert.equal(s.flow.snapshot().status,"confirmed");assert.deepEqual(s.counts(),{posts:1,reads:1,reconciles:0});});
 test("malformed CARD acknowledgement keeps the recovery key and never replays the POST",async t=>{

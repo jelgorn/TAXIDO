@@ -37,6 +37,7 @@ type Props = {
   onBack: () => void;
   onLegal: () => void;
 };
+type AuthNotice = { kind: "success" | "error" | "info"; message: string };
 export function AuthPanel({
   mode,
   setMode,
@@ -48,7 +49,7 @@ export function AuthPanel({
   onLegal,
 }: Props) {
   const [googleOpen, setGoogleOpen] = useState(false),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useState<AuthNotice | null>(null),
     [showPassword, setShowPassword] = useState(false),
     [password, setPassword] = useState(""),
     [confirm, setConfirm] = useState(""),
@@ -104,10 +105,11 @@ export function AuthPanel({
     matches = confirm !== "" && password === confirm;
   const passwordError = creating && (touched || attempted) && !valid;
   const confirmError = creating && (confirmTouched || attempted) && !matches;
+  const resetNoticeKind = invalidLink ? "error" : notice?.kind;
   function switchMode(m: string) {
     if (m !== "newpass") resetToken.current = "";
     setMode(m);
-    setNotice("");
+    setNotice(null);
     setShowPassword(false);
     setPassword("");
     setConfirm("");
@@ -118,7 +120,7 @@ export function AuthPanel({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setAttempted(true);
-    setNotice("");
+    setNotice(null);
     if (creating && !valid) {
       passwordInput.current?.focus();
       return;
@@ -138,17 +140,15 @@ export function AuthPanel({
         } else if (mode === "register") {
           await spring.register(email, password);
           switchMode("verify");
-          setNotice("Ak je registrácia dostupná, pošleme vám overovací email.");
+          setNotice({ kind: "info", message: "Ak je registrácia dostupná, pošleme vám overovací email." });
         } else if (mode === "verify") {
           const code = new FormData(e.currentTarget).get("code");
           await spring.verifyEmail(email, String(code ?? ""));
           switchMode("login");
-          setNotice("Email bol overený. Teraz sa môžete prihlásiť.");
+          setNotice({ kind: "success", message: "Email bol overený. Teraz sa môžete prihlásiť." });
         } else if (mode === "reset") {
           await spring.requestPasswordReset(email);
-          setNotice(
-            "Ak je obnova účtu dostupná, pošleme vám email s odkazom na obnovu.",
-          );
+          setNotice({ kind: "info", message: "Ak je obnova účtu dostupná, pošleme vám email s odkazom na obnovu." });
         } else {
           await spring.confirmPasswordReset(
             resetToken.current,
@@ -156,10 +156,10 @@ export function AuthPanel({
           );
           resetToken.current = "";
           switchMode("login");
-          setNotice("Heslo bolo zmenené. Prihláste sa novým heslom.");
+          setNotice({ kind: "success", message: "Heslo bolo zmenené. Prihláste sa novým heslom." });
         }
       } catch (error) {
-        setNotice(apiMessage(error));
+        setNotice({ kind: "error", message: apiMessage(error) });
         if (mode === "login") setPassword("");
       } finally {
         setPending(false);
@@ -170,10 +170,10 @@ export function AuthPanel({
     else if (mode === "register") switchMode("verify");
     else if (mode === "reset") {
       switchMode("newpass");
-      setNotice("Ukážka obnovy je pripravená. Žiadny email sa neodoslal.");
+      setNotice({ kind: "info", message: "Ukážka obnovy je pripravená. Žiadny email sa neodoslal." });
     } else {
       switchMode("login");
-      setNotice("Ukážka obnovy hesla je dokončená.");
+      setNotice({ kind: "info", message: "Ukážka obnovy hesla je dokončená." });
     }
   }
   return (
@@ -190,7 +190,6 @@ export function AuthPanel({
         </div>
         <section className="auth-form">
           <div className="auth-heading">
-            <p className="eyebrow">Vitajte v TAXIDO</p>
             <h1>
               {standard ? (
                 <>
@@ -204,13 +203,9 @@ export function AuthPanel({
                 "Zabudli ste heslo?"
               )}
             </h1>
-            <p className="sub">
-              {standard
-                ? "Jeden účet. Celé mesto na dosah."
-                : mode === "verify"
-                  ? "Zadajte šesťmiestny overovací kód."
-                  : "Obnovte prístup k svojmu účtu."}
-            </p>
+            {!standard && <p className="sub">
+              {mode === "verify" ? "Zadajte šesťmiestny overovací kód." : "Obnovte prístup k svojmu účtu."}
+            </p>}
           </div>
           {standard && (
             <div
@@ -242,7 +237,7 @@ export function AuthPanel({
             role={standard ? "tabpanel" : undefined}
             aria-labelledby={standard ? "tab-" + mode : undefined}
           >
-            {mode === "newpass" && (invalidLink || notice) && <p className="status" role="status">
+            {mode === "newpass" && resetNoticeKind && <p className={`status auth-status-${resetNoticeKind}`} role="status">
               {invalidLink && "Odkaz je neplatný, použitý alebo expirovaný. "}
               <button type="button" className="textbtn" onClick={() => { resetToken.current = ""; switchMode("reset"); }}>Vyžiadať nový odkaz</button>
             </p>}
@@ -494,20 +489,16 @@ export function AuthPanel({
                       className="textbtn"
                       onClick={async () => {
                         if (!backendEnabled) {
-                          setNotice(
-                            "Ukážka opätovného odoslania. Email sa neodoslal.",
-                          );
+                          setNotice({ kind: "info", message: "Ukážka opätovného odoslania. Email sa neodoslal." });
                           return;
                         }
                         if (pending) return;
                         setPending(true);
                         try {
                           await spring.resendVerification(email);
-                          setNotice(
-                            "Ak je overenie dostupné, pošleme vám nový kód.",
-                          );
+                          setNotice({ kind: "info", message: "Ak je overenie dostupné, pošleme vám nový kód." });
                         } catch (error) {
-                          setNotice(apiMessage(error));
+                          setNotice({ kind: "error", message: apiMessage(error) });
                         } finally {
                           setPending(false);
                         }
@@ -556,7 +547,7 @@ export function AuthPanel({
                   try {
                     window.location.assign(await spring.beginGoogle());
                   } catch (error) {
-                    setNotice(apiMessage(error));
+                    setNotice({ kind: "error", message: apiMessage(error) });
                     setPending(false);
                   }
                 }}
@@ -567,7 +558,7 @@ export function AuthPanel({
             </>
           )}
           <div className="auth-notice" role="status">
-            {notice && <p className="status">{notice}</p>}
+            {notice && <p className={`status auth-status-${notice.kind}`}>{notice.message}</p>}
           </div>
           <p className="small auth-prototype-note">
             {backendEnabled

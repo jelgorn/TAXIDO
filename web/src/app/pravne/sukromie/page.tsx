@@ -4,7 +4,7 @@ export const metadata = { title: "Právne informácie" };
 export default function Page() {
   return (
     <>
-      <PageHeading page="legal" rideStep={1} city={true} />
+      <PageHeading page="legal" rideStep={1} />
       <LegalScreen />
     </>
   );

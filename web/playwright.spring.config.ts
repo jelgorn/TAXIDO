@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 /** Explicit contract fixture, not a live Spring/database integration test. */
 export default defineConfig({
   testDir: "./tests/backend-contract",
+  snapshotPathTemplate: "{testDir}/../visual-baselines/{platform}/{arg}{ext}",
+  updateSnapshots: "none",
   workers: 1,
   reporter: "list",
   webServer: {
@@ -14,6 +16,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:3001",
     channel: "chrome",
     ...devices["Desktop Chrome"],
+    launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] },
     screenshot: "off",
     video: "off",
     trace: "off",

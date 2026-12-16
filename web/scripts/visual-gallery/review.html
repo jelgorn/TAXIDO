@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:">
+  <title>TAXIDO Visual Review Gallery</title>
+  <link rel="stylesheet" href="gallery.css">
+  <script defer src="gallery.js"></script>
+</head>
+<body>
+<main>
+  <h1>TAXIDO Visual Review Gallery</h1>
+  <p>Production fixture candidate · Owner approval pending</p>
+  <nav aria-label="Gallery files">
+    <a href="coverage-inventory.json">Route and state inventory</a>
+    <a href="manifest.json">Screenshot manifest</a>
+    <a href="test-summary.json">Test summary</a>
+    <a href="OPEN.txt">Opening instructions</a>
+  </nav>
+  <form aria-label="Filter screenshots" id="filters"></form>
+  <p role="status" id="count"></p>
+  <section id="rows" aria-label="Visual evidence"></section>
+</main>
+<dialog id="inspection" aria-labelledby="inspection-title">
+  <form method="dialog"><button autofocus>Close</button></form>
+  <h2 id="inspection-title"></h2>
+  <div class="comparison" id="inspection-content"></div>
+  <p id="inspection-note"></p>
+</dialog>
+<script id="data" type="application/json"><!-- DATA --></script>
+</body>
+</html>

@@ -31,9 +31,9 @@ test('GoPay projection distinguishes authorization, capture, refund and unknown 
 
 test('customer payment labels separate reserved funds, settled payment and simulated money',()=>{
  assert.equal(paymentLabels.AUTHORIZED,'Suma je rezervovaná na karte.');
- assert.equal(paymentLabels.CAPTURED,'Platba bola úspešná.');
+ assert.equal(paymentLabels.CAPTURED,'Platba bola zaúčtovaná.');
  assert.equal(paymentLabels.VOIDED,'Rezervácia sumy bola zrušená.');
- assert.equal(paymentLabels.RECONCILIATION_REQUIRED,'Čakáme na potvrdenie platby.');
+ assert.equal(paymentLabels.RECONCILIATION_REQUIRED,'Stav platby sa ešte overuje.');
  for(const status of ['DEMO_AUTHORIZED','DEMO_SUCCEEDED'] as const)assert.match(paymentLabels[status],/bez úhrady/);
 });
 test('authorization can precede booking binding while settlement must follow both',()=>{

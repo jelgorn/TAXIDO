@@ -43,15 +43,28 @@ async function choose(page: Page, logged = false, holdFonts = false) {
   await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }
 const calculate = (page: Page) => page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true });
-test("QUOTE FIXTURE explicit owned quote, changed price acceptance, cancellation and no Booking/payment", async ({ page }) => {
+test("QUOTE FIXTURE explicit owned quote, changed price acceptance, safe route edit and no Booking/payment", async ({ page }) => {
   const state = await fixture(page); await choose(page); expect(state.quotePosts).toBe(0);
+  const recap = page.locator(".checkout-summary");
+  await expect(recap.getByText("Poloha zariadenia", { exact: true })).toHaveCount(2);
+  await expect(recap.getByText("Comfort", { exact: true })).toBeVisible();
+  await expect(page.locator("#verified-ride-price")).toHaveText(/11,37\s*€/);
+  expect(state.mutations.filter(path => path.endsWith("/ride-options"))).toHaveLength(1);
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); await calculate(page).click();
-  await expect(page.getByText("Cena sa zmenila.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cena jazdy sa zmenila." })).toBeVisible();
   await page.getByRole("navigation", { name: "Kroky výberu jazdy", exact: true }).getByRole("button").last().click();
   await expect(page).toHaveURL(/jazda\/potvrdenie$/); await page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ }).click();
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
   expect(state.mutations.some(path => /bookings|payments/.test(path))).toBe(false);
-  await page.getByRole("button", { name: "Zrušiť výber" }).click(); await expect(page).toHaveURL(/jazda$/); await expect(page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Zrušiť výber" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Upraviť trasu" }).click();
+  await expect(page).toHaveURL(/jazda$/);
+  const pickup = page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true });
+  await expect(pickup).toHaveValue("Poloha zariadenia");
+  await pickup.clear();
+  await expect(pickup).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Zobraziť jazdy" })).toBeDisabled();
+  expect(state.quotePosts).toBe(1);
 });
 for (const status of [401, 403, 409, 422, 429, 503]) test(`QUOTE FIXTURE ${status} never becomes accepted or automatically retried`, async ({ page }) => {
   const state = await fixture(page, true); state.status = status; await choose(page, true); await calculate(page).dblclick();
@@ -79,6 +92,21 @@ test("QUOTE FIXTURE unchanged price still requires explicit acceptance", async (
   await expect(page.getByText("Predchádzajúci odhad",{exact:false})).toHaveCount(0);
   await expect(page.getByText("Cenu ste odsúhlasili. Jazda zatiaľ nie je objednaná.")).toHaveCount(0);
   await page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ }).click(); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0);expect(state.quotePosts).toBe(1);expect(state.mutations.some(path=>/bookings|payment-intents/.test(path))).toBe(false);
+});
+test("QUOTE FIXTURE a lower price shows a negative difference and still requires acceptance", async ({ page }) => {
+  const state = await fixture(page, true);
+  state.price = 11.37;
+  await page.route("**/api/v1/public/ride-options", route => {
+    const result = rideOptionsFixture();
+    result.categories[0].grossTotal = 18.45;
+    return route.fulfill({ json: result });
+  });
+  await choose(page, true);
+  await calculate(page).click();
+  await expect(page.locator(".price-change")).toContainText(/[-−]7,08\s*€/);
+  await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu 11,37/ })).toBeEnabled();
+  expect(state.quotePosts).toBe(1);
+  expect(state.mutations.some(path => /bookings|payment-intents/.test(path))).toBe(false);
 });
 test("QUOTE FIXTURE registration and verification return to login without authenticating or creating a quote", async ({ page }) => {
   const state = await fixture(page); await page.goto("/jazda"); await page.waitForLoadState("networkidle");

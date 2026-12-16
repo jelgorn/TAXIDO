@@ -3,6 +3,14 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_web_ux_payment_03_final | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-03-final). |
+| checked_ref_web_ux_payment_03 | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-03). |
+| checked_ref_web_ux_payment_02 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-02). |
+| checked_ref_web_ux_payment_01 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-01). |
+| checked_ref_web_ux_booking_01 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný WEB-COLOR-01 a WEB-UX-BOOKING-01. [Overenie](#web-ux-booking-01). |
+| checked_ref_web_final_polish_01 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný WEB-COLOR-01 a WEB-FINAL-POLISH-01. [Overenie](#web-final-polish-01). |
+| checked_ref_web_404_01 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + pracovný diff WEB-COLOR-01 a WEB-404-01. [Overenie Lost Route](#web-404-01). |
+| checked_ref_web_color_01 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + pracovný diff WEB-COLOR-01. [Variant B](#dodatok--variant-b-a-priebeh-jazdy) · [Živý beh po výnimke](#živý-beh-po-výnimke-vlastníka). |
 | checked_ref_hosted_demo_94 | 2026-12-14 · checkout `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. [Brány](#hosted-demo-94). |
 | checked_ref_offline_ride_83a | 2026-12-13 · základ `1226c28305834394af92bcd4d0cdef3845709d0c` a backendový testovací strom `cfc871e225f0347ad49a231f34357bfb53c8772c`. [Výsledky](#offline-ride-83a). |
 | checked_ref_rt_03_54 | 2026-12-12 · základ `2fdb335212abdda831e337eb3cfa73668d2edbb8`. [Identita zdrojov a overenie](#rt-03-54--driver-sse-liveness-a-finančná-obnova). |
@@ -61,6 +69,364 @@
 
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
+
+## WEB-UX-PAYMENT-03-FINAL
+
+2026-12-16 · Lokálny kandidát `codex/web-color-01`, HEAD `60762a0241516de28c579eb96ce648c832ee3963` s existujúcim WIP. Git projekcia `web/src` je `4b9976602ece6cbef005b07517dd89709ac66559`, `web/tests` je `ac7fafd8f5cf7130f5088a5ae0456f64850107a8`. [Rozsah a následná úloha WEB-UX-ACTIVE-RIDE-01](branding/web-ui-consistency.md#web-ux-payment-03-final) · [Pravidlá obnovy a finančného stavu](architecture/web-payment-intent-lifecycle.md#web-ux-payment-03-final).
+
+Node 24.15.0 · Prešli produkčný build, ESLint, TypeScript, 315/315 jednotkových testov a 23/23 testov náhľadu. Produkčné Playwright fixtures so štyrmi workermi prešli 362/363. Dekódovanie tmavého loga na domovskej stránke pri 390 px skončilo jedným `EncodingError`. Samostatný beh celej sady logotypu s predvoleným jedným workerom prešiel 19/19 bez zmeny kódu či asercií. Príčina ostáva nepotvrdená. Po odstránení meraného DEMO prešlo 76/76 behov logotypu so štyrmi workermi (19 testov, štyri opakovania), bez snímok alebo zmeny dekódovacích asercií. Všetky platobné scenáre vrátane kontroly rozmerov CTA, mapového plátna a navigácie na 320, 390, 768 a 1440 px v oboch režimoch prešli.
+
+Chrome 158.0.8127.108 · Cielené overenie 5/5. Osem snímok v `taxido-web-ux-payment-03-final/review.html` pokrýva iba checkout, CTA, hľadanie, nedostupnú mapu a nenájdenie vodiča. Overené dekódovanie, otvorenie detailu, Escape a šírky 320, 390, 768 a 1440 px. Všetky scenáre používajú lokálne fixtures bez živého mapového podkladu alebo finančných operácií. Schválené sú loader, automatické overovanie a princíp animovaného hľadania. Finálne snímky čakajú na schválenie.
+
+### GoPay Sandbox E2E · BLOCKED
+
+- [#69](https://github.com/jelgorn/TAXIDO/issues/69) je otvorený. [GoogleRoutesRoutingProvider](../backend/src/main/java/eu/taxido/backend/pricing/infrastructure/GoogleRoutesRoutingProvider.java#L82) zastaví živé `OWNED` pred HTTP s dôvodom `quote_storage_unapproved` a chybou `ROUTING_UNAVAILABLE`. Prechodný odhad, Places preview ani rozdelenie dát vo V63 neoprávňujú uloženie ponuky. Treba doložiť práva k jednotlivým poliam, atribúciu a retenciu pre účet, jurisdikciu a API, povolený pôvod vstupov a nezávislý finančný dôkaz. Potom zosúladiť implementáciu a overiť podporovanú konfiguráciu s [#7](https://github.com/jelgorn/TAXIDO/issues/7). Izolovaný režim a OSRM nie sú náhradou na stagingu.
+- Pripraviť konkrétny host, overený manifest webu, JAR a zodpovedajúcich migrácií (tu V1–V64), TLS, oddelené roly, obnovu DB a testovaciu identitu CUSTOMER s profilom. Overiť pokrytie, aktívne tarify, schválené kvóty, zdroje a zostavu. Pre celý [#83-B](https://github.com/jelgorn/TAXIDO/issues/83) aj štyri tarify [#82](https://github.com/jelgorn/TAXIDO/issues/82), Matrix, dispatch, vodiča s vozidlom a čerstvou polohou, dokončenie, capture, účtenku a samostatne schválený zárobok.
+- [Prevádzkový postup](operations/gopay-sandbox.md#isolated-staging-activation-and-quote-approval-v47) vyžaduje nový súhlas, operátora, časové okno, GoID, testovacie účty a limity DEC-02. Použiť iba Sandbox, potvrdenú V3 predautorizáciu s referenciou, privátne poverenia, HTTPS na rovnakom hoste pre `/platba/navrat` a `/api/v1/payments/gopay/notifications`, overený ingress, cookies, CSRF a kontrolu stavu cez autentifikovaný provider GET. Overiť nerozhodnuté operácie, aktívny V46 rozpočet, privátny selector a [preflight](../ops/staging/preflight.py) s JAR, `--allow-staging-sandbox --check-db`. V schválenom okne aktivovať transport, worker a kontrolovaný checkout.
+- DEC-08 vyžaduje pre každú čerstvú vlastnenú ponuku výslovný súhlas s presnou sumou v centoch EUR a nemenný záznam V47 `sandbox_quote_approval` s quote, rozpočtom, účtom, sumou, referenciou, lehotou v rámci oboch platností a oprávnením operácie. [GoPayLifecycle](../backend/src/main/java/eu/taxido/backend/payments/application/GoPayLifecycle.java) pri `allow_capture=false` po autorizácii vyžaduje VOID bez Booking. Test prechodu do hľadania preto vyžaduje explicitné `allow_capture=true`. Staging REFUND zostáva vypnutý.
+- Overiť jeden zámer, návrat a obnovu, väzbu na objednávku a definitívny VOID alebo CAPTURE. Uzavrieť prijímanie CREATE a rozpočet, odobrať selector a zachovať worker až do vyriešenia finančných operácií a otvorených rezervácií. [Ukončenie a odovzdanie](operations/gopay-sandbox.md#close-admission-and-drain-the-accepted-work). Tento beh neaktivoval žiadneho poskytovateľa.
+
+## WEB-UX-PAYMENT-03
+
+Predchádzajúca prezentácia PAYMENT-02 nebola schválená. Nový kandidát zachováva platobný tok a mení [rozhranie](branding/web-ui-consistency.md#web-ux-payment-03) a [prezentáciu stavov](architecture/web-payment-intent-lifecycle.md#web-ux-payment-03). Vizuálne schválenie **PENDING**.
+
+Overený lokálny checkout má HEAD `60762a0241516de28c579eb96ce648c832ee3963` na `codex/web-color-01` so zachovanými zmenami. Git projekcia `web/src` je `4c0aa32080b2e916c3f86bf209c8ce83efc00d26`, finálna projekcia `web/tests` je `762c3af1e1de61d4215a6b0b61739cd6b2aefcef`. Na Node 24.15.0 prešli produkčný build, ESLint, TypeScript, 315/315 jednotkových testov a 8/8 testov rozsahu CI. Náhľad prešiel 23/23 na rovnakej implementácii. V spoločnom behu sa prejavila závislosť testu od poradia načítania nastavenia pohybu. Sada prechodov teraz explicitne vyžaduje obmedzený pohyb a kontroluje všetky štyri indikátory. Finálna produkčná sada Playwright s lokálnymi fixtures prešla **361/361** vrátane dvojkliku, jedného autorizačného POST, pomalej odpovede, návratu z brány, výpadku siete, obnovy stránky, storna, stabilnej polohy nadpisu a animácií.
+
+Chrome 158.0.8127.108 s lokálnymi fixtures overil 320, 390, 768 a 1440 px v svetlom aj tmavom režime. Samostatný beh prechodov 18/18 a záznam 1/1 používajú projekciu testov `b2029e0358a7b6bfe971331b58c5aed4f0304d94` pred doplnením kontrol pohybu. Offline galéria `taxido-web-ux-payment-03/review.html` obsahuje 50 snímok a 12,48 s záznam z Chrome pri 390 px. Prešli dekódovanie snímok, prehrávanie a výber piatich kapitol, filtre, klávesnicové ovládanie a kontrola šírky bez externých požiadaviek.
+
+GoPay aj Google Maps sú simulované, bez živých platieb a geografického podkladu. Web nevie potvrdiť aktivitu konkrétneho dispatch workera. Živý checkout zostáva **BLOCKED** cez `quote_storage_unapproved` (#69). Živý Full-App tok, zariadenia ani nasadenie neboli overené.
+
+## WEB-UX-PAYMENT-02
+
+Lokálny webový kandidát na `codex/web-color-01` s HEAD `60762a0241516de28c579eb96ce648c832ee3963`. [Pôvodný a nový tok, mapovanie a hranice obnovy](architecture/web-payment-intent-lifecycle.md#web-ux-payment-02).
+
+Prechod do jazdy vyžaduje overený zámer a vlastnený detail objednávky. GoPay návrat spúšťa obnovu stavu. Pri definitívnom zlyhaní sa z existujúcej vlastnenej ponuky obnoví trasa a kategória. Nový cenový súhlas je výslovný. Chýbajúci journal znamená cestu cez vlastnený zoznam už vzniknutých jázd. Výpadok počas chráneného čítania s neznámym výsledkom môže vyžadovať podporu.
+
+Finálne projekcie sú `web/src` `14058ed072ccccf53fed1c3005546e53d969f9d8` a `web/tests` `524ba45eb5aef1fb41a3a72b9f31c6977efe28a0`. Na Node 24.15.0 prešli TypeScript, ESLint, produkčný build, **315/315** unit testov a **8/8** CI scope testov. Produkčná sada prešla **359/359** a náhľad **23/23**. Produkčné fixtures zahŕňajú otvorenie brány, zamietnutie, vypršanie, návrat bez dôkazu o platbe, oneskorenú autorizáciu a vznik objednávky, obnovu relácie, offline stav, dvojklik, `Retry-After` a prechod po obnove karty. Pri otvorení objednávky po simulovanej strate kontextu sa použil owner zoznam. Počas overovania nebol odoslaný druhý autorizačný POST.
+
+Vizuálna sada prešla **25/25** na produkčnom builde v Chrome 158.0.8127.108. Samostatná offline galéria `taxido-web-ux-payment-02/review.html` obsahuje 50 snímok. Pokrýva 320, 390, 768 a 1440 px v svetlej a tmavej palete a overuje prípravu, dlhšie overovanie, prechod do správneho stavu jazdy a návrat do checkoutu. V Chrome prešli filtre, dekódovanie snímky v dialógu, zatvorenie klávesom Escape a kontrola externých požiadaviek.
+
+Pre Customer Android má `BookingCommands` kontrolu `checkoutResolved` a vlastníctva už implementovanú. `BookingScreen` číta stav pri návrate a počas `RESUMED`, no stále ukazuje manuálne otvorenie GoPay a tlačidlo „Sledovať jazdu“. Následná UX úprava patrí do `BookingViewModel` a `BookingScreen`. Zjednotiť stav overovania, otvoriť platnú Custom Tab raz na zámer, `UNKNOWN` ponechať v režime overovania a navigovať podľa overeného Booking. Uvoľnenie, capture a refund zobrazovať v detaile. Pri opakovanom App Linku, obnove procesu a zmene účtu overiť jednu finančnú mutáciu a zachovanie Keystore journalu.
+
+Živý checkout je **BLOCKED** cez `quote_storage_unapproved` (#69). Tento kandidát sa testuje bez živej platby. Historické [Sandbox AUTH/CANCEL/VOID](#taxido-gopay-04c-close--uzavretie-a-odovzdanie-17-11-2026) má vlastnú revíziu a neoveruje tento UX tok. Vizuálny súhlas **PENDING**.
+
+## WEB-UX-PAYMENT-01
+
+Lokálny webový kandidát na `codex/web-color-01`, HEAD `60762a0241516de28c579eb96ce648c832ee3963` a pracovný diff vrátane predchádzajúcich webových úprav. [UX register](branding/web-ui-consistency.md#web-ux-payment-01) · [Brand Guide](branding/web-color.md#karta-spôsobu-platby).
+
+Merania používajú rovnaký Playwright fixture s odsúhlasenou zmenenou cenou. Výška zahŕňa oba panely checkoutu, bez hlavičky, krokov a päty. Spodná hrana tlačidla sa meria od vrchu dokumentu pri nulovom posune.
+
+| Profil | Výška pred → po | Spodná hrana akcie pred → po | Posun potrebný na celé tlačidlo pred → po |
+|---|---:|---:|---:|
+| 390 × 844, tmavá | 1 143 → 516 px | 1 229 → 623 px | 385 → 0 px |
+| 1 440 × 950, svetlá | 560 → 332 px | 657 → 482 px | 0 → 0 px |
+| 320 × 640, obe palety | — → 532 px | — → 639 px | — → 0 px |
+| 320 × 420, svetlá | — → 532 px | — → 639 px | — → 219 px |
+
+| Serverový stav alebo podmienka | Najbližšia dostupná akcia |
+|---|---|
+| Overená ponuka čaká na súhlas alebo vypršala | Odsúhlasiť sumu alebo výslovne overiť novú cenu. |
+| Karta nedostupná alebo čítanie dostupnosti zlyhalo | Pri chybe načítania obnoviť dostupnosť. Autorizácia vyžaduje dostupnú kartu a platnú odsúhlasenú ponuku. |
+| Príprava platby / aktívna kontrola | Počkať na výsledok existujúcej operácie. |
+| `PENDING_AUTHORIZATION` | Pokračovať do existujúcej brány, ak server poskytol URL, alebo skontrolovať stav. Ak URL chýba, je k dispozícii aj opakovanie pôvodného pokusu. |
+| `UNKNOWN` v platobnom zámere | Overiť výsledok autorizácie. Obnova viazaná na pôvodný intent, s rešpektovaním `Retry-After`. |
+| Platba autorizovaná, vznik objednávky sa ešte overuje | Skontrolovať stav. |
+| `REJECTED` / `EXPIRED` | Začať nový výber po uzavretí terminálneho pokusu. |
+| Objednávka sa načítala | Zobraziť stav existujúcej objednávky. Stav jazdy a samostatný finančný záznam sa zobrazujú vedľa sumy. |
+| `UNSETTLED` / `RECONCILIATION_REQUIRED` na objednávke | Obnoviť stav platby. V detaile jazdy `WAITING_PAYMENT` je hlavná akcia obnova stavu existujúcej jazdy. |
+| `AUTHORIZED` / `CAPTURED` | Skontrolovať zaznamenanú rezerváciu sumy alebo zaúčtovanie v detaile. |
+| `VOIDED` / `REFUNDED` | Skontrolovať zrušenú rezerváciu alebo refund a nezávislý stav jazdy v detaile. |
+| Historický `UNRECORDED`, demo stavy a demo `UNKNOWN` | Skontrolovať evidovaný stav platby v existujúcej jazde. Demo je označené ako test bez úhrady. |
+| Obnova dočasne neistá alebo trvalo blokovaná | Skontrolovať pôvodný pokus. Pri blokovanom zázname prejsť na podporu. |
+| Návrat bez lokálneho záznamu alebo po strate relácie | Moje jazdy, prípadne najprv prihlásenie. Overenie patrí účtu a jeho existujúcemu záznamu. |
+
+`/platba/navrat` zahodí query parametre a smeruje na potvrdenie. Po úplnej strate `sessionStorage` klient nemá identifikátor nezviazaného platobného zámeru. Moje jazdy umožnia otvoriť vzniknutú objednávku v stave, ktorý patrí do serverového zoznamu. `WAITING_PAYMENT` tento zoznam nezahŕňa. Obnova nezviazaného zámeru v novom kontexte by vyžadovala schválený owner-scoped backendový kontrakt.
+
+- Finálny checkout `60762a0241516de28c579eb96ce648c832ee3963` + WIP má projekcie `web/src` `55bdfb50d5503fb93338ae7097a324fd2da01951` a `web/tests` `a48a453fa579b2d0a7475dcaa693153c57ca2c53`. Prešli ESLint, TypeScript, produkčný build, 312/312 unit testov a 8/8 CI scope testov.
+- Úplná produkčná sada **385/385** a náhľad **23/23** prešli na predošlom kandidátovi (`web/src` `9524abbb00cefc025305ed54ed4b8828969cc9cf`, `web/tests` `e7a9c7a67a450df656723b886619bf5a02cb8224`). Po úprave hlavnej akcie v `WAITING_PAYMENT` prešlo na finálnom kandidátovi **99/99** cielených produkčných testov vrátane všetkých 90 vizuálnych prípadov a 43 prípadov rozšíreného auditu. Chrome 158.0.8127.108 overil deväť šírok a obe palety.
+- Dvojklik odoslal jeden checkout POST. Po strate odpovede sa obnovil existujúci pokus a výslovné opakovanie použilo pôvodný idempotentný kľúč. Návrat po úspechu, zamietnutí, opustení brány a prihlásení použil serverový stav. Neplatné návratové parametre bez záznamu nespôsobili čítanie platobného zámeru ani nový POST. Vyskúšané boli aj odmietnutý alebo oneskorený read, cooldown, expirácia ponuky a obnovenie detailu objednávky.
+- Galéria `taxido-visual-payment-ux/review.html` obsahuje 101 aktuálnych snímok, 97 kariet s priamym porovnaním a 255 archivovaných snímok. Archivované PNG a porovnania sa zhodujú bajtovo s pôvodnou galériou. Ich autorita, rozmery a fixture profil sú v manifeste. Rozbalený ZIP prešiel overením odkazov, filtrov a otvorenia detailu snímky v Chrome.
+
+Živý checkout je **BLOCKED** cez `quote_storage_unapproved` (#69). V tomto behu ostáva Matrix vypnutý a evidencia živých Google volaní je 0. GoPay a Google sú pokryté deterministickými fixtures. Vizuálny súhlas **PENDING**.
+
+## WEB-UX-BOOKING-01
+
+**Lokálny kandidát na `codex/web-color-01`.** Testovaný HEAD `60762a0241516de28c579eb96ce648c832ee3963`. Zdrojový strom `web/src` `41eaebc7fe68e68109736ed532c39373ec2dbd24`. Testovací strom `web/tests` `2841cad312dccf1d618e35d91b719b5164d191c0`. Strom verejných assetov `c21cbb0471f3e4994c7dd85899a51d5f2e54f25d` zodpovedá WEB-FINAL-POLISH-01. [Register UX opráv](branding/web-ui-consistency.md#web-ux-booking-01).
+
+Porovnanie používa produkčný browser fixture s prihláseným zákazníkom. Pôvodný zdroj `8f67a3309e83a4281d54f544fa83217133a2c8f4` prešiel šiestimi meracími scenármi a poskytol 18 porovnávacích snímok. Počty sú akcie v kontrolovanom toku, bez zadávania údajov do reálnej platobnej brány.
+
+| Meranie v rovnakom profile | Pred | Po |
+|---|---:|---:|
+| Povinné akcie od prázdnej trasy s dvoma GPS bodmi po zobrazenie overenej ceny | 7 | 6 |
+| Zmena nástupu výslovným potvrdením stredu mapy | 4 | 3 |
+| Výber kategórie | 1 | 1 |
+| Výška výberu pri 320 × 740 px | 1 722 px | 1 333 px |
+| Výška výberu pri 390 × 844 px | 1 638 px | 1 235 px |
+| Mobilné pokračovanie dostupné z úvodného viewportu | Nie | Áno |
+| Hlásenia o vypnutej mape na trase | 2 | 1 |
+| Požiadavky na verejný odhad po návrate z checkoutu s rovnakou trasou | 2 | 1 |
+| Požiadavky na overenie ceny pri jednom potvrdení výpočtu | 1 | 1 |
+
+Pôvodný prehľad mapy umožňoval aj okamžité uloženie klikom. Tabuľka porovnáva dva toky s výslovným potvrdením. Výber kategórie, posúvanie, odpočet a zmeny rozmeru alebo témy nezvýšili počet požiadaviek v produkčnom fixture. Testy rozlišujú požiadavky na odhad a ponuku od syntetického mapového SDK. Automatizovaný scenár neposudzuje rýchlosť alebo preferencie skutočných zákazníkov.
+
+- Prešli ESLint, TypeScript, produkčný Next.js build, 311/311 unit testov, 23/23 testov v náhľade a 9/9 CI policy testov. Finálny produkčný beh v Chrome 158.0.8127.108 prešiel **371/371**. Súčet tvorí 330 produkčných kontraktov vrátane 11 nových regresií a 41 prípadov rozšíreného auditu. Z tohto behu má 87 prípadov vizuálny štítok vrátane troch kritických kontrol. Kontroly pokryli deväť šírok od 320 do 1920 px, vybrané kombinácie svetlej a vynútenej tmavej palety, výšku 420 px, geometriu, klávesnicový focus a axe.
+- V prvom úplnom produkčnom behu prešlo 328/330. Jedna asercia používala pôvodný text o vypnutej mape. Zoznam Moje jazdy pri 375 px raz zaznamenal vodorovný presah, ktorý sa v 15 cielených načítaniach ani vo finálnom behu neprejavil. Jeho asercia zostala zachovaná.
+- Galéria `taxido-visual-booking-ux/review.html` obsahuje 97 aktuálnych snímok a 20 priamych porovnaní objednávania vrátane mobilného panela. Kategória, téma a stav pred a po sa porovnávali pri rovnakej šírke, výške a verzii Chrome. Historické snímky majú pôvodné bajty a zdrojové identity. Rozbalený ZIP prešiel kontrolou odkazov, filtrov a otvorenia detailu snímky.
+
+Webový editor má dva body. Odvodenie cenových bodov priamo z Places, medzizastávky na webe a chýbajúce produktové kapacity vozidiel ostávajú otvorené. Overenie používa lokálne odpovede a syntetické mapové SDK bez geografického podkladu. Živý Google renderer, fyzické zariadenia a nasadenie sú mimo tohto behu. Vizuálny súhlas vlastníka zostáva **PENDING**.
+
+Produktové referencie pre poradie akcií, porovnanie kategórií a viditeľnosť odhadu pred potvrdením. [Uber — objednanie jazdy](https://www.uber.com/sk/en/ride/how-it-works/) · [Možnosti jazdy](https://www.uber.com/sk/en/ride/ride-options/) · [Cena pred potvrdením](https://www.uber.com/sk/en/ride/how-it-works/upfront-pricing/).
+
+## WEB-FINAL-POLISH-01
+
+**2026-12-15 · lokálny kandidát na `codex/web-color-01`.** Vizuálne opravy VIS-01, VIS-02, VIS-03 a VIS-05 a výmena wordmarku v existujúcich pozíciách vrátane VIS-04. [Register opráv](branding/web-ui-consistency.md#web-final-polish-01) · [Brand Guide](branding/web-color.md#wordmark-taxido).
+
+Dodané PNG boli prevedené bezstratovo. Pri oboch variantoch sa zhoduje všetkých 214 136 dekódovaných RGBA pixelov vrátane alfa kanála, priehľadného okraja a vyhladenia. Rozmery sú 923 × 232 px. SHA-256 súborov identifikujú jednotlivé formáty.
+
+| Variant | Bajty PNG → WebP | SHA-256 PNG | SHA-256 WebP |
+|---|---:|---|---|
+| Svetlý | 21 091 → 10 164 | `86d54d2b1774142aed9593cfa83cad154aef01fbd47bddafa20fe184a257985b` | `a903246406908826e8cfd631a7d7c73d75cf704095acfb48b102a290f1184ce9` |
+| Tmavý | 21 089 → 9 930 | `3911c247cd995d8f43c4bd7189cc18e3e57e3c3fc10ac5ea15f14b15ad7bc03a` | `41b105c47c9b4f11a9d8b82784f89cc93d111425c8a4cbd12c32dc6a9b3c7206` |
+
+Kontrast nepriehľadného písma wordmarku je 18,09 : 1 a 18,88 : 1 na svetlej a tmavej stránke a 17,32 : 1 a 15,13 : 1 na zvýšenom povrchu pätičky úvodu. Chybové hlásenie neplatného odkazu má 5,30 : 1 a 8,51 : 1. Informačné hlásenie o podmienenej obnove má v tmavej téme 8,15 : 1.
+
+- Testovaný HEAD `60762a0241516de28c579eb96ce648c832ee3963`. Projekcie finálneho pracovného stromu sú `web/src` `8f67a3309e83a4281d54f544fa83217133a2c8f4`, `web/tests` `68428f8cec8a3e82492d47b6e29b116ec9efcbc0`, `web/public` `c21cbb0471f3e4994c7dd85899a51d5f2e54f25d`.
+- Chrome 158.0.8127.108 overil wordmark na 320, 375, 390, 430, 768, 1024, 1280, 1440 a 1920 px v svetlej palete aj s triedou `.dark`. Pri zadržaní obrázka sa rozmery hlavičky ani obrázka nezmenili. Na všetkých šiestich porovnateľných snímkach Lost Route sa odlišné pixely nachádzali iba v pôvodnom priestore loga. Obe chybové trasy v regresii naďalej vrátili HTTP 404.
+- Prešli ESLint, TypeScript, produkčný Next.js build, 311/311 unit testov a 9/9 CI policy testov (8 scope, 1 candidate receipt). Playwright prešiel 23/23 testov v náhľade a 317/317 produkčných browser kontraktov. Samostatný vizuálny beh prešiel 78/78 testov vrátane rozšíreného auditu (41), kritických kontrol (3), testov 404 (16) a matice loga (18). Kontroly pokryli geometriu, farebné regresie, klávesnicovú navigáciu a axe na testovaných obrazovkách.
+- Galéria `taxido-visual-final-polish/review.html` obsahuje 64 aktuálnych snímok, 62 párov pred a po a pôvodné historické snímky. Kontrola Chrome prebehla aj po rozbalení prenosného ZIP-u. Vizuálny súhlas a nezávislé technické review zostávajú otvorené. Beh s deterministickými HTTP fixtures použil nula platených Google alebo platobných volaní.
+- Po úspešnom overení e-mailu sa po presmerovaní na prihlásenie hlásenie úspechu v prehliadači nezachovalo. Vizuálne overenie hlásení pokrýva pozorované chybové a informačné stavy. Fyzické zariadenia ani živé služby neboli súčasťou behu.
+
+## WEB-404-01
+
+**2026-12-15 · lokálny kandidát [VIS-04](branding/web-ui-consistency.md#vis-04--lost-route).** Produkčný Next.js 16.4.6 build bežal s lokálnymi HTTP fixtures v Chrome 158.0.8127.108. Testovaný checkout na `codex/web-color-01` mal HEAD `60762a0241516de28c579eb96ce648c832ee3963` a pracovný diff. Projekcie testovaného `web/src` a `web/tests` sú `22ce9106884e31a45b294fdefbd281ee6deeb311` a `1ba47e36203fecf610e6402dc8aebeb943854285`.
+
+- **16/16** cielených Playwright testov. Pri šírkach 320, 390, 430, 768, 1024, 1440 a 1920 px prešli svetlá paleta aj vynútená trieda `.dark`. Kontroly pokryli poradie a zarovnanie, pomer strán a hranice SVG, horizontálny presah, tlačidlo a klávesnicový focus. Samostatné scenáre overili posúvanie pri výške 360 px, návrat na úvod a jedinú hlavičku na 404 v existujúcom obale. Neexistujúca trasa aj neplatný detail jazdy vrátili HTTP 404. [Testy](../web/tests/backend-contract/not-found.spec.ts).
+- Axe v 14 kombináciách našiel nula porušení. Kontrast z overených farieb bol 18,09 : 1 pre hlavný text a 7,49 : 1 pre sekundárny text v oboch témach. Prehliadač zaznamenal nula externých požiadaviek vrátane Google API na testovanej 404.
+- Prešli produkčný build, lint, typová kontrola, 311/311 unit testov a 10/10 testov existujúcich produkčných stránok a navigácie. Overenie použilo lokálne fixtures.
+- Aktualizovaná vizuálna galéria `taxido-visual-review/review.html` obsahuje šesť snímok kandidáta a porovnanie pri 1440 × 950 px so zdrojovým stromom pôvodnej 404 `13e6bde93578c46356ad1c7039054a93f1ca3a55`. Obe strany porovnania pochádzajú z produkčných buildov. Prenosný ZIP prešiel overením lokálnych odkazov, filtrov a otvorenia porovnania v Chrome. Vizuálny súhlas vlastníka zostáva **PENDING**. Fyzické zariadenia ani živé nasadenie neboli predmetom overenia.
+
+<a id="web-color-01"></a>
+## WEB-COLOR-01
+
+**2026-12-15 · lokálny webový kandidát.** Baseline `main` aj `origin/main` boli `60762a0241516de28c579eb96ce648c832ee3963`. Overenie prebehlo na pracovných zmenách vetvy `codex/web-color-01`. Projekcie pred dodatkami sú `web/src` `14ff63c6394a229c387c6c4628d37661c2ee79b9` a `web/tests` `eaaa801d1df96fcbb71234860c26b753499f7d51`. [Brand Guide webu](branding/web-color.md) · [Register vizuálnej konzistencie](branding/web-ui-consistency.md).
+
+- Farebný kontrolný bod pred dodatkom porovnal 3 466 vykreslených prvkov v 28 kombináciách siedmich obrazoviek, dvoch šírok a dvoch paliet. Rozmery, pozície, fonty, okraje, zaoblenia a odsadenia sa v tomto porovnaní zhodovali. Dodatok eviduje tri cielené vizuálne opravy a odstránenie jednej duplicitnej deklarácie.
+- Browser matica používala Chrome 158 a šírky 320, 375, 390, 430, 768, 1024, 1280, 1440 a 1920 px. Po opravách prešlo 18/18 preview a 18/18 produkčných fixture kombinácií, spolu 790 meraní stavov. Opravené schematické mapy zachovali polohu a vonkajšie rozmery. Produkčná matica prebehla pred posledným dorovnaním výšky schematického SVG v preview.
+- Na finálnom strome prešli lint, typecheck, produkčný build, 311/311 unit testov, 16/16 preview a 17/17 cielených produkčných browser fixtures. Produkčná sada prešla 274/274 pred doladením schematickej mapy. Neskorší paralelný beh pred finálnym dorovnaním jej výšky mal 273/274 pre timeout autentifikácie v izolovanom 1280 px teste histórie. Tento prípad potom prešiel sériovo 1/1 na finálnom strome. Kontrola generovania DS-01 pre Customer prešla v read-only režime.
+- Minimum meraných párov WCAG 2.2 bolo 4.610:1 / 4.547:1 pre bežný text a 3.764:1 / 3.342:1 pre grafické indikátory (svetlá / trieda `.dark`). Disabled text dosiahol 6.203:1 / 5.999:1. Referenčné OKLCH má 13 striktne klesajúcich hodnôt L a zachováva `#FFD200`. Axe na 12 preview trasách v oboch usadených paletách našiel nula vyhodnotených porušení kontrastu. Pri SVG, ikonách a niektorých kontextoch axe žiada manuálnu kontrolu.
+- Machado simulácia plnej protanopie, deuteranopie, tritanopie a odtieňov sivej zachovala kontrast trasy voči cestám a párov značiek nad 3:1. Tlmený text na tmavom vybratom povrchu klesol pri deuteranopii na 4.460:1. Plochy brand a výberu, a niektoré stavové farby majú medzi sebou slabé rozlíšenie bez textu alebo indikátora. Zachovaný prechod farieb tlačidla v účte krátko dosiahol hodnotu pod 4.5:1.
+- Google Map ID a živé cloudové štýly sú NOT_VERIFIED. Fixture zachytáva odovzdané farby a overuje pôvodné mapové operácie. Platené Google a GoPay volania, staging a produkčné nasadenie neboli súčasťou behu. Vizuálny súhlas zostáva PENDING.
+
+### Dodatok — vizuálny šum a focus nadpisov
+
+Na tej istej vetve a v tom istom pracovnom strome bolo doplnené [odstránenie redundantných prvkov a zjednotenie focusu](branding/web-ui-consistency.md#dodatok-k-nadpisom-a-dekoratívnym-štítkom). Chrome v preview reprodukoval `outline: auto 1px` na oboch nadpisoch rezervácie. Po oprave bol obrys `none` pri zachovanom programatickom focuse. Párové snímky sú lokálne k dispozícii pre sedem stránok pri 1440 px a trasu pri 320 px.
+
+Finálny pracovný diff dodatku nad `60762a0241516de28c579eb96ce648c832ee3963` prešiel lintom, typecheckom, produkčným buildom, 311/311 unit testami, 18/18 preview testami a 16/16 cielenými produkčnými fixture testami. Preview pruh bol odstránený. Výslovne zapnutý režim `NEXT_PUBLIC_LOCAL_DEMO` si ponecháva prevádzkové upozornenie a náhľad kontextové označenia. Živé služby a nasadenie neboli súčasťou overenia.
+
+### Dodatok — Variant B a priebeh jazdy
+
+**2026-12-15 · lokálny webový kandidát.** Testovaný checkout `codex/web-color-01` mal HEAD `60762a0241516de28c579eb96ce648c832ee3963` a pracovný diff. Finálne projekcie `web/src` a `web/tests` sú `cd16e05fa932fd589f29c5413269ee28d2aa155d` a `cc67fd80ed878442ffb94e6e5c940d8f68e4ae74`. [Brand Guide](branding/web-color.md#variant-b--yellow-accent) · [Register zistení](branding/web-ui-consistency.md#dodatok--variant-b-a-indikátory-priebehu).
+
+- Chrome overil vypočítané farby, prístupné popisy a `aria-current` v troch krokoch rezervácie a piatich stavoch ukážky jazdy. Kontrola rozloženia a geometrie kariet v preview použila 320, 390, 430, 768, 1024, 1440 a 1920 px v oboch témach. Produkčný fixture pokryl všetky štyri povolené kategórie, použil aj 1280 px a reprezentatívne šírky s `.dark`. Pri výbere sa zachovali rozmery a pozície obsahu, obrázkov a značiek v preview a rozmery produkčných kariet.
+- Minimá meraných párov boli 4.610:1 / 4.567:1 pre bežný text a 3.764:1 / 3.342:1 pre grafické indikátory (svetlá / `.dark`). Tmavý tlmený text vybratej karty dosahuje 6.756:1 aj pri simulácii deuteranopie, čím odpadol skorší problém 4.460:1. Vo všetkých štyroch simuláciách (protanopia, deuteranopia, tritanopia a odtiene sivej) dosiahli hodnotené páry príslušné prahy. Simulácie sú diagnostické.
+- Fajka dokončeného kroku má 18.883:1 na svetle a 13.012:1 v tme. V svetlej téme dáva tmavá hranica aj fajka žltej značke výberu kontrastný tvar. Produkčný test pri načítaní relácie zachytil iba dve platné dvojice farieb prihlasovacieho tlačidla. Najnižší kontrast oboch dvojíc bol 6.203:1 na svetle a 5.999:1 v tme.
+- Celý produkčný fixture beh prešiel 279/279 vrátane storna, koncových stavov a zlyhaní platby. Použil finálny strom aplikácie a testovaciu projekciu `f771ac57d8d9d2d4f2f9d9f80f70d5a18394db99` pred rozšírením kontrol kategórií a prístupných popisov krokov.
+- Finálny beh prešiel lintom, typecheckom, produkčným buildom, 311/311 unit testami, 22/22 preview testami a 10/10 cielenými produkčnými fixture testami. Axe v preview nenašiel vyhodnotené porušenie pravidla kontrastu na ôsmich trasách v oboch témach.
+- Vizuálne porovnanie používa 16 lokálnych párov snímok pri 1440 a 390 px v dvoch témach. Snímky priebehu zachytávajú stav „Vodič na ceste“, ostatné stavy overujú prehliadačové testy. Tmavá téma je testovaná pridaním existujúcej triedy `.dark`. Fixture pokrýva lokálne rozhranie a riadené odpovede. Živé platby, mapy, nasadenie a vizuálny súhlas zostávajú mimo overenia.
+
+### Dodatok — kontrolované živé Google Maps
+
+**2026-12-15 · historická predkontrola, pred výnimkou vlastníka.** Predkontrola na `codex/web-color-01`, HEAD `60762a0241516de28c579eb96ce648c832ee3963`, zdroje a testy z Variant B vyššie. Google je v sledovanej konfigurácii webu vypnutý. Existujúca súkromná konfigurácia používa Maps Demo Key a ukážkový Map ID Google. Lokálny CLI profil nemal aktívny Cloud účet a konzolu sa nepodarilo sprístupniť. Aktuálne oprávnenia, efektívne kvóty, zostatok, účtovanie a priradený štýl schváleného webového Map ID ostávajú **NOT_VERIFIED**. Docker/PostGIS izolovaný runner sa pri predkontrole nespustil a existujúca databáza sa nepoužila.
+
+| Operácia | Navrhnuté maximum pre jeden izolovaný prechod | Pozorované v tomto behu |
+|---|---:|---:|
+| Maps JavaScript · Dynamic Maps | 3 inicializácie spolu za tok. Mobilná šírka a `.dark` na existujúcej inštancii. | 0 |
+| Places UI Kit · Autocomplete Per Session | 2 relácie, jedno vloženie celého názvu na každé pole. Počet interných požiadaviek SDK sledovať osobitne. | 0 |
+| Places UI Kit · Query | 2 výbery, každý s jedným načítaním detailu. | 0 |
+| Routes · Compute Routes Essentials | 1 pokus pre prechodný odhad Hodžovo námestie → Eurovea, 0 retry. | 0 |
+| Matrix, platba, dispatch | 0 elementov, 0 platobných operácií a 0 ponúk vodičovi. | 0 |
+
+Osem plánovaných udalostí zodpovedá približne 0.048 USD podľa štandardných globálnych sadzieb pred bezplatným čerpaním a daňou. Ide o cenníkový odhad, nie zostatok či overený poplatok účtu. Nové rezervácie FINOPS, retry a odmietnutia providera boli nulové. Stav účtovných záznamov je NOT_VERIFIED. [Cenník Google](https://developers.google.com/maps/billing-and-pricing/pricing) · [Skupiny Places SKU](https://developers.google.com/maps/billing-and-pricing/sku-details/places) · [Kvóta Maps Demo Key](https://developers.google.com/maps/demo-key#maps-demo-key-quotas).
+
+Na pokračovanie treba autorizovanú identitu alebo aktuálny sanitizovaný dôkaz pre konkrétny testovací origin, API obmedzenia, kvóty a zostávajúci rozpočet. Routes navyše vyžaduje overený FINOPS scope a rezervy, coverage a platné schválené tarify. Ukladané overenie ceny v checkoute má vlastnú bránu oprávnenia pre Google údaje. Prechodný odhad sám túto bránu nesplní. [Google runtime #7](https://github.com/jelgorn/TAXIDO/issues/7) · [Retencia #69](https://github.com/jelgorn/TAXIDO/issues/69) · [Tarify #82](https://github.com/jelgorn/TAXIDO/issues/82) · [Platba #83](https://github.com/jelgorn/TAXIDO/issues/83) · [FINOPS](product/google-routes-pricing.md#finops-dec-01--free-tier-only).
+
+Vizuálna evidencia Variant B zostáva **PREVIEW** a automatické testy nad produkčným buildom sú **PRODUCTION_FIXTURE**. Pre **LIVE_GOOGLE_LOCAL_BACKEND** nevznikli aktuálne snímky ani výsledky Places, trasy, ceny alebo rozloženia. Historický [WEB-MAP-REVIEW-01](#web-map-review-01) má vlastnú identitu a samostatnú evidenciu. Rutinné browser testy a CI ostávajú bez živých Google volaní.
+
+#### Živý beh po výnimke vlastníka
+
+**2026-12-15 · PARTIAL.** HEAD `60762a0241516de28c579eb96ce648c832ee3963` na `codex/web-color-01`. Stromy `web/src` `cd16e05fa932fd589f29c5413269ee28d2aa155d`, `web/tests` `cc67fd80ed878442ffb94e6e5c940d8f68e4ae74` a `backend` `2ad8500a6ba5999b64635c95246e0c17866002b5`. Produkčný Next 16.4.6 smeroval na skutočný lokálny Spring Boot s čerstvou izolovanou PostgreSQL 17.11, PostGIS 3.6.4 a Flyway V64. Syntetické prihlásenie vrátilo 204 a session 200. Jednorazová konfigurácia prehliadača poskytla existujúci Demo Key a ukážkový Map ID iba v testovacom kontexte.
+
+- **LIVE_GOOGLE_LOCAL_BACKEND.** Tri inicializácie v dvoch kontextoch, dva bootstrap requesty SDK, 49 požiadaviek na dlaždice, 6 na mapové prvky, 5 na viewport a 49 na ostatné SDK zdroje a telemetriu. Čísla sú pozorované HTTP pokusy. V Bratislave sa zobrazili modrosivé cesty, modrý Dunaj, zelená vegetácia a fialové značky POI Google. Desktop mal atribúciu a ovládanie Google. Pri 1440 a 390 px nebol vodorovný presah, mapový kontajner mal 926 × 624 a 356 × 204 px. Mobilná snímka ukazuje adresný overlay Google nad mapou pri vynútenej triede `.dark`.
+- **LIVE_GOOGLE_PLACES_PRODUCTION_COMPONENT.** Samostatný beh produkčného `PlaceSearch` bez ďalšej mapy vykonal dve vyhľadávania, Hodžovo námestie a Eurovea. Google vrátil 200 pre dve `AutocompletePlaces` a štyri `GetPlaceWidgetMetadata`; samostatne prešlo jedno volanie autorizácie SDK. Ochranný filter merania započítal metadáta widgetu do limitu detailov a zastavil oba skutočné `GetPlace` pred odoslaním. Potvrdené detaily a výber Places sa neoverili. Dve povolené autocomplete relácie sa vyčerpali, preto sa neopakovali.
+- **Cena a checkout.** Dva syntetické vstupy polohy zariadenia nastavili značky A/B a umožnili jeden skutočný POST do lokálneho cenového API. Spring vrátil 503 `ROUTING_UNAVAILABLE` pri neaktívnej Routes FINOPS konfigurácii. Google Compute Routes, retry, Matrix, rezervácie backendového rozpočtu aj platobné operácie mali nulu. Geometria jazdy, živá cena a živý checkout zostávajú neoverené. V režime **PRODUCTION_FIXTURE** prešlo prepnutie Business → Comfort a overenie ceny v checkoute pri 1440 a 390 px bez volania mimo loopbacku.
+- **Účtovanie.** Konzola, efektívne kvóty a fakturovaná suma zostávajú NOT_VERIFIED. Tri mapy a dve relácie zodpovedajú približne 0.041 USD podľa štandardných sadzieb pred bezplatným čerpaním a daňou. Aj pri konzervatívnom pripočítaní štyroch udalostí UI Kit Query by odhad bol 0.045 USD. HTTP požiadavky samy nepotvrdzujú vznik SKU. [Cenník Google](https://developers.google.com/maps/billing-and-pricing/pricing).
+- V čerstvej databáze ostalo 0 objednávok, 0 payment intentov, 0 GoPay operácií a 0 riadkov spotreby Google. Testovacie servery a databázový kontajner boli ukončené. Galéria oddeľuje náhľad, produkčný fixture, živý backend s mapou a samostatný produkčný komponent Places. Zmeny zdrojov backendu a Androidu, Cloud konfigurácia a nasadenie neboli súčasťou behu.
+
+## DEV-GOOGLE-LIVE-01
+
+**2026-12-15 · konfigurácia lokálne zapnutá, živý prehliadač BLOCKED.** Vetva `codex/web-color-01`,
+HEAD `60762a0241516de28c579eb96ce648c832ee3963` so zachovanými pracovnými zmenami. SHA-256 projekcie
+testovaných zdrojov vrátane neignorovaného WIP (zoradená cesta + SHA-256 obsahu)
+`web b82416f49d70ff67b7e6df573ae9fb649546fc101e369a0f34edf38a1a76c7bf`,
+`backend 5a84b5d0385812fed76411a0df3ee1c311e7007dd0bd91b5efa2f8d476e0467f`.
+Bez PR a nasadenia. [Rozhodnutie a postup](../web/README.md#lokálny-google-live).
+
+- **LIVE_GOOGLE_LOCAL_BACKEND.** Next 16.4.6 lokálne vrátil zapnutú konfiguráciu bez cache.
+  Chrome vrátil `RefererNotAllowedMapError` pre `http://127.0.0.1:3001`. Živá mapa,
+  Autocomplete a GetPlace sú pre tento beh neoverené. Kontrolovaný smoke zaznamenal 1 bootstrap
+  SDK a 17 ostatných HTTP odpovedí 200, bez Places. Diagnostika Turbopacku pozorovala
+  ďalší 1 HTTP pokus na Maps host a opakovaný refresh lokálnej stránky. Skutočná fakturácia
+  a zostatok účtu sú NOT_VERIFIED. [Google vysvetlenie obmedzenia originu](https://developers.google.com/maps/documentation/javascript/error-messages#referer-not-allowed-map-error).
+- **Spring/PostGIS.** Java 21, PostgreSQL 17.11, PostGIS 3.6.4, Flyway migrate a validate V1–V64.
+  Skutočný lokálny endpoint odhadu vrátil pri samostatných syntetických bodoch cez Next
+  HTTP 503 `ROUTING_UNAVAILABLE` po zapnutí samotného endpointu na jednej inštancii.
+  Compute Routes, Matrix, retry, usage counters, objednávky a platobné intenty mali nulu.
+  Browser výber Places má samostatnú bránu pred odoslaním súradníc do pricingu.
+- **PRODUCTION_FIXTURE.** Produkčný build s Node 24, 312/312 unit vrátane presnej klasifikácie
+  metadata/GetPlace, cielený ESLint a 52/52 route a ride-options scenárov. S aktívnym lokálnym
+  prepínačom produkčný server vrátil provider OFF a lokálnu konfiguračnú cestu 404.
+  Dočasný OFF v next dev tiež vrátil OFF a 404, s nulou externých požiadaviek pri snímkach
+  skutočnej stránky v šírkach 1440 a 390 px. Aktuálne snímky živej mapy nevznikli.
+- **Otvorené.** Schválený browser origin a alokácia, testovací Map ID s publikovaným Neutral
+  Minimal, overená samostatná serverová Routes identita, pokrytie, tarifa, denná a mesačná
+  alokácia a owned rezervy, oprávnenie na použitie a retenciu Google údajov vrátane snímok
+  a uloženého quote. Matrix zostáva OFF do konkrétneho syntetického dispatch testu s vlastnými limitmi.
+
+### Pokračovanie po konfigurácii Google Cloud
+
+**2026-12-15 · živé Maps a Places PASS, cena a živý checkout BLOCKED.** `codex/web-color-01`,
+HEAD `60762a0241516de28c579eb96ce648c832ee3963` + WIP vrátane WEB-UX-BOOKING-01.
+SHA-256 projekcie `web/src`, `web/scripts`, `web/tests`, `web/public` a `web/next.config.ts`
+`1dbfb5c5e38d92181c2e4c4f5452002c53a114ebebd269ede2fbacea04689a63`, backend
+`5a84b5d0385812fed76411a0df3ee1c311e7007dd0bd91b5efa2f8d476e0467f`. Bez PR a nasadenia.
+
+- Google akceptoval lokálny origin a načítali sa mapové dlaždice. Desktopový smoke overil dva náhľady
+  adries v UI po dvoch `AutocompletePlaces`, dvoch `GetPlace`, štyroch `GetPlaceWidgetMetadata`
+  a jednom štarte SDK. Tieto požiadavky v úspešnom smoke mali HTTP 200. Diagnostické behy a
+  desktopové a mobilné kontroly použili ďalšie browser požiadavky. Fakturácia a zostatok účtu neoverené.
+  Smoke povoľuje legitímny host mapových podkladov a štandardný pokus o obnovu session.
+- Chrome pri 1440 × 900 potvrdil oba body myšou cez stred mapy po posune. Pri 390 × 844 potvrdil
+  oba body dotykom na mape. Oba behy bez vodorovného presahu. Lokálne snímky zachytávajú skutočný web
+  počas živého behu s maskovaným obsahom Maps a Places. Vizuálny súhlas zostáva PENDING.
+- Flyway migrate a validate V1–V64 na izolovanej PostgreSQL 17.11 s PostGIS 3.6.4.
+  Oba browser odhady skončili v Springu ako 503 `ROUTING_UNAVAILABLE`. Pri desktopovom behu
+  backend načítal oddelený serverový kľúč a lokálny režim `GOOGLE`/`routes-transient`, s FINOPS
+  transportom OFF. Chýba schválený billing scope, denná a mesačná alokácia a owned rezervy,
+  schválené coverage a aktívna schválená tarifa pre testovaciu DB. HTTP autorizácia serverového
+  kľúča sa v tomto scope netestovala. Ukladaný živý quote má samostatný blok retencie #69
+  priamo v adaptéri. Matrix, retry, usage counters, quotes, objednávky, platobné intenty a dispatch
+  ponuky mali nulu.
+- Produkčný build a `booking-ux.spec.ts` 11/11 v režime PRODUCTION_FIXTURE overili výber vozidla,
+  prechod do checkoutu, zmenu ceny, expiráciu a mobilné ovládanie. Cielený ESLint a test
+  klasifikátora prešli. Lokálne webové prepínače Google LIVE ostávajú zapnuté.
+
+## DEV-GOOGLE-ROUTES-01
+
+**2026-12-15 · konfigurácia izolovaného DEV pripravená, Google Routes HTTP BLOCKED.**
+`codex/web-color-01`, HEAD `60762a0241516de28c579eb96ce648c832ee3963` so zachovaným webovým WIP.
+Backend má zdrojový strom HEAD. Webové fixture používajú zdroje WEB-UX-BOOKING-01 z lokálneho pracovného stromu.
+Bez zmeny aplikačného kódu alebo CI. [Konfiguračný checklist](demo/README.md#lokálny-checklist-dev-google-routes-01).
+
+- Flyway migrate a validate V1–V64 na čistej izolovanej PostgreSQL 17.11 s PostGIS. Spring `local`
+  s režimom `GOOGLE/routes-transient`, oddeleným serverovým kľúčom, nulovými lokálnymi stropmi
+  a vypnutým transportom vrátil pre syntetický bratislavský pár `503 ROUTING_UNAVAILABLE` priamo na verejnom endpointe.
+  V `google_usage_period` bol scope nepripnutý, bez cutover bloku. Priamy transakčný probe
+  rezervácie ako `taxido_app` vrátil `P4802` a rollback zachoval 0 riadkov spotreby.
+  Databáza mala 0 tarifných riadkov, quote, uložených trás, account admission a dispatch ponúk.
+- **221/221** cielených backend testov v Java 21 vrátane Google usage rozpočtu, Routes HTTP
+  fixture, quote, výberu taríf a štyroch kategórií verejného odhadu. **32/32** produkčných
+  Chrome fixture testov pokrylo Booking UX, ceny, expiráciu, ručné overenie pri zmene ceny
+  v checkoute a atribúciu Google s mapou aj bez nej. Dodatočný štart samostatného Next procesu
+  pre loopback overenie živého proxy odmietla automatická kontrola nástroja.
+- Google Routes autorizácia, vzdialenosť, trvanie, geometria a živé ceny sa nemerali.
+  Povolenie trvalého webového Google LIVE platí ďalej. Matrix a GoPay ostali vypnuté.
+  Samostatná podmienka `OWNED` quote pre retenciu a pôvod vstupov zostáva otvorená pod #69.
+
+### Schválená bezplatná alokácia Compute Routes
+
+**2026-12-15 · FINOPS nastavený, živý Compute Routes BLOCKED.** Tá istá vetva a HEAD
+`60762a0241516de28c579eb96ce648c832ee3963`. Backendový zdroj a CI bez zmien.
+
+- Google Cloud Billing potvrdil prepojenie projektu TAXIDO s aktívnym fakturačným účtom a v správe účtu
+  bol uvedený jediný projekt TAXIDO. Účtový report SKU za aktuálny mesiac nemal riadok Compute Routes
+  Essentials. Projektový graf Routes API za posledných 30 dní nezobrazoval požiadavky.
+  Účinné obmedzenia serverového kľúča v konfigurácii sú Routes API a IP adresy. Report nepotvrdzuje
+  prípadnú nevykázanú spotrebu po pozorovaní. Pred prvým HTTP pokusom sa zostatok znova overí.
+- Schválené a nastavené stropy sú 333 za UTC deň a 10 000 za pacifický mesiac, owned rezervy 0/0,
+  2 pokusy/min, súbežnosť 1 a retry 0. Lokálny scope je odvodený z overeného fakturačného účtu a pripnutý
+  v izolovanej DB na trvalom PostGIS volume. Scope prežil reštart PostgreSQL. Transakčný probe
+  ako `taxido_app` započítal 333 požiadaviek do oboch intervalov a 334. odmietol s `P4801`.
+  Probe skončil rollbackom, s nulou commitnutých rezervácií a bez Google HTTP.
+- Produkčný adaptér poslal v loopback fixture `DRIVE`, `TRAFFIC_UNAWARE` bez optimalizácie a modifikátorov
+  trasy. Implementácia povoľuje najviac osem medzizastávok a žiada základné metriky a polyline.
+  Payload podľa pravidiel Googlu patrí do Essentials. Klasifikácia na faktúre je neoverená.
+  Flyway migrate a validate V1–V64 a **67/67** cielených testov Google Routes a usage budgetu prešli.
+  Lokálny Spring s vypnutým transportom vrátil `503 ROUTING_UNAVAILABLE` pre syntetický pár.
+- Publikované pokrytie, aktívne tarify a podmienky uloženého Google quote zostávajú samostatné brány.
+  `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED=false`, 0 živých Routes volaní, Matrix OFF a webové
+  Google LIVE zapnuté. [Lokálny checklist](demo/README.md#lokálny-checklist-dev-google-routes-01).
+
+### Živý odhad so schválenou bratislavskou sadou
+
+**2026-12-15 · prechodný Compute Routes a ceny PASS, ukladaný checkout BLOCKED.**
+Vetva `codex/web-color-01`, HEAD `60762a0241516de28c579eb96ce648c832ee3963` so zachovaným
+WEB-UX-BOOKING-01 WIP. Bežný Next 16.4.6 lokálne, Spring Boot Java 21 a PostgreSQL 17.11
+s PostGIS, Flyway V64. Bez zmeny aplikačného kódu a CI.
+
+- Vlastník schválil Bratislavu a lokálne syntetické sadzby. PostGIS overil celú konzervatívnu
+  bunku a oba testovacie body proti zjednoteným hraniciam ZBGIS. Platný zdroj `config/pilot-tariffs.json`
+  prešiel existujúcim generátorom. ADMIN API overilo štyri DRAFTy a všetky štyri ACTIVE riadky
+  po jedinej V60 aktivácii sady `2026121501`, s platnosťou do `2027-03-15T10:21:06Z`.
+  Pre existujúci ADMIN bootstrap sa premenovala izolovaná DB so zachovaním účtovného scope a volume.
+- Obnovený Cloud Billing report neobsahoval vykázaný Compute Routes a 30-dňová telemetria nevykazovala
+  Routes prevádzku. Obe živé požiadavky Hlavná stanica → Nivy vrátili HTTP 200 s platnou geometriou.
+  Desktop a mobil potvrdili skutočnú mapu a mobilná kontrola overila viditeľný polyline pripojený
+  k živej Google mape so 147 vrcholmi. Štyri ceny boli vo webovom poradí **5,00 / 7,00 / 10,00 / 9,00 EUR**.
+  Desktopový dvojklik a zmena šírky nevytvorili druhý odhad. Mobilný beh mal samostatný jeden odhad.
+- PostgreSQL započítal v každom okne **2 jednotky spolu**, obe `PUBLIC`, bez retry.
+  Obe počítadlá aj štyri ACTIVE tarify prežili reštart databázy.
+  V DB bolo 0 ponúk, uložených trás, objednávok, payment intentov a dispatch ponúk.
+  Klasifikácia vyúčtovaného SKU a skutočný poplatok po spracovaní fakturácie ostávajú neoverené.
+  Lokálne snímky výberu vozidla pri 1440 a 390 px maskujú mapový obsah a providerové metriky.
+- `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED=true` je ponechaný výhradne v lokálnom DEV.
+  Matrix aj GoPay ostali vypnuté. Vizuálny súhlas zostáva PENDING.
+  [Aktívna konfigurácia a návrh oddelenia finančnej ponuky](demo/README.md#lokálny-checklist-dev-google-routes-01).
+
+## WEB-VISUAL-TESTING-01
+
+**2026-12-15 · kandidát vizuálneho súhlasu PENDING.** Vetva `codex/web-color-01`, HEAD
+`60762a0241516de28c579eb96ce648c832ee3963`, so zachovanými pracovnými zmenami. Projekcie testovaného
+webu `web/src` `13e6bde93578c46356ad1c7039054a93f1ca3a55`, `web/tests`
+`1d724f5a20c27230efeddd8e33a9cda1ac15f8e8`, `web/public` `1a9cfc62800387fb7df689fa68c442724ab2e4d7`.
+Štyri dodané samostatné WebP (600 × 400 px s alfou) pokrývajú Comfort, Business, First Class a XXL.
+Chrome 158 / Node 24.15.0 overili priradenie, pomer strán, geometriu a farebné stavy kariet.
+
+- **PRODUCTION_FIXTURE.** Rozšírený audit 44/44, 57 aktuálnych snímok pre 19 zákazníckych stránok a 404.
+  Snímky zahŕňajú deväť šírok 320–1920 px, 51 svetlých stavov a šesť s triedou `.dark`.
+  Merania zahŕňajú computed styles, kontrast, overflow, fokus, aktuálny krok, validáciu,
+  prístupné ovládania a deterministické mapové fixtures. Pokrytie axe je automatizované a ohraničené testovanými stavmi.
+- **Kandidát a prenosnosť.** Päť referencií má spolu 436 871 B. Chrome otvoril rozbalený ZIP a vykreslil 68 snímok vrátane 11 historických.
+  ZIP má 8 184 812 B a rozbalená galéria 8 623 633 B. Filtre, odkazy a zväčšené porovnanie prešli.
+  Dva nezávislé zbery poskytli päť zhodných PNG po bajtoch. Izolovaná skúška porovnala všetkých päť referencií.
+  Úmyselne rozdielna dočasná referencia vyvolala chybu a diff. Súbor referencie sa nezmenil.
+  Režim kandidáta následne vytvoril novú snímku s rovnakou dočasnou referenciou. Verzionovaná schválená referencia zatiaľ chýba.
+- **Finálny strom.** ESLint, TypeScript, produkčný build, 311/311 unit, 282/282 produkčných fixture testov
+  (116,58 s pri troch workeroch), 22/22 preview a 41/41 CI policy testov prešli. Historický timeout autentifikácie
+  sa nezopakoval.
+- **CI.** Existujúci Web lane používa rovnaký build a Chrome. Lokálny ekvivalent 16/16 za 21,98 s.
+  Nové testy pridali približne 9 s vykonávania v lokálnom meraní. Rozšírený audit 33,73 s lokálne
+  patrí do manuálne spúšťaného Frontend CI. GitHub Actions runtime z tejto vetvy nebol meraný.
+- **LOCAL_BACKEND_PROVIDER_OFF · PARTIAL.** Existujúci `NextAuthBrowserFixture` dosiahol stav ready na izolovanom
+  Spring/PostGIS a Next build pre jeho loopback origin prešiel. Automatická kontrola nástroja zamietla
+  štart Next pre túto browser bránu aj pokus so spravovaným Playwright serverom. Výsledok browser scenárov
+  je NOT_RUN. Fixture bol ukončený cez lokálne riadiace rozhranie.
+- **Historická živá evidencia ostáva PARTIAL.** [Živý beh po výnimke vlastníka](#živý-beh-po-výnimke-vlastníka).
+  Živé Google snímky ostali v pôvodnej lokálnej galérii. Place Details zablokoval chybný filter pred odoslaním.
+  Compute Routes neprebehol, odhad vrátil 503 pri neaktívnom Routes FINOPS a demo Map ID nevykreslil Neutral Minimal.
+  Geometria, živý checkout, fakturácia, efektívne kvóty a obmedzenia kľúča zostávajú neoverené.
+  Táto úloha nemala nové platené volania, skutočné platby, dispatch ani nasadenie.
+
+[Spustenie, pokrytie, galéria a schválenie baseline](../web/README.md#production-visual-regression-and-review-gallery).
 
 <a id="offline-ride-83a"></a>
 ## ROUTING-CLEANUP-01

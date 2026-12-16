@@ -1,30 +1,7 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { bookingFixture } from "../fixtures/booking.ts";
-import { quoteOwner } from "../fixtures/quote.ts";
 
-const id = (i:number)=>"55555555-5555-4555-8555-"+i.toString().padStart(12,"0");
-const item = (i:number)=>({bookingId:id(i),quoteId:id(i+100),status:"SEARCHING",createdAt:"2026-01-01T00:00:00Z",paymentMethod:"CASH",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:11});
-async function fixture(page:Page, authenticated = true) {
-  const state={authenticated,items:[] as ReturnType<typeof item>[],nextCursor:null as string|null,fail:0,reads:0,writes:0,pending:null as Promise<void>|null};
-  await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
-  await page.route("**/api/v1/**",async route=>{
-    const request=route.request(), path=new URL(request.url()).pathname;
-    if(request.method()!=="GET" && !path.includes("/auth/"))state.writes++;
-    if(path.endsWith("/csrf"))return route.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
-    if(path.endsWith("/refresh"))return route.fulfill({status:state.authenticated?204:401});
-    if(path.includes("/auth/"))return route.fulfill({status:state.authenticated?200:401,json:state.authenticated?{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}:{code:"UNAUTHENTICATED"}});
-    if(path==="/api/v1/bookings") {
-      expect(request.method()).toBe("GET");expect(new URL(request.url()).searchParams.get("scope")).toBe("ACTIVE");state.reads++;
-      if(state.pending)await state.pending;
-      return state.fail?route.fulfill({status:state.fail,json:{code:"BOOKINGS_UNAVAILABLE"}}):route.fulfill({json:{items:state.items,nextCursor:state.nextCursor}});
-    }
-    const found=state.items.find(i=>path==="/api/v1/bookings/"+i.bookingId);
-    if(found)return route.fulfill({json:{...bookingFixture(),bookingId:found.bookingId,quoteId:found.quoteId}});
-    return route.fulfill({status:404,json:{code:"NOT_FOUND"}});
-  });return state;
-}
-
+import { fixture, id, item } from "../fixtures/production-pages.ts";
 test("landing transfers unverified text into the real builder without geocoding or a price request",async({page})=>{
   const state=await fixture(page,false);await page.goto("/");
   await expect(page.locator(".demo-route")).toHaveCount(0);
@@ -37,7 +14,7 @@ test("landing transfers unverified text into the real builder without geocoding 
   await expect(page.getByLabel("Cieľ cesty",{exact:true})).toHaveValue("Iný neoverený cieľ");
   await expect(page.getByRole("button",{name:"Zobraziť jazdy",exact:false})).toBeDisabled();
   await expect(page).toHaveURL(/\/jazda$/);expect(state.writes).toBe(0);
-  await expect(page.getByText("Použite polohu zariadenia.",{exact:false}).first()).toBeVisible();
+  await expect(page.locator("#route-map").getByRole("status")).toHaveText("Mapa je vypnutá. Body môžete zadať pomocou polohy zariadenia.");
 });
 
 test("active route has real empty, single-detail and multiple-choice states and no mutations",async({page})=>{
@@ -80,7 +57,52 @@ for(const width of [375,1440])test("production public pages, navigation targets,
         if(url.hash)expect(await page.evaluate(hash=>!!document.getElementById(decodeURIComponent(hash.slice(1))),url.hash),href).toBe(true);
       }
     }
+    if (path === "/ucet") {
+      const signIn = page.getByRole("main").getByRole("button", { name: "Prihlásenie", exact: true });
+      await expect(signIn).toBeEnabled();
+      await expect(signIn).toHaveCSS("background-color", "rgb(17, 17, 17)");
+    }
     expect((await new AxeBuilder({page}).include("main").analyze()).violations,path).toEqual([]);
+  }
+});
+
+for (const dark of [false, true]) test(`account sign-in keeps contrast through session loading in ${dark ? "dark" : "light"}`, async ({page}) => {
+  await fixture(page, false);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/v1/web/auth/me", async route => {
+    await pending;
+    await route.fulfill({ status: 401, json: { code: "UNAUTHENTICATED" } });
+  });
+  await page.goto("/ucet");
+  const signIn = page.getByRole("main").getByRole("button", { name: "Prihlásenie", exact: true });
+  await expect(signIn).toBeDisabled();
+  await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+  await signIn.evaluate(button => {
+    const samples: { color: string; background: string; disabled: boolean }[] = [];
+    Object.assign(button, { samples });
+    const sample = () => {
+      const style = getComputedStyle(button);
+      samples.push({color: style.color, background: style.backgroundColor, disabled: button.hasAttribute("disabled")});
+      if (samples.length < 24 || samples.every(row => row.disabled)) requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  release();
+  await expect(signIn).toBeEnabled();
+  await expect.poll(() => signIn.evaluate(button => {
+    const {samples} = button as HTMLButtonElement & { samples: { disabled: boolean }[] };
+    return samples.length >= 24 && samples.some(row => !row.disabled);
+  })).toBe(true);
+  const samples = await signIn.evaluate(button => (button as HTMLButtonElement & {
+    samples: { color: string; background: string; disabled: boolean }[];
+  }).samples);
+  expect(samples.some(row => row.disabled)).toBe(true);
+  expect(samples.some(row => !row.disabled)).toBe(true);
+  for (const row of samples) {
+    expect([row.color, row.background]).toEqual(row.disabled
+      ? dark ? ["rgb(163, 163, 163)", "rgb(38, 38, 38)"] : ["rgb(82, 82, 82)", "rgb(229, 229, 229)"]
+      : dark ? ["rgb(17, 17, 17)", "rgb(255, 210, 0)"] : ["rgb(255, 255, 255)", "rgb(17, 17, 17)"]);
   }
 });
 

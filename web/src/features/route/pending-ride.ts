@@ -4,8 +4,8 @@ import { session, type WebSession } from "../../lib/api/session.ts";
 import { requestQuote, type PriceQuote } from "../../lib/api/quotes.ts";
 import { rideOptionsRequest, type RideOption, type RideOptions } from "../../lib/api/ride-options.ts";
 
-export type PendingRideIntent = { id: string; revision: number; request: QuoteRequest; anonymous: { grossTotal: number; expiresAt: string }; accountId: string | null; generation: number };
-type State = { intent: PendingRideIntent | null; status: "empty" | "login" | "ready" | "loading" | "quoted" | "expired" | "error" | "accepted"; quote: PriceQuote | null; error: unknown };
+export type PendingRideIntent = { id: string; revision: number; request: QuoteRequest; anonymous: { grossTotal: number; expiresAt: string; verified?: true }; accountId: string | null; generation: number };
+type State = { intent: PendingRideIntent | null; status: "empty" | "login" | "ready" | "loading" | "quoted" | "expired" | "error" | "accepted"; quote: PriceQuote | null; error: unknown; validUntil?: number };
 export const emptyCheckout: State = { intent: null, status: "empty", quote: null, error: null };
 /** One in-memory handoff capability. Every unexpected session transition destroys it. */
 export class PendingRide {
@@ -14,7 +14,6 @@ export class PendingRide {
   private controller: AbortController | null = null;
   private loginGeneration: number | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private deadline = 0;
   private owner: WebSession;
   private api: typeof requestQuote;
   private now: () => number;
@@ -70,9 +69,9 @@ export class PendingRide {
     this.clear();
   }
   expire = () => {
-    if (this.state.quote && this.now() >= this.deadline) this.markExpired();
+    if (this.state.validUntil !== undefined && this.now() >= this.state.validUntil) this.markExpired();
   };
-  private markExpired() { clearTimeout(this.timer); this.publish({ ...this.state, status: "expired", quote: null }); }
+  private markExpired() { clearTimeout(this.timer); this.publish({ ...this.state, status: "expired", quote: null, validUntil: undefined }); }
   async calculate() {
     if (this.owner.snapshot().status !== "authenticated" || this.state.status === "loading" || this.state.quote || !this.observeSession()) return;
     const intent = this.state.intent!; if (!intent.accountId) return;
@@ -84,10 +83,10 @@ export class PendingRide {
       const quote = await this.api(intent.request, intent.accountId, current, controller.signal);
       if (!current()) return;
       const now = this.now();
-      this.deadline = Math.min(Date.parse(quote.expiresAt), now + Date.parse(quote.expiresAt) - Date.parse(quote.createdAt));
-      if (this.deadline <= now || Date.parse(quote.createdAt) > now + 5000) { this.publish({ intent, status: "expired", quote: null, error: null }); return; }
-      this.publish({ intent, status: "quoted", quote, error: null });
-      this.timer = setTimeout(() => this.markExpired(), this.deadline - now);
+      const validUntil = Math.min(Date.parse(quote.expiresAt), now + Date.parse(quote.expiresAt) - Date.parse(quote.createdAt));
+      if (validUntil <= now || Date.parse(quote.createdAt) > now + 5000) { this.publish({ intent, status: "expired", quote: null, error: null }); return; }
+      this.publish({ intent, status: "quoted", quote, error: null, validUntil });
+      this.timer = setTimeout(() => this.markExpired(), validUntil - now);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.code === "SESSION_CHANGED") { this.clear(); this.owner.external("changed"); return; }
@@ -98,5 +97,27 @@ export class PendingRide {
     this.expire();
     if (this.owner.snapshot().status === "authenticated" && this.observeSession() && this.state.status === "quoted")
       this.publish({ ...this.state, status: "accepted" });
+  }
+  restoreQuote(quote: PriceQuote, revision: number) {
+    const {identity,generation,status} = this.owner.snapshot();
+    if (status !== "authenticated" || identity?.accountId !== quote.ownerAccountId || !identity.roles.includes("CUSTOMER")) return false;
+    const previous = this.state.intent;
+    const sameRoute = previous?.accountId === identity.accountId && previous.generation === generation && previous.revision === revision
+      && previous.request.vehicleCategory === quote.tariff.vehicleCategory
+      && JSON.stringify(rideOptionsRequest(previous.request)) === JSON.stringify(quote.route.request);
+    const intent = sameRoute ? previous : {
+      id: crypto.randomUUID(), revision: revision + 1, request: {...quote.route.request, serviceType: "TAXI" as const, vehicleCategory: quote.tariff.vehicleCategory},
+      accountId: identity.accountId, generation, anonymous: {grossTotal: quote.breakdown.grossTotal, expiresAt: quote.expiresAt, verified:true as const},
+    };
+    const now = this.now();
+    const validUntil = Math.min(Date.parse(quote.expiresAt), now + Date.parse(quote.expiresAt) - Date.parse(quote.createdAt));
+    this.controller?.abort();
+    clearTimeout(this.timer);
+    if (validUntil <= now || Date.parse(quote.createdAt) > now + 5000) this.publish({ intent, status:"expired", quote:null, error:null });
+    else {
+      this.publish({ intent, status:"quoted", quote, error:null, validUntil });
+      this.timer = setTimeout(() => this.markExpired(), validUntil - now);
+    }
+    return sameRoute ? "retained" : "restored";
   }
 }

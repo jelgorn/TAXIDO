@@ -20,6 +20,10 @@
       super(); calls.maps++; calls.instances.push(this); this.center = options.center; this.element = element; this.options = options;
       if (window.__routeGoogleFailure === "map") throw Error("map unavailable");
       const content = document.createElement("div"); content.textContent = "GOOGLE API FIXTURE — bez geografického podkladu";
+      if (element.closest(".pickup-map")) {
+        content.textContent = "FIXTURE · bez geografického podkladu";
+        content.style.cssText = "text-align:center;font:12px system-ui;padding:20px";
+      }
       content.tabIndex = 0; element.append(content);
       if (window.__routeGoogleFailure !== "timeout") setTimeout(() => { this.emit("idle"); this.emit("tilesloaded"); this.emit("mapcapabilities_changed"); }, 0);
     }
@@ -31,11 +35,16 @@
   }
   class Marker extends HTMLElement {
     constructor(options) { super(); this.map = options.map; this.position = options.position; this.title = options.title; calls.markers.push(this); }
-    set map(value) { if (this.mapValue && !value) calls.disposed++; this.mapValue = value; }
+    set map(value) { if (this.mapValue && !value) calls.disposed++; this.mapValue = value;
+      if (value?.element.closest(".pickup-map")) {
+        this.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-100%)";
+        value.element.append(this);
+      }
+    }
     get map() { return this.mapValue; }
   }
   customElements.define("fixture-route-marker", Marker);
-  class Pin extends HTMLElement { constructor(options) { super(); this.textContent = options.glyphText; } }
+  class Pin extends HTMLElement { constructor(options) { super(); this.options = options; this.textContent = options.glyphText; } }
   customElements.define("fixture-route-pin", Pin);
   class Autocomplete extends HTMLElement {
     constructor(options) {
@@ -91,7 +100,7 @@
   } };
   window.google.maps.importLibrary = async name => {
     calls.libraries.push(name);
-    if (name === "maps") return { Map: MapView, Polyline: class { constructor(options) { this.map = options.map; this.path = options.path; calls.polylines.push(this); } setMap(map) { this.map = map; } } };
+    if (name === "maps") return { Map: MapView, Polyline: class { constructor(options) { this.options = options; this.map = options.map; this.path = options.path; calls.polylines.push(this); } setMap(map) { this.map = map; } } };
     if (name === "marker") return { AdvancedMarkerElement: Marker, PinElement: Pin };
     if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { BasicPlaceAutocompleteElement: Autocomplete, PlaceDetailsCompactElement: PlaceDetails, PlaceDetailsPlaceRequestElement: PlaceRequest, PlaceNameElement: PlaceName, PlaceAddressElement: PlaceAddress, Place }; }
     throw Error("Unexpected library");

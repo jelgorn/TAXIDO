@@ -2,7 +2,7 @@ import { ApiError } from "../../lib/api/client.ts";
 import { uuid, instant } from "../../lib/api/bookings.ts";
 export const RECOVERY_KEY = "taxido.booking-recovery.v1", RETENTION_MS = 24 * 60 * 60 * 1000;
 export type TerminalIntent = "BOOKING_CREATED" | "REJECTED" | "EXPIRED";
-export type RecoveryRecord = { accountId: string; customerId: string; quoteId: string; idempotencyKey: string; paymentMethod: "CASH" | "CARD"; createdAt: string; state: "pending" | "known"; digest: string; bookingId?: string; intentId?: string; reconcileKey?: string; retryAfterUntil?: number; terminalIntent?: TerminalIntent; readAttempt?: string };
+export type RecoveryRecord = { accountId: string; customerId: string; quoteId: string; idempotencyKey: string; paymentMethod: "CASH" | "CARD"; createdAt: string; state: "pending" | "known"; digest: string; bookingId?: string; intentId?: string; reconcileKey?: string; retryAfterUntil?: number; terminalIntent?: TerminalIntent; readAttempt?: string; checkoutResolved?: true; failureReason?: "INCOMPLETE" | "EXPIRED" };
 type Expired = { accountId: string; state: "expired" };
 type StoragePort = Pick<Storage,"getItem" | "setItem">;
 const blocked = () => new ApiError(0,"BOOKING_RECOVERY_BLOCKED");
@@ -30,12 +30,14 @@ export class BookingRecovery {
       records = d.records.map((r: RecoveryRecord | Expired) => {
         if (!r || !uuid(r.accountId)) throw blocked();
         if (r.state === "expired") { if (Object.keys(r).sort().join() !== "accountId,state") throw blocked(); return r; }
-        if (Object.keys(r).some(k => !["accountId","customerId","quoteId","idempotencyKey","paymentMethod","createdAt","state","digest","bookingId","intentId","reconcileKey","retryAfterUntil","terminalIntent","readAttempt"].includes(k))
+        if (Object.keys(r).some(k => !["accountId","customerId","quoteId","idempotencyKey","paymentMethod","createdAt","state","digest","bookingId","intentId","reconcileKey","retryAfterUntil","terminalIntent","readAttempt","checkoutResolved","failureReason"].includes(k))
           || !uuid(r.customerId) || !uuid(r.quoteId) || !uuid(r.idempotencyKey) || !["CASH","CARD"].includes(r.paymentMethod) || !instant(r.createdAt)
           || Date.parse(r.createdAt) > this.now() + 5000 || !["pending","known"].includes(r.state) || !/^[0-9a-f]{64}$/.test(r.digest)
           || (r.intentId !== undefined && (r.paymentMethod !== "CARD" || !uuid(r.intentId))) || (r.reconcileKey !== undefined && (!r.intentId || !uuid(r.reconcileKey)))
           || (r.retryAfterUntil !== undefined && (!r.intentId || !Number.isSafeInteger(r.retryAfterUntil) || r.retryAfterUntil <= 0))
           || (r.readAttempt !== undefined && (!r.intentId || !uuid(r.readAttempt)))
+          || (r.checkoutResolved !== undefined && (r.checkoutResolved !== true || !["REJECTED","EXPIRED"].includes(r.terminalIntent!)))
+          || (r.failureReason !== undefined && (!["INCOMPLETE","EXPIRED"].includes(r.failureReason) || !r.checkoutResolved || r.terminalIntent !== "REJECTED"))
           || (r.terminalIntent !== undefined && (!r.intentId || !["BOOKING_CREATED","REJECTED","EXPIRED"].includes(r.terminalIntent)
             || (r.terminalIntent === "BOOKING_CREATED") !== (r.state === "known")))
           || (r.state === "known" ? !uuid(r.bookingId) : r.bookingId !== undefined)) throw blocked();
@@ -67,6 +69,8 @@ export class BookingRecovery {
         || existing.terminalIntent && record.terminalIntent && existing.terminalIntent !== record.terminalIntent) throw blocked();
       if (existing.state === "known") record = { ...record, state: "known", bookingId: existing.bookingId };
       if (existing.terminalIntent) record = { ...record, terminalIntent: existing.terminalIntent };
+      if (existing.checkoutResolved) record = { ...record, checkoutResolved: true };
+      if (existing.failureReason) record = { ...record, failureReason: existing.failureReason };
       if ((existing.retryAfterUntil ?? 0) > (record.retryAfterUntil ?? 0)) record = { ...record, retryAfterUntil: existing.retryAfterUntil };
       if (existing.readAttempt) record = { ...record, readAttempt: existing.readAttempt };
     }

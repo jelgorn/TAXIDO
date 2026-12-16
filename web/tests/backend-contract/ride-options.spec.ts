@@ -42,7 +42,7 @@ async function fixture(page: Page, logged = false) {
 }
 async function routeEntry(page: Page) {
   await page.goto("/jazda");
-  await expect(page.getByText("Google mapa je vypnutá", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Mapa je vypnutá", { exact: false }).first()).toBeVisible();
   await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1"); await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
   await expect(page.getByRole("button", { name: "Zobraziť jazdy", exact: false })).toBeEnabled();
 }
@@ -56,7 +56,7 @@ test("PUBLIC explicit request, four server prices, metrics without driver ETA, e
   await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/Dostupnosť vodiča zatiaľ nepoznáme/);
   await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/11,37.*Dostupnosť vodiča zatiaľ nepoznáme/);
   await expect(page.locator(".route-recap-meta")).toContainText("4,87 km");
-  await expect(page.locator(".route-recap-meta")).toContainText("Dĺžka jazdy · 14,1 min");
+  await expect(page.locator(".route-recap-meta")).toContainText("približne 14 min jazdy");
   await expect(page.locator(".ride-layout")).not.toContainText(/Príchod \d/);
   await expect(handoff(page)).toBeDisabled(); await page.getByRole("button", { name: "Vybrať First Class", exact: true }).click();
   await expect(handoff(page)).toBeEnabled(); await handoff(page).click(); await expect(page).toHaveURL(/prihlasenie$/);
@@ -86,7 +86,8 @@ test("PUBLIC expiry erases prices and selection and requires another explicit ca
   const state = await fixture(page); await routeEntry(page); await page.clock.install(); await calculate(page);
   await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click(); await expect(handoff(page)).toBeEnabled();
   await page.clock.fastForward(91_000);
-  await expect(page.getByText("Odhad vypršal.", { exact: false })).toBeVisible(); await expect(handoff(page)).toBeDisabled();
+  await expect(page.getByText("Platnosť odhadu vypršala.", { exact: true })).toBeVisible(); await expect(handoff(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toBeEnabled();
   await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná")); expect(state.calls).toBe(1);
 });
 for (const change of ["edit", "navigation", "logout", "account"]) test(`PUBLIC pending response is discarded after ${change}`, async ({ page }) => {

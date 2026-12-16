@@ -4,7 +4,7 @@ export const metadata = { title: "Jazdiť s TAXIDO" };
 export default function Page() {
   return (
     <>
-      <PageHeading page="driver" rideStep={1} city={false} />
+      <PageHeading page="driver" rideStep={1} />
       <DriverScreen />
     </>
   );

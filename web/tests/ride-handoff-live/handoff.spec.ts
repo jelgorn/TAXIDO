@@ -50,7 +50,7 @@ test("REAL HTTPS/nginx/Next/Spring/PG17: anonymous intent survives explicit logi
 });
 test("REAL tariff change is shown, must be accepted explicitly, quote expiry blocks acceptance and manual recalculation is fresh", async ({ page }) => {
   await choose(page); await control("reprice"); await login(page); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
-  const quote = await calculate(page); expect(quote.breakdown.grossTotal).toBe(24.6); await expect(page.getByText("Cena sa zmenila.", { exact: false })).toBeVisible();
+  const quote = await calculate(page); expect(quote.breakdown.grossTotal).toBe(24.6); await expect(page.getByRole("heading", { name: "Cena jazdy sa zmenila." })).toBeVisible();
   const before = await control(); await page.clock.fastForward(301000); await control("expire-quotes");
   await expect(page.getByText("Platnosť ponuky vypršala.", { exact: false })).toBeVisible(); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeDisabled();
   expect((await control()).routeCalls).toBe(before.routeCalls);

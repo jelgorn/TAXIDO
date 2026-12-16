@@ -9,6 +9,8 @@ type Props = {
   suggestions?: boolean;
   pickupInput?: React.ReactNode;
   destInput?: React.ReactNode;
+  pickupActions?: React.ReactNode;
+  destActions?: React.ReactNode;
 };
 export function RouteStops({
   from,
@@ -60,9 +62,13 @@ export function RouteFields({
   suggestions = true,
   pickupInput,
   destInput,
+  pickupActions,
+  destActions,
 }: Props) {
   const id = useId();
   const [status, setStatus] = useState("");
+  const Field = pickupActions || destActions ? "div" : "label";
+  const Content = pickupActions || destActions ? "div" : "span";
   const places = [
     "Hodžovo námestie",
     "Eurovea",
@@ -79,12 +85,12 @@ export function RouteFields({
   return (
     <div className="route-editor">
       <div className="route-inputs">
-        <label className="route-input">
+        <Field className="route-input">
           <span className="editor-marker pickup" aria-hidden="true">
             <i />
           </span>
-          <span className="route-input-content">
-            <span>Odkiaľ vyrážate?</span>
+          <Content className="route-input-content">
+            <span>{pickupActions ? "Nástup" : "Odkiaľ vyrážate?"}</span>
             {pickupInput ?? <input
               required
               aria-label="Miesto vyzdvihnutia"
@@ -94,9 +100,10 @@ export function RouteFields({
               list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
             />}
-          </span>
-        </label>
-        <label className="route-input">
+            {pickupActions}
+          </Content>
+        </Field>
+        <Field className="route-input">
           <span className="editor-marker destination" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path
@@ -107,8 +114,8 @@ export function RouteFields({
               <circle cx="12" cy="9" r="2.5" fill="currentColor" />
             </svg>
           </span>
-          <span className="route-input-content">
-            <span>Kam cestujete?</span>
+          <Content className="route-input-content">
+            <span>{destActions ? "Cieľ" : "Kam cestujete?"}</span>
             {destInput ?? <input
               required
               aria-label="Cieľ cesty"
@@ -118,8 +125,9 @@ export function RouteFields({
               list={suggestions ? id + "-places" : undefined}
               autoComplete="off"
             />}
-          </span>
-        </label>
+            {destActions}
+          </Content>
+        </Field>
       </div>
       <button
         className="route-swap"

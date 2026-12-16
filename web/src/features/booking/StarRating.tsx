@@ -6,7 +6,7 @@ const star = 'M22.24 5.57Q24 2 25.76 5.57L30.36 14.9Q30.8 15.8 31.8 15.95L42.1 1
 export function RatingStar() {
   const fill = 'rating-star-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return <svg viewBox="0 0 48 48" aria-hidden="true">
-    <defs><linearGradient id={fill} x1="0" y1="0" x2=".6" y2="1"><stop stopColor="#a77abd" /><stop offset="1" stopColor="#664b68" /></linearGradient></defs>
+    <defs><linearGradient id={fill} x1="0" y1="0" x2=".6" y2="1"><stop stopColor="var(--brand)" /><stop offset="1" stopColor="var(--brand)" /></linearGradient></defs>
     <path className="ride-rating-star-base" d={star} />
     <g className="ride-rating-star-fill">
       <path d={star} fill={'url(#' + fill + ')'} />

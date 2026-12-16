@@ -7,7 +7,7 @@ import { bookingApi, uuid, type Booking, type BookingStatus } from "../../lib/ap
 export const statusLabels: Record<BookingStatus,string> = {
   SEARCHING: "Objednávka prijatá; vodič zatiaľ nepriradený", ASSIGNED: "Vodič bol priradený", ARRIVED: "Vodič dorazil",
   IN_PROGRESS: "Jazda prebieha", COMPLETED: "Jazda dokončená", CANCELLED: "Objednávka zrušená",
-  EXPIRED: "Objednávke vypršal čas na pridelenie", ABORTED: "Jazda bola ukončená prevádzkovým zásahom", WAITING_PAYMENT: "Čaká sa na overenie platby",
+  EXPIRED: "Nenašli sme vodiča", ABORTED: "Jazda bola ukončená prevádzkovým zásahom", WAITING_PAYMENT: "Čaká sa na overenie platby",
 };
 export const terminal = (status: BookingStatus) => ["COMPLETED","CANCELLED","EXPIRED","ABORTED","WAITING_PAYMENT"].includes(status);
 export type RatingState = "idle"|"sending"|"error"|"uncertain"|"saved";

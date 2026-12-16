@@ -16,7 +16,7 @@ const body = { pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude:
 const counts = (state: State) => Object.fromEntries(["pricing_quote", "booking", "dispatch_offer", "dispatch_capacity_reservation", "customer_profile", "identity_account"].map(key => [key, state[key]]));
 async function entry(page: Page, pickup = "48.1") {
   const state = await control();
-  await page.goto("/jazda"); await expect(page.getByText("Google mapa je vypnutá", { exact: false }).first()).toBeVisible();
+  await page.goto("/jazda"); await expect(page.getByText("Mapa je vypnutá", { exact: false }).first()).toBeVisible();
   await page.waitForLoadState("networkidle"); await page.clock.install({ time: new Date(state.fixtureTime) });
   for (const [label, lat, lng] of [["vyzdvihnutia", pickup, "17.1"], ["cieľa", "48.2", "17.2"]]) {
     await selectFixtureLocation(page, label, lat, lng);
@@ -25,7 +25,7 @@ async function entry(page: Page, pickup = "48.1") {
 }
 async function calculate(page: Page): Promise<RideOptions> {
   const response = page.waitForResponse(reply => reply.url().endsWith(path) && reply.request().method() === "POST");
-  await page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click(); const reply = await response;
+  await page.getByRole("button", { name: /Zobraziť jazdy|Vypočítať cenu|Obnoviť cenu/ }).click(); const reply = await response;
   expect(reply.status()).toBe(200); expect(reply.headers()["cache-control"]).toContain("no-store");
   expect((await reply.headersArray()).filter(header => header.name.toLowerCase() === "set-cookie")).toEqual([]);
   return reply.json() as Promise<RideOptions>;
@@ -46,7 +46,7 @@ test("LIVE HTTPS/nginx → Next exact rewrite → Spring/PostgreSQL: anonymous f
     ["FIRST_CLASS", 36.9, "EUR", "SERVICE_NOT_READY"], ["XX7", 49.2, "EUR", "SERVICE_NOT_READY"],
   ]);
   await expect(page.locator(".vehicle-amount")).toHaveText(["18,45 €", "24,60 €", "36,90 €", "49,20 €"]);
-  await expect(page.getByText("Cena je odhad, nie rezervácia.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");
   await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/Pri výpočte: Objednávky momentálne nie sú dostupné/);
   expect(result.acceptanceGuaranteed).toBe(false); expect(JSON.stringify(result)).not.toMatch(/tariff|quoteId|driverId|vehicleId|latitude|longitude/);
   const after = await control(); expect(after.routeCalls - before.routeCalls).toBe(1); expect(after.credentialRequests).toBe(before.credentialRequests);
@@ -83,14 +83,15 @@ test("LIVE price survives 30 seconds, expires at 90 seconds and never refreshes 
   await entry(page); await calculate(page); const before = await control();
   await page.clock.fastForward(31_000); await expect(page.locator(".vehicle-amount").first()).toHaveText("18,45 €");
   await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
-  await page.clock.fastForward(60_000); await expect(page.getByText("Odhad vypršal.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false })).toBeDisabled();
+  await page.clock.fastForward(60_000); await expect(page.getByText("Platnosť odhadu vypršala.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toBeEnabled();
   expect((await control()).routeCalls).toBe(before.routeCalls); expect(counts(await control())).toEqual(counts(before));
 });
 test("LIVE nearest tariff expiry shortens price to two seconds; explicit refresh uses the new tariff snapshot", async ({ page }) => {
   const near = await control("near"); await entry(page, "48.3"); const result = await calculate(page);
   expect(Date.parse(result.expiresAt)).toBe(Date.parse(near.nearExpiry)); expect(Date.parse(result.expiresAt) - Date.parse(result.calculatedAt)).toBe(2000);
-  await page.clock.fastForward(3000); await expect(page.getByText("Odhad vypršal.", { exact: false })).toBeVisible();
+  await page.clock.fastForward(3000); await expect(page.getByText("Platnosť odhadu vypršala.", { exact: false })).toBeVisible();
   const before = await control(); await control("advance"); const refreshed = await calculate(page);
   expect(refreshed.categories[0].grossTotal).toBe(12.3); expect(Date.parse(refreshed.expiresAt) - Date.parse(refreshed.calculatedAt)).toBe(90_000);
   expect((await control()).routeCalls - before.routeCalls).toBe(1); expect(counts(await control())).toEqual(counts(before));

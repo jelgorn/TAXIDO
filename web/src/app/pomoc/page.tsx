@@ -4,7 +4,7 @@ export const metadata = { title: "Pomoc a podpora" };
 export default function Page() {
   return (
     <>
-      <PageHeading page="help" rideStep={1} city={false} />
+      <PageHeading page="help" rideStep={1} />
       <HelpScreen />
     </>
   );

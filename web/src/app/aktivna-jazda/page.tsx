@@ -4,7 +4,7 @@ export const metadata = { title: "Aktívna jazda" };
 export default function Page() {
   return (
     <>
-      <PageHeading page="active" rideStep={1} city={true} />
+      <PageHeading page="active" rideStep={1} />
       <ActiveScreen />
     </>
   );

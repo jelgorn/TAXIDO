@@ -173,7 +173,12 @@ Presun regresií na loopback HTTP popisuje [#127](https://github.com/jelgorn/TAX
 
 ### GOOGLE-ROUTING-01
 
-Živý backendový routing v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
+Predchádzajúci lokálny prechodný Routes odhad a jeho podmienky sú zachytené v
+[historickej evidencii DEV-GOOGLE-ROUTES-01](../STATUS.md#dev-google-routes-01).
+Pre aktuálny rozsah sa riaď [ADR-006](../architecture/adr-006-google-routing.md)
+a schválením konkrétneho Google režimu v [#7](https://github.com/jelgorn/TAXIDO/issues/7).
+
+Živá uložená ponuka v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
 ukladaný quote V2 vracia `503 ROUTING_UNAVAILABLE` pred rezerváciou a HTTP pokusom aj pri
 lokálnom opt-in. Povolenie pre metriky a geometriu musí doložiť [#69](https://github.com/jelgorn/TAXIDO/issues/69)
 a zavedenie povoleného toku vyžaduje samostatnú zmenu. Matrix vyžaduje vlastné potvrdenie

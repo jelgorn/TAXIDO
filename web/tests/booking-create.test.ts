@@ -41,7 +41,8 @@ function item(): BookingItem { const b = bookingFrom(bookingFixture()); return {
 function intent(id: string, status = "BOOKING_CREATED") {
   const q = quote(); return intentFrom({ intentId:id, quoteId:q.quoteId, method:"CARD", mode:"GOPAY", environment:"SANDBOX", gwUrl:null,
     amount:q.breakdown.grossTotal, currency:"EUR", status, createdAt:q.createdAt, expiresAt:q.expiresAt, authorizedAt:q.createdAt,
-    bookingId:status === "BOOKING_CREATED" ? bookingFixture().bookingId : null, revision:2 }, id,q.quoteId);
+    bookingId:status === "BOOKING_CREATED" ? bookingFixture().bookingId : null, revision:2,
+    checkoutResolved:["REJECTED","EXPIRED"].includes(status) }, id,q.quoteId);
 }
 async function setup(t: { after: (f: () => void) => void }, overrides: Partial<typeof intentApi> = {}, profiles: typeof customerApi = { ...customerApi, get: async () => profile }, memory = new Memory(), bookingOverrides: Partial<typeof bookingApi> = {}, preflight?: () => Promise<void>) {
   const owner = new WebSession(transport), journal = new BookingRecovery(()=>memory); let posts = 0;
@@ -488,9 +489,16 @@ for(const [result,failure] of [["REJECTED",503],["REJECTED",0],["REJECTED",429],
     const reopened=new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
     t.after(reopened.connect());view.watch(reopened);
     view.signal();t.mock.timers.tick(30_000);await settle();
-    assert.equal(reopened.snapshot().status,terminal);assert.equal(reads,1);
-    assert.equal(reopened.finish(),true);
-    assert.equal(s.journal.load(quoteOwner),null);
+    assert.equal(reopened.snapshot().status,terminal);
+    if(result==="BOOKING_CREATED") {
+      assert.equal(reads,2);
+      assert.equal(reopened.finish(),false);
+      assert.equal(retained(s.journal).idempotencyKey,key);
+    } else {
+      assert.equal(reads,1);
+      assert.equal(reopened.finish(),true);
+      assert.equal(s.journal.load(quoteOwner),null);
+    }
   });
 }
 

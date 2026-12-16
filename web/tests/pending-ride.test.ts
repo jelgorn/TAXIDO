@@ -73,6 +73,30 @@ test("uncertain quote error is never automatically retried", async t => {
   await ride.login("x", "y"); await ride.calculate(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
   ride.accept(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
 });
+test("recovered own quote restores ordered stops and requires fresh acceptance before payment", async t => {
+  const stops = [{latitude:48.15,longitude:17.15},{latitude:48.16,longitude:17.16}];
+  const route = {...quoteRequest, stops};
+  const quote = quoteFrom(quoteFixture(route),quoteOwner);
+  const requests: typeof route[] = [];
+  const { ride, advance } = await setup(t, async request => {
+    requests.push({...request,stops:request.stops ?? []});
+    return quoteFrom(quoteFixture(route,quoteOwner,Date.now() + 301_000),quoteOwner);
+  });
+  assert.equal(ride.restoreQuote(quote,7),false);
+  await ride.login("x","y");
+  assert.equal(ride.restoreQuote(quote,7),"restored");
+  assert.equal(ride.snapshot().intent?.revision,8);
+  assert.deepEqual(ride.snapshot().intent?.request.stops,stops);
+  assert.equal(ride.snapshot().status,"quoted");
+  assert.equal(requests.length,0);
+  advance();
+  ride.accept();
+  assert.equal(ride.snapshot().status,"expired");
+  assert.equal(requests.length,0);
+  await ride.calculate();
+  assert.deepEqual(requests,[route]);
+  assert.equal(ride.snapshot().status,"quoted");
+});
 test("a backwards wall clock cannot extend the quote's bounded timer", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { ride, rewind } = await setup(t, async () => quoteFrom(quoteFixture(), quoteOwner, quoteRequest));
