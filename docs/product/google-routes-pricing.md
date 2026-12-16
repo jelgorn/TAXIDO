@@ -94,16 +94,15 @@ Overené existujúce `RouteRequest`, `RoutingProvider.VerifiedRoute`, `PilotCove
 |---|---|
 | DISABLED | Default. Bez HTTP volania; `503 ROUTING_UNAVAILABLE` |
 | GOOGLE | `GoogleRoutesRoutingProvider` s izolovaným stubom alebo explicitne schváleným prechodným režimom podľa DEMO runbooku |
-| OSRM | Existujúci adaptér pre izolovaný lokálny vývoj a testy |
 
-Bežná Spring konfigurácia vytvorí jeden bean. Existujúce test-only overrides cez `ConditionalOnMissingBean` zostávajú podporované. Staré `TAXIDO_OSRM_ENABLED=true` už samo neaktivuje adaptér; všetky existujúce OSRM integračné fixtures teraz explicitne volia OSRM. OSRM implementácia a jej testy zostávajú. **Neexistuje Google → OSRM, Haversine, syntetická cena ani automatická zmena providera.** Neplatná aktívna konfigurácia zlyhá pri štarte.
+Bežná Spring konfigurácia vytvorí jeden bean. Existujúce test-only overrides cez `ConditionalOnMissingBean` zostávajú podporované. Pri chybe nie je dostupný náhradný výpočet. Neplatná aktívna konfigurácia zlyhá pri štarte.
 
 ## Google Routes request a overenie
 
 ### FINOPS-DEC-01 — Free-tier-only
 
 Vlastník TAXIDO schválil 28. 11. 2026 rozpočet Google Maps Platform **0 EUR mesačne**.
-DEV primárne používa OSRM a syntetické providery. STAGING môže čerpať overenú bezplatnú
+Testy používajú izolované HTTP fixtures. STAGING môže čerpať overenú bezplatnú
 alokáciu po samostatnom aktivačnom schválení. PROD je OFF. Po vyčerpaní príslušnej alokácie
 aplikácia zamietne nové Google operácie. Automatické zvýšenie limitov a prechod do platenej
 spotreby sú zakázané. Pred komerčným pilotom je povinná brána
@@ -178,7 +177,7 @@ Google neposkytuje autoritatívne tarifné region/municipality kódy. Zachovaná
 
 Nové preťaženie resolvera kontroluje plnú presnosť Google súradníc: neokrúhľuje provider bod na 7 miest tak, aby omylom prijalo hraničný bod. Presnosť klientského RouteRequest sa nemení. Miestne názvy, Places ID, klientsky adresný text ani Google názov obce neurčujú tarifu.
 
-Coverage SHA-256 fingerprint zostáva súčasťou provider tagu. Nové Google quotes majú `google_<32 hex>`, OSRM ostáva `osrm_<32 hex>` presne ako doteraz. Existujúce snapshoty sa neprepisujú ani neprepočítavajú. [Prázdna template](../../backend/config/pilot-coverage.template.json) nie je schválené slovenské pokrytie a pri aktivácii zlyhá.
+Coverage SHA-256 fingerprint zostáva súčasťou provider tagu. Nové Google quotes majú `google_<32 hex>`. Existujúce snapshoty sa neprepisujú ani neprepočítavajú. [Prázdna template](../../backend/config/pilot-coverage.template.json) nie je schválené slovenské pokrytie a pri aktivácii zlyhá.
 
 ## Bezpečná konfigurácia a limity
 
@@ -252,7 +251,7 @@ Aktuálne výsledky, desktop/mobile light/dark obrázky a zoznam zmien sú v [I0
 Finálny výsledok: **Maven verify BUILD SUCCESS, 1468 testov, 0 failures/errors/skipped, 12:43 min; web 217 unit + 192 browser testov, typecheck/lint/build PASS; samostatný skutočný Spring HTTP/PostgreSQL/browser E2E 1 PASS.** Google provider v oboch integračných vrstvách bol lokálny HTTP stub, nie živé Google API.
 
 - GoogleRoutesRoutingTest: lokálny HttpServer, 0–8 stops/order/field mask, Google duration vrátane nanosekúnd, total/legs, každá snap strana, strict coverage/full precision, status/JSON/encoding/size, timeout, concurrency/budget/retries, key/SSRF a no fallback.
-- GoogleRoutesQuoteIntegrationTest: skutočný Spring HTTP/security/CSRF + PostgreSQL Testcontainers + adaptér + lokálny Google stub + izolovaná testovacia tarifa + immutable DB snapshot/GET/owner/expiry. Existujúce OSRM a všetky ostatné backend sady zostávajú.
+- GoogleRoutesQuoteIntegrationTest: skutočný Spring HTTP/security/CSRF + PostgreSQL Testcontainers + adaptér + lokálny Google stub + izolovaná testovacia tarifa + immutable DB snapshot/GET/owner/expiry.
 - Web unit a Playwright: presné DTO/CSRF/server fields, login/Google-only CUSTOMER, missing profile, expiry, stale/out-of-order/account switch, no POST replay, routing/tariff chyby, formatting, keyboard/light/dark/mobile/200 %/axe. Booking API a reálne Google požiadavky sú v testoch zakázané.
 
 Úplné backend overenie používa existujúci dokumentovaný Linux Maven/Temurin runner z [OIDC dokumentácie](google-authentication.md), nie GitHub Actions. Bez test filters/skip pri `sh mvnw -B -ntp verify`. Web: typecheck, lint, test, build, test:browser.

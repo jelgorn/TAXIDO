@@ -5,7 +5,7 @@
 | type | RUNBOOK |
 | status | CURRENT |
 | owner | TAXIDO maintainer |
-| scope | Spoločná provider-OFF sada z GitHub CI, hosted príprava #94/#31, integrita, diagnostika a izolovaný OSRM probe |
+| scope | Spoločná provider-OFF sada z GitHub CI, hosted príprava #94/#31, integrita a diagnostika |
 | checked_at | 2026-12-14 |
 | checked_ref | `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. Pôvodný kandidát podľa PR #117, izolovaný OSRM check podľa SANDBOX-FIX-01-A3. |
 | sources | [STATUS](../STATUS.md#sandbox-fix-01-a1), [aktuálny staging preflight](../../ops/staging/preflight.py), [CI](../../.github/workflows/ci.yml) |
@@ -32,7 +32,7 @@ python -B ops/staging/candidate.py verify --run <RUN_ID> --source <CHECKOUT_SHA>
 
 Provider-OFF klienti používajú `https://taxido-candidate.test`. Pri lokálnom runtime nastav tento rezervovaný názov v izolovanej sieti a použi legitímne dôveryhodný TLS certifikát pre každý klientsky runtime. Zachovaj oddelené úložiská relácií a podpisy. Pre Web zachovaj mapový súbor z verified balíka. Pri vybratí payloadu z overeného ZIPu porovnaj jeho SHA-256 s manifestom pred ďalším použitím.
 
-Uzavretý runner `CURRENT_CLOSED_V1` vyžaduje hodnoty providerov, schedulerov, delivery a checkoutu podľa OFF šablóny. `TAXIDO_ROUTING_PROVIDER=OSRM` priamo v nej vyvolá `BLOCKED / ROUTING_PROVIDER`. Izolovaná kontrola OSRM sa spúšťa samostatným opt-in pri overení toho istého kandidáta. V40 scenáre A/B zostávajú viazané na pôvodné session artefakty a samostatné finančné oprávnenia.
+Uzavretý runner `CURRENT_CLOSED_V1` vyžaduje hodnoty providerov, schedulerov, delivery a checkoutu podľa OFF šablóny. V40 scenáre A/B zostávajú viazané na pôvodné session artefakty a samostatné finančné oprávnenia.
 
 ## Hosted DEMO #94
 
@@ -83,7 +83,7 @@ alebo povolenú čistú inštaláciu po recovery. [Pravidlá aktualizácie Andro
 
 | Režim | Kontrakt pred aktiváciou |
 |---|---|
-| A · CLOSED / PROVIDER_OFF | `CURRENT_CLOSED_V1` s rezervovaným originom alebo hosted v2 s pripnutými originmi a OFF presetom. Samostatný loopback OSRM probe patrí výlučne k closed režimu. |
+| A · CLOSED / PROVIDER_OFF | `CURRENT_CLOSED_V1` s rezervovaným originom alebo hosted v2 s pripnutými originmi a OFF presetom. |
 | B · Hosted Google | Samostatný owner GO pre account, SKU, scope, coverage, obdobie/limity a každý aktívny SDK. [Serverový overlay](../../backend/config/google-routing-demo.properties) má spoločný staging scope `routes-matrix-transient`, loopback bind, oficiálne endpointy, nulový retry a nezávislé durable budgets pre Routes a Matrix. Maps, Places, Navigation aj atribúcia potrebujú vlastný dôkaz a obmedzené kľúče. Uložený OWNED quote zostáva pod guardom #69 a vyžaduje schválený bookable zdroj, provenance a nezávislý finančný dôkaz. Pre presný overlay archivuj nový runtime config a schválenie. |
 | C · Hosted GoPay Sandbox | Samostatný Sandbox merchant, povolené v3/preauthorization, HTTPS return/callback, privátny admission selector, viazané approvals a otvorený časovo/finačne obmedzený DB budget. Použi existujúce `preflight.py --allow-staging-sandbox --check-db --jar <JAR> --env-file <PRIVATE_ENV>` a [GoPay runbook](gopay-sandbox.md). Aktivácia checkoutu, workerov a earnings vyžaduje vlastné schválenie a drain plán. Produkčný GoID aj kľúče patria mimo staging. |
 | D · Produkcia | Samostatný proces mimo #94 a hosted DEMO. |
@@ -140,41 +140,11 @@ Zachovaj poradie backend s delivery OFF → kompatibilný APK → samostatne sch
 Pred rollbackom vyžaduj podľa kombinácie delivery OFF, zatvorenie otvorených streamov, kompatibilné
 tracking klientské nastavenia a odobranie neplatnej GPS autority. FCM zmeny #129 sú samostatné.
 
-## Izolovaná kontrola OSRM
+## Overenie bez providera
 
-1. Na izolovanom Docker hoste použi [existujúci OSRM Compose](../../ops/staging/compose.gopay-osrm.yaml). Pre lokálny Bratislava dataset použi nový vyhradený adresár a [verziovaný Geofabrik výrez a prípravu MLD/car](gopay-sandbox.md#gopay-04a-isolated-local-osrm-proposal-and-scenario-a-approval-gates). Over zdroj, verziu a digest PBF pred prípravou. Spusti postupne služby `extract`, `partition`, `customize` cez profil `prepare`. V profile `serve` proxy čaká na štart routera. `docker compose -f ops/staging/compose.gopay-osrm.yaml --profile serve up -d --wait --wait-timeout 30` ohraničí čakanie na kontajnery. Route probe rozhodne o pripravenosti grafu. Router má internú sieť, proxy počúva iba na `127.0.0.1:15000`.
-2. Priprav samostatný privátny súbor mimo repozitára. Coverage JSON musí mať privátne ACL a schválené bunky pokrývajúce verejné body `17.1112,48.1486` a `17.1170,48.1465` v poradí lon,lat. Pre lokálnu kontrolu použi čisté prostredie bez odlišných Spring/TAXIDO/Google override.
-
-```dotenv
-TAXIDO_ROUTING_PROVIDER=OSRM
-TAXIDO_OSRM_BASE_URL=http://127.0.0.1:15000
-TAXIDO_OSRM_ALLOWED_ADDRESSES=127.0.0.1
-TAXIDO_OSRM_ALLOW_LOOPBACK=true
-TAXIDO_OSRM_RETRIES=0
-TAXIDO_OSRM_COVERAGE_FILE=<ABSOLUTE_PRIVATE_COVERAGE_JSON>
-```
-
-```powershell
-python -B ops/staging/candidate.py verify --run <RUN_ID> --source <CHECKOUT_SHA> --bundle <DIRECTORY> --env-file <PRIVATE_ENV> --osrm-env-file <PRIVATE_OSRM_ENV>
-```
-
-Port môže byť iný explicitný lokálny port. Host musí byť doslovný `127.0.0.1`; DNS má stav `NOT_APPLICABLE`. Preflight najprv skontroluje profil `staging`, provider-OFF konfiguráciu, provenienciu, všetky štyri artefakty a manifest. Potom overí OSRM overlay a vykoná najviac jeden GET bez proxy, redirectov alebo retry. Pripojenie má limit 1 s, socket po pripojení 3 s a celý probe 4 s vrátane čítania. Limit tela je 256 KiB. Kontroluje `Ok`, jednu driving trasu, legs, kladné metre a sekundy, poradie a snap do 100 m aj zhodu tarifných buniek. Graph profil určuje `car.lua` pri extracte. Odpoveď Route API sama nepotvrdzuje pôvod datasetu.
-
-| Výsledok | Diagnostika |
-|---|---|
-| `OSRM_CONFIGURATION / BLOCKED` | Over privátne ACL, presný provider-only overlay, numerický loopback a pokrytie. Neautorizované flags kontroluje aj pôvodný OFF preflight. |
-| `OSRM_CONNECT`, `OSRM_CONNECT_TIMEOUT`, `OSRM_GATEWAY_UNAVAILABLE / BLOCKED` | Over port a stav proxy/routera cez `docker compose ps` a `docker compose logs --tail 40 router`. Chýbajúci alebo nekompatibilný graf spôsobí chybu štartu routera. Použi image a MLD/car pipeline z rovnakého Compose pinu. |
-| `OSRM_TRANSPORT`, `OSRM_DEADLINE / FAIL` | Over prerušený HTTP tok a dobu odpovede. Po obnove zopakuj rovnaký príkaz. |
-| `OSRM_HTTP_ERROR`, `OSRM_NO_ROUTE`, `OSRM_RESPONSE / FAIL` | Over API cestu, profil, cestné prepojenie, hranice datasetu a štruktúru Route odpovede. |
-| `OSRM_ROUTE / PASS` | Izolovaný lokálny Route check pre identifikovaný kandidát. `effective_runtime`, staging a DB dôkazy ostávajú `NOT_VERIFIED`. |
-| `routing_probe.status=NOT_RUN` | Skoršia brána alebo konfigurácia zabránila odoslaniu. Pri pôvodnom offline príkaze sa blok `routing_probe` neexportuje. |
-
-`provider_calls` pri opt-in počíta pokus aj pri nedostupnom listenere. `unauthorized_google_calls` je 0 pre tento probe. Report obsahuje pevné kódy a kandidátsku identitu, bez URL, súradníc, response body a tajomstiev. Kontrola iba číta artefakty, konfiguráciu a Route odpoveď. `verify` nikdy neupraví manifest ani aplikačné dáta.
-
-### Overenie cez CI
-
-- `python -B -m unittest -v test_candidate_osrm test_candidate` z `ops/staging` používa lokálne HTTP fixtures a kontrolované CI metadata.
-- `python -B -m unittest -v test_osrm_real` z `ops/staging` vyžaduje Docker s Linux amd64 kontajnermi a stiahne tú istú pripnutú image v26.11.0. Verziovaný [minimálny OSM XML graf](../../ops/staging/fixtures/osrm-a3.osm) je vytvorený pre test. Hosta sprístupní iba náhodný loopback port. Car/MLD extract, partition a customize prebehnú bez siete a bez sťahovania celého PBF. Test kontroluje metre a sekundy, jednosmerku, chýbajúci dataset, zastavenie a obnovu routera. CI vyžaduje tento krok v lane Infra and policy.
+Spusti v ops/staging príkaz `python -B -m unittest -v test_candidate`.
+Šablóna prostredia sa musí zhodovať s testovaným commitom. Overenie manifestu
+nevolá routing. Funkčné testy Google adaptérov patria do [#83-A](../product/full-ride-integration.md#offline-ride-83a).
 
 ## Archívy a limity
 
@@ -243,6 +213,6 @@ Preflight vracia JSON a exit code `0` pre `PASS`, inak `2`. `FAIL` označuje nez
 - Pridaj `--observations <PRIVATE_JSONL>` k `verify`. Polia pozorovania sú `timestamp`, `phase` a `result`, voliteľne `code`, číselný `http_status`, `operation`, `state_before`, `state_after` a lokálne identity `correlation_id`, `operation_id`, `payment_intent_id`, `booking_id`, `provider_id`. JSON aj Spring log prijímajú ISO 8601 s `Z` alebo explicitným `±HH:MM` a až deviatimi desatinnými miestami sekundy. Export normalizuje na UTC s milisekundami a `Z`. Poradie importovaných udalostí používa okamih s presnosťou vstupu a preflight ostáva prvým záznamom. Chýbajúca zóna, neplatný dátum, posun alebo neurčený posun `-00:00` znamenajú `INVALID`. Zdieľaný report obsahuje `candidate_id`, `diagnostic_run_id`, `events`, `unobserved_phases` a `first_observed_boundary`. Predplatobné udalosti bez identity priraď iba na základe zachovanej korelácie pokusu. Chýbajúce korelácie majú `null`, chýbajúce fázy ostávajú explicitné a dva identifikované intenty spôsobia `INVALID`.
 - Export overuje slovníky fáz, stavov a kódov, vytvára neexportované náhodné HMAC tajomstvo na aliasovanie v rámci jedného reportu a ignoruje ďalšie polia. Tým sa do verejného reportu nedostane bearer, OAuth, cookie, checkout URL, karta, PII ani provider payload. Hash deklarácie zahŕňa výhradne necitlivé klasifikácie. Report uvádza pozorovaný prvý neúspešný krok. Pri dierach v evidencii môže byť skutočná prvá chyba skoršia.
 
-Reálny GoPay Sandbox, OSRM a staging E2E vyžadujú samostatné gates. Súvisiace závislosti sú #25, #26, #27, #28, #66, #82 a #83-A3. [Sandbox audit](../audits/SANDBOX-AUDIT-01.md) · [GoPay runbook](gopay-sandbox.md).
+Reálny GoPay Sandbox a staging E2E vyžadujú samostatné gates. Súvisiace závislosti sú #25, #26, #27, #28, #66, #82 a #83-A3. [Sandbox audit](../audits/SANDBOX-AUDIT-01.md) · [GoPay runbook](gopay-sandbox.md).
 
 #83-A používa disposable PostGIS a loopback HTTP fixtures. Pre hosted overenie treba konkrétny artefakt, schválené provider nastavenia a podporovanú klientsku zostavu podľa release kontraktu. [Offline konfigurácia a evidencia](../product/full-ride-integration.md#offline-ride-83a).

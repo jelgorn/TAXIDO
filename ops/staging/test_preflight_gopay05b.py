@@ -15,7 +15,7 @@ class ArchiveTest(unittest.TestCase):
                 with zipfile.ZipFile(path, "w") as archive:
                     for version in range(first, first + count):
                         archive.writestr(f"BOOT-INF/classes/db/migration/V{version}__fixture.sql", "")
-                    for name in ("payments/infrastructure/GoPayPaymentGateway", "dispatch/infrastructure/OsrmTableEtaProvider"):
+                    for name in ("payments/infrastructure/GoPayPaymentGateway", "dispatch/infrastructure/GoogleRouteMatrixEtaProvider"):
                         archive.writestr("BOOT-INF/classes/eu/taxido/backend/" + name + ".class", "")
                     if extra:
                         archive.writestr("BOOT-INF/classes/eu/taxido/backend/" + extra + ".class", "")

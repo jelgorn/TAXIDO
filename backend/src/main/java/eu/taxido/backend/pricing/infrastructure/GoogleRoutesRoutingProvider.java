@@ -190,7 +190,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 geometry=polyline.asString();
                 validatePolyline(geometry,request,cells);
             }
-            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),("127.0.0.1".equals(endpoint.getHost())?"fixture_":"")+coverage.providerTag("google"),geometry);
+            var verified=new VerifiedRoute(request,distance,duration,first.regionCode(),first.municipalityCode(),last.municipalityCode(),("127.0.0.1".equals(endpoint.getHost())?"fixture_":"")+coverage.providerTag(),geometry);
             if(!verified.validFor(request)) throw invalid();return verified;
         } catch(PricingException expected) {throw expected;}
         catch(RuntimeException malformed) {throw invalid();}

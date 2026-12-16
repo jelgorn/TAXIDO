@@ -22,8 +22,7 @@ Pôvodné permanentné páry booking/driver sa vylúčia pred LIMIT. V rámci je
 
 FINOPS-01B vyžaduje pre každý Google Matrix pokus platný dispatch claim. Finančná rezervácia
 `origins × destinations` sa commituje spolu s V25 kvótou. Pri zamietnutí sa obe rezervácie
-rollbacknú a adaptér request neodošle. Retry potrebuje vlastnú rezerváciu. OSRM ďalej používa
-svoju V25 cestu. Serverové Google HTTP je v tejto fáze povolené iba do izolovaného loopback stubu.
+rollbacknú a adaptér request neodošle. Retry potrebuje vlastnú rezerváciu. Serverové Google HTTP je v tejto fáze povolené iba do izolovaného loopback stubu.
 [Zdrojový stav](../STATUS.md#finops-01b)
 
 Overené proti oficiálnemu [Compute Route Matrix](https://developers.google.com/maps/documentation/routes/compute_route_matrix) a [REST reference](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix).
@@ -67,7 +66,7 @@ Circuit breaker sleduje transport/provider failure v sliding okne, pri aspoň na
 
 ## Ranking a integrácia AD03
 
-Iba SUCCESS elementy s aktuálnym snapshotom: duration ASC → road distance ASC → observedAt DESC → unsigned lexikografický UUID ASC. ETA nesie pickup/driver/vehicle/assignment identity, presné pôvodné observedAt/receivedAt/accuracy/bod/expiry, provider outcome, computedAt a validUntil. Platnosť neprekročí min(GPS expiry, computedAt + 5 s, searchDeadline), command navyše dostane zostávajúci round deadline. Žiadna ETA cache, Haversine/OSRM fallback ani QuoteService.
+Iba SUCCESS elementy s aktuálnym snapshotom: duration ASC → road distance ASC → observedAt DESC → unsigned lexikografický UUID ASC. ETA nesie pickup/driver/vehicle/assignment identity, presné pôvodné observedAt/receivedAt/accuracy/bod/expiry, provider outcome, computedAt a validUntil. Platnosť neprekročí min(GPS expiry, computedAt + 5 s, searchDeadline), command navyše dostane zostávajúci round deadline. Žiadna ETA cache, Haversine fallback ani QuoteService.
 
 `AutomaticDispatchEvaluation.evaluate(bookingId)` používa propagation NEVER a vykoná najviac jedno explicitné bounded vyhodnotenie. Výsledok: CREATED, ALREADY_EXISTS (race/replay receipt), NO_MATCHABLE_DRIVERS, NO_VALID_ETA, ETA_PROVIDER_UNAVAILABLE, BUDGET_EXHAUSTED, BOOKING_NOT_READY, STALE_SNAPSHOT alebo CAPACITY_CONFLICT. Interný provider ďalej rozlišuje disabled/no-route/transport/timeout/provider/partial/stale/budget. Zlyhanie DB/lock timeout môže vyvolať existujúcu infraštruktúrnu výnimku; budúci worker ju musí spracovať bounded backoffom, nie vydávať za no-route.
 

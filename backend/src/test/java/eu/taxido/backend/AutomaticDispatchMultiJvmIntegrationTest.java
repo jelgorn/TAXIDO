@@ -294,17 +294,12 @@ class AutomaticDispatchMultiJvmIntegrationTest {
                 assertThat(f.env.sql.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_state WHERE booking_id=?",Long.class,expired)).isZero();
             }
             int googleCalls=f.matrix.calls.get();
-            UUID osrmBooking=f.booking();
-            try(var table=new OsrmTableHttpStub();var osrm=new Ad03Peer(f.env,
-                    "--taxido.dispatch.automatic.worker-enabled=true","--taxido.dispatch.automatic.provider=OSRM",
-                    "--taxido.dispatch.automatic.osrm.base-url="+table.origin(),
-                    "--taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1",
-                    "--taxido.dispatch.automatic.osrm.allow-loopback=true","--taxido.google.usage.paid-calls-enabled=false")) {
+            UUID nextBooking=f.booking();
+            try(var peer=new Ad03Peer(f.env,"--taxido.dispatch.automatic.worker-enabled=true")) {
                 f.gps(f.a,48.13,17.13);
                 f.gps(f.b,48.1235,17.1235);
-                AutomaticOrchestrationIntegrationTest.until(()->f.offers(osrmBooking)==1);
-                assertThat(table.requests).isNotEmpty();
-                assertThat(f.matrix.calls.get()).isEqualTo(googleCalls);
+                AutomaticOrchestrationIntegrationTest.until(()->f.offers(nextBooking)==1);
+                assertThat(f.matrix.calls.get()).isGreaterThan(googleCalls);
             }
         }
     }

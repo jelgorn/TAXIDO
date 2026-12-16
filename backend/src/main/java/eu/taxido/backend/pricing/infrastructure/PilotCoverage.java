@@ -38,11 +38,7 @@ public final class PilotCoverage {
                         && longitude.compareTo(c.minLongitude())>0 && longitude.compareTo(c.maxLongitude())<0).findFirst()
                 .orElseThrow(()->new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTING_OUTSIDE_COVERAGE","Route point is outside approved pilot coverage."));
     }
-    public String providerTag() {return providerTag("osrm");}
-    public String providerTag(String provider) {
-        if(!List.of("osrm","google").contains(provider)) throw new IllegalArgumentException("Unsupported coverage provider.");
-        return provider+"_"+fingerprint;
-    }
+    public String providerTag() {return "google_"+fingerprint;}
     public record Definition(String approvalReference,List<Cell> cells) { }
     public record Cell(String regionCode,String municipalityCode,BigDecimal minLatitude,BigDecimal maxLatitude,
                        BigDecimal minLongitude,BigDecimal maxLongitude) {

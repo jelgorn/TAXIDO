@@ -19,12 +19,10 @@ def validate_properties(state):
         "taxido.payments.gopay.checkout-enabled": True, "taxido.payments.gopay.scenario-a-journal": "",
         "taxido.payments.gopay.approved-quote-id": "", "taxido.payments.demo.enabled": False, "taxido.earnings.demo.enabled": False,
         "taxido.identity.web.development-http": False, "taxido.identity.google.enabled": False,
-        "taxido.pricing.quote-ttl": "PT5M", "taxido.pricing.routing.provider": "OSRM", "taxido.pricing.osrm.enabled": True,
-        "taxido.pricing.osrm.base-url": "http://127.0.0.1:15000", "taxido.pricing.osrm.allowed-addresses": "127.0.0.1", "taxido.pricing.osrm.allow-loopback": True,
+        "taxido.pricing.quote-ttl": "PT5M", "taxido.pricing.routing.provider": "DISABLED",
         "taxido.pricing.google-routes.api-key": "", "taxido.pricing.google-routes.isolated-test": False,
-        "taxido.dispatch.automatic.enabled": True, "taxido.dispatch.automatic.provider": "OSRM", "taxido.dispatch.automatic.worker-enabled": True,
+        "taxido.dispatch.automatic.enabled": False, "taxido.dispatch.automatic.provider": "DISABLED", "taxido.dispatch.automatic.worker-enabled": False,
         "taxido.dispatch.automatic.api-key": "", "taxido.dispatch.automatic.isolated-test": False,
-        "taxido.dispatch.automatic.osrm.base-url": "http://127.0.0.1:15000", "taxido.dispatch.automatic.osrm.allowed-addresses": "127.0.0.1", "taxido.dispatch.automatic.osrm.allow-loopback": True,
         "taxido.dispatch.offers.enabled": True, "taxido.dispatch.offers.worker-enabled": True,
         "taxido.bookings.search.enabled": True, "taxido.bookings.search.worker-enabled": True, "taxido.bookings.search.timeout": "PT3M",
         "taxido.dispatch.automatic.response-window": "PT15S", "taxido.dispatch.automatic.lease-duration": "PT8S",
@@ -54,8 +52,8 @@ def validate_archive(path, expected_sha):
     versions = sorted(int(match[1]) for name in names if (match := re.fullmatch(r"BOOT-INF/classes/db/migration/V(\d+)__[^/]+\.sql", name)))
     return (versions == list(range(1, 41)) and
         "BOOT-INF/classes/eu/taxido/backend/payments/infrastructure/GoPayPaymentGateway.class" in names and
-        "BOOT-INF/classes/eu/taxido/backend/dispatch/infrastructure/OsrmTableEtaProvider.class" in names and
-        not any(name.startswith("BOOT-INF/classes/") and any(marker in name for marker in ("GoPayTestConfiguration", "GoPayBReadinessIT", "TestConfiguration")) for name in names))
+        "BOOT-INF/classes/eu/taxido/backend/dispatch/infrastructure/GoogleRouteMatrixEtaProvider.class" in names and
+        not any(name.startswith("BOOT-INF/classes/") and any(marker in name for marker in ("GoPayTestConfiguration", "GoPayBReadinessIT", "TestConfiguration", "GoogleRoutesMock", "MatrixHttpStub", "GoPayRecoveryHttpFixture")) for name in names))
 
 
 if __name__ == "__main__":

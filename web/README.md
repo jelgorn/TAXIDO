@@ -19,17 +19,15 @@ Hosting HTTPS bez redirectu, backend `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` a Cus
 
 ## FULL-APP-E2E-01: Web CARD → native Driver → Customer history
 
-Run from the repository root with Docker Linux, Chrome, Node 24.15+ (<25), the prepared
-`slovakia-261113.osrm.*` directory and the `TAXIDO_API_37` AVD template:
+Run from the repository root with Docker Linux, Chrome, Node 24.15+ (<25), and the `TAXIDO_API_37` AVD template:
 
 ```powershell
-$env:TAXIDO_WEB_SEC_OSRM_DATA = '<absolute-prepared-OSRM-directory>'
 ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullAppE2e `
   -PrivateDirectory '<new-ASCII-private-directory>' -Serial emulator-5554 `
   -Node '<absolute-Node24-executable>' -Nginx '<absolute-nginx-executable>'
 ```
 
-This mode provisions one disposable Spring/PostGIS/OSRM runtime for the actual browser and
+This mode provisions one disposable Spring/PostGIS/Google HTTP fixture runtime for the actual browser and
 Driver APK. The browser creates a new owned CARD intent through the existing UI, reloads
 and explicitly replays the original request, then reads the controlled authorization and
 server-created Booking. The SYSTEM worker and native Driver perform the lifecycle; the
@@ -62,16 +60,14 @@ binary: the ambient Windows npm.cmd may otherwise select its bundled Node 22.
 The existing HTTPS runner has a dedicated read/pricing mode, with screenshots/video/trace OFF:
 
 ```powershell
-$env:TAXIDO_WEB_SEC_OSRM_DATA = '<absolute-prepared-OSRM-directory>'
 ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -WebSecurity `
   -PrivateDirectory '<new-ASCII-private-directory>' `
   -Node '<absolute-Node24-executable>' -Nginx '<absolute-nginx-executable>'
 ```
 
-Run from the repository root with Docker Linux and Chrome available. The prepared directory
-must contain `slovakia-261113.osrm.*`; the pinned disposable OSRM router mounts it read-only.
+Run from the repository root with Docker Linux and Chrome available.
 The runner creates its own PostgreSQL/PostGIS/Mailpit and loopback HTTPS/Next/Spring stack,
-with GoPay transport/worker/checkout, Google and dispatch disabled. It verifies real OSRM
+with GoPay transport/worker/checkout, live Google and dispatch disabled. It verifies loopback Google Routes
 prices/owned quotes, login/cookies/CSRF, imported pre-V36 history/detail, controlled HTTP 503
 recovery and three viewport widths. Historical rows are read fixtures, not new CASH rides.
 New CASH must return `CASH_NOT_SUPPORTED`; the UI button remains disabled. The preserved V40

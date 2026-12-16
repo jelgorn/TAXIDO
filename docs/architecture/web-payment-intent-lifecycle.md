@@ -53,11 +53,11 @@ capability or booking/payment request exists; historical CASH reads/recovery rem
 
 The shared HTTPS/browser/APK test uses the existing PaymentIntent, GoPayLifecycle and Booking
 services with `GoPayTestConfiguration` on the **test classpath only**. The explicit
-`-FullAppE2e` launcher creates a fresh PostGIS DB and a disposable OSRM router; the only
+`-FullAppE2e` launcher creates a fresh PostGIS DB and loopback Routes and Matrix HTTP fixtures; the only
 authorization control is authenticated by a generated private fixture key. No production
 frontend, runtime property or schema capability is added to bypass checkout guards.
 
-The real customer UI obtains/accepts an owned OSRM quote and creates a CARD intent. Reload
+The real customer UI obtains/accepts an owned synthetic Google Routes quote and creates a CARD intent. Reload
 and explicit original replay retain its ID, quote and idempotency key. A protected test
 control then calls the existing worker against the controlled provider until it creates the
 Booking through the standard verified-authorization binding. The existing browser GET
@@ -174,6 +174,8 @@ Quote TTL is unchanged: owned quotes default to PT5M; public estimates have thei
 separate TTL. Tests may explicitly select PT90S. Hosted checkout does not extend quote validity.
 
 ## First authorization/void boundary (GOPAY-04A)
+
+Historical only. New quotes through this retired preset are blocked under #69.
 
 Scenario A does not require a Driver ride or Matrix: a genuine OSRM route may feed QuoteService
 and the unchanged calculator; verified authorization binds SEARCHING through BookingService,

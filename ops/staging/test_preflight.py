@@ -154,6 +154,13 @@ class PreflightTest(unittest.TestCase):
         self.env["TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED"] = "true"
         self.blocked("AD03_DEPENDENCIES", allow_live=True)
 
+    def test_routing_and_payment_fixtures_are_test_only(self):
+        libs = ["BOOT-INF/lib/" + name + "-1.jar" for name in
+                ("postgresql", "google-auth-library-oauth2-http", "spring-boot-mail")]
+        self.assertTrue(p.runtime_jar_structure(libs))
+        for name in ("GoogleRoutesMock", "MatrixHttpStub", "GoPayRecoveryHttpFixture"):
+            self.assertFalse(p.runtime_jar_structure(libs + ["BOOT-INF/classes/eu/taxido/backend/" + name + ".class"]))
+
     def test_routes_need_key_and_real_coverage_file(self):
         self.env["TAXIDO_ROUTING_PROVIDER"] = "GOOGLE"
         self.blocked("ROUTES_KEY", allow_live=True)

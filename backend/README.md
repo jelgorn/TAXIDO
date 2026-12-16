@@ -841,7 +841,7 @@ rovnakej kategórie. Žiadny fallback na inú kategóriu, cudzí driver/fleet ce
 
 **Nie je vytvorená žiadna pilotná/produkčná tarifa a reálny Google Routes endpoint nie je aktivovaný.**
 I06 pridáva Google Routes + webové quotes; default `TAXIDO_ROUTING_PROVIDER=DISABLED` vracia
-503 ROUTING_UNAVAILABLE bez falošnej ceny. Google ani explicitný OSRM nemajú automatický fallback.
+503 ROUTING_UNAVAILABLE bez falošnej ceny. Google Routes nemá automatický fallback.
 Testy používajú izolované tarify a lokálne HTTP stuby. Pred reálnym používaním treba schváliť
 sadzby/pokrytie a nakonfigurovať samostatný obmedzený serverový Google Routes key.
 
@@ -898,9 +898,8 @@ Aktuálny postup, validácia odpovede, bezpečnostné/EHP hranice, web a testy:
 [google-routes-pricing.md](../docs/product/google-routes-pricing.md) a
 [spoločný Routes + Matrix DEMO preset](../docs/demo/README.md#google-routing-02).
 
-`TAXIDO_ROUTING_PROVIDER` povoľuje iba **DISABLED** (default), **GOOGLE** alebo **OSRM**.
-V bežnej konfigurácii vzniká jediný RoutingProvider. OSRM je explicitný režim izolovaného vývoja a testov;
-chyba Google nikdy neaktivuje OSRM, Haversine ani syntetickú cenu. PriceCalculator, schválené
+`TAXIDO_ROUTING_PROVIDER` povoľuje **DISABLED** (default) alebo **GOOGLE**.
+Pri chybe sa routing neprepína na iný výpočet. PriceCalculator, schválené
 tarifné verzie, krátka quote transakcia a historické immutable snapshoty zostávajú zachované.
 
 Ak Docker Desktop na Windows zlyhá pri repackage `.jar.original` na bind mounte, použite
@@ -927,36 +926,9 @@ Skutočný key ani coverage/tarify necommitujte a nepridávajte ich do `web/publ
 Redirect/proxy fallback a vypnutie TLS overenia nie sú povolené. Stub režim povoľuje iba
 `http://127.0.0.1:<port>/directions/v2:computeRoutes`, bez query/userinfo/fragment.
 
-## OSRM a príprava pilotných taríf (kompatibilita etapy 3A.1)
+## Príprava pilotných taríf
 
-[Izolovaný OSRM preflight kandidáta](../docs/operations/sandbox-candidate.md#izolovaná-kontrola-osrm) overuje samostatný loopback endpoint. Micrometer timer `taxido.pricing.routing.duration` eviduje počet dokončení a latenciu OSRM Route s pevnými tagmi `provider=osrm` a `outcome` (vrátane `OK`, `ROUTING_TIMEOUT` a ostatných aplikačných kódov). Po obnove služby sa ďalší úspešný request zobrazí ako `OK`. Tagy neobsahujú súradnice ani údaje o požiadavke.
-
-OsrmRoutingProvider používa skutočný HTTP klient, pevný profil driving, lon/lat poradie, cestné metre
-a sekundy bez prevodu na zaokrúhlené minúty. Zachová všetky stops v poradí. Overuje code/routes/legs,
-waypoint poradie, snapping, metriky, Content-Type a veľkosť odpovede. Presmerovania ani HTTP proxy
-nepoužíva; verejný demo server ani DNS hostname nie sú povolené. Bez geometrického fare fallbacku.
-
-| Premenná | Default / pravidlo |
-|---|---|
-| TAXIDO_OSRM_ENABLED | Historické nastavenie zachované pre kompatibilitu; samo už routing nezapína. Použite `TAXIDO_ROUTING_PROVIDER=OSRM` |
-| TAXIDO_OSRM_BASE_URL | Prázdna; origin `http[s]://<schválená interná IPv4>:<port>`, bez path/query/userinfo/fragment |
-| TAXIDO_OSRM_ALLOWED_ADDRESSES | Prázdny allowlist IPv4, oddelený čiarkami; musí obsahovať endpoint IP |
-| TAXIDO_OSRM_ALLOW_LOOPBACK | false; true iba pre explicitný lokálny mock/dev OSRM na 127.0.0.1 |
-| TAXIDO_OSRM_COVERAGE_FILE | Schválený serverový JSON súbor pokrytia; žiadna klientská geografia |
-| TAXIDO_OSRM_CONNECT_TIMEOUT | PT1S; 50 ms–5 s |
-| TAXIDO_OSRM_RESPONSE_TIMEOUT | PT3S; aspoň connect timeout, najviac 10 s; zahŕňa celé telo |
-| TAXIDO_OSRM_RETRIES | 1; povolené 0–1 retry pre transport/timeout alebo 502/503/504 |
-| TAXIDO_OSRM_MAX_RESPONSE_BYTES | 262144; najviac 1048576, kontrola počas čítania |
-| TAXIDO_OSRM_MAX_CONCURRENT | 4; rozsah 1–16, bez čakacej fronty |
-| TAXIDO_OSRM_REQUESTS_PER_MINUTE | 60; rozsah 1–600 HTTP pokusov vrátane retry na jeden proces |
-| TAXIDO_OSRM_MAX_SNAP_METERS | 100; rozsah 1–1000, kontrola waypoint distance aj geometrickej odchýlky |
-
-SSRF guard povoľuje iba explicitne allowlistované RFC1918 IPv4. Metadata/link-local, verejné IP,
-alternatívne IP zápisy a DNS sú odmietnuté pri štarte. Operátor musí allowlistovať iba vlastnú OSRM
-inštanciu a obmedziť sieťový egress. Pri HTTPS musí certifikát overiteľne pokrývať IP; TLS overenie sa nevypína.
-Pri vypnutom adaptéri endpoint ani pokrytie netreba; aplikácia vracia bezpečné 503.
-
-OSRM nevracia tarifnú obec/región. PilotCoverage preto používa schválené konzervatívne obdĺžnikové
+PilotCoverage používa schválené konzervatívne obdĺžnikové
 bunky **vnútri** overených obcí. [Prázdna šablóna](config/pilot-coverage.template.json) neobsahuje reálne dáta
 a nedá sa použiť na aktiváciu. Súbor má `approvalReference` a 1–128 `cells`; každá obsahuje regionCode,
 municipalityCode, minLatitude/maxLatitude/minLongitude/maxLongitude. Bunky sa nesmú prekrývať.
@@ -984,7 +956,7 @@ Pred aktiváciou treba schváliť cenové hodnoty/DPH a zhodu regionCode s pokry
 sa pred novou v rovnakom scope explicitne retire. Aktivácia nikdy neprepočítava staré quotes.
 V9 uchováva created/activated/retired aktérov a časy; v etape 3A.1 nová migrácia nevznikla a V1–V9 zostali nezmenené.
 
-HTTP request → routing → Pricing → PostgreSQL → GET scenár je testovaný s loopback OSRM mockom,
+HTTP request → routing → Pricing → PostgreSQL → GET scenár je testovaný s loopback GoogleRoutesMock,
 nie verejným internetom. Cenové rozpory web/API a otázka zastávky mimo obce pri rovnakých koncových
 obciach zostávajú produktové rozhodnutia; PriceCalculator sa nemenil. Podrobnosti a bezpečné uvedenie
 do prevádzky: [Routing report](../docs/migration/routing-implementation.md).

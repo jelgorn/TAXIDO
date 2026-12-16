@@ -47,7 +47,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).click();
   const quoteResponse = await quoteReply; expect(quoteResponse.status()).toBe(201);
   const quote = await quoteResponse.json();
-  expect(quote.route.provider).toMatch(/^osrm_/);
+  expect(quote.route.provider).toMatch(/^fixture_google_/);
   if (fixture.expectedGrossTotal !== undefined) expect(quote.breakdown.grossTotal).toBe(fixture.expectedGrossTotal);
   await page.getByRole("button", { name: /^Odsúhlasiť aktuálnu cenu/ }).click();
   await expect(page.getByText("Platba kartou", { exact: true })).toBeVisible();

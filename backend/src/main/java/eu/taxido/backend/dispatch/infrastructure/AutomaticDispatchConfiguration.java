@@ -19,17 +19,13 @@ import org.springframework.core.env.Environment;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods=false)
-@EnableConfigurationProperties({AutomaticDispatchSettings.class,OsrmDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class,
+@EnableConfigurationProperties({AutomaticDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class,
         eu.taxido.backend.dispatch.application.GeographicDiscoverySettings.class})
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
-            GoogleCallBudget budget,MeterRegistry metrics,OsrmDispatchSettings osrm,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
+            GoogleCallBudget budget,MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
         if(settings.isolatedTest() && !RoutingEnvironment.isolatedGoogleFixture(environment,"test"))
             throw new IllegalArgumentException("Matrix stub requires an isolated test profile");
-        if(settings.enabled() && settings.provider().equals("OSRM")) {
-            RoutingEnvironment.requireIsolatedOsrm(environment);
-            return new OsrmTableEtaProvider(settings,osrm,clock,new ObjectMapper(),metrics);
-        }
         if(settings.enabled() && settings.provider().equals("GOOGLE")) {
             boolean enabled = settings.isolatedTest()
                     ? !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint())

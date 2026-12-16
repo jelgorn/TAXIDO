@@ -35,12 +35,9 @@ class AutomaticDispatchConfigurationTest {
                     .isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);
         });
     }
-    @Test void privateOsrmRequiresNoGoogleKey() {
-        runner.withPropertyValues("spring.profiles.active=test","taxido.dispatch.automatic.enabled=true","taxido.dispatch.automatic.provider=OSRM",
-                "taxido.dispatch.automatic.osrm.base-url=http://127.0.0.1:15000","taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1",
-                "taxido.dispatch.automatic.osrm.allow-loopback=true").run(c->{
-            assertThat(c).hasNotFailed();assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(eu.taxido.backend.dispatch.infrastructure.OsrmTableEtaProvider.class);
-        });
+    @Test void removedProviderCannotEnableDispatch() {
+        runner.withPropertyValues("spring.profiles.active=test","taxido.dispatch.automatic.enabled=true",
+                "taxido.dispatch.automatic.provider=OSRM").run(c->assertThat(c).hasFailed());
     }
     @Test void localDemoWiresGoogleMatrixOnlyWithApprovedScopeAndCentralBudget() {
         var local=runner.withPropertyValues("spring.profiles.active=local","server.address=127.0.0.1",
@@ -59,7 +56,7 @@ class AutomaticDispatchConfigurationTest {
         approved.withPropertyValues("taxido.dispatch.automatic.routing-preference=TRAFFIC_UNAWARE")
                 .run(c->assertThat(c).getFailure().hasRootCauseMessage("Live Google Matrix requires the approved Pro SKU."));
         local.withPropertyValues("taxido.dispatch.automatic.provider=OSRM")
-                .run(c->assertThat(c).getFailure().hasRootCauseMessage("OSRM requires an isolated local or test runtime."));
+                .run(c->assertThat(c).hasFailed());
     }
     @Test void liveMatrixStaysDisabledEvenWithCentralOptInAndTestProfile() {
         when(usage.matrixConfigured()).thenReturn(true);

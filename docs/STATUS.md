@@ -63,6 +63,18 @@
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
 <a id="offline-ride-83a"></a>
+## ROUTING-CLEANUP-01
+
+16. 12. 2026 · `60762a0241516de28c579eb96ce648c832ee3963` + lokálny diff #127
+a samostatný WEB-UX WIP. Po odstránení OSRM prešlo 223 cielených testov vrátane
+`OfflineRideLifecycleIntegrationTest`, 167 testov Booking a balený JAR smoke.
+Maven používal samostatný výstupný adresár v rovnakom checkoute. Overené cez
+Spring, PostGIS a loopback HTTP vrátane odmietnutia, zmeny vodiča, jednej CAPTURE,
+potvrdenia a sandbox zárobku. JAR, webové výstupy a obe nepodpísané release APK
+neobsahovali názvy troch HTTP fixtures. Android JVM Customer 301 a Driver 537 prešli.
+Bez živých providerov, fyzických zariadení, záťaže alebo nasadenia. Kontrola pôvodu
+kandidáta vyžaduje commit šablóny. [Rozhodnutie](architecture/adr-006-google-routing.md).
+
 ## #83-A — Offline CARD integrácia
 
 **2026-12-13 · OFFLINE_BACKEND_VERIFIED_CLIENT_GATES_OPEN.** Lokálny Maven beh použil HEAD `1226c28305834394af92bcd4d0cdef3845709d0c`

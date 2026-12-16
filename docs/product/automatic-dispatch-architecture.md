@@ -36,7 +36,7 @@ Aktualizácia 27. 10. 2026: [pickup ETA](automatic-dispatch-eta.md), [hardened S
 
 - `AutomaticDispatchEvaluation.evaluate(bookingId)` je jediná explicitná application operácia, bez HTTP triggera a background matching workerov. Bookings poskytuje minimálny immutable `DispatchPickup`.
 - `GeographicDriverDiscovery` volá geo SQL z Dispatch repository nad celou zdieľanou eligible/capacity/GPS relation pred top K. Zahrnie accuracy envelope a znovu overí freshness po SQL. Žiadna UUID stránka pred geografickým filtrovaním; bez PostGIS/novej migrácie po syntetickom benchmarku.
-- `DriverPickupEtaProvider` má samostatný Google Route Matrix REST adapter s TRAFFIC_AWARE defaultom, explicitnými partial/error výsledkami, bounded parserom/timeoutmi/retry a circuit breakerom. Žiadne Pricing quote ani Haversine/OSRM fallback.
+- `DriverPickupEtaProvider` má samostatný Google Route Matrix REST adapter s TRAFFIC_AWARE defaultom, explicitnými partial/error výsledkami, bounded parserom/timeoutmi/retry a circuit breakerom. Žiadne Pricing quote ani Haversine fallback.
 - `createAutomaticOffer` reuse existujúce jadro, odmieta obsadenú kapacitu a pod kompatibilnými lockmi stabilizuje presnú GPS/assignment/pickup identitu. SYSTEM audit, permanent-pair replay a OFFERED bez rezervácie ostávajú existujúcimi kontraktmi.
 - Pôvodné AD02 rozpočty sú **per-process**. Shared `GoogleCallBudget` cez Pricing application boundary chráni HTTP calls a rezervu Pricingu; Matrix má vlastný element budget. AD03 pridáva persistentné účtovanie spravovaných ETA attempts medzi JVM a reštartmi. Celá Google project quota vrátane Pricingu stále vyžaduje externé caps. ETA cache sa nepridáva.
 - AD01 je GPS základ a AD02 poskytuje hardened ETA/create. AD03 implementuje default-off sekvenčné workflow; presné gates určujú samostatné evidencie. Produkčné zapnutie a mobilný pilot vyžadujú ďalšie schválenia.
@@ -55,7 +55,7 @@ Input Pickup vznikne iba z serverového SEARCHING booking snapshotu, nie z voľn
 
 Každý výsledok sa koreluje driverId, vehicleId a pôvodným GPS snapshotom. Nesie reálne durationSeconds/distanceMeters, provider, computedAt/validUntil alebo konečný stav UNAVAILABLE/NO_ROUTE/TIMEOUT/BUDGET_EXHAUSTED. Metiky musia byť konečné, nezáporné a s providerovým dôkazom; akceptovať nulovú trasu iba pri explicitnom provider potvrdení zhodného routovateľného bodu. Chýbajúca GPS ani neznáma hodnota nie sú nula. Chybný/malformed/partial výsledok sa nesmie zmeniť na úspech.
 
-ETA platí najviac do min(GPS expiry, computedAt + 5 s, booking search deadline). Volanie je mimo DB transakcií/lockov, obdobne ako dnešný routing mimo Quote transaction. Realizácia má samostatný adapter pre Google route matrix alebo OSRM table/route podľa overených provider kontraktov a licencie; AD01 nezavádza nový externý request.
+ETA platí najviac do min(GPS expiry, computedAt + 5 s, booking search deadline). Volanie je mimo DB transakcií/lockov, obdobne ako dnešný routing mimo Quote transaction. Realizácia má samostatný adapter pre Google Route Matrix podľa overených provider kontraktov a licencie; AD01 nezavádza nový externý request.
 
 ### Prefilter, budget a ranking
 

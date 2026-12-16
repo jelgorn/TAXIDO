@@ -1,7 +1,6 @@
 """Provision isolated test identities and tariff, then exercise the closed local Scenario A stack."""
 import argparse
 import datetime as dt
-from decimal import Decimal
 import http.client
 from http.cookies import SimpleCookie
 import json
@@ -170,27 +169,7 @@ def browser_checks(password):
     request("GET", result["Location"], 200, edge=True)
 
 
-def quote(customer, admin):
-    request("GET", API + "/quotes/" + str(uuid.uuid4()), 401)
-    route = json.loads((ROOT / "backend/config/gopay-04a-route.draft.json").read_text())
-    value = get_json("POST", API + "/quotes", 201, route, customer, edge=True)
-    qid = str(uuid.UUID(value["quoteId"]))
-    owned = get_json("GET", API + "/quotes/" + qid, 200, headers=customer)
-    request("GET", API + "/quotes/" + qid, 404, headers=admin)
-    created, expires = (dt.datetime.fromisoformat(value[k]) for k in ("createdAt", "expiresAt"))
-    fare = Decimal(str(value["breakdown"]["grossTotal"]))
-    if (owned != value or value["currency"] != "EUR" or not fare.is_finite() or fare <= 0
-            or value["route"]["distanceMeters"] != 1376.2 or value["route"]["durationSeconds"] != 217.7
-            or not value["route"]["provider"].startswith("osrm_") or value["tariff"]["versionNumber"] != 2026111501
-            or expires - created != dt.timedelta(minutes=5)):
-        raise RuntimeError("Unexpected authoritative quote or TTL")
-    return {"quoteId": qid, "amountEur": format(fare, ".2f"), "currency": value["currency"],
-            "createdAt": value["createdAt"], "expiresAt": value["expiresAt"],
-            "distanceMeters": value["route"]["distanceMeters"], "durationSeconds": value["route"]["durationSeconds"],
-            "tariffVersion": value["tariff"]["versionNumber"], "tariffId": value["tariff"]["id"]}
-
-
-def run(quote_only):
+def run():
     if not all(validate(read_pairs(RUN / "backend.env")).values()):
         raise RuntimeError("Closed environment validation failed")
     if not (RUN / "checkout.closed").is_file() or json.loads((RUN / "runtime.json").read_text())["publicOrigin"] is not None:
@@ -198,62 +177,56 @@ def run(quote_only):
     snapshot = audit()
     no_financial_records(snapshot)
     credentials = RUN / "test-identities.json"
-    if quote_only:
-        passwords = json.loads(credentials.read_text())
-    else:
-        if credentials.exists() or any(snapshot[k] != 0 for k in ("accounts", "admins", "tariffs", "temporaryProvisioners")):
-            raise RuntimeError("Expected an unprovisioned database. Existing identities and tariff were retained.")
-        tariff = json.loads((ROOT / "backend/config/gopay-04a-tariff.draft.json").read_text())
-        if (tariff != {"versionNumber": 2026111501, "regionCode": "BRATISLAVA", "serviceType": "TAXI",
-                      "vehicleCategory": "ECONOMY", "currency": "EUR", "perKmNet": 1, "outsidePerKmNet": 1,
-                      "minimumNet": 2, "vatPercent": 0, "validFrom": "2026-11-15T00:00:00Z",
-                      "validUntil": "2026-11-16T00:00:00Z"}):
-            raise RuntimeError("Tariff differs from owner approval")
-        now = dt.datetime.now(dt.timezone.utc)
-        if not dt.datetime.fromisoformat(tariff["validFrom"]) <= now < dt.datetime.fromisoformat(tariff["validUntil"]) - dt.timedelta(minutes=5):
-            raise RuntimeError("Approved tariff interval needs a new owner-approved validity window")
-        passwords = {email: secrets.token_urlsafe(30) for email in (CUSTOMER, ADMIN)}
-        with credentials.open("x", encoding="utf-8") as out:
-            json.dump(passwords, out)
-        for email, password in passwords.items():
-            register(email, password)
-        bootstrap_admin()
+    if credentials.exists() or any(snapshot[k] != 0 for k in ("accounts", "admins", "tariffs", "temporaryProvisioners")):
+        raise RuntimeError("Expected an unprovisioned database. Existing identities and tariff were retained.")
+    tariff = json.loads((ROOT / "backend/config/gopay-04a-tariff.draft.json").read_text())
+    if (tariff != {"versionNumber": 2026111501, "regionCode": "BRATISLAVA", "serviceType": "TAXI",
+                  "vehicleCategory": "ECONOMY", "currency": "EUR", "perKmNet": 1, "outsidePerKmNet": 1,
+                  "minimumNet": 2, "vatPercent": 0, "validFrom": "2026-11-15T00:00:00Z",
+                  "validUntil": "2026-11-16T00:00:00Z"}):
+        raise RuntimeError("Tariff differs from owner approval")
+    now = dt.datetime.now(dt.timezone.utc)
+    if not dt.datetime.fromisoformat(tariff["validFrom"]) <= now < dt.datetime.fromisoformat(tariff["validUntil"]) - dt.timedelta(minutes=5):
+        raise RuntimeError("Approved tariff interval needs a new owner-approved validity window")
+    passwords = {email: secrets.token_urlsafe(30) for email in (CUSTOMER, ADMIN)}
+    with credentials.open("x", encoding="utf-8") as out:
+        json.dump(passwords, out)
+    for email, password in passwords.items():
+        register(email, password)
+    bootstrap_admin()
     customer, admin = (login(email, passwords[email]) for email in (CUSTOMER, ADMIN))
-    if not quote_only:
-        me = get_json("GET", API + "/auth/me", 200, headers=admin)
-        if "ADMIN" not in me["roles"]:
-            raise RuntimeError("New isolated admin role is missing")
-        request("POST", TARIFF_API, 403, tariff, customer)
-        request("POST", API + "/customers/me", 201,
-                {"firstName": "Scenario", "lastName": "Customer", "phoneNumber": "+12025550104"}, customer)
-        draft = get_json("POST", TARIFF_API, 201, tariff, admin)
-        tariff_id = str(uuid.UUID(draft["id"]))
-        active = get_json("POST", f"{TARIFF_API}/{tariff_id}/activate", 200, headers=admin)
-        if active["status"] != "ACTIVE" or not all(active[k] == v for k, v in tariff.items()):
-            raise RuntimeError("Activated tariff differs from approved values")
-        browser_checks(passwords[CUSTOMER])
-        caps = get_json("GET", API + "/payments/methods", 200, headers=customer, edge=True)
-        if caps.get("card") is not False or caps.get("cash") is not False:
-            raise RuntimeError("Checkout capability must remain off")
-    result = quote(customer, admin)
+    me = get_json("GET", API + "/auth/me", 200, headers=admin)
+    if "ADMIN" not in me["roles"]:
+        raise RuntimeError("New isolated admin role is missing")
+    request("POST", TARIFF_API, 403, tariff, customer)
+    request("POST", API + "/customers/me", 201,
+            {"firstName": "Scenario", "lastName": "Customer", "phoneNumber": "+12025550104"}, customer)
+    draft = get_json("POST", TARIFF_API, 201, tariff, admin)
+    tariff_id = str(uuid.UUID(draft["id"]))
+    active = get_json("POST", f"{TARIFF_API}/{tariff_id}/activate", 200, headers=admin)
+    if active["status"] != "ACTIVE" or not all(active[k] == v for k, v in tariff.items()):
+        raise RuntimeError("Activated tariff differs from approved values")
+    browser_checks(passwords[CUSTOMER])
+    caps = get_json("GET", API + "/payments/methods", 200, headers=customer, edge=True)
+    if caps.get("card") is not False or caps.get("cash") is not False:
+        raise RuntimeError("Checkout capability must remain off")
     final = audit()
     no_financial_records(final)
     if final["accounts"] != 2 or final["admins"] != 1 or final["localAdminAudits"] != 1 or final["temporaryProvisioners"] != 0 or final["tariffs"] != 1:
         raise RuntimeError("Unexpected isolated database identity or tariff count")
-    return {"status": "PASS_AUTHENTICATED_LOCAL_QUOTE" if quote_only else "PASS_CLOSED_LOCAL_REHEARSAL",
-            "quote": result, "database": final, "tariff": active if not quote_only else None,
+    return {"status": "PASS_CLOSED_SERVICES_ONLY",
+            "quote": "DISABLED", "database": final, "tariff": active,
             "verifiedTestIdentities": ["CUSTOMER", "ADMIN"],
             "ingress": ["local TLS", "customer login", "CSRF denied and accepted", "secure session cookies",
-                        "private paths denied", "callback validation", "return query stripped", "new checkout denied"] if not quote_only else [],
-            "quoteOwnership": "PASS", "providerTransport": "OFF", "checkout": "OFF", "realScenarioA": "NOT_RUN"}
+                        "private paths denied", "callback validation", "return query stripped", "new checkout denied"],
+            "quoteOwnership": "NOT_RUN", "providerTransport": "OFF", "checkout": "OFF", "realScenarioA": "NOT_RUN"}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--quote-only", action="store_true")
-    args = parser.parse_args()
+    parser.parse_args()
     try:
-        print(json.dumps(run(args.quote_only), indent=2))
+        print(json.dumps(run(), indent=2))
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(1)

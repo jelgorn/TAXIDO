@@ -751,7 +751,7 @@ Dôkazy finálneho stromu vlastní [STATUS](../STATUS.md#ride-detail-02).
 
 **Návrh serverového reverse geocodingu — DRAFT / NEEDS_REVIEW, neimplementované, neaktivované.**
 Súčasný `RoutingProvider` overuje cestné metriky a geografiu; jeho výsledok neobsahuje poštovú adresu.
-`GoogleRoutesRoutingProvider.FIELD_MASK` nemá adresné údaje. OSRM adresný provider nenahrádza.
+`GoogleRoutesRoutingProvider.FIELD_MASK` nemá adresné údaje.
 Úplné adresné pokrytie map/GPS/manual potrebuje samostatnú adresnú capability v existujúcej
 provider architektúre, bez nového backendu alebo zmeny cenovej autority:
 

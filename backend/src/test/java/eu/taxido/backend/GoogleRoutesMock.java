@@ -27,6 +27,7 @@ final class GoogleRoutesMock implements AutoCloseable {
     volatile Runnable beforeResponse=()->{};
     volatile String mode="OK";
     volatile long delayMillis;
+    volatile int legMeters=1000;
     GoogleRoutesMock() {
         try {
             server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.setExecutor(executor);
@@ -68,8 +69,16 @@ final class GoogleRoutesMock implements AutoCloseable {
             });server.start();
         } catch(IOException failure) {throw new IllegalStateException(failure);}
     }
+    void configure(org.springframework.test.context.DynamicPropertyRegistry registry,java.nio.file.Path coverage) {
+        registry.add("taxido.pricing.routing.provider",()->"GOOGLE");
+        registry.add("taxido.pricing.google-routes.endpoint",this::endpoint);
+        registry.add("taxido.pricing.google-routes.isolated-test",()->true);
+        registry.add("taxido.pricing.google-routes.api-key",()->"isolated-test-server-key-no-access");
+        registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
+        registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
+    }
     String endpoint() {return "http://127.0.0.1:"+server.getAddress().getPort()+"/directions/v2:computeRoutes";}
-    void reset() {calls.set(0);upgrades.set(0);requests.clear();requestLines.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;beforeResponse=()->{};}
+    void reset() {calls.set(0);upgrades.set(0);requests.clear();requestLines.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;legMeters=1000;beforeResponse=()->{};}
     private String success(JsonNode input) {
         var points=new ArrayList<JsonNode>();points.add(input.get("origin").get("location"));
         input.get("intermediates").forEach(p->points.add(p.get("location")));points.add(input.get("destination").get("location"));
@@ -83,13 +92,13 @@ final class GoogleRoutesMock implements AutoCloseable {
             if(mode.equals("INVALID_LOCATION")) ((tools.jackson.databind.node.ObjectNode)end.get("latLng")).put("latitude",91);
             if(mode.equals("BOUNDARY")) ((tools.jackson.databind.node.ObjectNode)start.get("latLng")).put("latitude",48);
             if(mode.equals("PRECISION")) ((tools.jackson.databind.node.ObjectNode)start.get("latLng")).put("latitude",new java.math.BigDecimal("48.100000001"));
-            var leg=new HashMap<String,Object>();leg.put("distanceMeters",1000);leg.put("duration",mode.equals("FRACTION")?"60.123456789s":"60s");
+            var leg=new HashMap<String,Object>();leg.put("distanceMeters",legMeters);leg.put("duration",mode.equals("FRACTION")?"60.123456789s":"60s");
             leg.put("startLocation",start);leg.put("endLocation",end);
             if(mode.equals("MISSING_LOCATION")) leg.remove("endLocation");
             if(mode.equals("ZERO_LEG")) leg.put("distanceMeters",0);
             legs.add(leg);
         }
-        var route=new HashMap<String,Object>();route.put("distanceMeters",1000*(points.size()-1));
+        var route=new HashMap<String,Object>();route.put("distanceMeters",legMeters*(points.size()-1));
         route.put("duration",mode.equals("FRACTION")?new java.math.BigDecimal("60.123456789").multiply(java.math.BigDecimal.valueOf(points.size()-1)).toPlainString()+"s":60*(points.size()-1)+"s");
         route.put("legs",legs);
         var encoded=new StringBuilder();long lat=0,lng=0;

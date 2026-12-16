@@ -26,7 +26,7 @@ class ClosedScenarioAPreflightTest(unittest.TestCase):
         self.env.update(SPRING_CONFIG_ADDITIONAL_LOCATION="file:" + (self.run_dir / "application-staging.properties").as_posix(),
                         TAXIDO_DB_URL=f"jdbc:postgresql://localhost:18543/{scenario.DB}?sslmode=verify-full&sslrootcert={self.run_dir.as_posix()}/cert.pem",
                         TAXIDO_DB_APP_PASSWORD="a" * 32, TAXIDO_VERIFICATION_HMAC_SECRET="A" * 43,
-                        TAXIDO_OSRM_COVERAGE_FILE=str(self.coverage))
+                        TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE=str(self.coverage))
         private_fixture(self.coverage)
         private_fixture(self.run_dir / "cert.pem")
 
@@ -34,7 +34,7 @@ class ClosedScenarioAPreflightTest(unittest.TestCase):
         self.assertTrue(all(scenario.validate(self.env).values()))
 
     def test_blocks_other_providers_or_activation(self):
-        for key, value in (("TAXIDO_ROUTING_PROVIDER", "GOOGLE"), ("TAXIDO_OSRM_BASE_URL", "http://192.0.2.1:15000"),
+        for key, value in (("TAXIDO_ROUTING_PROVIDER", "GOOGLE"), ("TAXIDO_GOOGLE_ROUTES_ENDPOINT", "http://192.0.2.1:15000"),
                            ("TAXIDO_GOPAY_ENABLED", "true"), ("TAXIDO_GOPAY_CHECKOUT_ENABLED", "true"),
                            ("TAXIDO_GOPAY_PRODUCTION_APPROVED", "true"), ("TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET", "unexpected"),
                            ("TAXIDO_DISPATCH_AUTOMATIC_ENABLED", "true"), ("TAXIDO_SMTP_HOST", "smtp.example.test"),

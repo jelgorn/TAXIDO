@@ -185,10 +185,10 @@ adb -s $deviceSerial reverse --list
 Najprv overiť existujúci package/podpis a bezpečný debug APK: `eu.taxido.mobile.debug`,
 loopback `http://127.0.0.1:18130`, prázdne Navigation/Firebase kľúče, Firebase auto-init OFF.
 Použiť existujúce APK preflight funkcie v `run_integration_gate.py`; nespúšťať jeho emulator main.
-Izolovaný runtime vlastní test-classpath `FullAppE2eFixture`: nová PostGIS DB, OSRM read-only,
+Izolovaný runtime vlastní test-classpath `FullAppE2eFixture`: nová PostGIS DB, loopback Google Routes a Matrix,
 API 18160/control 18161, GoPay worker/checkout OFF. Vyžaduje explicitné
 `TAXIDO_FULL_APP_E2E=confirm-isolated-controlled-card-only`, súkromný nový
-`TAXIDO_NEXT_AUTH_READY` manifest a pripravený `TAXIDO_WEB_SEC_OSRM_DATA`.
+`TAXIDO_NEXT_AUTH_READY` manifest.
 Manifest, prihlasovacie údaje a presné polohy nevypisovať do evidencie.
 
 Po štarte runtime a overení neprítomnosti konfliktu vytvoriť iba vlastný tunnel
@@ -209,7 +209,7 @@ Screenshoty zostávajú OFF; FCM/Navigation bez konfigurácie sú NOT_VERIFIED.
 
 FULL-APP-E2E-01 používa spoločný HTTPS launcher z koreňa repozitára:
 `ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullAppE2e -PrivateDirectory <nový-ASCII-adresár> -Node <Node24.exe> -Nginx <nginx.exe>`.
-Pripravené OSRM dáta určuje `TAXIDO_WEB_SEC_OSRM_DATA`; použije sa vlastný read-only router,
+Použije sa testovací Google Routes a Matrix HTTP server,
 čerstvá PostGIS DB a jediný Spring backend. [Web README](../../web/README.md#full-app-e2e-01-web-card--native-driver--customer-history)
 vlastní úplný príkaz a predpoklady.
 
@@ -224,15 +224,14 @@ overuje existujúci snapshot runner. Nejde o fyzický GPS, reálny GoPay alebo v
 finančný výsledok je kontrolovaný AUTHORIZED a CAPTURE vo fronte. CASH zostáva zakázaný.
 [Výsledok](../../docs/STATUS.md#full-app-e2e-01).
 
-DRV-REAL-01 používa existujúci izolovaný I21 recovery runner aj s lokálnym OSRM Route/Table:
+DRV-REAL-01 používa existujúci izolovaný I21 recovery runner s lokálnymi Google HTTP fixtures:
 
 ```powershell
 $env:TAXIDO_GATE_AVD = 'TAXIDO_API_37'
-$env:JAVA_TOOL_OPTIONS = '-Dtaxido.test.osrm.origin=http://127.0.0.1:15000'
 python -B mobile/driver-android/scripts/run_integration_gate.py --gate i21 --serial emulator-5554 --recover-lost-accept
 ```
 
-Príkaz je z koreňa repozitára; OSRM musí byť dostupný na uvedenom privátnom loopback porte.
+Príkaz je z koreňa repozitára.
 Runner používa disposable Spring/PostgreSQL/PostGIS a emulované GPS. Predpokladom je
 kontrolovaný AUTHORIZED CARD fixture, nie skutočný GoPay checkout. Po COMPLETE sa CAPTURE
 iba zaradí; test nevykonáva CAPTURE/VOID/REFUND ani cez kontrolovaný provider.

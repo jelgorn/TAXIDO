@@ -67,7 +67,7 @@ test("real HTTPS login, secure cookies/CSRF, historical detail/history and missi
   await page.goto("/moje-jazdy/" + missingId); expect((await missing).status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Jazda dokončená", exact: true })).toHaveCount(0);
 });
-for (const width of [390, 768, 1440]) test("real OSRM pricing/category/quote and inert CASH at " + width, async ({ page }) => {
+for (const width of [390, 768, 1440]) test("loopback Google Routes pricing/category/quote and inert CASH at " + width, async ({ page }) => {
   const external: string[] = [];
   page.on("request", request => { if (new URL(request.url()).origin !== "https://127.0.0.1:8443") external.push(new URL(request.url()).origin); });
   await page.setViewportSize({ width, height: 900 }); await login(page); await route(page);
@@ -75,7 +75,7 @@ for (const width of [390, 768, 1440]) test("real OSRM pricing/category/quote and
   await page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();
   const response = await optionsReply; expect(response.status()).toBe(200); expect(response.headers()["cache-control"]).toContain("no-store");
   const options = await response.json() as RideOptions;
-  expect(options.route.distanceMeters).toBe(1376.2); expect(options.categories).toHaveLength(4);
+  expect(options.route.distanceMeters).toBe(1000); expect(options.categories).toHaveLength(4);
   const money = (n: number) => new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" }).format(n);
   await expect(page.locator(".vehicle-amount")).toHaveText(options.categories.map(c => {
     if (c.grossTotal === null) throw new Error("Expected a server-priced fixture category");
@@ -87,7 +87,7 @@ for (const width of [390, 768, 1440]) test("real OSRM pricing/category/quote and
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).click();
   const quoteResponse = await quoteReply; expect(quoteResponse.status()).toBe(201);
   const quote = await quoteResponse.json() as PriceQuote;
-  expect(quote.tariff.vehicleCategory).toBe("BUSINESS"); expect(quote.route.provider).toMatch(/^osrm_/);
+  expect(quote.tariff.vehicleCategory).toBe("BUSINESS"); expect(quote.route.provider).toMatch(/^fixture_google_/);
   const csrf = (await page.context().cookies()).find(c => c.name === "__Host-XSRF-TOKEN")!;
   const cash = await page.evaluate(async ({ quoteId, csrf, key }) => {
     const response = await fetch("/api/v1/bookings", { method: "POST", credentials: "same-origin", redirect: "error",

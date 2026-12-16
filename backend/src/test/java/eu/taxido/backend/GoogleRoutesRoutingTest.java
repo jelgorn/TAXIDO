@@ -65,7 +65,7 @@ class GoogleRoutesRoutingTest {
             var stops=new ArrayList<RouteRequest.Point>();for(int i=0;i<count;i++) stops.add(point("48."+(20+i),"17.2"));
             var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"),stops);
             var route=provider.route(request);assertThat(route.validFor(request)).isTrue();assertThat(route.distanceMeters()).isEqualByComparingTo(BigDecimal.valueOf(1000L*(count+1)));
-            assertThat(route.encodedPolyline()).isNotBlank();assertThat(route.provider()).startsWith("fixture_google_");assertThat(coverage().providerTag()).startsWith("osrm_");
+            assertThat(route.encodedPolyline()).isNotBlank();assertThat(route.provider()).startsWith("fixture_google_");assertThat(route.provider()).isEqualTo("fixture_"+coverage().providerTag());
             var body=mock.requests.getFirst();assertThat(body.get("travelMode").asString()).isEqualTo("DRIVE");
             assertThat(body.get("routingPreference").asString()).isEqualTo("TRAFFIC_UNAWARE");
             assertThat(body.get("computeAlternativeRoutes").asBoolean()).isFalse();assertThat(body.get("optimizeWaypointOrder").asBoolean()).isFalse();
@@ -147,7 +147,7 @@ class GoogleRoutesRoutingTest {
         try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),0,60,4),coverage,mapper)) {
             assertThatThrownBy(()->provider.route(new RouteRequest(point("49","17.1"),point("48.4","17.4")))).isInstanceOf(PricingException.class)
                     .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_OUTSIDE_COVERAGE"));assertThat(mock.calls.get()).isZero();
-            assertThat(coverage.providerTag("google").substring(7)).isEqualTo(coverage.providerTag().substring(5));
+            assertThat(coverage.providerTag()).startsWith("google_").isEqualTo(coverage().providerTag());
         }
     }
     @Test void snappedCoverageKeepsStrictBoundariesAndUnroundedProviderPrecision() throws Exception {
@@ -190,4 +190,22 @@ class GoogleRoutesRoutingTest {
     }
     private RouteRequest request() {return new RouteRequest(point("48.1","17.1"),point("48.4","17.4"));}
     private RouteRequest.Point point(String lat,String lng) {return new RouteRequest.Point(new BigDecimal(lat),new BigDecimal(lng));}
+    @Test void unknownGeographyAndBoundaryPointsFailBeforeHttp() throws Exception {
+        try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),0,60,4),coverage(),mapper)) {
+            assertThatThrownBy(()->provider.route(new RouteRequest(point("47","17.1"),request().dropoff()))).isInstanceOf(PricingException.class);
+            assertThatThrownBy(()->provider.route(new RouteRequest(point("48","17.1"),request().dropoff()))).isInstanceOf(PricingException.class);
+            assertThat(mock.calls.get()).isZero();
+        }
+    }
+    @Test void unknownCoverageFieldsAndOverlappingCellsCannotBeEnabled() throws Exception {
+        var path=directory.resolve("bad.json");Files.writeString(path,"{\"approvalReference\":\"TEST\",\"cells\":[],\"url\":\"http://evil\"}");
+        assertThatThrownBy(()->new PilotCoverage(path,mapper)).isInstanceOf(IllegalArgumentException.class);
+        var good=directory.resolve("coverage.json");coverage();String data=Files.readString(good);String cell=data.substring(data.indexOf("[{" )+1,data.indexOf("}]" )+1);
+        Files.writeString(path,data.replace(cell,cell+","+cell));assertThatThrownBy(()->new PilotCoverage(path,mapper)).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void stopsValidateOrderLimitsAndConsecutiveDuplicates() {
+        assertThatThrownBy(()->new RouteRequest(request().pickup(),request().dropoff(),java.util.Collections.nCopies(9,point("48.2","17.2")))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new RouteRequest(request().pickup(),request().dropoff(),java.util.List.of(request().pickup()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->point("91","17")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

@@ -20,7 +20,7 @@ public class AutomaticDispatchWorker {
     private final java.util.concurrent.ExecutorService executor;
     public AutomaticDispatchWorker(AutomaticDispatchCoordination coordination,AutomaticDispatchOrchestrator orchestrator,AutomaticOrchestrationSettings policy,
             AutomaticDispatchSettings automatic,DispatchPolicy offers,BookingSearchPolicy search,DriverLocationPolicy gps,Environment environment) {
-        if(!automatic.enabled() || !java.util.Set.of("GOOGLE","OSRM").contains(automatic.provider()) || !offers.enabled() || !search.enabled()
+        if(!automatic.enabled() || !"GOOGLE".equals(automatic.provider()) || !offers.enabled() || !search.enabled()
                 || search.deadline(java.time.Instant.EPOCH).isBefore(java.time.Instant.EPOCH.plus(policy.responseWindow()).plus(automatic.roundDeadline()))
                 || gps.freshness().compareTo(automatic.roundDeadline())<=0 || policy.leaseDuration().compareTo(automatic.roundDeadline())<=0
                 || !environment.getProperty("taxido.bookings.search.worker-enabled",Boolean.class,false)

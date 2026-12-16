@@ -2,20 +2,11 @@
 
 Implementácia nad AD01/AD02, default-off. Aktuálny stav overenia vlastní [STATUS](../STATUS.md#dispatch-h3-01). Pôvodnú etapu zachytáva [historická evidencia AD03](automatic-dispatch-ad03-evidence/README.md). Živý Google, fyzické GPS a mobilné doručovanie majú samostatné pilotné overenia.
 
-## GOPAY-05A: alternatívny privátny OSRM ETA provider
+## Výber ETA po #127
 
-K 2026-11-17 (HEAD `c2c4ccda76cf21177135a0f0d7379deb33a449d5` + WIP) existujúce
-`DriverPickupEtaProvider` podporuje GOOGLE, OSRM a DISABLED. OSRM používa Table API mnohí vodiči
-→ jeden pickup, duration + road distance, bez traffic/fallback_speed. Fare OSRM konfigurácia je
-samostatná; dispatch origin vlastní `taxido.dispatch.automatic.osrm`. Privátny IPv4 allowlist,
-loopback opt-in, no proxy/redirect, bounded response, snap, rozmery/null/čísla, deadline, concurrency,
-retry accounting, circuit breaker a per-booking/distribuované rezervácie zostávajú fail-closed.
-OSRM nečerpá GoogleCallBudget. Statické OSRM ETA nepreukazuje živé dopravné informácie.
-
-Výber PostGIS kandidátov, fencing/lease, ranking, SYSTEM ponuka a Driver ownership/lifecycle sa
-nemenia. Skutočný OSRM + izolovaný Spring/PostGIS Driver/capture test a bezpečnostné hranice
-vlastní [STATUS GOPAY-05A](../STATUS.md#gopay05a); GoPay v tomto teste je kontrolovaný provider.
-Nový B sa nesmie aktivovať podľa historického A alebo Google pilotného súhlasu.
+PostGIS vyberá kandidátov pred volaním Google Route Matrix. Provider GOOGLE
+podlieha aktivácii a rezerváciám. DISABLED neposkytuje ETA. Výpadok nesmie
+vytvoriť ponuku bez platnej ETA. [Historické overenie](../STATUS.md#gopay05a).
 
 ## Audit a vlastníctvo
 

@@ -44,29 +44,16 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
         this(apiPort, controlPort, Scenario.I21);
     }
     AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario) throws Exception {
-        this(apiPort, controlPort, scenario, System.getProperty("taxido.test.osrm.origin"));
+        this(apiPort, controlPort, scenario, null);
     }
-    AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario, String osrm) throws Exception {
-        this(apiPort, controlPort, scenario, osrm, null);
-    }
-    AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario, String osrm, Path approvedCoverage) throws Exception {
-        if (approvedCoverage != null && (scenario != Scenario.FULL_APP || osrm == null || !approvedCoverage.isAbsolute() || !Files.isRegularFile(approvedCoverage)))
-            throw new IllegalArgumentException("Approved coverage requires the isolated shared OSRM fixture");
-        Path coverage = approvedCoverage == null ? Path.of("target/i21-osrm-coverage.json").toAbsolutePath() : approvedCoverage;
+    AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario, Path approvedCoverage) throws Exception {
+        if (approvedCoverage != null && (scenario != Scenario.FULL_APP || !approvedCoverage.isAbsolute() || !Files.isRegularFile(approvedCoverage)))
+            throw new IllegalArgumentException("Approved coverage requires the shared full app fixture");
         this.scenario = Objects.requireNonNull(scenario);
         evidence.put("responseLossScenario", scenario.name());
         evidence.put("expectedResponseLossCount", scenario.expectedLosses);
-        var routing = osrm == null ? List.<String>of() : List.of(
-            "--taxido.pricing.routing.provider=OSRM", "--taxido.pricing.osrm.enabled=true",
-            "--taxido.pricing.osrm.base-url=" + osrm, "--taxido.pricing.osrm.allowed-addresses=127.0.0.1",
-            "--taxido.pricing.osrm.allow-loopback=true",
-            "--taxido.pricing.osrm.coverage-file=" + coverage,
-            "--taxido.dispatch.automatic.provider=OSRM", "--taxido.dispatch.automatic.osrm.base-url=" + osrm,
-            "--taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1", "--taxido.dispatch.automatic.osrm.allow-loopback=true");
-        if (osrm != null && approvedCoverage == null) Files.writeString(coverage, """
-            {"approvalReference":"ISOLATED_DRIVER_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-            "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-            """);
+        var routing = approvedCoverage == null ? List.<String>of() : List.of(
+            "--taxido.pricing.google-routes.coverage-file=" + approvedCoverage);
         env = new FullRideTestEnvironment("ad03", java.util.stream.Stream.concat(java.util.stream.Stream.of(
             "--taxido.dispatch.automatic.enabled=true", "--taxido.dispatch.automatic.api-key=isolated-i21-no-access",
             "--taxido.dispatch.automatic.endpoint=" + matrix.endpoint(), "--taxido.dispatch.automatic.isolated-test=true",
@@ -81,7 +68,7 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
                 "--taxido.pricing.public.verified-instance-count=1", "--taxido.pricing.public.client-requests-per-minute=10",
                 "--taxido.payments.gopay.enabled=false", "--taxido.payments.gopay.checkout-enabled=false",
                 "--taxido.payments.gopay.worker-enabled=false") : java.util.stream.Stream.empty())).toArray(String[]::new));
-        evidence.put("routing", osrm == null ? "CONTROLLED_GOOGLE_STUB" : "LOCAL_OSRM_ROUTE_TABLE");
+        evidence.put("routing", "CONTROLLED_GOOGLE_STUB");
         evidence.put("paymentPrerequisite", "CONTROLLED_AUTHORIZED_CARD_FIXTURE_NOT_LIVE");
         admin = env.client(); admin.login(env.adminEmail);
         customerEmail = "i21-customer-" + env.suffix + "@example.test";
@@ -167,9 +154,8 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
             case "/book" -> {
                 if (scenario == Scenario.FULL_APP) throw new IllegalStateException("Only browser PaymentIntent may create this Booking");
                 var quote = customer.call("POST", "/quotes", Map.of("serviceType", "TAXI", "vehicleCategory", "ECONOMY",
-                    "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456), "dropoff", osrmEnabled()
-                        ? Map.of("latitude", 48.1465, "longitude", 17.1170) : Map.of("latitude", 48.4, "longitude", 17.4)), 201);
-                if (osrmEnabled()) require(quote.get("route").get("provider").asString().startsWith("osrm_"));
+                    "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456), "dropoff", Map.of("latitude", 48.4, "longitude", 17.4)), 201);
+                require(quote.get("route").get("provider").asString().startsWith("fixture_google_"));
                 booking = UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
                 yield Map.of("bookingId", booking);
             }
@@ -282,7 +268,7 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
                     org.mockito.Mockito.verify(provider, org.mockito.Mockito.never()).refund(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong());
                     evidence.put("financialExecution", "NOT_RUN");
                 }
-                if (osrmEnabled()) require(matrix.requests.isEmpty());
+                require(!matrix.requests.isEmpty());
                 evidence.put("androidSystemOfferThroughCompletionAndCapacityRelease", "PASS");
                 yield Map.of("verified", true);
             }
@@ -303,7 +289,6 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
             }
         };
     }
-    private boolean osrmEnabled() { return "OSRM".equals(env.app.getEnvironment().getProperty("taxido.dispatch.automatic.provider")); }
     private void systemOnly() {
         require(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit a JOIN taxido.dispatch_offer o ON o.id=a.offer_id WHERE o.booking_id=? AND a.actor_type='SYSTEM' AND a.reason_code='OFFER_CREATED'", Integer.class, booking) > 0);
         require(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit a JOIN taxido.dispatch_offer o ON o.id=a.offer_id WHERE o.booking_id=? AND a.actor_type='ADMIN'", Integer.class, booking) == 0);
