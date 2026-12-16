@@ -14,7 +14,6 @@ from xml.etree import ElementTree
 
 import preflight
 import candidate_archive as archives
-import candidate_osrm as osrm
 
 REPO = "jelgorn/TAXIDO"
 ROOT = preflight.ROOT
@@ -81,8 +80,7 @@ DETAIL = {
     "RESTORE_COMPATIBILITY": "Restore compatibility is tracked in #66.",
     "CLOSED_FLAGS": "The declared file must match the reviewed provider-OFF template except for local DB inputs.",
     "CLOSED_CONFIGURATION_DRIFT": "The allowlisted declared configuration differs from the selected manifest.",
-    "ROUTING_PROVIDER": "The closed artifact envelope requires disabled routing. Use the separate OSRM overlay with verify.",
-    "OSRM_CONFIGURATION": "Verify the closed staging envelope and supply a private OSRM-only overlay with loopback origin and coverage.",
+    "ROUTING_PROVIDER": "The closed artifact envelope requires disabled routing.",
     "INPUT_OR_LOCAL_CHECK_FAILED": "An input was malformed, inaccessible or a local check could not run.",
     "ARCHIVE_INVALID": "An archive is malformed or contains an unexpected, conflicting or unsafe entry.",
     "ARCHIVE_LIMIT": "An archive exceeded its bounded input, inventory or read budget.",
@@ -408,7 +406,7 @@ def closed_configuration(env_file, origins=None):
         "provider_environment": env.get("TAXIDO_GOPAY_ENVIRONMENT") if env.get("TAXIDO_GOPAY_ENVIRONMENT")
         in {"SANDBOX", "PRODUCTION"} else "INVALID",
         "routing_mode": env.get("TAXIDO_ROUTING_PROVIDER") if env.get("TAXIDO_ROUTING_PROVIDER")
-        in {"DISABLED", "GOOGLE", "OSRM"} else "INVALID",
+        in {"DISABLED", "GOOGLE"} else "INVALID",
         "dispatch_mode": "OFF" if env.get("TAXIDO_DISPATCH_AUTOMATIC_ENABLED") == "false" else "INVALID",
         "flags": flags,
         "client_environment": HOSTED_ENVIRONMENT if origins else "CLOSED_STAGING",
@@ -494,21 +492,15 @@ def assemble(bundle, run_id, source, archive_dir, env_file, report, origins=None
     return manifest
 
 
-def run(mode, bundle, run_id, source, env_file, osrm_env_file=None, *, origins=None, expected_attempt=None,
+def run(mode, bundle, run_id, source, env_file, *, origins=None, expected_attempt=None,
         payload_dir=None, host_pom=None):
     report = {"schema_version": 1, "status": "NOT_VERIFIED", "candidate_id": None, "checks": [],
               "provider_calls": 0, "deployment": "NOT_REQUESTED", "effective_runtime": "NOT_VERIFIED",
               "filesystem_acl": "NOT_VERIFIED"}
-    if osrm_env_file is not None:
-        report["routing_probe"] = {
-            "provider": "OSRM", "scope": "ISOLATED_LOOPBACK", "status": "NOT_RUN",
-            "dns": "NOT_APPLICABLE", "unauthorized_google_calls": 0,
-        }
     try:
         if origins:
             origins = hosted_origins(origins["android"], origins["web"])
             require(type(expected_attempt) is int and expected_attempt > 0, "BUILD_PROVENANCE", "BLOCKED")
-            require(osrm_env_file is None, "HOSTED_PROVIDER_OFF_ONLY", "BLOCKED")
         if mode == "verify":
             require((bundle / "manifest.json").is_file(), "MANIFEST_SCHEMA", "NOT_VERIFIED")
             with (bundle / "manifest.json").open("rb") as stream:
@@ -547,16 +539,6 @@ def run(mode, bundle, run_id, source, env_file, osrm_env_file=None, *, origins=N
                 require(stream.read(len(versioned_pom) + 1) == versioned_pom, "HOST_MIGRATION_POM")
             report["checks"].append(check("HOST_MIGRATION_POM"))
         report.update(status="PASS", candidate_id=expected["candidate_id"])
-        if osrm_env_file is not None and mode == "verify":
-            config = osrm.configuration(osrm_env_file)
-            require(config is not None, "OSRM_CONFIGURATION", "BLOCKED")
-            report["checks"].append(check("OSRM_CONFIGURATION"))
-            code = osrm.probe(config)
-            status, detail = osrm.RESULTS[code]
-            report["provider_calls"] = int(code != "OSRM_PROBE_WORKER")
-            report["checks"].append({"code": code, "status": status, "detail": detail})
-            report["routing_probe"]["status"] = status
-            report["status"] = status
     except CheckError as error:
         report["checks"].append(check(error.code, error.status))
         report["status"] = error.status
@@ -584,7 +566,6 @@ def main():
     parser.add_argument("--source", required=True, help="Full expected CI checkout SHA")
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--env-file", type=Path, required=True)
-    parser.add_argument("--osrm-env-file", type=Path, help="Verify-only isolated OSRM overlay, after artifact verification")
     parser.add_argument("--observations", type=Path, help="Private JSONL or selected payment boundary log lines")
     parser.add_argument("--android-origin", help="Hosted mobile HTTPS origin")
     parser.add_argument("--web-origin", help="Hosted Web HTTPS origin and Customer App Links host")
@@ -594,11 +575,9 @@ def main():
     args = parser.parse_args()
     if not FULL_SHA.fullmatch(args.source) or args.run < 1:
         parser.error("A full lowercase Git SHA and positive CI run ID are required")
-    if args.osrm_env_file and args.mode != "verify":
-        parser.error("--osrm-env-file requires verify")
     origins = None
     if args.android_origin is not None or args.web_origin is not None or args.attempt is not None:
-        if not (args.android_origin and args.web_origin and args.attempt and args.attempt > 0) or args.osrm_env_file:
+        if not (args.android_origin and args.web_origin and args.attempt and args.attempt > 0):
             parser.error("Hosted mode requires both HTTPS origins, a positive --attempt and provider OFF")
         origins = {"android": args.android_origin, "web": args.web_origin}
     if args.payload_dir is not None and args.mode != "verify":
@@ -606,7 +585,7 @@ def main():
     if args.host_pom is not None and (not origins or args.mode != "verify"):
         parser.error("--host-pom requires hosted verify")
     started_at = utc_now()
-    result = run(args.mode, args.bundle, args.run, args.source, args.env_file, args.osrm_env_file, origins=origins,
+    result = run(args.mode, args.bundle, args.run, args.source, args.env_file, origins=origins,
                  expected_attempt=args.attempt, payload_dir=args.payload_dir, host_pom=args.host_pom)
     result["diagnostic"] = diagnostic_report(result, args.observations, started_at)
     print(json.dumps(result, indent=2))

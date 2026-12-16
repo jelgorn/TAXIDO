@@ -54,11 +54,27 @@ class OfflineRideLifecycleIntegrationTest {
             GoPayTestConfiguration.admit(env,List.of(owner),1000,1,1,1000,"OFFLINE_RIDE_83A");
             assertThat(env.sql.queryForList("SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",Integer.class))
                     .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,64).boxed().toList());
+            var labels=List.of(Map.of("source","MAP"),Map.of("source","MANUAL"),Map.of("source","GPS"));
+            var unsupported=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
+                    "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
+                    "labels",java.util.Collections.nCopies(3,Map.of("source","PLACES","formattedAddress","fixture"))),422);
+            assertThat(unsupported.path("code").asString()).isEqualTo("ROUTE_POINT_SOURCE_UNSUPPORTED");
+            assertThat(env.routing.calls.get()).isZero();
+            env.routing.mode="NO_ROUTE";
+            var missing=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
+                    "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),"labels",labels),422);
+            assertThat(missing.path("code").asString()).isEqualTo("ROUTE_NOT_FOUND");
+            env.routing.mode="OK";
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
             var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
                     "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
-                    "labels",List.of(Map.of("source","MAP"),Map.of("source","MANUAL"),Map.of("source","GPS"))),201);
+                    "labels",labels),201);
             String quoteId=quote.path("quoteId").asString();
             assertThat(quote.at("/route/provider").asString()).startsWith("fixture_google_");
+            assertThat(env.routing.masks).containsExactlyElementsOf(java.util.Collections.nCopies(2,
+                    eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider.FIELD_MASK));
+            assertThat(quote.at("/route/distanceMeters").asInt()).isEqualTo(2000);
+            assertThat(quote.at("/route/durationSeconds").asInt()).isEqualTo(120);
             assertThat(quote.at("/breakdown/grossTotal").decimalValue()).isEqualByComparingTo("2.46");
 
             var provider=env.app.getBean(GoPayRecoveryHttpFixture.class);
@@ -152,8 +168,8 @@ class OfflineRideLifecycleIntegrationTest {
                 "--taxido.realtime.delivery.reconnect-millis=100","--spring.datasource.hikari.maximum-pool-size=10",
                 "--taxido.tracking.grant.enabled=true","--taxido.dispatch.automatic.poll-delay=PT0.1S",
                 "--taxido.dispatch.automatic.max-booking-attempts=2","--taxido.dispatch.automatic.max-rounds=2",
-                "--taxido.dispatch.automatic.booking-elements=3","--taxido.google.usage.routes.daily-limit=1",
-                "--taxido.google.usage.routes.monthly-limit=1","--taxido.google.usage.routes.daily-owned-reserve=0",
+                "--taxido.dispatch.automatic.booking-elements=3","--taxido.google.usage.routes.daily-limit=2",
+                "--taxido.google.usage.routes.monthly-limit=2","--taxido.google.usage.routes.daily-owned-reserve=0",
                 "--taxido.google.usage.routes.monthly-owned-reserve=0","--taxido.google.usage.matrix.daily-element-limit=3",
                 "--taxido.google.usage.matrix.monthly-element-limit=3");
         fixture.env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
@@ -265,7 +281,7 @@ class OfflineRideLifecycleIntegrationTest {
                 """,UUID.class,intent,booking,reservation))
                 .containsExactly(fixture.near.id());
         assertThat(fixture.count("driver_earning",booking,"true")).isZero();
-        assertThat(fixture.env.routing.calls.get()).isOne();
+        assertThat(fixture.env.routing.calls.get()).isEqualTo(2);
         assertThat(fixture.matrix.requestLines).containsExactly("POST HTTP/1.1","POST HTTP/1.1");
         assertThat(fixture.matrix.requests.stream().map(request->request.path("origins").size())).containsExactly(2,1);
         String originLatitude="/origins/0/waypoint/location/latLng/latitude";
@@ -273,7 +289,7 @@ class OfflineRideLifecycleIntegrationTest {
         assertThat(fixture.matrix.requests.getFirst().at("/origins/1/waypoint/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.13");
         assertThat(fixture.matrix.requests.getLast().at(originLatitude).decimalValue()).isEqualByComparingTo("48.1235");
         assertThat(sql.queryForList("SELECT reserved_units FROM taxido.google_usage_counter ORDER BY unit_kind,period_kind",Long.class))
-                .containsExactly(3L,3L,1L,1L);
+                .containsExactly(3L,3L,2L,2L);
         assertThat(provider.mutations()).isEqualTo(2);
         assertThat(provider.count("CREATE")).isOne();
         assertThat(provider.count("CAPTURE")).isOne();

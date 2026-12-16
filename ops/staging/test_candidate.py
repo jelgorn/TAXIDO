@@ -13,7 +13,6 @@ import zipfile
 
 import candidate as c
 import preflight_gopay05b
-from test_candidate_osrm import endpoint, overlay, valid_response
 import test_preflight
 
 
@@ -62,7 +61,7 @@ class CandidateTest(unittest.TestCase):
                 for library in ("postgresql", "google-auth-library-oauth2-http", "spring-boot-mail"):
                     archive.writestr(f"BOOT-INF/lib/{library}-1.jar", b"fixture")
                 for name in ("TaxidoApplication", "payments/infrastructure/GoPayPaymentGateway",
-                             "dispatch/infrastructure/OsrmTableEtaProvider"):
+                             "dispatch/infrastructure/GoogleRouteMatrixEtaProvider"):
                     archive.writestr(f"BOOT-INF/classes/eu/taxido/backend/{name}.class", b"fixture")
                 for name, content in (self.migrations if migrations is None else migrations).items():
                     archive.writestr(f"BOOT-INF/classes/db/migration/{name}", content)
@@ -353,48 +352,26 @@ class CandidateTest(unittest.TestCase):
         self.assertNotIn(password, json.dumps(report))
         self.assertEqual(report["configuration"], manifest["runtime_requirements"]["configuration"])
 
-    def test_A3_opt_in_probe_reuses_verified_manifest_and_leaves_bundle_untouched(self):
+    def test_repeated_closed_verification_preserves_manifest_without_provider_calls(self):
         manifest = self.manifest()
         original = (self.bundle / "manifest.json").read_bytes()
-        with endpoint(200, json.dumps(valid_response()).encode()) as (port, paths):
-            route_env = overlay(self.directory, f"http://127.0.0.1:{port}")
-            for _ in range(2):
-                result = c.run("verify", self.bundle, 123, self.source, self.env_file, route_env)
-                self.assertEqual(result["status"], "PASS", result["checks"])
-                self.assertEqual(result["routing_probe"]["status"], "PASS")
-                self.assertEqual(result["routing_probe"]["unauthorized_google_calls"], 0)
-                self.assertEqual(result["provider_calls"], 1)
-                self.assertEqual(result["candidate_id"], manifest["candidate_id"])
-                self.assertIn(c.check("ARTIFACT_INTEGRITY_VERIFIED"), result["checks"])
-                self.assertIn(c.check("FLYWAY_CHECKSUM_VALIDATION", "NOT_VERIFIED"), result["checks"])
-                for private in (str(route_env), str(self.directory / "coverage.json"), f"127.0.0.1:{port}",
-                                self.env["TAXIDO_DB_APP_PASSWORD"], "17.1112"):
-                    self.assertNotIn(private, json.dumps(result))
-            self.assertEqual(paths, [c.osrm.ROUTE] * 2)
-            self.assertEqual((self.bundle / "manifest.json").read_bytes(), original)
-            with patch.dict(self.env, {"TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED": "true"}):
-                self.write_env()
-                result = c.run("verify", self.bundle, 123, self.source, self.env_file, route_env)
-            self.assertEqual(result["status"], "BLOCKED")
+        for _ in range(2):
+            result = c.run("verify", self.bundle, 123, self.source, self.env_file)
+            self.assertEqual(result["status"], "PASS", result["checks"])
             self.assertEqual(result["provider_calls"], 0)
-            self.assertEqual(result["routing_probe"]["status"], "NOT_RUN")
-            self.write_env()
-            self.save(manifest | {"candidate_id": "tampered"})
-            result = c.run("verify", self.bundle, 123, self.source, self.env_file, route_env)
-            self.assertEqual(result["status"], "FAIL")
-            self.assertEqual(result["provider_calls"], 0)
-            self.assertEqual(paths, [c.osrm.ROUTE] * 2)
-
-    def test_A3_probe_status_preserves_candidate_identity_on_failure(self):
-        manifest = self.manifest()
-        with endpoint(502, b"private-upstream-body") as (port, paths):
-            route_env = overlay(self.directory, f"http://127.0.0.1:{port}")
-            result = c.run("verify", self.bundle, 123, self.source, self.env_file, route_env)
-            self.assertEqual(result["status"], "BLOCKED")
             self.assertEqual(result["candidate_id"], manifest["candidate_id"])
-            self.assertEqual(result["routing_probe"]["status"], "BLOCKED")
-            self.assertNotIn("private-upstream-body", json.dumps(result))
-            self.assertEqual(paths, [c.osrm.ROUTE], result["checks"])
+            self.assertNotIn(self.env["TAXIDO_DB_APP_PASSWORD"], json.dumps(result))
+            self.assertEqual((self.bundle / "manifest.json").read_bytes(), original)
+        with patch.dict(self.env, {"TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED": "true"}):
+            self.write_env()
+            result = c.run("verify", self.bundle, 123, self.source, self.env_file)
+            self.assertEqual(result["status"], "BLOCKED")
+            self.assertEqual(result["provider_calls"], 0)
+        self.write_env()
+        self.save(manifest | {"candidate_id": "tampered"})
+        result = c.run("verify", self.bundle, 123, self.source, self.env_file)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["provider_calls"], 0)
 
     def test_ARC07_ARC15_unexpected_outer_member_and_payload_digest_are_rejected(self):
         self.manifest()

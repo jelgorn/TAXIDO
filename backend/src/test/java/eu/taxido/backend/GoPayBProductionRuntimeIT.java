@@ -16,7 +16,11 @@ class GoPayBProductionRuntimeIT {
         Path jar=Path.of(Objects.requireNonNull(System.getProperty("taxido.test.production-jar"),"Explicit built production JAR required"));
         try(var archive=new ZipFile(jar.toFile())) {
             assertThat(archive.getEntry("BOOT-INF/classes/eu/taxido/backend/payments/infrastructure/GoPayPaymentGateway.class")).isNotNull();
-            assertThat(archive.getEntry("BOOT-INF/classes/eu/taxido/backend/dispatch/infrastructure/OsrmTableEtaProvider.class")).isNotNull();
+            assertThat(archive.getEntry("BOOT-INF/classes/eu/taxido/backend/dispatch/infrastructure/GoogleRouteMatrixEtaProvider.class")).isNotNull();
+            assertThat(archive.getEntry("BOOT-INF/classes/eu/taxido/backend/pricing/infrastructure/GoogleRoutesRoutingProvider.class")).isNotNull();
+            assertThat(archive.stream().map(java.util.zip.ZipEntry::getName))
+                    .noneMatch(name->List.of("GoogleRoutesMock","MatrixHttpStub","GoPayRecoveryHttpFixture","Osrm","MeasuredDemoRoute")
+                            .stream().anyMatch(name::contains));
             assertThat(archive.stream().noneMatch(e->e.getName().startsWith("BOOT-INF/classes/") && (e.getName().contains("GoPayTestConfiguration") || e.getName().contains("GoPayBReadinessIT")))).isTrue();
         }
         try(var env=new FullRideTestEnvironment("ad03")) {
@@ -28,12 +32,10 @@ class GoPayBProductionRuntimeIT {
             int port;try(var reserved=new java.net.ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))){port=reserved.getLocalPort();}
             properties.putAll(Map.ofEntries(Map.entry("server.port",port),Map.entry("spring.profiles.active","local"),Map.entry("debug",true),
                     Map.entry("taxido.payments.gopay.enabled",false),Map.entry("taxido.payments.gopay.checkout-enabled",false),Map.entry("taxido.payments.gopay.worker-enabled",true),
-                    Map.entry("taxido.dispatch.automatic.enabled",true),Map.entry("taxido.dispatch.automatic.worker-enabled",true),Map.entry("taxido.dispatch.automatic.provider","OSRM"),
+                    Map.entry("taxido.dispatch.automatic.enabled",true),Map.entry("taxido.dispatch.automatic.worker-enabled",true),Map.entry("taxido.dispatch.automatic.provider","GOOGLE"),
                     Map.entry("taxido.dispatch.automatic.isolated-test",false),Map.entry("taxido.dispatch.automatic.api-key",""),
-                    Map.entry("taxido.dispatch.automatic.osrm.base-url","http://127.0.0.1:15000"),Map.entry("taxido.dispatch.automatic.osrm.allowed-addresses","127.0.0.1"),Map.entry("taxido.dispatch.automatic.osrm.allow-loopback",true),
                     Map.entry("taxido.bookings.search.worker-enabled",true),Map.entry("taxido.dispatch.offers.worker-enabled",true),
-                    Map.entry("taxido.pricing.routing.provider","OSRM"),Map.entry("taxido.pricing.osrm.enabled",true),Map.entry("taxido.pricing.osrm.base-url","http://127.0.0.1:15000"),
-                    Map.entry("taxido.pricing.osrm.allowed-addresses","127.0.0.1"),Map.entry("taxido.pricing.osrm.allow-loopback",true),Map.entry("taxido.pricing.osrm.coverage-file",env.coverage.toAbsolutePath().toString()),
+                    Map.entry("taxido.pricing.routing.provider","DISABLED"),Map.entry("taxido.google.usage.paid-calls-enabled",false),
                     Map.entry("taxido.pricing.google-routes.api-key",""),Map.entry("taxido.pricing.google-routes.isolated-test",false)));
             Path log=directory.resolve("packaged-backend.log");
             var launch=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-jar",jar.toAbsolutePath().toString());

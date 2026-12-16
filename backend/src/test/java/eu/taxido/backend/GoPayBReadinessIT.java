@@ -22,7 +22,7 @@ class GoPayBReadinessIT {
     static final Map<String,GoPayPaymentGateway.Payment> provider=new ConcurrentHashMap<>();
     static final AtomicLong ids=new AtomicLong(5000000000L);
     static volatile boolean loseCapture;
-    Ad03TestEnvironment live;FullRideTestEnvironment env;GoPayLifecycle worker;OsrmTableHttpStub matrix;
+    Ad03TestEnvironment live;FullRideTestEnvironment env;GoPayLifecycle worker;
     Path preparation;Process gps;
     @org.junit.jupiter.api.io.TempDir static Path temporary;
     @TestConfiguration(proxyBeanMethods=false) static class Configuration {
@@ -45,24 +45,14 @@ class GoPayBReadinessIT {
     }
     static void state(String id,GoPayPaymentGateway.State state) {provider.compute(id,(key,p)->new GoPayPaymentGateway.Payment(p.id(),p.order(),p.amountCents(),p.currency(),state,p.checkoutUrl()));}
     @BeforeAll void start() throws Exception {
-        matrix=new OsrmTableHttpStub();
-        Path coverage=temporary.resolve("coverage.json");Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_B_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY","minLatitude":48.145,"maxLatitude":48.153,"minLongitude":17.108,"maxLongitude":17.120}]}
-                """);
-        var args=new ArrayList<>(List.of("--taxido.test.gopay.fixture=false","--taxido.dispatch.automatic.provider=OSRM",
-                "--taxido.dispatch.automatic.osrm.base-url="+System.getProperty("taxido.test.osrm.origin",matrix.origin()),
-                "--taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1","--taxido.dispatch.automatic.osrm.allow-loopback=true"));
-        if(System.getProperty("taxido.test.osrm.origin")!=null)args.addAll(List.of("--taxido.pricing.routing.provider=OSRM","--taxido.pricing.osrm.enabled=true",
-                "--taxido.pricing.osrm.base-url="+System.getProperty("taxido.test.osrm.origin"),"--taxido.pricing.osrm.allowed-addresses=127.0.0.1",
-                "--taxido.pricing.osrm.allow-loopback=true","--taxido.pricing.osrm.coverage-file="+coverage));
-        live=new Ad03TestEnvironment(true,Configuration.class,args.toArray(String[]::new));env=live.env;worker=env.app.getBean(GoPayLifecycle.class);
+        live=new Ad03TestEnvironment(true,Configuration.class,"--taxido.test.gopay.fixture=false");env=live.env;worker=env.app.getBean(GoPayLifecycle.class);
         GoPayTestConfiguration.admit(env,List.of(UUID.fromString(live.customer.call("GET","/web/auth/me",null,200).get("accountId").asString())),100000000,1000,1000,100000000,"CONTROLLED_B_READINESS");
         live.b.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
     }
     @AfterEach void stopGps() throws Exception {
         if(gps!=null) {Files.writeString(preparation.resolve("driver-location.stop"),"STOP");assertThat(gps.waitFor(15,TimeUnit.SECONDS)).isTrue();assertThat(gps.exitValue()).isZero();gps=null;}
     }
-    @AfterAll void stop() {if(live!=null)live.close();if(matrix!=null)matrix.close();}
+    @AfterAll void stop() {if(live!=null)live.close();}
     UUID intent() throws Exception {
         var q=live.customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.1486,"longitude",17.1112),"dropoff",Map.of("latitude",48.1465,"longitude",17.1170)),201);
         UUID id=UUID.randomUUID();live.customer.call("POST","/payment-intents",Map.of("intentId",id,"quoteId",q.get("quoteId").asString()),200,UUID.randomUUID().toString());

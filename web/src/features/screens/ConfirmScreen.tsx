@@ -1,26 +1,57 @@
 "use client";
+import Link from "next/link";
+import { useRef, useState, useEffect } from "react";
 import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { Checkout, QuoteCheckout } from "@/components/design/Checkout";
-import { BookingResult } from "@/features/booking/BookingResult";
+import { PaymentProgress } from "@/features/booking/PaymentProgress";
 export function ConfirmScreen() {
   const { backendEnabled } = useExperience();
   return backendEnabled ? <BackendConfirm /> : <PreviewConfirm />;
 }
 function BackendConfirm() {
-  const { checkout, checkoutState, authSession, routeDraft, pickup, dest, go, dispatchRoute, bookingCreation, bookingState } = useExperience();
+  const { checkout, checkoutState, authSession, routeDraft, pickup, dest, go, bookingCreation, bookingState, setAuthNext } = useExperience();
+  const openGatewayRef = useRef(false);
+  const [handoff, setHandoff] = useState(false);
+  useEffect(() => {
+    if (!handoff) return;
+    const timer = setTimeout(() => setHandoff(false), 12_000);
+    return () => clearTimeout(timer);
+  }, [handoff]);
   if (authSession.status === "unavailable") return <SessionUnavailable />;
-  if (authSession.status === "authenticated" && authSession.identity?.roles.includes("CUSTOMER") && !["idle","profile"].includes(bookingState.status)) return <BookingResult />;
+  if (["loading", "refreshing"].includes(authSession.status))
+    return <section className="payment-focus" aria-busy="true"><div className="ride-skeleton" role="status"><span className="sr-only">Overujeme prihlásenie</span><i /><i /></div></section>;
+  const gatewayReady = bookingState.status === "verifying" && bookingState.intent?.status === "PENDING_AUTHORIZATION" && !!bookingState.intent.gwUrl;
+  const opening = !!checkoutState.intent && (bookingState.status === "creating" || (handoff && gatewayReady));
+  const progress = authSession.status === "authenticated" && authSession.identity?.roles.includes("CUSTOMER") && !["idle","profile"].includes(bookingState.status)
+    ? <PaymentProgress openGatewayRef={openGatewayRef} inline={opening} /> : null;
+  if (progress && !opening) return progress;
   const intent = checkoutState.intent;
   if (!intent?.accountId || authSession.status !== "authenticated" || !authSession.identity?.roles.includes("CUSTOMER")
     || intent.accountId !== authSession.identity.accountId || intent.generation !== authSession.generation || intent.revision !== routeDraft.revision)
-    return <section className="panel"><h1>Výber jazdy nie je platný</h1><p>Vyberte trasu a kategóriu jazdy znova.</p><button className="btn" onClick={() => go("ride")}>Vybrať trasu</button></section>;
-  return <QuoteCheckout pickup={pickup} dest={dest} state={checkoutState} onCalculate={() => void checkout.calculate()}
+    return <section className="panel booking-result">
+      <h1>Výber jazdy nie je platný</h1>
+      {authSession.status === "expired" && <p>Relácia vypršala. Prihláste sa do účtu, z ktorého ste objednávali.</p>}
+      <p>Ak ste už otvorili platobnú bránu, skontrolujte svoje jazdy.</p>
+      <div className="booking-result-actions">
+        {["anonymous", "expired"].includes(authSession.status)
+          ? <button className="btn" onClick={() => { setAuthNext("rides"); go("auth", "login"); }}>Prihlásiť sa</button>
+          : <Link className="btn" href="/moje-jazdy">Moje jazdy</Link>}
+        <button className="textbtn" onClick={() => go("ride")}>Vybrať trasu</button>
+      </div>
+    </section>;
+  return <>{progress}<QuoteCheckout opening={opening} pickup={pickup} dest={dest} state={checkoutState} onCalculate={() => void checkout.calculate()}
     onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
-    onBook={method => { const q = checkout.snapshot().quote; if (q) void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); },method); }}
+    onBook={method => {
+      const q = checkout.snapshot().quote;
+      if (q) {
+        openGatewayRef.current = true;
+        setHandoff(true);
+        void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); },method);
+      }
+    }}
     checkoutMessage={bookingState.status === "idle" ? bookingState.message : ""}
-    profileMessage={bookingState.status === "profile" ? bookingState.message : ""} onProfile={() => go("account")}
-    onCancel={() => { dispatchRoute({ type: "reset" }); go("ride"); }} />;
+    profileMessage={bookingState.status === "profile" ? bookingState.message : ""} onProfile={() => go("account")} /></>;
 }
 function PreviewConfirm() {
   const {

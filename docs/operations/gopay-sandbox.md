@@ -12,6 +12,13 @@
 | checked_ref_demo_pay_guard_01 | `dev` / `6488d1fdd2046097b51141ec60cf0936de0d418c` + V46 working-tree changes. [Evidence](../STATUS.md#demo-pay-guard-01). |
 | checked_scope | DEMO-PAY-GUARD-01 V46 durable native budget. Historical DEMO-13-I controlled native checkout a DEMO-02-PREP V42 admission/A/B/ingress regresie. CLEANUP-15 a staršie V40/V41 checkpointy zachovávajú pôvodné identity. |
 
+## Routing decision on 2026-12-16 (#127)
+
+Scenario A/B routing instructions and graph preparation below are historical.
+The legacy runners cannot start new financial sessions. Keep recovery and ingress
+shutdown available for existing journals. Use [offline CARD](../product/full-ride-integration.md#offline-ride-83a)
+for synthetic verification. Live owned quotes remain blocked by #69.
+
 ## Historical CLEANUP-15 tooling checkpoint — P5 committed, providers OFF
 
 The guarded tooling is committed in `8a6a3cd8bcb59d34c8daef37125be57b137a530a`.
@@ -948,7 +955,7 @@ financial test. The latter suite includes driverless cancellation and lost-respo
   networks and bind mount. Preparation started with 48 GiB of free disk and 13.48 GiB of available
   Docker memory.
 - Use the [official OSRM container/pipeline](https://github.com/Project-OSRM/osrm-backend/blob/master/README.md)
-  and the pinned Linux/amd64 image in [Compose configuration](../../ops/staging/compose.gopay-osrm.yaml).
+  and the pinned Linux/amd64 image in [historical Compose configuration](https://github.com/jelgorn/TAXIDO/blob/60762a0241516de28c579eb96ce648c832ee3963/ops/staging/compose.gopay-osrm.yaml).
   Registry metadata resolves digest
   `sha256:641770fc71eb46209353a547143b13237bb63bd984cc38ddaa20f6c666bda8dd`.
   The pulled binary reports `v26.11.0`. Car profile SHA-256 is

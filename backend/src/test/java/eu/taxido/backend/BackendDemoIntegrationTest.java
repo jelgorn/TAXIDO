@@ -59,7 +59,7 @@ class BackendDemoIntegrationTest {
     private static final String APP_PASSWORD=UUID.randomUUID().toString();
     private static final String MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String PROVISION_PASSWORD=UUID.randomUUID().toString();
-    private static final OsrmMock OSRM=new OsrmMock();
+    private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
     private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_demo_local").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
@@ -81,6 +81,7 @@ class BackendDemoIntegrationTest {
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(64);
         flyway.validate();
+        new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         assertThat(flyway.info().current().getVersion().toString()).isEqualTo("64");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
@@ -101,12 +102,7 @@ class BackendDemoIntegrationTest {
 
         registry.add("taxido.bookings.search.enabled",()->true);
         registry.add("taxido.bookings.search.timeout",()->"PT10M");
-        registry.add("taxido.pricing.routing.provider",()->"OSRM");
-        registry.add("taxido.pricing.osrm.enabled",()->true);
-        registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
-        registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");
-        registry.add("taxido.pricing.osrm.allow-loopback",()->true);
-        registry.add("taxido.pricing.osrm.coverage-file",()->coverage.toString());
+        ROUTING.configure(registry,coverage);
     }
 
     @Autowired private ObjectMapper mapper;
@@ -122,7 +118,7 @@ class BackendDemoIntegrationTest {
     private UUID driverId,vehicleId;
 
     @AfterAll static void cleanup() throws Exception {
-        OSRM.close();
+        ROUTING.close();
         if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}
     }
 
@@ -147,7 +143,7 @@ class BackendDemoIntegrationTest {
         prepareDriverAndFleet();
         createTariff();
 
-        stage("B-C: synthetic OSRM quote, immutable booking, ownership and idempotency");
+        stage("B-C: synthetic Google Routes quote, immutable booking, ownership and idempotency");
         UUID first=createBooking();String snapshot=bookingSnapshot(first);String quote=quoteSnapshot(first);
         assertThat(get("/api/v1/bookings/"+first,other,404).get("status").asInt()).isEqualTo(404);
         post("/api/v1/bookings",Map.of("quoteId",quoteId(first),"paymentMethod","CASH","grossTotal",0),customer,key(),400);
@@ -218,8 +214,10 @@ class BackendDemoIntegrationTest {
         for(Actor actor:List.of(customer,other,driver,stranger)) {
             post("/api/v1/auth/logout",null,actor,null,204);get("/api/v1/auth/me",actor,401);
         }
-        assertThat(OSRM.calls.get()).isGreaterThanOrEqualTo(3);
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.google_usage_counter",Long.class)).isZero();
+        assertThat(ROUTING.calls.get()).isGreaterThanOrEqualTo(3);
+        long calls=ROUTING.calls.get();
+        assertThat(runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter",Long.class)).containsExactly(calls,calls);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class)).isZero();
         stage("PASS: synthetic HTTP complete + capacity reuse + ADMIN abort. Containers/context close after class.");
     }
 

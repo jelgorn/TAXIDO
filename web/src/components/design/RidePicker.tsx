@@ -3,6 +3,7 @@ import { RouteFields, RouteStops } from "./RouteControls";
 import { useEffect, useRef, useState } from "react";
 import { BookingSteps } from "./BookingSteps";
 import { GoogleRouteAttribution } from "./GoogleRouteAttribution";
+import { OfferValidity } from "./OfferValidity";
 import { availabilityLabel, rideOptionsMessage, type RideCategory } from "@/lib/api/ride-options";
 import { initialEstimate, type EstimateState } from "@/features/route/ride-options";
 export const vehicles = [
@@ -12,7 +13,7 @@ export const vehicles = [
     seats: 4,
     price: "7,50",
     eta: "3",
-    image: "/assets/c01e00ecb6b9f2e76decc53b.webp",
+    image: "/assets/vehicle-comfort-v2.webp",
     tag: "Každodenná voľba",
   },
   {
@@ -21,7 +22,7 @@ export const vehicles = [
     seats: 4,
     price: "9,20",
     eta: "5",
-    image: "/assets/6351901584fcdad8b8dacaa1.webp",
+    image: "/assets/vehicle-business-v2.webp",
     tag: "Viac komfortu",
   },
   {
@@ -30,14 +31,14 @@ export const vehicles = [
     seats: 6,
     price: "12,00",
     eta: "7",
-    image: "/assets/50e68f11fa98c9ece6a58cdc.webp",
+    image: "/assets/vehicle-xxl-v2.webp",
     tag: "Pre celú partiu",
   },
 ];
 export const publicVehicles = [
   { category: "ECONOMY", name: "Comfort", desc: vehicles[0].desc, image: vehicles[0].image, tag: vehicles[0].tag },
   { category: "BUSINESS", name: "Business", desc: vehicles[1].desc, image: vehicles[1].image, tag: vehicles[1].tag },
-  { category: "FIRST_CLASS", name: "First Class", desc: "Najvyššia trieda vozidla", image: vehicles[1].image, tag: "First Class" },
+  { category: "FIRST_CLASS", name: "First Class", desc: "Najvyššia trieda vozidla", image: "/assets/vehicle-first-class-v2.webp", tag: "First Class" },
   { category: "XX7", name: "XXL", desc: vehicles[2].desc, image: vehicles[2].image, tag: vehicles[2].tag },
 ] satisfies { category: RideCategory; name: string; desc: string; image: string; tag: string }[];
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
@@ -54,7 +55,10 @@ type Props = {
   map: React.ReactNode;
   backendEnabled?: boolean;
   verifiedRoute?: boolean;
-  routeTools?: React.ReactNode;
+  pickupActions?: React.ReactNode;
+  destActions?: React.ReactNode;
+  routeHint?: string;
+  searchNotice?: string;
   routeInputs?: { pickup: React.ReactNode; dest: React.ReactNode };
   onSwap?: () => void;
   estimate?: EstimateState;
@@ -75,7 +79,10 @@ export function RidePicker({
   map,
   backendEnabled = false,
   verifiedRoute = false,
-  routeTools,
+  pickupActions,
+  destActions,
+  routeHint,
+  searchNotice,
   routeInputs,
   onSwap,
   estimate = initialEstimate,
@@ -87,10 +94,22 @@ export function RidePicker({
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
+  const actionPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const panel = actionPanel.current;
+    if (!backendEnabled || step !== 2 || !panel) return;
+    const root = document.documentElement;
+    const update = () => root.style.setProperty("--booking-action-height", `${panel.offsetHeight}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(panel);
+    update();
+    return () => { observer.disconnect(); root.style.removeProperty("--booking-action-height"); };
+  }, [backendEnabled, step]);
   const v = vehicles[car];
   const result = estimate.status === "ready" ? estimate.result : null;
   const selected = result?.categories.find(option => option.category === estimate.selected && option.grossTotal !== null);
   const choices = backendEnabled ? publicVehicles : vehicles;
+  const expired = estimate.status === "expired";
   function changeStep(n: number) {
     if (n === step) return;
     if (
@@ -111,11 +130,11 @@ export function RidePicker({
   return (
     <>
       <BookingSteps step={step} onStep={changeStep} canContinue={!backendEnabled && step === 2} />
+      <div className={backendEnabled ? "booking-flow" : undefined}>
       <div className={"split ride-layout step-" + step + (backendEnabled ? " real-route" : "")}>
         <section className={"ride-panel " + (step === 1 ? "panel" : "")}>
           {step === 1 ? (
             <>
-              <p className="eyebrow">Krok 1 z 3</p>
               <h1 ref={heading} tabIndex={-1}>Kam vás odvezieme?</h1>
 
               <form
@@ -127,6 +146,8 @@ export function RidePicker({
                 <RouteFields
                   pickupInput={routeInputs?.pickup}
                   destInput={routeInputs?.dest}
+                  pickupActions={pickupActions}
+                  destActions={destActions}
                   pickup={pickup}
                   dest={dest}
                   setPickup={setPickup}
@@ -135,22 +156,25 @@ export function RidePicker({
                   onSwap={onSwap}
                   suggestions={!backendEnabled}
                 />
-                {routeTools}
-                <div className="departure-choice">
+                {searchNotice && <p className="small" role="status">{searchNotice}</p>}
+                {backendEnabled ? <p className="small route-departure">Odchod teraz</p> : <div className="departure-choice">
                   <span className="clock-icon" aria-hidden="true">
                     ◷
                   </span>
                   <div>
                     <b>Odchod teraz</b>
-                    {!backendEnabled && <p>Bratislava · ukážková trasa</p>}
+                    <p>Ukážková trasa</p>
                   </div>
-                </div>
+                </div>}
+                {routeHint && <p id="route-confirmation-hint" className="small route-hint" role="status">{routeHint}</p>}
                 {error && (
                   <p className="alert" role="alert">
                     {error}
                   </p>
                 )}
-                <button className="btn wide" type="submit" disabled={backendEnabled && !verifiedRoute}>
+                <button className="btn wide" type="submit" disabled={backendEnabled && !verifiedRoute}
+                  onClick={event => { if (backendEnabled && event.detail > 1) event.preventDefault(); }}
+                  aria-describedby={routeHint ? "route-confirmation-hint" : undefined}>
                   Zobraziť jazdy <span aria-hidden="true">→</span>
                 </button>
               </form>
@@ -159,11 +183,7 @@ export function RidePicker({
             <>
               <div className="ride-choice-heading">
                 <div>
-                  <p className="eyebrow">Krok 2 z 3</p>
                   <h1 ref={heading} tabIndex={-1}>Vyberte si jazdu</h1>
-                  <p className="sub">
-                    {backendEnabled ? "Vyberte vozidlo, ktoré vám vyhovuje." : "Vyberte si auto, ktoré vám dnes vyhovuje."}
-                  </p>
                 </div>
                 <button className="textbtn" onClick={() => changeStep(1)}>
                   ← Upraviť trasu
@@ -172,22 +192,22 @@ export function RidePicker({
               <div className="route-recap">
                 <RouteStops from={pickup} to={dest} />
                 <div className="route-recap-meta">
-                  <span>{backendEnabled ? result ? `Trasa · ${(result.route.distanceMeters / 1000).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} km` : "Vzdialenosť nie je overená" : "Odhad trasy · 3,2 km"}</span>
-                  <span>{backendEnabled ? result ? `Dĺžka jazdy · ${(result.route.durationSeconds / 60).toLocaleString("sk-SK", { maximumFractionDigits: 1 })} min` : "Čas jazdy nie je overený" : "Odhad času · 12 min"}</span>
-                  {backendEnabled && <GoogleRouteAttribution provider={result?.route.provider} />}
+                  {backendEnabled ? result && <>
+                    <span>{(result.route.distanceMeters / 1000).toLocaleString("sk-SK", { maximumFractionDigits: 2 })} km · približne {Math.max(1, Math.round(result.route.durationSeconds / 60))} min jazdy</span>
+                    <GoogleRouteAttribution provider={result.route.provider} />
+                  </> : <><span>Odhad trasy · 3,2 km</span><span>Odhad času · 12 min</span></>}
                 </div>
               </div>
-              {backendEnabled && <div>
-                <button type="button" className="textbtn price-refresh" disabled={estimate.status === "loading"} onClick={onRequestPrices}>
-                  {estimate.status === "loading" ? "Počítame ceny…" : result ? "Obnoviť odhad ceny" : "Vypočítať cenu"}
+              {backendEnabled && !result && !expired && <div>
+                <button type="button" className="textbtn price-refresh" disabled={estimate.status === "loading"}
+                  onClick={event => { if (event.detail <= 1) onRequestPrices?.(); }}>
+                  {estimate.status === "loading" ? "Počítame ceny…" : "Vypočítať cenu"}
                 </button>
                 <p className="small" role={estimate.status === "error" ? "alert" : "status"}>
-                  {estimate.status === "error" ? rideOptionsMessage(estimate.error) : estimate.status === "expired" ? "Odhad vypršal. Na nový výpočet kliknite na Vypočítať cenu."
-                    : estimate.status === "loading" ? "Počítame cenu jazdy…"
-                    : result ? `Odhad platí do ${new Date(result.expiresAt).toLocaleTimeString("sk-SK")}. ${result.categories.every(option => option.grossTotal === null) ? "Pre túto trasu nie je dostupná cena." : ""}`
-                    : "Zobrazte jazdy alebo vypočítajte ceny tlačidlom."}
+                  {estimate.status === "error" ? rideOptionsMessage(estimate.error) : ""}
                 </p>
               </div>}
+              {result?.categories.every(option => option.grossTotal === null) && <p className="small" role="status">Pre túto trasu nie je dostupná cena.</p>}
               <div
                 className="vehicle-options"
                 role="group"
@@ -206,25 +226,33 @@ export function RidePicker({
                     aria-label={"Vybrať " + vehicle.name}
                     aria-describedby={backendEnabled ? `ride-price-${category} ride-availability-${category}` : undefined}
                     disabled={backendEnabled && (!option || option.grossTotal === null)}
+                    onFocus={backendEnabled ? event => {
+                      const card = event.currentTarget;
+                      const panel = actionPanel.current;
+                      if (panel && getComputedStyle(panel).position === "sticky" && card.matches(":focus-visible")
+                        && card.getBoundingClientRect().bottom > panel.getBoundingClientRect().top) card.scrollIntoView({ block: "end" });
+                    } : undefined}
                     onClick={() => backendEnabled ? onSelectCategory?.(category) : setCar(i)}
                   >
-                    <span className="selection-dot" aria-hidden="true">
-                      {chosen ? "✓" : ""}
-                    </span>
+                    {!backendEnabled && <span className="selection-dot" aria-hidden="true">{chosen ? "✓" : ""}</span>}
 
                     <Image
                       src={vehicle.image}
+                      unoptimized={backendEnabled}
                       loading="eager"
                       decoding="sync"
                       alt=""
-                      width={360}
-                      height={230}
+                      width={600}
+                      height={400}
                     />
                     <div className="vehicle-top">
                       <span className="vehicle-name">{vehicle.name}</span>
-                      <span className={"vehicle-amount" + (backendEnabled && option?.grossTotal == null ? " price-unavailable" : "")} id={backendEnabled ? `ride-price-${category}` : undefined}>{backendEnabled ? option?.grossTotal != null ? euros.format(option.grossTotal) : estimate.status === "loading" ? "Načítava sa…" : "Cena nie je dostupná" : `${vehicles[i].price} €`}</span>
+                      {backendEnabled ? <p className="vehicle-description">{vehicle.desc}</p> : <span className="vehicle-amount">{`${vehicles[i].price} €`}</span>}
                     </div>
-                    <p className="vehicle-description">{vehicle.desc}</p>
+                    {backendEnabled ? <div className="vehicle-fare">
+                      <span className="selection-dot" aria-hidden="true">{chosen ? "✓" : ""}</span>
+                      <span className={"vehicle-amount" + (option?.grossTotal == null ? " price-unavailable" : "")} id={`ride-price-${category}`}>{option?.grossTotal != null ? euros.format(option.grossTotal) : estimate.status === "loading" ? "Načítava sa…" : "Cena nie je dostupná"}</span>
+                    </div> : <p className="vehicle-description">{vehicle.desc}</p>}
                     <div className="vehicle-bottom sr-only">
                       <span id={backendEnabled ? `ride-availability-${category}` : undefined}>{backendEnabled ? option ? `Pri výpočte: ${availabilityLabel[option.availability]}` : "Dostupnosť nie je overená" : vehicles[i].seats === 4 ? "4 osoby" : "6 osôb"}</span>
                       <span>{backendEnabled ? "Príchod vodiča nie je overený" : `Príchod ${vehicles[i].eta} min`}</span>
@@ -232,25 +260,42 @@ export function RidePicker({
                   </button>
                 ); })}
               </div>
-              {backendEnabled && selected && <p className="small" role="status">{availabilityLabel[selected.availability]}</p>}
-              <div className="ride-choice-footer">
+              {!backendEnabled && <><div className="ride-choice-footer">
                 <div>
                   <span className="small">Vybraná jazda</span>
                   <b>
-                    {backendEnabled ? selected ? `${publicVehicles.find(vehicle => vehicle.category === selected.category)?.name} · ${euros.format(selected.grossTotal!)}` : "Vyberte kategóriu s platným odhadom" : `${v.name} · ${v.price} €`}
+                    {`${v.name} · ${v.price} €`}
                   </b>
                 </div>
-                <button className="btn" disabled={backendEnabled && !selected} onClick={() => changeStep(3)}>
-                    {backendEnabled ? logged ? "Pokračovať" : "Pokračovať na prihlásenie" : "Potvrdenie a platba"} <span>3 →</span>
+                <button className="btn" onClick={() => changeStep(3)}>
+                    Potvrdenie a platba <span aria-hidden="true">→</span>
                 </button>
               </div>
               <p className="small">
-                {backendEnabled ? "Odhad ceny. Objednávku potvrdíte v ďalšom kroku." : "Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku."}
+                Ceny a časy sú ukážkové. Spôsob platby si vyberiete v treťom kroku.
               </p>
+              </>}
             </>
           )}
         </section>
         <div className="ride-map" id="route-map">{map}</div>
+        {backendEnabled && step === 2 && <section ref={actionPanel} className="ride-choice-footer booking-selection-actions" aria-label="Pokračovanie objednávky">
+          {expired ? <>
+            <p role="status">Platnosť odhadu vypršala.</p>
+            <button type="button" className="btn" onClick={event => { if (event.detail <= 1) onRequestPrices?.(); }}>Obnoviť cenu</button>
+          </> : <>
+            <div className="booking-selection-summary" role="status">
+              {selected ? <><b>{publicVehicles.find(vehicle => vehicle.category === selected.category)?.name} · {euros.format(selected.grossTotal!)}</b>
+                <span className="small">{availabilityLabel[selected.availability]}</span></>
+                : <b>{result ? "Vyberte jazdu" : "Čakáme na platný odhad"}</b>}
+            </div>
+            {result && <OfferValidity key={estimate.validUntil} validUntil={estimate.validUntil} label="Odhad" />}
+            <button className="btn" disabled={!selected} onClick={event => { if (event.detail <= 1) changeStep(3); }}>
+              {logged ? "Pokračovať" : "Pokračovať na prihlásenie"} <span aria-hidden="true">→</span>
+            </button>
+          </>}
+        </section>}
+      </div>
       </div>
     </>
   );

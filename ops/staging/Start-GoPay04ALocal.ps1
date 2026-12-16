@@ -47,7 +47,7 @@ try {
     $config.TAXIDO_DB_URL="jdbc:postgresql://localhost:18543/${dbName}?sslmode=verify-full&sslrootcert=$dbRun/cert.pem"
     $config.TAXIDO_DB_APP_PASSWORD=((Get-Content -LiteralPath "$dbRun/database.env" | Where-Object {$_ -clike 'TAXIDO_DB_APP_PASSWORD=*'}).Split('=',2))[1]
     $config.TAXIDO_VERIFICATION_HMAC_SECRET=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).TrimEnd('=').Replace('+','-').Replace('/','_')
-    $config.TAXIDO_OSRM_COVERAGE_FILE="$RunDirectory/coverage.json"
+    $config.TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE="$RunDirectory/coverage.json"
     $config.GetEnumerator() | Sort-Object Name | ForEach-Object {"$($_.Key)=$($_.Value)"} | Set-Content -LiteralPath "$RunDirectory/backend.env"
     foreach($file in 'backend.env','coverage.json','application-staging.properties','runtime.json','checkout.closed'){Assert-DemoPrivatePath "$RunDirectory/$file"}
     & python (Join-Path $PSScriptRoot 'preflight_gopay04a.py') --env-file "$RunDirectory/backend.env"

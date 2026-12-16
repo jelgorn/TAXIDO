@@ -7,8 +7,8 @@ export function RouteMap({ active = false }: { active?: boolean }) {
         role="img"
         aria-label="Schematická ukážka trasy z Hodžovho námestia do Eurovey"
       >
-        <rect width="780" height="590" fill="#eeede8" />
-        <g fill="#e1e5d8">
+        <rect width="780" height="590" fill="var(--map-land)" />
+        <g fill="var(--map-park)">
           <path d="M20 44H167V176H49Z" />
           <path d="M565 53H755V197H612Z" />
           <path d="M299 235L433 242L413 320H288Z" />
@@ -16,11 +16,11 @@ export function RouteMap({ active = false }: { active?: boolean }) {
         </g>
         <path
           d="M-40 540Q150 367 350 460T840 454"
-          stroke="#c5d9dc"
+          stroke="var(--map-water)"
           strokeWidth="85"
           fill="none"
         />
-        <g stroke="#fff" fill="none" strokeWidth="18">
+        <g stroke="var(--map-road)" fill="none" strokeWidth="18">
           <path d="M-20 226L258 105L806 221" />
           <path d="M152 -30L208 199L365 412L425 620" />
           <path d="M410 -20L375 195L539 425L714 620" />
@@ -28,14 +28,14 @@ export function RouteMap({ active = false }: { active?: boolean }) {
           <path d="M599 -30L544 174L795 277" />
           <path d="M-30 65L160 116L375 195L544 174" />
         </g>
-        <g stroke="#ddd9d2" strokeWidth="3" fill="none">
+        <g stroke="var(--map-road-boundary)" strokeWidth="3" fill="none">
           <path d="M0 275L249 189L501 274L780 281" />
           <path d="M294 0L270 113L275 289L304 369" />
           <path d="M674 0L630 193L654 330L681 413" />
           <path d="M74 0L100 142L144 324L189 422" />
           <path d="M0 151L133 168L208 199L375 195" />
         </g>
-        <g fill="#8c8a80" fontFamily="Lato,Arial" fontSize="12">
+        <g fill="var(--map-label)" fontFamily="Lato,Arial" fontSize="12">
           <text x="270" y="73" letterSpacing="3">
             STARÉ MESTO
           </text>
@@ -51,20 +51,20 @@ export function RouteMap({ active = false }: { active?: boolean }) {
           <text x="525" y="290">
             Nivy
           </text>
-          <text x="462" y="524" fill="#789599" letterSpacing="5">
+          <text x="462" y="524" fill="var(--map-label)" letterSpacing="5">
             DUNAJ
           </text>
         </g>
         <path
           d="M260 150L272 214L360 253L438 257L498 337L588 349"
-          stroke="white"
+          stroke="var(--map-route-outline)"
           strokeWidth="12"
           fill="none"
           strokeLinejoin="round"
         />
         <path
           d="M260 150L272 214L360 253L438 257L498 337L588 349"
-          stroke="#664b68"
+          stroke="var(--map-route)"
           strokeWidth="6"
           fill="none"
           strokeLinejoin="round"
@@ -73,8 +73,8 @@ export function RouteMap({ active = false }: { active?: boolean }) {
           cx="260"
           cy="150"
           r="9"
-          fill="white"
-          stroke="#664b68"
+          fill="var(--map-marker-contrast)"
+          stroke="var(--map-route)"
           strokeWidth="5"
         />
         <rect
@@ -83,17 +83,17 @@ export function RouteMap({ active = false }: { active?: boolean }) {
           width="16"
           height="16"
           rx="3"
-          fill="#664b68"
-          stroke="white"
+          fill="var(--map-marker)"
+          stroke="var(--map-route-outline)"
           strokeWidth="3"
         />
-        <g fontFamily="Lato,Arial" fontSize="12" fontWeight="700">
-          <rect x="174" y="102" width="173" height="30" rx="6" fill="white" />
-          <text x="190" y="122" fill="#242127">
+        <g className="map-stop-labels" fontFamily="Lato,Arial" fontSize="12" fontWeight="700">
+          <rect x="174" y="102" width="173" height="30" rx="6" fill="var(--map-marker-contrast)" />
+          <text x="190" y="122" fill="var(--map-marker)">
             Hodžovo námestie
           </text>
-          <rect x="550" y="373" width="104" height="30" rx="6" fill="white" />
-          <text x="571" y="393" fill="#242127">
+          <rect x="550" y="373" width="104" height="30" rx="6" fill="var(--map-marker-contrast)" />
+          <text x="571" y="393" fill="var(--map-marker)">
             Eurovea
           </text>
         </g>
@@ -103,18 +103,14 @@ export function RouteMap({ active = false }: { active?: boolean }) {
               width="38"
               height="20"
               rx="6"
-              fill="#242127"
-              stroke="white"
+              fill="var(--map-marker)"
+              stroke="var(--map-route-outline)"
               strokeWidth="3"
             />
-            <rect x="10" y="3" width="17" height="14" rx="3" fill="#b5a5b8" />
+            <rect x="10" y="3" width="17" height="14" rx="3" fill="var(--map-marker-contrast)" />
           </g>
         )}
       </svg>
-      <div className="map-label">
-        <span className="pill green">● Bratislava</span>{" "}
-        <span className="muted">Vaša trasa</span>
-      </div>
       <div className="map-summary">
         <div>
           <b>3,2 km</b>

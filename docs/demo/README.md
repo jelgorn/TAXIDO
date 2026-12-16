@@ -30,11 +30,11 @@ Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie r
 Z priečinka `backend` spustite izolovaný smoke s Java 21 a lokálnym Dockerom:
 
 ```powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days' test
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=BookingCreationIntegrationTest#quoteFromLocalGoogleRoutesCreatesSearchingCardBookingWithAllSnapshotsAndAudit,BookingFulfillmentIntegrationTest#completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days' test
 ```
 
 Testcontainers vytvorí novú databázu PostgreSQL 17/PostGIS, spustí Flyway do V63, nasadí syntetické účty
-a tarify, vytvorí quote a objednávku cez Spring API a overí finančné väzby. Používa loopback OSRM fixture
+a tarify, vytvorí quote a objednávku cez Spring API a overí finančné väzby. Používa loopback GoogleRoutesMock
 a kontrolované CARD odpovede. Databáza patrí testu. Existujúci lokálny projekt a jeho konfigurácia
 ostávajú dostupné. Ak perzistentné demo obsahuje V0/V1, V62 preruší upgrade. Pri lokálnej databáze zo staršieho neintegrovaného draftu #124 vytvorte novú databázu s iným názvom a samostatným volume. Flyway validuje aktuálny názov a checksum V61/V62. Na nový perzistentný beh
 pripravte samostatnú prázdnu lokálnu databázu podľa návodu na PostGIS a použite účty a tarify z
@@ -126,7 +126,7 @@ Pôvodné CASH/CARD synthetic settlement scenáre sú zachované ako historické
 
 [Spoločný DEMO preset](../../backend/config/google-routing-demo.properties) zapája Compute Routes pre
 prechodný odhad a Compute Route Matrix pre existujúce automatické SYSTEM ponuky. Stačí jeden
-backend a V63 PostgreSQL/PostGIS. Pre tento tok netreba OSRM. Predvolené spustenie má Google
+backend a V63 PostgreSQL/PostGIS. Predvolené spustenie má Google
 providery OFF. Výsledky patria [STATUS](../STATUS.md#google-routing-02).
 
 **Reprodukcia bez živých providerov.** Z `backend/` s Java 21 a Dockerom spustite tento test.
@@ -169,11 +169,16 @@ Places zostáva náhľadom aj po potvrdení výberu. Pre objednateľnosť treba 
 atribúciu a retenciu konkrétnych polí v [#69](https://github.com/jelgorn/TAXIDO/issues/69).
 Pri ukončení schváleného okna zavrieť nové vstupy a dobehnúť existujúce záväzky pred vypnutím
 workerov. Úplný CARD finančný tok vlastní [#83](https://github.com/jelgorn/TAXIDO/issues/83).
-Port ďalších fixtures a odstránenie zostávajúceho OSRM vlastní [#127](https://github.com/jelgorn/TAXIDO/issues/127).
+Presun regresií na loopback HTTP popisuje [#127](https://github.com/jelgorn/TAXIDO/issues/127).
 
 ### GOOGLE-ROUTING-01
 
-Živý backendový routing v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
+Predchádzajúci lokálny prechodný Routes odhad a jeho podmienky sú zachytené v
+[historickej evidencii DEV-GOOGLE-ROUTES-01](../STATUS.md#dev-google-routes-01).
+Pre aktuálny rozsah sa riaď [ADR-006](../architecture/adr-006-google-routing.md)
+a schválením konkrétneho Google režimu v [#7](https://github.com/jelgorn/TAXIDO/issues/7).
+
+Živá uložená ponuka v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
 ukladaný quote V2 vracia `503 ROUTING_UNAVAILABLE` pred rezerváciou a HTTP pokusom aj pri
 lokálnom opt-in. Povolenie pre metriky a geometriu musí doložiť [#69](https://github.com/jelgorn/TAXIDO/issues/69)
 a zavedenie povoleného toku vyžaduje samostatnú zmenu. Matrix vyžaduje vlastné potvrdenie
@@ -608,7 +613,7 @@ Log: `backend/target/demo-run.log`; detail: Surefire XML. Samotný vytlačený m
 
 Každý beh vytvorí prázdnu izolovanú DB `taxido_demo_local`, nové credentials a nové účty. Nepoužíva
 trvalý Compose volume. PostgreSQL a SMTP/Mailpit porty sa publikujú len na `127.0.0.1` s náhodnými
-portmi; test kontroluje binding. Tomcat a OSRM mock počúvajú na loopback. Testcontainers/Ryuk spravujú
+portmi; test kontroluje binding. Tomcat a GoogleRoutesMock počúvajú na loopback. Testcontainers/Ryuk spravujú
 kontajnery; Spring kontext, Hikari, HTTP klienti, mock executor a coverage súbor sa zatvárajú.
 Nemažte cudzie kontajnery ani trvalé volumes. Po havárii JVM skontrolujte iba session labely daného behu.
 
@@ -716,7 +721,7 @@ $bookingBody = @{quoteId=$quote.quoteId;paymentMethod='CASH'} | ConvertTo-Json
 $booking = Invoke-RestMethod -Method Post -Uri "$base/api/v1/bookings" -Headers $createHeaders -ContentType application/json -Body $bookingBody
 ```
 
-**Demo trasa je vymyslená:** OsrmMock vráti 1 000 m / 60 s na každý leg, spolu 2 000 m / 120 s pre
+**Demo trasa je vymyslená:** GoogleRoutesMock vráti 1 000 m / 60 s na každý leg, spolu 2 000 m / 120 s pre
 pickup → via → dropoff. Konzervatívna syntetická bunka má otvorený rozsah latitude (48,49), longitude
 (17,18), region DEMO a municipality DEMO_CITY. Cena 2,46 EUR je iba výsledok testovacej aritmetiky,
 nepredstavuje skutočnú trasu, coverage ani cenu taxislužby.
@@ -755,7 +760,7 @@ bootstrap rolí, samostatné Flyway migrácie, onboarding/ADMIN a runtime štart
 8. Login pre ADMIN a syntetické účty, HTTP onboarding/Fleet/tarifa podľa tabuľky. Na celý automatický
    lifecycle použite izolovaný harness.
 
-Defaultne OSRM, search a dispatch nie sú zapnuté. Samotný profil local nevytvára tarifu ani mock.
+Defaultne routing, search a dispatch nie sú zapnuté. Samotný profil local nevytvára tarifu ani mock.
 Nevymýšľajte coverage/reálne tarify na účely pilotu. Testové dynamické property nastavenia sú iba
 v test zdrojoch, neexistuje produkčný demo profil ani endpoint aktivovateľný env prepínačom.
 

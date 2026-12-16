@@ -111,7 +111,7 @@ public final class FullAppE2eFixture {
         var gateway = driver.env.app.getBean(GoPayPaymentGateway.class);
         verify(gateway, times(1)).create(any(), anyLong(), anyString());
         verify(gateway, never()).capture(anyString()); verify(gateway, never()).voidAuthorization(anyString()); verify(gateway, never()).refund(anyString(), anyLong());
-        assertThat(driver.matrix.requests).isEmpty(); driver.scenario.verifyLosses(driver.droppedResponses);
+        assertThat(driver.matrix.requests).isNotEmpty(); driver.scenario.verifyLosses(driver.droppedResponses);
         var result = new LinkedHashMap<>(state()); result.put("status", "PASS"); result.put("bookingStatus", "COMPLETED");
         result.put("financialResult", "CONTROLLED_AUTHORIZED_ONLY_CAPTURE_QUEUED_NOT_EXECUTED");
         result.put("liveGoPay", "NOT_RUN"); result.put("paidGoogle", "NOT_RUN"); result.put("serverEvidence", Map.copyOf(driver.evidence));
@@ -138,10 +138,7 @@ public final class FullAppE2eFixture {
             var approved = new eu.taxido.backend.pricing.infrastructure.PilotCoverage(coverage, mapper);
             for (var point : plan.path("route")) approved.resolve(point.get("latitude").decimalValue(), point.get("longitude").decimalValue());
         }
-        try (var router = LocalOsrmTestRouter.create()) {
-            router.start();
-            try (var driver = new AndroidDriverDeviceFixture(18160, 18161, AndroidDriverDeviceFixture.Scenario.FULL_APP,
-                    "http://127.0.0.1:" + router.getMappedPort(5000), coverage)) {
+        try (var driver = new AndroidDriverDeviceFixture(18160, 18161, AndroidDriverDeviceFixture.Scenario.FULL_APP, coverage)) {
                 var fixture = new FullAppE2eFixture(driver);
                 if (plan != null) {
                     fixture.simulatedRoute = true;
@@ -169,7 +166,6 @@ public final class FullAppE2eFixture {
                 System.out.println("FULL_APP_CONTROLLED_CARD_READY");
                 if (!driver.stop.await(30, TimeUnit.MINUTES)) throw new IllegalStateException("Shared E2E timed out");
                 if (fixture.phase.equals("FINISHED")) Files.writeString(ready.getParent().resolve("full-app-server-results.json"), driver.env.mapper.writeValueAsString(fixture.verifyFinal()));
-            }
         } finally { Files.deleteIfExists(ready); }
     }
 }

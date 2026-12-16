@@ -50,7 +50,6 @@ flowchart LR
     Taxido -.->|"CARD autorizácia a finančné operácie; default OFF"| GoPay["GoPay v3"]
     Taxido -.->|"Driver push"| Firebase["Firebase Cloud Messaging"]
     Taxido -.->|"Overenie emailu a password reset"| Smtp["SMTP server"]
-    Taxido -.->|"Alternatívny routing"| Osrm["Konfigurovaný OSRM endpoint"]
 ```
 
 Google routing pre server, mapové SDK klientov a Google OIDC sú odlišné integrácie s vlastnými konfiguráciami.
@@ -76,7 +75,7 @@ flowchart TB
     Edge["nginx HTTPS<br/>Verzionovaný staging príklad"]
     Migration["Explicitný Flyway krok<br/>Mimo štartu aplikácie"]
     Mailpit["Mailpit<br/>Lokálny SMTP sink"]
-    Geo["Google služby / OSRM<br/>Podľa konkrétneho adaptéra"]
+    Geo["Google služby<br/>Podľa konkrétneho adaptéra"]
     GoPay["GoPay v3<br/>Default OFF"]
     Fcm["Firebase Cloud Messaging<br/>Podmienené"]
     Mail["SMTP server<br/>Podmienené"]
@@ -239,7 +238,7 @@ Expiry, decline, cancellation, konflikty, explicitná recovery a platobné recei
 
 | Hranica | Zdroj implementácie a konfiguračná podmienka | Čo sa tým nepotvrdzuje |
 |---|---|---|
-| Server routing | [PricingConfiguration](../../backend/src/main/java/eu/taxido/backend/pricing/infrastructure/PricingConfiguration.java) vyberá DISABLED / GOOGLE / OSRM; versionovaný default je DISABLED | Nefunguje automaticky iba prítomnosťou Google/OSRM adaptéra; coverage, credentials a live kvalita sa overujú samostatne |
+| Server routing | [PricingConfiguration](../../backend/src/main/java/eu/taxido/backend/pricing/infrastructure/PricingConfiguration.java) vyberá DISABLED / GOOGLE; versionovaný default je DISABLED | Nefunguje automaticky iba prítomnosťou Google adaptéra; coverage, credentials a live kvalita sa overujú samostatne |
 | Dispatch road ETA | [AutomaticDispatchConfiguration](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/AutomaticDispatchConfiguration.java), [settings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticDispatchSettings.java) a [worker settings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticOrchestrationSettings.java): automatika aj worker predvolene OFF | Google Routes Matrix nie je klientská navigácia; syntetický Matrix test nemeria živú premávku |
 | Klientské mapy/Places/nav | [Web map config](../../web/src/features/route/map-config.ts), Customer [composition root](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerApplication.kt), [Driver Google adaptér](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/navigation/google/GoogleDriverNavigationEngine.kt) | Inicializácia SDK, existencia kľúča alebo viewportu nie je live guidance ani fyzická GPS verifikácia |
 | Google OIDC | [GoogleOidcConfiguration](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcConfiguration.java) a Identity web API; versionovane vypnuté | Webová federácia nie je dôkaz Android Google loginu ani správne nasadeného callbacku |

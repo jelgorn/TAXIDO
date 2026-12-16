@@ -25,16 +25,16 @@ test("identity accepts reordered additive responses and projects only verified f
   ]) assert.throws(() => identityFrom({ ...baseline, ...patch }), { code: "INVALID_IDENTITY" });
 });
 
-test("payment intent additive metadata cannot change authority or escape into recovery", () => {
+test("payment intent reads the documented recovery flags and ignores unrelated metadata", () => {
   const { providerState, checkoutResolved, ...baseline } = fixture("payment-intent");
   assert.equal(providerState, null);
   assert.equal(checkoutResolved, false);
   const parse = (value: unknown) => intentFrom(value, baseline.intentId, baseline.quoteId);
   assert.deepEqual(parse(baseline), baseline);
-  assert.deepEqual(parse({ metadata: { status: "PAID" }, ...fixture("payment-intent") }), baseline);
+  assert.deepEqual(parse({ metadata: { status: "PAID" }, ...fixture("payment-intent") }), {...baseline, providerState:null, checkoutResolved:false});
   for (const patch of [
     { revision: undefined }, { revision: null }, { revision: 1.5 }, { revision: "2" }, { amount: "18.45" },
     { amount: -1 }, { currency: "USD" }, { status: "PAID" }, { quoteId: crypto.randomUUID() },
-    { expiresAt: baseline.createdAt }, { bookingId: undefined },
+    { expiresAt: baseline.createdAt }, { bookingId: undefined }, {checkoutResolved:"true"}, {checkoutResolved:true},
   ]) assert.throws(() => parse({ ...baseline, ...patch }), ApiError);
 });

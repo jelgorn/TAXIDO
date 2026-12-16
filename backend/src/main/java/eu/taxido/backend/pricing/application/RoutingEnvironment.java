@@ -27,12 +27,4 @@ public final class RoutingEnvironment {
         return profiles.contains(requiredProfile)
                 && List.of("local", "test", "demo", "routes-stub").containsAll(profiles);
     }
-
-    public static void requireIsolatedOsrm(Environment environment) {
-        var profiles = List.of(environment.getActiveProfiles());
-        if (profiles.isEmpty() || !List.of("local", "test", "demo", "routes-stub").containsAll(profiles)
-                || !(profiles.contains("local") || profiles.contains("test")) || liveGoogleLocalDemo(environment)) {
-            throw new IllegalArgumentException("OSRM requires an isolated local or test runtime.");
-        }
-    }
 }

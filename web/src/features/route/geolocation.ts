@@ -3,6 +3,8 @@ export function devicePoint(coords: Pick<GeolocationCoordinates, "latitude" | "l
   if (!Number.isFinite(coords.accuracy) || coords.accuracy < 0 || coords.accuracy > 100) return null;
   return coordinatePoint(coords.latitude, coords.longitude);
 }
-export function gpsMessage(code: number) {
-  return code === 1 ? "Prístup k polohe ste nepovolili. Vyberte adresu alebo bod na dostupnej mape." : code === 3 ? "Zistenie polohy trvalo príliš dlho. Skúste to znova alebo použite mapu." : "Poloha zariadenia nie je dostupná. Vyberte adresu alebo bod na dostupnej mape.";
+export function gpsMessage(code: number, mapAvailable = false) {
+  const reason = code === 1 ? "Prístup k polohe ste nepovolili." : code === 3 ? "Zistenie polohy trvalo príliš dlho." : "Poloha zariadenia nie je dostupná.";
+  if (mapAvailable) return reason + " Skúste to znova alebo vyberte bod na mape.";
+  return reason + (code === 1 ? " Povoľte polohu v nastaveniach prehliadača." : " Skúste znova zistiť polohu.");
 }

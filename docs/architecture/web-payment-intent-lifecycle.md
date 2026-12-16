@@ -3,6 +3,8 @@
 | Field | Value |
 | --- | --- |
 | type | REFERENCE |
+| checked_ref_web_ux_payment_03_final | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](../STATUS.md#web-ux-payment-03-final). |
+| checked_ref_web_ux_payment_03 | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](../STATUS.md#web-ux-payment-03). |
 | checked_ref_pay_08 | 2026-12-12 · branch `codex/26-financial-consistency` over `d3440cc2be9b9c98894f7e6201918e34321e55bf`. [Verification](../STATUS.md#pay-08). |
 | checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; authorization read semantics. [Verification](../STATUS.md#data-fix-01). |
 | status | CURRENT |
@@ -12,6 +14,53 @@
 | checked_ref | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + WIP. [DEMO-13-I](../STATUS.md#demo-13-i), [DEMO-02-PREP](../STATUS.md#demo-02-prep). |
 | checked_scope | V42 controlled native checkout/recovery, general staging admission OFF and Next.js controlled payment regressions. Historical provider and Full-App runs keep their own revisions. |
 | sources | [ADR-004](adr-004-card-only-gopay.md), [payments module](../../backend/src/main/java/eu/taxido/backend/payments), [V36–V40](../../backend/src/main/resources/db/migration), [verification](../STATUS.md#gopay04a), [Sandbox runbook](../operations/gopay-sandbox.md) |
+
+## WEB-UX-PAYMENT-03-FINAL
+
+Pred odoslaním môže zákazník upraviť trasu alebo kategóriu. Od vytvárania zámeru počas nevyriešeného pokusu klient blokuje úpravy vrátane priameho otvorenia `/jazda` a `/jazda/vyber` v relácii s identifikovaným pokusom. Zákazník sa môže vrátiť k overovaniu. Pôvodný journal, idempotencia a podmienky `checkoutResolved` zostávajú v platnosti.
+
+Booking `EXPIRED` znamená „Nenašli sme vodiča“. Zákazník môže začať novú objednávku. Uvoľnenie rezervácie potvrdzuje finančný stav `VOIDED`, zatiaľ čo `AUTHORIZED` stále zobrazuje rezervovanú sumu. Expirácia samotného platobného zámeru má vlastný návrat do checkoutu.
+
+## WEB-UX-PAYMENT-03
+
+Zmena prezentácie z 15. 12. 2026 zachováva kontrakty a pravidlá obnovy z PAYMENT-02. Po výslovnom kliknutí ostane checkout otvorený, úpravy a ďalšie odoslanie sú zablokované. Pri pomalej odpovedi sa zobrazí pomoc. Návrat používa sústredený režim s logom, automatickým overením, informáciou o výpadku siete a pôvodnou bezpečnou obnovou. Časovače textov neodkladajú otvorenie brány ani prechod k objednávke.
+
+Na detaile kartovej jazdy v stave `SEARCHING` sa zobrazí samostatný panel. Hľadanie indikuje iba aktuálny stav pri dostupnom spojení, bez neistého storna a s overeným záznamom `GOPAY / AUTHORIZED`. Web nemá údaj o aktivácii dispatch workera, kandidátoch ani o odoslanej ponuke. Stav jazdy a povolenie storna naďalej určuje Booking. Pri zmene stavu panel opustí existujúci detail automaticky cez SSE alebo REST.
+
+Pri povolenej konfigurácii sa pre hľadanie načíta mapa cez existujúci Google loader bez Places. Google SDK dostane bod nástupu a oblasť mapy. Nepoužívajú sa dáta vodiča, ďalšie body ani čas príchodu. Zobrazenie polohy priradeného vodiča naďalej vyžaduje samostatnú voľbu. [Overenie a obmedzenia](../STATUS.md#web-ux-payment-03).
+
+## WEB-UX-PAYMENT-02
+
+Pred úpravou web po CREATE zobrazil sprostredkujúcu obrazovku s odkazom do GoPay. Po návrate ponúkal manuálnu kontrolu, opakovanie pôvodného pokusu a pri existujúcej objednávke odkaz do detailu. Kód považoval samotné `REJECTED` a `EXPIRED` za dostatočný dôvod na ukončenie lokálnej obnovy. Server pritom samostatne rozhoduje, či je checkout finančne uzavretý.
+
+```mermaid
+flowchart LR
+  A[Checkout] --> B[Platobná obrazovka] --> C[Klik do GoPay] --> D[Kontrola a výsledok]
+  D --> E[Obrazovka úspechu] --> F[Klik do detailu jazdy]
+  D --> G[Samostatná chyba] --> H[Nový výber]
+```
+
+```mermaid
+flowchart LR
+  A[Checkout] --> B[Automatické otvorenie GoPay] --> C[Overujeme platbu]
+  C -->|Overená objednávka| D[Stav existujúcej jazdy] --> E[Aktívna jazda alebo história]
+  C -->|Server uzavrel neúspešný pokus| F[Checkout s pôvodnou trasou a chybou]
+```
+
+| Serverový stav | Používateľský stav |
+|---|---|
+| Vytvára sa zámer | Otvárame platobnú bránu (CTA od PAYMENT-03). Jedna mutácia s pôvodnou ochranou idempotencie. |
+| `PENDING_AUTHORIZATION` | Overujeme platbu. Web otvorí autorizovanú GoPay URL len pri čerstvom používateľskom pokuse. Po návrate môže ponúknuť pokračovanie do tej istej platby. |
+| `UNKNOWN`, `AUTHORIZED` bez objednávky a `REJECTED` alebo `EXPIRED` bez `checkoutResolved` | Overujeme platbu. Pri dlhšom čakaní sa zobrazí výzva neopakovať platbu a odkaz na pomoc. |
+| `BOOKING_CREATED` s overenou autorizáciou a úspešným owner GET detailu | Automatický prechod do konkrétneho detailu. Nadpis a ďalšie akcie určuje serverový stav jazdy. |
+| `REJECTED` alebo `EXPIRED` s `checkoutResolved: true` | Návrat do checkoutu. Hláška rozlišuje zamietnutie, nedokončenie a vypršanie. Zákazník znova odsúhlasí použiteľnú cenu alebo výslovne vyžiada novú. |
+| `AUTHORIZED`, `CAPTURED`, `VOIDED`, `REFUNDED`, `RECONCILIATION_REQUIRED` na finančnom zázname objednávky | Sekundárne informácie v detaile. Aktívnosť, storno a dokončenie jazdy vychádzajú zo stavu Booking. |
+
+`/platba/navrat` smeruje na checkout bez query parametrov. Web číta vlastnený intent existujúcim GET plánovačom so single-flight, backoffom, `Retry-After` a 15-minútovým oknom. Backendový worker spracúva GoPay nezávisle od stránky. Existujúce SSE a REST obnovovanie detailu riadia zmeny už vzniknutej jazdy. Klientský tok platby neodosiela automatický opakovaný POST ani požiadavku reconcile.
+
+Pri neúspešnom pokuse sa po plnom návrate obnovuje objednávaná trasa, poradie bodov a kategória z existujúceho owner GET konkrétnej ponuky. Klient znova overí účet, ID a cenovú väzbu z journalu. Ak server už ponuku nemá, rozhranie ponúkne výslovný nový výber po finančnom uzavretí pokusu. Zobrazenie obnovených bodov používa všeobecné popisy, keď API nevrátilo pôvodný používateľský popis. Súradnice a prijatie ceny ostávajú v pamäti.
+
+Pri úplnej strate `sessionStorage` môže zákazník otvoriť vzniknutú jazdu cez vlastnený zoznam. Web bez identifikátora nepriradí rozpracovanú autorizáciu k používateľovi podľa návratovej URL. Pri neúplnom ochrannom zápise GET ostáva použiteľná cesta cez podporu. [Overenie](../STATUS.md#web-ux-payment-02).
 
 ## Historical CLEANUP-15 delivery and verification boundary
 
@@ -53,11 +102,11 @@ capability or booking/payment request exists; historical CASH reads/recovery rem
 
 The shared HTTPS/browser/APK test uses the existing PaymentIntent, GoPayLifecycle and Booking
 services with `GoPayTestConfiguration` on the **test classpath only**. The explicit
-`-FullAppE2e` launcher creates a fresh PostGIS DB and a disposable OSRM router; the only
+`-FullAppE2e` launcher creates a fresh PostGIS DB and loopback Routes and Matrix HTTP fixtures; the only
 authorization control is authenticated by a generated private fixture key. No production
 frontend, runtime property or schema capability is added to bypass checkout guards.
 
-The real customer UI obtains/accepts an owned OSRM quote and creates a CARD intent. Reload
+The real customer UI obtains/accepts an owned synthetic Google Routes quote and creates a CARD intent. Reload
 and explicit original replay retain its ID, quote and idempotency key. A protected test
 control then calls the existing worker against the controlled provider until it creates the
 Booking through the standard verified-authorization binding. The existing browser GET
@@ -174,6 +223,8 @@ Quote TTL is unchanged: owned quotes default to PT5M; public estimates have thei
 separate TTL. Tests may explicitly select PT90S. Hosted checkout does not extend quote validity.
 
 ## First authorization/void boundary (GOPAY-04A)
+
+Historical only. New quotes through this retired preset are blocked under #69.
 
 Scenario A does not require a Driver ride or Matrix: a genuine OSRM route may feed QuoteService
 and the unchanged calculator; verified authorization binds SEARCHING through BookingService,

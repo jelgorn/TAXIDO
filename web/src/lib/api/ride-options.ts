@@ -71,6 +71,7 @@ export async function requestRideOptions(request: RideOptionsRequest, signal: Ab
 export function rideOptionsMessage(error: unknown) {
   if (!(error instanceof ApiError)) return "Ceny sa nepodarilo načítať. Skúste to znova na svoju žiadosť.";
   if (error.status === 503 && error.code === "PUBLIC_ESTIMATES_DISABLED") return "Výpočet cien je na serveri vypnutý. Jazdu ani rezerváciu nemožno potvrdiť.";
+  if (error.status === 503 && (error.code === "ROUTING_UNAVAILABLE" || error.code === "ROUTING_TIMEOUT")) return "Trasu sa momentálne nepodarilo vypočítať. Skúste to znova neskôr.";
   if (error.status === 422) return "Trasa nie je v podporovanom území alebo sa nenašla overená cestná trasa. Upravte ju.";
   if (error.status === 429) return "Limit výpočtov bol dosiahnutý. Počkajte a skúste znova neskôr.";
   if (error.status === 503) return "Overené ceny momentálne nie sú dostupné. Skúste znova neskôr.";

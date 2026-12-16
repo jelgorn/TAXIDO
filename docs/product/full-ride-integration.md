@@ -11,7 +11,10 @@ FCM je vypnuté. Syntetické verification emaily končia vo vlastnom dočasnom M
 Testcontainers porty s predvolenou Docker väzbou. Tarify všetkých štyroch kategórií vytvorí a aktivuje existujúce Admin API.
 Test prenesie jedinú Economy jazdu s fixture sadzbou `1,00 EUR/km` bez DPH, sadzbou DPH `23 %` a sandbox commission policy v2 (`5 %`).
 
-Pri tejto jednej jazde je Routes limit jedna požiadavka denne aj mesačne. Matrix má dva dispatch pokusy, najviac tri elementy na booking, deň a mesiac a nula retry.
+Routes má limit dvoch HTTP pokusov denne aj mesačne. Prvý pokus dostane odpoveď bez trasy
+a nevytvorí ponuku. Druhý pokus vráti trasu s medzizastávkou a umožní vypočítať cenu.
+Server zamietne nepodporovaný pôvod bodu pred HTTP. Matrix má dva dispatch pokusy,
+najviac tri elementy na booking, deň a mesiac a nula retry.
 Prvý shortlist pošle dva elementy. Po DECLINE môže ďalší shortlist poslať jeden element pre druhého vodiča. TTL každej ponuky je 15 s.
 Spring workery samy autorizujú a zviažu intent, plánujú obe SYSTEM ponuky a overia CAPTURE cez provider STATUS.
 Aktívny grant je viazaný na rezerváciu a terminálny stav ukončí zdieľanie polohy. Customer a Driver SSE invalidácie odkazujú na ten istý booking a finančný výsledok sa načíta cez owner-scoped REST.

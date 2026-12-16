@@ -19,17 +19,15 @@ Hosting HTTPS bez redirectu, backend `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` a Cus
 
 ## FULL-APP-E2E-01: Web CARD → native Driver → Customer history
 
-Run from the repository root with Docker Linux, Chrome, Node 24.15+ (<25), the prepared
-`slovakia-261113.osrm.*` directory and the `TAXIDO_API_37` AVD template:
+Run from the repository root with Docker Linux, Chrome, Node 24.15+ (<25), and the `TAXIDO_API_37` AVD template:
 
 ```powershell
-$env:TAXIDO_WEB_SEC_OSRM_DATA = '<absolute-prepared-OSRM-directory>'
 ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -FullAppE2e `
   -PrivateDirectory '<new-ASCII-private-directory>' -Serial emulator-5554 `
   -Node '<absolute-Node24-executable>' -Nginx '<absolute-nginx-executable>'
 ```
 
-This mode provisions one disposable Spring/PostGIS/OSRM runtime for the actual browser and
+This mode provisions one disposable Spring/PostGIS/Google HTTP fixture runtime for the actual browser and
 Driver APK. The browser creates a new owned CARD intent through the existing UI, reloads
 and explicitly replays the original request, then reads the controlled authorization and
 server-created Booking. The SYSTEM worker and native Driver perform the lifecycle; the
@@ -62,16 +60,14 @@ binary: the ambient Windows npm.cmd may otherwise select its bundled Node 22.
 The existing HTTPS runner has a dedicated read/pricing mode, with screenshots/video/trace OFF:
 
 ```powershell
-$env:TAXIDO_WEB_SEC_OSRM_DATA = '<absolute-prepared-OSRM-directory>'
 ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -WebSecurity `
   -PrivateDirectory '<new-ASCII-private-directory>' `
   -Node '<absolute-Node24-executable>' -Nginx '<absolute-nginx-executable>'
 ```
 
-Run from the repository root with Docker Linux and Chrome available. The prepared directory
-must contain `slovakia-261113.osrm.*`; the pinned disposable OSRM router mounts it read-only.
+Run from the repository root with Docker Linux and Chrome available.
 The runner creates its own PostgreSQL/PostGIS/Mailpit and loopback HTTPS/Next/Spring stack,
-with GoPay transport/worker/checkout, Google and dispatch disabled. It verifies real OSRM
+with GoPay transport/worker/checkout, live Google and dispatch disabled. It verifies loopback Google Routes
 prices/owned quotes, login/cookies/CSRF, imported pre-V36 history/detail, controlled HTTP 503
 recovery and three viewport widths. Historical rows are read fixtures, not new CASH rides.
 New CASH must return `CASH_NOT_SUPPORTED`; the UI button remains disabled. The preserved V40
@@ -100,7 +96,7 @@ WEB-NEXT-05A makes the real backend mandatory for production builds and startup.
 [current completeness audit and release gates](../docs/architecture/web-production-completeness.md).
 Landing text enters the validated route builder; active entry discovers owned server bookings.
 Support/recruitment submissions remain unavailable pending real APIs; legal/operator approval is open.
-Design preview is explicitly **next dev only**, with a visible preview notice. It cannot be built or
+Design preview is explicitly **next dev only**. Its sample route, map and checkout carry contextual preview notices. It cannot be built or
 started as a production artifact. Older checkpoint scope/results below remain historical.
 
 WEB-NEXT-04E adds [customer driver location](../docs/architecture/web-driver-location.md) through the existing I26 GET and exact UUID rewrite.
@@ -303,6 +299,51 @@ npx playwright test --config=playwright.spring.config.ts
 Stop the real server and run `node node_modules/@playwright/test/cli.js test --config=playwright.config.ts` for explicit dev-only preview tests; do not build a preview production artifact. Real Spring/profile and local HTTPS regressions use the isolated fixtures described in [WEB-NEXT-02](../docs/development/web-next-customer-profile.md), [live auth](../docs/development/web-next-live-auth-e2e.md) and [HTTPS gate](../docs/development/web-next-https-deployment-gate.md). Historical baseline results remain in `docs/verification.md`; real Google access is a separate smoke test.
 
 To reproduce source comparisons locally, leave the exact export staging in `.reference`, run `node scripts/reference-server.cjs` on port 4174 alongside the preview build, then `node scripts/compare-browser.cjs` and `node scripts/compare-states.cjs`. If staging is absent after a clone, retrieve the pinned sources using the official MagicPath plugin first. These scripts compare DOM geometry and computed styles; they do not create screenshots or constitute user visual approval.
+
+### Production visual regression and review gallery
+
+Use Node 24, Python 3 and installed Chrome. From `web/`, stop other Next servers on port 3001 and build once with these PowerShell settings:
+
+```powershell
+$env:NEXT_TELEMETRY_DISABLED = '1'
+$env:NEXT_PUBLIC_BACKEND_ENABLED = 'true'
+$env:NEXT_PUBLIC_CUSTOMER_SSE_ENABLED = 'false'
+$env:NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED = 'false'
+$env:NEXT_PUBLIC_LOCAL_DEMO = 'false'
+$env:TAXIDO_WEB_PREVIEW = 'false'
+$env:TAXIDO_BACKEND_ORIGIN = 'http://127.0.0.1:8081'
+npm run build
+node node_modules/@playwright/test/cli.js test -c playwright.spring.config.ts --grep '@visual-critical'
+```
+
+The critical checks exercise real sign-in, category selection and checkout components, using isolated HTTP fixtures. Axe, focus, selected-card colors, category art geometry, current-step semantics and overflow checks run before approval. After approval, the same tests compare five reference PNGs with Playwright. Candidates use a fixed clock, Slovak locale, Europe/Bratislava timezone, DPR 1, local fonts, reduced motion and consecutive matching paints. Comparisons use Playwright's standard per-pixel threshold, zero extra differing-pixel allowance, and no masks. Captures apply `.dark` explicitly. The web has no user theme switch, and web palette testing is independent of Google basemap styling.
+
+Run the extended audit and produce a portable ZIP in one command. Use fresh output directory names for each run. Include `--history <capture-root>` when the original local WEB-COLOR-01 evidence directories are available.
+
+```powershell
+python scripts/visual-gallery.py capture "$env:TEMP/taxido-visual-raw" "$env:TEMP/taxido-visual-gallery"
+Start-Process "$env:TEMP/taxido-visual-gallery/review.html"
+```
+
+To repackage an existing capture without reopening the app, use `python scripts/visual-gallery.py export <raw-dir> <new-gallery-dir> [--history <capture-root>] [--summary <sanitized-json>]`. Use `--previous <gallery-dir>` with either command to preserve archived images and compare captures from the same route, theme, viewport and mode. Both commands validate the ZIP by extracting it to a new directory and opening its `review.html` in Chrome. The gallery manifest records source and fixture trees. The inventory includes every customer page, the custom 404, and the two non-customer endpoints. The audit varies viewport and state by risk. Full browser contracts and preview tests provide behavioral coverage for scenarios without individual images. The gallery describes original live evidence while retaining Google basemap and Places images in the original local gallery.
+
+| Screen group | Gallery captures | Companion coverage |
+|---|---|---|
+| Landing, navigation, consent, help, legal, driver information and 404 | Desktop/mobile entries, expanded mobile navigation and expanded consent | `production-pages.spec.ts`, `ui.spec.ts` |
+| Authentication and account | Sign-in focus and rejection, registration, verification, recovery entry, invalid reset entry, account loading/profile/settings | `auth.spec.ts`, `profile.spec.ts`, isolated `live-auth` and opt-in `auth-ux` |
+| Booking, pricing and maps | Provider off/failure, Places loading and selection, expanded map, selected and keyboard-focused categories, checkout and payment states | `route.spec.ts`, `ride-options.spec.ts`, `booking-create.spec.ts`, `handoff.spec.ts` cover additional attribution, expiry, retry, GPS and payment recovery paths |
+| Rides and tracking | Empty and ended sessions, populated history, ride states, cancellation confirmation, simulated tracking and rating panel | `booking-list.spec.ts`, `booking-detail.spec.ts`, `ride-detail-*.spec.ts` cover additional outages, stale reads and recovery. The illustrative receipt and trip composer belong to preview. |
+
+Responsive capture profiles are 320×640, 375×667, 390×700–844, 430×740–844, 768×900, 1024×768, 1280×720–900, 1440×950 and 1920×1080. The suite pairs light and forced `.dark` on category and checkout examples and includes forced `.dark` account/settings. Existing tests also exercise additional dimensions, contrast pairs, hover and pressed states, reduced visibility, wrapping, and intentional inner scroll containers. Automated axe is scoped to the exercised views. Real Google renderer behavior, an exhaustive state/theme/viewport cross-product, native device testing and manual WCAG certification remain separate.
+
+#### Owner approval and future changes
+
+1. Review the current candidate gallery, including all five references in `candidate-baseline/`, and record explicit owner approval against the source tree. Historical comparisons are context and may use different fixtures and viewports. Store them with the gallery.
+2. Generate the five candidates on the target runner platform using the recorded Chrome major version and bundled fonts. Use Ubuntu 24.04 for the CI baseline. Copy the five approved PNGs into `web/tests/visual-baselines/linux/` and save `candidate.json` there as `approval.json`. Set `"status": "Approved"` and record approver, date and the approval reference in a non-empty `decision` string. For optional local comparisons, use the matching `win32/` or `darwin/` directory and capture on that platform.
+3. Rerun the critical command with capture disabled. Review and version the PNGs and approval metadata together. A registered reference must exist and match. Repeat the candidate and approval procedure for intentional changes, keeping previous reference versions in Git history.
+4. On a CI mismatch, download the UI failure artifact and inspect actual, expected and diff PNGs alongside the report and checkout SHA. Reproduce on the baseline platform. Fix unintended changes in the source. For intended changes, run the extended capture to generate a new candidate while the approved references remain in place. Capture mode runs the behavioral checks and writes candidates without comparing or updating the approved references. Ordinary CI always uses comparison mode. Full galleries, candidate PNGs, raw runs and failure artifacts stay outside Git and the production bundle.
+
+The audit blocks unmatched API and external browser requests. Map scenarios use the existing deterministic SDK test double. The isolated `NextAuthBrowserFixture` gate can verify real Next/Spring/PostGIS integration separately with providers off. Use the existing [local backend procedure](../docs/development/web-next-live-auth-e2e.md) and [historical live Google evidence](../docs/STATUS.md#živý-beh-po-výnimke-vlastníka) for their respective environments. A historical harness defect counted `GetPlaceWidgetMetadata` as a Place Details operation. A future authorized live harness should distinguish it from `GetPlace`, verify the classification with offline cases, and keep the original provider limits.
 
 ### WEB-NEXT-03B1-B — anonymous ride options
 

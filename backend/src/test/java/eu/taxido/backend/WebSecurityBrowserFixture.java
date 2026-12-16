@@ -39,7 +39,7 @@ public final class WebSecurityBrowserFixture {
         if (!"yes".equals(System.getenv("TAXIDO_NEXT_WEB_SECURITY"))) throw new IllegalStateException("Explicit isolated browser gate required");
         Path ready = Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if (!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected manifest required");
-        Path coverage = Files.createTempFile(Path.of("target"), "web-sec-osrm-", ".json");
+        Path coverage = Files.createTempFile(Path.of("target"), "web-sec-routes-", ".json");
         Files.writeString(coverage, """
             {"approvalReference":"ISOLATED_BROWSER_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
             "minLatitude":48.145,"maxLatitude":48.153,"minLongitude":17.108,"maxLongitude":17.120}]}
@@ -50,8 +50,6 @@ public final class WebSecurityBrowserFixture {
         var workers = Executors.newVirtualThreadPerTaskExecutor();
         control.setExecutor(workers);
         Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
-        try (var router = LocalOsrmTestRouter.create()) {
-        router.start();
         try (var env = new FullRideTestEnvironment("i19", Faults.class, history::seed,
                 "--server.port=18160", "--taxido.identity.web.development-http=false",
                 "--taxido.test.gopay.fixture=false", "--taxido.payments.gopay.enabled=false",
@@ -59,9 +57,7 @@ public final class WebSecurityBrowserFixture {
                 "--taxido.dispatch.automatic.enabled=false", "--taxido.dispatch.offers.enabled=false",
                 "--taxido.bookings.search.enabled=false", "--taxido.pricing.public.enabled=true",
                 "--taxido.pricing.public.verified-instance-count=1", "--taxido.pricing.public.client-requests-per-minute=10",
-                "--taxido.pricing.routing.provider=OSRM", "--taxido.pricing.osrm.enabled=true",
-                "--taxido.pricing.osrm.base-url=http://127.0.0.1:" + router.getMappedPort(5000), "--taxido.pricing.osrm.allowed-addresses=127.0.0.1",
-                "--taxido.pricing.osrm.allow-loopback=true", "--taxido.pricing.osrm.coverage-file=" + coverage.toAbsolutePath())) {
+                "--taxido.pricing.google-routes.coverage-file=" + coverage.toAbsolutePath())) {
             var admin = env.client(); admin.login(env.adminEmail);
             var now=Instant.now();
             String tariff=null;
@@ -109,7 +105,6 @@ public final class WebSecurityBrowserFixture {
             if (!stop.await(30, TimeUnit.MINUTES)) throw new IllegalStateException("Browser gate timed out");
             if (!history.beforeUpgrade.equals(history.fingerprint(env.sql)) || env.sql.queryForObject(
                     "SELECT count(*) FROM taxido.gopay_operation", Integer.class) != 0) throw new IllegalStateException("Read-only financial boundary changed");
-        }
         } finally { control.stop(0); workers.close(); Files.deleteIfExists(ready); Files.deleteIfExists(coverage); }
     }
 }

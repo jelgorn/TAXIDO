@@ -4,8 +4,8 @@ import { BookingSteps } from "./BookingSteps";
 import { RouteFields } from "./RouteControls";
 import { openCookieNotice } from "./CookieNotice";
 import { useRef, useState } from "react";
+import { BrandWordmark } from "@/components/layout/BrandWordmark";
 const overview3d = "/assets/d53c6c37c301a45c9739940f.webp";
-const logoImage = "/assets/5fef80d076cbb52be79304e8.png";
 const heroImage = "/assets/50edce37bab015fe422e7664.webp";
 const driverImage = "/assets/05cba33572d478c9b03c56b5.webp";
 const places = ["Hodžovo námestie", "Eurovea"];
@@ -37,14 +37,7 @@ const realFaqs = [
 function Brand() {
   return (
     <Link className="brand" href="/" aria-label="TAXIDO – úvod">
-      <Image
-        className="brand-image"
-        src={logoImage}
-        alt=""
-        width={110}
-        height={24}
-        decoding="async"
-      />
+      <BrandWordmark className="brand-image" alt="" />
     </Link>
   );
 }
@@ -100,7 +93,7 @@ function BookingCard({
         suggestions={!backendEnabled}
       />
       <div className="departure">
-        <span aria-hidden="true">◷</span> Odchod teraz <span>Bratislava</span>
+        <span aria-hidden="true">◷</span> Odchod teraz
       </div>
       {message && (
         <p className="route-status error" role="alert">
@@ -190,7 +183,6 @@ export const TaxidoLanding = ({
           <section aria-labelledby="hero-title">
             <div className="hero-heading">
               <div>
-                <p className="eyebrow">Vaše mesto. Vaša jazda.</p>
                 <h1 id="hero-title" tabIndex={-1}>
                   Po meste.
                   <br />

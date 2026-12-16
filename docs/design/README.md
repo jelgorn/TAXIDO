@@ -34,7 +34,7 @@
 - **React web:** verejná homepage primárne na objednávanie, krokový booking Variant A; desktop formulár vľavo / mapa vpravo, mobil formulár prioritne; samostatná `/pre-vodicov` sekcia.
 - **Customer Android (`mobile/customer-android/`):** map-first; kontextový bottom sheet; kroky trasa → kategória/cena → rekapitulácia → potvrdenie objednávky → SEARCHING → ASSIGNED → priebeh → výsledok. CUST-03/I25 implementuje tento flow cez existujúce booking a Driver API.
 - **Driver Android (`mobile/driver-android/`):** mapa a stavovo riadené panely OFFLINE/ONLINE/ponuka/aktívna jazda. Minimum interakcií počas jazdy; Google Navigation SDK safety a atribúcia majú prednosť pred dekoráciami.
-- **Brand/UI:** Lato; C2 „Jemná slivková“, primárna farba `#664B68`; vzdušná hustota, prevádzkovo kompaktný Driver stav pri zachovaní čitateľnosti; sémantické success/warning/danger oddelené od brand farby; systém light/dark; neutrálne textové TAXIDO, bez vymýšľania loga, wordmarku či finálnych ikon.
+- **Brand/UI:** Lato, vzdušná hustota a prevádzkovo kompaktný Driver stav pri zachovaní čitateľnosti. Pôvodný farebný smer C2 „Jemná slivková“ používal `#664B68`. Pre aktuálne farby webu platí [WEB-COLOR-01](../branding/web-color.md). Natívne palety majú vlastných vlastníkov v [DS-01](ds01-token-architecture.md#aktuálny-rozsah--cleanup-02).
 - **Web a Compose:** zdieľajú sémantické tokeny, komponentové pravidlá a UX kontrakty, **nie runtime UI/kód**. Bez KMP, iOS alebo ďalšieho spoločného Gradle modulu.
 
 Priložený `design-tokens.reference.json` je snapshot **referenčného** C2 variantu, nie automaticky produkčne validovaný set. Pred použitím prever kontrast, focus, disabled, WCAG 2.2 AA web, Android 48 dp touch, 200 % scaling, TalkBack, map overlay a reálne screenshoty.

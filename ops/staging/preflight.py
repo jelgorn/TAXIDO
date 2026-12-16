@@ -195,7 +195,7 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
     check("REVIEWED_SMOKE_LIMITS", lambda: all(env[k] == v for k, v in contract.items() if k not in mutable | flags))
     check("NO_TEST_OR_OIDC_BYPASS", lambda: all(env[k] == "false" for k in (
         "TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST", "TAXIDO_DISPATCH_AUTOMATIC_ISOLATEDTEST",
-        "TAXIDO_OSRM_ENABLED", "TAXIDO_GOOGLE_ENABLED")))
+        "TAXIDO_GOOGLE_ENABLED")))
     reset_origin = env.get("TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN", "")
     check("PASSWORD_RESET_HTTPS_ORIGIN", lambda: not reset_origin or (
         https_origin(reset_origin) and re.fullmatch(r"https://[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]{2,}", reset_origin)))
@@ -308,7 +308,8 @@ def runtime_jar_structure(names):
     return (all(any(n.startswith("BOOT-INF/lib/" + lib) for n in names) for lib in (
         "postgresql-", "google-auth-library-oauth2-http-", "spring-boot-mail-"))
         and not any(n.startswith("BOOT-INF/classes/") and any(marker in n for marker in
-            ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture")) for n in names))
+            ("DeviceFixture", "D1ProviderConfiguration", "GoPayTestConfiguration", "AndroidCrossAppFixture",
+             "GoogleRoutesMock", "MatrixHttpStub", "GoPayRecoveryHttpFixture")) for n in names))
 
 
 def firebase_debug(properties, project):

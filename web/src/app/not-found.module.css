@@ -1,0 +1,125 @@
+:global(.tax):has(.content) > :global(.shell) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+:global(.tax):has(.content) > :global(.shell) > header {
+  flex-shrink: 0;
+  height: 88px;
+}
+
+:global(.tax):has(.content) > :global(.shell) > :is(footer, :global(.note)),
+:global(.tax):has(.content) > :global(.shell) > header > :is(:global(.site-menu), :global(.site-menu-toggle)) {
+  display: none;
+}
+
+:global(.tax):has(.content) > :global(.shell) > main {
+  display: grid;
+  flex: 1;
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-areas: "copy route" "action route";
+  align-content: center;
+  align-items: center;
+  column-gap: clamp(32px, 5vw, 88px);
+  row-gap: 32px;
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+  padding-block: clamp(48px, 8vh, 112px);
+}
+
+.copy {
+  grid-area: copy;
+  display: grid;
+  justify-items: start;
+  align-self: end;
+}
+
+.copy .code {
+  font-size: clamp(112px, 13vw, 192px);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 0.9;
+  margin: 0 0 28px;
+}
+
+.copy h1 {
+  font-size: clamp(30px, 3.25vw, 48px);
+}
+
+.copy .description {
+  color: var(--muted-foreground);
+  font-size: clamp(16px, 1.4vw, 18px);
+  max-width: 34ch;
+  margin-top: 16px;
+}
+
+.route {
+  grid-area: route;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.streets {
+  stroke: var(--neutral-200);
+}
+
+:global(.dark) .streets {
+  stroke: var(--surface-raised);
+}
+
+.content .action {
+  grid-area: action;
+  align-self: start;
+  justify-self: start;
+  transition: none;
+}
+
+:global(.tax):has(.content) :is(:global(.logo), .action):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+
+@media (max-width: 767px) {
+  :global(.tax):has(.content) > :global(.shell) > header {
+    height: 76px;
+    justify-content: center;
+  }
+
+  .content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "copy" "route" "action";
+    justify-items: center;
+    row-gap: 20px;
+    padding-block: 36px;
+    text-align: center;
+  }
+
+  .copy {
+    justify-items: center;
+  }
+
+  .copy .code {
+    font-size: clamp(96px, 26vw, 152px);
+    margin-bottom: 20px;
+  }
+
+  .copy .description {
+    margin-top: 12px;
+  }
+
+  .route {
+    max-width: 360px;
+  }
+
+  .content .action {
+    justify-self: center;
+    width: min(100%, 360px);
+  }
+}

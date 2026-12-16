@@ -71,7 +71,7 @@ class RoutingQuoteIntegrationTest {
     private static final String PASSWORD="Routing-integration-password";
     private static final String APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String QUOTES="/api/v1/quotes",TARIFFS="/api/v1/admin/pricing/tariffs";
-    private static final OsrmMock OSRM=new OsrmMock();
+    private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
     private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_routing_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
@@ -86,10 +86,7 @@ class RoutingQuoteIntegrationTest {
                 "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                 """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        registry.add("taxido.pricing.routing.provider",()->"OSRM");
-        registry.add("taxido.pricing.osrm.enabled",()->true);registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
-        registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
-        registry.add("taxido.pricing.osrm.coverage-file",()->coverage.toString());registry.add("taxido.pricing.osrm.requests-per-minute",()->600);
+        ROUTING.configure(registry,coverage);
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -107,13 +104,14 @@ class RoutingQuoteIntegrationTest {
     @BeforeEach void fixture() throws Exception {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        OSRM.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
+        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
+        ROUTING.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);
         currentTariff=tariffSet(tariff(1));
         assertThat(post(TARIFFS+"/"+currentTariff+"/activate",null,admin).statusCode()).isEqualTo(200);
     }
     @AfterEach void clear() {SecurityContextHolder.clearContext();}
-    @AfterAll static void closeMock() throws Exception {OSRM.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void closeMock() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
 
     @ParameterizedTest @CsvSource({"2,5.00,7.00,10.00,9.00","5,5.00,7.00,10.00,9.00",
             "10,10.00,13.00,18.00,15.00","15,15.00,19.50,27.00,22.50"})
@@ -123,9 +121,9 @@ class RoutingQuoteIntegrationTest {
         // DRAFTs do not make a tariff selectable, including when routing succeeds.
         assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(409);
         for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
-        OSRM.reset();OSRM.legDistanceMeters=km*1000L;
+        ROUTING.reset();ROUTING.legMeters=Math.toIntExact(km*1000L);
         var response=publicEstimate(publicBody());assertThat(response.statusCode()).isEqualTo(200);
-        var estimate=tree(response);assertThat(OSRM.calls.get()).isEqualTo(1);
+        var estimate=tree(response);assertThat(ROUTING.calls.get()).isEqualTo(1);
         assertThat(estimate.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo(BigDecimal.valueOf(km*1000L));
         assertThat(Instant.parse(estimate.get("expiresAt").asString())).isEqualTo(clock.now.plusSeconds(90));
         assertThat(estimate.get("acceptanceGuaranteed").asBoolean()).isFalse();
@@ -144,12 +142,12 @@ class RoutingQuoteIntegrationTest {
             assertThat(quote.get("tariff").get("id").asString()).isEqualTo(ids.get(i));
             assertThat(quote.get("breakdown").get("netTotal").asDecimal().add(quote.get("breakdown").get("vatTotal").asDecimal())).isEqualByComparingTo(expected.get(i));
         }
-        assertThat(OSRM.calls.get()).isEqualTo(5);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(4);
+        assertThat(ROUTING.calls.get()).isEqualTo(5);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(4);
     }
     @Test void pilotRegionalPrecedenceExpiryAndRetirementPreserveHistoricalQuote() throws Exception {
         var deadline=clock.now.plusSeconds(30);var ids=createPilotDrafts(1,deadline);
         for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
-        OSRM.legDistanceMeters=10000;
+        ROUTING.legMeters=10000;
         var estimate=tree(publicEstimate(publicBody()));assertThat(Instant.parse(estimate.get("expiresAt").asString())).isEqualTo(deadline);
         assertThat(estimate.get("categories").get(0).get("grossTotal").asDecimal()).isEqualByComparingTo("10.00");
         var old=tree(post(QUOTES,body(false),customer));assertThat(old.get("tariff").get("id").asString()).isEqualTo(ids.getFirst());
@@ -178,8 +176,8 @@ class RoutingQuoteIntegrationTest {
     }
     @Test void pilotTariffNeverExtendsCoverageOrBypassesInputAndRoleValidation() throws Exception {
         for(String id:createPilotDrafts(1,clock.now.plusSeconds(3600))) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
-        OSRM.reset();var input=publicBody();input.put("dropoff",Map.of("latitude",47,"longitude",17));
-        assertThat(publicEstimate(input).statusCode()).isEqualTo(422);assertThat(OSRM.calls.get()).isZero();
+        ROUTING.reset();var input=publicBody();input.put("dropoff",Map.of("latitude",47,"longitude",17));
+        assertThat(publicEstimate(input).statusCode()).isEqualTo(422);assertThat(ROUTING.calls.get()).isZero();
         assertThat(post(TARIFFS,pilotPlan(2,clock.now.plusSeconds(3600)).getFirst(),customer).statusCode()).isEqualTo(403);
         var invalid=publicBody();invalid.put("tariffVersionId",UUID.randomUUID());assertThat(publicEstimate(invalid).statusCode()).isEqualTo(400);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
@@ -201,35 +199,45 @@ class RoutingQuoteIntegrationTest {
     private Map<String,Object> publicBody() {var input=new HashMap<>(body(false));input.remove("serviceType");input.remove("vehicleCategory");return input;}
     private HttpResponse<String> publicEstimate(Object input) throws Exception {return request("POST","/api/v1/public/ride-options",input,null,null,new LinkedHashMap<>());}
 
-    @Test void customerPostThroughRealOsrmAdapterAndPostgresCanReadSameImmutableQuote() throws Exception {
+    @Test void customerPostThroughRealGoogleRoutesAdapterAndPostgresCanReadSameImmutableQuote() throws Exception {
         var created=post(QUOTES,body(false),customer);assertThat(created.statusCode()).isEqualTo(201);var q=tree(created);
         assertThat(q.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo("1000");
         assertThat(q.get("route").get("durationSeconds").asDecimal()).isEqualByComparingTo("60");
         assertThat(q.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");
-        assertThat(OSRM.paths.getFirst()).startsWith("/route/v1/driving/17.1,48.1;17.4,48.4?");
+        assertThat(ROUTING.requests.getFirst().at("/origin/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.1");
+        assertThat(ROUTING.requests.getFirst().at("/origin/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.1");
+        assertThat(ROUTING.requests.getFirst().at("/destination/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.4");
+        assertThat(ROUTING.requests.getFirst().at("/destination/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.4");
         String id=q.get("quoteId").asString();assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
     @Test void orderedStopsFlowThroughHttpRoutingPricingAndStoredSnapshot() throws Exception {
         var response=post(QUOTES,body(true),customer);assertThat(response.statusCode()).isEqualTo(201);var q=tree(response);
-        assertThat(OSRM.paths.getFirst()).startsWith("/route/v1/driving/17.1,48.1;17.2,48.2;17.3,48.3;17.4,48.4?");
+        assertThat(ROUTING.requests.getFirst().at("/origin/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.1");
+        assertThat(ROUTING.requests.getFirst().at("/origin/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.1");
+        assertThat(ROUTING.requests.getFirst().at("/intermediates/0/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.2");
+        assertThat(ROUTING.requests.getFirst().at("/intermediates/0/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.2");
+        assertThat(ROUTING.requests.getFirst().at("/intermediates/1/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.3");
+        assertThat(ROUTING.requests.getFirst().at("/intermediates/1/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.3");
+        assertThat(ROUTING.requests.getFirst().at("/destination/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.4");
+        assertThat(ROUTING.requests.getFirst().at("/destination/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.4");
         assertThat(q.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo("3000");
         assertThat(q.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("3.69");
         assertThat(q.get("route").get("request").get("stops").size()).isEqualTo(2);
         assertThat(tree(get(QUOTES+"/"+q.get("quoteId").asString(),customer))).isEqualTo(q);
     }
-    @ParameterizedTest @ValueSource(strings={"JSON","ZERO","HTTP503","HTTP400_NO_ROUTE","NO_ROUTES"})
+    @ParameterizedTest @ValueSource(strings={"JSON","ZERO","HTTP503","NO_ROUTE","HTTP400"})
     void routingFailuresCannotInsertQuote(String mode) throws Exception {
-        OSRM.mode=mode;var response=post(QUOTES,body(false),customer);
-        assertThat(response.statusCode()).isEqualTo(mode.equals("HTTP400_NO_ROUTE")?422:503);
+        ROUTING.mode=mode;var response=post(QUOTES,body(false),customer);
+        assertThat(response.statusCode()).isEqualTo(mode.equals("NO_ROUTE")?422:503);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
-        assertThat(OSRM.calls.get()).isEqualTo(mode.equals("HTTP503")?2:1);
+        assertThat(ROUTING.calls.get()).isEqualTo(mode.equals("HTTP503")?2:1);
     }
     @Test void missingTariffRefusesRealRoadRouteWithoutInventingFare() throws Exception {
         post(TARIFFS+"/"+currentTariff+"/retire",null,admin);
         var response=post(QUOTES,body(false),customer);assertThat(response.statusCode()).isEqualTo(409);
-        assertThat(tree(response).get("code").asString()).isEqualTo("TARIFF_UNAVAILABLE");assertThat(OSRM.calls.get()).isEqualTo(1);
+        assertThat(tree(response).get("code").asString()).isEqualTo("TARIFF_UNAVAILABLE");assertThat(ROUTING.calls.get()).isEqualTo(1);
     }
     @Test void ownerAndExpiryChecksApplyToRealRoutedQuotes() throws Exception {
         var response=post(QUOTES,body(false),customer);var q=tree(response);String id=q.get("quoteId").asString();
@@ -264,13 +272,13 @@ class RoutingQuoteIntegrationTest {
     void adminCannotSmuggleUnsupportedTariffFields(String field) throws Exception {
         var body=new HashMap<String,Object>(tariff(2));body.put(field,"untrusted");assertThat(post(TARIFFS,body,admin).statusCode()).isEqualTo(400);
     }
-    @Test void requestCannotChooseProviderUrlAndInvalidStopsNeverReachOsrm() throws Exception {
+    @Test void requestCannotChooseProviderUrlAndInvalidStopsNeverReachGoogleRoutes() throws Exception {
         var input=new HashMap<String,Object>(body(false));input.put("routingUrl","http://169.254.169.254");
         assertThat(post(QUOTES,input,customer).statusCode()).isEqualTo(400);
         input=new HashMap<>(body(false));input.put("stops",java.util.Collections.nCopies(9,Map.of("latitude",48.2,"longitude",17.2)));
         assertThat(post(QUOTES,input,customer).statusCode()).isEqualTo(400);
         input=new HashMap<>(body(false));input.put("pickup",Map.of("latitude",91,"longitude",17));assertThat(post(QUOTES,input,customer).statusCode()).isEqualTo(400);
-        assertThat(OSRM.calls.get()).isZero();
+        assertThat(ROUTING.calls.get()).isZero();
     }
     @Test void cookieQuoteAndTariffAdministrationKeepCsrfAndRoleProtection() throws Exception {
         login(customer);assertThat(request("POST",QUOTES,body(true),null,null,jar).statusCode()).isEqualTo(403);csrf();

@@ -109,3 +109,13 @@ test("already expired responses and failed requests never retain previous prices
   assert.equal(failed.snapshot().status, "error"); assert.equal(failed.snapshot().result, null); assert.equal(failed.selected("route"), null);
   assert.match(rideOptionsMessage(failed.snapshot().error), /vypnutý/);
 });
+
+test("confirmed pickup, VIA and dropoff keep order and discard client metrics", () => {
+  const stops = [{ latitude: 48.15, longitude: 17.15 }, { latitude: 48.18, longitude: 17.18 }];
+  const input = { ...request, stops, distanceMeters: 10, grossTotal: 1 };
+  assert.deepEqual(rideOptionsRequest(input), { ...request, stops });
+  for (const invalid of [[request.pickup], [request.dropoff], [...stops, stops[1]],
+    [{ latitude: 91, longitude: 17 }], [{ latitude: 48.12345678, longitude: 17 }],
+    Array.from({ length: 9 }, (_, i) => ({ latitude: 48, longitude: i }))])
+    assert.throws(() => rideOptionsRequest({ ...request, stops: invalid }), ApiError);
+});

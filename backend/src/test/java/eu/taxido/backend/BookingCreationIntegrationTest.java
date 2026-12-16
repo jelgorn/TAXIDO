@@ -82,7 +82,7 @@ import static org.mockito.Mockito.doReturn;
 class BookingCreationIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
-    private static final OsrmMock OSRM=new OsrmMock();
+    private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
     private static Path coverage;
     private static Flyway flyway;
     private static SingleConnectionDataSource migrationSource;
@@ -103,10 +103,7 @@ class BookingCreationIntegrationTest {
                 "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                 """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        registry.add("taxido.pricing.routing.provider",()->"OSRM");
-        registry.add("taxido.pricing.osrm.enabled",()->true);registry.add("taxido.pricing.osrm.base-url",OSRM::origin);
-        registry.add("taxido.pricing.osrm.allowed-addresses",()->"127.0.0.1");registry.add("taxido.pricing.osrm.allow-loopback",()->true);
-        registry.add("taxido.pricing.osrm.coverage-file",()->coverage.toString());registry.add("taxido.pricing.osrm.requests-per-minute",()->600);
+        ROUTING.configure(registry,coverage);
     }
     @Autowired private eu.taxido.backend.payments.application.GoPayLifecycle goPayWorker;
     @Autowired private JdbcTemplate runtime;
@@ -135,7 +132,8 @@ class BookingCreationIntegrationTest {
         migration=new JdbcTemplate(migrationSource);
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
         migration.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=false,approval_reference=NULL,batch_size=50");
-        OSRM.reset();jar.clear();providerState=eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State.AUTHORIZED;createTimeout=false;beforeStatus=()->{};
+        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
+        ROUTING.reset();jar.clear();providerState=eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State.AUTHORIZED;createTimeout=false;beforeStatus=()->{};
         org.mockito.Mockito.clearInvocations(provider);
         doAnswer(call->{assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();assertThat(count("payment_intent")).isGreaterThan(0);
             if(createTimeout)throw new eu.taxido.backend.payments.application.PaymentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_OUTCOME_UNKNOWN","Controlled lost response");
@@ -155,18 +153,18 @@ class BookingCreationIntegrationTest {
     }
     @AfterAll static void stop() throws Exception {
         if(migrationSource!=null)migrationSource.destroy();
-        OSRM.close();
+        ROUTING.close();
         if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}
     }
 
-    @Test void quoteFromLocalOsrmCreatesSearchingCardBookingWithAllSnapshotsAndAudit() throws Exception {
+    @Test void quoteFromLocalGoogleRoutesCreatesSearchingCardBookingWithAllSnapshotsAndAudit() throws Exception {
         var response=create(quote,key(),customer);assertThat(response.statusCode()).isEqualTo(201);var b=tree(response);String id=b.get("bookingId").asString();
         assertThat(b.get("quoteId").asString()).isEqualTo(quote);assertThat(b.get("status").asString()).isEqualTo("SEARCHING");
         assertThat(b.get("paymentMethod").asString()).isEqualTo("CARD");assertThat(b.get("contact").get("name").asString()).isEqualTo("Test Customer");
         assertThat(b.get("contact").get("phoneNumber").asString()).isEqualTo("+421900123456");
         assertThat(b.get("price").get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");assertThat(b.get("price").get("currency").asString()).isEqualTo("EUR");
         assertThat(response.headers().firstValue("location")).contains(API+"/"+id);assertThat(response.headers().firstValue("cache-control")).contains("no-store");
-        var expected=(tools.jackson.databind.node.ObjectNode)b.deepCopy();expected.set("payment",tree(request("GET",API+"/"+id+"/payment",null,customer.token(),null,null,new LinkedHashMap<>())));assertThat(tree(get(id,customer))).isEqualTo(expected);assertCounts(1,2,1,1);assertThat(OSRM.calls.get()).isEqualTo(1);
+        var expected=(tools.jackson.databind.node.ObjectNode)b.deepCopy();expected.set("payment",tree(request("GET",API+"/"+id+"/payment",null,customer.token(),null,null,new LinkedHashMap<>())));assertThat(tree(get(id,customer))).isEqualTo(expected);assertCounts(1,2,1,1);assertThat(ROUTING.calls.get()).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT actor_account_id FROM taxido.booking_transition_audit",UUID.class)).isEqualTo(customer.id());
         assertThat(runtime.queryForObject("SELECT previous_state FROM taxido.booking_transition_audit",String.class)).isNull();
         assertThat(runtime.queryForObject("SELECT b.quote_snapshot=q.snapshot FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id",Boolean.class)).isTrue();

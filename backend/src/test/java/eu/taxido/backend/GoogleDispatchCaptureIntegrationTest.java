@@ -9,26 +9,16 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** Fresh PostgreSQL/PostGIS + actual HTTP business flows. Payment provider is explicitly controlled. */
-class OsrmDispatchCaptureIntegrationTest {
-    @Test void automaticOsrmOfferAndOwnedDriverCompletionCaptureExactlyOnce(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
-        String real=System.getProperty("taxido.test.osrm.origin");
-        var coverage=directory.resolve("coverage.json");
-        java.nio.file.Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48.145,"maxLatitude":48.153,"minLongitude":17.108,"maxLongitude":17.120}]}
-                """);
-        var fare=real==null?List.<String>of():List.of("--taxido.pricing.routing.provider=OSRM","--taxido.pricing.osrm.enabled=true",
-                "--taxido.pricing.osrm.base-url="+real,"--taxido.pricing.osrm.allowed-addresses=127.0.0.1",
-                "--taxido.pricing.osrm.allow-loopback=true","--taxido.pricing.osrm.coverage-file="+coverage);
-        try(var table=new OsrmTableHttpStub();var live=new Ad03TestEnvironment(true,java.util.stream.Stream.concat(java.util.stream.Stream.of(
-                "--taxido.dispatch.automatic.provider=OSRM","--taxido.dispatch.automatic.osrm.base-url="+System.getProperty("taxido.test.osrm.origin",table.origin()),
-                "--taxido.dispatch.automatic.osrm.allowed-addresses=127.0.0.1","--taxido.dispatch.automatic.osrm.allow-loopback=true"),fare.stream()).toArray(String[]::new))) {
+class GoogleDispatchCaptureIntegrationTest {
+    @Test void automaticGoogleOfferAndOwnedDriverCompletionCaptureExactlyOnce() throws Exception {
+        try(var live=new Ad03TestEnvironment(true)) {
             var env=live.env;
             // The constructor publishes initial GPS. Respect the real GPS update rate before moving the test drivers.
             Thread.sleep(2100);live.gps(live.a,48.1486,17.1112);live.gps(live.b,48.1500,17.1140);
             var quote=live.customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
                     "pickup",Map.of("latitude",48.1486,"longitude",17.1112),"dropoff",Map.of("latitude",48.1465,"longitude",17.1170)),201);
-            if(real!=null) {assertThat(quote.get("route").get("provider").asString()).startsWith("osrm_");assertThat(quote.get("route").get("distanceMeters").asDouble()).isEqualTo(1376.2);}
+            assertThat(quote.at("/route/provider").asString()).startsWith("fixture_google_");
+            assertThat(quote.at("/route/distanceMeters").asInt()).isEqualTo(1000);
             UUID booking=UUID.fromString(live.customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
             await(()->live.offers(booking)==1);
             UUID offer=env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND status='OFFERED'",UUID.class,booking);
@@ -51,10 +41,10 @@ class OsrmDispatchCaptureIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_record WHERE booking_id=?",Integer.class,booking)).isEqualTo(1);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",Integer.class,booking)).isZero();
             verify(gateway,times(1)).capture(anyString());verify(gateway,never()).voidAuthorization(anyString());verify(gateway,never()).refund(anyString(),anyLong());
-            assertThat(live.matrix.requests).isEmpty(); // Google Matrix is never called by OSRM dispatch.
-            assertThat(live.env.sql.queryForObject(
-                    "SELECT count(*) FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class)).isZero();
-            if(System.getProperty("taxido.test.osrm.origin")==null) assertThat(table.requests).isNotEmpty();
+            assertThat(live.matrix.requests).hasSize(1);
+            assertThat(env.sql.queryForList(
+                    "SELECT reserved_units FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class))
+                    .containsExactly(2L,2L);
         }
     }
     int count(FullRideTestEnvironment env,UUID booking,String kind) {

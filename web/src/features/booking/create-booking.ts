@@ -12,10 +12,14 @@ const recoveryInterval = 3_000, recoveryBackoffMax = 60_000, recoveryWindow = 15
 const automaticStatuses: readonly State["status"][] = ["recovery","uncertain","verifying","authorized"];
 const terminalStatuses: readonly State["status"][] = ["confirmed","rejected","expired"];
 const terminalIntentState = {
-  BOOKING_CREATED: {status:"confirmed",message:"Podrobnosti potvrdenej objednávky môžete načítať kontrolou stavu."},
-  REJECTED: {status:"rejected",message:"Platba neprešla. Objednávka nevznikla. Skúste to znova."},
-  EXPIRED: {status:"expired",message:"Platba vypršala. Objednávka nevznikla. Overte cenu znova."},
+  BOOKING_CREATED: {status:"confirmed",message:""},
+  REJECTED: {status:"rejected",message:"Platba sa nepodarila."},
+  EXPIRED: {status:"expired",message:"Platnosť platby vypršala."},
 } as const;
+const failureResolved = (record: RecoveryRecord) => record.checkoutResolved === true;
+const terminalMessage = (record: RecoveryRecord, status: TerminalIntent) =>
+  record.failureReason === "INCOMPLETE" ? "Platba nebola dokončená."
+    : terminalIntentState[record.failureReason === "EXPIRED" ? "EXPIRED" : status].message;
 const unavailableRecord = "Údaje objednávky sa nedajú bezpečne uložiť alebo obnoviť. Pred ďalším pokusom kontaktujte podporu.";
 const pausedRecovery = "Obnova objednávky je pozastavená. Výsledok poslednej kontroly sa nepodarilo bezpečne uložiť. Pred ďalším pokusom kontaktujte podporu.";
 export class BookingCreation {
@@ -61,15 +65,15 @@ export class BookingCreation {
   };
   private resume(record: RecoveryRecord) {
     if (record.readAttempt) { this.pauseRecovery(record); return; }
-    if (record.terminalIntent) {
-      this.publish({ ...initialBooking, ...terminalIntentState[record.terminalIntent], record });
+    if (record.terminalIntent && (record.terminalIntent === "BOOKING_CREATED" || failureResolved(record))) {
+      this.publish({ ...initialBooking, ...terminalIntentState[record.terminalIntent], record, message: terminalMessage(record, record.terminalIntent) });
       return;
     }
     this.publish({ ...initialBooking, record, status:"recovery", message:"Predchádzajúci pokus môže byť dokončený. Najprv overte aktuálny stav objednávky." });
   }
   private pauseRecovery(record: RecoveryRecord, previous?: State) {
     const terminal = previous && terminalStatuses.includes(previous.status) ? previous
-      : record.terminalIntent ? { ...initialBooking, ...terminalIntentState[record.terminalIntent] } : null;
+      : record.terminalIntent && record.checkoutResolved ? { ...initialBooking, ...terminalIntentState[record.terminalIntent] } : null;
     this.publish(terminal ? { ...terminal, record, checking:false, readError:pausedRecovery }
       : { ...initialBooking, status:"blocked", message:pausedRecovery });
   }
@@ -100,13 +104,17 @@ export class BookingCreation {
       this.automaticRead?.abort();
       return;
     }
-    const { record, status } = this.state;
-    if (this.readFlight || !record?.intentId || record.readAttempt || !automaticStatuses.includes(status)) return;
+    if (window.navigator?.onLine === false) return;
+    const { record } = this.state;
+    if (this.readFlight || !record?.intentId || record.readAttempt || !this.canRecoverAutomatically(this.state)) return;
     const timing = this.timing(record);
     const due = Math.max(this.now(), timing.nextCheckAt, timing.retryAfterUntil);
     if (due < Date.parse(record.createdAt) + recoveryWindow)
       this.recoveryTimer = setTimeout(() => { void this.recover(true); }, due - this.now());
   };
+  private canRecoverAutomatically(state: State) {
+    return automaticStatuses.includes(state.status) || state.status === "confirmed" && !state.booking && !state.checking;
+  }
   private noteRead(record: RecoveryRecord, failed = false) {
     if (!record.intentId) return;
     const timing = this.timing(record), now = this.now();
@@ -183,7 +191,11 @@ export class BookingCreation {
     try {
       if (record.intentId) {
         const intent = await this.intents.create(record.intentId,record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,persistBeforeSend);
-        if (b.current()) await this.acceptIntent(intent,record,b);
+        if (b.current()) {
+          // Give the browser the handoff before a protected status read can write an in-flight marker.
+          if (intent.status === "PENDING_AUTHORIZATION" && intent.gwUrl) this.noteRead(record);
+          await this.acceptIntent(intent,record,b);
+        }
         return;
       }
       const receipt = await this.api.create(record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,record.paymentMethod);
@@ -271,7 +283,7 @@ export class BookingCreation {
       this.publishTerminal("BOOKING_CREATED",record,intent,booking);
       return;
     }
-    if (intent.status === "REJECTED" || intent.status === "EXPIRED") {
+    if ((intent.status === "REJECTED" || intent.status === "EXPIRED") && intent.checkoutResolved === true) {
       this.publishTerminal(intent.status,record,intent,null);
       return;
     }
@@ -282,11 +294,13 @@ export class BookingCreation {
   }
   private publishTerminal(status: TerminalIntent, record: RecoveryRecord, intent: PaymentIntent, booking: Booking | null) {
     let readError: string | undefined;
-    record = { ...record, terminalIntent:status };
+    record = { ...record, terminalIntent:status, ...(intent.checkoutResolved ? {checkoutResolved:true as const} : {}),
+      ...(status === "REJECTED" && intent.providerState === "CANCELED" ? {failureReason:"INCOMPLETE" as const} : {}),
+      ...(status === "REJECTED" && intent.providerState === "TIMEOUTED" ? {failureReason:"EXPIRED" as const} : {}) };
     try { record = this.journal.save(record); }
     catch { readError = unavailableRecord; }
     const terminal = terminalIntentState[status];
-    this.publish({ ...terminal, record, booking, intent, message:booking ? "" : terminal.message, readError });
+    this.publish({ ...terminal, record, booking, intent, message:terminalMessage(record,status), readError });
   }
   async reconcile() {
     if (this.state.status !== "verifying" || !this.state.record?.intentId) return;
@@ -306,10 +320,9 @@ export class BookingCreation {
     if (!saved) return;
     const record = stored.terminalIntent && !saved.terminalIntent ? { ...saved, terminalIntent:stored.terminalIntent } : saved;
     if (record.readAttempt) { this.pauseRecovery(record,previous); return; }
-    if (record.terminalIntent && !terminalStatuses.includes(previous.status)) { this.resume(record); return; }
     const timing = this.timing(record), now = this.now();
     if (now < timing.retryAfterUntil || automatic && (!this.recoveryMounted || document.visibilityState !== "visible"
-      || !automaticStatuses.includes(previous.status) || now < timing.nextCheckAt || now >= Date.parse(record.createdAt) + recoveryWindow)) {
+      || !this.canRecoverAutomatically(previous) || now < timing.nextCheckAt || now >= Date.parse(record.createdAt) + recoveryWindow)) {
       if (automatic) this.scheduleRecovery();
       return;
     }
@@ -339,9 +352,10 @@ export class BookingCreation {
     const b = this.binding();
     this.publish({ ...this.state, status: "creating", booking: null, message: "Opakujeme pôvodný pokus…" }); await this.send(record,b);
   }
-  finish() {
-    if (!terminalStatuses.includes(this.state.status) || !this.state.record) return false;
-    try { this.journal.finish(this.state.record); this.clear(); return true; }
+  finish(message = "") {
+    const {status,record,booking} = this.state;
+    if (!record || (status === "confirmed" ? !booking : !terminalStatuses.includes(status) || !failureResolved(record))) return false;
+    try { this.journal.finish(record); this.clear(); if (message) this.publish({...initialBooking,message}); return true; }
     catch { this.publish({ ...this.state, message: "Predchádzajúcu objednávku sa nepodarilo uzavrieť. Nový výber sa nezačal." }); return false; }
   }
 }

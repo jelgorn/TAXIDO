@@ -14,7 +14,6 @@ import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider;
-import eu.taxido.backend.pricing.infrastructure.OsrmRoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.PricingConfiguration;
 import eu.taxido.backend.pricing.repository.PricingRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -65,24 +64,6 @@ class PricingConfigurationTest {
             assertThat(c).hasNotFailed();assertThat(c.getBeansOfType(RoutingProvider.class)).hasSize(1);
             assertThatThrownBy(()->c.getBean(RoutingProvider.class).route(null)).hasMessage("Trusted routing is not configured.");
         });
-    }
-    @Test void explicitOsrmUsesMetricsWithoutConsultingGoogle(@TempDir Path temp) throws Exception {
-        var coverage=Files.writeString(temp.resolve("coverage.json"),"""
-                {"approvalReference":"A3_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
-        runner.withBean(MeterRegistry.class,SimpleMeterRegistry::new)
-                .withPropertyValues("spring.profiles.active=local","taxido.pricing.routing.provider=OSRM","taxido.pricing.osrm.base-url=http://127.0.0.1:15000",
-                        "taxido.pricing.osrm.allowed-addresses=127.0.0.1","taxido.pricing.osrm.allow-loopback=true",
-                        "taxido.pricing.osrm.coverage-file="+coverage)
-                .run(c->{
-                    assertThat(c).hasNotFailed();
-                    assertThat(c.getBean(RoutingProvider.class)).isInstanceOf(OsrmRoutingProvider.class);
-                    assertThatThrownBy(()->c.getBean(RoutingProvider.class).route(null)).isInstanceOf(PricingException.class);
-                    assertThat(c.getBean(MeterRegistry.class).get("taxido.pricing.routing.duration")
-                            .tags("provider","osrm","outcome","ROUTING_INVALID").timer().count()).isEqualTo(1);
-                    verifyNoInteractions(usage);
-                });
     }
     @ParameterizedTest @ValueSource(strings={"OSRM","UNKNOWN"})
     void selectingAnUnconfiguredProviderFailsStartupInsteadOfFallback(String provider) {
@@ -154,6 +135,6 @@ class PricingConfigurationTest {
     @Test void localGoogleDemoCannotUseOsrmForQuotes() {
         runner.withPropertyValues("spring.profiles.active=local","server.address=127.0.0.1",
                 "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","taxido.pricing.routing.provider=OSRM")
-                .run(c->assertThat(c).getFailure().hasRootCauseMessage("OSRM requires an isolated local or test runtime."));
+                .run(c->assertThat(c).hasFailed());
     }
 }

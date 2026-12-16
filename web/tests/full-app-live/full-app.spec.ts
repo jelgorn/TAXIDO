@@ -47,7 +47,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).click();
   const quoteResponse = await quoteReply; expect(quoteResponse.status()).toBe(201);
   const quote = await quoteResponse.json();
-  expect(quote.route.provider).toMatch(/^osrm_/);
+  expect(quote.route.provider).toMatch(/^fixture_google_/);
   if (fixture.expectedGrossTotal !== undefined) expect(quote.breakdown.grossTotal).toBe(fixture.expectedGrossTotal);
   await page.getByRole("button", { name: /^Odsúhlasiť aktuálnu cenu/ }).click();
   await expect(page.getByText("Platba kartou", { exact: true })).toBeVisible();
@@ -65,28 +65,26 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   expect((await control()).bookings).toBe(0); expect((await control()).intents).toBe(0); expect(intentPosts).toBe(0);
   const create = page.waitForRequest(r => new URL(r.url()).pathname === "/api/v1/payment-intents" && r.method() === "POST");
   const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/payment-intents" && r.request().method() === "POST");
+  const statusRead = page.waitForResponse(r => /^\/api\/v1\/payment-intents\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) && r.request().method() === "GET" && r.ok());
   await page.getByRole("button", { name: "Pokračovať k platbe", exact: true }).click();
-  const original = await create; const response = await created;
+  await create; const response = await created;
   expect(response.status()).toBe(200); expect(response.headers()["x-taxido-test-provider"]).toBe("CONTROLLED_AUTHORIZATION_NOT_LIVE_GOPAY");
   expect(intentPosts).toBe(1);
-  const originalBody = original.postDataJSON(), originalKey = original.headers()["idempotency-key"];
-  await page.reload(); await expect(page.getByRole("heading", { name: "Vaša objednávka", exact: true })).toBeVisible();
+  await (await statusRead).finished();
+  await page.waitForFunction(() => {
+    const journal = JSON.parse(sessionStorage.getItem("taxido.booking-recovery.v1") ?? '{"records":[]}');
+    return journal.records.length === 1 && !journal.records[0].readAttempt;
+  });
+  await page.reload(); await expect(page.getByRole("heading", { name: "Overujeme platbu", exact: true })).toBeVisible();
   expect(intentPosts).toBe(1);
-  const replay = page.waitForRequest(r => new URL(r.url()).pathname === "/api/v1/payment-intents" && r.method() === "POST");
-  const replayed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/payment-intents" && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Zopakovať pôvodný pokus", exact: true }).click();
-  const duplicate = await replay; expect((await replayed).status()).toBe(200);
-  expect(intentPosts).toBe(2);
-  expect(duplicate.postDataJSON()).toEqual(originalBody); expect(duplicate.headers()["idempotency-key"]).toBe(originalKey);
+  await expect(page.getByRole("button", { name: "Zopakovať pôvodný pokus", exact: true })).toHaveCount(0);
   expect((await control()).intents).toBe(1); expect((await control()).bookings).toBe(0);
   await control("authorize");
-  await page.getByRole("button", { name: "Skontrolovať stav", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Objednávka potvrdená", exact: true })).toBeVisible();
   const bookingId = (await control()).bookingId!;
-  await page.getByRole("link", { name: "Zobraziť stav objednávky", exact: true }).click();
   await expect(page).toHaveURL(new RegExp("/moje-jazdy/" + bookingId + "$"));
+  expect(intentPosts).toBe(1);
   const visibleStatus = (status: string) => rideStatus(page,status);
-  await expect(visibleStatus("SEARCHING")).toBeVisible(); await control("booking-seen");
+  await expect(page.getByRole("heading", { name: "Hľadáme vodiča", exact: true })).toBeVisible(); await control("booking-seen");
   for (const [status, acknowledgement] of [["ASSIGNED", "assigned-seen"], ["ARRIVED", "arrived-seen"], ["IN_PROGRESS", "started-seen"], ["COMPLETED", ""]]) {
     await expect.poll(async () => (await control()).status, { timeout: 120000, intervals: [200] }).toBe(status);
     await page.getByRole("button", { name: "Obnoviť stav", exact: true }).click();

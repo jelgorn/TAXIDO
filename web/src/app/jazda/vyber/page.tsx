@@ -4,7 +4,7 @@ export const metadata = { title: "Výber jazdy" };
 export default function Page() {
   return (
     <>
-      <PageHeading page="ride" rideStep={2} city={true} />
+      <PageHeading page="ride" rideStep={2} />
       <RideScreen />
     </>
   );

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { expectAlignedProgress } from "../fixtures/progress-geometry";
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.title.startsWith("cookie notice")) return;
   await page.addInitScript(() =>
@@ -9,6 +10,71 @@ test.beforeEach(async ({ page }, testInfo) => {
     ),
   );
 });
+
+test("the 320px landing menu stays inside the header gutters", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 950 });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const header = page.locator("header");
+  const toggle = page.getByRole("button", { name: "Otvoriť navigáciu", exact: true });
+  const [menu, shell] = await Promise.all([toggle.boundingBox(), header.boundingBox()]);
+  expect(menu!.x).toBeGreaterThanOrEqual(shell!.x);
+  expect(menu!.x + menu!.width).toBeLessThanOrEqual(shell!.x + shell!.width);
+  expect(menu!.width).toBeGreaterThanOrEqual(44);
+  expect(menu!.height).toBeGreaterThanOrEqual(44);
+  await toggle.press("Enter");
+  await expect(page.locator("#tx-navigation")).toBeVisible();
+});
+
+test("booking headings receive step focus without a box and controls retain keyboard focus", async ({ page }) => {
+  await page.goto("/jazda");
+  await expect(page.getByRole("heading", { name: "Kam vás odvezieme?", exact: true })).toBeFocused();
+  await expect(page.locator(".ride-panel h1")).toHaveCSS("outline-style", "none");
+
+  const next = page.getByRole("button", { name: /Zobraziť jazdy/ });
+  await next.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(next).toBeFocused();
+  await expect(next).toHaveCSS("outline-style", "solid");
+  await next.press("Enter");
+  const selection = page.getByRole("heading", { name: "Vyberte si jazdu", exact: true });
+  await expect(page.locator("main h1")).toHaveCount(1);
+  await expect(selection).toBeFocused();
+  await expect(selection).toHaveCSS("outline-style", "none");
+});
+
+test("preview pages omit decorative labels while retaining route and demo context", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Demo režim – bez skutočných platieb.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Interaktívny prototyp. Nevytvára skutočné objednávky.")).toBeVisible();
+  await page.goto("/jazda");
+  await expect(page.locator(".crumb, .pagehead .eyebrow, .pagehead .pill, .map-label")).toHaveCount(0);
+  await expect(page.locator(".map-note")).toContainText("ukážková trasa");
+  await expect(page.getByRole("combobox", { name: "Miesto vyzdvihnutia" })).toBeVisible();
+});
+
+test("narrow desktop schematic maps keep both stops and their labels in view", async ({ page }) => {
+  for (const [width, route] of [[768, "/jazda"], [768, "/aktivna-jazda"], [1440, "/jazda/vyber"]] as const) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto(route);
+    await page.evaluate(() => document.fonts.ready);
+    const map = page.getByRole("img", { name: /Schematická ukážka trasy/ });
+    await expect(map).toBeVisible();
+    await expect(map.locator("..")).toHaveCSS("height", "592px");
+    const clipped = await map.evaluate(svg => {
+      const bounds = svg.parentElement!.getBoundingClientRect();
+      const annotations = svg.querySelectorAll('circle[cx="260"], rect[x="580"], text[x="190"], text[x="571"]');
+      return [...annotations].flatMap(element => {
+        const box = element.getBoundingClientRect();
+        return box.width && box.left >= bounds.left && box.right <= bounds.right &&
+          box.top >= bounds.top && box.bottom <= bounds.bottom ? [] : [element.outerHTML];
+      });
+    });
+    expect(clipped, `${route} at ${width}px`).toEqual([]);
+  }
+});
+
 for (const width of [1440, 390]) {
   test(`every route refreshes independently at ${width}px without missing assets, overflow or hydration errors`, async ({
     page,
@@ -219,6 +285,19 @@ test("active ride states, contact composer, cancellation, history detail and rec
     .getByRole("button", { name: "Nadchádzajúce", exact: true })
     .click();
   await expect(page.locator(".empty")).toBeVisible();
+});
+
+test("trip timeline connectors meet all five circles without touching labels", async ({ page }) => {
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/aktivna-jazda");
+    const timeline = page.locator(".trip-progress");
+    for (const step of await timeline.getByRole("button").all()) {
+      await step.click();
+      await expect(step).toHaveAttribute("aria-current", "step");
+      await expectAlignedProgress(timeline, ".trip-node", width <= 760);
+    }
+  }
 });
 test("account controls, driver form, help search/support and legal routes", async ({
   page,

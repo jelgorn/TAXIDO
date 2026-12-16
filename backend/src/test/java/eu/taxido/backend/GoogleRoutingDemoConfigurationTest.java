@@ -8,6 +8,7 @@ import java.util.UUID;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
 import eu.taxido.backend.dispatch.infrastructure.AutomaticDispatchConfiguration;
 import eu.taxido.backend.dispatch.infrastructure.GoogleRouteMatrixEtaProvider;
+import eu.taxido.backend.pricing.application.GoogleCallBudget;
 import eu.taxido.backend.pricing.application.GoogleQuoteAdmission;
 import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
@@ -51,6 +52,22 @@ class GoogleRoutingDemoConfigurationTest {
                 "spring.profiles.active=staging","taxido.pricing.google-routes.coverage-file="+coverage,
                 "taxido.pricing.google-routes.api-key=synthetic-routes-key-no-access",
                 "taxido.dispatch.automatic.api-key=synthetic-matrix-key-no-access");
+    }
+
+    @Test void matrixPreservesPricingReserveAndBothRespectCombinedCap() {
+        runner.withInitializer(context->context.getEnvironment().getPropertySources().addFirst(
+                new org.springframework.core.env.SystemEnvironmentPropertySource("systemEnvironment",
+                        java.util.Map.of("TAXIDO_GOOGLE_CALLSPERMINUTE","4","TAXIDO_GOOGLE_PRICINGRESERVE","2"))))
+                .run(context->assertSlots(context.getBean(GoogleCallBudget.class)));
+    }
+
+    private void assertSlots(GoogleCallBudget budget) {
+        assertThat(budget.acquire(false)).isTrue();
+        assertThat(budget.acquire(false)).isTrue();
+        assertThat(budget.acquire(false)).isFalse();
+        assertThat(budget.acquire(true)).isTrue();
+        assertThat(budget.acquire(true)).isTrue();
+        assertThat(budget.acquire(true)).isFalse();
     }
 
     @Test void hostedPresetRequiresApprovalAndIndependentUsagePolicies() {

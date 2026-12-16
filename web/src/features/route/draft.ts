@@ -5,7 +5,7 @@ export type SelectionSource = "gps" | "places" | "map";
 export type RoutePoint = {
   text: string; placeId?: string; coordinates: Point | null; source: SelectionSource | null; searchEpoch: number;
 };
-export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null };
+export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null; stops?: Point[] };
 const emptyPoint = (searchEpoch = 0): RoutePoint => ({ text: "", coordinates: null, source: null, searchEpoch });
 export const emptyRoute = (): RouteDraft => ({ pickup: emptyPoint(), dest: emptyPoint(), revision: 0, mapTarget: "pickup", search: null, quoteId: null });
 
@@ -14,7 +14,8 @@ export function coordinatePoint(latitude: number, longitude: number): Point | nu
   return { latitude: Number(latitude.toFixed(7)), longitude: Number(longitude.toFixed(7)) };
 }
 export function routeLabels(draft: RouteDraft) {
-  return [draft.pickup,draft.dest].map(p => ({name:null,formattedAddress:null,placeId:null,source:p.source?.toUpperCase() ?? "UNKNOWN"}));
+  const label = (source?: SelectionSource | null) => ({name:null,formattedAddress:null,placeId:null,source:source?.toUpperCase() ?? "UNKNOWN"});
+  return [label(draft.pickup.source), ...(draft.stops ?? []).map(() => label()), label(draft.dest.source)];
 }
 export function routeReady(draft: RouteDraft) {
   if (draft.pickup.source === "places" || draft.dest.source === "places") return false;
@@ -27,12 +28,18 @@ export type RouteAction =
   | { type: "map-target"; field: RouteField } | { type: "clear"; field: RouteField }
   | { type: "cancel-search" }
   | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number; placeId?: string }
+  | { type: "restore-quote"; pickup: Point; dropoff: Point; stops?: Point[] }
   | { type: "swap" } | { type: "reset" };
 export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft {
   const revision = draft.revision + 1;
   const base = { ...draft, revision, quoteId: null, search: null };
   if (action.type === "reset") return { ...emptyRoute(), revision, pickup: emptyPoint(revision), dest: emptyPoint(revision) };
-  if (action.type === "swap") return { ...base, pickup: { ...draft.dest, searchEpoch: revision }, dest: { ...draft.pickup, searchEpoch: revision } };
+  if (action.type === "swap") return { ...base, pickup: { ...draft.dest, searchEpoch: revision }, dest: { ...draft.pickup, searchEpoch: revision }, ...(draft.stops ? {stops:[...draft.stops].reverse()} : {}) };
+  if (action.type === "restore-quote") return {
+    ...base, mapTarget: "pickup", stops: action.stops,
+    pickup: { ...emptyPoint(revision), coordinates: action.pickup, text: "Potvrdený nástup" },
+    dest: { ...emptyPoint(revision), coordinates: action.dropoff, text: "Potvrdený cieľ" },
+  };
   if (action.type === "cancel-search") return base;
   if (action.type === "map-target") return { ...base, mapTarget: action.field };
   if (action.type === "clear") return { ...base, [action.field]: emptyPoint(revision) };

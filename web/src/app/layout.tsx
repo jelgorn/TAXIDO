@@ -11,6 +11,7 @@ import "../styles/Polish.css";
 import "../styles/TAXIDOBratislava.css";
 import "../styles/Refined.css";
 import "../styles/CustomerExperience.css";
+import "../styles/PaymentMotion.css";
 
 import { ExperienceProvider } from "@/features/experience/ExperienceProvider";
 import { TaxidoFrame } from "@/components/layout/TaxidoFrame";

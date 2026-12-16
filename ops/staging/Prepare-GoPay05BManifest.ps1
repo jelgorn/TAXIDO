@@ -29,7 +29,7 @@ $state.backendEnvFile="$directory/backend.env.draft"
 $source='C:/Temp/taxido-gopay04a-prep/backend.env';Assert-DemoPrivatePath $source
 $values=@{};foreach($line in Get-Content -LiteralPath $source){if($line -match '^([A-Z][A-Z0-9_]*)=(.*)$'){$values[$Matches[1]]=$Matches[2]}}
 foreach($name in 'TAXIDO_GOPAY_ENABLED','TAXIDO_GOPAY_WORKER_ENABLED','TAXIDO_GOPAY_CHECKOUT_ENABLED','TAXIDO_DISPATCH_AUTOMATIC_ENABLED',
-    'TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED','TAXIDO_DISPATCH_OFFERS_ENABLED','TAXIDO_DISPATCH_WORKER_ENABLED','TAXIDO_OSRM_ENABLED'){$values[$name]='false'}
+    'TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED','TAXIDO_DISPATCH_OFFERS_ENABLED','TAXIDO_DISPATCH_WORKER_ENABLED'){$values[$name]='false'}
 $values.TAXIDO_ROUTING_PROVIDER='DISABLED';$values.TAXIDO_DISPATCH_AUTOMATIC_PROVIDER='DISABLED'
 $values.TAXIDO_GOPAY_SCENARIO_A_JOURNAL='';$values.TAXIDO_GOPAY_SCENARIO_B_JOURNAL='';$values.SPRING_CONFIG_ADDITIONAL_LOCATION=''
 $values.Keys|Sort-Object|ForEach-Object {"$_=$($values[$_])"}|Set-Content -LiteralPath $state.backendEnvFile -Encoding utf8NoBOM
@@ -51,13 +51,11 @@ $desired=[ordered]@{
     'taxido.payments.gopay.scenario-b-journal'="$directory/scenario-b-intent.json";'taxido.payments.gopay.approved-quote-id'='';
     'taxido.payments.gopay.v3-preauthorization-confirmed'=$true;'taxido.payments.gopay.verification-reference'='TAXIDO-GOPAY-05B/PENDING';
     'taxido.identity.web.development-http'=$false;'taxido.identity.google.enabled'=$false;'taxido.pricing.quote-ttl'='PT5M';
-    'taxido.pricing.routing.provider'='OSRM';'taxido.pricing.osrm.enabled'=$true;'taxido.pricing.osrm.base-url'='http://127.0.0.1:15000';
-    'taxido.pricing.osrm.allowed-addresses'='127.0.0.1';'taxido.pricing.osrm.allow-loopback'=$true;'taxido.pricing.osrm.coverage-file'="$directory/coverage.draft.json";
+    'taxido.pricing.routing.provider'='DISABLED';
     'taxido.pricing.google-routes.api-key'='';'taxido.pricing.google-routes.isolated-test'=$false;
-    'taxido.dispatch.automatic.enabled'=$true;'taxido.dispatch.automatic.provider'='OSRM';'taxido.dispatch.automatic.worker-enabled'=$true;
+    'taxido.dispatch.automatic.enabled'=$false;'taxido.dispatch.automatic.provider'='DISABLED';'taxido.dispatch.automatic.worker-enabled'=$false;
     'taxido.dispatch.automatic.api-key'='';'taxido.dispatch.automatic.isolated-test'=$false;'taxido.dispatch.automatic.poll-delay'='PT1S';
     'taxido.dispatch.automatic.response-window'='PT15S';'taxido.dispatch.automatic.lease-duration'='PT8S';
-    'taxido.dispatch.automatic.osrm.base-url'='http://127.0.0.1:15000';'taxido.dispatch.automatic.osrm.allowed-addresses'='127.0.0.1';'taxido.dispatch.automatic.osrm.allow-loopback'=$true;
     'taxido.dispatch.offers.enabled'=$true;'taxido.dispatch.offers.worker-enabled'=$true;'taxido.dispatch.offers.poll-delay'='PT1S';
     'taxido.bookings.search.enabled'=$true;'taxido.bookings.search.timeout'='PT3M';'taxido.bookings.search.worker-enabled'=$true;'taxido.bookings.search.poll-delay'='PT1S';
     'taxido.drivers.location.freshness'='PT30S';'taxido.drivers.location.min-interval'='PT2S';'taxido.drivers.location.future-skew'='PT2S';'taxido.drivers.location.max-accuracy-meters'=100;

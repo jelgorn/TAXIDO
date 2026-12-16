@@ -2,7 +2,8 @@
 
 ## Izolovaný routing kandidáta
 
-Spring vyberá jediný provider pre pricing a quote. OSRM Route používa schválené pokrytie a vracia dôveryhodné metre a sekundy. Dispatch má samostatný OSRM Table origin a budget. A3 overuje Route cez loopback bridge ku privátnemu OSRM kontajneru. Report sa viaže na identitu uzavretého kandidáta po kontrole CI proveniencie a artefaktov. Staging nasadenie, runtime ACL a restore majú samostatné brány. [Runbook](../operations/sandbox-candidate.md#izolovaná-kontrola-osrm)
+Uzavretý kandidát má vypnutý routing aj platené volania. Testy používajú Google adaptéry
+s lokálnymi HTTP odpoveďami mimo produkčného JAR. [Runbook](../operations/sandbox-candidate.md)
 
 <a id="aktuálny-android-baseline-v46"></a>
 ## Staging kandidát V50
@@ -54,8 +55,7 @@ nezapočítajú. [Cenové obdobia](https://developers.google.com/maps/billing-an
 1. Nastav `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED=false` na všetkých replikách a vykonaj
    kontrolovaný drain a reštart. Účinnosť over pre každú repliku po zastavení procesov so
    starou konfiguráciou. Google worker pri OFF preskočí scan aj nové vyhodnotenie. Worker
-   pre expiráciu vyhľadávania a ponúk a GoPay reconciliation bežia ďalej. OSRM dispatch má
-   vlastnú konfiguráciu. Po schválenom obnovení Google pokračuje iba s pôvodnými platnými
+   pre expiráciu vyhľadávania a ponúk a GoPay reconciliation bežia ďalej. Po schválenom obnovení Google pokračuje iba s pôvodnými platnými
    vyhľadávaniami. Už odovzdané HTTP pokusy môžu dobehnúť a commitnuté jednotky ostávajú rezervované.
 2. Skontroluj `limit`, `reserved` a `remaining` pre deň a mesiac. V OFF režime alebo
    pri chýbajúcej vzorke čítaj agregáty read-only z `taxido.google_usage_counter` pre schválený
