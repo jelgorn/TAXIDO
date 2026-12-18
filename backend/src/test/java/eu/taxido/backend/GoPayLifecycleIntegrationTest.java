@@ -785,6 +785,20 @@ class GoPayLifecycleIntegrationTest {
         verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
     }
 
+    @Test void dailySandboxLimitIsSharedAcrossCustomersBeforeProviderWork() throws Exception {
+        closeBudget();
+        UUID first=quote(),second=quote(other);
+        long amount=cents(first);
+        budget=GoPayTestConfiguration.admit(env,java.util.List.of(owner(customer),owner(other)),
+                Math.max(amount,cents(second)),2,3,amount+cents(second),"CONTROLLED_DAILY_LIMIT",null,1);
+        create(first,UUID.randomUUID().toString());
+        var denied=other.call("POST","/payment-intents",Map.of("intentId",UUID.randomUUID(),"quoteId",second),409,UUID.randomUUID().toString());
+        assertThat(denied.path("code").asString()).isEqualTo("GOPAY_ADMISSION_DENIED");
+        assertReserved(1,amount);
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation",Integer.class)).isOne();
+        verifyNoInteractions(env.app.getBean(GoPayPaymentGateway.class));
+    }
+
     @Test void accountAndMerchantApprovalAreAuthoritativeAndCannotBeReopened() throws Exception {
         var config=env.app.getBean(GoPayConfiguration.class);
         when(config.merchantGoId()).thenReturn(9876543210L);
@@ -955,7 +969,7 @@ class GoPayLifecycleIntegrationTest {
         admin.call("POST","/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicle),201);driver.call("PATCH","/drivers/me/presence",Map.of("online",true),200);
         UUID offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,booking,driverId).offerId();
         driver.call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),200);
-        for(String step:new String[]{"arrive","start"}) {CLOCK.time=Instant.now();driver.call("POST","/drivers/me/bookings/"+booking+"/"+step,null,200);}
+        for(String step:new String[]{"arrive","start"}) {CLOCK.time=Instant.now();driver.call("POST","/drivers/me/bookings/"+booking+"/"+step,ArrivalFixture.body(step,null),200);}
         CLOCK.time=Instant.now();
         return driver;
     }

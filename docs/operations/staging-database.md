@@ -262,6 +262,10 @@ podľa postupu vyššie.
 [Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
 [Overenie a otvorené podmienky](../STATUS.md#data-fix-03i).
 
+### Kandidát V68
+
+Artefakt musí obsahovať presne Flyway V1–V68. V65 a V67 upravujú dočasné Places súradnice, V66 pridáva voliteľný denný limit do existujúceho Sandbox rozpočtu a V68 odoberá grant `PUBLIC EXECUTE` z jeho dvoch trigger funkcií. Stav stagingu vyžaduje samostatný inventár a overenie kandidáta. [Lokálne overenie](../STATUS.md#local-dev-simplification-02)
+
 ### Cutover V63 → V64 (#25)
 
 Kandidát vyžaduje inventár Flyway V1–V64. Host release command naďalej vyžaduje samostatne

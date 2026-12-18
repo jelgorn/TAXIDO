@@ -114,7 +114,7 @@ class RideLocationIntegrationTest {
     HttpResponse<String> put(Actor actor,Instant at) throws Exception {return request("PUT",writePath(),mapper.writeValueAsString(sample(at)),actor,new LinkedHashMap<>(),null);}
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS"})
     void acceptedStatesExposeOnlyAnOwnerScopedMinimalSnapshot(String status) throws Exception {
-        if(!status.equals("ASSIGNED")) call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",null,200);
+        if(!status.equals("ASSIGNED")) call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,200);
         if(status.equals("IN_PROGRESS")) call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);
         assertThat(get(customer).statusCode()).isEqualTo(204);
         String dispatchLocation=runtime.queryForObject("SELECT to_jsonb(l)::text FROM taxido.driver_current_location l WHERE driver_id=?",String.class,driverId);
@@ -151,7 +151,7 @@ class RideLocationIntegrationTest {
     }
     void finish(String terminal) throws Exception {
         if(terminal.equals("COMPLETED")) {
-            call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",null,200);call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);
+            call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,200);call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);
             call(driver,"POST","/drivers/me/bookings/"+booking+"/complete",null,200);
         } else {
             HistoricalRideFixture.abort(owner,UUID.fromString(booking),admin.id());
@@ -232,7 +232,7 @@ class RideLocationIntegrationTest {
     }
     @ParameterizedTest @ValueSource(strings={"COMPLETED","ABORTED"})
     void concurrentTerminalCommandAndUploadLeaveNoReadableOrNewTerminalPoint(String terminal) throws Exception {
-        if(terminal.equals("COMPLETED")) {call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",null,200);call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);}
+        if(terminal.equals("COMPLETED")) {call(driver,"POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,200);call(driver,"POST","/drivers/me/bookings/"+booking+"/start",null,200);}
         var start=new CountDownLatch(1);
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
             var upload=pool.submit(()->{start.await();return put(driver,now());});
@@ -326,7 +326,15 @@ class RideLocationIntegrationTest {
     void inFlightReadKeepsItsSnapshotAndTheNextReadSeesRevocation(String change) throws Exception {
         call(driver,"PUT",writePath(),sample(now()),200);
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
-        org.mockito.Mockito.doAnswer(invocation->{var result=invocation.callRealMethod();entered.countDown();assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();return result;})
+        var firstRead=new java.util.concurrent.atomic.AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(invocation->{
+            var result=invocation.callRealMethod();
+            if(firstRead.compareAndSet(true,false)) {
+                entered.countDown();
+                assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();
+            }
+            return result;
+        })
                 .when(repository).current(UUID.fromString(booking));
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
             var read=pool.submit(()->get(customer));

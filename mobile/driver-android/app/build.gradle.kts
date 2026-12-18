@@ -5,15 +5,24 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val synthetic = gradle.startParameter.projectProperties["taxido.synthetic"] == "true"
 val local = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    rootProject.file("local.properties").takeIf { !synthetic && it.exists() }?.inputStream()?.use { load(it) }
 }
 fun endpoint(name: String, defaultValue: String = ""): String {
-    val value = local.getProperty(name, defaultValue)
+    val value = if (synthetic && name.startsWith("taxido.debug.")) {
+        if (name == "taxido.debug.baseUrl") {
+            (gradle.startParameter.projectProperties["taxido.synthetic.baseUrl"] ?: "http://127.0.0.1:1").also {
+                require(it.matches(Regex("http://(127[.]0[.]0[.]1|localhost|10[.]0[.]2[.]2):[0-9]{1,5}/?"))) {
+                    "Synthetic backend must use a loopback or emulator host origin"
+                }
+            }
+        } else defaultValue
+    } else local.getProperty(name, defaultValue)
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
-val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.let { path ->
+val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.takeUnless { synthetic }?.let { path ->
     file(path).also {
         require(it.resolve("raw/driver_demo_certificate.pem").isFile &&
             it.resolve("xml/driver_demo_network_security_config.xml").isFile &&
@@ -40,11 +49,15 @@ android {
             buildConfigField("boolean", "DRIVER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.driverSse").orNull == "true").toString())
             buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", (providers.gradleProperty("taxido.uat.adaptiveGps").orNull == "true").toString())
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["driverNetworkConfig"] = if (driverMapResources != null) "@xml/driver_demo_network_security_config" else "@xml/network_security_config"
+            manifestPlaceholders["driverNetworkConfig"] = when {
+                synthetic -> "@xml/synthetic_network_security_config"
+                driverMapResources != null -> "@xml/driver_demo_network_security_config"
+                else -> "@xml/network_security_config"
+            }
             buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("String", "NAVIGATION_API_KEY", if (driverMapResources != null) "\"\"" else endpoint("taxido.debug.navigation.apiKey"))
-            manifestPlaceholders["navigationApiKey"] = if (driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
+            manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))

@@ -13,6 +13,33 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class AutomaticDispatchMultiJvmIntegrationTest {
+    @Test void matrixReceivesFiveEligibleOriginsAndOneDriverReceivesAnOffer() throws Exception {
+        try(var fixture=new Ad03TestEnvironment(false)) {
+            var env=fixture.env;
+            var extra=new java.util.ArrayList<Ad03TestEnvironment.Driver>();
+            for(int i=0;i<5;i++) {
+                env.sql.update("DELETE FROM taxido.identity_rate_limit");
+                extra.add(fixture.driver("S"+i));
+            }
+            for(int i=0;i<extra.size();i++) fixture.gps(extra.get(i),48.124+i*.001,17.124);
+            fixture.b.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
+            UUID booking=fixture.booking();
+            var pickup=env.app.getBean(BookingService.class).pickupForDispatch(booking).orElseThrow();
+            var candidates=env.app.getBean(GeographicDriverDiscovery.class).nearest(pickup,5000,List.of());
+            assertThat(candidates).hasSize(5).noneMatch(candidate->candidate.driverId().equals(fixture.b.id()));
+            var coordination=env.app.getBean(AutomaticDispatchCoordination.class);
+            var claim=coordination.claim(booking).orElseThrow();
+            assertThat(env.app.getBean(DispatchService.class).prepareAutomatic(claim)).isTrue();
+            var result=env.app.getBean(AutomaticDispatchEvaluation.class).evaluate(claim);
+            assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.CREATED);
+            assertThat(fixture.matrix.calls.get()).isOne();
+            assertThat(fixture.matrix.requests.getFirst().path("origins").size()).isEqualTo(5);
+            assertThat(fixture.matrix.requests.getFirst().path("destinations").size()).isOne();
+            assertThat(env.sql.queryForObject("SELECT eta_elements FROM taxido.automatic_dispatch_state WHERE booking_id=?",
+                    Integer.class,booking)).isEqualTo(5);
+            assertThat(fixture.offers(booking)).isOne();
+        }
+    }
     @Test void accountRateLimitIsSharedAcrossTwoJvmQuoteEndpoints() throws Exception {
         try(var env=new FullRideTestEnvironment("ad03",TaxidoApplication.class,
                 "--taxido.google.usage.owned-quote.max-requests=5")) {

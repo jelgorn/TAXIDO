@@ -53,15 +53,22 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
     private final EtaProviderGuard guard;
     private final GoogleUsageBudget usage;
     private final GoogleUsageTelemetry telemetry;
+    private final boolean localDevelopment;
+
     public GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,GoogleCallBudget budget,
             MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
+        this(settings,clock,mapper,budget,metrics,usage,telemetry,false);
+    }
+    GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,GoogleCallBudget budget,
+            MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry,boolean localDevelopment) {
+        this.localDevelopment=localDevelopment;
         this.settings=settings;this.clock=clock;this.metrics=metrics;this.usage=usage;this.telemetry=telemetry;
         var factory=mapper.tokenStreamFactory().rebuild().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(tools.jackson.core.StreamReadConstraints.builder().maxNestingDepth(16).maxNumberLength(32).maxStringLength(settings.maxResponseBytes()).build()).build();
         this.mapper=new ObjectMapper(factory).rebuild().enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
         endpoint=endpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Matrix key is required");
-        permits=new Semaphore(settings.concurrentRequests());guard=new EtaProviderGuard(settings,budget,clock);
+        permits=new Semaphore(settings.concurrentRequests());guard=new EtaProviderGuard(settings,localDevelopment?null:budget,clock);
         // HTTP/2 can replay a refused stream outside the per-attempt reservation.
         client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
@@ -70,7 +77,7 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }
                 }).build();
     }
-    @Override public boolean dispatchEnabled() {return usage.matrixConfigured();}
+    @Override public boolean dispatchEnabled() {return localDevelopment || usage.matrixConfigured();}
     public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
         return rejected("claim",Outcome.PROVIDER_DISABLED);
     }
@@ -108,9 +115,13 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 if(left<TimeUnit.MILLISECONDS.toNanos(50)) return rejected("deadline",Outcome.TIMEOUT);
                 if(!guard.budget(pickup,elements,attempt==0)) return rejected("local_limit",Outcome.BUDGET_EXHAUSTED);
                 try {
-                    var reservation=coordination.reserveEta(claim,elements,attempt==0);
-                    if(!reservation.allowed()) return rejected("dispatch_admission",Outcome.BUDGET_EXHAUSTED);
-                    if(!coordination.canSendGoogle(claim,reservation.billingMonth())) return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
+                    if(localDevelopment && !usage.matrixConfigured()) {
+                        if(!coordination.canSendLocalMatrix(claim)) return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
+                    } else {
+                        var reservation=coordination.reserveEta(claim,elements,attempt==0);
+                        if(!reservation.allowed()) return rejected("dispatch_admission",Outcome.BUDGET_EXHAUSTED);
+                        if(!coordination.canSendGoogle(claim,reservation.billingMonth())) return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
+                    }
                 } catch(GoogleUsageBudget.Exhausted exhausted) {
                     return rejected("usage_limit",Outcome.BUDGET_EXHAUSTED);
                 } catch(GoogleUsageBudget.PolicyMismatch mismatch) {

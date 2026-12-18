@@ -1,4 +1,5 @@
 "use client";
+import { Feedback } from "@/components/design/Feedback";
 import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -32,7 +33,7 @@ export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boo
       {(["ACTIVE","HISTORY"] as const).map(scope=><button key={scope} className={state.scope===scope?"active":""} aria-pressed={state.scope===scope} onClick={()=>flow.select(scope)}>{scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"}</button>)}
     </div>}<button className="textbtn booking-list-refresh" aria-label="Obnoviť zoznam" disabled={state.busy} onClick={()=>flow.refresh()}><span aria-hidden="true">↻</span><span>Obnoviť zoznam</span></button></div>
     <section className="panel" aria-label={state.scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"} aria-busy={state.busy}>
-      <p role="status" aria-live="polite">{state.message}</p>
+      {state.message && <Feedback tone={state.stale ? "warning" : "info"}>{state.message}</Feedback>}
       {state.stale && state.items.length>0 && <p className="note">Zobrazené jazdy nemusia byť aktuálne.</p>}
 
       {!state.busy && !state.stale && !state.items.length && <div className="ride-empty"><h3>{state.scope==="ACTIVE"?"Momentálne nemáte aktívnu jazdu.":"História objednávok je prázdna."}</h3><Link className="btn" href="/jazda">Objednať jazdu</Link></div>}

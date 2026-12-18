@@ -16,7 +16,7 @@ test("persisted labels survive detail/list validation and missing addresses are 
  assert.equal(stopLabel(bookingFrom({...b,stops:labels}).stops[0]),"Hodžovo námestie");
  const item={bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,paymentMethod:b.paymentMethod,...b.price,stops:labels};
  assert.equal(stopLabel(bookingPageFrom({items:[item],nextCursor:null}).items[0].stops?.[0]),"Hodžovo námestie");
- assert.equal(stopLabel(bookingFrom(b).stops[0]),"Adresa nie je dostupná");
+ assert.equal(stopLabel(bookingFrom(b).stops[0]),`${b.stops[0].latitude}, ${b.stops[0].longitude}`);
  assert.equal(placeLabelFrom({source:null,verification:null}).source,"UNKNOWN");
  assert.throws(()=>placeLabelFrom({formattedAddress:"bad\naddress"}));assert.throws(()=>placeLabelFrom({verification:"VERIFIED"}));
  const draft=routeReducer(emptyRoute(),{type:"select",field:"pickup",point:{latitude:48,longitude:17},source:"map",revision:0});
@@ -28,8 +28,12 @@ test("unavailable stops keep their positions and the booking keeps its financial
  const detail=bookingFrom({...b,stops});
  assert.equal(detail.price.grossTotal,b.price.grossTotal);
  assert.equal(detail.bookingId,b.bookingId);
- assert.equal(stopLabel(detail.stops[0]),"Adresa nie je dostupná");
+ assert.equal(stopLabel(detail.stops[0]),"Miesto nástupu");
  assert.throws(()=>bookingFrom({...b,stops:[{...stops[0],latitude:48},stops[1]]}));
+ assert.throws(()=>bookingFrom({...b,stops:[stops[0],b.stops[1]]}));
+ const partial=bookingFrom({...b,stops:[{...stops[0],source:"PLACES"},b.stops[1]]});
+ assert.equal(partial.stops[0].latitude,null);
+ assert.equal(partial.stops[1].latitude,b.stops[1].latitude);
 });
 test("completed booking keeps its confirmed places and price without planned geometry",()=>{
  const b=bookingFixture(),time=b.createdAt;
@@ -61,14 +65,14 @@ test("ABORTED detail retains the historical driver and vehicle without permittin
 test("quote sends descriptive labels separately from authoritative route and price",async t=>{
  const labels=[{name:"Nástup",formattedAddress:"Adresa nástupu",placeId:"fixture",source:"PLACES"},{name:null,formattedAddress:null,placeId:null,source:"MAP"}];
  const original=spring.ownedMutation;t.after(()=>{spring.ownedMutation=original;});
- spring.ownedMutation=async(path,body)=>{assert.equal(path,"/api/v1/quotes");assert.deepEqual(body,{...quoteRequest,labels});return {json:async()=>quoteFixture()} as Response;};
+ spring.ownedMutation=async(path,body)=>{assert.equal(path,"/api/v1/quotes");assert.deepEqual(body,{...quoteRequest,labels});return {json:async()=>({...quoteFixture(),placesPositions:[0]})} as Response;};
  await requestQuote({...quoteRequest,labels,...{grossTotal:0}},quoteOwner,()=>true,new AbortController().signal);
 });
 test("login handoff preserves a detached copy of place labels until the owned quote",async t=>{
  const identity={accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER" as const]};
  const owner=new WebSession({restore:async()=>null,login:async()=>identity,logout:async()=>{},refresh:async()=>identity,get:async()=>({})});await owner.restore();
  const labels=[{name:"Pôvodný názov",formattedAddress:"Adresa",placeId:"fixture",source:"PLACES"},{name:null,formattedAddress:null,placeId:null,source:"MAP"}];
- let calls=0;const ride=new PendingRide(owner,async request=>{calls++;assert.equal(request.labels?.[0].name,"Pôvodný názov");return quoteFrom(quoteFixture(),quoteOwner,request);});t.after(()=>ride.clear());
+ let calls=0;const ride=new PendingRide(owner,async request=>{calls++;assert.equal(request.labels?.[0].name,"Pôvodný názov");return quoteFrom({...quoteFixture(),placesPositions:[0]},quoteOwner,request);});t.after(()=>ride.clear());
  const estimate=rideOptionsFixture();ride.start({...quoteRequest,labels},1,estimate.categories[0],estimate);labels[0].name="Neskoršia zmena";
  await ride.login("fixture","password");await ride.calculate();assert.equal(calls,1);assert.equal(ride.snapshot().status,"quoted");
 });

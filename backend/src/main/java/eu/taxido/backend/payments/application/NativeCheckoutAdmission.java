@@ -46,21 +46,27 @@ public class NativeCheckoutAdmission {
     }
 
     public boolean available(UUID owner) {
-        var approval=read();
-        return eligible(owner,approval);
+        return eligible(owner)!=null;
     }
 
     public Approval require(UUID owner) {
-        var approval=read();
-        if (!eligible(owner,approval)) throw denied();
+        var approval=eligible(owner);
+        if (approval==null) throw denied();
         if (intents.unresolvedCheckout(owner)) {
             throw new PaymentException(HttpStatus.CONFLICT,"PAYMENT_RECOVERY_REQUIRED","Resolve the original checkout before starting another.");
         }
         return approval;
     }
 
-    private boolean eligible(UUID owner, Approval approval) {
-        return approval!=null && intents.sandboxBudgetAvailable(approval.budgetId(),approval.reference(),config.merchantGoId(),owner);
+    private Approval eligible(UUID owner) {
+        if (config.localSandboxCheckout()) {
+            return intents.eligibleSandboxBudget(null,null,config.merchantGoId(),owner)
+                    .map(budget->new Approval(budget.id(),budget.reference())).orElse(null);
+        }
+        var approval=read();
+        if (approval==null) return null;
+        return intents.eligibleSandboxBudget(approval.budgetId(),approval.reference(),config.merchantGoId(),owner)
+                .isPresent() ? approval : null;
     }
 
     /** Runs after the durable CREATE insert, in the same account/quote transaction. */

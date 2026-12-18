@@ -28,8 +28,8 @@ const faqs = [
   ],
 ];
 const realFaqs = [
-  ["Ako si objednám jazdu?", "Vyberte trasu a kategóriu, prihláste sa a potvrďte cenu. Potom pokračujte k platbe kartou."],
-  ["Ako sa dozviem cenu jazdy?", "Cenu uvidíte po výbere trasy. Pred objednaním odsúhlasíte aktuálnu sumu."],
+  ["Ako si objednám jazdu?", "Vyberte trasu, prihláste sa a vyberte si vozidlo. Potvrďte cenu. Potom pokračujte k platbe kartou."],
+  ["Ako sa dozviem cenu jazdy?", "Cenu uvidíte po výbere trasy a prihlásení. Pred objednaním odsúhlasíte aktuálnu sumu."],
   ["Ako sledujem objednávku?", "Priebeh nájdete v Aktívnej jazde a v Mojich jazdách. Po prijatí objednávky uvidíte vozidlo a dostupnú polohu vodiča."],
   ["Ako môžem zaplatiť?", "Kartou cez GoPay. Ak platba nie je dostupná, objednávku zatiaľ nemožno dokončiť."],
   ["Ako sa môžem stať vodičom TAXIDO?", "Pozrite si informácie pre vodičov a flotily. Online odosielanie záujmu zatiaľ nie je dostupné; podmienky a overený kontakt musí doplniť prevádzkovateľ."],
@@ -121,9 +121,10 @@ function BookingCard({
   );
 }
 export const TaxidoLanding = ({
-  onRoute, backendEnabled = false, logged = false,
+  booking, onRoute, backendEnabled = false, logged = false,
 }: {
   onRoute: (pickup: string, destination: string) => void;
+  booking?: React.ReactNode;
   backendEnabled?: boolean;
   logged?: boolean;
 }) => {
@@ -159,7 +160,7 @@ export const TaxidoLanding = ({
           <div className="header-actions auth-nav">
             {logged ? <Link className="auth-nav-button" href="/ucet">Môj účet</Link> : <>
             <Link className="auth-nav-button" href="/prihlasenie">
-              Prihlásenie
+              Prihlásiť sa
             </Link>
             <Link className="auth-nav-button register" href="/registracia">
               Registrácia
@@ -203,7 +204,7 @@ export const TaxidoLanding = ({
                 fetchPriority="high"
                 decoding="async"
               />
-              <BookingCard onRoute={onRoute} backendEnabled={backendEnabled} />
+              {booking ?? <BookingCard onRoute={onRoute} backendEnabled={backendEnabled} />}
             </div>
             <div className="benefits" id="vyhody">
               {[
@@ -260,7 +261,7 @@ export const TaxidoLanding = ({
                 [
                   "02",
                   "Najprv cena. Potom potvrdenie.",
-                  "Pozrite si cenovú ponuku. Potom sa prihláste a potvrďte objednávku.",
+                  "Po prihlásení si pozrite ceny a vyberte vozidlo.",
                 ],
                 [
                   "03",

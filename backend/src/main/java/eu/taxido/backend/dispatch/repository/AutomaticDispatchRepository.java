@@ -51,7 +51,7 @@ public class AutomaticDispatchRepository {
     public Optional<Instant> dispatchLease(AutomaticDispatchClaim claim) {
         return jdbc.query("""
                 SELECT lease_until FROM taxido.automatic_dispatch_state
-                WHERE booking_id=? AND mode='AUTO' AND claim_owner=? AND generation=? AND lease_until IS NOT NULL
+                WHERE booking_id=? AND mode='AUTO' AND claim_owner=? AND generation=? AND lease_until>clock_timestamp()
                 """,(rs,row)->rs.getTimestamp(1).toInstant(),claim.bookingId(),claim.owner(),claim.generation())
                 .stream().findFirst();
     }

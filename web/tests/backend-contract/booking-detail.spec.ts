@@ -18,7 +18,7 @@ test("polls authoritative driver lifecycle and stops on completion",async({page}
 test("unchanged polling keeps cancel confirmation until an assigned snapshot",async({page})=>{
   const s = await fixture(page); await page.clock.install(); await page.goto("/moje-jazdy/"+id);
   await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();
-  const confirmation = page.getByRole("group",{name:"Potvrdenie storna"});
+  const confirmation = page.getByRole("dialog",{name:"Potvrdenie storna"});
   const yes = confirmation.getByRole("button",{name:"Áno, požiadať o zrušenie"});
   let release!: () => void;
   s.bookingPending = new Promise<void>(resolve => { release = resolve; });

@@ -2,6 +2,7 @@ package eu.taxido.backend.dispatch.api;
 
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingService.AbortReason;
+import eu.taxido.backend.bookings.application.ArrivalCheck;
 import eu.taxido.backend.dispatch.application.AbortView;
 import eu.taxido.backend.dispatch.application.DispatchService;
 import eu.taxido.backend.dispatch.application.DriverBookingView;
@@ -29,9 +30,10 @@ class DriverBookingController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.terminalArrivalStartStatus(bookingId));
     }
     @PostMapping("/bookings/{bookingId}/arrive") ResponseEntity<DriverBookingView> arrive(@PathVariable UUID bookingId,@Valid @RequestBody(required=false) ArrivalRequest request) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.arrive(bookingId));
+        var mode=request==null || request.mode()==null?ArrivalCheck.Mode.STANDARD:ArrivalCheck.Mode.valueOf(request.mode());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.arrive(bookingId,mode));
     }
-    record ArrivalRequest() { }
+    record ArrivalRequest(@Pattern(regexp="STANDARD|MANUAL") String mode) { }
     @PostMapping("/bookings/{bookingId}/start") ResponseEntity<DriverBookingView> start(@PathVariable UUID bookingId,@Valid @RequestBody(required=false) StartRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.startRide(bookingId));
     }

@@ -89,7 +89,7 @@ final class HistoricalEarningsFixture {
         db.update("INSERT INTO taxido.dispatch_capacity_reservation(id,booking_id,driver_id,vehicle_id,accepted_offer_id,status,created_at) VALUES (?,?,?,?,?,'ACTIVE',?)",reservation,booking,d.id(),d.vehicle(),offer,stamp(at.plusSeconds(1)));
         db.update("UPDATE taxido.dispatch_offer SET status='ACCEPTED',responded_at=?,closed_at=?,reason_code='DRIVER_ACCEPTED' WHERE id=?",stamp(at.plusSeconds(1)),stamp(at.plusSeconds(1)),offer);offerAudit(db,offer,d.id(),"OFFERED","ACCEPTED","DRIVER",at.plusSeconds(1));
         db.update("UPDATE taxido.booking SET status='ASSIGNED' WHERE id=?",booking);bookings.assignmentAudit(booking,d.account(),d.id(),reservation,at.plusSeconds(1));
-        db.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=?",stamp(at.plusSeconds(2)),booking);bookings.arrivalAudit(booking,d.account(),d.id(),reservation,at.plusSeconds(2));
+        db.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=?",stamp(at.plusSeconds(2)),booking);ArrivalFixture.historicalAudit(db,booking,d.account(),d.id(),reservation,at.plusSeconds(2));
         db.update("UPDATE taxido.booking SET status='IN_PROGRESS',started_at=? WHERE id=?",stamp(at.plusSeconds(3)),booking);bookings.startAudit(booking,d.account(),d.id(),reservation,at.plusSeconds(3));
         db.update("UPDATE taxido.booking SET status='COMPLETED',completed_at=? WHERE id=?",stamp(completed),booking);bookings.completionAudit(booking,d.account(),d.id(),reservation,completed);
         db.update("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=?,release_reason='RIDE_COMPLETED' WHERE id=?",stamp(completed),reservation);

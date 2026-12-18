@@ -42,7 +42,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         recovery(); click("Zopakovať pôvodný príkaz"); click("Áno, zopakovať pôvodný príkaz", false)
         recoveredCompletion(pending, next)
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
-        action("Som na mieste", "Potvrdiť"); current(next, "ARRIVED")
+        compose.confirmArrival(); current(next, "ARRIVED")
         action("Začať jazdu", "Potvrdiť"); current(next, "IN_PROGRESS")
         action("Dokončiť jazdu", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
         noActive(); absent("Synthetic I22B"); control(c, "/assert-next-completed")
@@ -59,7 +59,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         recoveredCompletion(pending, next)
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
         privacy.stage = "b_lifecycle_works"
-        action("Som na mieste", "Potvrdiť"); current(next, "ARRIVED")
+        compose.confirmArrival(); current(next, "ARRIVED")
         action("Začať jazdu", "Potvrdiť"); current(next, "IN_PROGRESS")
         action("Dokončiť jazdu", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
         noActive(); absent("Synthetic I22B"); control(c, "/assert-next-completed")
@@ -71,7 +71,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         refresh(); current(contactRide, "ASSIGNED")
         // Active-ride UI represents suspension with disabled controls, rather than the old profile warning text.
         compose.waitUntil(25000) { observed().let { it.fresh && it.profile?.approvalStatus == Approval.SUSPENDED } }
-        compose.onNodeWithText("Som na mieste").assertIsNotEnabled()
+        compose.onNodeWithText("Potvrdiť príchod").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Zavolať zákazníkovi").assertIsNotEnabled()
         absent("Synthetic I22A"); absent("+421900000021")
         control(c, "/approve"); refresh(); waitText("Synthetic I22A")

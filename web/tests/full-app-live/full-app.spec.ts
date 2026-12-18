@@ -35,12 +35,12 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   const route = fixture.route ?? [{ latitude: 48.123456, longitude: 17.123456 }, { latitude: 48.1465, longitude: 17.1170 }];
   expect(route).toHaveLength(2);
-  for (const [index, label] of ["vyzdvihnutia", "cieľa"].entries()) {
+  const options = page.waitForResponse(r => r.url().endsWith("/public/ride-options") && r.request().method() === "POST");
+  for (const [index, label] of [[1, "cieľa"], [0, "vyzdvihnutia"]] as const) {
     const lat = String(route[index].latitude), lon = String(route[index].longitude);
     await selectFixtureLocation(page, label, lat, lon);
   }
-  const options = page.waitForResponse(r => r.url().endsWith("/public/ride-options") && r.request().method() === "POST");
-  await page.getByRole("button", { name: /^Zobraziť jazdy/ }).click(); expect((await options).status()).toBe(200);
+  expect((await options).status()).toBe(200);
   await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   const quoteReply = page.waitForResponse(r => r.url().endsWith("/quotes") && r.request().method() === "POST");

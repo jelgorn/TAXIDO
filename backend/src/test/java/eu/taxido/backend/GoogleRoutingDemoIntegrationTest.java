@@ -62,7 +62,7 @@ class GoogleRoutingDemoIntegrationTest {
                     .containsEntry("stamped",true).containsEntry("contains_inputs",false);
 
             var badLabels=new java.util.HashMap<String,Object>(quoteBody);
-            badLabels.put("labels",List.of(Map.of("source","PLACES","placeId","fixture-place"),Map.of("source","MAP"),Map.of("source","MAP")));
+            badLabels.put("labels",List.of(Map.of("source","MAP","placeId","fixture-place"),Map.of("source","MAP"),Map.of("source","MAP")));
             assertThat(customer.call("POST","/quotes",badLabels,422).path("code").asString()).isEqualTo("ROUTE_POINT_SOURCE_UNSUPPORTED");
             assertThat(env.routing.calls.get()).isEqualTo(2);
 
@@ -71,6 +71,8 @@ class GoogleRoutingDemoIntegrationTest {
             assertThat(env.sql.queryForList("""
                     SELECT kind || ':' || source FROM taxido.booking_stop WHERE booking_id=? ORDER BY position
                     """,String.class,booking)).containsExactly("PICKUP:MAP","VIA:MANUAL","DROPOFF:GPS");
+            // Exercise the retention trigger with a Places-origin stop in the controlled lifecycle.
+            assertThat(env.sql.update("UPDATE taxido.booking_stop SET source='PLACES' WHERE booking_id=? AND position=0",booking)).isOne();
 
             var offer=await().atMost(Duration.ofSeconds(15)).until(() -> {
                 for(var candidate:driver.call("GET","/drivers/me/offers",null,200).path("items")) {
@@ -90,6 +92,8 @@ class GoogleRoutingDemoIntegrationTest {
             stops.forEach(stop->latitudes.add(stop.path("latitude").decimalValue().stripTrailingZeros().toPlainString()));
             assertThat(latitudes).containsExactly("48.123456","48.2","48.4");
             fixture.complete(fixture.far,booking);
+            assertThat(env.sql.queryForList("SELECT latitude FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",
+                    java.math.BigDecimal.class,booking)).containsExactly(null,new java.math.BigDecimal("48.2000000"),new java.math.BigDecimal("48.4000000"));
             var worker=env.app.getBean(GoPayLifecycle.class);
             worker.runBatch();
             worker.runBatch();

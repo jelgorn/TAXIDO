@@ -51,7 +51,7 @@ jobs:
           APP: ${{ inputs.app }}
         run: |
           python3 -B ../../.github/scripts/candidate_receipt.py prepare "$APP"
-          bash ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+          bash ./gradlew --no-daemon --console=plain -Ptaxido.synthetic=true :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Record APK and signer identities
         env:
           APP: ${{ inputs.app }}

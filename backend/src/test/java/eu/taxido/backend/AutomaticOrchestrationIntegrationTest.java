@@ -152,7 +152,7 @@ class AutomaticOrchestrationIntegrationTest {
         return live.env.sql.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,booking);
     }
     private static void completeAndSettle(Ad03TestEnvironment live,Ad03TestEnvironment.Driver driver,UUID booking,String quote) throws Exception {
-        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,null,200);
+        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
         live.env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class).runBatch();
         assertThat(live.customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
         assertThat(quoteSnapshot(live,booking)).isEqualTo(quote);

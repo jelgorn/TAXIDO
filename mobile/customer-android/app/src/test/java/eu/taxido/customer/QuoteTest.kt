@@ -33,6 +33,17 @@ class QuoteTest {
         assertEquals("2.46", quote.grossTotal.toPlainString()); assertEquals("0.46", quote.vatTotal.toPlainString())
         assertFalse(quote.expired(quoteNow)); assertTrue(quote.expired(quoteNow.plusSeconds(300)))
     }
+    @Test fun restoresGoogleFareWithoutRouteResults() {
+        val body = quoteBody().replace("\"distanceMeters\":2000,\"durationSeconds\":120",
+            "\"distanceMeters\":null,\"durationSeconds\":null")
+        rejected(body)
+        val restored = QuoteJson.parse(body, routeDraft(), customer.accountId, quoteNow, restoring = true)
+        assertEquals("2.46", restored.grossTotal.toPlainString())
+        assertNull(restored.distanceMeters)
+        assertNull(restored.durationSeconds)
+        assertTrue(restored.googleRoute)
+    }
+
     @Test fun routeAttributionFollowsProviderEvenWithoutGeometry() {
         fun parse(provider: String) = QuoteJson.parse(
             quoteBody().replace("google_test", provider), routeDraft(), customer.accountId, quoteNow)

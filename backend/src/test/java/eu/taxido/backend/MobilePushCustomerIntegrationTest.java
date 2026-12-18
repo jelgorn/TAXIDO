@@ -86,7 +86,7 @@ class MobilePushCustomerIntegrationTest {
         expect(offer,"OFFER_AVAILABLE",driverRegistration,"ACCEPTED");
         command("POST","/drivers/me/offers/"+offer+"/accept",null,driver,200);
         expect(booking,"ASSIGNED",customerRegistration,"ACCEPTED");
-        command("POST","/drivers/me/bookings/"+booking+"/arrive",null,driver,200);
+        command("POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,driver,200);
         expect(booking,"ARRIVED",customerRegistration,"ACCEPTED");
         command("POST","/drivers/me/bookings/"+booking+"/start",null,driver,200);
         expect(booking,"IN_PROGRESS",customerRegistration,"ACCEPTED");
@@ -150,7 +150,7 @@ class MobilePushCustomerIntegrationTest {
         var rotated=command("PUT",path,body(CUSTOMER_APP,fid,newContext,true),owner,200);
         assertThat(rotated.get("generation").asLong()).isEqualTo(old.generation()+1);
         expect(id,"ASSIGNED",customerRegistration,"STALE");
-        command("POST","/drivers/me/bookings/"+id+"/arrive",null,driver,200);
+        command("POST","/drivers/me/bookings/"+id+"/arrive",ArrivalFixture.MANUAL,driver,200);
         command("PUT",path,body(CUSTOMER_APP,fid,UUID.randomUUID(),false),owner,200);
         expect(id,"ARRIVED",customerRegistration,"STALE");
         var successor=login(ownerEmail);

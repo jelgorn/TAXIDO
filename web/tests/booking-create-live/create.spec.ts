@@ -1,4 +1,4 @@
-import { rideStatus, selectFixtureLocation } from "../fixtures/route-ui";
+import { openRouteMap, rideStatus, selectFixtureLocation } from "../fixtures/route-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { RECOVERY_KEY } from "../../src/features/booking/recovery.ts";
@@ -23,10 +23,10 @@ async function profile(page: Page) {
 }
 async function acceptedQuote(page: Page) {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
-  for (const [label,lat,lon] of [["vyzdvihnutia","48.1","17.1"],["cieľa","48.2","17.2"]]) {
+  for (const [label,lat,lon] of [["cieľa","48.2","17.2"],["vyzdvihnutia","48.1","17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);
   }
-  await page.getByRole("button",{name:"Zobraziť jazdy"}).click(); await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
   const response = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/quotes" && r.request().method()==="POST"); await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click(); const reply = await response; expect(reply.status()).toBe(201); const quote = await reply.json();
   await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click(); await expect(page.getByText("Cenu ste odsúhlasili. Jazda zatiaľ nie je objednaná.")).toBeVisible(); return quote;
 }
@@ -271,14 +271,13 @@ test("REAL map-selected coordinates through SDK fixture reach Spring quote and e
  await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:true,provider:"google",browserApiKey:"synthetic-browser-key-for-tests",mapId:"1234567890abcdef",language:"sk",region:"SK"}}));
  await page.route("https://maps.googleapis.com/maps/api/js?*",r=>r.fulfill({contentType:"text/javascript",body:googleScript}));
  await login(page);await profile(page);const before=await control();await page.goto("/jazda");
- await page.getByRole("button",{name:"Nástup na mape",exact:true}).click();
+ await openRouteMap(page,"pickup");
  async function pick(lat:number,lng:number){await page.evaluate(({lat,lng})=>{
   (window as unknown as {__routeGoogle:{instances:{emit:(n:string,e:unknown)=>void}[]}}).__routeGoogle.instances[0].emit("click",{latLng:{lat:()=>lat,lng:()=>lng}});
  },{lat,lng});}
  await pick(48.1,17.1);await page.getByRole("button",{name:"Potvrdiť miesto nástupu",exact:true}).click();
- await page.getByRole("button",{name:"Cieľ na mape",exact:true}).click();await pick(48.2,17.2);
+ await openRouteMap(page,"dest");await pick(48.2,17.2);
  await page.getByRole("button",{name:"Potvrdiť cieľ",exact:true}).click();
- await page.getByRole("button",{name:"Zobraziť jazdy",exact:false}).click();
  await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
  await page.getByRole("button",{name:"Pokračovať",exact:false}).click();
  await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click();

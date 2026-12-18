@@ -28,6 +28,7 @@ final class GoogleRoutesMock implements AutoCloseable {
     volatile String mode="OK";
     volatile long delayMillis;
     volatile int legMeters=1000;
+    volatile Map<String,eu.taxido.backend.pricing.domain.RouteRequest.Point> placeLocations=Map.of();
     GoogleRoutesMock() {
         try {
             server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.setExecutor(executor);
@@ -63,6 +64,9 @@ final class GoogleRoutesMock implements AutoCloseable {
                     exchange.sendResponseHeaders(status,bytes.length);
                     if(mode.equals("BODY_TIMEOUT")) Thread.sleep(1000);
                     exchange.getResponseBody().write(bytes);
+                } catch(UnknownPlace invalid) {
+                    exchange.getResponseHeaders().set("Content-Type","application/json");
+                    exchange.sendResponseHeaders(400,-1);
                 } catch(InterruptedException interrupted) {Thread.currentThread().interrupt();}
                 catch(IOException cancelled) { /* Expected cancellation in timeout/size tests. */ }
                 finally {exchange.close();}
@@ -78,10 +82,17 @@ final class GoogleRoutesMock implements AutoCloseable {
         registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
     }
     String endpoint() {return "http://127.0.0.1:"+server.getAddress().getPort()+"/directions/v2:computeRoutes";}
-    void reset() {calls.set(0);upgrades.set(0);requests.clear();requestLines.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;legMeters=1000;beforeResponse=()->{};}
+    void reset() {calls.set(0);upgrades.set(0);requests.clear();requestLines.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;legMeters=1000;placeLocations=Map.of();beforeResponse=()->{};}
+    private JsonNode location(JsonNode waypoint) {
+        if(!waypoint.has("placeId")) return waypoint.get("location");
+        var point=placeLocations.get(waypoint.get("placeId").asString());
+        if(point==null) throw new UnknownPlace();
+        return mapper.valueToTree(Map.of("latLng",Map.of("latitude",point.latitude(),"longitude",point.longitude())));
+    }
+    private static final class UnknownPlace extends RuntimeException { }
     private String success(JsonNode input) {
-        var points=new ArrayList<JsonNode>();points.add(input.get("origin").get("location"));
-        input.get("intermediates").forEach(p->points.add(p.get("location")));points.add(input.get("destination").get("location"));
+        var points=new ArrayList<JsonNode>();points.add(location(input.get("origin")));
+        input.get("intermediates").forEach(p->points.add(location(p)));points.add(location(input.get("destination")));
         var legs=new ArrayList<Map<String,Object>>();
         for(int i=1;i<points.size();i++) {
             var start=mapper.readTree(points.get(i-1).toString());var end=mapper.readTree(points.get(i).toString());

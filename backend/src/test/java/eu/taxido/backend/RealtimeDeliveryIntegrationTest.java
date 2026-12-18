@@ -268,7 +268,7 @@ class RealtimeDeliveryIntegrationTest {
                 assertThat(secondBooking.get("cursor").asString()).isNotEqualTo(eventCursor);
                 customer.call("POST","/web/auth/logout",null,204);
                 customerStream.untilClosed();
-                driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/arrive",null,200);
+                driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/arrive",ArrivalFixture.MANUAL,200);
                 assertThat(secondStream.event("booking.changed").get("aggregateId").asString()).isEqualTo(bookingId);
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/start",null,200);
                 var driving=driver.client().call("GET",DRIVER+"/active-v2/snapshot",null,200).get("value");
@@ -844,8 +844,12 @@ class RealtimeDeliveryIntegrationTest {
                     "observedAt",Instant.now(),"trackingGrant",ticket),200);
             long previous=generation(env,finishing);
             for (String operation:List.of("arrive","start","complete")) {
-                var response=env.http.send(request(env,"/drivers/me/bookings/"+finishing.booking()+"/"+operation,finishing.driver())
-                        .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.discarding());
+                var command=request(env,"/drivers/me/bookings/"+finishing.booking()+"/"+operation,finishing.driver());
+                var body="arrive".equals(operation)
+                        ? HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(ArrivalFixture.MANUAL))
+                        : HttpRequest.BodyPublishers.noBody();
+                if("arrive".equals(operation)) command.header("Content-Type","application/json");
+                var response=env.http.send(command.POST(body).build(),HttpResponse.BodyHandlers.discarding());
                 assertThat(response.statusCode()).as(operation).isEqualTo(200);
                 if (!operation.equals("complete")) assertThat(generation(env,finishing)).isEqualTo(previous);
             }
@@ -1109,7 +1113,7 @@ class RealtimeDeliveryIntegrationTest {
             String readA="/bookings/"+bookingA+"/driver-location";
             status(env,readA,rideA.customer(),"Accept","application/json",200);
             for (String action : List.of("arrive","start","complete")) {
-                driver.client().call("POST","/drivers/me/bookings/"+bookingA+"/"+action,null,200);
+                driver.client().call("POST","/drivers/me/bookings/"+bookingA+"/"+action,ArrivalFixture.body(action,null),200);
             }
             assertThat(env.sql.queryForObject("SELECT ticket IS NULL FROM taxido.tracking_authority WHERE booking_id=?",
                     Boolean.class,bookingA)).isTrue();

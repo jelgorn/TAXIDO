@@ -27,7 +27,7 @@ class GoogleDispatchCaptureIntegrationTest {
             other.client().call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),404);
             selected.client().call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),200);
             var gateway=env.app.getBean(GoPayPaymentGateway.class);clearInvocations(gateway);
-            for(String action:List.of("arrive","start")) selected.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,Map.of(),200);
+            for(String action:List.of("arrive","start")) selected.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,Map.of()),200);
             assertThat(count(env,booking,"CAPTURE")).isZero();
             var complete=selected.client().call("POST","/drivers/me/bookings/"+booking+"/complete",Map.of(),200);
             assertThat(complete.get("status").asString()).isEqualTo("COMPLETED");

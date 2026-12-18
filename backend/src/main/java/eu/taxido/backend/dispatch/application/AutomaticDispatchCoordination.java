@@ -53,8 +53,16 @@ public class AutomaticDispatchCoordination {
     }
     public record EtaReservation(boolean allowed, LocalDate billingMonth) { }
 
+    public boolean canSendLocalMatrix(AutomaticDispatchClaim claim) {
+        return dispatchReady(claim) && repository.dispatchLease(claim).isPresent();
+    }
+
+    private boolean dispatchReady(AutomaticDispatchClaim claim) {
+        return bookings.dispatchContext(claim.bookingId()).filter(BookingService.DispatchContext::ready).isPresent();
+    }
+
     public boolean canSendGoogle(AutomaticDispatchClaim claim, LocalDate billingMonth) {
-        if (bookings.dispatchContext(claim.bookingId()).filter(BookingService.DispatchContext::ready).isEmpty()) {
+        if (!dispatchReady(claim)) {
             return false;
         }
         return repository.dispatchLease(claim)

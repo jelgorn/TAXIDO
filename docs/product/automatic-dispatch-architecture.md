@@ -1,5 +1,12 @@
 # Automatický dispatch — AD01, AD02 a hranica AD03
 
+V celoštátnom vývojovom režime `taxido.dispatch.automatic.candidates` predvolene nastavuje päť
+a povolí hodnoty 1–5. PostGIS vykoná eligibility a KNN zoradenie pred LIMIT. Matrix spotrebuje
+najviac päť elementov na pokus v kole s jedným nástupom. Nulový výber preskočí HTTP.
+Polomery, počet kôl, limity, revalidácia, jedna aktívna ponuka a jej 15-sekundové okno majú
+existujúce mechanizmy AD02/AD03. Zóny sú predvolene vypnuté. Ak sú zapnuté, nástup s pôvodom
+PLACES je nespôsobilý aj pri existujúcej objednávke.
+
 Rozhodnutie 26. 10. 2026, základ `95e9299ea38506025ce7c313a07046916fa0242a`, existujúca vetva `dev`.
 
 **Produkčné jazdy majú byť prideľované automaticky podľa čerstvej GPS polohy a reálneho cestného ETA. I16 je výhradne diagnostický a núdzový fallback.** UUID alebo poradie DB nikdy neurčuje najbližšieho vodiča. Vodič vždy explicitne prijíma/odmieta; bez autoacceptu, AI rankingu, dynamických cien alebo customer GPS trackingu.

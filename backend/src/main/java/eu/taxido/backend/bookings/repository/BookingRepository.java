@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.BookingView;
+import eu.taxido.backend.bookings.application.ArrivalCheck;
 import eu.taxido.backend.bookings.application.BookingListItem;
 import eu.taxido.backend.bookings.application.BookingListQuery;
 import eu.taxido.backend.bookings.domain.Booking;
@@ -143,6 +144,9 @@ public class BookingRepository {
                 b.contactName(),b.contactPhone(),price.tariffVersionId(),price.vehicleCategory(),price.currency(),price.netTotal(),price.vatTotal(),price.grossTotal(),price.quoteJson(),
                 b.searchDeadline()==null?null:Timestamp.from(b.searchDeadline()),intentId);
     }
+    public void expireTemporaryPlaces() {
+        jdbc.queryForObject("SELECT taxido.expire_booking_places()",Integer.class);
+    }
     public List<BookingView.Stop> stopViews(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.booking_route_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification")),booking);
     }
@@ -233,9 +237,12 @@ public class BookingRepository {
     public boolean arrive(UUID id,Instant now) {
         return jdbc.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=? AND status='ASSIGNED' AND arrived_at IS NULL",Timestamp.from(now),id)==1;
     }
-    public void arrivalAudit(UUID id,UUID actor,UUID driver,UUID reservation,Instant now) {
-        jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code) "
-                +"VALUES (?,?,'ARRIVE','ASSIGNED','ARRIVED',?,?,?,?,'DRIVER','DRIVER_ARRIVED')",UUID.randomUUID(),id,actor,driver,reservation,Timestamp.from(now));
+    public void arrivalAudit(UUID id,UUID actor,UUID driver,UUID reservation,Instant now,ArrivalCheck.Mode mode,ArrivalCheck check) {
+        jdbc.update("""
+                INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,
+                    actor_driver_id,reservation_id,occurred_at,actor_type,reason_code,arrival_mode,arrival_geography,arrival_radius_meters)
+                VALUES (?,?,'ARRIVE','ASSIGNED','ARRIVED',?,?,?,?,'DRIVER','DRIVER_ARRIVED',?,?,?)
+                """,UUID.randomUUID(),id,actor,driver,reservation,Timestamp.from(now),mode.name(),check.outcome().name(),check.radiusMeters());
     }
     public Optional<Instant> arrivalConfirmation(UUID id,UUID driver,UUID reservation) {
         return jdbc.query("SELECT occurred_at FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ARRIVE' AND actor_driver_id=? AND reservation_id=?",

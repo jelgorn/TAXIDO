@@ -19,7 +19,7 @@ data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String =
     val searching: Boolean = false, val locating: Boolean = false, val busy: Boolean = false,
     val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1,
     val quoteFailure: Failure? = null, val quoteFailureCode: String? = null,
-    val homeLocation: HomeLocation = HomeLocation(), val pendingVia: Via? = null) {
+    val homeLocation: HomeLocation = HomeLocation(), val pendingVia: Via? = null, val pendingMapPoint: RoutePoint? = null) {
     val editingDraft get() = pendingVia?.let { draft.copy(stops = draft.stops + it) } ?: draft
 }
 
@@ -59,7 +59,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     private fun cancelAll() { generation++; quoteJob?.cancel(); expiryJob?.cancel(); homeExpiry?.cancel(); cancelInput() }
     fun cancelInput() {
         search.close(); locationGeneration++; locationJob?.cancel()
-        mutable.value = mutable.value.copy(searching = false, locating = false,
+        mutable.value = mutable.value.copy(searching = false, locating = false, pendingMapPoint = null,
             homeLocation = mutable.value.homeLocation.copy(loading = false))
     }
     fun cancelEdit() {
@@ -86,6 +86,19 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         val current = mutable.value
         val draft = current.editingDraft.point(current.target, value)
         if (draft == mutable.value.draft) cancelInput() else change(draft)
+    }
+    fun previewMapPoint(value: RoutePoint) {
+        val current = mutable.value
+        if (current.step != 1 || current.searching || current.locating) return
+        val previous = current.editingDraft.entries().firstOrNull { it.id == current.target }?.point
+        val source = if (previous?.googlePlace == true || previous?.source == "PLACES") "PLACES" else "MAP"
+        mutable.value = current.copy(pendingMapPoint = RoutePoint(value.coordinates, "Bod vybraný na mape", source = source))
+    }
+    fun cancelMapPoint() {
+        mutable.value = mutable.value.copy(pendingMapPoint = null)
+    }
+    fun confirmMapPoint() {
+        mutable.value.pendingMapPoint?.let(::point)
     }
     fun add() {
         val current = mutable.value
@@ -194,7 +207,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun price(existing: UUID? = null) {
         val current = mutable.value; val session = auth.state.value
-        if (current.busy || current.pendingVia != null || current.draft.error() != null ||
+        if (current.busy || current.pendingVia != null || current.pendingMapPoint != null || current.draft.error() != null ||
             session.status != SessionStatus.AUTHENTICATED || session.epoch != current.epoch) return
         if (existing != null && current.knownQuoteId != existing) return
         val ticket = ++generation; val revision = current.draft.revision; val account = session.identity?.accountId

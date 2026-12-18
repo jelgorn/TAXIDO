@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coordinatePoint, emptyRoute, routeReady, routeReducer, type RouteDraft, type RouteField } from "../src/features/route/draft.ts";
+import { coordinatePoint, emptyRoute, routeLabels, routeReady, routeReducer, type RouteDraft, type RouteField } from "../src/features/route/draft.ts";
 import { configuredMap } from "../src/features/route/map-config.ts";
 import { devicePoint, gpsMessage } from "../src/features/route/geolocation.ts";
 import { placeLocation } from "../src/features/route/places.ts";
@@ -66,7 +66,7 @@ test("preview and Place ID survive swap and disappear on text edit", () => {
   let draft = emptyRoute();
   draft = routeReducer(draft, { type: "select", field: "pickup", source: "places", point: { latitude: 48.1, longitude: 17.1 }, revision: 0,
     placeId: "verified-id" });
-  assert.equal(draft.pickup.text, "Miesto z vyhľadávania"); assert.equal(draft.pickup.placeId, "verified-id");
+  assert.equal(draft.pickup.text, "Bod podľa adresy"); assert.equal(draft.pickup.placeId, "verified-id");
   draft = routeReducer(draft, { type: "swap" }); assert.equal(draft.dest.placeId, "verified-id");
   draft = select(draft, "pickup", 48.2, 17.2);
   assert.equal(routeReady(draft), false);
@@ -78,7 +78,7 @@ test("map point context, target change, clear and stale callbacks use the same r
  let d=emptyRoute();
  d=routeReducer(d,{type:"select",field:"pickup",source:"map",point:{latitude:48.1,longitude:17.1},revision:d.revision});
  assert.equal(d.pickup.text,"Bod vybraný na mape");assert.equal(d.pickup.source,"map");
- const old=d.revision;d=routeReducer(d,{type:"map-target",field:"dest"});assert.equal(d.mapTarget,"dest");
+ const old=d.revision;d=routeReducer(d,{type:"search",field:"dest"});assert.equal(d.search,"dest");
  assert.equal(routeReducer(d,{type:"select",field:"pickup",source:"map",point:{latitude:49,longitude:18},revision:old}),d);
  d=routeReducer(d,{type:"select",field:"dest",source:"map",point:{latitude:48.1,longitude:17.1},revision:d.revision});assert.equal(routeReady(d),false);
  d=routeReducer(d,{type:"clear",field:"pickup"});assert.equal(d.pickup.coordinates,null);assert.equal(d.pickup.text,"");
@@ -91,4 +91,40 @@ test("verified selection targets the same pickup/dropoff field for the next map 
  assert.equal(draft.mapTarget,"dest");
  const revision=draft.revision;
  assert.equal(routeReducer(draft,{type:"select",field:"pickup",source:"map",point:{latitude:49,longitude:18},revision:revision-1}),draft);
+});
+
+test("temporary Places selection is ready for checkout and restoration keeps its source", () => {
+ const pickup={latitude:48.1,longitude:17.1}, dropoff={latitude:48.2,longitude:17.2};
+ let draft=select(emptyRoute(),"dest",48.2,17.2);
+ draft=routeReducer(draft,{type:"select",field:"pickup",point:pickup,source:"places",placeId:"preview-id",temporaryPlace:true,revision:draft.revision});
+ assert.equal(routeReady(draft),true);
+ assert.deepEqual(routeLabels(draft)[0],{source:"PLACES",placeId:"preview-id",name:null,formattedAddress:null});
+ const restored=routeReducer(emptyRoute(),{type:"restore-quote",pickup,dropoff,placesPositions:[0]});
+ assert.equal(routeReady(restored),true);
+ assert.equal(routeLabels(routeReducer(restored,{type:"swap"}))[1].source,"PLACES");
+});
+
+test("parallel Places results bind to their own field and cancel restores the last confirmed point", () => {
+  const start = emptyRoute();
+  const pickup = { type: "select", field: "pickup", source: "places", point: {latitude:48, longitude:17},
+    placeId: "a", temporaryPlace: true, revision: 0, expectedPoint: start.pickup } as const;
+  const first = routeReducer(start, pickup);
+  const both = routeReducer(first, { ...pickup, field: "dest", placeId: "b", point: {latitude:49, longitude:17}, expectedPoint: start.dest });
+  assert.equal(routeReady(both), true);
+  assert.equal(routeReducer(both, pickup), both);
+  const editing = routeReducer(both, { type: "search", field: "dest" });
+  assert.equal(routeReady(editing), false);
+  const canceled = routeReducer(editing, { type: "cancel-search" });
+  assert.equal(routeReady(canceled), true);
+  assert.equal(canceled.dest.placeId, "b");
+  assert.equal(routeReducer(canceled, { ...pickup, field: "dest", expectedPoint: editing.dest }), canceled);
+});
+test("moving an approved Places point never turns it into an independent map point", () => {
+  const draft = routeReducer(emptyRoute(), { type: "select", field: "pickup", source: "places",
+    placeId: "a", temporaryPlace: true, revision: 0, point: { latitude: 48, longitude: 17 } });
+  const moved = routeReducer(draft, { type: "select", field: "pickup", source: "map",
+    point: { latitude: 48.1, longitude: 17 }, revision: draft.revision });
+  assert.equal(moved.pickup.coordinates?.latitude, 48.1);
+  assert.equal(moved.pickup.placeId, undefined);
+  assert.deepEqual(routeLabels(moved)[0], { name: null, formattedAddress: null, placeId: null, source: "PLACES" });
 });

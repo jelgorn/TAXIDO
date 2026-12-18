@@ -13,7 +13,10 @@ export function placeLabelFrom(v: Record<string,unknown>): PlaceLabel {
     || v.verification != null && v.verification !== "UNVERIFIED") throw invalid();
   return {name: v.name as string ?? null, formattedAddress: v.formattedAddress as string ?? null, placeId: v.placeId as string ?? null, source: v.source as string ?? "UNKNOWN", verification:"UNVERIFIED"};
 }
-export const stopLabel = (s?: {name?: string | null; formattedAddress?: string | null}) => s?.name || s?.formattedAddress || "Adresa nie je dostupná";
+export function stopLabel(s?: {name?: string | null; formattedAddress?: string | null; kind?: string; latitude?: number | null; longitude?: number | null}) {
+  return s?.name || s?.formattedAddress || (s?.latitude != null && s.longitude != null ? `${s.latitude}, ${s.longitude}`
+    : s?.kind === "DROPOFF" ? "Cieľ jazdy" : s?.kind === "VIA" ? "Zastávka" : "Miesto nástupu");
+}
 export function rideDetailsFrom(d: Record<string,unknown>, bookingId: string, category: string, status: string) {
   const driver = d.driver as RideDriver | undefined, vehicle = d.vehicle as RideVehicle | undefined;
   if (!!driver !== !!vehicle || driver && !["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","ABORTED"].includes(status)) throw invalid();

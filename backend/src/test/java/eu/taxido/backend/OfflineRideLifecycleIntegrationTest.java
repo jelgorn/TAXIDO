@@ -16,8 +16,9 @@ import java.util.concurrent.TimeUnit;
 import eu.taxido.backend.payments.infrastructure.GoPayConfiguration;
 import eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway;
 import eu.taxido.backend.payments.infrastructure.GoPayRecoveryHttpFixture;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -42,7 +43,9 @@ class OfflineRideLifecycleIntegrationTest {
         }
     }
 
-    @Test void confirmedQuoteThroughDeclineReassignmentTrackingAndVerifiedCapture(@TempDir Path selectors) throws Exception {
+    @ParameterizedTest(name = "manual arrival: {0}")
+    @ValueSource(booleans = {false, true})
+    void confirmedQuoteThroughDeclineReassignmentTrackingAndVerifiedCapture(boolean manual, @TempDir Path selectors) throws Exception {
         var fixture=new AutomaticDispatchAd02IntegrationTest();
         try {
             start(fixture,selectors.resolve("native-admission.json"));
@@ -53,8 +56,13 @@ class OfflineRideLifecycleIntegrationTest {
             var owner=UUID.fromString(customer.call("GET","/web/auth/me",null,200).path("accountId").asString());
             GoPayTestConfiguration.admit(env,List.of(owner),1000,1,1,1000,"OFFLINE_RIDE_83A");
             assertThat(env.sql.queryForList("SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",Integer.class))
-                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,64).boxed().toList());
-            var labels=List.of(Map.of("source","MAP"),Map.of("source","MANUAL"),Map.of("source","GPS"));
+                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,69).boxed().toList());
+            var roadLatitude=new BigDecimal("48.12425");
+            var pickup=point(manual ? roadLatitude.doubleValue() : 48.123456,17.123456);
+            var labels=List.of(manual ? Map.of("source","PLACES") : Map.of("source","PLACES","placeId","fixture-pickup"),
+                    Map.of("source","MANUAL"),Map.of("source","GPS"));
+            env.routing.placeLocations=Map.of("fixture-pickup",new eu.taxido.backend.pricing.domain.RouteRequest.Point(
+                    roadLatitude,new BigDecimal("17.123456")));
             var unsupported=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
                     "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
                     "labels",java.util.Collections.nCopies(3,Map.of("source","PLACES","formattedAddress","fixture"))),422);
@@ -62,14 +70,30 @@ class OfflineRideLifecycleIntegrationTest {
             assertThat(env.routing.calls.get()).isZero();
             env.routing.mode="NO_ROUTE";
             var missing=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
-                    "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),"labels",labels),422);
+                    "pickup",pickup,"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),"labels",labels),422);
             assertThat(missing.path("code").asString()).isEqualTo("ROUTE_NOT_FOUND");
             env.routing.mode="OK";
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
             var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
-                    "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
+                    "pickup",pickup,"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
                     "labels",labels),201);
             String quoteId=quote.path("quoteId").asString();
+            var origin=env.routing.requests.getLast().path("origin");
+            if (manual) {
+                assertThat(origin.path("placeId").isMissingNode()).isTrue();
+                assertThat(origin.at("/location/latLng/latitude").decimalValue()).isEqualByComparingTo(roadLatitude);
+            } else {
+                assertThat(origin.path("placeId").asString()).isEqualTo("fixture-pickup");
+                assertThat(quote.at("/placesPositions/0").asInt(-1)).isZero();
+            }
+            assertThat(quote.at("/route/request/pickup/latitude").decimalValue())
+                    .isEqualByComparingTo(manual ? roadLatitude : new BigDecimal("48.123456"));
+            String pickupPath=manual ? "/route/request/pickup/latitude" : "/route/operationalRequest/pickup/latitude";
+            assertThat(quote.at(pickupPath).decimalValue()).isEqualByComparingTo(roadLatitude);
+            assertThat(customer.call("GET","/quotes/"+quoteId,null,200).at(pickupPath)
+                    .decimalValue()).isEqualByComparingTo(roadLatitude);
+            assertThat(env.sql.queryForObject("SELECT confirmed_inputs::text FROM taxido.pricing_quote WHERE id=?",
+                    String.class,UUID.fromString(quoteId))).doesNotContain("fixture-pickup","encodedPolyline","distanceMeters");
             assertThat(quote.at("/route/provider").asString()).startsWith("fixture_google_");
             assertThat(env.routing.masks).containsExactlyElementsOf(java.util.Collections.nCopies(2,
                     eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider.FIELD_MASK));
@@ -98,6 +122,8 @@ class OfflineRideLifecycleIntegrationTest {
                 driverPath="/drivers/me/bookings/"+booking;
                 assertThat(customer.call("GET",customerPath+"/payment",null,200).path("status").asString()).isEqualTo("AUTHORIZED");
                 financialSnapshot=env.sql.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,booking);
+                assertThat(env.sql.queryForObject("SELECT latitude FROM taxido.booking_stop WHERE booking_id=? AND kind='PICKUP'",
+                        BigDecimal.class,booking)).isEqualByComparingTo(roadLatitude);
 
                 String farOffer=observeOffer(first,far,booking);
                 assertThat(far.call("POST","/drivers/me/offers/"+farOffer+"/decline",null,200).path("status").asString())
@@ -110,12 +136,38 @@ class OfflineRideLifecycleIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT responded_at<expires_at FROM taxido.dispatch_offer WHERE id=?",Boolean.class,UUID.fromString(nearOffer))).isTrue();
             var reservation=env.sql.queryForObject("SELECT id FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",
                     UUID.class,booking);
+            assertThat(fixture.matrix.requests).isNotEmpty().allSatisfy(request ->
+                    assertThat(request.at("/destinations/0/waypoint/location/latLng/latitude").decimalValue()).isEqualByComparingTo(roadLatitude));
+            assertThat(near.call("GET","/drivers/me/active-booking",null,200).at("/stops/0/latitude")
+                    .decimalValue()).isEqualByComparingTo(roadLatitude);
+            double latitude=manual ? 48.12535 : 48.12461;
+            String grant=trackingSample(env,customer,nearCredentials,customerPath,driverPath,latitude);
             fixture.clock.now=Instant.now();
-            assertThat(near.call("POST",driverPath+"/arrive",null,200).path("status").asString()).isEqualTo("ARRIVED");
-            assertThat(near.call("POST",driverPath+"/start",null,200).path("status").asString()).isEqualTo("IN_PROGRESS");
-            String grant=trackingSample(env,customer,nearCredentials,customerPath,driverPath);
             assertThat(env.sql.queryForObject("SELECT reservation_id FROM taxido.tracking_current_location WHERE booking_id=?",UUID.class,booking))
                     .isEqualTo(reservation);
+            String outcome=manual ? "OUTSIDE_ZONE" : "INSIDE_ZONE";
+            String mode=manual ? "MANUAL" : "STANDARD";
+            var assigned=near.call("GET","/drivers/me/active-booking",null,200);
+            assertThat(assigned.path("status").asString()).isEqualTo("ASSIGNED");
+            assertThat(assigned.at("/arrival/outcome").asString()).isEqualTo(outcome);
+            if (manual) {
+                assertThat(near.call("POST",driverPath+"/arrive",Map.of("mode","STANDARD"),409).path("code").asString())
+                        .isEqualTo("ARRIVAL_OUTSIDE_ZONE");
+            }
+            try(var arrivals=subscribe(env,CUSTOMER,cookie(customer))) {
+                assertThat(near.call("POST",driverPath+"/arrive",Map.of("mode",mode),200).path("status").asString()).isEqualTo("ARRIVED");
+                assertThat(arrivals.event("booking.changed").path("aggregateId").asString()).isEqualTo(booking.toString());
+                assertThat(customer.call("GET",customerPath,null,200).path("status").asString()).isEqualTo("ARRIVED");
+                assertThat(customer.call("GET",customerPath+"/driver-location",null,200).path("latitude").asDouble()).isEqualTo(latitude);
+            }
+            assertThat(env.sql.queryForMap("""
+                    SELECT arrival_mode,arrival_geography,arrival_radius_meters FROM taxido.booking_transition_audit
+                    WHERE booking_id=? AND operation='ARRIVE'
+                    """,booking)).containsEntry("arrival_mode",mode).containsEntry("arrival_geography",outcome)
+                    .containsEntry("arrival_radius_meters",100);
+            assertThat(env.sql.queryForObject("SELECT latitude FROM taxido.booking_stop WHERE booking_id=? AND kind='PICKUP'",
+                    BigDecimal.class,booking)).isEqualByComparingTo(roadLatitude);
+            assertThat(near.call("POST",driverPath+"/start",null,200).path("status").asString()).isEqualTo("IN_PROGRESS");
 
             var capture=new GoPayRecoveryHttpFixture.StatusGate(new CountDownLatch(1),new CountDownLatch(1));
             provider.captureGate=capture;
@@ -142,6 +194,7 @@ class OfflineRideLifecycleIntegrationTest {
 
             assertThat(customer.call("POST","/payment-intents",intentBody,200,idempotencyKey).path("bookingId").asString())
                     .isEqualTo(booking.toString());
+            assertThat(customer.call("GET",customerPath,null,200).at("/stops/0/latitude").isNull()).isTrue();
             assertReceipts(customer,near,customerPath,booking);
             far.call("GET","/drivers/me/bookings/history/"+booking,null,404);
             assertThat(env.sql.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,booking))
@@ -197,7 +250,7 @@ class OfflineRideLifecycleIntegrationTest {
     }
 
     private static String trackingSample(FullRideTestEnvironment env,FullRideTestEnvironment.Client customer,String credentials,
-                                         String customerPath,String driverPath) throws Exception {
+                                         String customerPath,String driverPath,double latitude) throws Exception {
         String grantPath=driverPath+"/tracking-grant";
         String revoked=trackingCall(env,credentials,"POST",grantPath,Map.of("attemptId",UUID.randomUUID()),200).path("ticket").asString();
         trackingCall(env,credentials,"POST",grantPath+"/confirm",Map.of("ticket",revoked),200);
@@ -206,8 +259,8 @@ class OfflineRideLifecycleIntegrationTest {
         String active=trackingCall(env,credentials,"POST",grantPath,Map.of("attemptId",UUID.randomUUID()),200).path("ticket").asString();
         trackingCall(env,credentials,"POST",grantPath+"/confirm",Map.of("ticket",active),200);
         trackingCall(env,credentials,"PUT",driverPath+"/location",Map.of("trackingGrant",active,"observedAt",Instant.now(),
-                "latitude",48.125,"longitude",17.125,"accuracyMeters",5),200);
-        assertThat(customer.call("GET",customerPath+"/driver-location",null,200).path("latitude").asDouble()).isEqualTo(48.125);
+                "latitude",latitude,"longitude",17.123456,"accuracyMeters",5),200);
+        assertThat(customer.call("GET",customerPath+"/driver-location",null,200).path("latitude").asDouble()).isEqualTo(latitude);
         return active;
     }
 
@@ -255,7 +308,9 @@ class OfflineRideLifecycleIntegrationTest {
         assertThat(fixture.count("dispatch_capacity_reservation",booking,"true")).isOne();
         assertThat(fixture.count("tracking_current_location",booking,"true")).isZero();
         assertThat(sql.queryForList("SELECT kind || ':' || source FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",String.class,booking))
-                .containsExactly("PICKUP:MAP","VIA:MANUAL","DROPOFF:GPS");
+                .containsExactly("PICKUP:PLACES","VIA:MANUAL","DROPOFF:GPS");
+        assertThat(sql.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND source='PLACES' AND latitude IS NULL AND longitude IS NULL AND place_id IS NULL",
+                Integer.class,booking)).isOne();
         assertThat(sql.queryForObject("""
                 SELECT b.gross_total FROM taxido.booking b JOIN taxido.payment_record p ON p.booking_id=b.id AND p.intent_id=b.payment_intent_id
                 JOIN taxido.gopay_payment g ON g.intent_id=p.intent_id AND g.owner_account_id=b.owner_account_id AND g.quote_id=b.quote_id

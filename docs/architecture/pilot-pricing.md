@@ -1,5 +1,23 @@
 # PRICING-01 — pilotný cenník (interné demo)
 
+## Celoštátna sada pre lokálny vývoj
+
+ARCHITECTURE-SIMPLIFICATION-02 používa pre nové Google Routes ponuky štyri kategórie z aktívnej
+sady `region_code IS NULL`. Pre všetky vzdialenosti sa použije `per_km_net`, minimum, EUR, DPH a
+existujúce zaokrúhľovanie. Historický regionálny postup nižšie dokumentuje pôvod sadzieb a audit.
+Rovnaké sadzby zo súboru `config/pilot-tariffs.json` možno pripraviť bez geografických vstupov.
+S rovnakým classpath ako nižšie spustite z `backend/`:
+
+```powershell
+java -cp $pilotClasspath eu.taxido.backend.pricing.infrastructure.PilotTariffDraftPlan `
+  config/pilot-tariffs.json $newVersion $validFromUtc $validUntilUtc > target/local-nationwide-drafts.json
+```
+
+Lokálny ADMIN zadá štyri DRAFTy a vykoná jednu [aktiváciu sady](#aktivácia-a-audit).
+Existujúcu regionálnu históriu zachová samostatná verzia s nulovým `regionCode`.
+
+## Historický regionálny pilot
+
 Toto sú **komerčne neodsúhlasené** sadzby pre interné demo TAXIDO. Nie sú schválením
 bratislavského pokrytia ani pokynom na produkčné spustenie. Bratislava je zvolené pilotné mesto,
 ale schválený PilotCoverage súbor, jeho geografické bunky a regionálny kód zatiaľ neexistujú.

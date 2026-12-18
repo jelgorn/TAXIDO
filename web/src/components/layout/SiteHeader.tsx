@@ -59,7 +59,7 @@ export function SiteHeader({ logoOnly = false }: { logoOnly?: boolean }) {
               href={routes.login}
               onClick={() => setAuthNext("account")}
             >
-              Prihlásenie
+              Prihlásiť sa
             </Link>
             <Link
               className={

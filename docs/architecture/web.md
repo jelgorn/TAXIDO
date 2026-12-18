@@ -3,6 +3,7 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_web_route_ux_01 | 2026-12-16 · `af09f2a` + rozpracovaná vetva `codex/local-dev-simplification-01`. [Overenie](../STATUS.md#web-route-ux-01). |
 | checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; ABORTED snapshot a payment časové validácie. [Overenie](../STATUS.md#data-fix-01). |
 | status | CURRENT |
 | owner | Web maintainer; Backend maintainer pre integračné hranice |
@@ -35,7 +36,7 @@ sú v „Ďalšie možnosti“. Rozšírená mapa používa rovnaký renderer, l
 potvrdenie/zrušenie; revízny guard ostáva pri potvrdení. Piny A/B rozlišujú nástup a cieľ.
 Overený výber nastaví aj aktívne mapové pole; oneskorený výsledok nesmie meniť novšiu revíziu.
 
-„Zobraziť jazdy“ je explicitný používateľský impulz na navigáciu a jeden verejný odhad.
+„Zobraziť jazdy“ alebo „Zobraziť ceny“ na úvode vyžiada jeden odhad po prihlásení zákazníka.
 Retry, expirácia alebo session zmena samy nový výpočet nespúšťajú. Návrat „Zmeniť auto“
 z potvrdenia používa rovnaký vstupný tok. RideEstimates/PendingRide/BookingCreation, autorizácia,
 cookie/CSRF a API kontrakty zostávajú pôvodnými vlastníkmi. Nový quote a odsúhlasenie ceny
@@ -127,9 +128,10 @@ Nasleduje funkčná mapa, nie úplný katalóg komponentov.
 
 | Cesta / scope | Hlavný klientský vstup a hranica |
 |---|---|
-| /, /pre-vodicov, /pomoc, /pravne/* | Home/Driver/Help/Legal screens, marketing a informačný obsah. /pre-vodicov nie je Driver operačný workspace |
+| / | HomeScreen a TaxidoLanding so spoločným výberom trasy. Aktivácia editora načíta konfiguráciu, zo vstupov v úvode nezostavuje URL. |
+| /pre-vodicov, /pomoc, /pravne/* | Driver/Help/Legal screens, marketing a informačný obsah. /pre-vodicov nie je Driver operačný workspace |
 | /jazda | RideScreen, RouteDraft a route tools; vyzdvihnutie/cieľ z overených bodov, samotný text nestačí |
-| /jazda/vyber | Verejné RideEstimates a výber kategórie; prvý odhad po explicitnom „Zobraziť jazdy“, recovery/expirácia vyžaduje nové kliknutie; nie autorizovaný quote |
+| /jazda/vyber | RideEstimates po prihlásení CUSTOMER a výber kategórie. Pri chýbajúcej trase editor, po expirácii nový výpočet na vyžiadanie. |
 | /prihlasenie, /registracia, /overenie-emailu | AuthScreen/[AuthPanel](../../web/src/components/design/AuthPanel.tsx); Spring login, register, verification/resend |
 | /obnova-hesla, /nove-heslo | Request/confirm reset cez Spring; token sa číta z URL do formulárového stavu, nie ako nová web session |
 | /ucet | [AccountScreen](../../web/src/features/screens/AccountScreen.tsx), customer profil cez customerApi; UI gate a backend ownership |
@@ -237,9 +239,9 @@ sequenceDiagram
 
 1. RouteDraft potrebuje dva odlišné coordinate body. Web tok posiela stops=[]; schopnosť DTO prijať stops
    neznamená hotový editor viacbodovej trasy.
-2. RideEstimates explicitne vyžiada verejnú cenu pre kategórie. acceptanceGuaranteed=false nie je rezervácia vodiča.
+2. Úvod aj /jazda používajú rovnaký editor a jediný RouteDraft v ExperienceProvider. „Zobraziť ceny“ vyžaduje CUSTOMER. Prihlásenie heslom vrátane registrácie, overenia a opakovania po zamietnutí zachová trasu v pamäti. Prenáša sa revízia a očakávaná generácia session. Reload, externý OIDC redirect a zmena účtu vyžadujú nový výber. Až po prihlásení RideEstimates volá existujúci verejný endpoint bez credentials. acceptanceGuaranteed=false nie je rezervácia vodiča.
 3. Výber vytvorí [PendingRide](../../web/src/features/route/pending-ride.ts), viazaný na revision/account/session generation.
-   Anonymný password login má kontrolovaný handoff; neočakávaná session zmena ho zničí.
+   Neočakávaná zmena session ruší väzbu.
 4. V potvrdení používateľ vyžiada nový autorizovaný quote. Server určuje cenu a expiry;
    PendingRide obmedzí lokálnu platnosť, kontroluje createdAt a po expiry vyžaduje nový quote.
 5. QuoteCheckout oddelí odsúhlasenie ceny od tlačidla vytvorenia objednávky. Chýbajúci platný customer profil create zastaví;
@@ -275,11 +277,11 @@ Neskoršie zmeny journalu sa medzi kartami neprenášajú. Klon preberie aj prí
 
 ```mermaid
 flowchart TD
-    R[RouteDraft a výber trasy] --> E[Verejný odhad a kategória]
-    E --> L{CUSTOMER session?}
-    L -->|nie: password handoff| A[Login]
-    A --> Q[Autorizovaný quote]
-    L -->|áno| Q
+    R[RouteDraft a výber trasy] --> L{CUSTOMER session?}
+    L -->|nie| A[Prihlásenie alebo registrácia a prihlásenie]
+    A --> E[Odhad a výber kategórie]
+    L -->|áno| E
+    E --> Q[Autorizovaný quote]
     Q --> C[Explicitný súhlas s cenou]
     C --> J[Profil, owner preflight, CSRF a platnosť quote]
     J --> P[Durable recovery journal na hranici odoslania]
@@ -367,7 +369,7 @@ Zmena konfigurácie vyžaduje reload; API verziu žiada weekly.
 [PlaceSearch](../../web/src/features/route/PlaceSearch.tsx) používa BasicPlaceAutocompleteElement pre SK;
 [places](../../web/src/features/route/places.ts) načíta location vybraného place.
 Samotný napísaný názov neoveruje bod. Map click nie je overená poštová adresa.
-[RouteTools](../../web/src/features/route/RouteTools.tsx) poskytuje manuálne súradnice a explicitný jednorazový browser GPS
+[RouteTools](../../web/src/features/route/RouteTools.tsx) ponúka mapový editor a pri nástupe jednorazové GPS
 s accuracy kontrolou; neposiela priebežnú Customer GPS telemetriu.
 [GoogleRouteMap](../../web/src/features/route/GoogleRouteMap.tsx) slúži na výber bodov,
 [DriverTrackingMap](../../web/src/features/booking/DriverTrackingMap.tsx) zobrazuje backend stops a posledný platný Driver bod.
@@ -376,9 +378,58 @@ Ilustračný [design RouteMap](../../web/src/components/design/RouteMap.tsx) nie
 Cestná trasa/cena sa overuje backendom; browser key nedáva právo určovať cenu.
 Disabled/error/timeout stavy ponechávajú manuálny/textový fallback a explicitné opakovanie.
 Oprávnenia, referrer obmedzenia, billing, kvóty a živé Maps/Places/Routes/Matrix sa z renderu ani fixture neodvodzujú.
+
+### WEB-ROUTE-UX-01
+
+[Basic Autocomplete](https://developers.google.com/maps/documentation/javascript/places-ui-kit/basic-autocomplete) po výbere vyprázdni vstup. Klient ho nahradí kompaktným detailom Google a ponechá atribúciu a odkazy. Cez [verejné rozhranie](https://developers.google.com/maps/documentation/javascript/adopt-places-ui-kit) kontroluje ID a polohu po `gmp-load`. Po opätovnom pripojení editora s ID môže UI Kit znovu načítať detail. Presúvanie značky nevolá geokódovanie ani routing. Mapu cesty kreslí iba geometria z overenej odpovede.
+
+**Lokálny kontrakt.** Google Places ostáva náhľad s atribúciou. Na výpočet ceny zákazník vyberie samostatný bod na mape alebo použije GPS. Server odmietne deklarované Places súradnice pred výpočtom. Tarifný resolver dnes robí priestorovú klasifikáciu voči coverage bunkám a použitie Places súradníc na takúto analýzu obmedzuje Google EEA §3.3.2(c). V65/V67 uchovávajú schému a cleanup pre dočasné vstupy. [Lokálny postup](../demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox) · [Google EEA Terms](https://cloud.google.com/terms/maps-platform/eea)
+
+[Routes](https://developers.google.com/maps/documentation/routes/specify_location) prijíma súradnice. [EEA §15–16 a §20](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) rozlišujú Places API, UI Kit a Routes. Pre súradnice povoľujú dočasnú cache do 30 dní s následným výmazom. §16.1 chráni atribúciu, odkazy a oznámenia. [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) osobitne upozorňujú na priestorovú analýzu bodu voči polygónu. Pred priamym použitím treba v [#69](https://github.com/jelgorn/TAXIDO/issues/69) doložiť aplikovateľnú zmluvu účtu, rozsah pre routing, coverage, PostGIS/dispatch, odvodené finančné dáta, atribúciu a výmaz vrátane kópií a záloh. Samotné časovanie databázovej údržby tieto práva nedokazuje.
+
+### WEB-ROUTE-UX-02
+
+Úvod a objednávka používajú rovnaké orámovanie poľa, slot polohy a odstránenia a kontextové možnosti. Natívne výsledky ostávajú v Places UI Kit. Aplikácia používa dokumentované meno formulárového prvku a povoľuje iba jedno vlastné tlačidlo X. Alt+šípka nadol sprístupní lokálne možnosti. Escape ich zatvorí. GPS vykonáva jednorazovú požiadavku po aktivácii používateľom.
+
+Mapový editor používa natívny modálny dialog v hornej vrstve prehliadača. Posun stredu, klik a presun značky menia iba rozpracovaný bod. Potvrdenie zachová revíznu kontrolu a pôvod bodu.
+
+Názvy a adresy Places vykresľuje atribučný detail Google aj pri výbere vozidla a v checkoute. Zobrazenie môže načítať detail pre existujúce Place ID pri zmene obrazovky. UI Kit sprístupňuje ID, polohu a viewport. Názvy neposkytuje do stavu aplikácie. Mapový bod bez dostupnej adresy zostáva označený podľa spôsobu výberu. [Dokumentované rozhranie Google](https://developers.google.com/maps/documentation/javascript/adopt-places-ui-kit#access_element_data_programmatically).
+
+### WEB-ROUTE-UX-03
+
+#### Audit správ a ich vlastníkov
+
+| Obrazovka | Zdroj pred úpravou | Spoločné správanie |
+|---|---|---|
+| Úvod a editor | [RideScreen](../../web/src/features/screens/RideScreen.tsx), [PlaceSearch](../../web/src/features/route/PlaceSearch.tsx), [RouteTools](../../web/src/features/route/RouteTools.tsx) a [GoogleRouteMap](../../web/src/features/route/GoogleRouteMap.tsx) mali vlastné texty, statusy a stav načítavania. | Detail Places a GPS používajú hlásenia pri poli. Výpadok Maps má kompaktné obnovenie a vlastnú hranicu od Places. Prázdny formulár čaká na akciu. |
+| Prihlásenie, registrácia a obnova hesla | [AuthPanel](../../web/src/components/design/AuthPanel.tsx) používal auth notice, samostatné heslové chyby a [apiMessage](../../web/src/lib/api/client.ts). | Prihlasovací banner a heslové chyby majú rovnaký renderer. Polia si ponechávajú väzby na konkrétnu chybu aj pravidlá hesla. |
+| Vozidlo a checkout | [RidePicker](../../web/src/components/design/RidePicker.tsx), [Checkout](../../web/src/components/design/Checkout.tsx), [ride-options](../../web/src/lib/api/ride-options.ts), [quotes](../../web/src/lib/api/quotes.ts) a PendingRide rozlišovali cenu, expiráciu a capability platby. | Výpadok routingu a ceny má aktívnu spätnú väzbu. Samostatný stav platby vysvetľuje, kedy sa dá overiť cena. Expirácia a neistota zostávajú viazané na serverový stav. |
+| Platba, hľadanie vodiča a detail | [PaymentProgress](../../web/src/features/booking/PaymentProgress.tsx), [PaymentSummary](../../web/src/features/booking/PaymentSummary.tsx), [DriverSearch](../../web/src/features/booking/DriverSearch.tsx) a [BookingDetailScreen](../../web/src/features/booking/BookingDetailScreen.tsx) zobrazovali stavové obrazovky a lokálne výstrahy. | Obrazovky zachovávajú stavové automaty. Detail a hľadanie používajú spoločné varovanie a jeden modálny dialóg na rozhodnutie o zrušení. |
+| História a profil | [CustomerBookingScreen](../../web/src/features/booking/CustomerBookingScreen.tsx), [AccountScreen](../../web/src/features/screens/AccountScreen.tsx), [customer-profile](../../web/src/lib/api/customer-profile.ts) a [SessionUnavailable](../../web/src/features/experience/SessionUnavailable.tsx) vlastnili chybové správy, loading, priebeh uloženia a retry. | Trvajúce správy používa spoločný banner. Serverové vlastníctvo a odlíšenie odmietnutia, neistoty a výsledku ostávajú v príslušnom toku. |
+
+#### Špecifikácia jazykových a zobrazovacích pravidiel
+
+[Katalóg](../../web/src/lib/feedback.ts) určuje slovenský text, tón, umiestnenie a voliteľný popis ďalšej akcie. [Feedback](../../web/src/components/design/Feedback.tsx) vykresľuje stav a natívny dialóg. Doménové stavové automaty naďalej vlastnia retry, potvrdenie a časovanie. Stav mimo katalógu môže renderer vykresliť z existujúceho doménového mappera. Spring transport zachytí identifikátor požiadavky vo formáte UUID alebo hex, ak ho server poskytne. Diagnostika serverovej chyby zaznamenáva HTTP stav a identifikátor. Prezentačný kód používa slovenský text bez technického kódu alebo obsahu HTTP odpovede.
+
+- Krátka spätná väzba má neurgentný toast pri akcii. Výmena sa oznámi raz a správa zmizne po troch sekundách.
+- Chyba konkrétneho vstupu ostáva pod rámom, so zachovanými `aria-invalid` a `aria-describedby` pri validácii. Dostupnosť GPS je chyba pomocnej akcie a adresa zostáva editovateľná.
+- Banner ostáva pri príčine alebo akcii potrebnej na obnovu. Urgentné odmietnutie oznamuje `alert`. Priebeh oznamuje `status`.
+- Natívny modálny dialóg poskytuje blokovanie pozadia, fokus a Escape. Zrušenie objednávky ostáva explicitným serverovým krokom.
+
+Spoločný renderer nahrádza lokálny banner chyby prihlasovania, panel chyby ponuky, varovania detailu a histórie jazdy a doterajšie prezentácie potvrdenia storna. Spoločný katalóg preberá opakované texty výpadku routingu a platby. Prázdny editor, načítavanie miesta a čakanie na potvrdenie platby majú vlastné neurgentné stavy.
+
+Lokálne možnosti adresy sa otvárajú pod poľom v rozložení formulára, mimo plochy tlačidla na pokračovanie. Pri písaní ostáva jeden panel výsledkov, ktorý spravuje UI Kit. Alt+šípka nadol sprístupní lokálne možnosti aj pri rozpísanom vstupe. Aplikácia používa verejné rozhranie komponentu. Jedno X sa riadi stavom bodu a formulárovou hodnotou komponentu. Na týždennom kanáli používa dokumentované `noClearButton`, `noInputIcon`, `input` a `focus-ring`. Google uvádza pre weekly verziu 3.67. Skutočná verzia obslúžená pre lokálny projekt ostáva neoverená. [Google referencie](https://developers.google.com/maps/documentation/javascript/reference) · [Places widget](https://developers.google.com/maps/documentation/javascript/reference/places-widget) · [Spracovanie chýb Google](https://developers.google.com/maps/documentation/javascript/error-handling).
+
+Krátke oznámenie a trvalý banner majú rozdielne účely podľa Base Web. Chyba vstupu pomenúva príčinu a spôsob opravy podľa NN/g a GOV.UK. Prístup k ručnej adrese a úprave mapového bodu zachováva používateľskú voľbu známu z jazdných aplikácií. [Toast](https://baseweb.design/components/toast/) · [Snackbar](https://baseweb.design/components/snackbar/) · [Banner](https://baseweb.design/components/banner/) · [Notification](https://baseweb.design/components/notification/) · [NN/g](https://www.nngroup.com/articles/error-message-guidelines/) · [GOV.UK](https://design-system.service.gov.uk/components/error-message/) · [Uber](https://www.uber.com/us/en/ride/how-it-works/change-location/) · [Lyft](https://help.lyft.com/hc/en-us/all/articles/115013079988-Ride-history-and-receipts) · [Bolt](https://bolt.eu/en-fi/support/articles/7392556548114/).
 Google SDK requesty môžu mať náklad; táto úloha ich neaktivovala ani nespustila.
 Referencie: [route-draft.test](../../web/tests/route-draft.test.ts), [driver-location.test](../../web/tests/driver-location.test.ts)
 a [provider fixture](../../web/tests/fixtures/google-provider.js).
+
+#### WEB-ROUTE-UX-03-FINAL
+
+Rám a focus indikátor vlastní vonkajší adresný riadok. Dokumentované časti `input` a `focus-ring` odovzdajú rám aplikácii. `prediction-list` využíva šírku celého riadka vrátane slotu X a rešpektuje priestor vizuálneho viewportu. Výber, atribúciu a načítavanie Places spravuje UI Kit. Čakajúci detail možno zrušiť cez X. Potvrdená adresa používa vertikálny atribučný detail s hlavným názvom a adresou podľa dostupnosti. Mapový bod sa kontroluje v existujúcom mapovom dialógu. [Verejné rozhranie widgetu](https://developers.google.com/maps/documentation/javascript/reference/places-widget#BasicPlaceAutocompleteElement).
+
+Odmietnutie GPS ponúkne pomoc, pričom ďalší klik na ikonu nevytvára nový dialóg prehliadača. Stav adresy sa tým nemení. Výmena oznamuje výsledok iba v živej oblasti pre čítačky. Spoločný toast má pevnú polohu, neblokuje kliknutia a zaniká po troch sekundách. Formulárové hlásenie je pri prihlasovacom tlačidle. Pri spoločnom výpadku mapa a Places používajú jedinú obnovu, chyba Routes má retry vo svojom bannere. Mobilný súhrn vozidiel necháva viac priestoru poslednej karte a zachováva cenu, dostupnosť aj čas platnosti. [Overenie](../STATUS.md#web-route-ux-03-final).
 
 ## 11. Chyby, výkon a prístupnosť
 
@@ -429,8 +480,7 @@ backend business pravidlá meniť v owning backend referencii, aktiváciu vo FEA
 
 ## RIDE-DETAIL-01 — história a detail zákazníckej jazdy
 
-RouteDraft → PendingRide → quote `labels` uchová názov/adresu/Place ID a source z Places výberu;
-map/GPS/manual text sa neposiela ako adresa. Históriu a detail zásobuje výlučne perzistentné
+Aktuálny web posiela v quote `labels` iba pôvod, ostatné polia sú null. Históriu a detail zásobuje výlučne perzistentné
 Booking API, bez rekonštrukcie adresy z aktuálneho draftu. Zmeny výberu/účtu rušia pôvodné väzby.
 Opis zostáva serverom neoverený; chýbajúci opis má pravdivý fallback „Adresa nie je dostupná“.
 
@@ -449,6 +499,8 @@ Browser/axe a vizuálny súhlas: [STATUS](../STATUS.md#ride-detail-01).
 
 
 ## RIDE-DETAIL-02 — adresný audit a malé layout opravy (2026-11-19)
+
+Historický kontrakt opisných polí z novembra. Pre aktuálne vstupy platí [WEB-ROUTE-UX-01](#web-route-ux-01).
 
 | Výber trasy na webe | Perzistentné opisné polia po quote → Booking | Pôvod / hranica |
 |---|---|---|
@@ -552,3 +604,15 @@ Používateľ výslovne schválil Moje jazdy a Detail jazdy pre aktuálny dev vz
 Tento súhlas nie je produkčný release gate ani schválenie ostatných obrazoviek. Finálne overenie
 a blokovanie kompletného commitu pre neoddelené staršie WIP závislosti vlastní
 [STATUS](../STATUS.md#ride-detail-finalization).
+
+### BOOKING-EXPERIENCE-01
+
+Trasa a vozidlá používajú jeden objednávkový priestor. Prihlásenému zákazníkovi sa po potvrdení dvoch použiteľných bodov načíta jeden odhad. Rovnaká odpoveď nesie cestnú geometriu, dĺžku, čas jazdy a štyri kategórie. URL `/jazda/vyber` zostáva funkčná aj pri návrate z prihlásenia. Checkout používa záväzný session/CSRF quote s novým serverovým výpočtom a explicitné odsúhlasenie aktuálnej ceny pred existujúcim GoPay postupom. [ExperienceProvider](../../web/src/features/experience/ExperienceProvider.tsx) · [Checkout](../../web/src/components/design/Checkout.tsx)
+
+Identitu odhadu tvorí relácia a účet, potvrdené body v poradí, ich pôvod, prípadné Place ID a medzizastávky. Tarifná oblasť vzniká pri klasifikácii potvrdených bodov na serveri. Platnosť určuje existujúci čas odhadu. Nová identita zruší čakajúcu odpoveď. Rovnakú identitu používa výber vozidla, zmena témy, viewport aj návrat z checkoutu. Prázdny a rozpracovaný anonymný formulár nevytvára odhad. Klient používa existujúci limitovaný transport pre verejný odhad iba v oprávnenom objednávkovom režime. Trasa nezačína Matrix. [Odhad](../../web/src/features/route/ride-options.ts) · [Kontrakt](../../web/src/lib/api/ride-options.ts)
+
+Adresný editor používa natívne predikcie Basic Places UI Kit, skrátený horizontálny detail s názvom a adresou a verejné `gmp-select`/`gmp-load`. Mapu aktualizujú potvrdené body a overená cestná polyline. Vymazanie odstráni bod a odhad, pričom druhý bod zostáva. Editor mapy používa stredovú značku s jedným potvrdením. Stav mapy sa počas výberu vozidla nemení. Výber z Places ostáva náhľadom. Skutočné počty `GetPlace` a `GetPhotoMedia` závisia aj od správania natívneho SDK. [Mapový komponent](../../web/src/features/route/GoogleRouteMap.tsx) · [Google UI Kit](https://developers.google.com/maps/documentation/javascript/adopt-places-ui-kit)
+
+Basic UI Kit sa účtuje za autocomplete session. Detail UI Kit má samostatné SKU. Basic vystavuje iba ID a detail verejne vystavuje ID, polohu a viewport. `PlaceAutocompleteElement` a vlastný editor nad Autocomplete Data API alebo Places (New) vedia získať názov cez pole predikcie alebo field mask detailu. Pri EEA pravidlách má vizuálne spojenie Places API názvu/adresy s mapou obmedzenie, ktoré výnimka pre UI Kit nerieši pre Places API. Geocoding podľa Place ID má podobné obmedzenie pre formátovaný názov. Kvôli existujúcej kombinácii mapy a adresy zostáva natívne zobrazenie aj s atribúciou a odkazmi. [SKU a relácie](https://developers.google.com/maps/billing-and-pricing/sku-details/places) · [EEA §6, §15–16](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms)
+
+Pre priamu jazdu je kandidát `Waypoint.placeId` plus serverový resolver obsluhovanosti a tarifnej obce s nezávislým dátovým pôvodom. Región z požiadavky sám nevypovedá o obci cieľa ani o letiskovom nástupe. Pilotné Place ID väzby môžu preukázať tento kontrakt na malej vzorke. Dlhodobý resolver má overiť pôvod a dostupnosť cestného bodu bez univerzálneho ručného zoznamu adries. Dispatch potrebuje spoľahlivý bod pre PostGIS predvýber, Matrix, navigáciu a ARRIVE. V65/V67 obsahujú časové hranice pre dočasné body, takže budúci kontrakt musí preukázať jazdu dlhšiu než retencia aj recovery a idempotentný replay s nezávislým finančným záznamom. [Otvorený kontrakt #69](https://github.com/jelgorn/TAXIDO/issues/69#issuecomment-7805148814) · [EEA §3.3.2](https://cloud.google.com/terms/maps-platform/eea) · [Routes waypoints](https://developers.google.com/maps/documentation/routes/specify_location)

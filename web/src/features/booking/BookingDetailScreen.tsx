@@ -1,4 +1,6 @@
 "use client";
+import { Feedback, FeedbackDialog } from "@/components/design/Feedback";
+import { feedback } from "@/lib/feedback";
 import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -51,7 +53,16 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const profile = b && !state.stale && b.driver && b.vehicle && (b.status === "COMPLETED" || b.status === "ABORTED" || state.assignment?.driverId === b.driver.driverId && state.assignment.vehicle.vehicleId === b.vehicle.vehicleId);
   const unstarted = b && ["CANCELLED","EXPIRED"].includes(b.status);
   const waitingForPayment = b?.status === "WAITING_PAYMENT";
-  const confirmation = state.confirming && <div className="note ride-cancel-confirmation" role="group" aria-label="Potvrdenie storna"><p>Naozaj chcete požiadať o zrušenie objednávky?</p><button className="textbtn" onClick={()=>flow.dismissCancel()}>Ponechať objednávku</button><button className="btn" disabled={state.busy || state.stale} onClick={e=>{if(e.detail<=1) void flow.cancel();}}>Áno, požiadať o zrušenie</button></div>;
+  const confirmation = state.confirming && <FeedbackDialog className="ride-cancel-confirmation" label="Potvrdenie storna"
+    descriptionId="ride-cancel-description" onCancel={() => flow.dismissCancel()}>
+    <h2>Zrušiť objednávku?</h2>
+    <p id="ride-cancel-description">{feedback.cancelRide.text}</p>
+    <div className="ride-cancel-actions">
+      <button className="textbtn" onClick={() => flow.dismissCancel()}>Ponechať objednávku</button>
+      <button className="btn" disabled={state.busy || state.stale}
+        onClick={event => { if (event.detail <= 1) void flow.cancel(); }}>Áno, požiadať o zrušenie</button>
+    </div>
+  </FeedbackDialog>;
   if (b?.status === "SEARCHING" && b.paymentMethod === "CARD") return <DriverSearch
     key={authSession.generation+":"+b.bookingId} booking={b} state={state} flow={flow}>
     {confirmation}
@@ -60,11 +71,11 @@ export function BookingDetailScreen({ id }: { id: string }) {
     <Link className="textbtn" href="/moje-jazdy">Späť na moje jazdy</Link>
     <h1>{b ? statusLabels[b.status] : "Stav objednávky"}</h1>
     {b && <time dateTime={b.createdAt}>{new Date(b.createdAt).toLocaleString("sk-SK")}</time>}
-    <p role="status" aria-live="polite">{state.message}</p>
-    {state.cancelUncertain && <p className="note">Zrušenie zatiaľ nie je potvrdené. Obnovte stav jazdy.</p>}
+    {state.message && <Feedback>{state.message}</Feedback>}
+    {state.cancelUncertain && <Feedback tone="warning">Zrušenie zatiaľ nie je potvrdené. Obnovte stav jazdy.</Feedback>}
     {b && <>
       {b.status !== "COMPLETED" && next && <p className="ride-state-description">{next}</p>}
-      {state.stale && <p className="alert">Zobrazený stav nemusí byť aktuálny.</p>}
+      {state.stale && <Feedback tone="warning">Zobrazený stav nemusí byť aktuálny.</Feedback>}
       <div className="ride-detail-grid"><section aria-label="Informácie o trase"><h2>Vaša trasa</h2>
         <ol className="ride-stop-list">{b.stops.map(stop=><li key={stop.position}><strong>{stop.kind === "PICKUP" ? unstarted ? "Plánovaný nástup" : "Nástup" : stop.kind === "DROPOFF" ? unstarted || b.status === "ABORTED" ? "Plánovaný cieľ" : "Cieľ" : "Zastávka"}</strong><span>{stopLabel(stop)}</span>{stop.name && stop.formattedAddress && <small>{stop.formattedAddress}</small>}</li>)}</ol>
 

@@ -3,6 +3,7 @@ package eu.taxido.mobile
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.ArrivalMode
 import eu.taxido.mobile.feature.ride.RideStatus
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
@@ -53,6 +54,22 @@ class ActiveRideCommandsTest {
         val result = DriverCommands(store).execute(repo, store.value!!, retryOriginal = true)
         assertNull(result.pending); assertEquals(RideStatus.IN_PROGRESS, result.ride!!.status)
         assertTrue(api.calls.all { it.method == "GET" })
+    }
+
+    @Test fun lostManualArrivalResponseVerifiesTheCommittedRideWithoutAnotherPost() = runTest {
+        val (repo, api) = repository()
+        val intent = r.intent(DriverOperation.ARRIVE).copy(arrivalMode = ArrivalMode.MANUAL)
+        val store = DriverFixtures.Store()
+        api.onMutation = {
+            assertEquals(intent, store.load())
+            api.activeBody = r.ride("ARRIVED")
+        }
+        api.mutateFailure = Failure.NETWORK
+        val result = DriverCommands(store).execute(repo, intent)
+        assertEquals(RideStatus.ARRIVED, result.ride!!.status)
+        assertNull(result.pending)
+        assertNull(store.load())
+        assertEquals("""{"mode":"MANUAL"}""", api.calls.single { it.method == "POST" }.body)
     }
     @Test fun lostArrivalAndStartResolveFromOriginalTerminalRideWhileRideBRemainsActive() = runTest {
         for ((operation, before) in listOf(DriverOperation.ARRIVE to "ASSIGNED", DriverOperation.START to "ARRIVED")) {

@@ -1,3 +1,4 @@
+import { loopbackBrowser } from "./tests/fixtures/loopback-browser";
 import { defineConfig } from "@playwright/test";
 
 // Start the existing Next server explicitly against AuthUxDeviceFixture before this gate.
@@ -7,5 +8,5 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   outputDir: "../.cache/auth-ux-01/browser-private",
-  use: { channel: "chrome", screenshot: "off", video: "off", trace: "off" },
+  use: { ...loopbackBrowser, channel: "chrome", screenshot: "off", video: "off", trace: "off" },
 });

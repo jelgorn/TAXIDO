@@ -28,7 +28,7 @@ final class AndroidCustomerTrackingFixture extends AndroidActiveRideDeviceFixtur
                 require(count("ride_current_location","booking_id=?",current)==1);
                 yield Map.of("uploaded",true);
             }
-            case "/customer/arrive" -> {driver.client().call("POST","/drivers/me/bookings/"+current+"/arrive",null,200);yield Map.of("ok",true);}
+            case "/customer/arrive" -> {driver.client().call("POST","/drivers/me/bookings/"+current+"/arrive",ArrivalFixture.MANUAL,200);yield Map.of("ok",true);}
             case "/customer/start" -> {driver.client().call("POST","/drivers/me/bookings/"+current+"/start",null,200);yield Map.of("ok",true);}
             case "/customer/complete" -> {driver.client().call("POST","/drivers/me/bookings/"+current+"/complete",null,200);yield Map.of("ok",true);}
             case "/customer/results" -> {

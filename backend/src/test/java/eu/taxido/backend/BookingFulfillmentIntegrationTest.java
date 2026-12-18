@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(53);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(58);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -145,7 +145,7 @@ class BookingFulfillmentIntegrationTest {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200);
     }
     private void accepted()throws Exception {accept(createOffer());}
-    private void arrive()throws Exception {assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/arrive",Map.of(),driver,null).statusCode()).isEqualTo(200);}
+    private void arrive()throws Exception {assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/arrive",ArrivalFixture.MANUAL,driver,null).statusCode()).isEqualTo(200);}
     private void start()throws Exception {arrive();assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/start",Map.of(),driver,null).statusCode()).isEqualTo(200);}
     private HttpResponse<String> complete()throws Exception {return post("/api/v1/drivers/me/bookings/"+bookingId+"/complete",Map.of(),driver,null);}
     private HttpResponse<String> abort()throws Exception {HistoricalRideFixture.abort(migration,UUID.fromString(bookingId),admin.id());return getPath(API+"/"+bookingId,customer);}
@@ -379,12 +379,12 @@ class BookingFulfillmentIntegrationTest {
         assertThat(runtime.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,id)).isEqualTo(facts);
     }
 
-    @Test void placesCoordinatesAreRejectedBeforeRoutingOrCoverage() throws Exception {
+    @Test void unapprovedPlacesAddressContentIsRejectedBeforeQuotePersistence() throws Exception {
         var input=new HashMap<String,Object>();
         input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
         input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
         input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        input.put("labels",List.of(Map.of("source","PLACES"),Map.of("source","GPS")));
+        input.put("labels",List.of(Map.of("source","PLACES","formattedAddress","Fixture address"),Map.of("source","GPS")));
         int before=count("pricing_quote");
         error(post("/api/v1/quotes",input,customer,null),422,"ROUTE_POINT_SOURCE_UNSUPPORTED");
         assertThat(count("pricing_quote")).isEqualTo(before);

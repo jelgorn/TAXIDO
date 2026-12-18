@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { emptyRoute, routeReducer, routeLabels, routeReady, type RouteAction } from "@/features/route/draft";
+import { emptyRoute, routeReducer, routeLabels, routeReady, routeEstimateKey, estimateRequest, type RouteAction } from "@/features/route/draft";
 import { PendingRide, emptyCheckout } from "@/features/route/pending-ride";
 import { BookingCreation, initialBooking } from "@/features/booking/create-booking";
 import { RideEstimates, initialEstimate } from "@/features/route/ride-options";
@@ -8,6 +8,7 @@ import type { RideCategory } from "@/lib/api/ride-options";
 import type { PriceQuote } from "@/lib/api/quotes";
 import { usePathname, useRouter } from "next/navigation";
 import { customerRealtime } from "@/features/booking/customer-realtime";
+import { ApiError } from "@/lib/api/client";
 import { session, connectSession, initialSession } from "@/lib/api/session";
 import { vehicles } from "@/components/design/RidePicker";
 import {
@@ -23,13 +24,17 @@ const hiddenRoute = emptyRoute();
 function routeVisible(status: ReturnType<typeof session.snapshot>["status"]) {
   return status === "anonymous" || status === "authenticated" || status === "expired";
 }
+function isCustomer() {
+  const { status, identity } = session.snapshot();
+  return status === "authenticated" && identity?.roles.includes("CUSTOMER");
+}
 function useExperienceState() {
   const router = useRouter(),
     pathname = usePathname() ?? "/",
     page = pageForPath(pathname),
     auth = authForPath(pathname),
     legalTab = legalForPath(pathname),
-    rideStep = pathname === routes.selection ? 2 : 1;
+    requestedStep = pathname === routes.selection ? 2 : 1;
   const [car, setCar] = useState(0),
     [demoPickup, setDemoPickup] = useState("Hodžovo námestie"),
     [demoDest, setDemoDest] = useState("Eurovea"),
@@ -50,6 +55,8 @@ function useExperienceState() {
     [pickupNote, setPickupNote] = useState("Hlavný vstup pri námestí");
   const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
   const authSession = useSyncExternalStore(session.subscribe, session.snapshot, () => initialSession);
+  // The draft stays in this provider. Only an explicit price request may cross login.
+  const loginRoute = useRef<{ revision: number; generation: number; signingIn: boolean } | null>(null);
   const [draft, reduceRoute] = useReducer(routeReducer, undefined, emptyRoute);
   const routeDraft = backendEnabled && !routeVisible(authSession.status) ? hiddenRoute : draft;
   const [checkout] = useState(() => new PendingRide());
@@ -61,11 +68,12 @@ function useExperienceState() {
   useEffect(() => backendEnabled ? bookingCreation.connect() : undefined, [backendEnabled, bookingCreation]);
   const restoreCheckout = useCallback((quote: PriceQuote) => {
     const restored = checkout.restoreQuote(quote, routeDraft.revision);
-    if (restored === "restored") reduceRoute({ type: "restore-quote", ...quote.route.request });
+    if (restored === "restored") reduceRoute({ type: "restore-quote", ...(quote.route.operationalRequest ?? quote.route.request), placesPositions: quote.placesPositions });
     return !!restored;
   }, [checkout, routeDraft.revision]);
   function dispatchRoute(action: RouteAction) {
     if (paymentLocked || (backendEnabled && !routeVisible(session.snapshot().status))) return;
+    loginRoute.current = null;
     checkout.clear();
     reduceRoute(action);
   }
@@ -80,13 +88,13 @@ function useExperienceState() {
   function setPickup(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "pickup", value }); else setDemoPickup(value); }
   function setDest(value: string) { if (backendEnabled) dispatchRoute({ type: "text", field: "dest", value }); else setDemoDest(value); }
   const [estimates] = useState(() => new RideEstimates());
-  const priceOnEntry = useRef<number | null>(null);
-  const estimateSnapshot = useSyncExternalStore(estimates.subscribe, estimates.snapshot, () => initialEstimate);
-  const estimateRoute = pathname === routes.ride || pathname === routes.confirm ? routes.selection : pathname;
-  const estimateScope = JSON.stringify([routeDraft.revision, estimateRoute, authSession.generation, authSession.status, authSession.identity?.accountId]);
-  const estimate = estimateSnapshot.scope === estimateScope ? estimateSnapshot : initialEstimate;
   useEffect(() => {
-    estimates.invalidate(estimateScope);
+    if (!["home", "ride", "auth"].includes(page)) loginRoute.current = null;
+  }, [page]);
+  const estimateSnapshot = useSyncExternalStore(estimates.subscribe, estimates.snapshot, () => initialEstimate);
+  const estimateScope = JSON.stringify([authSession.generation, authSession.identity?.accountId, routeEstimateKey(draft)]);
+  const estimate = authSession.status === "authenticated" && estimateSnapshot.scope === estimateScope ? estimateSnapshot : initialEstimate;
+  useEffect(() => {
     window.addEventListener("focus", estimates.expire);
     document.addEventListener("visibilitychange", estimates.expire);
     return () => {
@@ -94,40 +102,63 @@ function useExperienceState() {
       window.removeEventListener("focus", estimates.expire);
       document.removeEventListener("visibilitychange", estimates.expire);
     };
-  }, [estimates, estimateScope]);
+  }, [estimates]);
   useEffect(() => {
-    if (paymentLocked || pathname !== routes.selection) {
-      if (estimates.snapshot().status === "loading") estimates.invalidate(estimateScope);
-      return;
-    }
-    if (priceOnEntry.current !== routeDraft.revision) return;
-    priceOnEntry.current = null;
+    if (estimates.snapshot().scope !== estimateScope) estimates.invalidate(estimateScope);
+    if (!backendEnabled || (page !== "home" && page !== "ride") || paymentLocked || !routeReady(routeDraft)) return;
     estimates.expire();
-    if (backendEnabled && routeReady(routeDraft) && estimates.snapshot().status === "idle") {
-      void estimates.load(estimateScope, { pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: routeDraft.stops ?? [] });
-    }
-  }, [backendEnabled, estimates, estimateScope, pathname, routeDraft, paymentLocked]);
+    let active = true;
+    // Let a replacement effect cancel this start before it reaches the transport.
+    queueMicrotask(() => {
+      const current = estimates.snapshot();
+      if (active && isCustomer() && current.scope === estimateScope && current.status === "idle") {
+        void estimates.load(estimateScope, estimateRequest(routeDraft));
+      }
+    });
+    return () => { active = false; };
+  }, [backendEnabled, estimates, estimateScope, page, routeDraft, paymentLocked, authSession.status]);
   function requestPrices() {
-    if (!backendEnabled || pathname !== routes.selection || !routeReady(routeDraft)) return;
-    if (estimates.snapshot().scope === estimateScope && estimates.snapshot().status === "loading") return;
-    void estimates.load(estimateScope, { pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: routeDraft.stops ?? [] });
+    if (!backendEnabled || !isCustomer() || paymentLocked || (page !== "home" && page !== "ride") || !routeReady(routeDraft)) return;
+    estimates.expire();
+    const current = estimates.snapshot();
+    if (current.scope === estimateScope && (current.status === "loading" || current.status === "ready")) return;
+    void estimates.load(estimateScope, estimateRequest(routeDraft));
   }
   function selectCategory(category: RideCategory) { estimates.select(estimateScope, category); }
   function continueEstimate() {
     const option = estimates.selected(estimateScope), result = estimates.snapshot().result;
-    if (paymentLocked || !routeReady(routeDraft) || !option || !result) return;
+    if (!isCustomer() || paymentLocked || !routeReady(routeDraft) || !option || !result) return;
     try {
       checkout.start({ labels: routeLabels(routeDraft), pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: routeDraft.stops ?? [], serviceType: "TAXI", vehicleCategory: option.category }, routeDraft.revision, option, result);
-      setAuthNext("confirm"); setAuth("login"); go(authSession.status === "authenticated" ? "confirm" : "auth");
-    } catch { setNotice("Pokračovanie vyžaduje platnú session s oprávnením CUSTOMER alebo anonymné prihlásenie."); }
+      go("confirm");
+    } catch { setNotice("Pokračovanie vyžaduje platnú session s oprávnením CUSTOMER."); }
   }
   async function login(email: string, password: string) {
     if (checkout.snapshot().status === "login") await checkout.login(email, password);
-    else await session.login(email, password);
+    else {
+      const transfer = loginRoute.current;
+      if (transfer && transfer.generation === session.snapshot().generation) {
+        transfer.signingIn = true;
+        transfer.generation++;
+      }
+      try {
+        await session.login(email, password);
+        if (transfer && !isCustomer()) throw new ApiError(403, "CUSTOMER_REQUIRED");
+      }
+      finally { if (transfer) transfer.signingIn = false; }
+    }
   }
   function authSuccess() {
     if (!backendEnabled) { setLogged(true); go(authNext); return; }
     if (session.snapshot().status !== "authenticated") return;
+    const transfer = loginRoute.current;
+    loginRoute.current = null;
+    if (transfer && transfer.generation === session.snapshot().generation && isCustomer()
+        && transfer.revision === draft.revision && routeReady(draft)) {
+      setAuthNext("account");
+      router.replace(routes.selection);
+      return;
+    }
     const intent = checkout.snapshot().intent;
     const accountId = session.snapshot().identity?.accountId;
     const recovery = bookingCreation.snapshot().record;
@@ -145,11 +176,20 @@ function useExperienceState() {
       const { generation, identity, status } = session.snapshot();
       const hadIntent = !!checkout.snapshot().intent;
       const preserved = checkout.observeSession();
+      const transfer = loginRoute.current;
+      if (transfer && status === "authenticated" && !identity?.roles.includes("CUSTOMER")) {
+        loginRoute.current = null;
+        reduceRoute({ type: "reset" });
+      }
       if (generation !== previousGeneration) {
+        const expectedLogin = transfer?.signingIn && generation === transfer.generation && status === "loading";
+        // WebSession advances once more on a rejected password.
+        const rejected = transfer?.signingIn && generation === transfer.generation + 1 && status === "expired";
+        if (rejected) transfer.generation = generation;
+        if (!expectedLogin && !rejected) loginRoute.current = null;
         previousGeneration = generation;
         estimates.invalidate("");
-        priceOnEntry.current = null;
-        if (!preserved) reduceRoute({ type: "reset" });
+        if (!preserved && !expectedLogin && !rejected) reduceRoute({ type: "reset" });
         if (hadIdentity || status === "logging-out") setEmail("");
         hadIdentity = false;
         setPickupNote("");
@@ -203,10 +243,18 @@ function useExperienceState() {
     router.push(authPath(value));
   }
   function setRideStep(value: number) {
-    if (backendEnabled && value === 2 && routeReady(routeDraft)) {
-      if (pathname === routes.selection) { requestPrices(); return; }
-      priceOnEntry.current = routeDraft.revision;
-    } else priceOnEntry.current = null;
+    if (backendEnabled && value === 2) {
+      if (paymentLocked || !routeReady(routeDraft)) return;
+      if (!isCustomer()) {
+        const { generation, status } = session.snapshot();
+        if (status === "anonymous" || status === "expired") {
+          loginRoute.current = { revision: routeDraft.revision, generation, signingIn: false };
+          go("auth", "login");
+        } else setNotice("Na zobrazenie cien sa prihláste ako zákazník.");
+        return;
+      }
+      if (page === "ride") { requestPrices(); return; }
+    }
     router.push(value === 2 ? routes.selection : routes.ride);
   }
   function setLegalTab(value: string) {
@@ -236,7 +284,7 @@ function useExperienceState() {
         ? routes.rides + "/" + (rideIntent.current + 1)
         : routes.rides;
     else target = routes[next];
-    if (backendEnabled && next === "ride" && option === "2" && routeReady(routeDraft)) priceOnEntry.current = routeDraft.revision;
+    if (backendEnabled && next === "ride" && option === "2" && routeReady(routeDraft)) { setRideStep(2); return; }
     if (backendEnabled && !paymentLocked && target !== pathname) checkout.navigate(target);
     setNotice("");
     if (target !== pathname) router.push(target);
@@ -297,7 +345,7 @@ function useExperienceState() {
     page,
     auth,
     legalTab,
-    rideStep,
+    rideStep: backendEnabled && !authSession.identity?.roles.includes("CUSTOMER") ? 1 : requestedStep,
     car,
     setCar,
     pickup,

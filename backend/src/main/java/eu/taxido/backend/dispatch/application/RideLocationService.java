@@ -196,17 +196,37 @@ public class RideLocationService {
     }
 
     private Optional<Snapshot> point(DispatchRepository.Reservation reservation,TrackingAuthorityRepository.Authority grant,Instant now) {
+        var found=authorizedPoint(reservation,grant);
+        if (found.isEmpty()) return Optional.empty();
+        var sample=found.get();
+        Instant expires=policy.values().expiresAt(sample.observedAt(),sample.receivedAt());
+        if (grant!=null) expires=earliest(expires,grant.expiresAt());
+        if (!expires.isAfter(now) || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(policy.values().futureSkew()))
+                || sample.accuracyMeters()>policy.values().maxAccuracyMeters()) return Optional.empty();
+        return Optional.of(new Snapshot(sample.latitude(),sample.longitude(),sample.accuracyMeters(),sample.observedAt(),expires));
+    }
+
+    /** The caller already verified the accepted booking and reservation. ARRIVE applies its own GPS limits. */
+    Optional<RideLocationRepository.Sample> arrivalSample(DispatchRepository.Reservation reservation) {
+        var grant=authority.find(reservation.bookingId(),false).orElse(null);
+        if (!grants.enabled()) {
+            return grant!=null && grant.generation()>0?Optional.empty():authorizedPoint(reservation,null);
+        }
+        if (grant==null || !grant.active(locations.now()) || !reservation.id().equals(grant.reservation())
+                || !reservation.driverId().equals(grant.driver())
+                || !drivers.authorizedRideLocationSource(grant.driver(),grant.session())) return Optional.empty();
+        return authorizedPoint(reservation,grant);
+    }
+
+    private Optional<RideLocationRepository.Sample> authorizedPoint(DispatchRepository.Reservation reservation,
+            TrackingAuthorityRepository.Authority grant) {
         var found=grant==null?locations.current(reservation.bookingId()):locations.current(reservation.bookingId(),grant.generation());
         if (found.isEmpty()) return Optional.empty();
         var sample=found.get();
         if (!sample.reservationId().equals(reservation.id()) || !sample.driverId().equals(reservation.driverId())
                 || (grant==null?!drivers.authorizedRideLocationSource(sample.driverId(),sample.sourceSessionId())
                                :!grant.session().equals(sample.sourceSessionId()))) return Optional.empty();
-        Instant expires=policy.values().expiresAt(sample.observedAt(),sample.receivedAt());
-        if (grant!=null) expires=earliest(expires,grant.expiresAt());
-        if (!expires.isAfter(now) || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(policy.values().futureSkew()))
-                || sample.accuracyMeters()>policy.values().maxAccuracyMeters()) return Optional.empty();
-        return Optional.of(new Snapshot(sample.latitude(),sample.longitude(),sample.accuracyMeters(),sample.observedAt(),expires));
+        return found;
     }
 
     @Transactional(readOnly=true,timeout=3)

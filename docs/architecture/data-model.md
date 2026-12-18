@@ -516,6 +516,11 @@ Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda
 
 ## DATA-FIX-03I — miesta, výsledok routingu a finančný dôkaz
 
+ARCHITECTURE-SIMPLIFICATION-02 v existujúcej schéme V68 spracuje Place ID vo vstupe do Google Routes.
+`pricing_quote.confirmed_inputs` uchová dočasný bod a označenie PLACES bez názvu, adresy alebo ID.
+`booking_stop` preberie iba prevádzkový bod a jeho pôvod. V65 a V67 riadia cleanup quote a booking
+súradníc. Účtovná verzia snapshotu, historické ceny a GoPay väzby používajú existujúce tabuľky.
+
 V62 držala vstupné body, opisy aj výsledok routingu v `pricing_quote_route`. Zastávky uložené
 pri vytvorení jazdy mali len poradie a druh. Ich čítanie, vrátane replayu, záviselo od payloadu trasy.
 V63 používa existujúci `booking_stop` pre potvrdené miesta a jeden stĺpec na `pricing_quote` pred
@@ -543,6 +548,8 @@ V62 formát. Ich životnosť a povolené použitie riešia D04 a pravidlá zálo
 
 [Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
 [API a kompatibilita](../product/google-routes-pricing.md#aktuálny-kontrakt-v2) · [Overenie](../STATUS.md#data-fix-03i).
+
+**Retenčný kontrakt V65–V67.** V65 a V67 definujú retenciu dočasných bodov so zdrojom `PLACES` a čítanie existujúcich snapshotov. Nový priamy zápis z výberu Places je blokovaný, kým tarifný resolver vyžaduje klasifikáciu súradníc voči coverage bunkám. Ponuka používa existujúcu expiráciu, predvolene päť minút. Minútový cleanup odstráni jej `confirmed_inputs` bez zásahu do ceny. Pri terminálnom stave jazdy databáza v rovnakej transakcii odstráni súradnice Places zastávok. Minútový cleanup má pre nedokončené jazdy strop 24 hodín. Poradie, pôvod bodu a finančné snapshoty zostávajú. [Lokálny postup](../demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox)
 
 ## História jázd a súkromie D04-FIX-02
 

@@ -97,6 +97,7 @@ object BookingJson {
         val name = contact.text("name"); val phone = contact.text("phoneNumber")
         require(name.isNotBlank() && name.length <= 201 && name.none { Character.isISOControl(it) } && phone.matches(Regex("\\+[1-9][0-9]{6,14}")))
         val points = root.getValue("stops").jsonArray; require(points.size in 2..10)
+        val hasCoordinates = points.any { it.jsonObject.present("latitude") != null }
         val stops = points.mapIndexed { index, item ->
             val stop = item.jsonObject; val position = stop.getValue("position") as JsonPrimitive
             require(!position.isString && position.int == index)
@@ -112,9 +113,9 @@ object BookingJson {
             val coordinates = if (lat == null) null else requireNotNull(Coordinates.parse(lat, requireNotNull(lng)))
             val name = stop.placeText("name"); val address = stop.placeText("formattedAddress")
             require(coordinates != null || name == null && address == null)
+            require(coordinates != null || !hasCoordinates || stop.present("source")?.jsonPrimitive?.content == "PLACES")
             BookingStop(index, kind, coordinates, name, address)
         }
-        require(stops.all { (it.coordinates == null) == (stops.first().coordinates == null) })
         val status = root.status(); val created = root.instant("createdAt")
         val arrived = root.optionalInstant("arrivedAt"); val started = root.optionalInstant("startedAt")
         val completed = root.optionalInstant("completedAt"); val aborted = root.optionalInstant("abortedAt")

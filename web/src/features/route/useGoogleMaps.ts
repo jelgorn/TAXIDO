@@ -7,16 +7,18 @@ export type GoogleRuntime = {
 };
 const initial: GoogleRuntime = { status: "loading", config: null, maps: null, marker: null, places: null, placesError: false };
 /** Only mounted by explicit real map flows. The loader itself is a separate lazy chunk. */
-export function useGoogleMaps(withPlaces = true) {
+export function useGoogleMaps(withPlaces = true, active = true) {
   const [runtime, setRuntime] = useState(initial);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!active) return;
     const abort = new AbortController();
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    let placesDeadline: ReturnType<typeof setTimeout> | undefined;
     let failed = false;
     const target = window as Window & { gm_authFailure?: () => void };
     const previous = target.gm_authFailure;
-    const failure = () => { failed = true; if (!abort.signal.aborted) setRuntime({ ...initial, status: "error", placesError: true }); };
+    const failure = () => { failed = true; if (!abort.signal.aborted) setRuntime({ ...initial, status: "error" }); };
     target.gm_authFailure = failure;
     void (async () => {
       try {
@@ -25,17 +27,25 @@ export function useGoogleMaps(withPlaces = true) {
         if (!config) { setRuntime({ ...initial, status: "disabled" }); return; }
         const { googleLibrary } = await import("./google-maps");
         if (abort.signal.aborted || failed) return;
-        deadline = setTimeout(failure, 15_000);
+        setRuntime(value => ({ ...value, config }));
+        const mapFailed = () => {
+          if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, status: "error", maps: null, marker: null }));
+        };
+        let mapTimedOut = false;
+        deadline = setTimeout(() => { mapTimedOut = true; mapFailed(); }, 15_000);
         const mapTask = Promise.all([googleLibrary(config, "maps"), googleLibrary(config, "marker")]).then(([maps, marker]) => {
-          if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, config, maps, marker, status: "ready" }));
-        }).catch(failure);
+          if (!abort.signal.aborted && !failed && !mapTimedOut) setRuntime(value => ({ ...value, config, maps, marker, status: "ready" }));
+        }).catch(mapFailed).finally(() => clearTimeout(deadline));
+        let placesTimedOut = false;
+        const placesFailed = () => { if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, placesError: true })); };
+        if (withPlaces) placesDeadline = setTimeout(() => { placesTimedOut = true; placesFailed(); }, 15_000);
         const placesTask = withPlaces ? googleLibrary(config, "places").then(places => {
-          if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, config, places }));
-        }).catch(() => { if (!abort.signal.aborted && !failed) setRuntime(value => ({ ...value, placesError: true })); }) : Promise.resolve();
+          if (!abort.signal.aborted && !failed && !placesTimedOut) setRuntime(value => ({ ...value, config, places }));
+        }).catch(placesFailed).finally(() => clearTimeout(placesDeadline)) : Promise.resolve();
         await Promise.all([mapTask, placesTask]); clearTimeout(deadline);
       } catch { failure(); }
     })();
-    return () => { abort.abort(); clearTimeout(deadline); if (target.gm_authFailure === failure) target.gm_authFailure = previous; };
-  }, [attempt, withPlaces]);
+    return () => { abort.abort(); clearTimeout(deadline); clearTimeout(placesDeadline); if (target.gm_authFailure === failure) target.gm_authFailure = previous; };
+  }, [attempt, withPlaces, active]);
   return { runtime, retry: () => { setRuntime(initial); setAttempt(value => value + 1); } };
 }

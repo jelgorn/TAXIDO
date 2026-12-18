@@ -19,6 +19,7 @@ test("opt-in Spring login, rejection, logout use verified cookie/CSRF contracts"
   await expect(page.locator(".auth-notice")).toContainText(
     "Prihlásenie sa nepodarilo",
   );
+  await expect(page.locator("form .auth-notice + .auth-submit")).toBeVisible();
   await expect(page).toHaveURL(/prihlasenie$/);
   await page
     .getByRole("textbox", { name: "Heslo", exact: true })

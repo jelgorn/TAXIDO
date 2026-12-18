@@ -910,7 +910,7 @@ Rovnaký checkout a všetky testy zostávajú; výstupný adresár sa izoluje be
 |---|---|
 | TAXIDO_GOOGLE_ROUTES_API_KEY | Prázdny; povinný pri GOOGLE. Samostatný serverový key s Routes API a IP/egress restrictions; nikdy nie browser/OAuth key |
 | TAXIDO_GOOGLE_ROUTES_ENDPOINT | `https://routes.googleapis.com/directions/v2:computeRoutes`; produkčne povolená iba táto presná HTTPS URL |
-| TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE | Schválený serverový PilotCoverage JSON; prázdna template neumožní aktiváciu |
+| TAXIDO_LOCAL_PLACES_BOOKING_APPROVED | Predvolene false. Vyžaduje potvrdený live dátový rozsah, profil local na loopback, vypnuté zóny a Routes aj Matrix rozpočty. |
 | TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST | false; true iba v izolovanej kombinácii profilov s `test` alebo `routes-stub` a presným loopback stub endpointom |
 | TAXIDO_GOOGLE_ROUTES_CONNECT_TIMEOUT | PT1S; 50 ms–5 s |
 | TAXIDO_GOOGLE_ROUTES_RESPONSE_TIMEOUT | PT3S; aspoň connect timeout, najviac 10 s, celé telo |
@@ -926,21 +926,12 @@ Skutočný key ani coverage/tarify necommitujte a nepridávajte ich do `web/publ
 Redirect/proxy fallback a vypnutie TLS overenia nie sú povolené. Stub režim povoľuje iba
 `http://127.0.0.1:<port>/directions/v2:computeRoutes`, bez query/userinfo/fragment.
 
-## Príprava pilotných taríf
+## Príprava lokálnej tarifnej sady
 
-PilotCoverage používa schválené konzervatívne obdĺžnikové
-bunky **vnútri** overených obcí. [Prázdna šablóna](config/pilot-coverage.template.json) neobsahuje reálne dáta
-a nedá sa použiť na aktiváciu. Súbor má `approvalReference` a 1–128 `cells`; každá obsahuje regionCode,
-municipalityCode, minLatitude/maxLatitude/minLongitude/maxLongitude. Bunky sa nesmú prekrývať.
-Všetky vstupné aj snapped body musia byť vo vnútri schváleného pokrytia a zhodnej klasifikácie.
-Hraničný/neznámy bod sa odmietne ako 422 ROUTING_OUTSIDE_COVERAGE. Nejde o úplný register hraníc obcí.
-Konzervatívne pokrytie treba pripraviť a nezávisle overiť; žiadne pilotné oblasti sa nevymýšľajú.
-
-Pilotné sadzby zadáva overený ADMIN cez Bearer alebo cookie + CSRF:
-
-PRICING-01 dodáva [konfigurovateľné interné demo sadzby a offline DRAFT postup](../docs/architecture/pilot-pricing.md).
-Žiadny startup/Flyway seed ani automatická aktivácia nevzniká. Schválený regionálny kód a coverage
-Bratislavy zatiaľ chýbajú; testovacie bunky ich nenahrádzajú. Produkčné anonymné pricing zostáva vypnuté.
+Google Routes používa celoštátnu sadu s nulovým `region_code`. PilotCoverage slúži historickému
+regionálnemu generátoru. Overený ADMIN vytvorí a aktivuje štyri existujúce vývojové sadzby cez
+Bearer alebo cookie a CSRF. Startup a Flyway konfiguráciu taríf nemenia.
+[Offline DRAFT postup](../docs/architecture/pilot-pricing.md#celoštátna-sada-pre-lokálny-vývoj).
 
 | Endpoint | Výsledok |
 |---|---|
@@ -1618,13 +1609,12 @@ Výsledky a rozsah overenia vlastní [STATUS](../docs/STATUS.md#postgis-only).
 Google kľúče ani finančné limity. FINOPS-01C pridáva PostgreSQL account admission pre Google
 owned quote cez V49. Kľúče `taxido.google.usage.owned-quote.max-requests` a
 `taxido.google.usage.owned-quote.window` majú predvolené hodnoty 5 a PT60S.
-Izolovaný loopback stub má vlastný testovací režim. Živé lokálne DEMO vyžaduje profil `local`,
-bind `127.0.0.1`, `TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo` a schválený rozpočet.
-Operátor po overení oprávnenia potvrdí jediný účel v `TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE`.
-`matrix-transient` povoľuje krátkodobé Matrix ETA a `routes-transient` dočasné výpočty Routes.
-Pri chýbajúcej alebo nesprávnej hodnote ostáva poskytovateľ vypnutý. Živé V2 quote sú blokované.
-Staging a production ostávajú OFF. [Lokálny postup a aktivačné brány](../docs/demo/README.md#google-routing-01) ·
-[Free-tier profil a diagnostika](../docs/product/d2-staging-architecture.md#google-free-tier)
+Izolované testy používajú loopback fixtures. `dev.ps1` spúšťa profil `local` na `127.0.0.1` a
+povoľuje Routes a Matrix súčasne. Lokálny výpočet a dispatch používajú Google Cloud kvóty ako
+primárnu ochranu spotreby. Vynechávajú databázový Google usage ledger, zdieľané kvóty a account
+admission pre quote. Pred Matrix volaním stále platí kontrola aktuálneho stavu jazdy,
+claim ownera, generácie a lease. Nasledujúci databázový kontrakt platí pre hosted usage policy.
+[Lokálny postup](../docs/demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox)
 
 Všetky repliky jedného logického rozpočtu potrebujú rovnakú zapisovateľnú PostgreSQL a
 `taxido.google.usage.billing-scope`. Konfigurácia pre Routes obsahuje denný a mesačný limit

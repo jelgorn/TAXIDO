@@ -1,3 +1,4 @@
+import { feedback } from "../feedback.ts";
 import { ApiError } from "./client.ts";
 import type { Point, QuoteRequest } from "./contracts.ts";
 import { routeGeometry } from "../../features/route/polyline.ts";
@@ -7,11 +8,12 @@ export const MAX_ESTIMATE_TTL_MS = 120_000;
 export type RideCategory = QuoteRequest["vehicleCategory"];
 export type Availability = "UNPRICED" | "SERVICE_NOT_READY" | "NO_NEARBY_DRIVER" | "AVAILABILITY_UNKNOWN" | "CANDIDATE_DETECTED";
 export type RideOption = { category: RideCategory; grossTotal: number | null; currency: "EUR" | null; availability: Availability };
+export type RoutePoints = { pickup: Point; dropoff: Point; stops: Point[] };
 export type RideOptions = {
   calculatedAt: string; expiresAt: string; acceptanceGuaranteed: false;
-  route: { distanceMeters: number; durationSeconds: number; provider?: string; encodedPolyline?: string }; categories: RideOption[];
+  route: { distanceMeters: number; durationSeconds: number; provider?: string; encodedPolyline?: string; operationalRequest?: RoutePoints }; categories: RideOption[];
 };
-export type RideOptionsRequest = Pick<QuoteRequest, "pickup" | "dropoff" | "stops">;
+export type RideOptionsRequest = Pick<QuoteRequest, "pickup" | "dropoff" | "stops" | "labels">;
 const invalid = () => new ApiError(502, "INVALID_RIDE_OPTIONS");
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
@@ -36,25 +38,31 @@ export function rideOptionsFrom(value: unknown): RideOptions {
   });
   if (new Set(options.map(option => option.category)).size !== 4) throw invalid();
   return { calculatedAt: data.calculatedAt, expiresAt: data.expiresAt, acceptanceGuaranteed: false,
-    route: { distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, ...routeGeometry(route) }, categories: options };
+    route: { distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, ...routeGeometry(route),
+      ...(route.operationalRequest == null ? {} : {operationalRequest: routePointsFrom(route.operationalRequest)}) }, categories: options };
 }
-function point(value: Point): Point {
+export function routePointsFrom(value: unknown): RoutePoints {
+  const request = object(value) as RideOptionsRequest;
+  if (!Array.isArray(request.stops)) throw invalid();
+  return rideOptionsRequest(request);
+}
+export function routePoint(value: Point): Point {
   if (!value || !Number.isFinite(value.latitude) || !Number.isFinite(value.longitude)
       || Math.abs(value.latitude) > 90 || Math.abs(value.longitude) > 180
       || Number(value.latitude.toFixed(7)) !== value.latitude || Number(value.longitude.toFixed(7)) !== value.longitude)
     throw new ApiError(400, "INVALID_REQUEST");
   return { latitude: value.latitude, longitude: value.longitude };
 }
-export function rideOptionsRequest(request: RideOptionsRequest): RideOptionsRequest {
+export function rideOptionsRequest(request: RideOptionsRequest): RoutePoints {
   if (!request || (request.stops != null && (!Array.isArray(request.stops) || request.stops.length > 8))) throw new ApiError(400, "INVALID_REQUEST");
-  const pickup = point(request.pickup), dropoff = point(request.dropoff), stops = (request.stops ?? []).map(point);
+  const pickup = routePoint(request.pickup), dropoff = routePoint(request.dropoff), stops = (request.stops ?? []).map(routePoint);
   const points = [pickup, ...stops, dropoff];
   if (points.some((p, i) => i > 0 && p.latitude === points[i - 1].latitude && p.longitude === points[i - 1].longitude)) throw new ApiError(400, "INVALID_REQUEST");
   return { pickup, dropoff, stops };
 }
 /** Independent credential-free transport. Never enters SpringClient's CSRF/refresh/mutation queue. */
 export async function requestRideOptions(request: RideOptionsRequest, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<RideOptions> {
-  const body = JSON.stringify(rideOptionsRequest(request));
+  const body = JSON.stringify({ ...rideOptionsRequest(request), ...(request.labels ? { labels: request.labels } : {}) });
   let response: Response;
   try {
     response = await fetcher("/api/v1/public/ride-options", { method: "POST", body,
@@ -64,15 +72,17 @@ export async function requestRideOptions(request: RideOptionsRequest, signal: Ab
   if (response.status !== 200) {
     let code = "ESTIMATE_UNAVAILABLE";
     try { const error = object(await response.json()); if (typeof error.code === "string" && /^[A-Z0-9_]+$/.test(error.code)) code = error.code; } catch {}
-    throw new ApiError(response.status, code);
+    throw ApiError.fromResponse(response, code);
   }
   try { return rideOptionsFrom(await response.json()); } catch { throw invalid(); }
 }
 export function rideOptionsMessage(error: unknown) {
   if (!(error instanceof ApiError)) return "Ceny sa nepodarilo načítať. Skúste to znova na svoju žiadosť.";
+  if (error.status === 403 || error.code === "ROUTING_UPSTREAM_ERROR") return "Výpočet trasy nie je dostupný. Ceny sa nepodarilo overiť.";
   if (error.status === 503 && error.code === "PUBLIC_ESTIMATES_DISABLED") return "Výpočet cien je na serveri vypnutý. Jazdu ani rezerváciu nemožno potvrdiť.";
-  if (error.status === 503 && (error.code === "ROUTING_UNAVAILABLE" || error.code === "ROUTING_TIMEOUT")) return "Trasu sa momentálne nepodarilo vypočítať. Skúste to znova neskôr.";
-  if (error.status === 422) return "Trasa nie je v podporovanom území alebo sa nenašla overená cestná trasa. Upravte ju.";
+  if (error.status === 503 && (error.code === "ROUTING_UNAVAILABLE" || error.code === "ROUTING_TIMEOUT")) return feedback.route.text;
+  if (error.code === "ROUTE_POINT_SOURCE_UNSUPPORTED") return "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vyberte samostatný bod na mape.";
+  if (error.status === 422) return "Nenašla sa overená cestná trasa. Skontrolujte miesto nástupu a cieľ.";
   if (error.status === 429) return "Limit výpočtov bol dosiahnutý. Počkajte a skúste znova neskôr.";
   if (error.status === 503) return "Overené ceny momentálne nie sú dostupné. Skúste znova neskôr.";
   if ([400, 405, 413, 415].includes(error.status)) return "Požiadavku na ceny server odmietol. Skontrolujte trasu alebo obnovte stránku.";

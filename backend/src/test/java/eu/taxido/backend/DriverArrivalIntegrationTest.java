@@ -82,7 +82,7 @@ class DriverArrivalIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("13").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(51);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(56);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -147,7 +147,7 @@ class DriverArrivalIntegrationTest {
             assertThat(offline.statusCode()).isEqualTo(409);
             assertThat(tree(offline).get("code").asString()).isEqualTo("DRIVER_ACTIVE_RESERVATION");
             assertThat(capacity()).isEqualTo(reserved);
-            assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/"+action,Map.of(),driver,null).statusCode()).isEqualTo(200);
+            assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/"+action,ArrivalFixture.body(action,Map.of()),driver,null).statusCode()).isEqualTo(200);
             if(!action.equals("complete")) assertThat(capacity()).isEqualTo(reserved);
         }
         assertThat(presence(false).statusCode()).isEqualTo(200);
@@ -212,6 +212,110 @@ class DriverArrivalIntegrationTest {
                 .containsEntry("previous_state","ASSIGNED").containsEntry("new_state","ARRIVED").containsEntry("actor_type","DRIVER").containsEntry("actor_account_id",driver.id()).containsEntry("actor_driver_id",driverId).containsEntry("reason_code","DRIVER_ARRIVED");
         assertThat(getPath(API+"/"+bookingId,customer).statusCode()).isEqualTo(200);assertThat(tree(getPath(API+"/"+bookingId,customer)).get("status").asString()).isEqualTo("ARRIVED");
     }
+    @Test void standardArrivalReadsFreshAcceptedDriverSampleAtFortyMeters() throws Exception {
+        sample(40,12);
+        assertThat(tree(active(driver)).at("/arrival/outcome").asString()).isEqualTo("INSIDE_ZONE");
+        assertThat(tree(active(driver)).at("/arrival/radiusMeters").asInt()).isEqualTo(100);
+        assertAssigned();
+        int routes=ROUTING.calls.get();
+        assertThat(standard().statusCode()).isEqualTo(200);
+        assertThat(ROUTING.calls.get()).isEqualTo(routes);
+        assertGeography("STANDARD","INSIDE_ZONE");
+    }
+    @Test void geographyIsInclusiveAtRadiusAndRejectsJustOutside() throws Exception {
+        for(double distance:new double[]{99.99,100,100.01}) {
+            sample(distance,50);
+            assertThat(tree(active(driver)).at("/arrival/outcome").asString()).as("projected distance %.2f m",distance)
+                    .isEqualTo(distance<=100?"INSIDE_ZONE":"OUTSIDE_ZONE");
+        }
+        assertAssigned();
+    }
+    @Test void outOfZoneStandardDenialAllowsSeparatelyConfirmedManualArrivalWithoutChangingPickup() throws Exception {
+        sample(120,10);
+        var pickup=tree(active(driver)).at("/stops/0");
+        assertThat(tree(standard()).path("code").asString()).isEqualTo("ARRIVAL_OUTSIDE_ZONE");
+        assertThat(tree(post(arrivalPath(),Map.of(),driver,null)).path("code").asString()).isEqualTo("ARRIVAL_OUTSIDE_ZONE");
+        assertAssigned();
+        assertThat(tree(arrive(driver)).at("/stops/0")).isEqualTo(pickup);
+        assertGeography("MANUAL","OUTSIDE_ZONE");
+        assertThat(standard().statusCode()).isEqualTo(200);
+        assertGeography("MANUAL","OUTSIDE_ZONE");
+    }
+    @Test void manualIntentInsideZoneKeepsActualGeographicResult() throws Exception {
+        sample(10,10);
+        assertThat(arrive(driver).statusCode()).isEqualTo(200);
+        assertGeography("MANUAL","INSIDE_ZONE");
+    }
+    @ParameterizedTest @ValueSource(strings={"GPS_STALE","GPS_INACCURATE","GPS_UNAVAILABLE","PICKUP_UNAVAILABLE"})
+    void rechecksGeographyAtCommandAndPreservesManualPath(String outcome) throws Exception {
+        sample(20,10);
+        assertThat(tree(active(driver)).at("/arrival/outcome").asString()).isEqualTo("INSIDE_ZONE");
+        UUID id=UUID.fromString(bookingId);
+        if(outcome.equals("GPS_STALE")) clock.now=clock.now.plusSeconds(31);
+        if(outcome.equals("GPS_INACCURATE")) sample(20,51);
+        if(outcome.equals("GPS_UNAVAILABLE")) migration.update("DELETE FROM taxido.driver_current_location WHERE driver_id=?",driverId);
+        var denied=outcome.equals("PICKUP_UNAVAILABLE")?standardAfterPickupRemoval(id):standard();
+        assertThat(tree(denied).path("code").asString()).isEqualTo("ARRIVAL_"+outcome);
+        assertAssigned();
+        assertThat(arrive(driver).statusCode()).isEqualTo(200);
+        assertGeography("MANUAL",outcome);
+        if(outcome.equals("PICKUP_UNAVAILABLE")) assertThat(tree(active(driver)).at("/stops/0/latitude").isNull()).isTrue();
+    }
+
+    private HttpResponse<String> standardAfterPickupRemoval(UUID id) throws Exception {
+        migration.update("UPDATE taxido.booking_stop SET source='PLACES' WHERE booking_id=? AND kind='PICKUP'",id);
+        try(var pool=Executors.newSingleThreadExecutor();var lock=migration.getDataSource().getConnection()) {
+            lock.setAutoCommit(false);
+            int pid;
+            try(var row=lock.prepareStatement("SELECT pg_backend_pid() FROM taxido.booking WHERE id=? FOR UPDATE")) {
+                row.setObject(1,id);
+                try(var found=row.executeQuery()) {assertThat(found.next()).isTrue();pid=found.getInt(1);}
+            }
+            try(var remove=lock.prepareStatement("""
+                    UPDATE taxido.booking_stop SET latitude=NULL,longitude=NULL WHERE booking_id=? AND kind='PICKUP'
+                    """)) {
+                remove.setObject(1,id);
+                assertThat(remove.executeUpdate()).isEqualTo(1);
+            }
+            var arrival=pool.submit(this::standard);
+            awaitBlockedBy(pid);
+            lock.commit();
+            return arrival.get(10,TimeUnit.SECONDS);
+        }
+    }
+    @Test void assignedCustomerCancelRacingManualArrivalCannotOverwriteTheAssignment() throws Exception {
+        var results=race(()->post(API+"/"+bookingId+"/cancel",null,customer,null),()->arrive(driver));
+        assertThat(results.getFirst().statusCode()).isEqualTo(409);
+        assertThat(results.getLast().statusCode()).isEqualTo(200);
+        assertArrived();
+    }
+    private HttpResponse<String> standard() throws Exception {
+        return post(arrivalPath(),Map.of("mode","STANDARD"),driver,null);
+    }
+    private void assertGeography(String mode,String result) {
+        assertArrived();
+        assertThat(runtime.queryForMap("""
+                SELECT arrival_mode,arrival_geography,arrival_radius_meters FROM taxido.booking_transition_audit
+                WHERE operation='ARRIVE' AND booking_id=?
+                """,UUID.fromString(bookingId))).containsEntry("arrival_mode",mode)
+                .containsEntry("arrival_geography",result).containsEntry("arrival_radius_meters",100);
+    }
+    private void sample(double meters,double accuracy) throws Exception {
+        var point=runtime.queryForMap("""
+                SELECT taxido_geo.ST_Y(point) AS latitude,taxido_geo.ST_X(point) AS longitude
+                FROM (SELECT taxido_geo.ST_Project(
+                    taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(17.1,48.1),4326)::taxido_geo.geography,?,0
+                    )::taxido_geo.geometry point) p
+                """,meters);
+        var last=runtime.queryForObject("SELECT MAX(observed_at) FROM taxido.driver_current_location WHERE driver_id=?",
+                java.sql.Timestamp.class,driverId);
+        if(last!=null && last.toInstant().isAfter(clock.now)) clock.now=last.toInstant();
+        clock.now=clock.now.plusSeconds(3);
+        point.put("accuracyMeters",accuracy);
+        point.put("observedAt",clock.now);
+        assertThat(request("PUT","/api/v1/drivers/me/location",point,driver.token(),null,null,new LinkedHashMap<>()).statusCode())
+                .isEqualTo(200);
+    }
     @Test void arrivalRetryKeepsOriginalResponseTimestampReservationAndAudit() throws Exception {
         var first=arrive(driver);assertThat(first.statusCode()).isEqualTo(200);var time=arrivalTime();clock.now=clock.now.plusSeconds(60);var retry=arrive(driver);
         assertThat(retry.statusCode()).isEqualTo(200);assertThat(retry.body()).isEqualTo(first.body());assertThat(arrivalTime()).isEqualTo(time);assertArrived();
@@ -222,7 +326,8 @@ class DriverArrivalIntegrationTest {
     }
     @Test void socketResponseLossAfterCommitCanRetryWithoutAnotherArrival() throws Exception {
         try(var socket=new java.net.Socket("127.0.0.1",port)) {
-            String headers="POST "+arrivalPath()+" HTTP/1.1\r\nHost: 127.0.0.1:"+port+"\r\nAuthorization: Bearer "+driver.token()+"\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+            String body=mapper.writeValueAsString(ArrivalFixture.MANUAL);
+            String headers="POST "+arrivalPath()+" HTTP/1.1\r\nHost: 127.0.0.1:"+port+"\r\nAuthorization: Bearer "+driver.token()+"\r\nContent-Type: application/json\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body;
             socket.getOutputStream().write(headers.getBytes(java.nio.charset.StandardCharsets.US_ASCII));socket.getOutputStream().flush();
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(arrivalTime()==null && System.nanoTime()<until)java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));assertArrived();
         }
@@ -240,6 +345,7 @@ class DriverArrivalIntegrationTest {
     @Test void anotherDriverCannotArriveOrReadThisBookingEvenAfterSuccessfulArrival() throws Exception {
         Actor second=seed("second@example.test","DRIVER",passwords.encode(PASSWORD));readyDriver(second,"BA456CD");
         assertThat(arrive(second).statusCode()).isEqualTo(404);assertThat(active(second).statusCode()).isEqualTo(404);
+        assertThat(post(arrivalPath(),Map.of("mode","STANDARD"),second,null).statusCode()).isEqualTo(404);
         assertThat(post("/api/v1/drivers/me/bookings/"+UUID.randomUUID()+"/arrive",Map.of(),second,null).body()).isEqualTo(arrive(second).body());
         assertThat(arrive(driver).statusCode()).isEqualTo(200);assertThat(arrive(second).statusCode()).isEqualTo(404);assertArrived();
     }
@@ -286,7 +392,7 @@ class DriverArrivalIntegrationTest {
         assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(active(driver).statusCode()).isEqualTo(404);assertThat(arrivalTime()).isEqualTo(original);assertThat(arrivalAuditCount()).isEqualTo(1);assertThat(count("dispatch_capacity_reservation")).isEqualTo(1);
     }
     @Test void bookingWithoutActiveReservationCannotArrive() throws Exception {
-        for(String action:List.of("arrive","start","complete"))assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/"+action,Map.of(),driver,null).statusCode()).isEqualTo(200);var original=arrivalTime();assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(arrivalTime()).isEqualTo(original);assertThat(arrivalAuditCount()).isEqualTo(1);
+        for(String action:List.of("arrive","start","complete"))assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/"+action,ArrivalFixture.body(action,Map.of()),driver,null).statusCode()).isEqualTo(200);var original=arrivalTime();assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(arrivalTime()).isEqualTo(original);assertThat(arrivalAuditCount()).isEqualTo(1);
     }
     @Test void reservationWithoutMatchingAcceptanceAuditDoesNotAuthorizeBookingAccess() throws Exception {
         migration.execute("DELETE FROM taxido.booking_transition_audit WHERE operation='ASSIGN'");assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(active(driver).statusCode()).isEqualTo(404);assertThat(arrivalTime()).isNull();assertCapacity();
@@ -302,11 +408,11 @@ class DriverArrivalIntegrationTest {
         assertThat(request("GET","/api/v1/drivers/me/active-booking",null,null,null,null,jar).statusCode()).isEqualTo(200);
         assertThat(request("POST",arrivalPath(),Map.of(),null,null,null,jar).statusCode()).isEqualTo(403);assertAssigned();
         assertThat(request("POST",arrivalPath(),Map.of(),driver.token(),null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(400);
-        assertThat(request("POST",arrivalPath(),null,null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);assertArrived();
+        assertThat(request("POST",arrivalPath(),ArrivalFixture.MANUAL,null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);assertArrived();
     }
     @Test @ExtendWith(OutputCaptureExtension.class)
     void arrivalAuditFailureRollsBackTimeAndStateAndRetrySucceeds(CapturedOutput output) throws Exception {
-        var once=new AtomicBoolean();doAnswer(i->{i.callRealMethod();if(once.compareAndSet(false,true))throw failure();return null;}).when(bookingRepository).arrivalAudit(any(),any(),any(),any(),any());
+        var once=new AtomicBoolean();doAnswer(i->{i.callRealMethod();if(once.compareAndSet(false,true))throw failure();return null;}).when(bookingRepository).arrivalAudit(any(),any(),any(),any(),any(),any(),any());
         String original=capacity();var failed=arrive(driver);assertThat(failed.statusCode()).isEqualTo(503);assertThat(failed.body()).doesNotContain("sensitive","SQL",driver.token());assertThat(output.getAll()).doesNotContain("sensitive dispatch SQL",driver.token());assertAssigned();assertThat(capacity()).isEqualTo(original);
         assertThat(arrive(driver).statusCode()).isEqualTo(200);assertArrived();
     }
@@ -316,13 +422,13 @@ class DriverArrivalIntegrationTest {
         assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(409);assertArrived();
     }
     @Test void v14RuntimePrivilegesAndConstraintsProtectSnapshotsAuditsAndCapacity() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("64");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("69");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='ARRIVED'","UPDATE taxido.booking SET arrived_at='infinity'","UPDATE taxido.booking SET arrived_at=created_at-interval '1 second'","UPDATE taxido.booking SET arrived_at=created_at","UPDATE taxido.booking SET contact_name=contact_name","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking_transition_audit SET reason_code=reason_code","DELETE FROM taxido.booking_transition_audit","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","DELETE FROM taxido.dispatch_capacity_reservation","ALTER TABLE taxido.booking ADD bad integer"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(arrive(driver).statusCode()).isEqualTo(200);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET arrived_at=NULL")).isInstanceOf(DataAccessException.class);assertArrived();
     }
     @Test void arrivalWinningAccountAndBookingLocksCommitsBeforeSuspension() throws Exception {
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();
-        doAnswer(i->{i.callRealMethod();pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class));entered.countDown();assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();return null;}).when(bookingRepository).arrivalAudit(any(),any(),any(),any(),any());
+        doAnswer(i->{i.callRealMethod();pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class));entered.countDown();assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();return null;}).when(bookingRepository).arrivalAudit(any(),any(),any(),any(),any(),any(),any());
         try(var pool=Executors.newFixedThreadPool(2)) {
             var arrival=pool.submit(()->arrive(driver));assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
             var suspension=pool.submit(()->post("/api/v1/admin/drivers/"+driverId+"/suspend",Map.of("reason","Isolated test"),admin,null));
@@ -386,7 +492,7 @@ class DriverArrivalIntegrationTest {
         assertThat(blocked).as("real PostgreSQL lock wait on the concurrent transaction").isTrue();
     }
     private String arrivalPath(){return "/api/v1/drivers/me/bookings/"+bookingId+"/arrive";}
-    private HttpResponse<String> arrive(Actor actor)throws Exception{return post(arrivalPath(),Map.of(),actor,null);}
+    private HttpResponse<String> arrive(Actor actor)throws Exception{return post(arrivalPath(),ArrivalFixture.MANUAL,actor,null);}
     private HttpResponse<String> active(Actor actor)throws Exception{return getPath("/api/v1/drivers/me/active-booking",actor);}
     private Instant arrivalTime(){return runtime.queryForObject("SELECT arrived_at FROM taxido.booking WHERE id=?",(rs,row)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),UUID.fromString(bookingId));}
     private int arrivalAuditCount(){return runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit WHERE operation='ARRIVE'",Integer.class);}

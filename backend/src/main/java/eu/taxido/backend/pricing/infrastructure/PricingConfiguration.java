@@ -8,10 +8,10 @@ import eu.taxido.backend.pricing.application.GoogleQuoteAdmission;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
 import eu.taxido.backend.pricing.application.RoutingEnvironment;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT;
+import java.nio.file.Path;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import java.nio.file.Path;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,13 +34,20 @@ public class PricingConfiguration {
         return switch(routing.provider()) {
             case DISABLED -> disabled;
             case GOOGLE -> {
+                boolean local = RoutingEnvironment.localDevelopment(environment) && !google.isolatedTest();
                 boolean enabled = google.isolatedTest()
                         ? !GoogleRoutesRoutingProvider.ENDPOINT.equals(google.endpoint())
                         : RoutingEnvironment.liveGoogleScopeApproved(environment,"routes-transient");
-                if(!enabled || !usage.routesConfigured()) {
+                if(!enabled || (!local && !usage.routesConfigured())) {
                     yield request->{telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");return disabled.route(request);};
                 }
-                yield new GoogleRoutesRoutingProvider(google,new PilotCoverage(Path.of(google.coverageFile()),mapper),mapper,sharedBudget,usage,admission,telemetry);
+                boolean placesEnabled = (google.isolatedTest() || local
+                        && environment.getProperty("TAXIDO_LOCAL_PLACES_BOOKING_APPROVED",Boolean.class,false)
+                        && usage.routesConfigured() && usage.matrixConfigured())
+                        && !environment.getProperty("taxido.dispatch.geography.zones-enabled",Boolean.class,false);
+                var hostedCoverage=local || google.isolatedTest()?null:new PilotCoverage(Path.of(google.coverageFile()),mapper);
+                yield new GoogleRoutesRoutingProvider(google,mapper,sharedBudget,usage,admission,telemetry,local,placesEnabled,
+                        hostedCoverage==null?request->null:hostedCoverage::validateHosted);
             }
         };
     }

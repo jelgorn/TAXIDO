@@ -85,6 +85,41 @@ class RouteViewModelTest {
     private fun ready(model: RouteViewModel) {
         model.target("pickup"); model.point(routePoint()); model.target("dropoff"); model.point(routePoint("48.2", "17.2")); model.step(3)
     }
+    @Test fun onlyConfirmedPinReplacesPlacesAuthorityAndInvalidatesQuote() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = CustomerApi()
+        val (_, model) = model(api)
+        try {
+            runCurrent()
+            ready(model)
+            model.target("pickup")
+            model.point(routePoint().copy(googlePlace = true, placeId = "fixture-object"))
+            api.respond = { _, _ ->
+                quoteBody(model.state.value.draft, now = Instant.now()).replaceFirst(
+                    "{", "{\"placesPositions\":[0],")
+            }
+            model.price(); runCurrent()
+            val original = model.state.value
+            assertNotNull(original.quote)
+            model.previewMapPoint(routePoint("48.11", "17.1"))
+            model.previewMapPoint(routePoint("48.12", "17.1"))
+            model.cancelMapPoint()
+            assertEquals(original.draft, model.state.value.draft)
+            assertSame(original.quote, model.state.value.quote)
+            model.previewMapPoint(routePoint("48.13", "17.1"))
+            model.price(); runCurrent()
+            assertEquals(1, api.mutations)
+            model.confirmMapPoint()
+            assertNull(model.state.value.quote)
+            assertNull(model.state.value.draft.quoteReference)
+            val pickup = requireNotNull(model.state.value.draft.pickup)
+            assertNull(pickup.placeId)
+            assertFalse(pickup.googlePlace)
+            assertEquals("PLACES", pickup.source)
+            assertEquals(routePoint("48.13", "17.1").coordinates, pickup.coordinates)
+            assertFalse(model.state.value.draft.request().contains("placeId"))
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
     @Test fun twoUnavailableMeChecksRetainConfirmedDraftAndQuoteExpiry() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val api = CustomerApi(); val start = Instant.now(); var now = start

@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
@@ -23,7 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PublicRideOptionsService {
     public enum Category { ECONOMY, BUSINESS, FIRST_CLASS, XX7 }
     public record Option(Category category,BigDecimal grossTotal,String currency,PublicAvailability.State availability) { }
-    public record Metrics(BigDecimal distanceMeters,BigDecimal durationSeconds,String provider,String encodedPolyline) { }
+    public record Metrics(BigDecimal distanceMeters,BigDecimal durationSeconds,String provider,String encodedPolyline,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) RouteRequest operationalRequest) { }
     public record Result(Instant calculatedAt,Instant expiresAt,Metrics route,List<Option> categories,boolean acceptanceGuaranteed) { }
     private final PricingRepository repository;
     private final RoutingProvider routing;
@@ -43,8 +45,13 @@ public class PublicRideOptionsService {
     }
     @Transactional(propagation=Propagation.NEVER)
     public Result estimate(RouteRequest request) {
+        return estimate(request,List.of());
+    }
+    @Transactional(propagation=Propagation.NEVER)
+    public Result estimate(RouteRequest request,List<PlaceLabel> labels) {
+        var placeIds=PlaceLabel.routingIds(labels,request.orderedPoints().size(),routing.supportsPlaces());
         RoutingProvider.VerifiedRoute route;
-        try {route=routing.publicRoute(request);}
+        try {route=placeIds.isEmpty()?routing.publicRoute(request):routing.publicRoute(request,placeIds);}
         catch(PricingException expected) {throw expected;}
         catch(RuntimeException failure) {throw unavailable();}
         if(route==null || !route.validFor(request)) throw unavailable();
@@ -52,26 +59,28 @@ public class PublicRideOptionsService {
             repository.boundPublicReads();
             var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
             var expires=now.plus(ttl);var options=new ArrayList<Option>();
-            var tariffs=repository.activeTariffs(route.pickupRegionCode(),now);
+            var tariffs=repository.activeTariffs(route.nationwide()?null:route.pickupRegionCode(),now);
             for(var category:Category.values()) {
                 var tariff=tariffs.stream().filter(t->t.vehicleCategory().equals(category.name())).findFirst();
                 BigDecimal gross=null;
                 if(tariff.isPresent()) {
                     var t=tariff.orElseThrow();
-                    try {gross=calculator.calculate(t,route.distanceMeters(),route.outsideMunicipality()).grossTotal();}
+                    try {gross=calculator.calculate(t,route).grossTotal();}
                     catch(IllegalArgumentException unsupported) {gross=null;}
                     if(gross!=null && gross.signum()<=0) gross=null;
                     if(t.validUntil().isBefore(expires)) expires=t.validUntil();
                 }
                 options.add(new Option(category,gross,gross==null?null:"EUR",PublicAvailability.State.UNPRICED));
             }
-            return new Result(now,expires,new Metrics(route.distanceMeters(),route.durationSeconds(),route.provider(),route.encodedPolyline()),List.copyOf(options),false);
+            return new Result(now,expires,new Metrics(route.distanceMeters(),route.durationSeconds(),route.provider(),
+                    route.encodedPolyline(),route.operationalRequest()),List.copyOf(options),false);
         });
         var options=new ArrayList<Option>();
         for(var option:priced.categories()) {
             var state=PublicAvailability.State.UNPRICED;
             if(option.grossTotal()!=null) {
-                try {state=availability.inspect(request.pickup().latitude(),request.pickup().longitude(),option.category().name());}
+                var pickup=route.operationalPoints().pickup();
+                try {state=availability.inspect(pickup.latitude(),pickup.longitude(),option.category().name());}
                 catch(RuntimeException failure) {state=PublicAvailability.State.AVAILABILITY_UNKNOWN;}
             }
             options.add(new Option(option.category(),option.grossTotal(),option.currency(),state));

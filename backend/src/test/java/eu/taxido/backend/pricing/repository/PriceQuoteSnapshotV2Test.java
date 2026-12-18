@@ -48,10 +48,22 @@ class PriceQuoteSnapshotV2Test {
                 .hasMessage("Invalid stored quote snapshot.").hasNoCause();
     }
 
+    @Test void temporaryPlaceProvenanceSurvivesQuoteRecoveryWithoutPlaceDetails() {
+        var labels=List.of(new PlaceLabel(null,null,null,"PLACES"),new PlaceLabel(null,null,null,"GPS"));
+        var sample=quote().route();
+        var route=new VerifiedRoute(sample.request(),sample.distanceMeters(),sample.durationSeconds(),
+                "REGION","CITY","CITY","google_fixture");
+        var inputs=PriceQuoteSnapshotV2.readInputs(PriceQuoteSnapshotV2.writeInputs(route,labels,true));
+        assertThat(inputs.labels()).isEqualTo(labels);
+        assertThat(PricingRepository.placesPositions(inputs.labels())).containsExactly(0);
+        var identified=List.of(new PlaceLabel(null,null,"place-id","PLACES"),labels.getLast());
+        assertThatThrownBy(()->PriceQuoteSnapshotV2.writeInputs(route,identified,true)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test void readsOperationalRouteAndKeepsDecimalFacts() {
         var initial=quote();
         var labels=List.of(new PlaceLabel(null,null,null,"GPS"),new PlaceLabel("Cieľ",null,null,"MAP"));
-        var inputs=PriceQuoteSnapshotV2.readInputs(PriceQuoteSnapshotV2.writeInputs(initial.route().request(),labels));
+        var inputs=PriceQuoteSnapshotV2.readInputs(PriceQuoteSnapshotV2.writeInputs(initial.route(),labels,false));
         var routeJson=PriceQuoteSnapshotV2.writeRoute(initial);
         assertThat(JSON.readTree(routeJson).has("request")).isFalse();
         assertThat(inputs.labels()).isEqualTo(labels);

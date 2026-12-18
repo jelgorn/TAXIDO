@@ -4,6 +4,7 @@ import { spring, apiMessage } from "@/lib/api/client";
 import Image from "next/image";
 const authIllustration = "/assets/ae743fe6bce56b17ec76f2b8.png";
 import { useEffect, useRef, useState } from "react";
+import { Feedback, FeedbackDialog } from "./Feedback";
 import type { FormEvent } from "react";
 function GoogleMark() {
   return (
@@ -33,6 +34,7 @@ type Props = {
   email: string;
   setEmail: (s: string) => void;
   onSuccess: () => void;
+  continueRide?: boolean;
   onLogin?: (email: string, password: string) => Promise<void>;
   onBack: () => void;
   onLegal: () => void;
@@ -44,6 +46,7 @@ export function AuthPanel({
   email,
   setEmail,
   onSuccess,
+  continueRide,
   onLogin = (email, password) => session.login(email, password),
   onBack,
   onLegal,
@@ -203,6 +206,7 @@ export function AuthPanel({
                 "Zabudli ste heslo?"
               )}
             </h1>
+            {standard && continueRide && <p className="sub">Po prihlásení pokračujete k výberu vozidla.</p>}
             {!standard && <p className="sub">
               {mode === "verify" ? "Zadajte šesťmiestny overovací kód." : "Obnovte prístup k svojmu účtu."}
             </p>}
@@ -237,10 +241,10 @@ export function AuthPanel({
             role={standard ? "tabpanel" : undefined}
             aria-labelledby={standard ? "tab-" + mode : undefined}
           >
-            {mode === "newpass" && resetNoticeKind && <p className={`status auth-status-${resetNoticeKind}`} role="status">
+            {mode === "newpass" && resetNoticeKind && <Feedback className={`status auth-status-${resetNoticeKind}`} tone={resetNoticeKind === "error" ? "error" : "info"} urgent={resetNoticeKind === "error"}>
               {invalidLink && "Odkaz je neplatný, použitý alebo expirovaný. "}
               <button type="button" className="textbtn" onClick={() => { resetToken.current = ""; switchMode("reset"); }}>Vyžiadať nový odkaz</button>
-            </p>}
+            </Feedback>}
             <form
               key={mode}
               onSubmit={submit}
@@ -367,18 +371,13 @@ export function AuthPanel({
                           </p>
                         </div>
                         {passwordError && (
-                          <p
-                            className="auth-error"
-                            id="password-error"
-                            role="alert"
-                          >
-                            Doplňte:{" "}
+                          <Feedback className="auth-error" id="password-error" tone="error" placement="field">Doplňte:{" "}
                             {rules
                               .filter((r) => !r.met)
                               .map((r) => r.text.toLocaleLowerCase("sk"))
                               .join(", ")}
                             .
-                          </p>
+                          </Feedback>
                         )}
                         <label
                           className={
@@ -410,20 +409,13 @@ export function AuthPanel({
                           </div>
                         </label>
                         {confirmError ? (
-                          <p
-                            className="auth-error"
-                            id="confirm-error"
-                            role="alert"
-                          >
-                            {confirm
+                          <Feedback className="auth-error" id="confirm-error" tone="error" placement="field">{confirm
                               ? "Heslá sa nezhodujú. Skontrolujte ich, prosím."
                               : "Zopakujte heslo pre kontrolu."}
-                          </p>
+                          </Feedback>
                         ) : (
                           matches && (
-                            <p className="auth-match" id="confirm-match">
-                              ✓ Heslá sa zhodujú
-                            </p>
+                            <Feedback className="auth-match" id="confirm-match" tone="success" placement="field">Heslá sa zhodujú</Feedback>
                           )
                         )}
                       </>
@@ -509,6 +501,9 @@ export function AuthPanel({
                   </>
                 )}
               </div>
+              {notice && <div className="auth-notice">
+                <Feedback className={`status auth-status-${notice.kind}`} tone={notice.kind} urgent={notice.kind === "error"}>{notice.message}</Feedback>
+              </div>}
               <button
                 type="submit"
                 disabled={pending}
@@ -557,9 +552,6 @@ export function AuthPanel({
               </button>
             </>
           )}
-          <div className="auth-notice" role="status">
-            {notice && <p className={`status auth-status-${notice.kind}`}>{notice.message}</p>}
-          </div>
           <p className="small auth-prototype-note">
             {backendEnabled
               ? "Prihlásenie zabezpečuje TAXIDO. Údaje sa odosielajú iba existujúcemu serveru."
@@ -579,17 +571,7 @@ export function AuthPanel({
         </section>
       </div>
       {googleOpen && (
-        <div className="google-overlay" onClick={() => setGoogleOpen(false)}>
-          <section
-            className="google-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="google-title"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setGoogleOpen(false);
-            }}
-          >
+        <FeedbackDialog className="google-dialog" label="Pokračovať cez Google" onCancel={() => setGoogleOpen(false)}>
             <GoogleMark />
             <h2 id="google-title">Pokračovať cez Google</h2>
             <p className="sub">
@@ -613,8 +595,7 @@ export function AuthPanel({
             <button className="textbtn" onClick={() => setGoogleOpen(false)}>
               Zrušiť
             </button>
-          </section>
-        </div>
+        </FeedbackDialog>
       )}
     </>
   );

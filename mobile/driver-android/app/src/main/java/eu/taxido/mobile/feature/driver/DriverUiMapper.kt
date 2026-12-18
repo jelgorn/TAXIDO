@@ -68,7 +68,9 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         category = offer?.vehicleCategory?.let(::offerCategory) ?: vehicle?.category?.let(::offerCategory) ?: "—",
         seconds = if (offer?.actionable == true && remaining > Duration.ZERO) remaining.seconds + if (remaining.nano > 0) 1 else 0 else 0,
         lifetime = offer?.let { Duration.between(it.createdAt, it.expiresAt).seconds.coerceAtLeast(1) } ?: 15,
-        busy = if(busy || pending != null) "Overujeme stav jazdy…" else "",
+        busy = when { pending != null -> "Overujeme stav jazdy…"; busy && arrivalSubmitting -> "Potvrdzujeme príchod…"
+            busy -> "Overujeme stav jazdy…"; else -> "" },
+        arrivalOutcome = displayedRide?.let { arrivalOutcome(it) } ?: ArrivalOutcome.GPS_UNAVAILABLE,
         enabled = when(phase) { DriverPage.OFFER -> canDecideOffer() && remaining > Duration.ZERO; DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE -> canPrepareRide(); DriverPage.COMPLETED, DriverPage.ABORTED -> pending == null && !busy; else -> canChangePresence() },
         feedback = when { pending != null -> "pending"; expired -> "expired"; failure == Failure.NETWORK -> "connection"; failure != null -> "server"; !fresh && displayedRide == null -> "Overujeme stav jazdy…"; else -> "" },
         feedbackMessage = if(pending!=null) null else if(expired) "Čas na prijatie ponuky uplynul."

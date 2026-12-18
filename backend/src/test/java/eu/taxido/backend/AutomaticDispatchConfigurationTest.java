@@ -1,6 +1,7 @@
 package eu.taxido.backend;
 
 import java.time.Clock;
+import eu.taxido.backend.dispatch.application.ArrivalSettings;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
 import eu.taxido.backend.dispatch.infrastructure.AutomaticDispatchConfiguration;
@@ -25,7 +26,20 @@ class AutomaticDispatchConfigurationTest {
             .withBean(MeterRegistry.class,SimpleMeterRegistry::new);
     @Test void defaultIsDisabledAndHasNoAutomaticScheduler() {runner.run(c->{assertThat(c).hasNotFailed();assertThat(c.getBean(AutomaticDispatchSettings.class).enabled()).isFalse();
         assertThat(c.getBean(DriverPickupEtaProvider.class).estimate(null,null,null).outcome()).isEqualTo(DriverPickupEtaProvider.Outcome.PROVIDER_DISABLED);});}
-    @ParameterizedTest @ValueSource(strings={"candidates=21","candidates=0","max-rounds=4","booking-elements=61","elements-per-minute=121","concurrent-requests=3",
+    @Test void arrivalDefaultsMatchTheDemoPolicy() {
+        runner.run(c -> assertThat(c.getBean(ArrivalSettings.class)).isEqualTo(new ArrivalSettings(100,30,50)));
+    }
+    @ParameterizedTest @ValueSource(ints={50,100,150})
+    void arrivalRadiusBindsWithinTheSupportedRange(int meters) {
+        runner.withPropertyValues("taxido.dispatch.arrival.radius-meters="+meters)
+                .run(c -> assertThat(c.getBean(ArrivalSettings.class).radiusMeters()).isEqualTo(meters));
+    }
+    @ParameterizedTest @ValueSource(strings={"radius-meters=49","radius-meters=151","max-age-seconds=0","max-age-seconds=31",
+            "max-accuracy-meters=0","max-accuracy-meters=51"})
+    void invalidArrivalPolicyFailsStartup(String setting) {
+        runner.withPropertyValues("taxido.dispatch.arrival."+setting).run(c -> assertThat(c).hasFailed());
+    }
+    @ParameterizedTest @ValueSource(strings={"candidates=6","candidates=0","max-rounds=4","booking-elements=61","elements-per-minute=121","concurrent-requests=3",
             "connect-timeout=PT0.501S","response-timeout=PT2.501S","round-deadline=PT4.001S","retries=2","eta-ttl=PT5.001S","radii-meters=10000,5000","routing-preference=TRAFFIC_AWARE_OPTIMAL"})
     void invalidLimitsFailStartup(String setting) {runner.withPropertyValues("taxido.dispatch.automatic."+setting).run(c->assertThat(c).hasFailed());}
     @Test void selectedGoogleWithoutUsagePolicyStaysDisabled() {
@@ -39,21 +53,18 @@ class AutomaticDispatchConfigurationTest {
         runner.withPropertyValues("spring.profiles.active=test","taxido.dispatch.automatic.enabled=true",
                 "taxido.dispatch.automatic.provider=OSRM").run(c->assertThat(c).hasFailed());
     }
-    @Test void localDemoWiresGoogleMatrixOnlyWithApprovedScopeAndCentralBudget() {
+    @Test void localWiresGoogleMatrixWithoutCentralBudget() {
         var local=runner.withPropertyValues("spring.profiles.active=local","server.address=127.0.0.1",
-                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","taxido.dispatch.automatic.enabled=true",
+                "taxido.dispatch.automatic.enabled=true",
                 "taxido.dispatch.automatic.api-key=isolated-test-no-access");
-        var approved=local.withPropertyValues("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=matrix-transient");
-        approved.run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
-        when(usage.matrixConfigured()).thenReturn(true);
-        local.run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
-        local.withPropertyValues("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=routes-transient")
+        local.withPropertyValues("server.address=0.0.0.0")
                 .run(c->assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isFalse());
-        approved.run(c->{
+        local.run(c->{
             assertThat(c.getBean(DriverPickupEtaProvider.class)).isInstanceOf(GoogleRouteMatrixEtaProvider.class);
             assertThat(c.getBean(DriverPickupEtaProvider.class).dispatchEnabled()).isTrue();
+            verifyNoInteractions(usage);
         });
-        approved.withPropertyValues("taxido.dispatch.automatic.routing-preference=TRAFFIC_UNAWARE")
+        local.withPropertyValues("taxido.dispatch.automatic.routing-preference=TRAFFIC_UNAWARE")
                 .run(c->assertThat(c).getFailure().hasRootCauseMessage("Live Google Matrix requires the approved Pro SKU."));
         local.withPropertyValues("taxido.dispatch.automatic.provider=OSRM")
                 .run(c->assertThat(c).hasFailed());

@@ -7,4 +7,5 @@ public final class DriverLocationDiscovery {
     private DriverLocationDiscovery() { }
     public static String freshRelationSql() {return DriverLocationRepository.freshRelationSql();}
     public static String currentRelationSql() {return DriverLocationRepository.currentRelationSql();}
+    public static String arrivalRelationSql() {return DriverLocationRepository.arrivalRelationSql();}
 }

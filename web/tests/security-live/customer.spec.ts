@@ -24,7 +24,7 @@ async function login(page: Page) {
 }
 async function route(page: Page) {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
-  for (const [label, lat, lon] of [["vyzdvihnutia", "48.1486", "17.1112"], ["cieľa", "48.1465", "17.1170"]]) {
+  for (const [label, lat, lon] of [["cieľa", "48.1465", "17.1170"], ["vyzdvihnutia", "48.1486", "17.1112"]]) {
     await selectFixtureLocation(page, label, lat, lon);
   }
 
@@ -70,9 +70,9 @@ test("real HTTPS login, secure cookies/CSRF, historical detail/history and missi
 for (const width of [390, 768, 1440]) test("loopback Google Routes pricing/category/quote and inert CASH at " + width, async ({ page }) => {
   const external: string[] = [];
   page.on("request", request => { if (new URL(request.url()).origin !== "https://127.0.0.1:8443") external.push(new URL(request.url()).origin); });
-  await page.setViewportSize({ width, height: 900 }); await login(page); await route(page);
+  await page.setViewportSize({ width, height: 900 }); await login(page);
   const optionsReply = page.waitForResponse(r => r.url().endsWith("/public/ride-options") && r.request().method() === "POST");
-  await page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();
+  await route(page);
   const response = await optionsReply; expect(response.status()).toBe(200); expect(response.headers()["cache-control"]).toContain("no-store");
   const options = await response.json() as RideOptions;
   expect(options.route.distanceMeters).toBe(1000); expect(options.categories).toHaveLength(4);
@@ -107,14 +107,14 @@ for (const width of [390, 768, 1440]) test("loopback Google Routes pricing/categ
 });
 test("real API 503 pricing/detail recovery never invents booking success", async ({ page }) => {
   await page.clock.install();
-  await login(page); await route(page); await control("pricing-offline");
+  await login(page); await control("pricing-offline");
   const failed = page.waitForResponse(r => r.url().endsWith("/public/ride-options") && r.status() === 503);
-  await page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click(); await failed;
-  await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná"));
+  await route(page); await failed;
+  await expect(page.locator(".vehicle-amount")).toHaveCount(0);
   await expect(page.locator(".vehicle-option:enabled")).toHaveCount(0);
   await control("recover");
   const recovered = page.waitForResponse(r => r.url().endsWith("/public/ride-options") && r.status() === 200);
-  await page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();
+  await page.locator(".ride-panel .feedback").getByRole("button", { name: "Skúsiť znova", exact: true }).click();
   await recovered; await expect(page.locator(".vehicle-option:enabled")).toHaveCount(4);
   await page.goto("/moje-jazdy/" + fixture.completedBooking);
   await expect(page.getByRole("heading", { name: "Jazda dokončená", exact: true })).toBeVisible();

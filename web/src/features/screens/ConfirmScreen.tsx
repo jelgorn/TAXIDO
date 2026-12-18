@@ -5,6 +5,7 @@ import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { Checkout, QuoteCheckout } from "@/components/design/Checkout";
 import { PaymentProgress } from "@/features/booking/PaymentProgress";
+import type { Point } from "@/lib/api/contracts";
 export function ConfirmScreen() {
   const { backendEnabled } = useExperience();
   return backendEnabled ? <BackendConfirm /> : <PreviewConfirm />;
@@ -40,7 +41,11 @@ function BackendConfirm() {
         <button className="textbtn" onClick={() => go("ride")}>Vybrať trasu</button>
       </div>
     </section>;
-  return <>{progress}<QuoteCheckout opening={opening} pickup={pickup} dest={dest} state={checkoutState} onCalculate={() => void checkout.calculate()}
+  const points = checkoutState.quote
+    ? checkoutState.quote.route.operationalRequest ?? checkoutState.quote.route.request
+    : intent.operationalRequest ?? intent.request;
+  return <>{progress}<QuoteCheckout opening={opening} pickup={<CheckoutPoint label={pickup} point={points.pickup} kind="nástup" />}
+    dest={<CheckoutPoint label={dest} point={points.dropoff} kind="cieľ" />} state={checkoutState} onCalculate={() => void checkout.calculate()}
     onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
     onBook={method => {
       const q = checkout.snapshot().quote;
@@ -52,6 +57,11 @@ function BackendConfirm() {
     }}
     checkoutMessage={bookingState.status === "idle" ? bookingState.message : ""}
     profileMessage={bookingState.status === "profile" ? bookingState.message : ""} onProfile={() => go("account")} /></>;
+}
+function CheckoutPoint({ label, point, kind }: { label: string; point: Point; kind: string }) {
+  const coordinates = `${point.latitude},${point.longitude}`;
+  return <><b>{label}</b><a className="textbtn" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`}
+    target="_blank" rel="noreferrer" title={coordinates}>Zobraziť {kind} v Mapách Google</a></>;
 }
 function PreviewConfirm() {
   const {

@@ -30,7 +30,7 @@ test("HTTPS landing, assets, navigation/reload and disabled Google", async ({ pa
   page.on("response", (response) => { if (response.url().includes("/_next/") && response.status() >= 400) errors.push("asset-response"); });
   await page.goto("/"); await expect(page.locator("h1")).toBeVisible();
   await expect.poll(() => page.locator("img").first().evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0)).toBe(true);
-  await page.getByRole("link", { name: "Prihlásenie", exact: true }).first().click();
+  await page.getByRole("link", { name: "Prihlásiť sa", exact: true }).first().click();
   await expect(page).toHaveURL(/prihlasenie$/); await page.reload();
   await expect(page.locator(".auth-submit")).toBeVisible();
   const rsc = await page.request.get("/ucet?_rsc=https-gate", { headers: { RSC: "1" } });

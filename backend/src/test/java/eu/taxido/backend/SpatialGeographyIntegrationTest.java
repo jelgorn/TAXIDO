@@ -51,7 +51,7 @@ class SpatialGeographyIntegrationTest {
         core(POSTGRES.getJdbcUrl(),"32").migrate();
         owner=migrationJdbc(POSTGRES.getJdbcUrl());seed(200);originalSamples=samples(owner);
         command("pg_dump","-U","bootstrap","-d",POSTGRES.getDatabaseName(),"-Fc","-f","/tmp/before-postgis.dump");
-        assertThat(core(POSTGRES.getJdbcUrl(),null).migrate().migrationsExecuted).isEqualTo(32);
+        assertThat(core(POSTGRES.getJdbcUrl(),null).migrate().migrationsExecuted).isEqualTo(37);
         assertThat(samples(owner)).isEqualTo(originalSamples);
         var config=new HikariConfig();config.setJdbcUrl(POSTGRES.getJdbcUrl());config.setUsername("taxido_app");config.setPassword(APP);
         config.setSchema("taxido");config.setMaximumPoolSize(8);pool=new HikariDataSource(config);runtime=new JdbcTemplate(pool);
@@ -67,7 +67,8 @@ class SpatialGeographyIntegrationTest {
     }
     static GeographicDriverDiscovery discovery(boolean zones) {
         return new GeographicDriverDiscovery(runtime,GeographicDriverDiscoveryIntegrationTest.LOCATION,Ad02Settings.settings(Map.of()),
-                Clock.fixed(NOW,ZoneOffset.UTC),new GeographicDiscoverySettings(zones));
+                Clock.fixed(NOW,ZoneOffset.UTC),new GeographicDiscoverySettings(zones),
+                new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);
     }
     static DispatchPickup pickup(double lat,double lng) {
         return new DispatchPickup(UUID.randomUUID(),"ECONOMY",0,BigDecimal.valueOf(lat),BigDecimal.valueOf(lng),NOW.plusSeconds(600));
@@ -89,7 +90,7 @@ class SpatialGeographyIntegrationTest {
             String before=samples(db);
             assertThat(before).isEqualTo(originalSamples);
             String history=db.queryForObject("SELECT md5(string_agg(version||':'||checksum,',' ORDER BY installed_rank)) FROM taxido.flyway_schema_history",String.class);
-            int expected=variant.equals("core32")?32:31;
+            int expected=variant.equals("core32")?37:36;
             assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(expected);
             assertThat(samples(db)).isEqualTo(before);
             assertThat(core(url,null).validateWithResult().validationSuccessful).isTrue();
@@ -107,7 +108,7 @@ class SpatialGeographyIntegrationTest {
                 "CREATE SCHEMA taxido AUTHORIZATION taxido_migration; GRANT USAGE ON SCHEMA taxido TO taxido_app;");
         command("psql","-U","bootstrap","-d","geo_fresh_isolated","-v","ON_ERROR_STOP=1","-f","/opt/taxido/provision-postgis.sql");
         String url=POSTGRES.getJdbcUrl().replace(POSTGRES.getDatabaseName(),"geo_fresh_isolated");
-        assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(64);
+        assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(69);
         assertThat(core(url,null).validateWithResult().validationSuccessful).isTrue();
         assertThat(migrationJdbc(url).queryForObject("SELECT count(*) FROM taxido.dispatch_operating_zone",Integer.class)).isZero();
         var app=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",APP));
@@ -130,7 +131,7 @@ class SpatialGeographyIntegrationTest {
             for(int radius:List.of(5000,10000,20000)) {
                 var p=pickup(coordinates[0],coordinates[1]);
                 var actual=discovery(false).nearest(p,radius,List.of()).stream().map(DriverPickupEtaProvider.LocationSnapshot::driverId).toList();
-                var expected=runtime.query("SELECT driver_id FROM taxido.driver_current_location WHERE taxido_geo.ST_Distance(geo_point,taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography,false)<=?+accuracy_meters ORDER BY geo_point OPERATOR(taxido_geo.<->) taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography,driver_id LIMIT 20",
+                var expected=runtime.query("SELECT driver_id FROM taxido.driver_current_location WHERE taxido_geo.ST_Distance(geo_point,taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography,false)<=?+accuracy_meters ORDER BY geo_point OPERATOR(taxido_geo.<->) taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography,driver_id LIMIT 5",
                         (rs,row)->rs.getObject(1,UUID.class),coordinates[1],coordinates[0],radius,coordinates[1],coordinates[0]);
                 assertThat(actual).isEqualTo(expected);
                 assertThat(Collections.disjoint(discovery(false).nearest(p,radius,actual).stream().map(DriverPickupEtaProvider.LocationSnapshot::driverId).toList(),actual)).isTrue();
@@ -172,6 +173,6 @@ class SpatialGeographyIntegrationTest {
         assertThat(discovery(true).nearest(pickup(48.123456,17.2),20000,List.of())).isNotEmpty();
         assertThat(discovery(true).nearest(pickup(48.123456,17.200001),20000,List.of())).isEmpty();
         owner.execute("UPDATE taxido.dispatch_operating_zone SET active=false");
-        assertThat(discovery(false).nearest(p,20000,List.of())).hasSize(20);
+        assertThat(discovery(false).nearest(p,20000,List.of())).hasSize(5);
     }
 }

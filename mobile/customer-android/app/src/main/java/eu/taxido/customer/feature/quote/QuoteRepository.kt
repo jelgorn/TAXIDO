@@ -12,10 +12,11 @@ import kotlinx.serialization.json.*
 import kotlinx.coroutines.flow.first
 
 class QuoteView(val quoteId: UUID, val owner: UUID, val category: VehicleCategory,
-    val distanceMeters: BigDecimal, val durationSeconds: BigDecimal, val grossTotal: BigDecimal,
+    val distanceMeters: BigDecimal?, val durationSeconds: BigDecimal?, val grossTotal: BigDecimal,
     val netTotal: BigDecimal, val vatTotal: BigDecimal, val vatPercent: BigDecimal,
     val createdAt: Instant, val expiresAt: Instant, val road: List<Coordinates>? = null,
-    val availability: QuoteAvailability? = null, val googleRoute: Boolean = false) {
+    val availability: QuoteAvailability? = null, val googleRoute: Boolean = false,
+    val operationalPoints: List<Coordinates>? = null) {
     fun expired(now: Instant) = !now.isBefore(expiresAt)
     override fun toString() = "QuoteView[redacted]"
 }
@@ -23,7 +24,7 @@ class QuoteView(val quoteId: UUID, val owner: UUID, val category: VehicleCategor
 enum class QuoteAvailability { SERVICE_NOT_READY, NO_NEARBY_DRIVER, CANDIDATE_DETECTED, AVAILABILITY_UNKNOWN }
 
 object QuoteJson {
-    fun parse(body: String, draft: RouteDraft, owner: UUID, now: Instant = Instant.now()): QuoteView = try {
+    fun parse(body: String, draft: RouteDraft, owner: UUID, now: Instant = Instant.now(), restoring: Boolean = false): QuoteView = try {
         require(draft.error() == null)
         val root = Json.parseToJsonElement(body).jsonObject
         fun JsonObject.obj(name: String) = getValue(name).jsonObject
@@ -39,27 +40,41 @@ object QuoteJson {
                 require(it.signum() >= (if (positive) 1 else 0) && it <= max.toBigDecimal() && it.stripTrailingZeros().scale() <= scale)
             }
         }
-        fun matches(actual: JsonElement, expected: Coordinates) {
+        fun point(actual: JsonElement): Coordinates {
             val point = actual.jsonObject
             val lat = point.getValue("latitude").jsonPrimitive; val lon = point.getValue("longitude").jsonPrimitive
             require(!lat.isString && !lon.isString && lat.content.length <= 32 && lon.content.length <= 32)
-            require(lat.content.toBigDecimal().compareTo(expected.latitude) == 0 && lon.content.toBigDecimal().compareTo(expected.longitude) == 0)
+            fun plain(value: JsonPrimitive) = value.content.toBigDecimal().stripTrailingZeros().also {
+                require(it.precision() <= 18 && it.scale() <= 7 && it.scale() >= -3)
+            }.toPlainString()
+            return requireNotNull(Coordinates.parse(plain(lat), plain(lon)))
         }
+        fun points(value: JsonObject) = listOf(point(value.getValue("pickup"))) +
+            value.getValue("stops").jsonArray.map(::point) + point(value.getValue("dropoff"))
         val id = root.uuid("quoteId"); require(root.uuid("ownerAccountId") == owner)
         val route = root.obj("route"); val request = route.obj("request"); val tariff = root.obj("tariff"); val amounts = root.obj("breakdown")
         require(root.text("currency") == "EUR" && tariff.text("currency") == "EUR" && tariff.text("serviceType") == "TAXI")
         require(tariff.text("vehicleCategory") == draft.vehicleCategory.name)
         tariff.uuid("id")
         require(tariff.text("algorithm") == "LEGACY_KM_MIN_V1")
-        matches(request.getValue("pickup"), requireNotNull(draft.pickup).coordinates)
-        matches(request.getValue("dropoff"), requireNotNull(draft.dropoff).coordinates)
-        val stops = request.getValue("stops").jsonArray; require(stops.size == draft.stops.size)
-        stops.forEachIndexed { i, value -> matches(value, requireNotNull(draft.stops[i].point).coordinates) }
-        val distance = route.decimal("distanceMeters", "10000000", 3, true)
-        val duration = route.decimal("durationSeconds", "604800", 3, true)
+        val entries = draft.entries().map { requireNotNull(it.point) }
+        val requested = points(request)
+        require(requested == entries.map { it.coordinates })
         for (code in listOf("pickupRegionCode", "pickupMunicipalityCode", "dropoffMunicipalityCode")) require(route.text(code).matches(Regex("[A-Z0-9_-]{1,32}")))
         val provider = route.text("provider")
         require(provider.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        val places = root["placesPositions"]?.jsonArray?.map { it.jsonPrimitive.int } ?: emptyList()
+        require(places == entries.mapIndexedNotNull { index, entry -> index.takeIf { entry.googlePlace || entry.source == "PLACES" } })
+        val operational = route["operationalRequest"]?.takeUnless { it == JsonNull }?.jsonObject?.let(::points)
+        if (operational != null) {
+            require(operational.size == entries.size && operational.zipWithNext().none { (a, b) -> a == b })
+            require(operational.indices.all { i -> operational[i] == requested[i] || entries[i].googlePlace })
+        }
+        val transient = restoring && (provider.startsWith("google_") || provider == "fixture_google_nationwide")
+            && route["distanceMeters"] == JsonNull && route["durationSeconds"] == JsonNull
+            && (route["encodedPolyline"] == null || route["encodedPolyline"] == JsonNull)
+        val distance = if (transient) null else route.decimal("distanceMeters", "10000000", 3, true)
+        val duration = if (transient) null else route.decimal("durationSeconds", "604800", 3, true)
         // V9: quote money numeric(18,2), tariff rates numeric(12,4), VAT numeric(7,4).
         val moneyMaximum = "9999999999999999.99"
         for (field in listOf("entryFeeNet", "fixedFeeNet", "timeChargeNet", "surchargeNet", "distanceChargeNet", "minimumAdjustmentNet")) amounts.decimal(field, moneyMaximum, 2)
@@ -76,7 +91,7 @@ object QuoteJson {
         val availability = (root["availability"] as? JsonPrimitive)?.takeIf { it.isString }
             ?.let { value -> QuoteAvailability.entries.firstOrNull { it.name == value.content } }
         QuoteView(id, owner, draft.vehicleCategory, distance, duration, gross, net, vat, percent, created, expires, road, availability,
-            googleRoute = provider.startsWith("google_"))
+            googleRoute = provider.startsWith("google_"), operationalPoints = operational)
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 }
 
@@ -90,12 +105,13 @@ class QuoteRepository(private val auth: AuthRepository) {
         // Foreground /me may overlap an already-sent POST. Await its verdict without replaying POST.
         val verified = auth.state.first { it.epoch != epoch || !it.status.checking }
         if (verified.epoch != epoch || verified.status != SessionStatus.AUTHENTICATED || verified.identity?.accountId != owner) throw AuthException(Failure.STALE)
-        return QuoteJson.parse(body, draft, owner).also { if (existing != null && it.quoteId != existing) throw AuthException(Failure.PROTOCOL) }
+        return QuoteJson.parse(body, draft, owner, restoring = existing != null).also { if (existing != null && it.quoteId != existing) throw AuthException(Failure.PROTOCOL) }
     }
 }
 
 fun AuthException.quoteMessage(): String = when (code) {
     "ROUTE_NOT_FOUND" -> "Pre tieto body sa nenašla cestná trasa. Upravte návrh."
+    "ROUTE_POINT_SOURCE_UNSUPPORTED" -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vyberte bod na mape alebo použite polohu zariadenia."
     "ROUTING_OUTSIDE_COVERAGE" -> "Niektorý bod je mimo schváleného pokrytia služby."
     "ROUTING_TIMEOUT" -> "Overenie trasy trvalo príliš dlho. Cena nevznikla."
     "ROUTING_UPSTREAM_LIMITED" -> "Poskytovateľ trasy dosiahol kvótu. Skúste neskôr."

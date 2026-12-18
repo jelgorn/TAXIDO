@@ -1,7 +1,8 @@
-import {expect,type Page} from "@playwright/test";
+import {expect,test,type Page} from "@playwright/test";
 import {bookingFixture} from "./booking.ts";
 import {quoteOwner} from "./quote.ts";
 export async function rideParityFixture(page:Page,scenario="driver-vehicle",now=Date.now()){
+ const origin=new URL(test.info().project.use.baseURL!).origin;
  const b=bookingFixture(now),time=new Date(now).toISOString();
  const state={scenario,ratingCount:scenario==="no-ratings"?0:2,rating:scenario==="saved-rating"?4:undefined as number|undefined,posts:0,fail:0,lost:false,readFailure:false,pending:null as Promise<void>|null};
  const detail=()=>({...b,status:state.scenario==="active"?"ASSIGNED":"COMPLETED",...(state.scenario==="active"?{}:{arrivedAt:time,startedAt:time,completedAt:time}),rating:state.rating,
@@ -12,7 +13,7 @@ export async function rideParityFixture(page:Page,scenario="driver-vehicle",now=
  await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
  await page.route("**/*",async r=>{
   const u=new URL(r.request().url()),path=u.pathname;
-  if(u.origin!=="http://127.0.0.1:3001")return r.abort("blockedbyclient");
+  if(u.origin!==origin)return r.abort("blockedbyclient");
   if(path==="/map-config.json")return r.fulfill({json:{enabled:false}});
   if(!path.startsWith("/api/v1/"))return r.continue();
   if(path.endsWith("/csrf"))return r.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});

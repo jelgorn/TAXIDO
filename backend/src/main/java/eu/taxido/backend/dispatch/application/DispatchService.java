@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import eu.taxido.backend.bookings.application.BookingService;
+import eu.taxido.backend.bookings.application.ArrivalCheck;
 import eu.taxido.backend.drivers.application.DriverException;
 import eu.taxido.backend.drivers.application.DriverService;
 import eu.taxido.backend.drivers.application.DriverView;
@@ -148,7 +149,7 @@ public class DispatchService {
     }
     private void validateAutomatic(AutomaticOfferDecision decision,DriverService.DispatchCandidate candidate) {
         var eta=decision.eta();var origin=eta.origin();
-        if(!geography.zonesAllow(origin.driverId(),eta.pickup().latitude().doubleValue(),eta.pickup().longitude().doubleValue())) throw stale();
+        if(!geography.zonesAllow(origin.driverId(),eta.pickup().latitude().doubleValue(),eta.pickup().longitude().doubleValue(),eta.pickup().placesPoint())) throw stale();
         if(!candidate.vehicleId().equals(origin.vehicleId()) || !candidate.assignmentId().equals(origin.assignmentId())) throw stale();
         var sample=locations.lockForDispatch(origin.driverId()).orElseThrow(this::stale);
         Instant now=now();
@@ -233,9 +234,10 @@ public class DispatchService {
                 driverBookingView(reservation,bookings.driverBooking(reservation.bookingId(),driver,reservation.id())));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
-    public DriverBookingView arrive(UUID id) {
+    public DriverBookingView arrive(UUID id,ArrivalCheck.Mode mode) {
         var reservation=lockAssignedBooking(id);
-        return driverBookingView(reservation,bookings.arrive(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id()));
+        return driverBookingView(reservation,bookings.arrive(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id(),
+                mode,stops->geography.arrival(reservation,stops)));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public DriverBookingView startRide(UUID id) {
@@ -334,7 +336,7 @@ public class DispatchService {
     }
     private DriverBookingView driverBookingView(DispatchRepository.Reservation reservation,BookingService.DriverBookingContext booking) {
         return new DriverBookingView(booking.bookingId(),booking.status(),booking.arrivedAt(),booking.startedAt(),reservation.driverId(),reservation.vehicleId(),
-                booking.stops(),booking.trip());
+                booking.stops(),booking.trip(),"ASSIGNED".equals(booking.status())?geography.arrival(reservation,booking.stops()):null);
     }
     private DispatchException missingAssignedBooking() {return new DispatchException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Assigned booking was not found.");}
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -355,7 +357,7 @@ public class DispatchService {
         if(current.automatic() && !locations.hasMatchableLocation(driver,true)) throw conflict("CANDIDATE_NOT_ELIGIBLE","Driver location is no longer eligible.");
         if(current.automatic()) {
             var pickup=context.stops().getFirst();
-            if(!geography.zonesAllow(driver,pickup.latitude().doubleValue(),pickup.longitude().doubleValue()))
+            if(!geography.zonesAllow(driver,pickup.latitude().doubleValue(),pickup.longitude().doubleValue(),"PLACES".equals(pickup.source())))
                 throw conflict("CANDIDATE_NOT_ELIGIBLE","Operating zone eligibility changed.");
         }
         var all=repository.lockBookingOffers(current.bookingId());
@@ -427,7 +429,7 @@ public class DispatchService {
         if(offer.automatic() && !locations.hasMatchableLocation(offer.driverId(),false)) return "CANDIDATE_NOT_ELIGIBLE";
         if(offer.automatic()) {
             var pickup=booking.get().stops().getFirst();
-            if(!geography.zonesAllow(offer.driverId(),pickup.latitude().doubleValue(),pickup.longitude().doubleValue())) return "CANDIDATE_NOT_ELIGIBLE";
+            if(!geography.zonesAllow(offer.driverId(),pickup.latitude().doubleValue(),pickup.longitude().doubleValue(),"PLACES".equals(pickup.source()))) return "CANDIDATE_NOT_ELIGIBLE";
         }
         if(repository.occupied(offer.driverId(),offer.vehicleId())) return "CAPACITY_UNAVAILABLE";
         return null;

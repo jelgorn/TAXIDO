@@ -7,10 +7,9 @@ import { fixture as routeFixture } from "../fixtures/route.ts";
 import { accept, fixture as checkoutFixture } from "../fixtures/booking-create.ts";
 import { fixture as detailFixture, trackingProvider } from "../fixtures/booking-detail.ts";
 import { bookingFixture } from "../fixtures/booking.ts";
-import { rideStatus, selectFixtureLocation } from "../fixtures/route-ui";
+import { focusAddress, rideStatus, selectFixtureLocation } from "../fixtures/route-ui";
 import { rideParityFixture } from "../fixtures/ride-parity.ts";
 import { capture, forceDark, test, visualTime } from "../fixtures/visual.ts";
-import { expectAlignedProgress } from "../fixtures/progress-geometry";
 
 const publicScreens = [
   ["landing", "Landing", "/", 1440, 950],
@@ -45,12 +44,11 @@ for (const [width, height, dark] of [[320, 640, false], [768, 900, false], [1920
     if (dark) await forceDark(page);
     await checkoutFixture(page, () => visualTime);
     await page.goto("/jazda");
-    await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
     await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
-    await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
+    await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
     const comfort = page.getByRole("button", { name: "Vybrať Comfort", exact: true });
     await comfort.click();
-    await expectAlignedProgress(page.locator(".journey-steps"), ".journey-node");
+    await expect(page.locator(".route-form-panel")).toBeVisible();
     const clipped = await page.locator(".vehicle-option").evaluateAll(cards => cards.flatMap(card => {
       const bounds = card.getBoundingClientRect();
       return [...card.querySelectorAll("img,.vehicle-top,.vehicle-name,.vehicle-amount,.vehicle-description,.selection-dot")]
@@ -160,7 +158,7 @@ test("@visual-audit account session loading", async ({ page }, info) => {
 
 for (const [id, mode, message] of [
   ["route-provider-off", "off", "Mapa je vypnutá"],
-  ["route-provider-error", "error", "Mapa momentálne nie je dostupná"],
+  ["route-provider-error", "error", "Mapa aj vyhľadávanie adries sú momentálne nedostupné"],
 ] as const) {
   test(`@visual-audit ${id}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 430, height: 740 });
@@ -168,7 +166,7 @@ for (const [id, mode, message] of [
     state.bootstrapFailure = mode === "error";
     await page.goto("/jazda");
     await expect(page.getByText(message, { exact: false }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Zobraziť jazdy" })).toBeDisabled();
+    await expect(page.locator(".ride-offers")).toHaveCount(0);
     await capture(page, info, { id, screen: "Route planner", state: `Provider ${mode} · incomplete route`, fixture: "route" });
   });
 }
@@ -188,15 +186,18 @@ test("@visual-audit Places loading and selected address, map dialog and focus re
   await expect(page.locator("gmp-place-address")).toHaveText("Hodžovo námestie, Bratislava");
   await capture(page, info, { id: "place-selected", screen: "Address search", state: "Selected address", fixture: "route · google-provider.js", limitations });
   await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
+  await focusAddress(page, "pickup");
   const expand = page.getByRole("button", { name: "Nástup na mape", exact: true });
   await expand.click();
   const dialog = page.getByRole("dialog", { name: "Vyberte miesto nástupu" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Potvrdiť miesto nástupu" })).toBeDisabled();
+  await page.evaluate(() => Reflect.get(window, "__routeGoogle").instances[0].emit("click", { latLng: { lat: () => 48.16, lng: () => 17.12 } }));
+  await expect(dialog.getByRole("button", { name: "Potvrdiť miesto nástupu" })).toBeEnabled();
   await capture(page, info, { id: "map-dialog", screen: "Map selection", state: "Expanded · point required", fixture: "route · google-provider.js", limitations, component: dialog });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(expand).toBeFocused();
+  await expect(page.locator(".address-field:focus-within")).toHaveCount(1);
   expect(state.external).toEqual([]);
 });
 

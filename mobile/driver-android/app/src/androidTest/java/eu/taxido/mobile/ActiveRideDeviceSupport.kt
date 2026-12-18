@@ -155,7 +155,7 @@ abstract class ActiveRideDeviceSupport {
     protected fun noActive() {
         try { runBlocking { auth.request("GET", "/api/v1/drivers/me/active-booking") }; fail("Unexpected active ride") }
         catch (error: eu.taxido.mobile.core.network.AuthException) { assertEquals(eu.taxido.mobile.core.network.Failure.NOT_FOUND, error.failure) }
-        val actions = listOf("Som na mieste", "Začať jazdu", "Dokončiť jazdu")
+        val actions = listOf("Potvrdiť príchod", "Začať jazdu", "Dokončiť jazdu")
         compose.waitUntil(25000) { actions.all { compose.onAllNodes(hasText(it) and hasClickAction()).fetchSemanticsNodes().isEmpty() } }
         for (action in actions) compose.onAllNodes(hasText(action) and hasClickAction()).assertCountEquals(0)
     }

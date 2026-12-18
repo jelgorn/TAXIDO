@@ -3,16 +3,15 @@ import AxeBuilder from "@axe-core/playwright";
 import { fixture as checkoutFixture } from "../fixtures/booking-create";
 import { fixture as routeFixture } from "../fixtures/route";
 import { rideOptionsFixture } from "../fixtures/ride-options";
-import { selectFixtureLocation } from "../fixtures/route-ui";
+import { focusAddress, selectFixtureLocation } from "../fixtures/route-ui";
 import { capture, forceDark, test, visualTime } from "../fixtures/visual";
 
-const routeAction = (page: Page) => page.getByRole("button", { name: "Zobraziť jazdy", exact: false });
 const advance = (page: Page) => page.getByRole("button", { name: "Pokračovať", exact: true });
 const choose = (page: Page, name: string) => page.getByRole("button", { name: `Vybrať ${name}`, exact: true });
 
 async function setRoute(page: Page) {
-  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
   await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
+  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
 }
 
 for (const [width, height, dark, baseline] of [
@@ -34,10 +33,9 @@ for (const [width, height, dark, baseline] of [
     const evidence = { screen: "Booking UX", state: "Route entry", fixture: "booking-create" };
     await page.goto("/jazda");
     await expect(page.getByText("Mapa je vypnutá", { exact: false })).toHaveCount(1);
-    await expect(routeAction(page)).toBeDisabled();
+    await expect(page.locator(".ride-offers")).toHaveCount(0);
     await capture(page, info, { ...evidence, id: `booking-route-${suffix}` });
     await setRoute(page);
-    await routeAction(page).click();
     await choose(page, "Comfort").click();
     await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");
     await expect(page.getByRole("timer")).toHaveAttribute("aria-live", "off");
@@ -46,10 +44,14 @@ for (const [width, height, dark, baseline] of [
     if (width <= 768) {
       const actions = page.locator(".booking-selection-actions");
       const panel = await actions.boundingBox();
-      const ride = await page.locator(".ride-panel").boundingBox();
+      const ride = await page.locator(".route-form-panel").boundingBox();
       expect(panel!.x).toBeCloseTo(ride!.x, 0);
       expect(panel!.width).toBeCloseTo(ride!.width, 0);
-      expect((await advance(page).boundingBox())!.width).toBeCloseTo(panel!.width - 34, 0);
+      const contentWidth = await actions.evaluate(node => {
+        const style = getComputedStyle(node);
+        return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      });
+      expect((await advance(page).boundingBox())!.width).toBeCloseTo(contentWidth, 0);
     }
     const selectionHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     const action = await advance(page).boundingBox();
@@ -110,18 +112,20 @@ for (const field of ["pickup", "dest"] as const) {
     await page.goto("/jazda");
     const pickup = field === "pickup";
     const open = page.getByRole("button", { name: pickup ? "Nástup na mape" : "Cieľ na mape", exact: true });
-    await open.click();
+    await focusAddress(page, field);
+    await open.press("Enter");
     const dialog = page.getByRole("dialog", { name: pickup ? "Vyberte miesto nástupu" : "Vyberte cieľ cesty" });
     await expect(dialog.getByRole("button", { name: "Zrušiť výber" })).toBeFocused();
-    await expect(dialog.getByRole("button")).toHaveCount(3);
-    await dialog.getByRole("button", { name: "Použiť stred mapy" }).press("Enter");
+    await expect(dialog.getByRole("button")).toHaveCount(2);
+    await expect(dialog.getByRole("button", { name: /Potvrdiť/ })).toBeEnabled();
     await capture(page, info, { id: `booking-map-${field}`, screen: "Booking UX", state: "Confirm map point", fixture: "route · google-provider.js" });
     await dialog.getByRole("button", { name: pickup ? "Potvrdiť miesto nástupu" : "Potvrdiť cieľ", exact: true }).click();
-    await expect(open).toBeFocused();
-    const confirmed = page.locator(".route-input").filter({ has: open }).getByText("Bod vybraný na mape", { exact: true });
-    await expect(confirmed).toBeVisible();
+    const confirmedField = page.locator(".address-field").nth(pickup ? 0 : 1);
+    const confirmed = confirmedField.getByRole("button", { name: pickup ? "Upraviť – Miesto vyzdvihnutia" : "Upraviť – Cieľ cesty" });
+    await expect(confirmed).toBeFocused();
+    await expect(confirmed).toHaveText("Bod vybraný na mape");
     await expect(page.getByText("Bod vybraný na mape", { exact: true })).toHaveCount(1);
-    await expect(routeAction(page)).toBeDisabled();
+    await expect(page.locator(".ride-offers")).toHaveCount(0);
   });
 }
 
@@ -134,14 +138,13 @@ test("booking estimate recovers on demand and a rapid retry sends one request", 
     : route.fulfill({ json: rideOptionsFixture(await page.evaluate(() => Date.now())) }));
   await page.goto("/jazda");
   await setRoute(page);
-  await routeAction(page).click();
   await expect(choose(page, "Comfort")).toBeEnabled();
   await page.clock.fastForward(91_000);
   const refresh = page.getByRole("button", { name: "Obnoviť cenu", exact: true });
   await refresh.dblclick();
   await expect(page.locator("p[role=alert]")).toContainText("Trasu sa momentálne nepodarilo vypočítať");
   expect(calls).toBe(2);
-  await page.getByRole("button", { name: "Vypočítať cenu", exact: true }).click();
+  await page.locator(".feedback").filter({hasText: "Trasu sa momentálne"}).getByRole("button", { name: "Skúsiť znova", exact: true }).dblclick();
   await expect(choose(page, "Comfort")).toBeEnabled();
   await expect(advance(page)).toBeDisabled();
   expect(calls).toBe(3);
@@ -155,26 +158,25 @@ test("returning to route with the same points reuses the estimate; a real edit i
     return route.fulfill({ json: rideOptionsFixture(await page.evaluate(() => Date.now())) });
   });
   await page.goto("/jazda");
-  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
-  await expect(routeAction(page)).toBeDisabled();
   await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
-  await routeAction(page).click();
+  await expect(page.locator(".ride-offers")).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
   await choose(page, "Comfort").click();
+  await advance(page).click();
   const edit = page.getByRole("button", { name: /Upraviť trasu/ });
   await edit.click();
-  await routeAction(page).click();
   await expect(choose(page, "Comfort")).toHaveAttribute("aria-pressed", "true");
   expect(requests).toHaveLength(1);
-  await edit.click();
   await page.getByRole("button", { name: "Odstrániť nástup", exact: true }).click();
-  await expect(routeAction(page)).toBeDisabled();
+  await expect(page.locator(".ride-offers")).toHaveCount(0);
   await selectFixtureLocation(page, "vyzdvihnutia", "48.3", "17.3");
+  await expect(choose(page, "Comfort")).toBeEnabled();
   await page.getByRole("button", { name: "Vymeniť miesto vyzdvihnutia a cieľ", exact: true }).click();
-  await routeAction(page).click();
   await expect(choose(page, "Comfort")).toBeEnabled();
   await expect(advance(page)).toBeDisabled();
-  expect(requests).toHaveLength(2);
-  expect(requests[1]).toEqual({
+  expect(requests).toHaveLength(3);
+  expect(requests[2]).toEqual({
     pickup: { latitude: 48.2, longitude: 17.2 },
     dropoff: { latitude: 48.3, longitude: 17.3 },
     stops: [],

@@ -60,7 +60,7 @@ function docker {
     switch -Regex ($args -join ' ') {
         '^context show$' { $global:taxidoDemoGuardMock.defaultContext; break }
         '^context inspect fixture ' { $global:taxidoDemoGuardMock.endpoint; break }
-        '^--context fixture volume ls ' { 'taxido-persistent-demo-data'; break }
+        '^--context fixture volume ls ' { $global:taxidoDemoGuardMock.volumeName; break }
         '^--context fixture volume inspect ' { $global:taxidoDemoGuardMock.volumeIdentity; break }
         '^--context fixture info ' { $global:taxidoDemoGuardMock.engine; break }
         '^--context fixture compose .* up ' { break }
@@ -80,6 +80,8 @@ $file = Join-Path $root 'database.env'
 $pin = Join-Path $root 'docker-context.json'
 $global:taxidoDemoGuardMock.defaultContext = 'fixture'
 $global:taxidoDemoGuardMock.engine = 'fixture-engine'
+$global:taxidoDemoGuardMock.volumeName = 'taxido-guard-test-postgis'
+$originalPostgisVolume = $env:TAXIDO_DEMO_POSTGIS_VOLUME
 $db = Join-Path $PSScriptRoot 'Local-DemoDatabase.ps1'
 try {
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -96,7 +98,7 @@ try {
     $env:TAXIDO_PERSISTENT_DEMO = 'confirm-persistent-local-demo'
     $env:TAXIDO_LOCAL_DEMO_PRIVATE = $root
     try {
-        Reject { & (Join-Path $PSScriptRoot '../../ops/staging/Run-NextHttpsGate.ps1') -FullDemo -PersistentDirectory $root -PrivateDirectory "$root/run" -Node 'unused' -Nginx 'unused' } 'Insecure demo path ACL'
+        Reject { & (Join-Path $PSScriptRoot '../../ops/staging/Run-NextHttpsGate.ps1') -FullDemo -Interactive -PersistentDirectory $root -PrivateDirectory "$root/run" -Node 'unused' -Nginx 'unused' } 'Insecure demo path ACL'
     } finally {
         Remove-Item Env:TAXIDO_PERSISTENT_DEMO,Env:TAXIDO_LOCAL_DEMO_PRIVATE
     }
@@ -108,12 +110,15 @@ try {
     Reject { & $db -Action Start -PrivateDirectory $root } 'local Docker endpoint'
     $global:taxidoDemoGuardMock.endpoint = 'npipe:////./pipe/fixture'
 
-    foreach ($invalid in 'taxido-persistent-demo-data|other-project|demo-data','taxido-persistent-demo-data|taxido-persistent-demo|wrong-volume') {
+    $env:TAXIDO_DEMO_POSTGIS_VOLUME = 'taxido-persistent-demo-data'
+    Reject { & $db -Action Start -PrivateDirectory $root } 'original Alpine demo volume must remain untouched'
+    $env:TAXIDO_DEMO_POSTGIS_VOLUME = $global:taxidoDemoGuardMock.volumeName
+    foreach ($invalid in "$env:TAXIDO_DEMO_POSTGIS_VOLUME|other-project|demo-data","$env:TAXIDO_DEMO_POSTGIS_VOLUME|taxido-persistent-demo|wrong-volume") {
         $global:taxidoDemoGuardMock.volumeIdentity = $invalid
         Reject { & $db -Action Start -PrivateDirectory $root } 'Unexpected persistent demo volume identity'
-        Reject { & $db -Action Reset -PrivateDirectory $root -ResetConfirmation 'DELETE taxido-persistent-demo-data' } 'Unexpected persistent demo volume identity'
+        Reject { & $db -Action Reset -PrivateDirectory $root -ResetConfirmation "DELETE $env:TAXIDO_DEMO_POSTGIS_VOLUME" } 'Unexpected persistent demo volume identity'
     }
-    $global:taxidoDemoGuardMock.volumeIdentity = 'taxido-persistent-demo-data|taxido-persistent-demo|demo-data'
+    $global:taxidoDemoGuardMock.volumeIdentity = "$env:TAXIDO_DEMO_POSTGIS_VOLUME|taxido-persistent-demo|demo-data"
     & $db -Action Start -PrivateDirectory $root
     $global:taxidoDemoGuardMock.defaultContext = 'different-engine'
     & $db -Action Stop -PrivateDirectory $root
@@ -132,6 +137,7 @@ try {
     $global:taxidoDemoGuardMock.portError = $true
     Reject { & $db -Action VerifyStopped -PrivateDirectory $root } 'Port inspection failed'
 } finally {
+    $env:TAXIDO_DEMO_POSTGIS_VOLUME = $originalPostgisVolume
     if (Test-Path -LiteralPath $pin) { Remove-Item -LiteralPath $pin }
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     [IO.Directory]::Delete($root)

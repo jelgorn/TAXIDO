@@ -90,12 +90,12 @@ class GoogleRoutingDemoConfigurationTest {
             var routes=c.getBean(RoutingProvider.class);
             assertThat(routes).isInstanceOf(GoogleRoutesRoutingProvider.class);
             assertThatThrownBy(()->routes.ownedQuoteRoute(null,UUID.randomUUID())).isInstanceOf(PricingException.class);
-            verify(telemetry).rejected(Unit.ROUTES_HTTP_ATTEMPT,"quote_storage_unapproved");
+            verify(telemetry).rejected(Unit.ROUTES_HTTP_ATTEMPT,"owned_quotes_disabled");
             verify(usage,never()).reserveRoute(any());
         });
     }
 
-    @ParameterizedTest @ValueSource(strings={"spring.profiles.active=local","server.address=0.0.0.0"})
+    @ParameterizedTest @ValueSource(strings={"spring.profiles.active=local,test","server.address=0.0.0.0"})
     void hostedApprovalRequiresStagingAndLoopbackBind(String setting) {
         when(usage.routesConfigured()).thenReturn(true);
         when(usage.matrixConfigured()).thenReturn(true);

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { session } from "@/lib/api/session";
 import type { PaymentMethod } from "@/lib/api/payments";
 import Image from "next/image";
+import { Feedback } from "./Feedback";
+import { feedback } from "../../lib/feedback";
 import { RouteStops } from "./RouteControls";
 import { CardPaymentMethod } from "./CardPaymentMethod";
 import { BookingSteps } from "./BookingSteps";
@@ -27,7 +29,7 @@ function GatewayOpening() {
   </>;
 }
 export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAccept, onStep, onBook, checkoutMessage, profileMessage, onProfile }: {
-  opening: boolean; pickup: string; dest: string; state: ReturnType<PendingRide["snapshot"]>;
+  opening: boolean; pickup: React.ReactNode; dest: React.ReactNode; state: ReturnType<PendingRide["snapshot"]>;
   onCalculate: () => void; onAccept: () => void; onStep: (n: number) => void;
   onBook: (method: PaymentMethod) => void; checkoutMessage: string; profileMessage: string; onProfile: () => void;
 }) {
@@ -52,7 +54,6 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
   const price = gross === undefined ? null : euros.format(gross);
   const cardReady = paymentStatus === "ready";
   return <>
-    <div inert={opening} className="quote-checkout-steps"><BookingSteps step={3} onStep={onStep} /></div>
     <div className="checkout-layout quote-checkout">
     <section inert={opening} className="panel checkout-summary">
       <div className="row">
@@ -67,8 +68,8 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
         <button disabled={opening} className="textbtn" onClick={() => onStep(2)}>Zmeniť kategóriu</button>
       </div>
       {quote && <div className="checkout-distance">
-        <span><span className="sr-only">Dĺžka trasy </span><b>{new Intl.NumberFormat("sk-SK").format(quote.route.distanceMeters / 1000)} km</b></span>
-        <span><span className="sr-only">Čas jazdy </span><b>{new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 1 }).format(quote.route.durationSeconds / 60)} min</b></span>
+        {quote.route.distanceMeters !== null && <span><span className="sr-only">Dĺžka trasy </span><b>{new Intl.NumberFormat("sk-SK").format(quote.route.distanceMeters / 1000)} km</b></span>}
+        {quote.route.durationSeconds !== null && <span><span className="sr-only">Čas jazdy </span><b>{new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 1 }).format(quote.route.durationSeconds / 60)} min</b></span>}
         <GoogleRouteAttribution provider={quote.route.provider} />
       </div>}
     </section>
@@ -92,9 +93,9 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
         {state.status === "loading" && <p>Overujeme aktuálnu cenu…</p>}
         {opening && <span className="sr-only">Otvárame platobnú bránu</span>}
         {!opening && state.status === "expired" && <p>Ponuka vypršala. Overte cenu znova.</p>}
-        {state.status === "error" && <p>{quoteMessage(state.error)}</p>}
-        {checkoutMessage && <p>{checkoutMessage}</p>}
       </div>
+      {state.status === "error" && <Feedback tone="error" urgent>{quoteMessage(state.error)}</Feedback>}
+      {checkoutMessage && <Feedback tone="warning">{checkoutMessage}</Feedback>}
       <fieldset disabled={opening} className="payment-options">
         <legend>Spôsob platby</legend>
         <label className="payment-choice">
@@ -103,8 +104,8 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
           <CardPaymentMethod descriptionId="checkout-card-description" />
           <span className="selection-dot" aria-hidden="true">{cardReady ? "✓" : ""}</span>
         </label>
-        {paymentStatus !== "ready" && <p id="checkout-method-status" role="status">{paymentStatus === "checking"
-          ? "Overujeme dostupnosť platby…" : "Platba kartou momentálne nie je dostupná. Objednávku zatiaľ nemožno dokončiť."}</p>}
+        {paymentStatus === "checking" ? <Feedback id="checkout-method-status">Overujeme dostupnosť platby…</Feedback>
+          : !cardReady && <Feedback id="checkout-method-status" message={feedback.paymentUnavailable} />}
         {paymentStatus === "error" && <button type="button" className={state.status === "accepted" ? "btn wide" : "textbtn"}
           onClick={() => { setCapability(null); setAttempt(value => value + 1); }}>Skúsiť znova</button>}
       </fieldset>
@@ -117,7 +118,8 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
       {opening && <GatewayOpening />}
       {!opening && state.status === "accepted" && cardReady && !profileMessage && <button className="btn wide"
         aria-describedby="verified-ride-price" onClick={event => { if (event.detail <= 1) onBook("CARD"); }}>Pokračovať k platbe</button>}
-      {profileMessage && <><p role="status">{profileMessage}</p><button className={state.status === "accepted" ? "btn wide" : "textbtn"}
+      {!opening && !quote && !cardReady && paymentStatus !== "checking" && <p className="small">Cenu môžete overiť aj počas výpadku platby.</p>}
+      {profileMessage && <><Feedback tone="warning">{profileMessage}</Feedback><button className={state.status === "accepted" ? "btn wide" : "textbtn"}
         onClick={onProfile}>Doplniť zákaznícky profil v účte</button></>}
     </section>
     </div>

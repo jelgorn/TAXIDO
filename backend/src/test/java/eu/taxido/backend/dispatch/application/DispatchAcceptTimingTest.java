@@ -48,7 +48,7 @@ class DispatchAcceptTimingTest {
         when(repository.finishResponseWrites()).thenAnswer(i->clock.instant());
         when(bookings.dispatchContext(booking)).thenReturn(Optional.of(ready));when(bookings.lockForDispatch(booking)).thenReturn(Optional.of(ready));
         var coordination=mock(AutomaticDispatchRepository.class);when(coordination.now()).thenAnswer(i->clock.instant());
-        var geography=mock(GeographicDriverDiscovery.class);when(geography.zonesAllow(any(),anyDouble(),anyDouble())).thenReturn(true);
+        var geography=mock(GeographicDriverDiscovery.class);when(geography.zonesAllow(any(),anyDouble(),anyDouble(),org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(true);
         command=new DispatchService(repository,bookings,drivers,mock(VehicleService.class),fleets,accounts,new DispatchPolicy(true,100),clock,locations,policy,
                 null,new SimpleMeterRegistry(),coordination,null,null,mock(eu.taxido.backend.notifications.application.PushEvents.class),mock(eu.taxido.backend.earnings.application.EarningsService.class),geography);
     }

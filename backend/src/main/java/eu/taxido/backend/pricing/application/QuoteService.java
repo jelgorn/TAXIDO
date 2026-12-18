@@ -14,6 +14,7 @@ import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -47,36 +48,40 @@ public class QuoteService {
         UUID owner=customer();
         if(request==null || labels==null || !labels.isEmpty() && labels.size()!=request.orderedPoints().size())throw invalid();
         if(!"TAXI".equals(service) || !TariffService.category(category)) throw invalid();
-        if(labels.stream().anyMatch(PlaceLabel::hasGoogleContent)) {
-            throw new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTE_POINT_SOURCE_UNSUPPORTED",
-                    "Choose a map point or device location for the route.");
-        }
+        var placeIds=PlaceLabel.routingIds(labels,request.orderedPoints().size(),routing.supportsPlaces());
+        var storedLabels=labels.isEmpty()
+                ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN"))
+                : labels.stream().map(PlaceLabel::withoutPlaceId).toList();
         RoutingProvider.VerifiedRoute route;
-        try {route=routing.ownedQuoteRoute(request,owner);}
+        try {route=placeIds.isEmpty()?routing.ownedQuoteRoute(request,owner):routing.ownedQuoteRoute(request,owner,placeIds);}
         catch(PricingException unavailable) {throw unavailable;}
         catch(RuntimeException unavailable) {throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");}
         if(route==null || !route.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");
-        if(route.provider().regionMatches(true,0,"google",0,"google".length())) {
+        String provider=route.provider();
+        if(provider.regionMatches(true,0,"google",0,"google".length())
+                && (!provider.startsWith("google_") || provider.length()=="google_".length())) {
             throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");
         }
         var routeAcquiredAt=now();
-        var sampledAvailability=sampleAvailability(request,category);
+        var sampledAvailability=sampleAvailability(route.operationalPoints(),category);
         return transactions.execute(status->{
             if(!customer().equals(owner)) throw invalid();accounts.lockActiveCustomerForQuote(owner);
-            var tariff=repository.activeTariff(route.pickupRegionCode(),category,this::now)
+            var tariff=repository.activeTariff(route.nationwide()?null:route.pickupRegionCode(),category,this::now)
                     .orElseThrow(this::tariffUnavailable);
             // Account or tariff lock waits must not preserve stale session, role or validity checks.
             if(!customer().equals(owner)) throw invalid();
             var now=now();
             if(tariff.validFrom().isAfter(now) || !tariff.validUntil().isAfter(now)) throw tariffUnavailable();
-            var breakdown=calculator.calculate(tariff,route.distanceMeters(),route.outsideMunicipality());
+            var breakdown=calculator.calculate(tariff,route);
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
-            var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name());
-            repository.insertQuote(quote,labels.isEmpty()
-                    ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN")) : labels,routeAcquiredAt);
+            var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name())
+                    .withPlaces(PricingRepository.placesPositions(storedLabels));
+            repository.insertQuote(quote,storedLabels,routeAcquiredAt);
             return quote;
         });
     }
+    @Scheduled(fixedDelay=60_000,initialDelay=60_000,scheduler="taskScheduler")
+    public void expireTemporaryPlaces() {repository.expireTemporaryPlaces();}
     private PublicAvailability.State sampleAvailability(RouteRequest request,String category) {
         var pickup=request.pickup();
         try {return availability.inspect(pickup.latitude(),pickup.longitude(),category);}
@@ -104,7 +109,7 @@ public class QuoteService {
         var stored=repository.ownStoredQuote(id,owner).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"QUOTE_NOT_FOUND","Price quote was not found."));
         var quote=stored.quote();
         if(!clock.instant().isBefore(quote.expiresAt()))throw expired();
-        var points=quote.route().request().orderedPoints();
+        var points=quote.route().operationalPoints().orderedPoints();
         var stops=new ArrayList<BookingQuoteSnapshot.Stop>(points.size());
         for(int i=0;i<points.size();i++) {
             var point=points.get(i);

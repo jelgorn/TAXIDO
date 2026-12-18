@@ -1,6 +1,8 @@
 package eu.taxido.backend.pricing.api;
 
 import java.io.IOException;
+import java.util.List;
+import eu.taxido.backend.pricing.application.PlaceLabel;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.PublicEstimateAdmission;
 import eu.taxido.backend.pricing.domain.RouteRequest;
@@ -40,14 +42,17 @@ public class PublicRideOptionsFilter extends OncePerRequestFilter {
             admission.acquire(request.getRemoteAddr());acquired=true;
             byte[] bytes=request.getInputStream().readNBytes(MAX_BYTES+1);
             if(bytes.length>MAX_BYTES) {error(response,413,"REQUEST_TOO_LARGE");return;}
-            RouteRequest route;
-            try {route=mapper.readValue(bytes,RouteRequest.class);if(route==null) throw new IllegalArgumentException();}
+            try {
+                var input=mapper.readValue(bytes,Input.class);
+                request.setAttribute("publicRoute",new RouteRequest(input.pickup(),input.dropoff(),input.stops()));
+                request.setAttribute("publicRouteLabels",input.labels()==null?List.of():input.labels());
+            }
             catch(RuntimeException malformed) {error(response,400,"INVALID_REQUEST");return;}
-            request.setAttribute("publicRoute",route);
             chain.doFilter(request,response);
         } catch(PricingException failure) {error(response,failure.status().value(),failure.code());}
         finally {if(acquired) admission.release(response.getStatus()>=500);}
     }
+    private record Input(RouteRequest.Point pickup,RouteRequest.Point dropoff,List<RouteRequest.Point> stops,List<PlaceLabel> labels) { }
     private void error(HttpServletResponse response,int status,String code) throws IOException {
         response.setStatus(status);response.setContentType("application/json");
         mapper.writeValue(response.getOutputStream(),new PricingExceptionHandler.Error(status,code,"Public estimate request could not be completed."));

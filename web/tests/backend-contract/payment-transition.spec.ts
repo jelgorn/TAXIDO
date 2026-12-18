@@ -45,8 +45,9 @@ for (const width of [320, 390, 768, 1440]) for (const dark of [false, true]) {
     expect(await opening.evaluate(style)).toEqual(hovered);
     await page.mouse.move(0,0);
     expect(await opening.evaluate(style)).toEqual(ready);
-    await expect(page.locator(".quote-checkout-steps")).toHaveJSProperty("inert",true);
     await expect(page.locator(".checkout-summary")).toHaveJSProperty("inert",true);
+    await expect(page.locator(".checkout-summary button", { hasText: "Upraviť trasu" })).toBeDisabled();
+    await expect(page.locator(".checkout-summary button", { hasText: "Zmeniť kategóriu" })).toBeDisabled();
     await expect(page.locator(".checkout-summary button:enabled")).toHaveCount(0);
     await expect(opening.locator(".flow-spinner")).toBeVisible();
     await expect(opening.locator(".flow-spinner")).toHaveCSS("animation-name", "none");
@@ -228,10 +229,13 @@ test("restored tab recovers the same intent while a clean browser can open the o
     const discovery = await fixture(clean, () => visualTime);
     discovery.created = true;
     await clean.goto("/aktivna-jazda");
-    const link = clean.getByRole("link", { name: /Detail objednávky/ });
     const href = "/moje-jazdy/" + bookingFixture().bookingId;
+    // A single active ride redirects immediately. Its stable link lives in the rides list.
+    await expect(clean).toHaveURL(href);
+    await clean.goto("/moje-jazdy");
+    const link = clean.getByRole("link", { name: /Detail objednávky/ });
     await expect(link).toHaveAttribute("href",href);
-    await clean.goto(href);
+    await link.click();
     await expect(clean).toHaveURL(order);
     await expect(clean.getByRole("heading", { level: 1 })).toHaveText("Hľadáme vodiča");
     expect(discovery.posts).toBe(0);
@@ -256,7 +260,7 @@ test("slow gateway keeps one request and exposes help, unavailable map preserves
   await expect(page.getByRole("heading", {name:"Hľadáme vodiča"})).toBeVisible();
   await capture(page, info, {id:"payment-no-map",screen:"Jazda",state:"Nedostupná mapa",fixture:"Vypnutá konfigurácia"});
   await page.getByRole("button", {name:"Zrušiť objednávku"}).click();
-  await expect(page.getByRole("group", {name:"Potvrdenie storna"})).toBeVisible();
+  await expect(page.getByRole("dialog", {name:"Potvrdenie storna"})).toBeVisible();
   await page.getByRole("button", {name:"Ponechať objednávku"}).click();
   await page.context().setOffline(true);
   await expect(page.getByRole("heading", {name:"Ste offline"})).toBeVisible();
@@ -271,7 +275,7 @@ test("slow gateway keeps one request and exposes help, unavailable map preserves
   expect(state.posts).toBe(1);
 });
 
-test("expired search does not promise release while payment is still authorized", async ({ page }) => {
+test("expired search does not promise release while payment is still authorized", async ({ page }, info) => {
   const state = await fixture(page, () => visualTime);
   state.status = "EXPIRED";
   state.paymentStatus = "AUTHORIZED";
@@ -280,6 +284,8 @@ test("expired search does not promise release while payment is still authorized"
   await expect(page.getByRole("heading", { name:"Nenašli sme vodiča" })).toBeVisible();
   const status = page.getByRole("group", {name:"Stav platby"}).getByRole("status");
   await expect(status).toHaveText("SANDBOX · Suma je rezervovaná na karte.");
+  if (process.env.TAXIDO_ARCHITECTURE_CAPTURE === "1")
+    await capture(page, info, {id:"driver-unavailable",screen:"Objednávka",state:"Vodič sa nenašiel",fixture:"Platobný lifecycle"});
   await page.getByRole("link", {name:"Objednať ďalšiu jazdu"}).click();
   await expect(page).toHaveURL(/\/jazda$/);
   expect(state.posts).toBe(1);
